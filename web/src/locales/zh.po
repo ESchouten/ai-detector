@@ -1674,6 +1674,7 @@ msgid "Every {0} seconds while monitoring runs"
 msgstr "监控运行期间每 {0} 秒一次"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Off"
 msgstr "关闭"
 
@@ -1692,6 +1693,7 @@ msgid "Set up"
 msgstr "设置"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Turn off"
 msgstr "关闭"
@@ -2231,6 +2233,7 @@ msgid "Settings saved."
 msgstr "设置已保存。"
 
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Could not save settings."
 msgstr "无法保存设置。"
@@ -4312,3 +4315,39 @@ msgstr "Agrigate 已不再识别这个地点。"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate knows no place yet."
 msgstr "Agrigate 还没有发现任何地点。"
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset must contain its settings."
+msgstr "身份预设必须包含它的设置。"
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
+msgstr "身份预设不包含 Agrigate：它的地址、令牌和地点属于每个安装自己。"
+
+#: src/lib/remote/identities.remote.ts
+msgid "This identity is no longer there. Reload the page."
+msgstr "这个身份已不存在。请重新加载页面。"
+
+#: src/lib/remote/identities.remote.ts
+msgid "The models of this identity cannot be downloaded now. Try again later."
+msgstr "现在无法下载这个身份的模型。请稍后再试。"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Choose what the cameras recognise."
+msgstr "选择摄像头要识别什么。"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "There is no identity to turn on yet."
+msgstr "还没有可开启的身份。"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "On. Newer settings of this identity are taken by themselves."
+msgstr "已开启。这个身份的较新设置会自动采用。"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Own settings"
+msgstr "自有设置"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "On, as set in config.json."
+msgstr "已开启，按 config.json 中的设置。"

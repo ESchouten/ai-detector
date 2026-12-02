@@ -1674,6 +1674,7 @@ msgid "Every {0} seconds while monitoring runs"
 msgstr "Every {0} seconds while monitoring runs"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Off"
 msgstr "Off"
 
@@ -1692,6 +1693,7 @@ msgid "Set up"
 msgstr "Set up"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Turn off"
 msgstr "Turn off"
@@ -2231,6 +2233,7 @@ msgid "Settings saved."
 msgstr "Settings saved."
 
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Could not save settings."
 msgstr "Could not save settings."
@@ -4332,3 +4335,39 @@ msgstr "Agrigate no longer knows this place."
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate knows no place yet."
 msgstr "Agrigate knows no place yet."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset must contain its settings."
+msgstr "An identity preset must contain its settings."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
+msgstr "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
+
+#: src/lib/remote/identities.remote.ts
+msgid "This identity is no longer there. Reload the page."
+msgstr "This identity is no longer there. Reload the page."
+
+#: src/lib/remote/identities.remote.ts
+msgid "The models of this identity cannot be downloaded now. Try again later."
+msgstr "The models of this identity cannot be downloaded now. Try again later."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Choose what the cameras recognise."
+msgstr "Choose what the cameras recognise."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "There is no identity to turn on yet."
+msgstr "There is no identity to turn on yet."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "On. Newer settings of this identity are taken by themselves."
+msgstr "On. Newer settings of this identity are taken by themselves."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Own settings"
+msgstr "Own settings"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "On, as set in config.json."
+msgstr "On, as set in config.json."

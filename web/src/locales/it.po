@@ -1674,6 +1674,7 @@ msgid "Every {0} seconds while monitoring runs"
 msgstr "Ogni {0} secondi mentre il monitoraggio è attivo"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Off"
 msgstr "Disattivato"
 
@@ -1692,6 +1693,7 @@ msgid "Set up"
 msgstr "Configura"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Turn off"
 msgstr "Disattiva"
@@ -2231,6 +2233,7 @@ msgid "Settings saved."
 msgstr "Impostazioni salvate."
 
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Could not save settings."
 msgstr "Impossibile salvare le impostazioni."
@@ -4351,3 +4354,39 @@ msgstr "Agrigate non conosce più questo posto."
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate knows no place yet."
 msgstr "Agrigate non conosce ancora nessun posto."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset must contain its settings."
+msgstr "Una preimpostazione di identità deve contenere le sue impostazioni."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
+msgstr "Una preimpostazione di identità non include Agrigate: indirizzo, token e posti sono propri di ogni installazione."
+
+#: src/lib/remote/identities.remote.ts
+msgid "This identity is no longer there. Reload the page."
+msgstr "Questa identità non c’è più. Ricarica la pagina."
+
+#: src/lib/remote/identities.remote.ts
+msgid "The models of this identity cannot be downloaded now. Try again later."
+msgstr "I modelli di questa identità non possono essere scaricati ora. Riprova più tardi."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Choose what the cameras recognise."
+msgstr "Scegli cosa riconoscono le telecamere."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "There is no identity to turn on yet."
+msgstr "Non c’è ancora nessuna identità da attivare."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "On. Newer settings of this identity are taken by themselves."
+msgstr "Attivo. Le impostazioni più recenti di questa identità vengono adottate automaticamente."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Own settings"
+msgstr "Impostazioni proprie"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "On, as set in config.json."
+msgstr "Attivo, come impostato in config.json."

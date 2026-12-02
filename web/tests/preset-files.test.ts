@@ -6,6 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { ConfigurationError } from '../src/lib/configuration.ts';
 import {
 	bundledPresets,
+	identityFromFile,
 	loadPresets,
 	presetFile,
 	readPresetChoices
@@ -189,6 +190,27 @@ test('bundled presets are named after their files, in file order, and leave the 
 		]
 	);
 	assert.deepEqual(bundled, before);
+});
+
+test('an identity preset is named after its file and says what individuals are recognised with, without Agrigate', async (t) => {
+	const directory = await fixture(t);
+	const tags = { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx' };
+	const cow = { model: 'herd.onnx', labels: 'cow', providers: { tags } };
+	await writeFile(path.join(directory, 'dairy-cow.json'), JSON.stringify(cow));
+	const presets = [{ id: 'dairy-cow', name: 'Dairy Cow', individuals: cow }];
+	assert.deepEqual(await loadPresets(directory, identityFromFile), presets);
+	assert.deepEqual(
+		bundledPresets({ 'config/identity/dairy-cow.json': cow }, identityFromFile),
+		presets
+	);
+	// Agrigate's address, token and places are each installation's own.
+	const agrigate = { url: 'http://farm.local:8099' };
+	for (const [invalid, message] of [
+		[{ labels: 'cow' }, /Invalid preset "dairy-cow.json"/],
+		[{ yolo: { model: 'custom.pt' } }, /Invalid preset "dairy-cow.json"/],
+		[{ ...cow, providers: { agrigate } }, /leaves out Agrigate/]
+	] as const)
+		assert.throws(() => identityFromFile('dairy-cow.json', invalid), message);
 });
 
 test('a missing preset folder, or a file in its place, is a configuration error', async (t) => {

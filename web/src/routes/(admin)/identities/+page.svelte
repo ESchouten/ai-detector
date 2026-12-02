@@ -10,6 +10,8 @@
 	import { DAYS_WANTED } from '$lib/individuals';
 	import type { Identity } from '$lib/live-preview';
 	import LiveNaming from '$lib/components/live-naming.svelte';
+	import { getIdentitiesFollowed } from '$lib/remote/identities.remote';
+	import IdentityChoice from './identity-choice.svelte';
 	import IdentityProvider from './identity-provider.svelte';
 	import SightingGroup from './sighting-group.svelte';
 	import SightingPicture from '$lib/components/sighting-picture.svelte';
@@ -26,6 +28,7 @@
 	let cameraId = $state<string>();
 	const camera = $derived(data.cameras.find((item) => item.id === cameraId) ?? data.cameras.at(0));
 	let naming = $state<Identity | null>(null);
+	const on = $derived(await getIdentitiesFollowed());
 </script>
 
 <section class="page-narrow">
@@ -34,6 +37,8 @@
 		title="Identities"
 		description="Each group holds sightings that look alike. Give it a name or number once; alerts then name the identities they recognise."
 	/>
+
+	<IdentityChoice />
 
 	{#if form?.message}
 		<Alert.Root variant="destructive">
@@ -171,5 +176,5 @@
 		{/if}
 	</section>
 
-	<IdentityProvider cameras={data.cameras} />
+	{#if on}<IdentityProvider cameras={data.cameras} />{/if}
 </section>

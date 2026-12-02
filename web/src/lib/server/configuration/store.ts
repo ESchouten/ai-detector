@@ -5,6 +5,7 @@ import type {
 	Config,
 	Configuration,
 	DetectorPreset,
+	IdentityPreset,
 	LlmConnection,
 	LoadedConfiguration,
 	PairedDevice
@@ -37,7 +38,12 @@ import { saveLlm, deleteLlm } from './llms.ts';
 import { savePhoneAlarm, deletePhoneAlarm } from './phone-alarm.ts';
 import { replaceConnections, replaceDetectorConfig, settingsRevision } from './advanced.ts';
 import { recordArchiveCheck, finishCameraSetup } from './camera-setup.ts';
-import { followPresets, forgetChangedPresets } from './followed-presets.ts';
+import {
+	applyIdentity,
+	followPresets,
+	forgetChangedPresets,
+	newerIdentity
+} from './followed-presets.ts';
 import type { SettingsDocument } from '../../advanced-settings.ts';
 
 interface Runtime {
@@ -329,6 +335,22 @@ export class ConfigurationStore {
 			const updated = followPresets(document, presets);
 			if (updated.length) await this.persist(document);
 			return updated;
+		});
+	}
+
+	/** Turn identities on as a preset sets them, or off with `null`. */
+	saveIdentity(preset: IdentityPreset | null): Promise<void> {
+		return this.update((document) => applyIdentity(document, preset));
+	}
+
+	/** Give identities that follow this preset its current settings; says whether they changed. */
+	followIdentity(preset: IdentityPreset): Promise<boolean> {
+		return this.enqueue(async () => {
+			const document = await this.load();
+			if (!newerIdentity(document, [preset])) return false;
+			applyIdentity(document, preset);
+			await this.persist(document);
+			return true;
 		});
 	}
 

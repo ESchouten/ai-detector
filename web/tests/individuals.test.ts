@@ -5,6 +5,11 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { unzipSync } from 'fflate';
 import { agrigatePlaces } from '../src/lib/server/agrigate.ts';
+import {
+	identityVersion,
+	newerIdentity
+} from '../src/lib/server/configuration/followed-presets.ts';
+import { identityFromFile } from '../src/lib/server/configuration/preset-files.ts';
 import { exportIdentities } from '../src/lib/server/identities-export.ts';
 import { IndividualsFolder, SightingMissingError } from '../src/lib/server/individuals-folder.ts';
 import { writeJson } from '../src/lib/server/json-file.ts';
@@ -324,6 +329,55 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 	await store.saveIdentityProvider(null);
 	assert.equal(await agrigate(), undefined);
 	assert.deepEqual((await store.read()).config.individuals?.providers, { tags });
+});
+
+test('identities are turned on from a preset and follow it, while Agrigate stays the installation’s own', async (t) => {
+	const { files, store } = await settingsStore(t);
+	await writeJson(files.config, { detectors: [] });
+	await writeJson(files.app, {});
+	const model = (version: number) => `https://models.example.test/herd-${version}.onnx`;
+	const cow = identityFromFile('cow.json', { model: model(1), labels: 'cow' });
+	await store.saveIdentity(cow);
+	let saved = await store.read();
+	assert.deepEqual(saved.config.individuals, { ...cow.individuals, providers: {} });
+	assert.deepEqual(saved.app.identity, {
+		preset: 'cow',
+		presetVersion: identityVersion(cow.individuals)
+	});
+
+	// Connecting Agrigate is not a change to what the preset set.
+	await store.saveIdentityProvider({ url: 'http://192.168.1.20:8099', token: '' });
+	const agrigate = { url: 'http://192.168.1.20:8099', token: null };
+	assert.equal(newerIdentity(await store.read(), [cow]), undefined);
+
+	// A newer file names another model and reads tags too.
+	const tags = { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx' };
+	const newer = identityFromFile('cow.json', {
+		model: model(2),
+		labels: 'cow',
+		providers: { tags }
+	});
+	assert.equal(newerIdentity(await store.read(), [newer]), newer);
+	assert.equal(await store.followIdentity(newer), true);
+	saved = await store.read();
+	assert.deepEqual(saved.config.individuals, {
+		...newer.individuals,
+		providers: { tags, agrigate }
+	});
+	assert.equal(saved.app.identity?.presetVersion, identityVersion(newer.individuals));
+	assert.equal(await store.followIdentity(newer), false);
+
+	// Settings changed in config.json are the installation's own: no preset updates them.
+	await writeJson(files.config, {
+		...saved.config,
+		individuals: { ...saved.config.individuals, precision: 0.95 }
+	});
+	saved = await store.read();
+	assert.equal(saved.app.identity, undefined);
+	assert.equal(newerIdentity(saved, [cow]), undefined);
+
+	await store.saveIdentity(null);
+	assert.equal((await store.read()).config.individuals, undefined);
 });
 
 test("Agrigate's places are listed with what they are, or it is said why not", async (t) => {

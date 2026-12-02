@@ -9,8 +9,11 @@ import {
 	sightingIdInput,
 	type ProviderPlace
 } from '$lib/individuals';
+import { ConfigurationError } from '$lib/configuration';
 import { agrigatePlaces } from '$lib/server/agrigate';
 import { configuration } from '$lib/server/configuration';
+import { readIdentities } from '$lib/server/configuration/presets';
+import { identityAvailable } from '$lib/server/configuration/published-presets';
 import { configurationAction } from '$lib/server/configuration/request';
 import { individuals } from '$lib/server/individuals';
 import { SightingMissingError } from '$lib/server/individuals-folder';
@@ -20,6 +23,33 @@ export const getSighting = query(sightingIdInput, (id) => individuals.sighting(i
 /** Whether individuals are followed, so the Recordings page lists them beside its categories. */
 export const getIdentitiesFollowed = query(
 	async () => !!(await configuration.read()).config.individuals
+);
+
+/** The identity presets to choose from, and the one that is followed. */
+export const getIdentityPresets = query(async () => {
+	const { app } = await configuration.read();
+	try {
+		const presets = (await readIdentities()).map(({ id, name }) => ({ id, name }));
+		return { presets, followed: app.identity?.preset };
+	} catch (cause) {
+		// An invalid file must not keep a person from turning identities off.
+		if (!(cause instanceof ConfigurationError)) throw cause;
+		return { presets: [], followed: app.identity?.preset, warning: cause.message };
+	}
+});
+
+/** Turn identities on as the preset with this ID sets them, or off with `null`. */
+export const saveIdentity = command(v.nullable(v.string()), (id) =>
+	configurationAction(async () => {
+		const preset = id === null ? null : (await readIdentities()).find((item) => item.id === id);
+		if (preset === undefined)
+			throw new ConfigurationError('This identity is no longer there. Reload the page.');
+		if (preset && !(await identityAvailable(preset.individuals, AbortSignal.timeout(10_000))))
+			throw new ConfigurationError(
+				'The models of this identity cannot be downloaded now. Try again later.'
+			);
+		await configuration.saveIdentity(preset);
+	})
 );
 
 export const getNamedIdentities = query(async () => (await individuals.overview()).named);

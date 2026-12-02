@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { ConfigurationError } from '../../configuration.ts';
-import type { DetectorConfig, DetectorPreset } from '../../schema.ts';
+import type { DetectorConfig, DetectorPreset, IndividualsConfig } from '../../schema.ts';
 import { webLog } from '../web-log.ts';
 import { presetFromFile } from './preset-files.ts';
 
@@ -61,11 +61,21 @@ export function withPublished(
  * a model that cannot be fetched would stop their monitoring. A model named without an address
  * is fetched by the detector's own library and is not checked.
  */
-export async function modelAvailable(
-	detector: DetectorConfig,
+export function modelAvailable(detector: DetectorConfig, signal: AbortSignal): Promise<boolean> {
+	return downloadable(detector.yolo?.model, signal);
+}
+
+/** Whether every model an identity preset names can be downloaded now. */
+export async function identityAvailable(
+	{ model, coat, providers }: IndividualsConfig,
 	signal: AbortSignal
 ): Promise<boolean> {
-	const model = detector.yolo?.model;
+	const tags = providers?.tags;
+	const models = [model, coat?.keypoints, coat?.matcher, tags?.finder, tags?.lines, tags?.reader];
+	return (await Promise.all(models.map((item) => downloadable(item, signal)))).every(Boolean);
+}
+
+async function downloadable(model: string | undefined, signal: AbortSignal): Promise<boolean> {
 	if (!model || !/^https?:\/\//i.test(model)) return true;
 	try {
 		const response = await fetch(model, { signal, headers: { Range: 'bytes=0-0' } });

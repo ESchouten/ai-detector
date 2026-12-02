@@ -6,6 +6,8 @@ import type {
 	DetectorConfig,
 	DetectorMeta,
 	DetectorPreset,
+	IdentityPreset,
+	IndividualsConfig,
 	TelegramSettings
 } from '../../schema.ts';
 import { presetFile } from './preset-files.ts';
@@ -38,13 +40,59 @@ export function forgetPreset(meta: DetectorMeta): void {
 	delete meta.presetVersion;
 }
 
-/** A detector whose detection settings were changed outside this application follows no preset. */
+/**
+ * Names the settings an identity preset gives. Agrigate is left out: its address, token and
+ * places are the installation's own, as a detector's cameras are.
+ */
+export function identityVersion(individuals: IndividualsConfig): string {
+	const providers = { ...individuals.providers, agrigate: undefined };
+	return createHash('sha256')
+		.update(JSON.stringify({ ...individuals, providers }, ordered))
+		.digest('hex');
+}
+
+/** Detectors and identities whose settings were changed outside this application follow no preset. */
 export function forgetChangedPresets<T extends Configuration>(document: T): T {
-	for (const [index, meta] of document.app.detectors.entries()) {
-		if (meta.preset && meta.presetVersion !== presetVersion(document.config.detectors[index]))
+	const { config, app } = document;
+	for (const [index, meta] of app.detectors.entries()) {
+		if (meta.preset && meta.presetVersion !== presetVersion(config.detectors[index]))
 			forgetPreset(meta);
 	}
+	if (
+		app.identity &&
+		(!config.individuals || app.identity.presetVersion !== identityVersion(config.individuals))
+	)
+		delete app.identity;
 	return document;
+}
+
+/**
+ * Turn identities on as a preset sets them, or off with `null`. Agrigate stays as the
+ * installation connected it while identities stay on.
+ */
+export function applyIdentity({ config, app }: Configuration, preset: IdentityPreset | null): void {
+	if (!preset) {
+		delete config.individuals;
+		delete app.identity;
+		return;
+	}
+	const agrigate = config.individuals?.providers?.agrigate;
+	config.individuals = {
+		...preset.individuals,
+		providers: { ...preset.individuals.providers, ...(agrigate && { agrigate }) }
+	};
+	app.identity = { preset: preset.id, presetVersion: identityVersion(preset.individuals) };
+}
+
+/** The preset the identities follow, when it has settings they lack. */
+export function newerIdentity(
+	{ app }: Configuration,
+	presets: IdentityPreset[]
+): IdentityPreset | undefined {
+	return presets.find(
+		({ id, individuals }) =>
+			id === app.identity?.preset && app.identity.presetVersion !== identityVersion(individuals)
+	);
 }
 
 function follows(meta: DetectorMeta, preset: DetectorPreset): boolean {

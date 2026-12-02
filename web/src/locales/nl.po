@@ -1674,6 +1674,7 @@ msgid "Every {0} seconds while monitoring runs"
 msgstr "Elke {0} seconden zolang de bewaking loopt"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Off"
 msgstr "Uit"
 
@@ -1692,6 +1693,7 @@ msgid "Set up"
 msgstr "Instellen"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Turn off"
 msgstr "Uitzetten"
@@ -2231,6 +2233,7 @@ msgid "Settings saved."
 msgstr "Instellingen opgeslagen."
 
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Could not save settings."
 msgstr "De instellingen konden niet worden opgeslagen."
@@ -4332,3 +4335,39 @@ msgstr "Agrigate kent deze plek niet meer."
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate knows no place yet."
 msgstr "Agrigate kent nog geen plek."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset must contain its settings."
+msgstr "Een voorinstelling voor identiteiten moet haar instellingen bevatten."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
+msgstr "Een voorinstelling voor identiteiten laat Agrigate weg: het adres, het token en de plekken zijn van elke installatie zelf."
+
+#: src/lib/remote/identities.remote.ts
+msgid "This identity is no longer there. Reload the page."
+msgstr "Deze identiteit is er niet meer. Laad de pagina opnieuw."
+
+#: src/lib/remote/identities.remote.ts
+msgid "The models of this identity cannot be downloaded now. Try again later."
+msgstr "De modellen van deze identiteit kunnen nu niet worden gedownload. Probeer het later opnieuw."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Choose what the cameras recognise."
+msgstr "Kies wat de camera’s herkennen."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "There is no identity to turn on yet."
+msgstr "Er is nog geen identiteit om aan te zetten."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "On. Newer settings of this identity are taken by themselves."
+msgstr "Aan. Nieuwere instellingen van deze identiteit worden vanzelf overgenomen."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Own settings"
+msgstr "Eigen instellingen"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "On, as set in config.json."
+msgstr "Aan, zoals ingesteld in config.json."

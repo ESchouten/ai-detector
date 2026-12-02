@@ -10,6 +10,7 @@
 	import { DAYS_WANTED } from '$lib/individuals';
 	import type { Identity } from '$lib/live-preview';
 	import LiveNaming from '$lib/components/live-naming.svelte';
+	import IdentityProvider from './identity-provider.svelte';
 	import SightingGroup from './sighting-group.svelte';
 	import SightingPicture from '$lib/components/sighting-picture.svelte';
 
@@ -169,4 +170,6 @@
 			<p class="text-sm text-muted-foreground">No identities named yet.</p>
 		{/if}
 	</section>
+
+	<IdentityProvider cameras={data.cameras} />
 </section>

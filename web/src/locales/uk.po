@@ -580,6 +580,7 @@ msgstr "Кожне підключення до ШІ повинно мати ун
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/cameras.ts
+#: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "Цієї камери більше немає."
 
@@ -1187,6 +1188,7 @@ msgstr "Готово"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/lib/components/recording-viewer.svelte
 #: src/lib/components/setup-finish.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Cancel"
 msgstr "Скасувати"
 
@@ -1303,6 +1305,7 @@ msgstr "Залишити поточне підключення"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Saving…"
@@ -1668,6 +1671,7 @@ msgid "Every {0} seconds while monitoring runs"
 msgstr "Кожні {0} с під час спостереження"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Off"
 msgstr "Вимкнено"
 
@@ -1676,14 +1680,17 @@ msgid "Nothing is called."
 msgstr "Нічого не викликається."
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Change"
 msgstr "Змінити"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Set up"
 msgstr "Налаштувати"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Turn off"
 msgstr "Вимкнути"
 
@@ -2222,6 +2229,7 @@ msgid "Settings saved."
 msgstr "Налаштування збережено."
 
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Could not save settings."
 msgstr "Не вдалося зберегти налаштування."
 
@@ -2248,6 +2256,7 @@ msgstr "Зачекайте…"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
 msgstr "Зберегти"
@@ -3134,6 +3143,8 @@ msgid "Enter the complete address, starting with https://."
 msgstr "Введіть повну адресу, що починається з https://."
 
 #: src/lib/configuration.ts
+#: src/lib/individuals.ts
+#: src/lib/individuals.ts
 msgid "Use an address that starts with http:// or https://."
 msgstr "Використовуйте адресу, що починається з http:// або https://."
 
@@ -4243,3 +4254,78 @@ msgstr "На бирці прочитано {0}. Перевірте номер н
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "This number was read from its tag."
 msgstr "Цей номер прочитано з бирки."
+
+#: src/lib/server/configuration/store.ts
+msgid "Turn on identities before connecting a milking robot."
+msgstr "Спочатку ввімкніть розпізнавання особин, потім підключайте доїльний робот."
+
+#. 0: place
+#: src/lib/components/detection-area.svelte
+msgid "Tap the corners of the spot where an animal stands while {0} reads who it is. One that stood there and walks away gets that name."
+msgstr "Торкніться кутів місця, де стоїть тварина, поки {0} зчитує, хто це. Тварина, яка стояла там і пішла, отримує це ім’я."
+
+#: src/lib/components/detection-area.svelte
+msgid "Not in this picture"
+msgstr "Немає на цьому зображенні"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Names from the milking robot"
+msgstr "Імена від доїльного робота"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate address"
+msgstr "Адреса Agrigate"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate has to run on this computer or on one in the same network."
+msgstr "Agrigate має працювати на цьому комп’ютері або на комп’ютері в тій самій мережі."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate token"
+msgstr "Токен Agrigate"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Leave empty when Agrigate runs on this computer."
+msgstr "Залиште порожнім, якщо Agrigate працює на цьому комп’ютері."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "No milking robot is connected."
+msgstr "Доїльний робот не підключено."
+
+#. 0: host
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate at {0}"
+msgstr "Agrigate за адресою {0}"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate does not accept the token."
+msgstr "Agrigate не приймає токен."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate does not answer. Check that it is running and that the address is right."
+msgstr "Agrigate не відповідає. Перевірте, чи він запущений і чи правильна адреса."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate no longer knows this robot."
+msgstr "Agrigate більше не знає цей робот."
+
+#. 0: marked.map((camera) => camera.label).join(', ')
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Marked on {0}"
+msgstr "Позначено на: {0}"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Choose a camera to mark it in the picture."
+msgstr "Виберіть камеру, щоб позначити його на зображенні."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate knows no milking robot yet."
+msgstr "Agrigate ще не знає жодного доїльного робота."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "A milking robot knows which animal it milks. Connect it through Agrigate and mark the robot in a camera’s picture. An animal that leaves the robot then gets its number by itself, and pictures of it are saved under that number."
+msgstr "Доїльний робот знає, яку тварину він доїть. Підключіть його через Agrigate і позначте робот на зображенні з камери. Тварина, яка виходить із робота, сама отримує свій номер, а її знімки зберігаються під цим номером."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate answers."
+msgstr "Agrigate відповідає."

@@ -580,6 +580,7 @@ msgstr "每个 AI 连接都需要一个唯一的名称。"
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/cameras.ts
+#: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "此摄像头已不存在。"
 
@@ -1187,6 +1188,7 @@ msgstr "完成"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/lib/components/recording-viewer.svelte
 #: src/lib/components/setup-finish.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Cancel"
 msgstr "取消"
 
@@ -1303,6 +1305,7 @@ msgstr "保留当前连接"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Saving…"
@@ -1668,6 +1671,7 @@ msgid "Every {0} seconds while monitoring runs"
 msgstr "监控运行期间每 {0} 秒一次"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Off"
 msgstr "关闭"
 
@@ -1676,14 +1680,17 @@ msgid "Nothing is called."
 msgstr "不调用任何地址。"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Change"
 msgstr "更改"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Set up"
 msgstr "设置"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Turn off"
 msgstr "关闭"
 
@@ -2222,6 +2229,7 @@ msgid "Settings saved."
 msgstr "设置已保存。"
 
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Could not save settings."
 msgstr "无法保存设置。"
 
@@ -2248,6 +2256,7 @@ msgstr "请稍候…"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
 msgstr "保存"
@@ -3104,6 +3113,8 @@ msgid "Enter the complete address, starting with https://."
 msgstr "请输入以 https:// 开头的完整地址。"
 
 #: src/lib/configuration.ts
+#: src/lib/individuals.ts
+#: src/lib/individuals.ts
 msgid "Use an address that starts with http:// or https://."
 msgstr "请使用以 http:// 或 https:// 开头的地址。"
 
@@ -4188,3 +4199,78 @@ msgstr "标牌上读到的是 {0}。请对照图片核对号码。"
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "This number was read from its tag."
 msgstr "这个号码是从它的标牌上读出的。"
+
+#: src/lib/server/configuration/store.ts
+msgid "Turn on identities before connecting a milking robot."
+msgstr "请先开启身份功能，再连接挤奶机器人。"
+
+#. 0: place
+#: src/lib/components/detection-area.svelte
+msgid "Tap the corners of the spot where an animal stands while {0} reads who it is. One that stood there and walks away gets that name."
+msgstr "点按动物站立位置的各个角，也就是 {0} 读取它是谁时它所在的地方。在那里站过然后离开的动物会得到这个名字。"
+
+#: src/lib/components/detection-area.svelte
+msgid "Not in this picture"
+msgstr "不在这个画面中"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Names from the milking robot"
+msgstr "来自挤奶机器人的名字"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate address"
+msgstr "Agrigate 地址"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate has to run on this computer or on one in the same network."
+msgstr "Agrigate 必须运行在这台电脑上，或同一网络中的另一台电脑上。"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate token"
+msgstr "Agrigate 令牌"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Leave empty when Agrigate runs on this computer."
+msgstr "如果 Agrigate 运行在这台电脑上，请留空。"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "No milking robot is connected."
+msgstr "尚未连接挤奶机器人。"
+
+#. 0: host
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate at {0}"
+msgstr "位于 {0} 的 Agrigate"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate does not accept the token."
+msgstr "Agrigate 不接受这个令牌。"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate does not answer. Check that it is running and that the address is right."
+msgstr "Agrigate 没有响应。请检查它是否在运行，地址是否正确。"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate no longer knows this robot."
+msgstr "Agrigate 已不再识别这台机器人。"
+
+#. 0: marked.map((camera) => camera.label).join(', ')
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Marked on {0}"
+msgstr "已在 {0} 上标出"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Choose a camera to mark it in the picture."
+msgstr "选择一个摄像头，在画面中标出它。"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate knows no milking robot yet."
+msgstr "Agrigate 还没有发现挤奶机器人。"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "A milking robot knows which animal it milks. Connect it through Agrigate and mark the robot in a camera’s picture. An animal that leaves the robot then gets its number by itself, and pictures of it are saved under that number."
+msgstr "挤奶机器人知道它在给哪头动物挤奶。通过 Agrigate 连接它，并在摄像头画面中标出机器人。离开机器人的动物会自动得到它的编号，它的照片也会保存在这个编号下。"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate answers."
+msgstr "Agrigate 有响应。"

@@ -335,6 +335,8 @@ def self_set_threshold(
             for sighting in sightings
             if sighting.session == session and sighting.asks
         ]
+        if not queries:
+            continue
         gallery = [sighting for sighting in sightings if sighting.session != session]
         candidates = sorted(
             {query.name for query in queries} & {known.name for known in gallery}

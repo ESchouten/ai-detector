@@ -15,6 +15,7 @@ from aidetector.adapters.individuals.herd import (
     InsideIdentifier,
     TrackIdentifier,
 )
+from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.records import (
     GroupsFile,
     SightingRecord,
@@ -877,3 +878,146 @@ def test_tags_are_not_looked_for_without_a_reader(tmp_path):
     assert plain is not None
     assert plain.tag is None
     assert not (herd.sightings / plain.sighting / "tag.json").exists()
+
+
+# The left quarter of the picture is a milking robot's box: PLACES[0] is in it.
+ROBOT = ((0, 0), (0.3, 0), (0.3, 1), (0, 1))
+
+
+class Robot:
+    """An identity provider that names, one after the other, who it was told."""
+
+    def __init__(self, *names):
+        self.names = list(names)
+
+    def named(self, place, after, until):
+        return self.names.pop(0) if self.names else None
+
+    def serving(self, place, at):
+        return False
+
+
+def at_robot(herd, *names):
+    return TrackIdentifier(
+        herd, {SOURCE: [ProviderPlace("Robot 1", ROBOT, Robot(*names))]}
+    )
+
+
+def visit(identifier, day, track, coat, beside=()):
+    """A cow stands in the robot for five seconds, walks out of it and is in
+    view for five more, from the sixth with `beside` in the picture; then
+    nobody is seen for a while."""
+    for second in range(5):
+        identifier.observe(SOURCE, observation(day, second, [(track, coat, PLACES[0])]))
+    for second in range(5, 11):
+        cows = [(track, coat, PLACES[1]), *(beside if second > 8 else ())]
+        identifier.observe(SOURCE, observation(day, second, cows))
+    for second in range(11, 23):
+        identifier.observe(SOURCE, observation(day, second, []))
+    identifier.herd.flush()
+
+
+def provided(herd):
+    return json.loads((herd.directory / "provided.json").read_text())["names"]
+
+
+def test_a_track_that_leaves_a_providers_place_is_kept_under_the_providers_name(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(herd_module, "LOOKING", 0)
+    herd = herd_of(tmp_path)
+    identifier = at_robot(herd, "412", "412")
+    visit(identifier, 1, 1, "412")
+
+    [(sighting, given)] = provided(herd).items()
+    assert given == "412"
+    record = SightingRecord.model_validate_json(
+        (herd.sightings / sighting / "sighting.json").read_text()
+    )
+    # Her pictures since she left, a second after she was last inside.
+    assert (record.seen, record.track, record.crops) == ("2026-10-01T12:00:06", 1, 4)
+    assert not (herd.directory / "names.json").exists()
+    assert herd.known().names == {sighting: "412"}
+
+    # The track she left as shows the name at once, also in its events.
+    live = identifier.identity(SOURCE, 1)
+    assert live is not None and live.sighting != sighting
+    assert (live.name, live.recognised) == ("412", True)
+
+    # Another day she is suggested: a provider's names set no threshold.
+    watch(identifier, 6, [(7, "412", PLACES[2])])
+    herd.flush()
+    later = identifier.identity(SOURCE, 7)
+    assert later is not None
+    assert ([c.name for c in later.candidates], later.name) == (["412"], None)
+    visit(identifier, 2, 2, "412")
+    assert herd.known().threshold is None
+    assert len(herd.known().gallery.pictures) == 8
+
+
+def test_a_person_can_rename_a_providers_sighting_or_take_its_name_off(tmp_path):
+    herd = herd_of(tmp_path)
+    identifier = at_robot(herd, "412", "233")
+    visit(identifier, 1, 1, "412")
+    visit(identifier, 2, 2, "233")
+    first, second = provided(herd)
+
+    name(herd, {first: "87"})
+    assert herd.known().names == {first: "87", second: "233"}
+    assert herd.known().provided == {second}
+
+    (herd.directory / "names.json").write_text(
+        json.dumps({"version": 1, "names": {}, "unnamed": [second]}), encoding="utf-8"
+    )
+    assert herd.known().names == {first: "412"}
+    # Without a name it waits to be named like any other sighting.
+    herd.regroup()
+    assert second in [
+        sighting for group in groups(herd) for sighting in group.sightings
+    ]
+
+
+def test_only_a_names_latest_provided_sightings_are_kept_and_compared(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(herd_module, "PROVIDED_KEPT", 2)
+    monkeypatch.setattr(herd_module, "PROVIDED_KNOWN", 1)
+    herd = herd_of(tmp_path)
+    identifier = at_robot(herd, "412", "412", "233", "412", "412")
+    visit(identifier, 1, 1, "412")
+    visit(identifier, 2, 2, "412")
+    first, second = provided(herd)
+    # A sighting a person named too is that person's, and stays.
+    name(herd, {first: "412"})
+    visit(identifier, 3, 3, "233")
+    visit(identifier, 4, 4, "412")
+    visit(identifier, 5, 5, "412")
+
+    kept = provided(herd)
+    assert list(kept.values()) == ["412", "233", "412", "412"]
+    assert first in kept and second not in kept
+    assert not (herd.sightings / second).exists()
+    compared = {sighting for sighting, _ in herd.known().gallery.pictures}
+    assert compared == {first, list(kept)[1], list(kept)[3]}
+
+
+def test_a_named_track_is_followed_until_another_box_covers_it(tmp_path):
+    herd = herd_of(tmp_path)
+    identifier = at_robot(herd, "412", "233")
+    x1, y1, x2, y2 = PLACES[1]
+    visit(identifier, 1, 1, "412", beside=[(9, "87", (x1 + 20, y1, x2 + 20, y2))])
+    [sighting] = provided(herd)
+    record = SightingRecord.model_validate_json(
+        (herd.sightings / sighting / "sighting.json").read_text()
+    )
+    # Seconds 7 and 8; from 9 on a tracker may go on with the other one.
+    assert record.crops == 2
+
+    # One covered from the moment she left leaves no picture, so no sighting.
+    for second in range(5):
+        identifier.observe(SOURCE, observation(2, second, [(2, "233", PLACES[0])]))
+    watch_beside = [(2, "233", PLACES[1]), (8, "87", (x1 + 20, y1, x2 + 20, y2))]
+    for second in range(5, 23):
+        identifier.observe(SOURCE, observation(2, second, watch_beside))
+    herd.flush()
+    assert list(provided(herd)) == [sighting]

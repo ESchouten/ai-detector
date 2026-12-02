@@ -1,5 +1,67 @@
 {
   "$defs": {
+    "AgrigateConfig": {
+      "additionalProperties": false,
+      "description": "Agrigate's farm service, which reads who is at a place from the farm's\nown systems, such as its milking robots.",
+      "properties": {
+        "url": {
+          "default": "http://localhost:8099",
+          "description": "Where the farm service answers.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Url",
+          "type": "string"
+        },
+        "token": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The farm service's token, when it asks for one.",
+          "title": "Token"
+        },
+        "places": {
+          "description": "Per camera source, the area in its picture of each place where the farm service says who is, such as a milking robot, by the name or ID the service gives the place. An individual that a detector tracks and outlines there gets the place's name for her as she leaves.",
+          "patternProperties": {
+            "\\S": {
+              "patternProperties": {
+                "\\S": {
+                  "description": "Polygon corners as x, y fractions of the picture's width and height.",
+                  "items": {
+                    "items": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Places",
+          "type": "object"
+        }
+      },
+      "title": "AgrigateConfig",
+      "type": "object"
+    },
     "CoatConfig": {
       "additionalProperties": false,
       "description": "Compare the coat details of a track and the individuals it resembles most.",
@@ -337,6 +399,18 @@
           ],
           "default": null,
           "description": "Also read the number on each individual's tag and suggest it as the name; needs tags some 50 pixels high."
+        },
+        "providers": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProvidersConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Name the individuals that leave a place where a provider says who is."
         }
       },
       "required": [
@@ -376,6 +450,20 @@
         }
       },
       "title": "OnnxConfig",
+      "type": "object"
+    },
+    "ProvidersConfig": {
+      "additionalProperties": false,
+      "description": "Who else says which individual is where: identity providers.",
+      "properties": {
+        "agrigate": {
+          "$ref": "#/$defs/AgrigateConfig"
+        }
+      },
+      "required": [
+        "agrigate"
+      ],
+      "title": "ProvidersConfig",
       "type": "object"
     },
     "QuietHours": {

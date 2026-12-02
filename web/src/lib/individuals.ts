@@ -70,3 +70,40 @@ export const nameSightingsInput = v.object({
 	/** Whether the name was a Yes to the detector's guess. */
 	confirmed: v.boolean()
 });
+
+/** A place where an identity provider says who is, such as a milking robot. */
+export interface ProviderPlace {
+	name: string;
+	/** Whether the provider knows the place; one it no longer knows can still be marked. */
+	known: boolean;
+	/** Where it is marked in camera pictures, as fractions of each picture, by camera ID. */
+	areas: Record<string, [number, number][]>;
+}
+
+/** Why the provider's places are not listed: no answer that is understood, or a refused token. */
+export type ProviderProblem = 'unreachable' | 'token';
+
+/** Where Agrigate's farm service answers when it runs on this computer. */
+export const AGRIGATE_ADDRESS = 'http://localhost:8099';
+
+/** Agrigate's farm service: where it answers, and its token when it asks for one. */
+export const providerInput = v.nullable(
+	v.object({
+		url: v.pipe(
+			v.string(),
+			v.trim(),
+			v.url(() => 'Use an address that starts with http:// or https://.'),
+			v.regex(/^https?:\/\//i, () => 'Use an address that starts with http:// or https://.')
+		),
+		token: v.pipe(v.string(), v.trim())
+	})
+);
+
+const fraction = v.pipe(v.number(), v.minValue(0), v.maxValue(1));
+
+/** A place's area in a camera's picture; fewer than three corners take the place off the camera. */
+export const placeInput = v.object({
+	camera: v.string(),
+	place: v.pipe(v.string(), v.trim(), v.minLength(1)),
+	area: v.array(v.tuple([fraction, fraction]))
+});

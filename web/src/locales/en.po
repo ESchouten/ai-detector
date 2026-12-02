@@ -580,6 +580,7 @@ msgstr "Each AI connection needs a unique name."
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/cameras.ts
+#: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "This camera no longer exists."
 
@@ -1187,6 +1188,7 @@ msgstr "Done"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/lib/components/recording-viewer.svelte
 #: src/lib/components/setup-finish.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Cancel"
 msgstr "Cancel"
 
@@ -1303,6 +1305,7 @@ msgstr "Keep current connection"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Saving…"
@@ -1668,6 +1671,7 @@ msgid "Every {0} seconds while monitoring runs"
 msgstr "Every {0} seconds while monitoring runs"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Off"
 msgstr "Off"
 
@@ -1676,14 +1680,17 @@ msgid "Nothing is called."
 msgstr "Nothing is called."
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Change"
 msgstr "Change"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Set up"
 msgstr "Set up"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Turn off"
 msgstr "Turn off"
 
@@ -2222,6 +2229,7 @@ msgid "Settings saved."
 msgstr "Settings saved."
 
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Could not save settings."
 msgstr "Could not save settings."
 
@@ -2248,6 +2256,7 @@ msgstr "Please wait…"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
 msgstr "Save"
@@ -3114,6 +3123,8 @@ msgid "Enter the complete address, starting with https://."
 msgstr "Enter the complete address, starting with https://."
 
 #: src/lib/configuration.ts
+#: src/lib/individuals.ts
+#: src/lib/individuals.ts
 msgid "Use an address that starts with http:// or https://."
 msgstr "Use an address that starts with http:// or https://."
 
@@ -4207,3 +4218,78 @@ msgstr "Its tag was read as {0}. Check the number in the picture."
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "This number was read from its tag."
 msgstr "This number was read from its tag."
+
+#: src/lib/server/configuration/store.ts
+msgid "Turn on identities before connecting a milking robot."
+msgstr "Turn on identities before connecting a milking robot."
+
+#. 0: place
+#: src/lib/components/detection-area.svelte
+msgid "Tap the corners of the spot where an animal stands while {0} reads who it is. One that stood there and walks away gets that name."
+msgstr "Tap the corners of the spot where an animal stands while {0} reads who it is. One that stood there and walks away gets that name."
+
+#: src/lib/components/detection-area.svelte
+msgid "Not in this picture"
+msgstr "Not in this picture"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Names from the milking robot"
+msgstr "Names from the milking robot"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate address"
+msgstr "Agrigate address"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate has to run on this computer or on one in the same network."
+msgstr "Agrigate has to run on this computer or on one in the same network."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate token"
+msgstr "Agrigate token"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Leave empty when Agrigate runs on this computer."
+msgstr "Leave empty when Agrigate runs on this computer."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "No milking robot is connected."
+msgstr "No milking robot is connected."
+
+#. 0: host
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate at {0}"
+msgstr "Agrigate at {0}"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate does not accept the token."
+msgstr "Agrigate does not accept the token."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate does not answer. Check that it is running and that the address is right."
+msgstr "Agrigate does not answer. Check that it is running and that the address is right."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate no longer knows this robot."
+msgstr "Agrigate no longer knows this robot."
+
+#. 0: marked.map((camera) => camera.label).join(', ')
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Marked on {0}"
+msgstr "Marked on {0}"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Choose a camera to mark it in the picture."
+msgstr "Choose a camera to mark it in the picture."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate knows no milking robot yet."
+msgstr "Agrigate knows no milking robot yet."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "A milking robot knows which animal it milks. Connect it through Agrigate and mark the robot in a camera’s picture. An animal that leaves the robot then gets its number by itself, and pictures of it are saved under that number."
+msgstr "A milking robot knows which animal it milks. Connect it through Agrigate and mark the robot in a camera’s picture. An animal that leaves the robot then gets its number by itself, and pictures of it are saved under that number."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate answers."
+msgstr "Agrigate answers."

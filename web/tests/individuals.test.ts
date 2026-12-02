@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
+import { agrigatePlaces } from '../src/lib/server/agrigate.ts';
 import { IndividualsFolder, SightingMissingError } from '../src/lib/server/individuals-folder.ts';
+import { writeJson } from '../src/lib/server/json-file.ts';
+import { settingsStore } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
 
 const id = (digit: string) => digit.repeat(32);
@@ -138,7 +141,8 @@ test('naming writes the whole names file the detector reads, and a name can be t
 	assert.deepEqual(written, {
 		version: 1,
 		names: { [id('1')]: '412', [id('2')]: '412', [id('3')]: '87' },
-		confirmed: []
+		confirmed: [],
+		unnamed: []
 	});
 	const overview = await folder.overview();
 	assert.deepEqual(
@@ -182,6 +186,39 @@ test("a name given by a Yes to the detector's guess is marked so, until it is ty
 	await folder.name([id('2')], '87');
 	await folder.unname([id('3')]);
 	assert.deepEqual(await confirmed(), []);
+});
+
+test('a sighting has the name an identity provider gave it, until a person names it or takes that name off', async (t) => {
+	const directory = await temporaryDirectory(t, 'individuals-');
+	const folder = new IndividualsFolder(directory);
+	for (const digit of ['1', '2', '3']) await sighting(directory, id(digit), '2026-10-01T12:00:00');
+	await writeFile(
+		path.join(directory, 'provided.json'),
+		JSON.stringify({ version: 1, names: { [id('1')]: '412', [id('2')]: '412', [id('3')]: '87' } })
+	);
+	const named = async () =>
+		(await folder.overview()).named.map((identity) => [identity.name, identity.ids]);
+	const unnamed = async () =>
+		JSON.parse(await readFile(path.join(directory, 'names.json'), 'utf8')).unnamed;
+
+	assert.deepEqual(await named(), [
+		['87', [id('3')]],
+		['412', [id('1'), id('2')]]
+	]);
+	assert.equal((await folder.sighting(id('3')))?.name, '87');
+
+	await folder.name([id('2')], '87');
+	await folder.unname([id('1')]);
+	assert.deepEqual(await named(), [['87', [id('2'), id('3')]]]);
+	assert.equal((await folder.overview()).unnamed, 1);
+	assert.deepEqual(await unnamed(), [id('1')]);
+
+	// Its own name taken off again, it has no name: not the provider's either.
+	await folder.unname([id('2')]);
+	assert.deepEqual(await named(), [['87', [id('3')]]]);
+	assert.deepEqual(await unnamed(), [id('1'), id('2')]);
+	await folder.name([id('1')], '412');
+	assert.deepEqual(await unnamed(), [id('2')]);
 });
 
 test('only existing sightings can be named and only their pictures are served', async (t) => {
@@ -230,4 +267,86 @@ test('a sighting carries the number read from its tag once the detector suggests
 	});
 	const [group] = (await folder.overview()).groups;
 	assert.equal(group.shown[0].tag?.number, '5359');
+});
+
+test('a milking robot is connected and marked in the picture of a camera, which it follows', async (t) => {
+	const source = 'rtsp://camera.local/barn';
+	const { files, store } = await settingsStore(t);
+	const detector = {
+		detection: { source: [source] },
+		yolo: { model: 'cows-seg.onnx', task: 'segment', tracking: true }
+	};
+	await writeJson(files.config, { detectors: [detector] });
+	await writeJson(files.app, {});
+	const agrigate = async () => (await store.read()).config.individuals?.providers?.agrigate;
+	const connection = { url: 'http://192.168.1.20:8099', token: '' };
+	await assert.rejects(store.saveIdentityProvider(connection), /Turn on identities/);
+
+	await writeJson(files.config, {
+		detectors: [detector],
+		individuals: { model: 'herd.onnx', labels: 'cow' }
+	});
+	await store.saveIdentityProvider(connection);
+	assert.deepEqual(await agrigate(), { url: connection.url, token: null });
+
+	const [camera] = (await store.read()).app.streams;
+	const area: [number, number][] = [
+		[0.1, 0.2],
+		[0.4, 0.2],
+		[0.4, 0.9]
+	];
+	await store.savePlace({ camera: camera.id, place: 'Robot 1', area });
+	await store.savePlace({ camera: camera.id, place: 'Robot 2', area });
+	await assert.rejects(
+		store.savePlace({ camera: 'removed', place: 'Robot 1', area }),
+		/no longer exists/
+	);
+	// Changing the connection keeps what is marked.
+	await store.saveIdentityProvider({ ...connection, token: 'farm-secret' });
+	assert.deepEqual(await agrigate(), {
+		url: connection.url,
+		token: 'farm-secret',
+		places: { [source]: { 'Robot 1': area, 'Robot 2': area } }
+	});
+
+	const moved = 'rtsp://camera.local/moved';
+	await store.saveCamera({ id: camera.id, source: moved, label: 'Barn' });
+	await store.savePlace({ camera: camera.id, place: 'Robot 2', area: [] });
+	assert.deepEqual((await agrigate())?.places, { [moved]: { 'Robot 1': area } });
+	await store.savePlace({ camera: camera.id, place: 'Robot 1', area: [] });
+	assert.deepEqual((await agrigate())?.places, {});
+
+	await store.saveIdentityProvider(null);
+	assert.equal(await agrigate(), undefined);
+});
+
+test("Agrigate's places are listed by name, or it is said why not", async (t) => {
+	const requests: { url: string; init: RequestInit }[] = [];
+	let answer: () => Response = () =>
+		Response.json({ places: [{ id: '10.4.1.102', name: 'Robot 2', kind: 'milkingRobot' }] });
+	t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+		requests.push({ url, init });
+		return answer();
+	});
+	assert.deepEqual(await agrigatePlaces({ url: 'http://farm.local:8099/', token: 'secret' }), [
+		'Robot 2'
+	]);
+	assert.equal(requests[0].url, 'http://farm.local:8099/api/identity/places');
+	assert.deepEqual(requests[0].init.headers, { Authorization: 'Bearer secret' });
+
+	assert.deepEqual(await agrigatePlaces({}), ['Robot 2']);
+	assert.equal(requests[1].url, 'http://localhost:8099/api/identity/places');
+	assert.deepEqual(requests[1].init.headers, {});
+
+	answer = () => Response.json({ error: 'unauthorized' }, { status: 401 });
+	assert.equal(await agrigatePlaces({}), 'token');
+	for (const other of [
+		() => new Response('Not found', { status: 404 }),
+		() => {
+			throw new TypeError('fetch failed');
+		}
+	]) {
+		answer = other;
+		assert.equal(await agrigatePlaces({}), 'unreachable');
+	}
 });

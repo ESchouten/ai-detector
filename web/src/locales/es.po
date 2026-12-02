@@ -580,6 +580,7 @@ msgstr "Cada conexión de IA necesita un nombre único."
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/cameras.ts
+#: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "Esta cámara ya no existe."
 
@@ -1187,6 +1188,7 @@ msgstr "Hecho"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/lib/components/recording-viewer.svelte
 #: src/lib/components/setup-finish.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Cancel"
 msgstr "Cancelar"
 
@@ -1303,6 +1305,7 @@ msgstr "Mantener conexión actual"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Saving…"
@@ -1668,6 +1671,7 @@ msgid "Every {0} seconds while monitoring runs"
 msgstr "Cada {0} segundos mientras la vigilancia está activa"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Off"
 msgstr "Desactivado"
 
@@ -1676,14 +1680,17 @@ msgid "Nothing is called."
 msgstr "No se llama a ninguna dirección."
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Change"
 msgstr "Cambiar"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Set up"
 msgstr "Configurar"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Turn off"
 msgstr "Desactivar"
 
@@ -2222,6 +2229,7 @@ msgid "Settings saved."
 msgstr "Ajustes guardados."
 
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Could not save settings."
 msgstr "No se pudieron guardar los ajustes."
 
@@ -2248,6 +2256,7 @@ msgstr "Espere…"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
 msgstr "Guardar"
@@ -3124,6 +3133,8 @@ msgid "Enter the complete address, starting with https://."
 msgstr "Introduzca la dirección completa, empezando por https://."
 
 #: src/lib/configuration.ts
+#: src/lib/individuals.ts
+#: src/lib/individuals.ts
 msgid "Use an address that starts with http:// or https://."
 msgstr "Use una dirección que empiece por http:// o https://."
 
@@ -4225,3 +4236,78 @@ msgstr "En la marca se leyó {0}. Compruebe el número en la foto."
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "This number was read from its tag."
 msgstr "Este número se leyó en su marca."
+
+#: src/lib/server/configuration/store.ts
+msgid "Turn on identities before connecting a milking robot."
+msgstr "Active primero las identidades antes de conectar un robot de ordeño."
+
+#. 0: place
+#: src/lib/components/detection-area.svelte
+msgid "Tap the corners of the spot where an animal stands while {0} reads who it is. One that stood there and walks away gets that name."
+msgstr "Toque las esquinas del lugar donde está un animal mientras {0} lee quién es. Un animal que estuvo allí y se marcha recibe ese nombre."
+
+#: src/lib/components/detection-area.svelte
+msgid "Not in this picture"
+msgstr "No está en esta imagen"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Names from the milking robot"
+msgstr "Nombres del robot de ordeño"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate address"
+msgstr "Dirección de Agrigate"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate has to run on this computer or on one in the same network."
+msgstr "Agrigate debe funcionar en este ordenador o en uno de la misma red."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate token"
+msgstr "Token de Agrigate"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Leave empty when Agrigate runs on this computer."
+msgstr "Déjelo vacío si Agrigate funciona en este ordenador."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "No milking robot is connected."
+msgstr "No hay ningún robot de ordeño conectado."
+
+#. 0: host
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate at {0}"
+msgstr "Agrigate en {0}"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate does not accept the token."
+msgstr "Agrigate no acepta el token."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate does not answer. Check that it is running and that the address is right."
+msgstr "Agrigate no responde. Compruebe que está en marcha y que la dirección es correcta."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate no longer knows this robot."
+msgstr "Agrigate ya no conoce este robot."
+
+#. 0: marked.map((camera) => camera.label).join(', ')
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Marked on {0}"
+msgstr "Marcado en {0}"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Choose a camera to mark it in the picture."
+msgstr "Elija una cámara para marcarlo en la imagen."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate knows no milking robot yet."
+msgstr "Agrigate aún no conoce ningún robot de ordeño."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "A milking robot knows which animal it milks. Connect it through Agrigate and mark the robot in a camera’s picture. An animal that leaves the robot then gets its number by itself, and pictures of it are saved under that number."
+msgstr "Un robot de ordeño sabe qué animal ordeña. Conéctelo mediante Agrigate y marque el robot en la imagen de una cámara. Un animal que sale del robot recibe entonces su número por sí solo, y sus fotos se guardan con ese número."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate answers."
+msgstr "Agrigate responde."

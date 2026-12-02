@@ -6,7 +6,7 @@ import logging
 import shutil
 import tempfile
 from bisect import bisect_left
-from collections import OrderedDict, deque
+from collections import OrderedDict, defaultdict, deque
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -24,10 +24,12 @@ from pydantic import ValidationError
 from aidetector.adapters.individuals.coat import CoatModel, Described
 from aidetector.adapters.individuals.embedding import EmbeddingModel
 from aidetector.adapters.individuals.grouping import group
+from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.records import (
     CoatRecord,
     GroupsFile,
     NamesFile,
+    ProvidedFile,
     SightingGroup,
     SightingRecord,
     Suggestion,
@@ -124,6 +126,16 @@ TAG_LOOK = 2.0
 TAG_SURE = 0.9
 TAG_AGREEING = 2
 TAG_CROPS = 16
+# A track that left a place where an identity provider named it is followed
+# for FOLLOWED seconds of source time, until another box covers it, since a
+# tracker may then go on with the other one, or until it has gone. Its
+# PROVIDED_CROPS best pictures of that time are saved as a sighting with the
+# provider's name. Of each name the latest PROVIDED_KEPT such sightings are
+# kept, and the latest PROVIDED_KNOWN are compared against.
+FOLLOWED = 120.0
+PROVIDED_CROPS = 8
+PROVIDED_KEPT = 50
+PROVIDED_KNOWN = 10
 
 
 @dataclass(frozen=True)
@@ -135,6 +147,8 @@ class Known:
     # With a coat check: the threshold for scores with shared coat details
     # added, once it is set for these names or for the names before them.
     coat_threshold: float | None = None
+    # The sightings among `names` whose name an identity provider gave.
+    provided: frozenset[str] = frozenset()
 
 
 _NOTHING_KNOWN = Known(None, {}, Gallery.of(()), None)
@@ -156,6 +170,16 @@ def _ranked(
         given = gallery.names.index(first)
         order = [given, *(i for i in order if i != given)]
     return [(gallery.names[i], float(scores[i])) for i in order[:CANDIDATES]]
+
+
+def _latest(names: Mapping[str, str], count: int) -> dict[str, str]:
+    """The last `count` sightings of each name."""
+    sightings: defaultdict[str, list[str]] = defaultdict(list)
+    for sighting, name in names.items():
+        sightings[name].append(sighting)
+    return {
+        sighting: name for name, own in sightings.items() for sighting in own[-count:]
+    }
 
 
 def _covered(box: BoundingBox, others: Sequence[BoundingBox]) -> bool:
@@ -580,7 +604,8 @@ class Herd:
     """Named individuals and saved sightings in one folder, shared by every detector.
 
     Names are read again whenever names.json changes, so people can name
-    sightings while monitoring runs. Embeddings are kept per model file; a
+    sightings while monitoring runs, and whenever an identity provider named
+    one. Embeddings are kept per model file; a
     named sighting without one for the current model is embedded again from
     its pictures. Sightings are embedded and saved one at a time on the herd's
     own thread, so detection never waits for the model. With a coat check, a
@@ -617,6 +642,8 @@ class Herd:
         self._lock = Lock()
         self._known = _NOTHING_KNOWN
         self._index: dict[str, tuple[str, NDArray[np.float32]]] | None = None
+        # The names providers gave, oldest first; read from provided.json once.
+        self._provided: dict[str, str] | None = None
         self._work = ThreadPoolExecutor(1, thread_name_prefix="individuals")
         # Pictures that can be skipped: a track's later ones, on the herd's
         # thread, and those searched for tags, on their own.
@@ -657,17 +684,41 @@ class Herd:
             )
         return self._later[sighting]
 
+    def _provided_names(self) -> dict[str, str]:
+        if self._provided is None:
+            try:
+                content = (self.directory / "provided.json").read_bytes()
+            except FileNotFoundError:
+                self._provided = {}
+            else:
+                self._provided = ProvidedFile.model_validate_json(content).names
+        return self._provided
+
     def _load(self) -> Known:
         path = self.directory / "names.json"
+        given = self._provided_names()
         try:
             status = path.stat()
         except FileNotFoundError:
+            status = None
+        if status is None and not given:
             return _NOTHING_KNOWN
-        signature = (status.st_mtime_ns, status.st_size, self._richer)
+        stamp = (0, 0) if status is None else (status.st_mtime_ns, status.st_size)
+        signature = (stamp[0], stamp[1], self._richer)
         if signature == self._known.signature:
             return self._known
-        file = NamesFile.model_validate_json(path.read_bytes())
-        names = file.names
+        file = (
+            NamesFile()
+            if status is None
+            else NamesFile.model_validate_json(path.read_bytes())
+        )
+        # A person's own name for a sighting, or none, comes before a provider's.
+        provided = {
+            sighting: name
+            for sighting, name in given.items()
+            if sighting not in file.names and sighting not in file.unnamed
+        }
+        names = provided | file.names
         confirmed = set(file.confirmed)
         self._later = {
             sighting: vectors
@@ -678,7 +729,8 @@ class Herd:
         means = {
             sighting: mean for sighting, (_, mean) in self._sighting_index().items()
         }
-        for sighting_id, name in names.items():
+        compared = _latest(provided, PROVIDED_KNOWN) | file.names
+        for sighting_id, name in compared.items():
             sighting = self.sightings / sighting_id
             try:
                 record = SightingRecord.model_validate_json(
@@ -695,7 +747,9 @@ class Herd:
                     record.seen[:10],
                     vectors,
                     self._later_vectors(sighting_id),
-                    sighting_id not in confirmed,
+                    # Nor with a provider's: every visit brings more of them,
+                    # and asking with them all takes too long.
+                    sighting_id not in confirmed and sighting_id not in provided,
                 )
             )
             means[sighting_id] = _mean(vectors)
@@ -720,6 +774,7 @@ class Herd:
             gallery,
             threshold,
             None if threshold is None else self._known.coat_threshold,
+            frozenset(provided),
         )
         if self.coat is not None:
             self._coats.submit(
@@ -829,6 +884,13 @@ class Herd:
                 for _, sighting in removed:
                     del index[sighting]
                     self._remove(sighting)
+                # A person may have taken a provider's name off one of them.
+                provided = self._provided_names()
+                gone = [sighting for _, sighting in removed if sighting in provided]
+                for sighting in gone:
+                    del provided[sighting]
+                if gone:
+                    self._keep_provided(provided)
                 unnamed = unnamed[:GROUPED_MAX]
                 groups = []
                 if unnamed:
@@ -857,8 +919,50 @@ class Herd:
                     f"Cannot group sightings for naming: {error}"
                 ) from error
 
-    def save(self, record: SightingRecord, images: Sequence[Image], vectors) -> None:
-        """Publish a sighting's folder whole, so readers never see it half written."""
+    def _keep_provided(self, provided: Mapping[str, str]) -> None:
+        path = self.directory / "provided.json"
+        pending = path.with_suffix(f".{uuid4().hex}.tmp")
+        pending.write_text(
+            ProvidedFile(names=dict(provided)).model_dump_json(), encoding="utf-8"
+        )
+        pending.replace(path)
+
+    def _provide(self, sighting: str, name: str) -> None:
+        """Give a saved sighting a provider's name, and remove the oldest
+        sightings a provider gave that name beyond those kept. One a person
+        named too is that person's, and stays."""
+        with self._lock:
+            known = self._refresh()
+            try:
+                provided = self._provided_names()
+                provided[sighting] = name
+                own = [
+                    other
+                    for other, given in provided.items()
+                    if given == name
+                    and (other in known.provided or other not in known.names)
+                ]
+                for old in own[:-PROVIDED_KEPT]:
+                    del provided[old]
+                    if self._index is not None:
+                        self._index.pop(old, None)
+                    self._remove(old)
+                self._keep_provided(provided)
+            except OSError as error:
+                raise IdentificationUnavailable(
+                    f"Cannot keep a provider's name: {error}"
+                ) from error
+            self._richer += 1
+
+    def save(
+        self,
+        record: SightingRecord,
+        images: Sequence[Image],
+        vectors,
+        name: str | None = None,
+    ) -> None:
+        """Publish a sighting's folder whole, so readers never see it half
+        written; with the name an identity provider gave it, if one did."""
         staging = self.sightings / ".pending"
         try:
             staging.mkdir(parents=True, exist_ok=True)
@@ -878,6 +982,8 @@ class Herd:
         with self._lock:
             if self._index is not None:
                 self._index[record.id] = (record.seen, _mean(vectors))
+        if name is not None:
+            self._provide(record.id, name)
         with self._grouping:
             self._ungrouped = True
 
@@ -992,6 +1098,10 @@ class _Track:
         self.looked = seen
         # Tracks seen in the same picture: other individuals.
         self.beside: set[int] = set()
+        # The name an identity provider gave it at the place it left, and its
+        # pictures since it left, with when that was, while it is followed.
+        self.given: str | None = None
+        self.leaving: tuple[datetime, _Pictures] | None = None
         # The sighting's similarity to each named individual, with the names it
         # was compared against.
         self.compared: tuple[Known, NDArray[np.float32]] | None = None
@@ -1036,7 +1146,8 @@ def _decide(
     number = {name: index for index, name in enumerate(names)}
     given = []
     for track_id in order:
-        name = known.names.get(saved[track_id][1].id)
+        track, sighting = saved[track_id]
+        name = known.names.get(sighting.id) or track.given
         given.append(None if name is None else number.get(name))
     decisions = decide_together(
         [similarities(track, sighting) for track, sighting in saved.values()],
@@ -1109,12 +1220,25 @@ class TrackIdentifier:
     its embedding until that is done; an event compares its own tracks' coats
     before it decides, and waits for no other. An event of a detector that
     follows no individuals itself gets the tracks that were inside its boxes.
+    A track that leaves one of a source's `places` has the name an identity
+    provider gave there, and its pictures from then on are saved as a
+    sighting with that name.
     """
 
-    def __init__(self, herd: Herd):
+    def __init__(
+        self, herd: Herd, places: Mapping[str, Sequence[ProviderPlace]] | None = None
+    ):
         self.herd = herd
+        self._places = places or {}
+        for source, marked in self._places.items():
+            logger.info(
+                "Naming the individuals that leave %s on camera %s",
+                ", ".join(place.name for place in marked),
+                camera_id(source),
+            )
         self._tracks: dict[str, dict[int, _Track]] = {}
-        # Per source, how often a track was first seen beside another.
+        # Per source, how often its tracks have to be decided again: one was
+        # first seen beside another, or a provider named one.
         self._together: dict[str, int] = {}
         self._named: dict[str, _Naming] = {}
         # How many coat checks are done.
@@ -1124,35 +1248,95 @@ class TrackIdentifier:
         self._looked = -LOOKING
         self._failure: str | None = None
 
+    def _keep(
+        self,
+        source: str,
+        track_id: int,
+        label: str,
+        seen: datetime,
+        pictures: Sequence[_Seen],
+        event_id: str | None = None,
+        name: str | None = None,
+    ) -> _Sighting | None:
+        """Embed a track's pictures and save them as a sighting, on the herd's
+        thread; with the name an identity provider gave the track, if one did."""
+        if not pictures:
+            return None
+        vectors = self.herd.model.embed(
+            [_masked(seen.picture, seen.outline) for seen in pictures]
+        )
+        record = SightingRecord(
+            id=uuid4().hex,
+            camera=camera_id(source),
+            label=label,
+            track=track_id,
+            seen=seen.isoformat(),
+            event_id=event_id,
+            crops=len(pictures),
+            outlines=[list(seen.outline) for seen in pictures],
+        )
+        self.herd.save(record, [seen.picture for seen in pictures], vectors, name)
+        return _Sighting(record.id, vectors)
+
     def _save(
         self, source: str, track_id: int, track: _Track, event_id: str | None = None
     ) -> Future[_Sighting | None]:
         pictures = track.pictures.chosen()
         track.pictures = _Pictures()
-
-        def save() -> _Sighting | None:
-            if not pictures:
-                return None
-            vectors = self.herd.model.embed(
-                [_masked(seen.picture, seen.outline) for seen in pictures]
-            )
-            record = SightingRecord(
-                id=uuid4().hex,
-                camera=camera_id(source),
-                label=track.label,
-                track=track_id,
-                seen=track.first.isoformat(),
-                event_id=event_id,
-                crops=len(pictures),
-                outlines=[list(seen.outline) for seen in pictures],
-            )
-            self.herd.save(record, [seen.picture for seen in pictures], vectors)
-            return _Sighting(record.id, vectors)
-
-        track.sighting = self.herd.submit(save)
+        label, seen = track.label, track.first
+        track.sighting = self.herd.submit(
+            lambda: self._keep(source, track_id, label, seen, pictures, event_id)
+        )
         track.sighting.add_done_callback(_report_failure)
         track.asked = track.kept = track.last
         return track.sighting
+
+    def _name_departures(
+        self, source: str, tracks: dict[int, _Track], observation: Observation
+    ) -> None:
+        """Give each track that has just left a place the name an identity
+        provider gave there, and start following it."""
+        height, width = observation.image.shape[:2]
+        centres = {
+            track_id: ((box.x1 + box.x2) / 2 / width, (box.y1 + box.y2) / 2 / height)
+            for track_id, _, box in _tracked(observation, self.herd.labels)
+        }
+        for place in self._places.get(source, ()):
+            departures = place.departures(observation.date, centres)
+            for track_id, name in departures.items():
+                tracks[track_id].given = name
+                tracks[track_id].leaving = (observation.date, _Pictures(PROVIDED_CROPS))
+                self._together[source] = self._together.get(source, 0) + 1
+
+    def _follow(
+        self,
+        source: str,
+        track_id: int,
+        track: _Track,
+        observation: Observation | None = None,
+        box: BoundingBox | None = None,
+    ) -> None:
+        """Keep one more picture of a track that left a place, or save those
+        kept as a sighting with the provider's name: once the track has been
+        followed long enough or another box covers it, and, without a
+        picture, because it has gone."""
+        if track.leaving is None or track.given is None:
+            return
+        left, pictures = track.leaving
+        if (
+            observation is not None
+            and box is not None
+            and (observation.date - left).total_seconds() < FOLLOWED
+            and not _covered(box, observation.boxes)
+        ):
+            pictures.add(observation, box)
+            return
+        track.leaving = None
+        label, name, chosen = track.label, track.given, pictures.chosen()
+        logger.info("Keeping %d picture(s) of %s", len(chosen), name)
+        self.herd.submit(
+            lambda: self._keep(source, track_id, label, left, chosen, name=name)
+        ).add_done_callback(_report_failure)
 
     def _look_later(
         self,
@@ -1285,19 +1469,26 @@ class TrackIdentifier:
                         self._save(source, track_id, track)
                 else:
                     self._look_again(tracks, track, observation, box)
+                self._follow(source, track_id, track, observation, box)
             self._seen_together(source, tracks, seen)
-            for track_id, track in list(tracks.items()):
-                away = (now - track.last).total_seconds()
-                if away >= FORGOTTEN:
-                    del tracks[track_id]
-                elif away >= GONE and track.sighting is None:
-                    self._save(source, track_id, track)
-                elif (
-                    track.later.unkept and (now - track.kept).total_seconds() >= KEEPING
-                ):
-                    track.kept = now
-                    self._keep_later(track)
+            self._name_departures(source, tracks, observation)
+            self._keep_up(source, tracks, now)
         self.herd.regroup_soon()
+
+    def _keep_up(self, source: str, tracks: dict[int, _Track], now: datetime) -> None:
+        """Save what is left of the tracks that have gone, forget those long
+        gone, and keep the others' later pictures now and then."""
+        for track_id, track in list(tracks.items()):
+            away = (now - track.last).total_seconds()
+            if away >= GONE:
+                self._follow(source, track_id, track)
+            if away >= FORGOTTEN:
+                del tracks[track_id]
+            elif away >= GONE and track.sighting is None:
+                self._save(source, track_id, track)
+            elif track.later.unkept and (now - track.kept).total_seconds() >= KEEPING:
+                track.kept = now
+                self._keep_later(track)
 
     def _latest_known(self) -> Known:
         if monotonic() - self._looked >= LOOKING:

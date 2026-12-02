@@ -27,18 +27,31 @@ export function identifyCameras(document: Configuration): LoadedConfiguration {
 	return document as LoadedConfiguration;
 }
 
+/** What is kept per camera address follows the camera to its new address. */
+function moveKey(kept: Record<string, unknown> | undefined, from: string, to: string): void {
+	if (!kept || from === to || !(from in kept)) return;
+	kept[to] = kept[from];
+	delete kept[from];
+}
+
+/** The places an identity provider names at, as marked in each camera's picture. */
+const places = (document: Configuration) => document.config.individuals?.providers?.agrigate.places;
+
 /** The detector watches the camera at its new address, within the same area. */
 function moveSource(detector: DetectorConfig, from: string, to: string): void {
 	if (from === to || !detector.detection.source.includes(from)) return;
 	detector.detection.source = detector.detection.source.map((item) => (item === from ? to : item));
-	const areas = detector.detection.areas;
-	if (areas?.[from]) {
-		areas[to] = areas[from];
-		delete areas[from];
-	}
+	moveKey(detector.detection.areas, from, to);
+}
+
+/** Whatever is set for the camera's picture stays with it at its new address. */
+function moveCamera(document: Configuration, from: string, to: string): void {
+	for (const detector of document.config.detectors) moveSource(detector, from, to);
+	moveKey(places(document), from, to);
 }
 
 function detachCamera(document: Configuration, source: string): void {
+	delete places(document)?.[source];
 	for (let index = document.config.detectors.length - 1; index >= 0; index--) {
 		const detector = document.config.detectors[index];
 		if (!detector.detection.source.includes(source)) continue;
@@ -85,8 +98,7 @@ export function saveCamera(
 	const previousSource = camera.source;
 	updateCameraMetadata(camera, input, pictureVerifiedAt);
 	if (!existing) document.app.streams.push(camera);
-	for (const detector of document.config.detectors)
-		moveSource(detector, previousSource, input.source);
+	moveCamera(document, previousSource, input.source);
 	return { id: camera.id };
 }
 
@@ -123,7 +135,7 @@ export function relocateCameras(document: Configuration, moves: CameraMove[]): C
 			camera.source = source;
 			if (camera.connection)
 				camera.connection.address = movedSource(camera.connection.address, move.host);
-			for (const detector of document.config.detectors) moveSource(detector, move.source, source);
+			moveCamera(document, move.source, source);
 		});
 		return true;
 	});

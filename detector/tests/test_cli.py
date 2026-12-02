@@ -314,6 +314,15 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
                         "lines": "lines.onnx",
                         "reader": "reader.onnx",
                     },
+                    # Nothing answers there: who is where stays unknown.
+                    "providers": {
+                        "agrigate": {
+                            "url": "http://127.0.0.1:9",
+                            "places": {
+                                str(source): {"Robot 1": [[0, 0], [1, 0], [1, 1]]}
+                            },
+                        }
+                    },
                 },
                 "detectors": [
                     {
@@ -363,6 +372,8 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
     assert "Individuals: 412" in logs
     assert "Comparing coat details too" in logs
     assert "Reading the numbers on tags too" in logs
+    assert "Asking Agrigate who is at which place" in logs
+    assert "Naming the individuals that leave Robot 1 on camera" in logs
 
 
 def test_launcher_keeps_shared_camera_rule_and_archive_failures_distinct(tmp_path):

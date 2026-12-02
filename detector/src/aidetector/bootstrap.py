@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import ExitStack
 from dataclasses import replace
 from pathlib import Path
@@ -11,6 +11,7 @@ from aidetector.adapters.exporters.disk import DiskExporter
 from aidetector.adapters.exporters.telegram import TelegramExporter
 from aidetector.adapters.exporters.webhook import WebhookExporter
 from aidetector.adapters.health import Healthcheck
+from aidetector.adapters.individuals.agrigate import Agrigate
 from aidetector.adapters.individuals.coat import CoatModel
 from aidetector.adapters.individuals.embedding import (
     EmbeddingModel,
@@ -23,6 +24,7 @@ from aidetector.adapters.individuals.herd import (
     InsideIdentifier,
     TrackIdentifier,
 )
+from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.tags import TagReader
 from aidetector.adapters.inference.model_assets import resolve_model_path
 from aidetector.adapters.inference.onnx import ModelRequirements, inference_runtime
@@ -220,12 +222,29 @@ def _open_herd(
     return herd
 
 
+def _open_places(
+    config: IndividualsConfig | None, resources: ExitStack
+) -> Callable[[str], list[ProviderPlace]]:
+    """The places in a source's picture where an identity provider says who
+    is, watched anew for every detector that follows the source's tracks."""
+    if config is None or config.providers is None:
+        return lambda source: []
+    settings = config.providers.agrigate
+    provider = Agrigate(settings)
+    resources.enter_context(provider.following())
+    return lambda source: [
+        ProviderPlace(name, area, provider)
+        for name, area in settings.places.get(source, {}).items()
+    ]
+
+
 def _identifier(
     herd: Herd | None,
     settings: DetectorConfig,
     sources: Sequence[str],
     followers: dict[str, TrackIdentifier],
     followed: frozenset[str],
+    places: Callable[[str], list[ProviderPlace]],
 ) -> TrackIdentifier | InsideIdentifier | None:
     """Who names a detector's events: the detector itself when it follows
     individuals, and otherwise one that follows them on a source they share,
@@ -233,7 +252,16 @@ def _identifier(
     if herd is None or settings.yolo is None:
         return None
     if settings.yolo.outlines_tracks:
-        follower = TrackIdentifier(herd)
+        follower = TrackIdentifier(
+            herd,
+            {
+                resolved: marked
+                for configured, resolved in zip(
+                    settings.detection.source, sources, strict=True
+                )
+                if (marked := places(configured))
+            },
+        )
         for source in sources:
             followers.setdefault(source, follower)
         return follower
@@ -330,6 +358,7 @@ def run_application(
         herd = _open_herd(
             config.individuals, individuals_model, coat, tags, data_directory, resources
         )
+        places = _open_places(config.individuals, resources)
         followed = frozenset(
             configured
             for rule in config.detectors
@@ -407,7 +436,7 @@ def run_application(
 
                 validator = VlmValidator(settings.active_vlm, media)
             identifier = _identifier(
-                herd, settings, source.sources, followers, followed
+                herd, settings, source.sources, followers, followed, places
             )
             cooldown = Cooldown(
                 settings.yolo.cooldown if settings.yolo is not None else 0,

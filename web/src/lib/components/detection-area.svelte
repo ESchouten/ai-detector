@@ -8,11 +8,14 @@
 	let {
 		camera,
 		area: saved,
+		place,
 		onDone
 	}: {
 		camera: { id: string; label: string };
 		area: Area;
-		/** Called with the chosen area, empty for the whole picture. */
+		/** The place to mark in the picture, such as a milking robot, instead of the area to watch. */
+		place?: string;
+		/** Called with the chosen area, empty for the whole picture or for a place not in it. */
 		onDone: (area: Area) => void;
 	} = $props();
 	let area = $state<Area>(untrack(() => $state.snapshot(saved)));
@@ -31,11 +34,19 @@
 </script>
 
 <Dialog.Header>
-	<Dialog.Title>Detection area · {camera.label}</Dialog.Title>
-	<Dialog.Description>
-		Tap the corners of the area to watch. A detection counts when the middle of its box is inside
-		it.
-	</Dialog.Description>
+	{#if place}
+		<Dialog.Title>{place} · {camera.label}</Dialog.Title>
+		<Dialog.Description>
+			Tap the corners of the spot where an animal stands while {place} reads who it is. One that stood
+			there and walks away gets that name.
+		</Dialog.Description>
+	{:else}
+		<Dialog.Title>Detection area · {camera.label}</Dialog.Title>
+		<Dialog.Description>
+			Tap the corners of the area to watch. A detection counts when the middle of its box is inside
+			it.
+		</Dialog.Description>
+	{/if}
 </Dialog.Header>
 <CameraPicture id={camera.id} label={camera.label}>
 	{#snippet overlay(size)}
@@ -57,6 +68,6 @@
 	<Button
 		disabled={area.length > 0 && area.length < 3}
 		onclick={() => onDone($state.snapshot(area))}
-		>{area.length ? 'Save area' : 'Watch the whole picture'}</Button
+		>{area.length ? 'Save area' : place ? 'Not in this picture' : 'Watch the whole picture'}</Button
 	>
 </Dialog.Footer>

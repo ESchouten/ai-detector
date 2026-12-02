@@ -22,6 +22,7 @@ import {
 	telegramInput,
 	heartbeatInput
 } from '../../configuration.ts';
+import type { placeInput, providerInput } from '../../individuals.ts';
 import {
 	identifyCameras,
 	relocateCameras,
@@ -277,6 +278,37 @@ export class ConfigurationStore {
 		return this.update((document) => {
 			if (input) document.config.health = { ...document.config.health, ...input };
 			else delete document.config.health;
+		});
+	}
+
+	/** Connect the identity provider, change its address or token, or turn it off with `null`. */
+	saveIdentityProvider(input: v.InferOutput<typeof providerInput>): Promise<void> {
+		return this.update(({ config }) => {
+			if (!config.individuals)
+				throw new ConfigurationError('Turn on identities before connecting a milking robot.');
+			if (!input) delete config.individuals.providers;
+			else
+				config.individuals.providers = {
+					agrigate: {
+						...config.individuals.providers?.agrigate,
+						url: input.url,
+						token: input.token || null
+					}
+				};
+		});
+	}
+
+	/** Mark a place of the identity provider in a camera's picture, or take it off that camera. */
+	savePlace({ camera, place, area }: v.InferOutput<typeof placeInput>): Promise<void> {
+		return this.update(({ config, app }) => {
+			const agrigate = config.individuals?.providers?.agrigate;
+			const source = app.streams.find((stream) => stream.id === camera)?.source;
+			if (!agrigate || !source) throw new ConfigurationError('This camera no longer exists.');
+			const places = { ...agrigate.places?.[source] };
+			delete places[place];
+			if (area.length >= 3) places[place] = area as (typeof places)[string];
+			agrigate.places = { ...agrigate.places, [source]: places };
+			if (!Object.keys(places).length) delete agrigate.places[source];
 		});
 	}
 

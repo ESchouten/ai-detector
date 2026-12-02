@@ -103,6 +103,14 @@ def source_kind(source: str) -> SourceKind:
     return kind
 
 
+def _http_url(value: str, problem: str) -> str:
+    try:
+        _HTTP_URL.validate_python(value, strict=True)
+    except ValidationError:
+        raise ValueError(problem) from None
+    return value
+
+
 def _sequence(value: object) -> object:
     if value is None:
         return []
@@ -236,11 +244,7 @@ class HttpConfig(_ConfigModel):
     @field_validator("url")
     @classmethod
     def http_url(cls, value: str) -> str:
-        try:
-            _HTTP_URL.validate_python(value, strict=True)
-        except ValidationError:
-            raise ValueError("HTTP destination URL is invalid") from None
-        return value
+        return _http_url(value, "HTTP destination URL is invalid")
 
 
 class MediaConfig(ExporterConfig):
@@ -404,6 +408,41 @@ class TagsConfig(_ConfigModel):
     )
 
 
+class AgrigateConfig(_ConfigModel):
+    """Agrigate's farm service, which reads who is at a place from the farm's
+    own systems, such as its milking robots."""
+
+    url: NonEmptyString = Field(
+        default="http://localhost:8099",
+        repr=False,
+        description="Where the farm service answers.",
+    )
+    token: str | None = Field(
+        default=None,
+        repr=False,
+        description="The farm service's token, when it asks for one.",
+    )
+    places: dict[NonEmptyString, dict[NonEmptyString, Area]] = Field(
+        default_factory=dict,
+        repr=False,
+        description="Per camera source, the area in its picture of each place "
+        "where the farm service says who is, such as a milking robot, by the "
+        "name or ID the service gives the place. An individual that a detector "
+        "tracks and outlines there gets the place's name for her as she leaves.",
+    )
+
+    @field_validator("url")
+    @classmethod
+    def http_url(cls, value: str) -> str:
+        return _http_url(value, "The farm service's URL is invalid")
+
+
+class ProvidersConfig(_ConfigModel):
+    """Who else says which individual is where: identity providers."""
+
+    agrigate: AgrigateConfig
+
+
 class IndividualsConfig(_ConfigModel):
     """Recognise individual animals of tracked classes, shared by every detector."""
 
@@ -427,6 +466,11 @@ class IndividualsConfig(_ConfigModel):
         default=None,
         description="Also read the number on each individual's tag and suggest it "
         "as the name; needs tags some 50 pixels high.",
+    )
+    providers: ProvidersConfig | None = Field(
+        default=None,
+        description="Name the individuals that leave a place where a provider "
+        "says who is.",
     )
 
     @field_validator(

@@ -286,6 +286,30 @@ def test_individuals_need_a_tracking_detector_with_a_segmentation_model():
             Config.model_validate({"detectors": detectors, "individuals": individuals})
 
 
+def test_an_identity_provider_has_an_address_and_places_in_camera_pictures():
+    def configured(agrigate):
+        individuals = {"model": "herd.onnx", "labels": "cow"}
+        individuals["providers"] = {"agrigate": agrigate}
+        config = Config.model_validate(
+            {"detectors": [tracked()], "individuals": individuals}
+        )
+        assert config.individuals is not None
+        assert config.individuals.providers is not None
+        return config, config.individuals.providers.agrigate
+
+    triangle = ((0, 0), (1, 0), (0.5, 1))
+    config, agrigate = configured(
+        {"token": "farm-secret", "places": {"barn.mp4": {"Robot 1": triangle}}}
+    )
+    assert (agrigate.url, agrigate.token) == ("http://localhost:8099", "farm-secret")
+    assert agrigate.places == {"barn.mp4": {"Robot 1": triangle}}
+    assert "farm-secret" not in repr(config)
+    with pytest.raises(ValidationError, match="farm service's URL is invalid"):
+        configured({"url": "localhost:8099"})
+    with pytest.raises(ValidationError):
+        configured({"places": {"barn.mp4": {"Robot 1": triangle[:2]}}})
+
+
 @pytest.mark.parametrize(
     "model, valid",
     [

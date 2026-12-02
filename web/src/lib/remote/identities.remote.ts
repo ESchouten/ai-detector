@@ -50,8 +50,8 @@ export const getIdentityProvider = query(async () => {
 	const known = await agrigatePlaces(agrigate);
 	const places = new Map<string, ProviderPlace>();
 	const place = (name: string) =>
-		places.get(name) ?? places.set(name, { name, known: false, areas: {} }).get(name)!;
-	if (Array.isArray(known)) for (const name of known) place(name).known = true;
+		places.get(name) ?? places.set(name, { name, kind: null, areas: {} }).get(name)!;
+	if (Array.isArray(known)) for (const { name, kind } of known) place(name).kind = kind;
 	for (const camera of app.streams)
 		for (const [name, area] of Object.entries(agrigate.places?.[camera.source] ?? {}))
 			place(name).areas[camera.id] = area as [number, number][];

@@ -1674,7 +1674,6 @@ msgid "Every {0} seconds while monitoring runs"
 msgstr "İzleme çalışırken her {0} saniyede bir"
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Off"
 msgstr "Kapalı"
 
@@ -4229,22 +4228,9 @@ msgstr "Etiketinde {0} okundu. Numarayı fotoğrafta kontrol edin."
 msgid "This number was read from its tag."
 msgstr "Bu numara etiketinden okundu."
 
-#: src/lib/server/configuration/store.ts
-msgid "Turn on identities before connecting a milking robot."
-msgstr "Sağım robotu bağlamadan önce kimlikleri açın."
-
-#. 0: place
-#: src/lib/components/detection-area.svelte
-msgid "Tap the corners of the spot where an animal stands while {0} reads who it is. One that stood there and walks away gets that name."
-msgstr "{0} hayvanın kim olduğunu okurken hayvanın durduğu yerin köşelerine dokunun. Orada durup ayrılan hayvan bu adı alır."
-
 #: src/lib/components/detection-area.svelte
 msgid "Not in this picture"
 msgstr "Bu görüntüde yok"
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Names from the milking robot"
-msgstr "Sağım robotundan gelen adlar"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate address"
@@ -4262,10 +4248,6 @@ msgstr "Agrigate token’ı"
 msgid "Leave empty when Agrigate runs on this computer."
 msgstr "Agrigate bu bilgisayarda çalışıyorsa boş bırakın."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "No milking robot is connected."
-msgstr "Bağlı sağım robotu yok."
-
 #. 0: host
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate at {0}"
@@ -4279,10 +4261,6 @@ msgstr "Agrigate token’ı kabul etmiyor."
 msgid "Agrigate does not answer. Check that it is running and that the address is right."
 msgstr "Agrigate yanıt vermiyor. Çalıştığını ve adresin doğru olduğunu kontrol edin."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Agrigate no longer knows this robot."
-msgstr "Agrigate bu robotu artık tanımıyor."
-
 #. 0: marked.map((camera) => camera.label).join(', ')
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Marked on {0}"
@@ -4291,14 +4269,6 @@ msgstr "İşaretlendiği kamera: {0}"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Choose a camera to mark it in the picture."
 msgstr "Görüntüde işaretlemek için bir kamera seçin."
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Agrigate knows no milking robot yet."
-msgstr "Agrigate henüz bir sağım robotu tanımıyor."
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "A milking robot knows which animal it milks. Connect it through Agrigate and mark the robot in a camera’s picture. An animal that leaves the robot then gets its number by itself, and pictures of it are saved under that number."
-msgstr "Sağım robotu hangi hayvanı sağdığını bilir. Robotu Agrigate üzerinden bağlayın ve bir kameranın görüntüsünde işaretleyin. Robottan ayrılan hayvan numarasını kendiliğinden alır ve fotoğrafları bu numarayla kaydedilir."
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate answers."
@@ -4317,3 +4287,48 @@ msgid "# picture selected."
 msgid_plural "# pictures selected."
 msgstr[0] "# fotoğraf seçildi."
 msgstr[1] "# fotoğraf seçildi."
+
+#: src/lib/server/configuration/store.ts
+msgid "Turn on identities before connecting an identity provider."
+msgstr "Bir kimlik sağlayıcısı bağlamadan önce kimlikleri açın."
+
+#. 0: place
+#: src/lib/components/detection-area.svelte
+msgid "Tap the corners of the spot where an individual stands while {0} reads who it is. One that stood there and walks away gets that name."
+msgstr "{0} kim olduğunu okurken bir bireyin durduğu yerin köşelerine dokunun. Orada durup uzaklaşan birey bu adı alır."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Identity providers"
+msgstr "Kimlik sağlayıcıları"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one and mark its places in a camera’s picture. An individual that leaves a place then gets the name the place gave it, and pictures of it are saved under that name."
+msgstr "Bir kimlik sağlayıcısı, sağım robotu veya yemleme istasyonu gibi bir yerde kimin durduğunu bilir. Birini bağlayın ve yerlerini bir kameranın görüntüsünde işaretleyin. Bir yerden ayrılan birey, o yerin ona verdiği adı alır ve fotoğrafları bu adla kaydedilir."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate"
+msgstr "Agrigate"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Not connected."
+msgstr "Bağlı değil."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Milking robot"
+msgstr "Sağım robotu"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Feeding station"
+msgstr "Yemleme istasyonu"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Gate"
+msgstr "Kapı"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate no longer knows this place."
+msgstr "Agrigate bu yeri artık tanımıyor."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate knows no place yet."
+msgstr "Agrigate henüz bir yer tanımıyor."

@@ -285,7 +285,7 @@ export class ConfigurationStore {
 	saveIdentityProvider(input: v.InferOutput<typeof providerInput>): Promise<void> {
 		return this.update(({ config }) => {
 			if (!config.individuals)
-				throw new ConfigurationError('Turn on identities before connecting a milking robot.');
+				throw new ConfigurationError('Turn on identities before connecting an identity provider.');
 			if (!input) delete config.individuals.providers;
 			else
 				config.individuals.providers = {

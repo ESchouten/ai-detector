@@ -1674,7 +1674,6 @@ msgid "Every {0} seconds while monitoring runs"
 msgstr "Каждые {0} с во время наблюдения"
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Off"
 msgstr "Выключен"
 
@@ -4265,22 +4264,9 @@ msgstr "На бирке прочитано {0}. Проверьте номер н
 msgid "This number was read from its tag."
 msgstr "Этот номер прочитан с бирки."
 
-#: src/lib/server/configuration/store.ts
-msgid "Turn on identities before connecting a milking robot."
-msgstr "Сначала включите распознавание особей, затем подключайте доильный робот."
-
-#. 0: place
-#: src/lib/components/detection-area.svelte
-msgid "Tap the corners of the spot where an animal stands while {0} reads who it is. One that stood there and walks away gets that name."
-msgstr "Коснитесь углов места, где стоит животное, пока {0} считывает, кто это. Животное, которое стояло там и ушло, получает это имя."
-
 #: src/lib/components/detection-area.svelte
 msgid "Not in this picture"
 msgstr "Нет на этом изображении"
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Names from the milking robot"
-msgstr "Имена от доильного робота"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate address"
@@ -4298,10 +4284,6 @@ msgstr "Токен Agrigate"
 msgid "Leave empty when Agrigate runs on this computer."
 msgstr "Оставьте пустым, если Agrigate работает на этом компьютере."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "No milking robot is connected."
-msgstr "Доильный робот не подключён."
-
 #. 0: host
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate at {0}"
@@ -4315,10 +4297,6 @@ msgstr "Agrigate не принимает токен."
 msgid "Agrigate does not answer. Check that it is running and that the address is right."
 msgstr "Agrigate не отвечает. Проверьте, что он запущен и что адрес указан верно."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Agrigate no longer knows this robot."
-msgstr "Agrigate больше не знает этот робот."
-
 #. 0: marked.map((camera) => camera.label).join(', ')
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Marked on {0}"
@@ -4327,14 +4305,6 @@ msgstr "Отмечен на: {0}"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Choose a camera to mark it in the picture."
 msgstr "Выберите камеру, чтобы отметить его на изображении."
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Agrigate knows no milking robot yet."
-msgstr "Agrigate пока не знает ни одного доильного робота."
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "A milking robot knows which animal it milks. Connect it through Agrigate and mark the robot in a camera’s picture. An animal that leaves the robot then gets its number by itself, and pictures of it are saved under that number."
-msgstr "Доильный робот знает, какое животное он доит. Подключите его через Agrigate и отметьте робот на изображении с камеры. Животное, которое выходит из робота, само получает свой номер, а его снимки сохраняются под этим номером."
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate answers."
@@ -4355,3 +4325,48 @@ msgstr[0] "Выбран # снимок."
 msgstr[1] "Выбрано # снимка."
 msgstr[2] "Выбрано # снимков."
 msgstr[3] "Выбрано # снимка."
+
+#: src/lib/server/configuration/store.ts
+msgid "Turn on identities before connecting an identity provider."
+msgstr "Сначала включите особей, а затем подключайте источник имён."
+
+#. 0: place
+#: src/lib/components/detection-area.svelte
+msgid "Tap the corners of the spot where an individual stands while {0} reads who it is. One that stood there and walks away gets that name."
+msgstr "Коснитесь углов места, где стоит особь, пока {0} считывает, кто это. Особь, которая стояла там и уходит, получает это имя."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Identity providers"
+msgstr "Источники имён"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one and mark its places in a camera’s picture. An individual that leaves a place then gets the name the place gave it, and pictures of it are saved under that name."
+msgstr "Источник имён знает, кто находится в определённом месте, например в доильном роботе или на кормовой станции. Подключите его и отметьте его места на изображении с камеры. Особь, которая покидает место, получает имя, которое дало ей это место, и её снимки сохраняются под этим именем."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate"
+msgstr "Agrigate"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Not connected."
+msgstr "Не подключён."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Milking robot"
+msgstr "Доильный робот"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Feeding station"
+msgstr "Кормовая станция"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Gate"
+msgstr "Ворота"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate no longer knows this place."
+msgstr "Agrigate больше не знает это место."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate knows no place yet."
+msgstr "Agrigate пока не знает ни одного места."

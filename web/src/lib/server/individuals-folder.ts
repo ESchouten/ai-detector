@@ -46,6 +46,8 @@ export class SightingMissingError extends Error {}
 export interface NamedSighting extends Pick<Sighting, 'id' | 'seen' | 'crops' | 'outlines'> {
 	/** The camera's source key. */
 	camera: string;
+	/** The class the detector tracked it as, such as `cow`. */
+	label: string;
 	name: string;
 	source: 'person' | 'provider';
 }

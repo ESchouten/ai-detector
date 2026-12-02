@@ -323,7 +323,7 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 	assert.equal(await agrigate(), undefined);
 });
 
-test("Agrigate's places are listed by name, or it is said why not", async (t) => {
+test("Agrigate's places are listed with what they are, or it is said why not", async (t) => {
 	const requests: { url: string; init: RequestInit }[] = [];
 	let answer: () => Response = () =>
 		Response.json({ places: [{ id: '10.4.1.102', name: 'Robot 2', kind: 'milkingRobot' }] });
@@ -331,13 +331,15 @@ test("Agrigate's places are listed by name, or it is said why not", async (t) =>
 		requests.push({ url, init });
 		return answer();
 	});
-	assert.deepEqual(await agrigatePlaces({ url: 'http://farm.local:8099/', token: 'secret' }), [
-		'Robot 2'
-	]);
+	const places = [{ name: 'Robot 2', kind: 'milkingRobot' }];
+	assert.deepEqual(
+		await agrigatePlaces({ url: 'http://farm.local:8099/', token: 'secret' }),
+		places
+	);
 	assert.equal(requests[0].url, 'http://farm.local:8099/api/identity/places');
 	assert.deepEqual(requests[0].init.headers, { Authorization: 'Bearer secret' });
 
-	assert.deepEqual(await agrigatePlaces({}), ['Robot 2']);
+	assert.deepEqual(await agrigatePlaces({}), places);
 	assert.equal(requests[1].url, 'http://localhost:8099/api/identity/places');
 	assert.deepEqual(requests[1].init.headers, {});
 
@@ -401,9 +403,10 @@ test('the named sightings are exported with a code for each individual, not its 
 	assert.deepEqual(first, {
 		key: `${farm}:${id('1')}-1`,
 		cow: first.cow,
+		label: 'cow',
 		t: new Date('2026-10-01T12:00:00').getTime() / 1000,
 		camera: 'c'.repeat(12),
-		source: 'robot',
+		source: 'agrigate',
 		visit: id('1'),
 		file: `foto/${id('1')}/crop-1.jpg`,
 		// The SHA-256 of the picture, by which a receiver leaves out one it already has.

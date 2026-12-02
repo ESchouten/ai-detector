@@ -71,11 +71,11 @@ export const nameSightingsInput = v.object({
 	confirmed: v.boolean()
 });
 
-/** A place where an identity provider says who is, such as a milking robot. */
+/** A place where an identity provider says who is, such as a milking robot or a feeding station. */
 export interface ProviderPlace {
 	name: string;
-	/** Whether the provider knows the place; one it no longer knows can still be marked. */
-	known: boolean;
+	/** What the provider says the place is, such as `milkingRobot`; null for one it no longer knows, which can still be marked. */
+	kind: string | null;
 	/** Where it is marked in camera pictures, as fractions of each picture, by camera ID. */
 	areas: Record<string, [number, number][]>;
 }

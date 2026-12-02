@@ -53,9 +53,11 @@ async function* identityFiles(
 			photos.push({
 				key: `${farm}:${sighting.id}-${crop}`,
 				cow: code(sighting.name),
+				label: sighting.label,
 				t: new Date(sighting.seen).getTime() / 1000,
 				camera: sighting.camera,
-				source: sighting.source === 'provider' ? 'robot' : 'person',
+				// Who gave the name: a person, or the one identity provider there is.
+				source: sighting.source === 'provider' ? 'agrigate' : 'person',
 				visit: sighting.id,
 				file: name,
 				sha256,
@@ -74,6 +76,7 @@ async function* identityFiles(
 		identity:
 			"cow = farm_id + '-' + HMAC-SHA256(farm secret, 'nr:' + name)[:16]; no names or numbers",
 		photo_key: "farm_id + ':' + sighting id + '-' + picture; sha256 = hash of the jpg",
+		label: 'the class the individual was tracked as; cow is the field for any class',
 		outline: 'the individual in the picture, as x, y points in its pixels',
 		photos,
 		cows: [...new Set(photos.map((photo) => photo.cow))].sort()

@@ -13,7 +13,7 @@
 	}: {
 		camera: { id: string; label: string };
 		area: Area;
-		/** The place to mark in the picture, such as a milking robot, instead of the area to watch. */
+		/** The place of an identity provider to mark in the picture, instead of the area to watch. */
 		place?: string;
 		/** Called with the chosen area, empty for the whole picture or for a place not in it. */
 		onDone: (area: Area) => void;
@@ -37,7 +37,7 @@
 	{#if place}
 		<Dialog.Title>{place} · {camera.label}</Dialog.Title>
 		<Dialog.Description>
-			Tap the corners of the spot where an animal stands while {place} reads who it is. One that stood
+			Tap the corners of the spot where an individual stands while {place} reads who it is. One that stood
 			there and walks away gets that name.
 		</Dialog.Description>
 	{:else}

@@ -30,6 +30,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { Action } from 'svelte/action';
+	import ExportIdentities from './export-identities.svelte';
 	import NamedIdentities from './named-identities.svelte';
 	import RecordingCard from './recording-card.svelte';
 	import RecordingViewer from '$lib/components/recording-viewer.svelte';
@@ -259,7 +260,9 @@
 
 <section class="page">
 	<PageHeader title="Recordings">
-		{#snippet actions()}<ExportRecordings {type} {stage} {identities} />{/snippet}
+		{#snippet actions()}
+			{#if identities}<ExportIdentities />{:else}<ExportRecordings {type} {stage} />{/if}
+		{/snippet}
 	</PageHeader>
 	<MonitoringBanner />
 
@@ -276,7 +279,7 @@
 	{/if}
 
 	<div class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between">
-		{#if types.length + +followed > 1}
+		{#if followed || types.length > 1}
 			<FilterChips
 				label="Category"
 				value={identities ? IDENTITIES : type}

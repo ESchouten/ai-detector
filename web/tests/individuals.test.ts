@@ -156,8 +156,6 @@ test('naming writes the whole names file the detector reads, and a name can be t
 		]
 	);
 	assert.equal(overview.namedDays, 2);
-	// The Recordings page lists the same identities beside its categories.
-	assert.deepEqual(await folder.individuals(), overview.named);
 
 	// A box on the live picture looks up the sighting it shows.
 	assert.deepEqual(await folder.sighting(id('3')), {

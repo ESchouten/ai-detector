@@ -704,7 +704,7 @@ class Herd:
         if status is None and not given:
             return _NOTHING_KNOWN
         stamp = (0, 0) if status is None else (status.st_mtime_ns, status.st_size)
-        signature = (stamp[0], stamp[1], self._richer)
+        signature = (*stamp, self._richer)
         if signature == self._known.signature:
             return self._known
         file = (
@@ -1296,12 +1296,15 @@ class TrackIdentifier:
     ) -> None:
         """Give each track that has just left a place the name an identity
         provider gave there, and start following it."""
+        places = self._places.get(source)
+        if not places:
+            return
         height, width = observation.image.shape[:2]
         centres = {
             track_id: ((box.x1 + box.x2) / 2 / width, (box.y1 + box.y2) / 2 / height)
             for track_id, _, box in _tracked(observation, self.herd.labels)
         }
-        for place in self._places.get(source, ()):
+        for place in places:
             departures = place.departures(observation.date, centres)
             for track_id, name in departures.items():
                 tracks[track_id].given = name

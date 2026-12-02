@@ -22,7 +22,7 @@ export const getIdentitiesFollowed = query(
 	async () => !!(await configuration.read()).config.individuals
 );
 
-export const getNamedIdentities = query(() => individuals.individuals());
+export const getNamedIdentities = query(async () => (await individuals.overview()).named);
 
 /** How many pictures an export of the named identities holds. */
 export const getIdentityExportCount = query(async () =>

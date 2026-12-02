@@ -1378,7 +1378,7 @@ msgid "Optional. Leave both empty to include all dates."
 msgstr "Optional. Leave both empty to include all dates."
 
 #: src/lib/components/export-recordings.svelte
-#: src/lib/components/export-recordings.svelte
+#: src/routes/(admin)/detections/export-identities.svelte
 msgid "<0/>Download ZIP"
 msgstr "<0/>Download ZIP"
 
@@ -1391,6 +1391,7 @@ msgid "Could not read the recordings. Close this window and try again."
 msgstr "Could not read the recordings. Close this window and try again."
 
 #: src/lib/components/export-recordings.svelte
+#: src/routes/(admin)/detections/export-identities.svelte
 msgid "<0/>Export"
 msgstr "<0/>Export"
 
@@ -3836,8 +3837,8 @@ msgstr "Each group holds sightings that look alike. Give it a name or number onc
 msgid "Alerts only suggest names until named sightings come from at least two days. From then on they name the identities they are sure of."
 msgstr "Alerts only suggest names until named sightings come from at least two days. From then on they name the identities they are sure of."
 
-#: src/lib/components/export-recordings.svelte
 #: src/lib/server/identities-export.ts
+#: src/routes/(admin)/detections/export-identities.svelte
 #: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No identities named yet."
@@ -4303,15 +4304,15 @@ msgstr "A milking robot knows which animal it milks. Connect it through Agrigate
 msgid "Agrigate answers."
 msgstr "Agrigate answers."
 
-#: src/lib/components/export-recordings.svelte
+#: src/routes/(admin)/detections/export-identities.svelte
 msgid "Export identities"
 msgstr "Export identities"
 
-#: src/lib/components/export-recordings.svelte
+#: src/routes/(admin)/detections/export-identities.svelte
 msgid "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
 msgstr "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
 
-#: src/lib/components/export-recordings.svelte
+#: src/routes/(admin)/detections/export-identities.svelte
 msgid "# picture selected."
 msgid_plural "# pictures selected."
 msgstr[0] "# picture selected."

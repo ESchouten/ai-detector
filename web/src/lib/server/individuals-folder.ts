@@ -78,14 +78,20 @@ export class IndividualsFolder {
 		return file?.names ?? {};
 	}
 
-	/** Every sighting's name: a person's own, or else the one an identity provider gave it. */
-	async #readNames(): Promise<Record<string, string>> {
+	/** The names people gave, and those of an identity provider that no person took off. */
+	async #given(): Promise<{ own: Record<string, string>; provided: Record<string, string> }> {
 		const [file, provided] = await Promise.all([
 			readJson<NamesFile>(this.#names),
 			this.#provided()
 		]);
 		for (const id of file?.unnamed ?? []) delete provided[id];
-		return { ...provided, ...file?.names };
+		return { own: file?.names ?? {}, provided };
+	}
+
+	/** Every sighting's name: a person's own, or else the one an identity provider gave it. */
+	async #readNames(): Promise<Record<string, string>> {
+		const { own, provided } = await this.#given();
+		return { ...provided, ...own };
 	}
 
 	/**
@@ -93,13 +99,13 @@ export class IndividualsFolder {
 	 * or an identity provider: what a model is trained with.
 	 */
 	async named(): Promise<NamedSighting[]> {
-		const [own, names] = await Promise.all([readJson<NamesFile>(this.#names), this.#readNames()]);
+		const { own, provided } = await this.#given();
 		const named = await Promise.all(
-			Object.entries(names).map(async ([id, name]) => {
+			Object.entries({ ...provided, ...own }).map(async ([id, name]) => {
 				const record = await readJson<Omit<NamedSighting, 'name' | 'source'>>(
 					path.join(this.#sighting(id), 'sighting.json')
 				);
-				const source = id in (own?.names ?? {}) ? ('person' as const) : ('provider' as const);
+				const source = id in own ? ('person' as const) : ('provider' as const);
 				return record && { ...record, id, name, source };
 			})
 		);
@@ -168,8 +174,9 @@ export class IndividualsFolder {
 		return { groups, moreGroups: Math.max(0, all.length - GROUPS_SHOWN) };
 	}
 
-	/** Each named individual with its sightings, latest first, and when its named sightings were seen. */
-	async #individuals(names: Record<string, string>) {
+	async overview(): Promise<IndividualsOverview> {
+		const [ids, names] = await Promise.all([this.#sightingIds(), this.#readNames()]);
+		const unnamed = new Set(ids.filter((id) => !(id in names)));
 		const named = await this.#records(Object.keys(names));
 		const byName = new Map<string, Sighting[]>();
 		for (const sighting of named.sort((a, b) => b.seen.localeCompare(a.seen)))
@@ -182,18 +189,6 @@ export class IndividualsFolder {
 				days: new Set(sightings.map(day)).size
 			}))
 			.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-		return { individuals, days: new Set(named.map(day)).size };
-	}
-
-	/** The named individuals alone, as the Recordings page lists them. */
-	async individuals(): Promise<NamedIndividual[]> {
-		return (await this.#individuals(await this.#readNames())).individuals;
-	}
-
-	async overview(): Promise<IndividualsOverview> {
-		const [ids, names] = await Promise.all([this.#sightingIds(), this.#readNames()]);
-		const unnamed = new Set(ids.filter((id) => !(id in names)));
-		const { individuals, days } = await this.#individuals(names);
 		const { groups, moreGroups } = await this.#groups(
 			unnamed,
 			new Map(individuals.map((individual) => [individual.name, individual]))
@@ -203,7 +198,7 @@ export class IndividualsFolder {
 			moreGroups,
 			unnamed: unnamed.size,
 			named: individuals,
-			namedDays: days
+			namedDays: new Set(named.map(day)).size
 		};
 	}
 

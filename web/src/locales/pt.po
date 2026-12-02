@@ -1378,7 +1378,7 @@ msgid "Optional. Leave both empty to include all dates."
 msgstr "Opcional. Deixe as duas em branco para incluir todas as datas."
 
 #: src/lib/components/export-recordings.svelte
-#: src/lib/components/export-recordings.svelte
+#: src/routes/(admin)/detections/export-identities.svelte
 msgid "<0/>Download ZIP"
 msgstr "<0/>Baixar ZIP"
 
@@ -1391,6 +1391,7 @@ msgid "Could not read the recordings. Close this window and try again."
 msgstr "Não foi possível ler as gravações. Feche esta janela e tente novamente."
 
 #: src/lib/components/export-recordings.svelte
+#: src/routes/(admin)/detections/export-identities.svelte
 msgid "<0/>Export"
 msgstr "<0/>Exportar"
 
@@ -3852,8 +3853,8 @@ msgstr "Cada grupo reúne avistamentos parecidos. Dê a ele um nome ou número u
 msgid "Alerts only suggest names until named sightings come from at least two days. From then on they name the identities they are sure of."
 msgstr "Enquanto os avistamentos nomeados não cobrirem pelo menos dois dias, os alertas apenas sugerem nomes. A partir daí, eles nomeiam as identidades de que têm certeza."
 
-#: src/lib/components/export-recordings.svelte
 #: src/lib/server/identities-export.ts
+#: src/routes/(admin)/detections/export-identities.svelte
 #: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No identities named yet."
@@ -4321,15 +4322,15 @@ msgstr "Um robô de ordenha sabe qual animal está ordenhando. Conecte-o pelo Ag
 msgid "Agrigate answers."
 msgstr "O Agrigate responde."
 
-#: src/lib/components/export-recordings.svelte
+#: src/routes/(admin)/detections/export-identities.svelte
 msgid "Export identities"
 msgstr "Exportar identidades"
 
-#: src/lib/components/export-recordings.svelte
+#: src/routes/(admin)/detections/export-identities.svelte
 msgid "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
 msgstr "Baixe as fotos de cada identidade nomeada em um único ZIP para compartilhar e melhorar o modelo. Nomes e números ficam aqui: cada identidade recebe um código."
 
-#: src/lib/components/export-recordings.svelte
+#: src/routes/(admin)/detections/export-identities.svelte
 msgid "# picture selected."
 msgid_plural "# pictures selected."
 msgstr[0] "# foto selecionada."

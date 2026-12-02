@@ -309,19 +309,19 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
                     "model": "herd.onnx",
                     "labels": "cow",
                     "coat": {"keypoints": "keypoints.onnx", "matcher": "matcher.onnx"},
-                    "tags": {
-                        "finder": "finder.onnx",
-                        "lines": "lines.onnx",
-                        "reader": "reader.onnx",
-                    },
-                    # Nothing answers there: who is where stays unknown.
                     "providers": {
+                        "tags": {
+                            "finder": "finder.onnx",
+                            "lines": "lines.onnx",
+                            "reader": "reader.onnx",
+                        },
+                        # Nothing answers there: who is where stays unknown.
                         "agrigate": {
                             "url": "http://127.0.0.1:9",
                             "places": {
                                 str(source): {"Robot 1": [[0, 0], [1, 0], [1, 1]]}
                             },
-                        }
+                        },
                     },
                 },
                 "detectors": [

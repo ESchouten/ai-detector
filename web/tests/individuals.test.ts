@@ -285,9 +285,11 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 	const connection = { url: 'http://192.168.1.20:8099', token: '' };
 	await assert.rejects(store.saveIdentityProvider(connection), /Turn on identities/);
 
+	// Another provider, which reads the number on a tag, is set beside it and stays.
+	const tags = { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx' };
 	await writeJson(files.config, {
 		detectors: [detector],
-		individuals: { model: 'herd.onnx', labels: 'cow' }
+		individuals: { model: 'herd.onnx', labels: 'cow', providers: { tags } }
 	});
 	await store.saveIdentityProvider(connection);
 	assert.deepEqual(await agrigate(), { url: connection.url, token: null });
@@ -321,6 +323,7 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 
 	await store.saveIdentityProvider(null);
 	assert.equal(await agrigate(), undefined);
+	assert.deepEqual((await store.read()).config.individuals?.providers, { tags });
 });
 
 test("Agrigate's places are listed with what they are, or it is said why not", async (t) => {

@@ -151,6 +151,14 @@ export type Keypoints = string;
  */
 export type Matcher = string;
 /**
+ * Where the farm service answers.
+ */
+export type Url3 = string;
+/**
+ * The farm service's token, when it asks for one.
+ */
+export type Token2 = string | null;
+/**
  * ONNX model that finds tags in a picture of an individual, as a path or an http(s) URL ending in .onnx.
  */
 export type Finder = string;
@@ -166,14 +174,6 @@ export type Reader = string;
  * How many digits the number has. A read with one digit more counts as its first digits, since a small check digit may follow the number; other reads are not suggested.
  */
 export type Digits = number;
-/**
- * Where the farm service answers.
- */
-export type Url3 = string;
-/**
- * The farm service's token, when it asks for one.
- */
-export type Token2 = string | null;
 
 export interface Config {
 	$schema?: $Schema;
@@ -316,14 +316,7 @@ export interface IndividualsConfig {
 	 * Also compare coat details; needs pictures of individuals a few hundred pixels across.
 	 */
 	coat?: CoatConfig | null;
-	/**
-	 * Also read the number on each individual's tag and suggest it as the name; needs tags some 50 pixels high.
-	 */
-	tags?: TagsConfig | null;
-	/**
-	 * Name the individuals that leave a place where a provider says who is.
-	 */
-	providers?: ProvidersConfig | null;
+	providers?: ProvidersConfig;
 }
 /**
  * Compare the coat details of a track and the individuals it resembles most.
@@ -333,19 +326,17 @@ export interface CoatConfig {
 	matcher: Matcher;
 }
 /**
- * Read the number on the tag an individual wears, to suggest as its name.
- */
-export interface TagsConfig {
-	finder: Finder;
-	lines: Lines;
-	reader: Reader;
-	digits?: Digits;
-}
-/**
- * Who else says which individual is where: identity providers.
+ * What else says who an individual is: a place that knows who is there, or the tag it wears.
  */
 export interface ProvidersConfig {
-	agrigate: AgrigateConfig;
+	/**
+	 * Name the individuals that leave a place where Agrigate's farm service says who is.
+	 */
+	agrigate?: AgrigateConfig | null;
+	/**
+	 * Read the number on each individual's tag and suggest it as the name; needs tags some 50 pixels high.
+	 */
+	tags?: TagsConfig | null;
 }
 /**
  * Agrigate's farm service, which reads who is at a place from the farm's
@@ -375,4 +366,13 @@ export interface Places {
 		 */
 		[k: string]: [[number, number], [number, number], [number, number], ...[number, number][]];
 	};
+}
+/**
+ * Read the number on the tag an individual wears, to suggest as its name.
+ */
+export interface TagsConfig {
+	finder: Finder;
+	lines: Lines;
+	reader: Reader;
+	digits?: Digits;
 }

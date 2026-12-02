@@ -626,7 +626,8 @@ class Herd:
         self.model = model
         self.coat = None if coat is None else CoatCheck(coat, self.sightings)
         self.tags = tags
-        self.digits = 0 if config.tags is None else config.tags.digits
+        read = config.providers.tags
+        self.digits = 0 if read is None else read.digits
         self.labels = frozenset(config.labels)
         self.precision = config.precision
         logger.info(

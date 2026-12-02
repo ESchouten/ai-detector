@@ -35,7 +35,8 @@ function moveKey(kept: Record<string, unknown> | undefined, from: string, to: st
 }
 
 /** The places an identity provider names at, as marked in each camera's picture. */
-const places = (document: Configuration) => document.config.individuals?.providers?.agrigate.places;
+const places = (document: Configuration) =>
+	document.config.individuals?.providers?.agrigate?.places;
 
 /** The detector watches the camera at its new address, within the same area. */
 function moveSource(detector: DetectorConfig, from: string, to: string): void {

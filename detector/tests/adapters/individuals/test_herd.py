@@ -70,7 +70,11 @@ def herd_of(tmp_path, metadata=None, coat=False, tags=""):
         IndividualsConfig(
             model=str(path),
             labels="cow",
-            tags={"finder": finder, "lines": lines, "reader": reader} if tags else None,
+            providers={
+                "tags": {"finder": finder, "lines": lines, "reader": reader}
+                if tags
+                else None
+            },
         ),
         CoatModel(*write_coat_models(tmp_path)) if coat else None,
         TagReader(finder, lines, reader) if tags else None,

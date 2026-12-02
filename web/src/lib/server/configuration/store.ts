@@ -281,19 +281,18 @@ export class ConfigurationStore {
 		});
 	}
 
-	/** Connect the identity provider, change its address or token, or turn it off with `null`. */
+	/** Connect Agrigate, change its address or token, or turn it off with `null`; other providers stay. */
 	saveIdentityProvider(input: v.InferOutput<typeof providerInput>): Promise<void> {
 		return this.update(({ config }) => {
 			if (!config.individuals)
 				throw new ConfigurationError('Turn on identities before connecting an identity provider.');
-			if (!input) delete config.individuals.providers;
+			const providers = (config.individuals.providers ??= {});
+			if (!input) delete providers.agrigate;
 			else
-				config.individuals.providers = {
-					agrigate: {
-						...config.individuals.providers?.agrigate,
-						url: input.url,
-						token: input.token || null
-					}
+				providers.agrigate = {
+					...providers.agrigate,
+					url: input.url,
+					token: input.token || null
 				};
 		});
 	}

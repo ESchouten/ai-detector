@@ -17,22 +17,22 @@ uv run --no-sync aidetector
 
 Install exactly one runtime extra per environment. They share the `onnxruntime` import name, so never combine them or use `--all-extras`.
 
-| Extra | Runtime |
-| --- | --- |
-| `default` | Core ML on macOS for `.pt` models; CPU Torch on Linux; standard ONNX Runtime |
-| `nvidia` | PyTorch with CUDA 13 and ONNX Runtime GPU; needs NVIDIA driver branch 580 or newer |
+| Extra           | Runtime                                                                             |
+| --------------- | ----------------------------------------------------------------------------------- |
+| `default`       | Core ML on macOS for `.pt` models; CPU Torch on Linux; standard ONNX Runtime        |
+| `nvidia`        | PyTorch with CUDA 13 and ONNX Runtime GPU; needs NVIDIA driver branch 580 or newer  |
 | `nvidia-cuda12` | Windows only: PyTorch with CUDA 12.6 and ONNX Runtime GPU 1.20, for an older driver |
-| `windowsml` | Windows ML runtime and Windows App SDK bindings |
+| `windowsml`     | Windows ML runtime and Windows App SDK bindings                                     |
 
-| Flag | Effect |
-| --- | --- |
-| `--init-config` | Writes a template; refuses to overwrite a file. A normal run never creates or repairs configuration. |
-| `--check-config` | Validates fields, bounds and source syntax without loading models, opening sources or making requests. |
+| Flag                              | Effect                                                                                                                                                                                               |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--init-config`                   | Writes a template; refuses to overwrite a file. A normal run never creates or repairs configuration.                                                                                                 |
+| `--check-config`                  | Validates fields, bounds and source syntax without loading models, opening sources or making requests.                                                                                               |
 | `--config FILE --data-dir FOLDER` | Keeps runtime data apart from the program. Relative input and model paths resolve against the configuration's folder; the data folder defaults to it and holds `detections/`, `models/` and `logs/`. |
-| `--live-preview` | Publishes the detection boxes of the latest analyzed picture for the web application, which must share the data folder. See the [protocol](ARCHITECTURE.md#live-analyzed-pictures). |
-| `--test-vlm FILE` | Checks a verifier connection with generated media, without starting detection. |
-| `--control-stdin` | Stops gracefully on a line `stop` or on EOF from the parent. |
-| `--log-level` | `WARNING` hides routine activity; `DEBUG` adds per-batch details. |
+| `--live-preview`                  | Publishes the detection boxes of the latest analyzed picture for the web application, which must share the data folder. See the [protocol](ARCHITECTURE.md#live-analyzed-pictures).                  |
+| `--test-vlm FILE`                 | Checks a verifier connection with generated media, without starting detection.                                                                                                                       |
+| `--control-stdin`                 | Stops gracefully on a line `stop` or on EOF from the parent.                                                                                                                                         |
+| `--log-level`                     | `WARNING` hides routine activity; `DEBUG` adds per-batch details.                                                                                                                                    |
 
 **Executables and Docker.** [Releases](https://github.com/ESchouten/ai-detector/releases) carry the application installers, and the detector inside them takes the same flags; `--version` reports the build and runtime type. The [container image](../README.md#docker) holds the detector together with the web application that starts it; `docker run --rm IMAGE python3 -m aidetector …` runs the detector by itself from `/data`. A package that passes its smoke test has not shown that every GPU provider works on every machine.
 
@@ -50,9 +50,9 @@ A minimal configuration that archives detections from a local file:
 {
   "detectors": [
     {
-      "detection": {"source": "video.mp4"},
-      "yolo": {"model": "yolo11n.pt", "confidence": 0.5, "frames_min": 3},
-      "exporters": {"disk": {}}
+      "detection": { "source": "video.mp4" },
+      "yolo": { "model": "yolo11n.pt", "confidence": 0.5, "frames_min": 3 },
+      "exporters": { "disk": {} }
     }
   ]
 }
@@ -62,31 +62,31 @@ All options are in [`config.schema.json`](../config/config.schema.json). Sources
 
 ### Input
 
-| Setting | Default | Meaning |
-| --- | --- | --- |
-| `detection.source` | required | Local image or video, HTTP video, RTSP/HTTP stream, or a camera index as a string such as `"0"` |
-| `detection.interval` | `0` | Minimum seconds between sampled frames; files use media time and are not paced |
-| `detection.frame_retention` | `15` | Frames kept per live source for each evaluation: the latest is evaluated, earlier ones give context. With an interval, frames between samples are kept evenly spread, so event videos stay smooth |
-| `detection.frames_width` | `1280` | Maximum input width; aspect ratio is kept and smaller frames are not upscaled |
-| `detection.areas` | none | Per source, the corners of the area to watch as fractions of the picture's width and height; a detection counts only when the middle of its box is inside |
+| Setting                     | Default  | Meaning                                                                                                                                                                                           |
+| --------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `detection.source`          | required | Local image or video, HTTP video, RTSP/HTTP stream, or a camera index as a string such as `"0"`                                                                                                   |
+| `detection.interval`        | `0`      | Minimum seconds between sampled frames; files use media time and are not paced                                                                                                                    |
+| `detection.frame_retention` | `15`     | Frames kept per live source for each evaluation: the latest is evaluated, earlier ones give context. With an interval, frames between samples are kept evenly spread, so event videos stay smooth |
+| `detection.frames_width`    | `1280`   | Maximum input width; aspect ratio is kept and smaller frames are not upscaled                                                                                                                     |
+| `detection.areas`           | none     | Per source, the corners of the area to watch as fractions of the picture's width and height; a detection counts only when the middle of its box is inside                                         |
 
 - Detectors that name the **same live source string** share one camera connection and its decoded frames. Each keeps its own sampling, frame size, tracking and event rules.
 - Use separate detectors for files and live streams. Files in one detector are processed in order, and each file's end closes its own event. Live captures reconnect after expected failures.
 
 ### Detection and events
 
-| `yolo` setting | Default | Meaning |
-| --- | --- | --- |
-| `model` | required | Local `.pt`, `.onnx` or `.engine` file, stock Ultralytics weight name, or HTTP(S) model URL |
-| `task` | `"detect"` | `"detect"` or `"segment"`; must match the model |
-| `confidence` | `0` | Minimum score, or a class map such as `{"person": 0.8}`; a map selects only those classes |
-| `imgsz` | `640` | Inference input size |
-| `frames_min` | `3` | Matching observations an event needs; they need not be consecutive |
-| `time_max` | `60` | Event duration limit, from the first matching observation |
-| `timeout` | `5` | Inactivity limit since the last match; `0` disables it |
-| `include_trailing_time` | `1` | Maximum trailing context after the last match |
-| `cooldown` | `0` | Per-source cooldown after acceptance, in seconds or a class map |
-| `tracking` | `false` | Persistent Ultralytics tracking, with its TrackTrack tracker |
+| `yolo` setting          | Default    | Meaning                                                                                     |
+| ----------------------- | ---------- | ------------------------------------------------------------------------------------------- |
+| `model`                 | required   | Local `.pt`, `.onnx` or `.engine` file, stock Ultralytics weight name, or HTTP(S) model URL |
+| `task`                  | `"detect"` | `"detect"` or `"segment"`; must match the model                                             |
+| `confidence`            | `0`        | Minimum score, or a class map such as `{"person": 0.8}`; a map selects only those classes   |
+| `imgsz`                 | `640`      | Inference input size                                                                        |
+| `frames_min`            | `3`        | Matching observations an event needs; they need not be consecutive                          |
+| `time_max`              | `60`       | Event duration limit, from the first matching observation                                   |
+| `timeout`               | `5`        | Inactivity limit since the last match; `0` disables it                                      |
+| `include_trailing_time` | `1`        | Maximum trailing context after the last match                                               |
+| `cooldown`              | `0`        | Per-source cooldown after acceptance, in seconds or a class map                             |
+| `tracking`              | `false`    | Persistent Ultralytics tracking, with its TrackTrack tracker                                |
 
 - Standard names such as `yolo11n.pt` are downloaded by Ultralytics; model URLs are downloaded once into the cache. Prepared ONNX models, TensorRT engines and Windows ML compiled models are cached under `models/prepared/`, which can be deleted while detection is stopped. See [inference backends](ARCHITECTURE.md#inference-backends).
 - An event needs `frames_min` observations containing a class outside its cooldown. Each observation counts once; context and observations containing only classes still in cooldown do not count. Approved and deliberately unvalidated events start cooldown for the classes outside cooldown, using each class's best qualifying observation. A class still in cooldown keeps its previous timer; rejected and failed events do not start cooldown.
@@ -96,15 +96,15 @@ All options are in [`config.schema.json`](../config/config.schema.json). Sources
 
 `vlm` takes one entry or an ordered list. Only entries with a non-null `key` run; clearing the keys switches verification off and keeps prompts and models.
 
-| Field | Default | Meaning |
-| --- | --- | --- |
-| `prompt` | required | The question |
-| `model` | required with a key | A LiteLLM model name or an ordered list |
-| `key` | `null` | Provider API key. `""` means an unauthenticated local service, without environment-key lookup |
-| `url`, `headers` | unset | Provider endpoint and extra request headers |
-| `strategy` | `"VIDEO"` | `"VIDEO"` sends the event clip, `"IMAGE"` the best cropped frame |
-| `crop_padding` | `0.1` | Extra crop margin |
-| `timeout`, `attempts` | `30`, `3` | Request timeout in seconds, and attempts per model for transient failures |
+| Field                 | Default             | Meaning                                                                                       |
+| --------------------- | ------------------- | --------------------------------------------------------------------------------------------- |
+| `prompt`              | required            | The question                                                                                  |
+| `model`               | required with a key | A LiteLLM model name or an ordered list                                                       |
+| `key`                 | `null`              | Provider API key. `""` means an unauthenticated local service, without environment-key lookup |
+| `url`, `headers`      | unset               | Provider endpoint and extra request headers                                                   |
+| `strategy`            | `"VIDEO"`           | `"VIDEO"` sends the event clip, `"IMAGE"` the best cropped frame                              |
+| `crop_padding`        | `0.1`               | Extra crop margin                                                                             |
+| `timeout`, `attempts` | `30`, `3`           | Request timeout in seconds, and attempts per model for transient failures                     |
 
 The answer must be exactly one Boolean field, `detected`; a valid negative answer is final. Transient failures retry, invalid answers and permanent errors move to the next model, and a media encoding failure moves to the next entry. Media sent for verification has no overlays.
 
@@ -120,14 +120,14 @@ Every exporter accepts `confidence`, `crop_padding` (`0.1`) and `export_rejected
 
 **Webhook.** Needs `url`; defaults to `method: "POST"` and `data_type: "binary"` (form fields and files), with `base64` (JSON), `none` and `file` (the first chosen picture or video as the whole body, or `body` without one) as alternatives. `headers` adds headers, `token` becomes the `Authorization` value, `body` replaces the generated content, and `data_max` limits each attachment. Payloads carry `confidence`, `timestamp`, `duration` and `validated`.
 
-| Field | Telegram | Webhook |
-| --- | --- | --- |
-| `include_image` (clean full frame) | `false` | `false` |
-| `include_plot` (annotated full frame) | `false` | `false` |
-| `include_crop` (annotated crop) | `false` | `true` |
-| `include_video` | `true` | `false` |
-| `video_width`, `video_crf` | `1280`, `28` | `1280`, `28` |
-| `timeout` | `30` | `30` |
+| Field                                 | Telegram     | Webhook      |
+| ------------------------------------- | ------------ | ------------ |
+| `include_image` (clean full frame)    | `false`      | `false`      |
+| `include_plot` (annotated full frame) | `false`      | `false`      |
+| `include_crop` (annotated crop)       | `false`      | `true`       |
+| `include_video`                       | `true`       | `false`      |
+| `video_width`, `video_crf`            | `1280`, `28` | `1280`, `28` |
+| `timeout`                             | `30`         | `30`         |
 
 ### Individuals
 
@@ -137,14 +137,15 @@ Every exporter accepts `confidence`, `crop_padding` (`0.1`) and `export_rejected
 "individuals": {"model": "https://example.com/cow-embeddings.onnx", "labels": "cow"}
 ```
 
-| Field | Default | Meaning |
-| --- | --- | --- |
-| `model` | required | ONNX embedding model, a local file or HTTP(S) URL; you bring your own |
-| `labels` | required | Detection classes whose tracked objects are individuals |
-| `precision` | `0.99` | Share of names that must be right when the installation sets its naming threshold |
-| `coat` | off | `{"keypoints": …, "matcher": …}`: two more ONNX models, local files or HTTP(S) URLs, that also compare coat details |
-| `tags` | off | `{"finder": …, "lines": …, "reader": …}`: three more ONNX models that read the number on each individual's tag, and `digits` (`4`), how many digits a number has |
-| `providers` | off | `{"agrigate": {"url": …, "token": …, "places": …}}`: [Agrigate](https://github.com/ESchouten/agrigate)'s farm service, which says who is at a place such as a milking robot; `url` is `http://localhost:8099` unless given, `token` only when the service asks for one |
+| Field                | Default  | Meaning                                                                                                                                                                                                                                                  |
+| -------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`              | required | ONNX embedding model, a local file or HTTP(S) URL; you bring your own                                                                                                                                                                                    |
+| `labels`             | required | Detection classes whose tracked objects are individuals                                                                                                                                                                                                  |
+| `precision`          | `0.99`   | Share of names that must be right when the installation sets its naming threshold                                                                                                                                                                        |
+| `coat`               | off      | `{"keypoints": …, "matcher": …}`: two more ONNX models, local files or HTTP(S) URLs, that also compare coat details                                                                                                                                      |
+| `providers`          | none     | What else says who an individual is, each off unless given:                                                                                                                                                                                              |
+| `providers.tags`     | off      | `{"finder": …, "lines": …, "reader": …}`: three more ONNX models that read the number on each individual's tag, and `digits` (`4`), how many digits a number has                                                                                         |
+| `providers.agrigate` | off      | `{"url": …, "token": …, "places": …}`: [Agrigate](https://github.com/ESchouten/agrigate)'s farm service, which says who is at a place such as a milking robot; `url` is `http://localhost:8099` unless given, `token` only when the service asks for one |
 
 - Each track of those classes is saved once as a sighting, a few seconds after it appears: its best pictures, with the object's outline; recognition looks only inside the outline, under `individuals/sightings/` in the data folder. While the track is still in view, a picture every few seconds is added to what the sighting knows of the individual, so a name given once also covers her other sides. People name sightings in `individuals/names.json`; a name covers every sighting given it, from every camera. Unnamed sightings that look alike are listed together in `individuals/groups.json`, so a whole group can be named at once. The latest 2000 unnamed sightings are kept; named ones always are.
 - With `--live-preview`, the live boxes carry each track's sighting and name, so a person can name an individual straight from the camera picture.
@@ -153,14 +154,15 @@ Every exporter accepts `confidence`, `crop_padding` (`0.1`) and `export_rejected
 - A detector that follows no individuals itself, such as one that finds a mounting, gets them from a detector that does on the same camera: its alerts show the individuals that were at least half inside its boxes.
 - The picture with boxes (`include_plot`, and `best.jpg` of a recording) also shows each individual's own box with its name, or its likeliest name with a question mark, where it was in that picture.
 - With `coat`, a track's pictures are also compared, detail by detail, with the saved pictures of the three names it resembles most, and shared details count towards a name. It needs individuals a few hundred pixels across, so a camera's main stream, and several seconds of processor time for every new track. Once names from two days are there it first compares the named sightings with each other, which takes minutes of processor time once; until that is done names are given without the coat details.
-- With `tags`, the number on the tag an individual wears, such as an ear tag, is read where a picture shows it large enough, about 50 pixels high, so from a camera's main stream and close by. A number read on two pictures is suggested as `5359?` on the live picture and for its sighting, with the picture it was read from; it becomes the name only when a person says Yes. The tags seen are kept in the sighting as pictures.
-- With `providers`, a place that knows who is there names individuals by itself. Mark the place in the picture of a camera on which a detector follows individuals, under the name or ID the provider gives it:
+- With `providers.tags`, the number on the tag an individual wears, such as an ear tag, is read where a picture shows it large enough, about 50 pixels high, so from a camera's main stream and close by. A number read on two pictures is suggested as `5359?` on the live picture and for its sighting, with the picture it was read from; it becomes the name only when a person says Yes. The tags seen are kept in the sighting as pictures.
+- With `providers.agrigate`, a place that knows who is there names individuals by itself. Mark the place in the picture of a camera on which a detector follows individuals, under the name or ID the provider gives it:
 
   ```json
   "providers": {"agrigate": {"places": {"rtsp://…": {"Robot 1": [[0.1, 0.2], [0.4, 0.2], [0.4, 0.9], [0.1, 0.9]]}}}}
   ```
 
   The corners are fractions of the picture's width and height, as for `areas`. An individual whose box centre was inside the place for two seconds and then leaves it is who the place named last; one that leaves while the place is still busy with its visitor, or while another has been inside for longer, only stood in front and gets no name. Her pictures from the next two minutes, until another box covers hers, are saved as a sighting with that name, listed in `individuals/provided.json`; per name the latest 50 are kept. Over days every individual that visits the place so gets pictures with her name, without anyone typing it. These names are compared against like names people gave, but by themselves they only suggest: recognising needs sightings people named on two days. The farm service has to run on this computer or on one whose clock agrees with it.
+
 - Recognition starts once the named sightings come from at least two days, the least from which an installation can check its own threshold; until then alerts only suggest names. See [individuals](ARCHITECTURE.md#individuals) for the model contract, the files and the scoring.
 
 ### Runtime and health

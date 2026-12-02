@@ -438,9 +438,19 @@ class AgrigateConfig(_ConfigModel):
 
 
 class ProvidersConfig(_ConfigModel):
-    """Who else says which individual is where: identity providers."""
+    """What else says who an individual is, besides its looks: identity
+    providers."""
 
-    agrigate: AgrigateConfig
+    agrigate: AgrigateConfig | None = Field(
+        default=None,
+        description="Name the individuals that leave a place where Agrigate's "
+        "farm service says who is.",
+    )
+    tags: TagsConfig | None = Field(
+        default=None,
+        description="Read the number on each individual's tag and suggest it as "
+        "the name; needs tags some 50 pixels high.",
+    )
 
 
 class IndividualsConfig(_ConfigModel):
@@ -462,15 +472,10 @@ class IndividualsConfig(_ConfigModel):
         description="Also compare coat details; needs pictures of individuals a "
         "few hundred pixels across.",
     )
-    tags: TagsConfig | None = Field(
-        default=None,
-        description="Also read the number on each individual's tag and suggest it "
-        "as the name; needs tags some 50 pixels high.",
-    )
-    providers: ProvidersConfig | None = Field(
-        default=None,
-        description="Name the individuals that leave a place where a provider "
-        "says who is.",
+    providers: ProvidersConfig = Field(
+        default_factory=ProvidersConfig,
+        description="What else says who an individual is: a place that knows "
+        "who is there, or the tag it wears.",
     )
 
     @field_validator(

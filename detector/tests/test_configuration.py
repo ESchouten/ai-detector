@@ -294,8 +294,9 @@ def test_an_identity_provider_has_an_address_and_places_in_camera_pictures():
             {"detectors": [tracked()], "individuals": individuals}
         )
         assert config.individuals is not None
-        assert config.individuals.providers is not None
-        return config, config.individuals.providers.agrigate
+        agrigate = config.individuals.providers.agrigate
+        assert agrigate is not None
+        return config, agrigate
 
     triangle = ((0, 0), (1, 0), (0.5, 1))
     config, agrigate = configured(
@@ -341,13 +342,17 @@ def test_a_coat_check_needs_both_of_its_models_as_onnx():
 
 def test_reading_tags_needs_its_three_models_as_onnx():
     tags = {"finder": "finder.onnx", "lines": "lines.onnx", "reader": "reader.onnx"}
-    config = IndividualsConfig(model="herd.onnx", labels="cow", tags=tags)
-    assert config.tags is not None
-    assert (config.tags.reader, config.tags.digits) == ("reader.onnx", 4)
+    read = IndividualsConfig(
+        model="herd.onnx", labels="cow", providers={"tags": tags}
+    ).providers.tags
+    assert read is not None
+    assert (read.reader, read.digits) == ("reader.onnx", 4)
     for invalid in (
         {"finder": "finder.onnx", "lines": "lines.onnx"},
         tags | {"reader": "reader.pt"},
         tags | {"digits": 0},
     ):
         with pytest.raises(ValidationError):
-            IndividualsConfig(model="herd.onnx", labels="cow", tags=invalid)
+            IndividualsConfig(
+                model="herd.onnx", labels="cow", providers={"tags": invalid}
+            )

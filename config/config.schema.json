@@ -388,29 +388,9 @@
           "default": null,
           "description": "Also compare coat details; needs pictures of individuals a few hundred pixels across."
         },
-        "tags": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TagsConfig"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Also read the number on each individual's tag and suggest it as the name; needs tags some 50 pixels high."
-        },
         "providers": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ProvidersConfig"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Name the individuals that leave a place where a provider says who is."
+          "$ref": "#/$defs/ProvidersConfig",
+          "description": "What else says who an individual is: a place that knows who is there, or the tag it wears."
         }
       },
       "required": [
@@ -454,15 +434,33 @@
     },
     "ProvidersConfig": {
       "additionalProperties": false,
-      "description": "Who else says which individual is where: identity providers.",
+      "description": "What else says who an individual is, besides its looks: identity\nproviders.",
       "properties": {
         "agrigate": {
-          "$ref": "#/$defs/AgrigateConfig"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgrigateConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Name the individuals that leave a place where Agrigate's farm service says who is."
+        },
+        "tags": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TagsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Read the number on each individual's tag and suggest it as the name; needs tags some 50 pixels high."
         }
       },
-      "required": [
-        "agrigate"
-      ],
       "title": "ProvidersConfig",
       "type": "object"
     },

@@ -170,12 +170,11 @@ def _individuals_models(
         if config.coat is None
         else CoatModel(file(config.coat.keypoints), file(config.coat.matcher))
     )
+    read = config.providers.tags
     tags = (
         None
-        if config.tags is None
-        else TagReader(
-            file(config.tags.finder), file(config.tags.lines), file(config.tags.reader)
-        )
+        if read is None
+        else TagReader(file(read.finder), file(read.lines), file(read.reader))
     )
     return file(config.model), coat, tags
 
@@ -227,9 +226,9 @@ def _open_places(
 ) -> Callable[[str], list[ProviderPlace]]:
     """The places in a source's picture where an identity provider says who
     is, watched anew for every detector that follows the source's tracks."""
-    if config is None or config.providers is None:
+    settings = None if config is None else config.providers.agrigate
+    if settings is None:
         return lambda source: []
-    settings = config.providers.agrigate
     provider = Agrigate(settings)
     resources.enter_context(provider.following())
     return lambda source: [

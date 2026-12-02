@@ -115,8 +115,9 @@ def test_a_farm_service_that_is_away_is_asked_again_until_it_answers(
         farm.happen("identified", "73", at(0))
         with farm.serving(int(url.rsplit(":", 1)[1])):
             assert wait_for(lambda: agrigate.named("Robot 1", LONG_AGO, at(1))) == "73"
-    assert "Agrigate answers again" in caplog.text
-    assert caplog.text.count("Agrigate does not say who is where") == 1
+            # Before the service closes: its going away is told once more.
+            wait_for(lambda: "Agrigate answers again" in caplog.text)
+            assert caplog.text.count("Agrigate does not say who is where") == 1
 
 
 def test_a_farm_service_started_again_is_followed_from_its_beginning(farm):

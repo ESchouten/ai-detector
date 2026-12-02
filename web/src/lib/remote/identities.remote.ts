@@ -17,11 +17,17 @@ import { SightingMissingError } from '$lib/server/individuals-folder';
 
 export const getSighting = query(sightingIdInput, (id) => individuals.sighting(id));
 
-/** How many pictures an export of the named identities holds; null where none are followed. */
-export const getIdentityExportCount = query(async () => {
-	if (!(await configuration.read()).config.individuals) return null;
-	return (await individuals.named()).reduce((count, sighting) => count + sighting.crops, 0);
-});
+/** Whether individuals are followed, so the Recordings page lists them beside its categories. */
+export const getIdentitiesFollowed = query(
+	async () => !!(await configuration.read()).config.individuals
+);
+
+export const getNamedIdentities = query(() => individuals.individuals());
+
+/** How many pictures an export of the named identities holds. */
+export const getIdentityExportCount = query(async () =>
+	(await individuals.named()).reduce((count, sighting) => count + sighting.crops, 0)
+);
 
 /** Names the sighting a live box shows, as naming it on the Identities page does. */
 export const nameSighting = command(

@@ -2362,7 +2362,6 @@ msgstr "Este painel usa HTTP, então use-o em uma rede confiável. O pareamento 
 msgid "Failed to load recordings."
 msgstr "Falha ao carregar as gravações."
 
-#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Recordings"
@@ -3782,6 +3781,7 @@ msgstr[2] "Mais # grupos aparecerão quando estes tiverem nome."
 msgid "To name"
 msgstr "Para nomear"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "# sighting"
@@ -3825,8 +3825,9 @@ msgstr "Parece mais com"
 msgid "Name or number"
 msgstr "Nome ou número"
 
-#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
+#: src/routes/(admin)/detections/+page.svelte
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities"
 msgstr "Identidades"
@@ -3853,6 +3854,7 @@ msgstr "Enquanto os avistamentos nomeados não cobrirem pelo menos dois dias, os
 
 #: src/lib/components/export-recordings.svelte
 #: src/lib/server/identities-export.ts
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No identities named yet."
 msgstr "Nenhuma identidade nomeada ainda."
@@ -4205,6 +4207,7 @@ msgstr "Uma identidade com nomes de menos de três dias é reconhecida menos vez
 msgid "Name these on more days"
 msgstr "Nomeie estas em mais dias"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "# day"
 msgid_plural "# days"

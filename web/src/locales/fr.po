@@ -2362,7 +2362,6 @@ msgstr "Ce tableau de bord utilise HTTP ; utilisez-le donc sur un réseau de co
 msgid "Failed to load recordings."
 msgstr "Impossible de charger les enregistrements."
 
-#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Recordings"
@@ -3782,6 +3781,7 @@ msgstr[2] "# autres groupes suivront une fois ceux-ci nommés."
 msgid "To name"
 msgstr "À nommer"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "# sighting"
@@ -3825,8 +3825,9 @@ msgstr "Ressemble le plus à"
 msgid "Name or number"
 msgstr "Nom ou numéro"
 
-#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
+#: src/routes/(admin)/detections/+page.svelte
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities"
 msgstr "Identités"
@@ -3853,6 +3854,7 @@ msgstr "Tant que les observations nommées ne couvrent pas au moins deux jours, 
 
 #: src/lib/components/export-recordings.svelte
 #: src/lib/server/identities-export.ts
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No identities named yet."
 msgstr "Aucune identité nommée pour l’instant."
@@ -4205,6 +4207,7 @@ msgstr "Une identité nommée sur moins de trois jours est reconnue moins souven
 msgid "Name these on more days"
 msgstr "Nommez celles-ci sur plus de jours"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "# day"
 msgid_plural "# days"

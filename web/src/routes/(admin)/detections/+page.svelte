@@ -9,6 +9,7 @@
 		getRecordingPresets,
 		getDetectionReviews
 	} from '$lib/remote/detections.remote';
+	import { getIdentitiesFollowed } from '$lib/remote/identities.remote';
 	import { STAGES } from '$lib/schema';
 	import {
 		categoryName,
@@ -29,6 +30,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { Action } from 'svelte/action';
+	import NamedIdentities from './named-identities.svelte';
 	import RecordingCard from './recording-card.svelte';
 	import RecordingViewer from '$lib/components/recording-viewer.svelte';
 	import { SvelteMap, SvelteURLSearchParams } from 'svelte/reactivity';
@@ -43,8 +45,12 @@
 
 	const type = $derived(page.url.searchParams.get('type') || undefined);
 	const stage = $derived(STAGES.find((value) => value === page.url.searchParams.get('stage')));
-	const [types, recordingPresets] = $derived(
-		await Promise.all([getTypes(), getRecordingPresets()])
+	// The named identities are listed beside the categories: `show=identities`. A category is a
+	// folder's name, which holds no slash.
+	const IDENTITIES = '/identities';
+	const identities = $derived(page.url.searchParams.get('show') === 'identities');
+	const [types, recordingPresets, followed] = $derived(
+		await Promise.all([getTypes(), getRecordingPresets(), getIdentitiesFollowed()])
 	);
 
 	let entries = $state<Detection[]>([]);
@@ -191,7 +197,7 @@
 		let active = true;
 		let timer: ReturnType<typeof setTimeout>;
 		async function refresh() {
-			await refreshRecordings();
+			if (!identities) await refreshRecordings();
 			if (active) timer = setTimeout(refresh, 10000);
 		}
 		timer = setTimeout(refresh, 10000);
@@ -201,9 +207,9 @@
 		};
 	});
 
-	async function updateSearchParams(type?: string, stage?: string) {
+	async function updateSearchParams(type?: string, stage?: string, show?: string) {
 		const searchParams = new SvelteURLSearchParams(page.url.searchParams);
-		for (const [name, value] of Object.entries({ type, stage })) {
+		for (const [name, value] of Object.entries({ type, stage, show })) {
 			if (value) searchParams.set(name, value);
 			else searchParams.delete(name);
 		}
@@ -237,7 +243,14 @@
 
 	$effect(() => {
 		const filters = { type, stage };
-		untrack(() => void loadNextPage(true, filters));
+		if (identities) {
+			untrack(() => {
+				entries = [];
+				hasNewRecordings = false;
+				errorMessage = null;
+				isLoading = false;
+			});
+		} else untrack(() => void loadNextPage(true, filters));
 		return () => {
 			requestVersion += 1;
 		};
@@ -246,7 +259,7 @@
 
 <section class="page">
 	<PageHeader title="Recordings">
-		{#snippet actions()}<ExportRecordings {type} {stage} />{/snippet}
+		{#snippet actions()}<ExportRecordings {type} {stage} {identities} />{/snippet}
 	</PageHeader>
 	<MonitoringBanner />
 
@@ -263,20 +276,28 @@
 	{/if}
 
 	<div class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between">
-		{#if types.length > 1}
+		{#if types.length + +followed > 1}
 			<FilterChips
 				label="Category"
-				value={type}
-				options={types.map((value) => ({ value, label: categoryName(value) }))}
-				onChange={(value) => updateSearchParams(value, stage)}
+				value={identities ? IDENTITIES : type}
+				options={[
+					...types.map((value) => ({ value, label: categoryName(value) })),
+					...(followed ? [{ value: IDENTITIES, label: 'Identities' }] : [])
+				]}
+				onChange={(value) =>
+					value === IDENTITIES
+						? updateSearchParams(undefined, undefined, 'identities')
+						: updateSearchParams(value, stage)}
 			/>
 		{/if}
-		<FilterChips
-			label="Review result"
-			value={stage}
-			options={STAGES.map((value) => ({ value, label: stageLabel(value), ...stageIcons[value] }))}
-			onChange={(value) => updateSearchParams(type, value)}
-		/>
+		{#if !identities}
+			<FilterChips
+				label="Review result"
+				value={stage}
+				options={STAGES.map((value) => ({ value, label: stageLabel(value), ...stageIcons[value] }))}
+				onChange={(value) => updateSearchParams(type, value)}
+			/>
+		{/if}
 	</div>
 
 	{#if hasNewRecordings}
@@ -292,7 +313,9 @@
 		</p>
 	{/if}
 
-	{#if entries.length === 0 && isLoading}
+	{#if identities}
+		<NamedIdentities />
+	{:else if entries.length === 0 && isLoading}
 		<div
 			class="grid gap-x-4 gap-y-7 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
 			aria-busy="true"

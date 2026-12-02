@@ -2362,7 +2362,6 @@ msgstr "Dit dashboard gebruikt HTTP; gebruik het dus op een netwerk dat je vertr
 msgid "Failed to load recordings."
 msgstr "De opnamen konden niet worden geladen."
 
-#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Recordings"
@@ -3768,6 +3767,7 @@ msgstr[1] "Nog # groepen volgen zodra deze een naam hebben."
 msgid "To name"
 msgstr "Te benoemen"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "# sighting"
@@ -3809,8 +3809,9 @@ msgstr "Lijkt het meest op"
 msgid "Name or number"
 msgstr "Naam of nummer"
 
-#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
+#: src/routes/(admin)/detections/+page.svelte
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities"
 msgstr "Identiteiten"
@@ -3837,6 +3838,7 @@ msgstr "Zolang de benoemde waarnemingen niet van minstens twee dagen komen, stel
 
 #: src/lib/components/export-recordings.svelte
 #: src/lib/server/identities-export.ts
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No identities named yet."
 msgstr "Nog geen identiteiten benoemd."
@@ -4188,6 +4190,7 @@ msgstr "Een identiteit met namen van minder dan drie dagen wordt minder vaak her
 msgid "Name these on more days"
 msgstr "Benoem deze op meer dagen"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "# day"
 msgid_plural "# days"

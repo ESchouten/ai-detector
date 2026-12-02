@@ -2362,7 +2362,6 @@ msgstr "Эта панель работает по HTTP, поэтому испо�
 msgid "Failed to load recordings."
 msgstr "Не удалось загрузить записи."
 
-#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Recordings"
@@ -3796,6 +3795,7 @@ msgstr[3] "Ещё # группы появится, когда эти получ�
 msgid "To name"
 msgstr "Ожидают имени"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "# sighting"
@@ -3841,8 +3841,9 @@ msgstr "Больше всего похоже на"
 msgid "Name or number"
 msgstr "Имя или номер"
 
-#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
+#: src/routes/(admin)/detections/+page.svelte
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities"
 msgstr "Особи"
@@ -3869,6 +3870,7 @@ msgstr "Пока наблюдения с именами не охватываю�
 
 #: src/lib/components/export-recordings.svelte
 #: src/lib/server/identities-export.ts
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No identities named yet."
 msgstr "Пока нет особей с именами."
@@ -4222,6 +4224,7 @@ msgstr "Особь, названная менее чем за три дня, р�
 msgid "Name these on more days"
 msgstr "Назовите этих особей в другие дни"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "# day"
 msgid_plural "# days"

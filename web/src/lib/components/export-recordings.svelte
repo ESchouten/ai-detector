@@ -8,25 +8,33 @@
 	import { Input } from '$lib/components/ui/input';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Field from '$lib/components/ui/field';
-	import * as Tabs from '$lib/components/ui/tabs';
 	import { categoryName, recordingExportInput, stageLabel } from '$lib/detections';
 	import { plural } from '$lib/format';
 	import { getExportCount } from '$lib/remote/detections.remote';
 	import { getIdentityExportCount } from '$lib/remote/identities.remote';
 	import type { Stage } from '$lib/schema';
 
-	let { type, stage }: { type?: string; stage?: Stage } = $props();
+	let {
+		type,
+		stage,
+		identities = false
+	}: {
+		type?: string;
+		stage?: Stage;
+		/** Export the pictures of the named identities, which the page shows, and no recordings. */
+		identities?: boolean;
+	} = $props();
 	let open = $state(false);
 	let from = $state('');
 	let to = $state('');
 	let photosOnly = $state(false);
-	// The pictures of named identities are exported from here too, where individuals are followed.
-	let content = $state<'recordings' | 'identities'>('recordings');
-	const pictures = $derived(open ? getIdentityExportCount() : null);
 	const selection = $derived(
 		v.safeParse(recordingExportInput, { type, stage, from: from || undefined, to: to || undefined })
 	);
-	const count = $derived(open && selection.success ? getExportCount(selection.output) : null);
+	const count = $derived(
+		open && !identities && selection.success ? getExportCount(selection.output) : null
+	);
+	const pictures = $derived(open && identities ? getIdentityExportCount() : null);
 	const search = $derived.by(() => {
 		const params = new SvelteURLSearchParams();
 		const content = photosOnly ? 'photos' : '';
@@ -42,35 +50,18 @@
 		<Download data-icon="inline-start" aria-hidden="true" />Export
 	</Dialog.Trigger>
 	<Dialog.Content>
-		<Dialog.Header>
-			{#if content === 'identities'}
+		{#if identities}
+			<Dialog.Header>
 				<Dialog.Title>Export identities</Dialog.Title>
 				<Dialog.Description>
 					Download the pictures of every named identity in one ZIP to share for model improvement.
 					Names and numbers stay here: each identity gets a code.
 				</Dialog.Description>
-			{:else}
-				<Dialog.Title>Export recordings</Dialog.Title>
-				<Dialog.Description>
-					Download images, videos and detection details in one ZIP to share for model improvement.
-				</Dialog.Description>
-			{/if}
-		</Dialog.Header>
-		{#await pictures then counted}
-			{#if counted !== null}
-				<Tabs.Root bind:value={content}>
-					<Tabs.List>
-						<Tabs.Trigger value="recordings">Recordings</Tabs.Trigger>
-						<Tabs.Trigger value="identities">Identities</Tabs.Trigger>
-					</Tabs.List>
-				</Tabs.Root>
-			{/if}
-		{/await}
-		{#if content === 'identities'}
-			{#await pictures then counted}
+			</Dialog.Header>
+			{#await pictures then total}
 				<p role="status" class="text-sm text-muted-foreground">
-					{counted
-						? plural(counted, ['# picture selected.', '# pictures selected.'])
+					{total
+						? plural(total, ['# picture selected.', '# pictures selected.'])
 						: 'No identities named yet.'}
 				</p>
 				<Dialog.Footer>
@@ -78,13 +69,19 @@
 						href={resolve('/identities/export')}
 						download
 						data-sveltekit-reload
-						disabled={!counted}
+						disabled={!total}
 					>
 						<Download data-icon="inline-start" aria-hidden="true" />Download ZIP
 					</Button>
 				</Dialog.Footer>
 			{/await}
 		{:else}
+			<Dialog.Header>
+				<Dialog.Title>Export recordings</Dialog.Title>
+				<Dialog.Description>
+					Download images, videos and detection details in one ZIP to share for model improvement.
+				</Dialog.Description>
+			</Dialog.Header>
 			<p class="text-sm">
 				{type ? categoryName(type) : 'All categories'} · {stage ? stageLabel(stage) : 'All results'}
 			</p>

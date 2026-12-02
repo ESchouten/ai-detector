@@ -2362,7 +2362,6 @@ msgstr "Bu kontrol paneli HTTP kullanır, bu yüzden güvendiğiniz bir ağda ku
 msgid "Failed to load recordings."
 msgstr "Kayıtlar yüklenemedi."
 
-#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Recordings"
@@ -3768,6 +3767,7 @@ msgstr[1] "Bunlar adlandırılınca # grup daha gelecek."
 msgid "To name"
 msgstr "Adlandırılacaklar"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "# sighting"
@@ -3809,8 +3809,9 @@ msgstr "En çok benzediği"
 msgid "Name or number"
 msgstr "Ad veya numara"
 
-#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
+#: src/routes/(admin)/detections/+page.svelte
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities"
 msgstr "Kimlikler"
@@ -3837,6 +3838,7 @@ msgstr "Adlandırılmış gözlemler en az iki günden gelene kadar bildirimler 
 
 #: src/lib/components/export-recordings.svelte
 #: src/lib/server/identities-export.ts
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No identities named yet."
 msgstr "Henüz adlandırılmış kimlik yok."
@@ -4188,6 +4190,7 @@ msgstr "Üç günden az günde adlandırılmış bir kimlik daha seyrek tanını
 msgid "Name these on more days"
 msgstr "Bunları daha fazla günde adlandırın"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "# day"
 msgid_plural "# days"

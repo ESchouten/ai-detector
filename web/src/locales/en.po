@@ -2362,7 +2362,6 @@ msgstr "This dashboard uses HTTP, so use it on a network you trust. Pairing limi
 msgid "Failed to load recordings."
 msgstr "Failed to load recordings."
 
-#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Recordings"
@@ -3768,6 +3767,7 @@ msgstr[1] "# more groups follow once these are named."
 msgid "To name"
 msgstr "To name"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "# sighting"
@@ -3809,8 +3809,9 @@ msgstr "Looks most like"
 msgid "Name or number"
 msgstr "Name or number"
 
-#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
+#: src/routes/(admin)/detections/+page.svelte
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities"
 msgstr "Identities"
@@ -3837,6 +3838,7 @@ msgstr "Alerts only suggest names until named sightings come from at least two d
 
 #: src/lib/components/export-recordings.svelte
 #: src/lib/server/identities-export.ts
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No identities named yet."
 msgstr "No identities named yet."
@@ -4188,6 +4190,7 @@ msgstr "An identity named on fewer than three days is recognised less often and 
 msgid "Name these on more days"
 msgstr "Name these on more days"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "# day"
 msgid_plural "# days"

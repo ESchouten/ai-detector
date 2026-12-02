@@ -168,9 +168,8 @@ export class IndividualsFolder {
 		return { groups, moreGroups: Math.max(0, all.length - GROUPS_SHOWN) };
 	}
 
-	async overview(): Promise<IndividualsOverview> {
-		const [ids, names] = await Promise.all([this.#sightingIds(), this.#readNames()]);
-		const unnamed = new Set(ids.filter((id) => !(id in names)));
+	/** Each named individual with its sightings, latest first, and when its named sightings were seen. */
+	async #individuals(names: Record<string, string>) {
 		const named = await this.#records(Object.keys(names));
 		const byName = new Map<string, Sighting[]>();
 		for (const sighting of named.sort((a, b) => b.seen.localeCompare(a.seen)))
@@ -183,6 +182,18 @@ export class IndividualsFolder {
 				days: new Set(sightings.map(day)).size
 			}))
 			.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+		return { individuals, days: new Set(named.map(day)).size };
+	}
+
+	/** The named individuals alone, as the Recordings page lists them. */
+	async individuals(): Promise<NamedIndividual[]> {
+		return (await this.#individuals(await this.#readNames())).individuals;
+	}
+
+	async overview(): Promise<IndividualsOverview> {
+		const [ids, names] = await Promise.all([this.#sightingIds(), this.#readNames()]);
+		const unnamed = new Set(ids.filter((id) => !(id in names)));
+		const { individuals, days } = await this.#individuals(names);
 		const { groups, moreGroups } = await this.#groups(
 			unnamed,
 			new Map(individuals.map((individual) => [individual.name, individual]))
@@ -192,7 +203,7 @@ export class IndividualsFolder {
 			moreGroups,
 			unnamed: unnamed.size,
 			named: individuals,
-			namedDays: new Set(named.map(day)).size
+			namedDays: days
 		};
 	}
 

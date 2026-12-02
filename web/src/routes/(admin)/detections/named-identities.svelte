@@ -1,0 +1,46 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { ScanFace } from '@lucide/svelte';
+	import { Button } from '$lib/components/ui/button';
+	import * as Empty from '$lib/components/ui/empty';
+	import SightingPicture from '$lib/components/sighting-picture.svelte';
+	import { plural } from '$lib/format';
+	import { getNamedIdentities } from '$lib/remote/identities.remote';
+
+	// What an export of the identities holds: the latest pictures of each named one.
+	const identities = $derived(await getNamedIdentities());
+</script>
+
+{#if identities.length}
+	<div class="flex flex-col gap-9">
+		{#each identities as identity (identity.name)}
+			<section class="flex flex-col gap-3.5" aria-label={identity.name}>
+				<h2 class="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">
+					{identity.name}
+					<span class="flex gap-x-1 font-normal text-muted-foreground">
+						<span>{plural(identity.ids.length, ['# sighting', '# sightings'])}</span>
+						<span>·</span>
+						<span>{plural(identity.days, ['# day', '# days'])}</span>
+					</span>
+				</h2>
+				<ul class="flex flex-wrap gap-2">
+					{#each identity.shown as sighting (sighting.id)}
+						<li class="relative size-24 overflow-hidden rounded-lg bg-media">
+							<SightingPicture {sighting} loading="lazy" />
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/each}
+	</div>
+{:else}
+	<Empty.Root class="border border-dashed">
+		<Empty.Header>
+			<Empty.Media variant="icon"><ScanFace aria-hidden="true" /></Empty.Media>
+			<Empty.Title>No identities named yet.</Empty.Title>
+		</Empty.Header>
+		<Empty.Content>
+			<Button variant="outline" href={resolve('/identities')}>Identities</Button>
+		</Empty.Content>
+	</Empty.Root>
+{/if}

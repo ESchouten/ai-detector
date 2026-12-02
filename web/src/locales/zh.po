@@ -2362,7 +2362,6 @@ msgstr "此控制面板使用 HTTP，请在你信任的网络中使用。配对�
 msgid "Failed to load recordings."
 msgstr "无法加载录像。"
 
-#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Recordings"
@@ -3753,6 +3752,7 @@ msgstr[0] "为这些命名后，还会出现 # 个组。"
 msgid "To name"
 msgstr "待命名"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "# sighting"
@@ -3792,8 +3792,9 @@ msgstr "最像"
 msgid "Name or number"
 msgstr "名称或编号"
 
-#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
+#: src/routes/(admin)/detections/+page.svelte
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities"
 msgstr "身份"
@@ -3820,6 +3821,7 @@ msgstr "在已命名的记录覆盖至少两天之前，通知只会建议名称
 
 #: src/lib/components/export-recordings.svelte
 #: src/lib/server/identities-export.ts
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No identities named yet."
 msgstr "尚未命名任何身份。"
@@ -4170,6 +4172,7 @@ msgstr "只在不到三天里命名过的身份较少被认出，还可能被当
 msgid "Name these on more days"
 msgstr "请在更多天里为这些身份命名"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "# day"
 msgid_plural "# days"

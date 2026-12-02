@@ -1002,6 +1002,7 @@ msgstr "录像检查未能完成。请重试。"
 #: src/lib/components/guided-header.svelte
 #: src/lib/components/mobile-header.svelte
 #: src/lib/phone-alarm.ts
+#: src/lib/server/identities-export.ts
 msgid "AI Detector"
 msgstr "AI Detector"
 
@@ -1376,6 +1377,7 @@ msgstr "结束日期"
 msgid "Optional. Leave both empty to include all dates."
 msgstr "可选。两项都留空即包含所有日期。"
 
+#: src/lib/components/export-recordings.svelte
 #: src/lib/components/export-recordings.svelte
 msgid "<0/>Download ZIP"
 msgstr "<0/>下载 ZIP"
@@ -2360,6 +2362,7 @@ msgstr "此控制面板使用 HTTP，请在你信任的网络中使用。配对�
 msgid "Failed to load recordings."
 msgstr "无法加载录像。"
 
+#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Recordings"
@@ -3789,6 +3792,7 @@ msgstr "最像"
 msgid "Name or number"
 msgstr "名称或编号"
 
+#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities"
@@ -3814,6 +3818,8 @@ msgstr "每组包含外观相似的记录。只需为它命名或编号一次；
 msgid "Alerts only suggest names until named sightings come from at least two days. From then on they name the identities they are sure of."
 msgstr "在已命名的记录覆盖至少两天之前，通知只会建议名称。此后，通知会说出有把握的身份。"
 
+#: src/lib/components/export-recordings.svelte
+#: src/lib/server/identities-export.ts
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No identities named yet."
 msgstr "尚未命名任何身份。"
@@ -4274,3 +4280,16 @@ msgstr "挤奶机器人知道它在给哪头动物挤奶。通过 Agrigate 连�
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate answers."
 msgstr "Agrigate 有响应。"
+
+#: src/lib/components/export-recordings.svelte
+msgid "Export identities"
+msgstr "导出身份"
+
+#: src/lib/components/export-recordings.svelte
+msgid "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
+msgstr "将每个已命名身份的照片下载为一个 ZIP 文件，用于分享以改进模型。名字和编号留在这里：每个身份会得到一个代码。"
+
+#: src/lib/components/export-recordings.svelte
+msgid "# picture selected."
+msgid_plural "# pictures selected."
+msgstr[0] "已选择 # 张照片。"

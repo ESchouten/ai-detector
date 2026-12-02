@@ -1002,6 +1002,7 @@ msgstr "Не удалось завершить проверку записи. П
 #: src/lib/components/guided-header.svelte
 #: src/lib/components/mobile-header.svelte
 #: src/lib/phone-alarm.ts
+#: src/lib/server/identities-export.ts
 msgid "AI Detector"
 msgstr "AI Detector"
 
@@ -1376,6 +1377,7 @@ msgstr "До даты"
 msgid "Optional. Leave both empty to include all dates."
 msgstr "Необязательно. Оставьте оба поля пустыми, чтобы включить все даты."
 
+#: src/lib/components/export-recordings.svelte
 #: src/lib/components/export-recordings.svelte
 msgid "<0/>Download ZIP"
 msgstr "<0/>Загрузить ZIP"
@@ -2360,6 +2362,7 @@ msgstr "Эта панель работает по HTTP, поэтому испо�
 msgid "Failed to load recordings."
 msgstr "Не удалось загрузить записи."
 
+#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Recordings"
@@ -3838,6 +3841,7 @@ msgstr "Больше всего похоже на"
 msgid "Name or number"
 msgstr "Имя или номер"
 
+#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities"
@@ -3863,6 +3867,8 @@ msgstr "Каждая группа объединяет похожие наблю
 msgid "Alerts only suggest names until named sightings come from at least two days. From then on they name the identities they are sure of."
 msgstr "Пока наблюдения с именами не охватывают хотя бы два дня, уведомления только предлагают имена. После этого они называют особей, в которых уверены."
 
+#: src/lib/components/export-recordings.svelte
+#: src/lib/server/identities-export.ts
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No identities named yet."
 msgstr "Пока нет особей с именами."
@@ -4329,3 +4335,19 @@ msgstr "Доильный робот знает, какое животное он
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate answers."
 msgstr "Agrigate отвечает."
+
+#: src/lib/components/export-recordings.svelte
+msgid "Export identities"
+msgstr "Экспорт особей"
+
+#: src/lib/components/export-recordings.svelte
+msgid "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
+msgstr "Загрузите снимки каждой названной особи одним ZIP-архивом, чтобы поделиться ими для улучшения модели. Имена и номера остаются здесь: каждая особь получает код."
+
+#: src/lib/components/export-recordings.svelte
+msgid "# picture selected."
+msgid_plural "# pictures selected."
+msgstr[0] "Выбран # снимок."
+msgstr[1] "Выбрано # снимка."
+msgstr[2] "Выбрано # снимков."
+msgstr[3] "Выбрано # снимка."

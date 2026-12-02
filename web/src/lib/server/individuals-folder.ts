@@ -43,12 +43,19 @@ interface GroupsFile {
 
 export class SightingMissingError extends Error {}
 
+export interface NamedSighting extends Pick<Sighting, 'id' | 'seen' | 'crops' | 'outlines'> {
+	/** The camera's source key. */
+	camera: string;
+	name: string;
+	source: 'person' | 'provider';
+}
+
 const day = (sighting: Sighting) => sighting.seen.slice(0, 10);
 
 /**
  * The detector's individuals folder (see the detector's architecture). The detector writes
  * sightings, groups.json and provided.json; this service writes only names.json, whole, one
- * change at a time.
+ * change at a time, and an export writes sharing.json once.
  */
 export class IndividualsFolder {
 	readonly directory: string;
@@ -79,6 +86,24 @@ export class IndividualsFolder {
 		]);
 		for (const id of file?.unnamed ?? []) delete provided[id];
 		return { ...provided, ...file?.names };
+	}
+
+	/**
+	 * Every named sighting as the detector saved it, with its name and whether a person gave that
+	 * or an identity provider: what a model is trained with.
+	 */
+	async named(): Promise<NamedSighting[]> {
+		const [own, names] = await Promise.all([readJson<NamesFile>(this.#names), this.#readNames()]);
+		const named = await Promise.all(
+			Object.entries(names).map(async ([id, name]) => {
+				const record = await readJson<Omit<NamedSighting, 'name' | 'source'>>(
+					path.join(this.#sighting(id), 'sighting.json')
+				);
+				const source = id in (own?.names ?? {}) ? ('person' as const) : ('provider' as const);
+				return record && { ...record, id, name, source };
+			})
+		);
+		return named.filter((item) => !!item);
 	}
 
 	async #record(id: string): Promise<Sighting | null> {

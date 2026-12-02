@@ -4,6 +4,7 @@
 individuals/
 ├── names.json                 written by people: sighting ID -> name, and which were a Yes
 ├── provided.json              written by the detector: sighting ID -> a provider's name
+├── sharing.json               written by the web application: this farm's code and key in exports
 ├── groups.json                written by the detector: unnamed look-alikes
 └── sightings/<sighting ID>/
     ├── sighting.json          written once by the detector

@@ -237,12 +237,13 @@ Media is encoded once per requested variant and shared between destinations; the
 - **Grouping.** While new sightings are saved, at most every 30 seconds and when the run ends, the latest 1000 unnamed sightings are grouped by look (average linkage of their mean embeddings, cut at a similarity of 0.6) and written to `groups.json`, largest group first, each with the three named individuals it resembles most. A person names a whole group at once instead of each sighting.
 - **Cleanup.** Every track becomes a sighting, so the folder keeps only the latest 2000 unnamed sightings; older unnamed ones are removed when grouping. Sightings people named are kept, and of those a provider named the latest 50 per name.
 
-The folder is shared with the web application, which writes `names.json`; the detector writes each sighting once, afterwards only adds embeddings (for another model, and of its track's later pictures), a named sighting's coat details and what its tags showed, replaces `groups.json` and `provided.json` whole and removes old sightings nobody named and old ones a provider named. Sighting folders appear and disappear whole, by renaming through `sightings/.pending/`.
+The folder is shared with the web application, which writes `names.json` and, at its first export of the named sightings, `sharing.json`; the detector writes each sighting once, afterwards only adds embeddings (for another model, and of its track's later pictures), a named sighting's coat details and what its tags showed, replaces `groups.json` and `provided.json` whole and removes old sightings nobody named and old ones a provider named. Sighting folders appear and disappear whole, by renaming through `sightings/.pending/`.
 
 ```text
 DATA_DIR/individuals/
 ├── names.json                  {"version": 1, "names": {"<sighting ID>": "412"}, "confirmed": ["<sighting ID>"], "unnamed": ["<sighting ID>"]}
 ├── provided.json               {"version": 1, "names": {"<sighting ID>": "73"}}: the names identity providers gave, oldest first
+├── sharing.json                {"farm": "…", "secret": "…"}: the farm's code in exports, and the key that turns names into codes there
 ├── groups.json                 version, model key, groups of sighting IDs with suggested names
 └── sightings/<sighting ID>/
     ├── sighting.json           version, id, camera, label, track, seen (when the track was first seen, or left a provider's place), event_id (when an event saved it), crops, outlines (one list of [x, y] points per picture, empty without segmentation)

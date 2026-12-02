@@ -17,6 +17,12 @@ import { SightingMissingError } from '$lib/server/individuals-folder';
 
 export const getSighting = query(sightingIdInput, (id) => individuals.sighting(id));
 
+/** How many pictures an export of the named identities holds; null where none are followed. */
+export const getIdentityExportCount = query(async () => {
+	if (!(await configuration.read()).config.individuals) return null;
+	return (await individuals.named()).reduce((count, sighting) => count + sighting.crops, 0);
+});
+
 /** Names the sighting a live box shows, as naming it on the Identities page does. */
 export const nameSighting = command(
 	v.object({ sighting: sightingIdInput, name: individualNameInput, confirmed: v.boolean() }),

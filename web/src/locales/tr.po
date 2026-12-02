@@ -1002,6 +1002,7 @@ msgstr "Kayıt kontrolü tamamlanamadı. Tekrar deneyin."
 #: src/lib/components/guided-header.svelte
 #: src/lib/components/mobile-header.svelte
 #: src/lib/phone-alarm.ts
+#: src/lib/server/identities-export.ts
 msgid "AI Detector"
 msgstr "AI Detector"
 
@@ -1376,6 +1377,7 @@ msgstr "Bitiş tarihi"
 msgid "Optional. Leave both empty to include all dates."
 msgstr "İsteğe bağlı. Tüm tarihleri dahil etmek için ikisini de boş bırakın."
 
+#: src/lib/components/export-recordings.svelte
 #: src/lib/components/export-recordings.svelte
 msgid "<0/>Download ZIP"
 msgstr "<0/>ZIP indir"
@@ -2360,6 +2362,7 @@ msgstr "Bu kontrol paneli HTTP kullanır, bu yüzden güvendiğiniz bir ağda ku
 msgid "Failed to load recordings."
 msgstr "Kayıtlar yüklenemedi."
 
+#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Recordings"
@@ -3806,6 +3809,7 @@ msgstr "En çok benzediği"
 msgid "Name or number"
 msgstr "Ad veya numara"
 
+#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities"
@@ -3831,6 +3835,8 @@ msgstr "Her grup birbirine benzeyen gözlemleri içerir. Gruba bir kez ad veya n
 msgid "Alerts only suggest names until named sightings come from at least two days. From then on they name the identities they are sure of."
 msgstr "Adlandırılmış gözlemler en az iki günden gelene kadar bildirimler yalnızca ad önerir. Ondan sonra emin oldukları kimlikleri adıyla belirtir."
 
+#: src/lib/components/export-recordings.svelte
+#: src/lib/server/identities-export.ts
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No identities named yet."
 msgstr "Henüz adlandırılmış kimlik yok."
@@ -4293,3 +4299,17 @@ msgstr "Sağım robotu hangi hayvanı sağdığını bilir. Robotu Agrigate üze
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate answers."
 msgstr "Agrigate yanıt veriyor."
+
+#: src/lib/components/export-recordings.svelte
+msgid "Export identities"
+msgstr "Kimlikleri dışa aktar"
+
+#: src/lib/components/export-recordings.svelte
+msgid "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
+msgstr "Modelin geliştirilmesi için paylaşmak üzere adlandırılmış her kimliğin fotoğraflarını tek bir ZIP dosyası olarak indirin. Adlar ve numaralar burada kalır: her kimliğe bir kod verilir."
+
+#: src/lib/components/export-recordings.svelte
+msgid "# picture selected."
+msgid_plural "# pictures selected."
+msgstr[0] "# fotoğraf seçildi."
+msgstr[1] "# fotoğraf seçildi."

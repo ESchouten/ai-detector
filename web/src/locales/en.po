@@ -1002,6 +1002,7 @@ msgstr "The recording check could not finish. Try again."
 #: src/lib/components/guided-header.svelte
 #: src/lib/components/mobile-header.svelte
 #: src/lib/phone-alarm.ts
+#: src/lib/server/identities-export.ts
 msgid "AI Detector"
 msgstr "AI Detector"
 
@@ -1376,6 +1377,7 @@ msgstr "To date"
 msgid "Optional. Leave both empty to include all dates."
 msgstr "Optional. Leave both empty to include all dates."
 
+#: src/lib/components/export-recordings.svelte
 #: src/lib/components/export-recordings.svelte
 msgid "<0/>Download ZIP"
 msgstr "<0/>Download ZIP"
@@ -2360,6 +2362,7 @@ msgstr "This dashboard uses HTTP, so use it on a network you trust. Pairing limi
 msgid "Failed to load recordings."
 msgstr "Failed to load recordings."
 
+#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Recordings"
@@ -3806,6 +3809,7 @@ msgstr "Looks most like"
 msgid "Name or number"
 msgstr "Name or number"
 
+#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities"
@@ -3831,6 +3835,8 @@ msgstr "Each group holds sightings that look alike. Give it a name or number onc
 msgid "Alerts only suggest names until named sightings come from at least two days. From then on they name the identities they are sure of."
 msgstr "Alerts only suggest names until named sightings come from at least two days. From then on they name the identities they are sure of."
 
+#: src/lib/components/export-recordings.svelte
+#: src/lib/server/identities-export.ts
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No identities named yet."
 msgstr "No identities named yet."
@@ -4293,3 +4299,17 @@ msgstr "A milking robot knows which animal it milks. Connect it through Agrigate
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate answers."
 msgstr "Agrigate answers."
+
+#: src/lib/components/export-recordings.svelte
+msgid "Export identities"
+msgstr "Export identities"
+
+#: src/lib/components/export-recordings.svelte
+msgid "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
+msgstr "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
+
+#: src/lib/components/export-recordings.svelte
+msgid "# picture selected."
+msgid_plural "# pictures selected."
+msgstr[0] "# picture selected."
+msgstr[1] "# pictures selected."

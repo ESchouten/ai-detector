@@ -1002,6 +1002,7 @@ msgstr "La vérification de l’enregistrement n’a pas pu se terminer. Réessa
 #: src/lib/components/guided-header.svelte
 #: src/lib/components/mobile-header.svelte
 #: src/lib/phone-alarm.ts
+#: src/lib/server/identities-export.ts
 msgid "AI Detector"
 msgstr "AI Detector"
 
@@ -1376,6 +1377,7 @@ msgstr "Jusqu’au"
 msgid "Optional. Leave both empty to include all dates."
 msgstr "Facultatif. Laissez les deux vides pour inclure toutes les dates."
 
+#: src/lib/components/export-recordings.svelte
 #: src/lib/components/export-recordings.svelte
 msgid "<0/>Download ZIP"
 msgstr "<0/>Télécharger le ZIP"
@@ -2360,6 +2362,7 @@ msgstr "Ce tableau de bord utilise HTTP ; utilisez-le donc sur un réseau de co
 msgid "Failed to load recordings."
 msgstr "Impossible de charger les enregistrements."
 
+#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Recordings"
@@ -3822,6 +3825,7 @@ msgstr "Ressemble le plus à"
 msgid "Name or number"
 msgstr "Nom ou numéro"
 
+#: src/lib/components/export-recordings.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities"
@@ -3847,6 +3851,8 @@ msgstr "Chaque groupe réunit des observations qui se ressemblent. Donnez-lui un
 msgid "Alerts only suggest names until named sightings come from at least two days. From then on they name the identities they are sure of."
 msgstr "Tant que les observations nommées ne couvrent pas au moins deux jours, les alertes se contentent de suggérer des noms. Ensuite, elles nomment les identités dont elles sont sûres."
 
+#: src/lib/components/export-recordings.svelte
+#: src/lib/server/identities-export.ts
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No identities named yet."
 msgstr "Aucune identité nommée pour l’instant."
@@ -4311,3 +4317,18 @@ msgstr "Un robot de traite sait quel animal il trait. Connectez-le via Agrigate 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate answers."
 msgstr "Agrigate répond."
+
+#: src/lib/components/export-recordings.svelte
+msgid "Export identities"
+msgstr "Exporter les identités"
+
+#: src/lib/components/export-recordings.svelte
+msgid "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
+msgstr "Téléchargez les photos de chaque identité nommée dans un seul ZIP à partager pour améliorer le modèle. Les noms et les numéros restent ici : chaque identité reçoit un code."
+
+#: src/lib/components/export-recordings.svelte
+msgid "# picture selected."
+msgid_plural "# pictures selected."
+msgstr[0] "# photo sélectionnée."
+msgstr[1] "# photos sélectionnées."
+msgstr[2] "# photos sélectionnées."

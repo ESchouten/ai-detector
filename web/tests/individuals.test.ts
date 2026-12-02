@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
+import { unzipSync } from 'fflate';
 import { agrigatePlaces } from '../src/lib/server/agrigate.ts';
+import { exportIdentities } from '../src/lib/server/identities-export.ts';
 import { IndividualsFolder, SightingMissingError } from '../src/lib/server/individuals-folder.ts';
 import { writeJson } from '../src/lib/server/json-file.ts';
 import { settingsStore } from './support/configuration.ts';
@@ -349,4 +352,70 @@ test("Agrigate's places are listed by name, or it is said why not", async (t) =>
 		answer = other;
 		assert.equal(await agrigatePlaces({}), 'unreachable');
 	}
+});
+
+test('the named sightings are exported with a code for each individual, not its name', async (t) => {
+	const directory = await temporaryDirectory(t, 'individuals-');
+	const folder = new IndividualsFolder(directory);
+	const request = new Request('http://localhost/identities/export');
+	assert.equal((await exportIdentities(folder, request)).status, 404);
+
+	for (const digit of ['1', '2', '3', '4'])
+		await sighting(directory, id(digit), '2026-10-01T12:00:00');
+	await writeFile(
+		path.join(directory, 'provided.json'),
+		JSON.stringify({ version: 1, names: { [id('1')]: '412', [id('2')]: '412' } })
+	);
+	await folder.name([id('3')], '87');
+	assert.deepEqual(
+		(await folder.named()).map((one) => [one.id, one.name, one.source, one.camera]),
+		[
+			[id('1'), '412', 'provider', 'c'.repeat(12)],
+			[id('2'), '412', 'provider', 'c'.repeat(12)],
+			[id('3'), '87', 'person', 'c'.repeat(12)]
+		]
+	);
+
+	async function exported() {
+		const response = await exportIdentities(folder, request);
+		const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+		const manifest = JSON.parse(new TextDecoder().decode(files['manifest.json']));
+		return { response, files, manifest };
+	}
+	const { response, files, manifest } = await exported();
+	const farm: string = manifest.farm_id;
+	assert.match(farm, /^[a-f0-9]{8}$/);
+	assert.match(
+		response.headers.get('content-disposition')!,
+		new RegExp(`filename="AI-Detector-identities-${farm}-\\d{4}-\\d\\d-\\d\\d\\.zip"`)
+	);
+	// Only pictures of named sightings, and nothing that says who they are called.
+	assert.deepEqual(Object.keys(files).sort(), [
+		`foto/${id('1')}/crop-1.jpg`,
+		`foto/${id('2')}/crop-1.jpg`,
+		`foto/${id('3')}/crop-1.jpg`,
+		'manifest.json'
+	]);
+	assert.doesNotMatch(JSON.stringify(manifest), /"412"|"87"/);
+	const [first, second, third] = manifest.photos;
+	assert.deepEqual(first, {
+		key: `${farm}:${id('1')}-1`,
+		cow: first.cow,
+		t: new Date('2026-10-01T12:00:00').getTime() / 1000,
+		camera: 'c'.repeat(12),
+		source: 'robot',
+		visit: id('1'),
+		file: `foto/${id('1')}/crop-1.jpg`,
+		// The SHA-256 of the picture, by which a receiver leaves out one it already has.
+		sha256: createHash('sha256').update('picture').digest('hex'),
+		outline
+	});
+	assert.match(first.cow, new RegExp(`^${farm}-[a-f0-9]{16}$`));
+	assert.equal(second.cow, first.cow);
+	assert.notEqual(third.cow, first.cow);
+	assert.equal(third.source, 'person');
+	assert.deepEqual(manifest.cows, [first.cow, third.cow].sort());
+
+	// The same individual keeps its code in the next export.
+	assert.deepEqual((await exported()).manifest.cows, manifest.cows);
 });

@@ -4320,10 +4320,6 @@ msgid "Agrigate knows no place yet."
 msgstr "Agrigate 还没有发现任何地点。"
 
 #: src/lib/server/configuration/preset-files.ts
-msgid "An identity preset must contain its settings."
-msgstr "身份预设必须包含它的设置。"
-
-#: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
 msgstr "身份预设不包含 Agrigate：它的地址、令牌和地点属于每个安装自己。"
 
@@ -4494,3 +4490,7 @@ msgstr "您自己的模型"
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
 msgstr "识别它们的 ONNX 模型的链接（如果您有的话）。没有模型时，仍会跟踪并命名它们，并保存它们的图片。"
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
+msgstr "身份预设包含 \"individuals\"，如果自带检测器，还包含 \"detector\"。"

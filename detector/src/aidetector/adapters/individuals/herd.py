@@ -52,7 +52,12 @@ from aidetector.adapters.individuals.tags import TAG_MARGIN, Tag, TagReader, aro
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import IdentificationUnavailable, camera_id
-from aidetector.configuration import IndividualsConfig, PicturesConfig
+from aidetector.configuration import (
+    DayConfig,
+    IndividualsConfig,
+    PicturesConfig,
+    ViewsConfig,
+)
 from aidetector.domain.models import (
     BoundingBox,
     Candidate,
@@ -159,7 +164,7 @@ TAG_CROPS = 16
 # With a model, an individual's looks come before the way it walks, once the
 # pictures kept of it show both its left and its right side: a picture has the
 # view of the kept picture it is most like, among those of the name's latest
-# sightings, when no kept picture of another side comes within `view_margin`
+# sightings, when no kept picture of another side comes within the `margin`
 # of that likeness. Otherwise the way it walked still says.
 VIEWS: tuple[View, ...] = (
     "right",
@@ -486,7 +491,7 @@ class _Visit:
         self._last: tuple[datetime, float, float, float] | None = None
 
     def _shows(self, observation: Observation, box: BoundingBox) -> bool:
-        rules = self.rules
+        rules = self.rules.visit
         frame_height, frame_width = observation.image.shape[:2]
         width, height = box.x2 - box.x1, box.y2 - box.y1
         edges = (
@@ -508,16 +513,19 @@ class _Visit:
     def add(
         self, observation: Observation, box: BoundingBox, view: View | None
     ) -> None:
-        rules, side = self.rules, _side(view)
+        rules, side = self.rules.visit, _side(view)
         if not self._shows(observation, box) or (
             side is not None
-            and sum(seen.side == side for seen in self.pictures) == rules.side_max
+            and sum(seen.side == side for seen in self.pictures)
+            == self.rules.day.side_max
         ):
             return
         width, height = box.x2 - box.x1, box.y2 - box.y1
         x, y, shape = (box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2, width / height
         if self._last is None:
-            self.night = _infrared(observation.image, rules.infrared_saturation)
+            self.night = _infrared(
+                observation.image, self.rules.day.infrared_saturation
+            )
         else:
             moment, last_x, last_y, last_shape = self._last
             if (observation.date - moment).total_seconds() < rules.interval:
@@ -756,6 +764,7 @@ class Herd:
         self.labels = frozenset(config.labels)
         self.precision = config.precision
         self.rules = config.pictures
+        self.compared = config.compared_max
         labels = ", ".join(sorted(self.labels))
         if model is None:
             logger.info(
@@ -872,7 +881,7 @@ class Herd:
         means = {
             sighting: mean for sighting, (_, mean) in self._sighting_index().items()
         }
-        compared = _latest(provided, self.rules.compared_max) | file.names
+        compared = _latest(provided, self.compared) | file.names
         for sighting_id, name in compared.items():
             sighting = self.sightings / sighting_id
             try:
@@ -1122,7 +1131,7 @@ class Herd:
                 for sighting, given in self._provided_names().items()
                 if given.name == name and names.get(sighting) == name
             ]
-            for sighting in own[-self.rules.compared_max :]:
+            for sighting in own[-self.compared :]:
                 folder = self.sightings / sighting
                 try:
                     record = SightingRecord.model_validate_json(
@@ -1137,7 +1146,7 @@ class Herd:
                     if view is not None:
                         views.append(view)
                         known.append(vector)
-        return _alike(vectors, views, known, self.rules.view_margin)
+        return _alike(vectors, views, known, self.rules.views.margin)
 
     def provide(self, sighting: str, given: Given) -> None:
         """Give a saved sighting the name its track had."""
@@ -1464,7 +1473,7 @@ def _walked(
     end: Place,
     at: datetime,
     size: tuple[int, int],
-    rules: PicturesConfig,
+    rules: ViewsConfig,
 ) -> tuple[float, float, Place, datetime] | None:
     """How far a box went in the `walking_time` or so before `at`, across and
     down the picture in pixels, with where it was then and when; None when it
@@ -1488,7 +1497,7 @@ def _view(
     places: deque[tuple[datetime, Place]],
     observation: Observation,
     box: BoundingBox,
-    rules: PicturesConfig,
+    rules: ViewsConfig,
 ) -> View | None:
     """How a track stands to the camera, when it walks on."""
     height, width = observation.image.shape[:2]
@@ -1521,12 +1530,12 @@ def _alike(
 
 
 def _room(
-    pictures: Sequence[_Seen], kept: Counter[str | None], rules: PicturesConfig
+    pictures: Sequence[_Seen], kept: Counter[str | None], rules: DayConfig
 ) -> list[_Seen]:
     """The pictures of a visit that its name's day still has room for."""
     chosen: list[_Seen] = []
     for seen in pictures:
-        if kept.total() == rules.day_max:
+        if kept.total() == rules.count_max:
             break
         if seen.side is None or kept[seen.side] < rules.side_max:
             chosen.append(seen)
@@ -1722,18 +1731,20 @@ class TrackIdentifier:
         if (
             observation is not None
             and box is not None
-            and (observation.date - left).total_seconds() < rules.time_max
+            and (observation.date - left).total_seconds() < rules.visit.time_max
             and not _covered(box, observation.boxes)
         ):
-            visit.add(observation, box, _view(track.places, observation, box, rules))
-            if len(visit.pictures) < rules.visit_max:
+            visit.add(
+                observation, box, _view(track.places, observation, box, rules.views)
+            )
+            if len(visit.pictures) < rules.visit.count_max:
                 return
         track.leaving = None
         label = track.label
 
         def keep() -> None:
             kept = self.herd.kept_on(given.name, left, visit.night)
-            chosen = _room(self._viewed(given.name, visit.pictures), kept, rules)
+            chosen = _room(self._viewed(given.name, visit.pictures), kept, rules.day)
             logger.info("Keeping %d picture(s) of %s", len(chosen), given.name)
             saved = self._keep(
                 source, track_id, label, left, chosen, given=given, night=visit.night

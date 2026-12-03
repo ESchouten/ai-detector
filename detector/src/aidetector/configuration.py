@@ -453,18 +453,16 @@ class ProvidersConfig(_ConfigModel):
     )
 
 
-class PicturesConfig(_ConfigModel):
-    """Which pictures are kept of an individual that came by a name, and how
-    each is told to show its left or its right side."""
+class VisitConfig(_ConfigModel):
+    """Which pictures are taken of an individual while it is followed, after
+    it came by a name."""
 
     time_max: PositiveDuration = Field(
-        default=120,
-        description="Seconds an individual is followed after it came by a name.",
+        default=120, description="Seconds it is followed after it came by a name."
     )
-    visit_max: PositiveInt = Field(
+    count_max: PositiveInt = Field(
         default=20,
-        description="Pictures taken while it is followed at most; they end the "
-        "following.",
+        description="Pictures taken in that time at most; they end the following.",
     )
     interval: Duration = Field(
         default=1, description="Seconds between two pictures at least."
@@ -491,7 +489,12 @@ class PicturesConfig(_ConfigModel):
     covered_max: Probability = Field(
         default=0.08, description="Share of its box that may lie under another box."
     )
-    day_max: PositiveInt = Field(
+
+
+class DayConfig(_ConfigModel):
+    """How many of those pictures a name keeps of one day."""
+
+    count_max: PositiveInt = Field(
         default=10,
         description="Pictures kept of one name in a day at most, in daylight, and "
         "as many in infrared light.",
@@ -506,6 +509,11 @@ class PicturesConfig(_ConfigModel):
         description="A camera's picture is in infrared light when its mean colour "
         "saturation, of 255, is under this.",
     )
+
+
+class ViewsConfig(_ConfigModel):
+    """How a picture is told to show an individual's front, left side and so on."""
+
     walking_time: PositiveDuration = Field(
         default=1,
         description="Seconds over which the way an individual walks tells the "
@@ -517,17 +525,21 @@ class PicturesConfig(_ConfigModel):
         "time before it, as a share of the camera picture's diagonal, to count "
         "as walking.",
     )
-    view_margin: Probability = Field(
+    margin: Probability = Field(
         default=0.1,
         description="With a model: how much more a picture has to be like a kept "
         "picture of one side than like any of the other side, as cosine "
         "likeness, to be given that picture's view.",
     )
-    compared_max: PositiveInt = Field(
-        default=10,
-        description="The latest sightings kept of a name that new pictures are "
-        "compared against.",
-    )
+
+
+class PicturesConfig(_ConfigModel):
+    """Which pictures are kept of an individual that came by a name, and how
+    each is told to show its left or its right side."""
+
+    visit: VisitConfig = Field(default_factory=VisitConfig)
+    day: DayConfig = Field(default_factory=DayConfig)
+    views: ViewsConfig = Field(default_factory=ViewsConfig)
 
 
 class IndividualsConfig(_ConfigModel):
@@ -546,6 +558,11 @@ class IndividualsConfig(_ConfigModel):
         default=0.99,
         description="Share of names that must be right when the installation sets "
         "its naming threshold from its own named sightings.",
+    )
+    compared_max: PositiveInt = Field(
+        default=10,
+        description="The latest sightings kept of a name that new pictures are "
+        "compared against.",
     )
     coat: CoatConfig | None = Field(
         default=None,

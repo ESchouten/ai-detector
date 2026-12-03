@@ -88,6 +88,36 @@
       "title": "CoatConfig",
       "type": "object"
     },
+    "DayConfig": {
+      "additionalProperties": false,
+      "description": "How many of those pictures a name keeps of one day.",
+      "properties": {
+        "count_max": {
+          "default": 10,
+          "description": "Pictures kept of one name in a day at most, in daylight, and as many in infrared light.",
+          "exclusiveMinimum": 0,
+          "title": "Count Max",
+          "type": "integer"
+        },
+        "side_max": {
+          "default": 5,
+          "description": "Of those, pictures of its left side at most, and as many of its right side.",
+          "exclusiveMinimum": 0,
+          "title": "Side Max",
+          "type": "integer"
+        },
+        "infrared_saturation": {
+          "default": 12,
+          "description": "A camera's picture is in infrared light when its mean colour saturation, of 255, is under this.",
+          "maximum": 255,
+          "minimum": 0,
+          "title": "Infrared Saturation",
+          "type": "number"
+        }
+      },
+      "title": "DayConfig",
+      "type": "object"
+    },
     "DetectorConfig": {
       "additionalProperties": false,
       "properties": {
@@ -384,6 +414,13 @@
           "title": "Precision",
           "type": "number"
         },
+        "compared_max": {
+          "default": 10,
+          "description": "The latest sightings kept of a name that new pictures are compared against.",
+          "exclusiveMinimum": 0,
+          "title": "Compared Max",
+          "type": "integer"
+        },
         "coat": {
           "anyOf": [
             {
@@ -447,117 +484,14 @@
       "additionalProperties": false,
       "description": "Which pictures are kept of an individual that came by a name, and how\neach is told to show its left or its right side.",
       "properties": {
-        "time_max": {
-          "default": 120,
-          "description": "Seconds an individual is followed after it came by a name.",
-          "exclusiveMinimum": 0,
-          "title": "Time Max",
-          "type": "number"
+        "visit": {
+          "$ref": "#/$defs/VisitConfig"
         },
-        "visit_max": {
-          "default": 20,
-          "description": "Pictures taken while it is followed at most; they end the following.",
-          "exclusiveMinimum": 0,
-          "title": "Visit Max",
-          "type": "integer"
+        "day": {
+          "$ref": "#/$defs/DayConfig"
         },
-        "interval": {
-          "default": 1,
-          "description": "Seconds between two pictures at least.",
-          "minimum": 0,
-          "title": "Interval",
-          "type": "number"
-        },
-        "moved_min": {
-          "default": 0.025,
-          "description": "How far its box has to move for the next picture, as a share of the camera picture's diagonal, unless it turned.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Moved Min",
-          "type": "number"
-        },
-        "turned_min": {
-          "default": 0.2,
-          "description": "How much its box's width to height has to change for the next picture, as a logarithm, unless it moved.",
-          "minimum": 0,
-          "title": "Turned Min",
-          "type": "number"
-        },
-        "area_min": {
-          "default": 0.004,
-          "description": "Share of the camera's picture that its box has to cover.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Area Min",
-          "type": "number"
-        },
-        "edge_area_min": {
-          "default": 0.03,
-          "description": "That share for a box that touches an edge of the camera's picture; one that touches two is never kept.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Edge Area Min",
-          "type": "number"
-        },
-        "covered_max": {
-          "default": 0.08,
-          "description": "Share of its box that may lie under another box.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Covered Max",
-          "type": "number"
-        },
-        "day_max": {
-          "default": 10,
-          "description": "Pictures kept of one name in a day at most, in daylight, and as many in infrared light.",
-          "exclusiveMinimum": 0,
-          "title": "Day Max",
-          "type": "integer"
-        },
-        "side_max": {
-          "default": 5,
-          "description": "Of those, pictures of its left side at most, and as many of its right side.",
-          "exclusiveMinimum": 0,
-          "title": "Side Max",
-          "type": "integer"
-        },
-        "infrared_saturation": {
-          "default": 12,
-          "description": "A camera's picture is in infrared light when its mean colour saturation, of 255, is under this.",
-          "maximum": 255,
-          "minimum": 0,
-          "title": "Infrared Saturation",
-          "type": "number"
-        },
-        "walking_time": {
-          "default": 1,
-          "description": "Seconds over which the way an individual walks tells the side it shows.",
-          "exclusiveMinimum": 0,
-          "title": "Walking Time",
-          "type": "number"
-        },
-        "walking_min": {
-          "default": 0.05,
-          "description": "How far its box has to go in that time, and again in the time before it, as a share of the camera picture's diagonal, to count as walking.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Walking Min",
-          "type": "number"
-        },
-        "view_margin": {
-          "default": 0.1,
-          "description": "With a model: how much more a picture has to be like a kept picture of one side than like any of the other side, as cosine likeness, to be given that picture's view.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "View Margin",
-          "type": "number"
-        },
-        "compared_max": {
-          "default": 10,
-          "description": "The latest sightings kept of a name that new pictures are compared against.",
-          "exclusiveMinimum": 0,
-          "title": "Compared Max",
-          "type": "integer"
+        "views": {
+          "$ref": "#/$defs/ViewsConfig"
         }
       },
       "title": "PicturesConfig",
@@ -977,6 +911,105 @@
         ]
       },
       "title": "VLMConfig",
+      "type": "object"
+    },
+    "ViewsConfig": {
+      "additionalProperties": false,
+      "description": "How a picture is told to show an individual's front, left side and so on.",
+      "properties": {
+        "walking_time": {
+          "default": 1,
+          "description": "Seconds over which the way an individual walks tells the side it shows.",
+          "exclusiveMinimum": 0,
+          "title": "Walking Time",
+          "type": "number"
+        },
+        "walking_min": {
+          "default": 0.05,
+          "description": "How far its box has to go in that time, and again in the time before it, as a share of the camera picture's diagonal, to count as walking.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Walking Min",
+          "type": "number"
+        },
+        "margin": {
+          "default": 0.1,
+          "description": "With a model: how much more a picture has to be like a kept picture of one side than like any of the other side, as cosine likeness, to be given that picture's view.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Margin",
+          "type": "number"
+        }
+      },
+      "title": "ViewsConfig",
+      "type": "object"
+    },
+    "VisitConfig": {
+      "additionalProperties": false,
+      "description": "Which pictures are taken of an individual while it is followed, after\nit came by a name.",
+      "properties": {
+        "time_max": {
+          "default": 120,
+          "description": "Seconds it is followed after it came by a name.",
+          "exclusiveMinimum": 0,
+          "title": "Time Max",
+          "type": "number"
+        },
+        "count_max": {
+          "default": 20,
+          "description": "Pictures taken in that time at most; they end the following.",
+          "exclusiveMinimum": 0,
+          "title": "Count Max",
+          "type": "integer"
+        },
+        "interval": {
+          "default": 1,
+          "description": "Seconds between two pictures at least.",
+          "minimum": 0,
+          "title": "Interval",
+          "type": "number"
+        },
+        "moved_min": {
+          "default": 0.025,
+          "description": "How far its box has to move for the next picture, as a share of the camera picture's diagonal, unless it turned.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Moved Min",
+          "type": "number"
+        },
+        "turned_min": {
+          "default": 0.2,
+          "description": "How much its box's width to height has to change for the next picture, as a logarithm, unless it moved.",
+          "minimum": 0,
+          "title": "Turned Min",
+          "type": "number"
+        },
+        "area_min": {
+          "default": 0.004,
+          "description": "Share of the camera's picture that its box has to cover.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Area Min",
+          "type": "number"
+        },
+        "edge_area_min": {
+          "default": 0.03,
+          "description": "That share for a box that touches an edge of the camera's picture; one that touches two is never kept.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Edge Area Min",
+          "type": "number"
+        },
+        "covered_max": {
+          "default": 0.08,
+          "description": "Share of its box that may lie under another box.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Covered Max",
+          "type": "number"
+        }
+      },
+      "title": "VisitConfig",
       "type": "object"
     },
     "WebhookConfig": {

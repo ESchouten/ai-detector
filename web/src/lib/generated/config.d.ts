@@ -143,6 +143,10 @@ export type Labels = string | string[];
  */
 export type Precision = number;
 /**
+ * The latest sightings kept of a name that new pictures are compared against.
+ */
+export type ComparedMax = number;
+/**
  * ONNX model that finds a picture's keypoints, as a path or an http(s) URL ending in .onnx.
  */
 export type Keypoints = string;
@@ -175,13 +179,13 @@ export type Reader = string;
  */
 export type Digits = number;
 /**
- * Seconds an individual is followed after it came by a name.
+ * Seconds it is followed after it came by a name.
  */
 export type TimeMax1 = number;
 /**
- * Pictures taken while it is followed at most; they end the following.
+ * Pictures taken in that time at most; they end the following.
  */
-export type VisitMax = number;
+export type CountMax = number;
 /**
  * Seconds between two pictures at least.
  */
@@ -209,7 +213,7 @@ export type CoveredMax = number;
 /**
  * Pictures kept of one name in a day at most, in daylight, and as many in infrared light.
  */
-export type DayMax = number;
+export type CountMax1 = number;
 /**
  * Of those, pictures of its left side at most, and as many of its right side.
  */
@@ -229,11 +233,7 @@ export type WalkingMin = number;
 /**
  * With a model: how much more a picture has to be like a kept picture of one side than like any of the other side, as cosine likeness, to be given that picture's view.
  */
-export type ViewMargin = number;
-/**
- * The latest sightings kept of a name that new pictures are compared against.
- */
-export type ComparedMax = number;
+export type Margin = number;
 
 export interface Config {
 	$schema?: $Schema;
@@ -372,6 +372,7 @@ export interface IndividualsConfig {
 	model?: Model2;
 	labels: Labels;
 	precision?: Precision;
+	compared_max?: ComparedMax;
 	/**
 	 * Also compare coat details; needs pictures of individuals a few hundred pixels across.
 	 */
@@ -441,19 +442,37 @@ export interface TagsConfig {
  * Which pictures are kept of an individual that came by a name, and how each is told to show its left or its right side.
  */
 export interface PicturesConfig {
+	visit?: VisitConfig;
+	day?: DayConfig;
+	views?: ViewsConfig;
+}
+/**
+ * Which pictures are taken of an individual while it is followed, after
+ * it came by a name.
+ */
+export interface VisitConfig {
 	time_max?: TimeMax1;
-	visit_max?: VisitMax;
+	count_max?: CountMax;
 	interval?: Interval2;
 	moved_min?: MovedMin;
 	turned_min?: TurnedMin;
 	area_min?: AreaMin;
 	edge_area_min?: EdgeAreaMin;
 	covered_max?: CoveredMax;
-	day_max?: DayMax;
+}
+/**
+ * How many of those pictures a name keeps of one day.
+ */
+export interface DayConfig {
+	count_max?: CountMax1;
 	side_max?: SideMax;
 	infrared_saturation?: InfraredSaturation;
+}
+/**
+ * How a picture is told to show an individual's front, left side and so on.
+ */
+export interface ViewsConfig {
 	walking_time?: WalkingTime;
 	walking_min?: WalkingMin;
-	view_margin?: ViewMargin;
-	compared_max?: ComparedMax;
+	margin?: Margin;
 }

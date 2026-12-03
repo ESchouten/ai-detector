@@ -82,7 +82,7 @@ All options are in [`config.schema.json`](../config/config.schema.json). Sources
 | `confidence`            | `0`        | Minimum score, or a class map such as `{"person": 0.8}`; a map selects only those classes   |
 | `imgsz`                 | `640`      | Inference input size                                                                        |
 | `frames_min`            | `3`        | Matching observations an event needs; they need not be consecutive                          |
-| `time_max`              | `60`       | Event duration limit, from the first matching observation                                   |
+| `visit.time_max`        | `60`       | Event duration limit, from the first matching observation                                   |
 | `timeout`               | `5`        | Inactivity limit since the last match; `0` disables it                                      |
 | `include_trailing_time` | `1`        | Maximum trailing context after the last match                                               |
 | `cooldown`              | `0`        | Per-source cooldown after acceptance, in seconds or a class map                             |
@@ -144,31 +144,31 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 | `model`              | none      | ONNX embedding model that recognises, a local file or HTTP(S) URL; you bring your own                                                                                                                                                                    |
 | `labels`             | required  | Detection classes whose tracked objects are individuals                                                                                                                                                                                                  |
 | `precision`          | `0.99`    | Share of names that must be right when the installation sets its naming threshold                                                                                                                                                                        |
+| `compared_max`       | `10`      | The latest sightings kept of a name that new pictures are compared against                                                                                                                                                                               |
 | `coat`               | off       | `{"keypoints": …, "matcher": …}`: two more ONNX models, local files or HTTP(S) URLs, that also compare coat details                                                                                                                                      |
 | `providers`          | none      | What else says who an individual is, each off unless given:                                                                                                                                                                                              |
 | `providers.tags`     | off       | `{"finder": …, "lines": …, "reader": …}`: three more ONNX models that read the number on each individual's tag, and `digits` (`4`), how many digits a number has                                                                                         |
 | `providers.agrigate` | off       | `{"url": …, "token": …, "places": …}`: [Agrigate](https://github.com/ESchouten/agrigate)'s farm service, which says who is at a place such as a milking robot; `url` is `http://localhost:8099` unless given, `token` only when the service asks for one |
 | `pictures`           | see below | Which pictures are kept of an individual that came by a name, and how each is told to show a side                                                                                                                                                        |
 
-`pictures` holds the numbers by which pictures of an individual that came by a name are kept. An [identity preset](../config/README.md#identity-presets) states them, and the bundled Cow has those of the proof of concept:
+`pictures` holds the numbers by which pictures of an individual that came by a name are kept, in three groups: `visit` for the pictures taken while it is followed, `day` for how many of them a name keeps of one day, and `views` for how each is told to show a side. An [identity preset](../config/README.md#identity-presets) states them, and the bundled Cow has those of the proof of concept:
 
-| `pictures` field      | Cow     | Meaning                                                                                                                              |
-| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `time_max`            | `120`   | Seconds an individual is followed after it came by a name                                                                            |
-| `visit_max`           | `20`    | Pictures taken in that time at most; they end the following                                                                          |
-| `interval`            | `1`     | Seconds between two pictures at least                                                                                                |
-| `moved_min`           | `0.025` | How far its box has to move for the next picture, as a share of the camera picture's diagonal, unless it turned                      |
-| `turned_min`          | `0.2`   | How much its box's width to height has to change for the next picture, as a logarithm, unless it moved                               |
-| `area_min`            | `0.004` | Share of the camera's picture that its box has to cover                                                                              |
-| `edge_area_min`       | `0.03`  | That share for a box that touches one edge; one that touches two is never kept                                                       |
-| `covered_max`         | `0.08`  | Share of its box that may lie under another box                                                                                      |
-| `day_max`             | `10`    | Pictures kept of one name in a day at most, in daylight, and as many in infrared light                                               |
-| `side_max`            | `5`     | Of those, pictures of its left side at most, and as many of its right side                                                           |
-| `infrared_saturation` | `12`    | A camera's picture is in infrared light when its mean colour saturation, of 255, is under this                                       |
-| `walking_time`        | `1`     | Seconds over which the way it walks tells the side it shows                                                                          |
-| `walking_min`         | `0.05`  | How far its box has to go in that time, and again in the time before, as a share of the diagonal, to count as walking                |
-| `view_margin`         | `0.1`   | With a model: how much more a picture has to be like a kept picture of one side than like any of the other side to be given its view |
-| `compared_max`        | `10`    | The latest sightings kept of a name that new pictures are compared against                                                           |
+| `pictures` field          | Cow     | Meaning                                                                                                                              |
+| ------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `visit.time_max`          | `120`   | Seconds an individual is followed after it came by a name                                                                            |
+| `visit.count_max`         | `20`    | Pictures taken in that time at most; they end the following                                                                          |
+| `visit.interval`          | `1`     | Seconds between two pictures at least                                                                                                |
+| `visit.moved_min`         | `0.025` | How far its box has to move for the next picture, as a share of the camera picture's diagonal, unless it turned                      |
+| `visit.turned_min`        | `0.2`   | How much its box's width to height has to change for the next picture, as a logarithm, unless it moved                               |
+| `visit.area_min`          | `0.004` | Share of the camera's picture that its box has to cover                                                                              |
+| `visit.edge_area_min`     | `0.03`  | That share for a box that touches one edge; one that touches two is never kept                                                       |
+| `visit.covered_max`       | `0.08`  | Share of its box that may lie under another box                                                                                      |
+| `day.count_max`           | `10`    | Pictures kept of one name in a day at most, in daylight, and as many in infrared light                                               |
+| `day.side_max`            | `5`     | Of those, pictures of its left side at most, and as many of its right side                                                           |
+| `day.infrared_saturation` | `12`    | A camera's picture is in infrared light when its mean colour saturation, of 255, is under this                                       |
+| `views.walking_time`      | `1`     | Seconds over which the way it walks tells the side it shows                                                                          |
+| `views.walking_min`       | `0.05`  | How far its box has to go in that time, and again in the time before, as a share of the diagonal, to count as walking                |
+| `views.margin`            | `0.1`   | With a model: how much more a picture has to be like a kept picture of one side than like any of the other side to be given its view |
 
 - Each track of those classes is saved once as a sighting, a few seconds after it appears: its best pictures, with the object's outline; recognition looks only inside the outline, under `individuals/sightings/` in the data folder. While the track is still in view, a picture every few seconds is added to what the sighting knows of the individual, so a name given once also covers her other sides. People name sightings in `individuals/names.json`; a name covers every sighting given it, from every camera. Unnamed sightings that look alike are listed together in `individuals/groups.json`, so a whole group can be named at once. The latest 2000 unnamed sightings are kept; named ones always are.
 - With `--live-preview`, the live boxes carry each track's sighting and name, so a person can name an individual straight from the camera picture.

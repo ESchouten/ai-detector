@@ -192,7 +192,7 @@ test('bundled presets are named after their files, in file order, and leave the 
 	assert.deepEqual(bundled, before);
 });
 
-test('the bundled identities bring a detector that follows and outlines cows', async () => {
+test('the bundled identities bring a detector that follows and outlines cows, and their modes another model only', async () => {
 	const directory = fileURLToPath(new URL('../../config/identity/', import.meta.url));
 	const presets = await loadPresets(directory, identityFromFile);
 	assert.deepEqual(
@@ -208,34 +208,45 @@ test('the bundled identities bring a detector that follows and outlines cows', a
 			['cow.low-power', 'Cow Low Power', ['cow'], 'yolo26s-seg.pt']
 		]
 	);
+	// A mode differs from its preset only in the model its detector follows them with.
+	const [, cow] = presets;
+	const settings = ({ individuals, detector }: (typeof presets)[number]) => ({
+		individuals,
+		detector: { ...detector, yolo: { ...detector?.yolo, model: '' } }
+	});
+	for (const mode of presets) assert.deepEqual(settings(mode), settings(cow));
 });
 
 test('an identity preset is named after its file and says what individuals are recognised with, without Agrigate', async (t) => {
 	const directory = await fixture(t);
 	const tags = { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx' };
 	const cow = { model: 'herd.onnx', labels: 'cow', providers: { tags } };
-	await writeFile(path.join(directory, 'dairy-cow.json'), JSON.stringify(cow));
+	const file = { individuals: cow };
+	await writeFile(path.join(directory, 'dairy-cow.json'), JSON.stringify(file));
 	const presets = [{ id: 'dairy-cow', name: 'Dairy Cow', individuals: cow }];
 	assert.deepEqual(await loadPresets(directory, identityFromFile), presets);
 	assert.deepEqual(
-		bundledPresets({ 'config/identity/dairy-cow.json': cow }, identityFromFile),
+		bundledPresets({ 'config/identity/dairy-cow.json': file }, identityFromFile),
 		presets
 	);
 	// Without a model, individuals are followed and named, and not recognised.
-	assert.deepEqual(identityFromFile('cow.json', { labels: 'cow' }).individuals, { labels: 'cow' });
+	const unrecognised = { individuals: { labels: 'cow' } };
+	assert.deepEqual(identityFromFile('cow.json', unrecognised).individuals, { labels: 'cow' });
 	// One can bring the detector that follows them, as a detector preset holds one.
 	const follows = { yolo: { model: 'yolo26m-seg.pt', task: 'segment', tracking: true } };
-	const brought = identityFromFile('cow.json', { labels: 'cow', detector: follows });
+	const brought = identityFromFile('cow.json', { ...unrecognised, detector: follows });
 	assert.deepEqual(brought.individuals, { labels: 'cow' });
 	assert.deepEqual(brought.detector?.detection.source, []);
 	assert.equal(brought.detector?.yolo?.model, 'yolo26m-seg.pt');
 	// Agrigate's address, token and places are each installation's own.
 	const agrigate = { url: 'http://farm.local:8099' };
 	for (const [invalid, message] of [
-		[{ model: 'herd.onnx' }, /Invalid preset "dairy-cow.json"/],
-		[{ yolo: { model: 'custom.pt' } }, /Invalid preset "dairy-cow.json"/],
-		[{ ...cow, providers: { agrigate } }, /leaves out Agrigate/],
-		[{ labels: 'cow', detector: { yolo: { model: 'yolo26m.pt' } } }, /follows and outlines/]
+		[{ individuals: { model: 'herd.onnx' } }, /Invalid preset "dairy-cow.json"/],
+		// Its settings are under `individuals`, and nothing else is beside them and `detector`.
+		[cow, /holds "individuals"/],
+		[{ ...file, yolo: { model: 'custom.pt' } }, /holds "individuals"/],
+		[{ individuals: { ...cow, providers: { agrigate } } }, /leaves out Agrigate/],
+		[{ ...unrecognised, detector: { yolo: { model: 'yolo26m.pt' } } }, /follows and outlines/]
 	] as const)
 		assert.throws(() => identityFromFile('dairy-cow.json', invalid), message);
 });

@@ -4340,10 +4340,6 @@ msgid "Agrigate knows no place yet."
 msgstr "Agrigate kennt noch keinen Ort."
 
 #: src/lib/server/configuration/preset-files.ts
-msgid "An identity preset must contain its settings."
-msgstr "Eine Voreinstellung für Identitäten muss ihre Einstellungen enthalten."
-
-#: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
 msgstr "Eine Voreinstellung für Identitäten lässt Agrigate weg: Adresse, Token und Orte gehören zu jeder Installation selbst."
 
@@ -4514,3 +4510,7 @@ msgstr "Dein eigenes Modell"
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
 msgstr "Der Link zu einem ONNX-Modell, das sie erkennt, falls du eines hast. Ohne Modell werden sie verfolgt und benannt, und ihre Bilder werden aufbewahrt."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
+msgstr "Eine Voreinstellung für Identitäten enthält \"individuals\" und, wenn sie einen mitbringt, \"detector\"."

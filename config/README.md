@@ -84,18 +84,23 @@ Publishing is therefore a change to a file in `config/detector/` on `main`: ever
 
 ## Identity presets
 
-Each JSON file in [identity/](identity/) is an identity preset, named like a detector preset and with modes like one: `cow.json` appears as **Cow** on the Identities page, with `cow.low-power.json` and `cow.high-power.json` as its modes **Low Power** and **High Power**. Choosing one there turns identities on. The file holds `individuals` of the [configuration schema](config.schema.json): the classes whose tracked objects are individuals, the model that recognises them, and what else says who one is, such as reading the number on its tag. Beside those it can hold `detector`, the detector that follows and outlines them:
+Each JSON file in [identity/](identity/) is an identity preset, named like a detector preset and with modes like one: `cow.json` appears as **Cow** on the Identities page, with `cow.low-power.json` and `cow.high-power.json` as its modes **Low Power** and **High Power**. Choosing one there turns identities on. The file holds, under `individuals`, that part of the [configuration schema](config.schema.json): the classes whose tracked objects are individuals, the model that recognises them, and what else says who one is, such as reading the number on its tag. Beside it the file can hold `detector`, the detector that follows and outlines them:
 
 ```json
 {
-  "labels": ["cow"],
-  "model": "https://example.com/<reid-model>.onnx",
-  "pictures": { "visit_max": 20, "day_max": 10, "side_max": 5 },
-  "providers": {
-    "tags": {
-      "finder": "https://example.com/tag-finder.onnx",
-      "lines": "https://example.com/tag-lines.onnx",
-      "reader": "https://example.com/tag-reader.onnx"
+  "individuals": {
+    "labels": ["cow"],
+    "model": "https://example.com/<reid-model>.onnx",
+    "pictures": {
+      "visit": { "count_max": 20 },
+      "day": { "count_max": 10, "side_max": 5 }
+    },
+    "providers": {
+      "tags": {
+        "finder": "https://example.com/tag-finder.onnx",
+        "lines": "https://example.com/tag-lines.onnx",
+        "reader": "https://example.com/tag-reader.onnx"
+      }
     }
   },
   "detector": {
@@ -109,8 +114,8 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
 }
 ```
 
-- Only `labels` is required. Without `model`, individuals are followed and named, by a person or a provider, and their pictures are kept under that name, but nothing is recognised. The bundled **Cow** is such a preset. Its modes differ in the size of the detector's model: `yolo26l-seg.pt`, `yolo26s-seg.pt` for Low Power, which a processor without a GPU keeps up with, and `yolo26x-seg.pt` for High Power.
-- `pictures` holds the numbers by which pictures of a named individual are kept and their sides told, as the [detector's guide](../detector/README.md#individuals) lists them: how long it is followed, how many pictures a visit and a day give, how far it has to walk for its side to be told. The bundled files state every one of them, so that none is fixed in the program and changing a number is changing the file; a number an installation's own file leaves out is the one Cow has.
+- Of `individuals` only `labels` is required. Without `model`, individuals are followed and named, by a person or a provider, and their pictures are kept under that name, but nothing is recognised. The bundled **Cow** is such a preset. Its modes differ in the size of the detector's model: `yolo26l-seg.pt`, `yolo26s-seg.pt` for Low Power, which a processor without a GPU keeps up with, and `yolo26x-seg.pt` for High Power.
+- `pictures` and `compared_max` hold the numbers by which pictures of a named individual are kept and their sides told, as the [detector's guide](../detector/README.md#individuals) lists them: how long it is followed, how many pictures a visit and a day give, how far it has to walk for its side to be told. The bundled files state every one of them, so that none is fixed in the program and changing a number is changing the file, in the preset and each of its modes alike, which a test compares; a number an installation's own file leaves out is the one Cow has.
 - `detector` holds what a detector preset holds, and its model must follow and outline: `"tracking": true` and `"task": "segment"`. Choosing such a preset asks which cameras follow the individuals, and in which part of each picture, and adds that detector on them, named after the preset; `identity.detector` in `app.json` names it. It is listed under Detectors and is changed and removed only on the Identities page. Turning identities off, or choosing a preset without `detector`, removes it. Removing the last camera it watches turns identities off.
 - A preset without `detector` needs a detector of the installation's own that follows and outlines. Until one watches a camera, the Identities page lists that as still to do.
 - **Your own model**, where the preset is chosen, takes the link to an ONNX model that recognises, for as long as no preset can name one: it becomes `individuals.model` in place of the preset's, and `identity.ownModel` in `app.json` records that it is the installation's own, so it stays when the preset gets newer settings. Emptying the field gives the preset's model again, or none. Turning identities off forgets the link.

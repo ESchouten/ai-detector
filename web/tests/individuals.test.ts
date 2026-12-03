@@ -347,7 +347,7 @@ test('identities are turned on from a preset and follow it, while Agrigate stays
 	await writeJson(files.config, { detectors: [] });
 	await writeJson(files.app, {});
 	const model = (version: number) => `https://models.example.test/herd-${version}.onnx`;
-	const cow = identityFromFile('cow.json', { model: model(1), labels: 'cow' });
+	const cow = identityFromFile('cow.json', { individuals: { model: model(1), labels: 'cow' } });
 	await store.saveIdentity(cow);
 	let saved = await store.read();
 	assert.deepEqual(saved.config.individuals, { ...cow.individuals, providers: {} });
@@ -364,9 +364,7 @@ test('identities are turned on from a preset and follow it, while Agrigate stays
 	// A newer file names another model and reads tags too.
 	const tags = { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx' };
 	const newer = identityFromFile('cow.json', {
-		model: model(2),
-		labels: 'cow',
-		providers: { tags }
+		individuals: { model: model(2), labels: 'cow', providers: { tags } }
 	});
 	assert.equal(newerIdentity(await store.read(), [newer]), newer);
 	assert.equal(await store.followIdentity(newer), true);
@@ -379,7 +377,7 @@ test('identities are turned on from a preset and follow it, while Agrigate stays
 	assert.equal(await store.followIdentity(newer), false);
 
 	// With updating switched off they keep the settings they have, by themselves and when saved.
-	const newest = identityFromFile('cow.json', { model: model(3), labels: 'cow' });
+	const newest = identityFromFile('cow.json', { individuals: { model: model(3), labels: 'cow' } });
 	await store.saveIdentity(newest, undefined, false);
 	saved = await store.read();
 	assert.equal(saved.config.individuals?.model, model(2));
@@ -407,7 +405,7 @@ test('an installation’s own model comes in place of the preset’s and stays w
 	await writeJson(files.config, { detectors: [] });
 	await writeJson(files.app, {});
 	const own = 'https://models.example.test/own.onnx';
-	const cow = identityFromFile('cow.json', { labels: 'cow' });
+	const cow = identityFromFile('cow.json', { individuals: { labels: 'cow' } });
 	await store.saveIdentity(cow, undefined, true, own);
 	let saved = await store.read();
 	assert.equal(saved.config.individuals?.model, own);
@@ -420,9 +418,7 @@ test('an installation’s own model comes in place of the preset’s and stays w
 
 	// A newer file is followed and the own model stays, also when the preset names one.
 	const newer = identityFromFile('cow.json', {
-		model: 'https://models.example.test/herd.onnx',
-		labels: 'cow',
-		precision: 0.95
+		individuals: { model: 'https://models.example.test/herd.onnx', labels: 'cow', precision: 0.95 }
 	});
 	assert.equal(await store.followIdentity(newer), true);
 	saved = await store.read();
@@ -447,7 +443,8 @@ test('an identity that brings its detector is turned on for the cameras a person
 	const barn = await store.saveCamera({ source: both[0], label: 'Barn' });
 	await store.saveCamera({ source: both[1], label: 'Yard' });
 	const follows = (model: string) => ({ yolo: { model, task: 'segment', tracking: true } });
-	const cow = identityFromFile('cow.json', { labels: 'cow', detector: follows('yolo26m-seg.pt') });
+	const individuals = { labels: 'cow' };
+	const cow = identityFromFile('cow.json', { individuals, detector: follows('yolo26m-seg.pt') });
 	const detectors = async () => {
 		const { config, app } = await store.read();
 		return config.detectors.map((detector, index) => [
@@ -480,7 +477,7 @@ test('an identity that brings its detector is turned on for the cameras a person
 	// Another camera, and then another preset with a lighter model: the detector stays where it is.
 	await store.saveIdentity(cow, { source: [...both, 'rtsp://unknown'] });
 	const light = identityFromFile('cow.low-power.json', {
-		labels: 'cow',
+		individuals,
 		detector: follows('yolo26s-seg.pt')
 	});
 	assert.equal(light.name, 'Cow Low Power');

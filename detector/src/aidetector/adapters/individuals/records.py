@@ -3,7 +3,7 @@
 ```text
 individuals/
 ├── names.json                 written by people: sighting ID -> name, and which were a Yes
-├── provided.json              written by the detector: sighting ID -> a provider's name
+├── provided.json              written by the detector: sighting ID -> the name its track had, and who gave it
 ├── sharing.json               written by the web application: this farm's code and key in exports
 ├── groups.json                written by the detector: unnamed look-alikes
 └── sightings/<sighting ID>/
@@ -91,14 +91,25 @@ class NamesFile(BaseModel):
     unnamed: list[SightingId] = []
 
 
+class Given(BaseModel):
+    """The name a track was given."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, Field(min_length=1, pattern=r"\S")]
+    # Who gave it: an identity provider by its name, such as `agrigate`, a
+    # `person`, or `tags` for a number read from its tag that a person confirmed.
+    by: str
+
+
 class ProvidedFile(BaseModel):
-    """The names identity providers gave to sightings, oldest first; a name a
-    person gave the same sighting comes before it."""
+    """The names tracks had when the detector kept their pictures, oldest
+    first; a name a person gave the same sighting comes before it."""
 
     model_config = ConfigDict(extra="forbid")
 
     version: Literal[1] = 1
-    names: dict[SightingId, Annotated[str, Field(min_length=1, pattern=r"\S")]] = {}
+    names: dict[SightingId, Given] = {}
 
 
 class Suggestion(BaseModel):

@@ -52,6 +52,8 @@ class Agrigate:
     it or on the same network.
     """
 
+    name = "agrigate"
+
     def __init__(self, config: AgrigateConfig):
         self._url = config.url.rstrip("/") + "/api/identity/events"
         self._headers = (

@@ -202,7 +202,16 @@ test('a sighting has the name an identity provider gave it, until a person names
 	for (const digit of ['1', '2', '3']) await sighting(directory, id(digit), '2026-10-01T12:00:00');
 	await writeFile(
 		path.join(directory, 'provided.json'),
-		JSON.stringify({ version: 1, names: { [id('1')]: '412', [id('2')]: '412', [id('3')]: '87' } })
+		JSON.stringify({
+			version: 1,
+			names: Object.fromEntries(
+				[
+					['1', '412'],
+					['2', '412'],
+					['3', '87']
+				].map(([digit, name]) => [id(digit), { name, by: 'agrigate' }])
+			)
+		})
 	);
 	const named = async () =>
 		(await folder.overview()).named.map((identity) => [identity.name, identity.ids]);
@@ -421,17 +430,27 @@ test('the named sightings are exported with a code for each individual, not its 
 
 	for (const digit of ['1', '2', '3', '4'])
 		await sighting(directory, id(digit), '2026-10-01T12:00:00');
+	// One a provider named at a place, and one of a track a person named.
+	const given = {
+		[id('1')]: { name: '412', by: 'agrigate' },
+		[id('2')]: { name: '412', by: 'person' }
+	};
 	await writeFile(
 		path.join(directory, 'provided.json'),
-		JSON.stringify({ version: 1, names: { [id('1')]: '412', [id('2')]: '412' } })
+		JSON.stringify({ version: 1, names: given })
+	);
+	// A person says Yes to the number read from its tag.
+	await writeFile(
+		path.join(directory, 'sightings', id('3'), 'tag.json'),
+		JSON.stringify({ version: 1, number: '87', box: [0, 0, 1, 1], crops: [] })
 	);
 	await folder.name([id('3')], '87');
 	assert.deepEqual(
 		(await folder.named()).map((one) => [one.id, one.name, one.source, one.camera]),
 		[
-			[id('1'), '412', 'provider', 'c'.repeat(12)],
-			[id('2'), '412', 'provider', 'c'.repeat(12)],
-			[id('3'), '87', 'person', 'c'.repeat(12)]
+			[id('1'), '412', 'agrigate', 'c'.repeat(12)],
+			[id('2'), '412', 'person', 'c'.repeat(12)],
+			[id('3'), '87', 'tags', 'c'.repeat(12)]
 		]
 	);
 
@@ -473,7 +492,7 @@ test('the named sightings are exported with a code for each individual, not its 
 	assert.match(first.cow, new RegExp(`^${farm}-[a-f0-9]{16}$`));
 	assert.equal(second.cow, first.cow);
 	assert.notEqual(third.cow, first.cow);
-	assert.equal(third.source, 'person');
+	assert.deepEqual([second.source, third.source], ['person', 'tags']);
 	assert.deepEqual(manifest.cows, [first.cow, third.cow].sort());
 
 	// The same individual keeps its code in the next export.

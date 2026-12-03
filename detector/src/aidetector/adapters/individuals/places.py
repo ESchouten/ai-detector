@@ -36,6 +36,9 @@ class Provider(Protocol):
     """Who is at a place, from something that reads it there. Answers from
     what it already knows, and never raises."""
 
+    # What its names are kept as given by.
+    name: str
+
     def named(self, place: str, after: datetime, until: datetime) -> str | None: ...
 
     def serving(self, place: str, at: datetime) -> bool: ...

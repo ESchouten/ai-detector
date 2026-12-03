@@ -24,9 +24,15 @@ interface NamesFile {
 	unnamed?: string[];
 }
 
-/** The names identity providers gave to sightings, which the detector writes. */
+/** The name its track had when the detector kept a sighting, and who gave it. */
+interface Given {
+	name: string;
+	by: string;
+}
+
+/** The names sightings came with, which the detector writes. */
 interface ProvidedFile {
-	names: Record<string, string>;
+	names: Record<string, Given>;
 }
 
 /** What the detector's tag reader keeps in a sighting; only a number it suggests is shown. */
@@ -49,7 +55,11 @@ export interface NamedSighting extends Pick<Sighting, 'id' | 'seen' | 'crops' | 
 	/** The class the detector tracked it as, such as `cow`. */
 	label: string;
 	name: string;
-	source: 'person' | 'provider';
+	/**
+	 * Who gave the name: `person`, `tags` for the number read from its tag that a person confirmed,
+	 * or an identity provider, such as `agrigate`.
+	 */
+	source: string;
 }
 
 const day = (sighting: Sighting) => sighting.seen.slice(0, 10);
@@ -75,13 +85,13 @@ export class IndividualsFolder {
 		return path.join(this.directory, 'sightings', id);
 	}
 
-	async #provided(): Promise<Record<string, string>> {
+	async #provided(): Promise<Record<string, Given>> {
 		const file = await readJson<ProvidedFile>(path.join(this.directory, 'provided.json'));
 		return file?.names ?? {};
 	}
 
-	/** The names people gave, and those of an identity provider that no person took off. */
-	async #given(): Promise<{ own: Record<string, string>; provided: Record<string, string> }> {
+	/** The names people gave, and those sightings came with that no person took off. */
+	async #given(): Promise<{ own: Record<string, string>; provided: Record<string, Given> }> {
 		const [file, provided] = await Promise.all([
 			readJson<NamesFile>(this.#names),
 			this.#provided()
@@ -90,25 +100,33 @@ export class IndividualsFolder {
 		return { own: file?.names ?? {}, provided };
 	}
 
-	/** Every sighting's name: a person's own, or else the one an identity provider gave it. */
+	/** Every sighting's name: a person's own, or else the one it came with. */
 	async #readNames(): Promise<Record<string, string>> {
 		const { own, provided } = await this.#given();
-		return { ...provided, ...own };
+		const came = Object.entries(provided).map(([id, { name }]) => [id, name]);
+		return { ...Object.fromEntries(came), ...own };
 	}
 
 	/**
-	 * Every named sighting as the detector saved it, with its name and whether a person gave that
-	 * or an identity provider: what a model is trained with.
+	 * Every named sighting as the detector saved it, with its name and who gave that: what a model
+	 * is trained with.
 	 */
 	async named(): Promise<NamedSighting[]> {
 		const { own, provided } = await this.#given();
 		const named = await Promise.all(
-			Object.entries({ ...provided, ...own }).map(async ([id, name]) => {
-				const record = await readJson<Omit<NamedSighting, 'name' | 'source'>>(
-					path.join(this.#sighting(id), 'sighting.json')
-				);
-				const source = id in own ? ('person' as const) : ('provider' as const);
-				return record && { ...record, id, name, source };
+			Object.keys({ ...provided, ...own }).map(async (id) => {
+				const [record, tag] = await Promise.all([
+					readJson<Omit<NamedSighting, 'name' | 'source'>>(
+						path.join(this.#sighting(id), 'sighting.json')
+					),
+					readJson<TagFile>(path.join(this.#sighting(id), 'tag.json'))
+				]);
+				// A person's name that is the number read from its tag was read there and confirmed.
+				const given =
+					id in own
+						? { name: own[id], by: tag?.number === own[id] ? 'tags' : 'person' }
+						: provided[id];
+				return record && { ...record, id, name: given.name, source: given.by };
 			})
 		);
 		return named.filter((item) => !!item);

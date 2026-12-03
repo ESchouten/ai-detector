@@ -110,12 +110,14 @@ function watching(detector: DetectorConfig, watched?: Watched): DetectorConfig {
  * Turn identities on as a preset sets them, or off with `null`. A preset that brings a detector
  * puts it on the cameras `watched`, or leaves it on the ones it has, and turning off or choosing
  * a preset without one removes it. Agrigate stays as the installation connected it,
- * also while identities are off.
+ * also while identities are off. Without `autoUpdate` the identities keep these settings when
+ * the preset gets newer ones; left out, that stays as it was.
  */
 export function applyIdentity(
 	document: Configuration,
 	preset: IdentityPreset | null,
-	watched?: Watched
+	watched?: Watched,
+	autoUpdate = document.app.identity?.autoUpdate !== false
 ): void {
 	const { config, app } = document;
 	const before = takeIdentityDetector(document);
@@ -133,7 +135,8 @@ export function applyIdentity(
 	};
 	app.identity = {
 		preset: preset.id,
-		presetVersion: identityVersion(preset.individuals, preset.detector)
+		presetVersion: identityVersion(preset.individuals, preset.detector),
+		...(!autoUpdate && { autoUpdate: false as const })
 	};
 	if (!preset.detector) return;
 	const label = uniqueLabel(preset.name, new Set(app.detectors.map((meta) => meta.label)));
@@ -143,7 +146,10 @@ export function applyIdentity(
 	app.identity.detector = label;
 }
 
-/** The preset the identities follow, when it has settings they lack. */
+/**
+ * The preset the identities follow, when it has settings they lack, unless a person switched
+ * taking those off.
+ */
 export function newerIdentity(
 	{ app }: Configuration,
 	presets: IdentityPreset[]
@@ -151,8 +157,20 @@ export function newerIdentity(
 	return presets.find(
 		({ id, individuals, detector }) =>
 			id === app.identity?.preset &&
+			app.identity.autoUpdate !== false &&
 			app.identity.presetVersion !== identityVersion(individuals, detector)
 	);
+}
+
+/**
+ * The preset as identities that follow it have it now: what saving keeps when its newer settings
+ * are not taken.
+ */
+export function followedIdentity(document: Configuration, preset: IdentityPreset): IdentityPreset {
+	const { config, app } = document;
+	if (app.identity?.preset !== preset.id || !config.individuals) return preset;
+	const detector = config.detectors[identityDetector(document)];
+	return { ...preset, individuals: config.individuals, detector };
 }
 
 function follows(meta: DetectorMeta, preset: DetectorPreset): boolean {

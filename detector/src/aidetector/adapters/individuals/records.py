@@ -21,6 +21,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 SightingId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
+Side = Literal["left", "right"]
 
 
 class SightingRecord(BaseModel):
@@ -43,6 +44,10 @@ class SightingRecord(BaseModel):
     # Each picture's outline as [x, y] points in its pixels, empty without a
     # segmentation model; the model sees the pictures grey outside them.
     outlines: list[list[tuple[int, int]]] = []
+    # Of a track that had a name: whether its pictures were taken in infrared
+    # light, and the side of itself each shows, where it was walking sideways.
+    night: bool = False
+    sides: list[Side | None] = []
 
 
 class CoatRecord(BaseModel):

@@ -90,8 +90,10 @@
 						<p class="text-sm text-muted-foreground">
 							{#if watching.length}
 								Followed on {watching.map((camera) => camera.label).join(', ')}
-							{:else}
+							{:else if choice.autoUpdate}
 								On. Newer settings of this preset are taken by themselves.
+							{:else}
+								On. Newer settings of this preset are not taken.
 							{/if}
 						</p>
 					{:else}

@@ -46,7 +46,8 @@ export const getIdentityPresets = query(async () => {
 		on: !!app.identity,
 		cameras: app.streams.map(({ id, label, source }) => ({ id, source, label: label ?? 'Camera' })),
 		source: detection?.source ?? [],
-		areas: detection?.areas
+		areas: detection?.areas,
+		autoUpdate: app.identity?.autoUpdate !== false
 	};
 	try {
 		const identities = await readIdentities();
@@ -70,9 +71,9 @@ export const getIdentityPresets = query(async () => {
 /**
  * Turn identities on as the preset with this ID sets them in this mode, or off with `null`.
  * `watched` are the cameras its detector follows individuals on; without them it stays on the
- * ones it has.
+ * ones it has. Without `autoUpdate` they do not take the preset's newer settings.
  */
-export const saveIdentity = command(identityInput, ({ id, mode, watched }) =>
+export const saveIdentity = command(identityInput, ({ id, mode, watched, autoUpdate }) =>
 	configurationAction(async () => {
 		const file = id === null ? null : presetFile(id, mode);
 		const preset = file === null ? null : (await readIdentities()).find((item) => item.id === file);
@@ -82,7 +83,7 @@ export const saveIdentity = command(identityInput, ({ id, mode, watched }) =>
 			throw new ConfigurationError(
 				'The models of this preset cannot be downloaded now. Try again later.'
 			);
-		await configuration.saveIdentity(preset, watched as Watched | undefined);
+		await configuration.saveIdentity(preset, watched as Watched | undefined, autoUpdate);
 	})
 );
 

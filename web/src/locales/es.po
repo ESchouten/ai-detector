@@ -3521,6 +3521,7 @@ msgid "Last hour"
 msgstr "Última hora"
 
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Update automatically"
 msgstr "Actualizar automáticamente"
 
@@ -4508,3 +4509,11 @@ msgstr "Mantener identidades activadas"
 #: src/routes/(admin)/detectors/add/+page.svelte
 msgid "This detector follows individuals for identities. Its preset and cameras are chosen under Identities."
 msgstr "Este detector sigue a los individuos para las identidades. Su preajuste y sus cámaras se eligen en Identidades."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "When this preset gets newer settings, such as a newer model, identities take them by themselves, at start and once a day."
+msgstr "Cuando este preajuste recibe ajustes más nuevos, como un modelo más nuevo, las identidades los adoptan por sí solas, al iniciarse y una vez al día."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "On. Newer settings of this preset are not taken."
+msgstr "Activado. Los ajustes más recientes de este preajuste no se adoptan."

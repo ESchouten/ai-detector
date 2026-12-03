@@ -187,9 +187,17 @@ export const appSchema = v.object({
 		})
 	),
 	detectors: v.optional(v.array(detectorMeta), []),
-	// The identity preset the installation follows, which settings that gave, and the name of the
-	// detector it brought to follow the individuals with.
-	identity: v.optional(v.object({ preset: text, presetVersion: text, detector: v.optional(text) })),
+	// The identity preset the installation follows, which settings that gave, the name of the
+	// detector it brought to follow the individuals with, and `false` when a person switched off
+	// taking the preset's newer settings.
+	identity: v.optional(
+		v.object({
+			preset: text,
+			presetVersion: text,
+			detector: v.optional(text),
+			autoUpdate: v.optional(v.literal(false))
+		})
+	),
 	// The identity provider as it was connected and marked when identities were turned off, for
 	// when they are turned on again.
 	agrigate: v.optional(v.custom<AgrigateConfig>((value) => !!value && typeof value === 'object')),

@@ -117,6 +117,7 @@ export const placeInput = v.object({
 export const identityInput = v.object({
 	id: v.nullable(v.string()),
 	mode: v.optional(v.string(), ''),
+	autoUpdate: v.optional(v.boolean(), true),
 	watched: v.optional(
 		v.object({
 			source: v.array(v.string()),

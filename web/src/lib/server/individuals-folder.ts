@@ -54,6 +54,8 @@ export interface NamedSighting extends Pick<Sighting, 'id' | 'seen' | 'crops' | 
 	camera: string;
 	/** The class the detector tracked it as, such as `cow`. */
 	label: string;
+	/** Whether the pictures of a track that had a name were taken in infrared light. */
+	night?: boolean;
 	name: string;
 	/**
 	 * Who gave the name: `person`, `tags` for the number read from its tag, or an identity provider,

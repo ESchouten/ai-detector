@@ -11,6 +11,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Field from '$lib/components/ui/field';
 	import * as RadioGroup from '$lib/components/ui/radio-group';
+	import { Switch } from '$lib/components/ui/switch';
 	import type { Areas } from '$lib/detector-editor';
 	import { errorMessage, refresh } from '$lib/remote-calls';
 	import {
@@ -30,6 +31,7 @@
 	const [only, ...more] = saved.presets;
 	let preset = $state(saved.followed?.id ?? (more.length ? '' : (only?.id ?? '')));
 	let mode = $state(saved.followed?.mode ?? '');
+	let autoUpdate = $state(saved.autoUpdate);
 	let selected = $state(
 		saved.source.length || saved.cameras.length !== 1
 			? [...saved.source]
@@ -83,6 +85,7 @@
 			void save({
 				id: preset,
 				mode,
+				autoUpdate,
 				watched: chosen?.cameras ? { source: selected, areas: $state.snapshot(areas) } : undefined
 			});
 		}}
@@ -116,16 +119,32 @@
 			{:else if !choice.warning}
 				<p class="text-sm text-muted-foreground">There is no preset to turn on yet.</p>
 			{/if}
-			{#if chosen?.modes}
-				<div class="panel flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3.5">
-					<p class="text-sm font-medium">Mode</p>
-					<SegmentedControl
-						label="Mode"
-						options={modeChoices}
-						value={mode}
-						onChange={(value) => (mode = value)}
-						disabled={pending}
-					/>
+			{#if chosen}
+				<div class="panel divide-y">
+					{#if chosen.modes}
+						<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3.5">
+							<p class="text-sm font-medium">Mode</p>
+							<SegmentedControl
+								label="Mode"
+								options={modeChoices}
+								value={mode}
+								onChange={(value) => (mode = value)}
+								disabled={pending}
+							/>
+						</div>
+					{/if}
+					<div class="flex items-center justify-between gap-6 px-4 py-3.5">
+						<div class="flex min-w-0 flex-col">
+							<label for="identity-auto-update" class="text-sm font-medium">
+								Update automatically
+							</label>
+							<p class="text-sm text-muted-foreground">
+								When this preset gets newer settings, such as a newer model, identities take them by
+								themselves, at start and once a day.
+							</p>
+						</div>
+						<Switch id="identity-auto-update" bind:checked={autoUpdate} disabled={pending} />
+					</div>
 				</div>
 			{/if}
 		</Field.Set>

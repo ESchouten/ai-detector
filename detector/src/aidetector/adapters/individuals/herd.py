@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import logging
+import math
 import shutil
 import tempfile
 from bisect import bisect_left
-from collections import OrderedDict, defaultdict, deque
+from collections import Counter, OrderedDict, defaultdict, deque
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -31,6 +32,7 @@ from aidetector.adapters.individuals.records import (
     GroupsFile,
     NamesFile,
     ProvidedFile,
+    Side,
     SightingGroup,
     SightingRecord,
     Suggestion,
@@ -127,19 +129,44 @@ TAG_LOOK = 2.0
 TAG_SURE = 0.9
 TAG_AGREEING = 2
 TAG_CROPS = 16
-# A track that left a place where an identity provider named it is followed
-# for FOLLOWED seconds of source time, until another box covers it, since a
-# tracker may then go on with the other one, or until it has gone. Its
-# PROVIDED_CROPS best pictures of that time are saved as a sighting with the
-# provider's name. Of each name the latest PROVIDED_KEPT such sightings are
-# kept, and the latest PROVIDED_KNOWN are compared against.
+# A track that came by a name is followed for FOLLOWED seconds of source time,
+# until another box covers it, since a tracker may then go on with the other
+# one, or until it has gone. A picture of it is taken when the last one is
+# VISIT_APART seconds old and it has since moved VISIT_MOVED of the frame's
+# diagonal or turned, its box's width to height changing by VISIT_TURNED as a
+# logarithm; VISIT_CROPS at most, which end the following. The box has to
+# cover VISIT_SMALL of the frame, or VISIT_AT_EDGE when it touches one edge,
+# and never two, with no more than VISIT_BESIDE of it under another box. They
+# are saved as a sighting with the name. Of each name DAILY_CROPS pictures at
+# most are kept so a day in daylight and as many in infrared light, when a
+# camera's picture has a mean saturation under COLOURLESS of 255, and of
+# those SIDE_CROPS at most of its left side and as many of its right; nothing
+# limits how many are kept in all. The latest PROVIDED_KNOWN sightings are
+# compared against. The numbers are those of the proof of concept that showed
+# such pictures teach a model to recognise.
+# An individual shows its right side when it walks to the right in the
+# picture, and its left side to the left: when its box is VISIT_MOVED of the
+# frame's diagonal from where it was WALKED seconds before, or up to twice as
+# long, and at least STRAIGHT as far sideways as up or down, so that walking
+# at a slant counts for a side too. One that stands, or walks straight towards
+# the camera or away from it, shows no side that is known.
 FOLLOWED = 120.0
-PROVIDED_CROPS = 8
+VISIT_CROPS = 20
+VISIT_APART = 1.0
+VISIT_MOVED = 0.025
+VISIT_TURNED = 0.2
+VISIT_SMALL = 0.004
+VISIT_AT_EDGE = 0.03
+VISIT_BESIDE = 0.08
+DAILY_CROPS = 10
+SIDE_CROPS = 5
+COLOURLESS = 12
+WALKED = 1.0
+STRAIGHT = 0.4
 # Who gave a name when it was a person, whose word stands above any identity
 # provider's, and when it was read from a tag.
 PERSON = "person"
 TAGS = "tags"
-PROVIDED_KEPT = 50
 PROVIDED_KNOWN = 10
 
 
@@ -189,16 +216,25 @@ def _latest(names: Mapping[str, str], count: int) -> dict[str, str]:
     }
 
 
-def _covered(box: BoundingBox, others: Sequence[BoundingBox]) -> bool:
+def _covered(
+    box: BoundingBox, others: Sequence[BoundingBox], share: float = COVERED
+) -> bool:
     area = (box.x2 - box.x1) * (box.y2 - box.y1)
     for other in others:
         if other is box:
             continue
         width = min(box.x2, other.x2) - max(box.x1, other.x1)
         height = min(box.y2, other.y2) - max(box.y1, other.y1)
-        if width > 0 and height > 0 and width * height > COVERED * area:
+        if width > 0 and height > 0 and width * height > share * area:
             return True
     return False
+
+
+def _infrared(image: Image) -> bool:
+    """Whether a camera's picture is a night picture, in infrared light: it
+    has next to no colour."""
+    small = cv2.cvtColor(cv2.resize(image, (64, 36)), cv2.COLOR_BGR2HSV)
+    return float(small[..., 1].mean()) < COLOURLESS
 
 
 def _cut(image: Image, box: BoundingBox) -> tuple[Image, Outline]:
@@ -367,6 +403,7 @@ class _Seen:
     moment: datetime
     picture: Image
     outline: Outline
+    side: Side | None = None
 
 
 class _Pictures:
@@ -416,6 +453,63 @@ class _Pictures:
         picks = np.linspace(0, len(pool) - 1, min(self.count, len(pool))).round()
         chosen = [pool[int(index)] for index in np.unique(picks)]
         return chosen + self._other[: self.count - len(chosen)]
+
+
+class _Visit:
+    """The pictures of a track that is followed since it came by a name, as
+    they come: one whenever it has moved or turned since the last."""
+
+    def __init__(self) -> None:
+        self.pictures: list[_Seen] = []
+        # Whether the first was taken in infrared light.
+        self.night = False
+        # When the last was taken, and the box's centre and shape then.
+        self._last: tuple[datetime, float, float, float] | None = None
+
+    @staticmethod
+    def _shows(observation: Observation, box: BoundingBox) -> bool:
+        frame_height, frame_width = observation.image.shape[:2]
+        width, height = box.x2 - box.x1, box.y2 - box.y1
+        edges = (
+            (box.x1 <= EDGE)
+            + (box.y1 <= EDGE)
+            + (box.x2 >= frame_width - EDGE)
+            + (box.y2 >= frame_height - EDGE)
+        )
+        return (
+            min(width, height) >= SIDE_MIN
+            and edges < 2
+            and width * height
+            >= (VISIT_AT_EDGE if edges else VISIT_SMALL) * frame_width * frame_height
+            and not _covered(box, observation.boxes, VISIT_BESIDE)
+        )
+
+    def add(
+        self, observation: Observation, box: BoundingBox, side: Side | None
+    ) -> None:
+        if not self._shows(observation, box) or (
+            side is not None
+            and sum(seen.side == side for seen in self.pictures) == SIDE_CROPS
+        ):
+            return
+        width, height = box.x2 - box.x1, box.y2 - box.y1
+        x, y, shape = (box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2, width / height
+        if self._last is None:
+            self.night = _infrared(observation.image)
+        else:
+            moment, last_x, last_y, last_shape = self._last
+            if (observation.date - moment).total_seconds() < VISIT_APART:
+                return
+            diagonal = math.hypot(*observation.image.shape[:2])
+            if (
+                math.hypot(x - last_x, y - last_y) < VISIT_MOVED * diagonal
+                and abs(math.log(shape / last_shape)) < VISIT_TURNED
+            ):
+                return
+        self._last = (observation.date, x, y, shape)
+        self.pictures.append(
+            _Seen(width * height, observation.date, *_cut(observation.image, box), side)
+        )
 
 
 def _tracked(
@@ -967,26 +1061,35 @@ class Herd:
         )
         pending.replace(path)
 
-    def provide(self, sighting: str, given: Given) -> None:
-        """Give a saved sighting the name its track had, and remove the oldest
-        sightings that came by that name so beyond those kept. One a person
-        named too is that person's, and stays."""
+    def kept_on(self, name: str, seen: datetime, night: bool) -> Counter[Side | None]:
+        """How many pictures are kept under a name its track had, of the day
+        of `seen` and in its light, by the side they show."""
+        day = seen.date().isoformat()
+        kept: Counter[Side | None] = Counter()
         with self._lock:
-            known = self._refresh()
+            provided = self._provided_names()
+            for sighting, given in reversed(provided.items()):
+                if given.name != name:
+                    continue
+                try:
+                    record = SightingRecord.model_validate_json(
+                        (self.sightings / sighting / "sighting.json").read_bytes()
+                    )
+                except FileNotFoundError:
+                    continue
+                if record.seen[:10] < day:
+                    break
+                if record.seen[:10] == day and record.night == night:
+                    kept.update(record.sides)
+                    kept[None] += record.crops - len(record.sides)
+        return kept
+
+    def provide(self, sighting: str, given: Given) -> None:
+        """Give a saved sighting the name its track had."""
+        with self._lock:
             try:
                 provided = self._provided_names()
                 provided[sighting] = given
-                own = [
-                    other
-                    for other, said in provided.items()
-                    if said.name == given.name
-                    and (other in known.provided or other not in known.names)
-                ]
-                for old in own[:-PROVIDED_KEPT]:
-                    del provided[old]
-                    if self._index is not None:
-                        self._index.pop(old, None)
-                    self._remove(old)
                 self._keep_provided(provided)
             except OSError as error:
                 raise IdentificationUnavailable(
@@ -1172,7 +1275,7 @@ class _Track:
         self.provided: Given | None = None
         # Its pictures since it came by its name, with when that was, while it
         # is followed, and the sightings kept of it so, on the herd's thread.
-        self.leaving: tuple[datetime, _Pictures] | None = None
+        self.leaving: tuple[datetime, _Visit] | None = None
         self.named: list[str] = []
         # The sighting's similarity to each named individual, with the names it
         # was compared against.
@@ -1296,6 +1399,39 @@ def _place_at(places: Sequence[tuple[datetime, Place]], date: datetime) -> Place
     return near[1]
 
 
+def _side(
+    places: deque[tuple[datetime, Place]], observation: Observation, box: BoundingBox
+) -> Side | None:
+    """The side of itself a track shows the camera, when it walks sideways."""
+    height, width = observation.image.shape[:2]
+    for moment, (x1, y1, x2, y2) in reversed(places):
+        ago = (observation.date - moment).total_seconds()
+        if ago < WALKED:
+            continue
+        across = (box.x1 + box.x2) / 2 - (x1 + x2) / 2 * width
+        down = (box.y1 + box.y2) / 2 - (y1 + y2) / 2 * height
+        if (
+            ago > 2 * WALKED
+            or abs(across) < STRAIGHT * abs(down)
+            or math.hypot(across, down) < VISIT_MOVED * math.hypot(width, height)
+        ):
+            return None
+        return "right" if across > 0 else "left"
+    return None
+
+
+def _room(pictures: Sequence[_Seen], kept: Counter[Side | None]) -> list[_Seen]:
+    """The pictures of a visit that its name's day still has room for."""
+    chosen: list[_Seen] = []
+    for seen in pictures:
+        if kept.total() == DAILY_CROPS:
+            break
+        if seen.side is None or kept[seen.side] < SIDE_CROPS:
+            chosen.append(seen)
+            kept[seen.side] += 1
+    return chosen
+
+
 class TrackIdentifier:
     """One detector's view of the herd; its tracker's IDs mean nothing elsewhere.
 
@@ -1350,6 +1486,7 @@ class TrackIdentifier:
         pictures: Sequence[_Seen],
         event_id: str | None = None,
         given: Given | None = None,
+        night: bool = False,
     ) -> _Sighting | None:
         """Embed a track's pictures and save them as a sighting, on the herd's
         thread; with the name the track had, if it had one."""
@@ -1370,6 +1507,8 @@ class TrackIdentifier:
             event_id=event_id,
             crops=len(pictures),
             outlines=[list(seen.outline) for seen in pictures],
+            night=night,
+            sides=[seen.side for seen in pictures] if given else [],
         )
         self.herd.save(record, [seen.picture for seen in pictures], vectors, given)
         return _Sighting(record.id, vectors)
@@ -1430,7 +1569,7 @@ class TrackIdentifier:
         if (before and before.name) == (after and after.name):
             return
         self._together[source] = self._together.get(source, 0) + 1
-        track.leaving = None if after is None else (at, _Pictures(PROVIDED_CROPS))
+        track.leaving = None if after is None else (at, _Visit())
 
         def rename() -> None:
             named, track.named = track.named, []
@@ -1450,29 +1589,34 @@ class TrackIdentifier:
         box: BoundingBox | None = None,
     ) -> None:
         """Keep one more picture of a track that came by a name, or save those
-        kept as a sighting with that name: once the track has been followed
-        long enough or another box covers it, and, without a picture, because
-        it has gone."""
+        kept as a sighting with that name, as far as the name's day has room:
+        once the track has been followed long enough, has all its pictures or
+        another box covers it, and, without a picture, because it has gone."""
         given = track.given
         if track.leaving is None or given is None:
             return
-        left, pictures = track.leaving
+        left, visit = track.leaving
         if (
             observation is not None
             and box is not None
             and (observation.date - left).total_seconds() < FOLLOWED
             and not _covered(box, observation.boxes)
         ):
-            pictures.add(observation, box)
-            return
+            visit.add(observation, box, _side(track.places, observation, box))
+            if len(visit.pictures) < VISIT_CROPS:
+                return
         track.leaving = None
-        label, chosen = track.label, pictures.chosen()
-        logger.info("Keeping %d picture(s) of %s", len(chosen), given.name)
+        label = track.label
 
         def keep() -> None:
-            kept = self._keep(source, track_id, label, left, chosen, given=given)
-            if kept is not None:
-                track.named.append(kept.id)
+            kept = self.herd.kept_on(given.name, left, visit.night)
+            chosen = _room(visit.pictures, kept)
+            logger.info("Keeping %d picture(s) of %s", len(chosen), given.name)
+            saved = self._keep(
+                source, track_id, label, left, chosen, given=given, night=visit.night
+            )
+            if saved is not None:
+                track.named.append(saved.id)
 
         self.herd.submit(keep).add_done_callback(_report_failure)
 

@@ -27,7 +27,7 @@ const outline: [number, number][] = [
 ];
 
 /** A sighting as the detector publishes it. */
-async function sighting(directory: string, sightingId: string, seen: string) {
+async function sighting(directory: string, sightingId: string, seen: string, night = false) {
 	const folder = path.join(directory, 'sightings', sightingId);
 	await mkdir(folder, { recursive: true });
 	await writeFile(path.join(folder, 'crop-1.jpg'), 'picture');
@@ -42,7 +42,8 @@ async function sighting(directory: string, sightingId: string, seen: string) {
 			seen,
 			event_id: 'e'.repeat(32),
 			crops: 1,
-			outlines: [outline]
+			outlines: [outline],
+			night
 		})
 	);
 }
@@ -377,6 +378,17 @@ test('identities are turned on from a preset and follow it, while Agrigate stays
 	assert.equal(saved.app.identity?.presetVersion, identityVersion(newer.individuals));
 	assert.equal(await store.followIdentity(newer), false);
 
+	// With updating switched off they keep the settings they have, by themselves and when saved.
+	const newest = identityFromFile('cow.json', { model: model(3), labels: 'cow' });
+	await store.saveIdentity(newest, undefined, false);
+	saved = await store.read();
+	assert.equal(saved.config.individuals?.model, model(2));
+	assert.equal(saved.app.identity?.autoUpdate, false);
+	assert.equal(newerIdentity(saved, [newest]), undefined);
+	assert.equal(await store.followIdentity(newest), false);
+	await store.saveIdentity(newer);
+	assert.equal('autoUpdate' in (await store.read()).app.identity!, false);
+
 	// Settings changed in config.json are the installation's own: no preset updates them.
 	await writeJson(files.config, {
 		...saved.config,
@@ -532,8 +544,8 @@ test('the named sightings are exported with a code for each individual, not its 
 	const request = new Request('http://localhost/identities/export');
 	assert.equal((await exportIdentities(folder, request)).status, 404);
 
-	for (const digit of ['1', '2', '3', '4'])
-		await sighting(directory, id(digit), '2026-10-01T12:00:00');
+	for (const digit of ['1', '2', '4']) await sighting(directory, id(digit), '2026-10-01T12:00:00');
+	await sighting(directory, id('3'), '2026-10-01T12:00:00', true);
 	// One a provider named at a place, one of a track a person named, and one whose tag was read.
 	const given = {
 		[id('1')]: { name: '412', by: 'agrigate' },
@@ -581,6 +593,7 @@ test('the named sightings are exported with a code for each individual, not its 
 		label: 'cow',
 		t: new Date('2026-10-01T12:00:00').getTime() / 1000,
 		camera: 'c'.repeat(12),
+		ir: 0,
 		source: 'agrigate',
 		visit: id('1'),
 		file: `foto/${id('1')}/crop-1.jpg`,
@@ -592,6 +605,8 @@ test('the named sightings are exported with a code for each individual, not its 
 	assert.equal(second.cow, first.cow);
 	assert.notEqual(third.cow, first.cow);
 	assert.deepEqual([second.source, third.source], ['person', 'tags']);
+	// Pictures taken in infrared light say so, as night pictures are told apart in training.
+	assert.equal(third.ir, 1);
 	assert.deepEqual(manifest.cows, [first.cow, third.cow].sort());
 
 	// The same individual keeps its code in the next export.

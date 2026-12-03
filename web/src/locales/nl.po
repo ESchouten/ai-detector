@@ -3508,6 +3508,7 @@ msgid "Last hour"
 msgstr "Afgelopen uur"
 
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Update automatically"
 msgstr "Automatisch bijwerken"
 
@@ -4489,3 +4490,11 @@ msgstr "Identiteiten aan laten"
 #: src/routes/(admin)/detectors/add/+page.svelte
 msgid "This detector follows individuals for identities. Its preset and cameras are chosen under Identities."
 msgstr "Deze detector volgt individuen voor identiteiten. Zijn voorinstelling en camera’s kies je onder Identiteiten."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "When this preset gets newer settings, such as a newer model, identities take them by themselves, at start and once a day."
+msgstr "Krijgt deze voorinstelling nieuwere instellingen, zoals een nieuwer model, dan nemen identiteiten die vanzelf over, bij het starten en één keer per dag."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "On. Newer settings of this preset are not taken."
+msgstr "Aan. Nieuwere instellingen van deze voorinstelling worden niet overgenomen."

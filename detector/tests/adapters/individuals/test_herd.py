@@ -1082,9 +1082,9 @@ def test_a_followed_track_gives_a_picture_whenever_it_has_moved_or_turned(tmp_pa
     x1, y1, x2, y2 = PLACES[1]
     # She has her name a second after she left. She walks to the right for
     # three seconds, stands for two, turns where she stands and walks back.
-    turned = (x1 + 48, y1, x2 + 63, y2)
-    back = [(x1 + step, y1, x2 + step + 15, y2) for step in (36, 24)]
-    leave(identifier, 1, 1, "412", [*walking(0, 12, 24, 36, 48, 48, 48), turned, *back])
+    turned = (x1 + 96, y1, x2 + 111, y2)
+    back = [(x1 + step, y1, x2 + step + 15, y2) for step in (72, 48)]
+    leave(identifier, 1, 1, "412", [*walking(0, 24, 48, 72, 96, 96, 96), turned, *back])
 
     [record] = records(herd)
     assert record.crops == 6
@@ -1102,7 +1102,7 @@ def test_how_a_walking_track_stands_to_the_camera_is_told_from_where_it_goes(
     x1, y1, x2, y2 = PLACES[1]
     # Down the picture is towards the camera: at a slant to the right, straight
     # on, and then away from it to the left.
-    steps = [(0, 0), (12, 12), (24, 24), (24, 36), (24, 48), (12, 36), (0, 24)]
+    steps = [(0, 0), (24, 24), (48, 48), (48, 72), (48, 96), (24, 72), (0, 48)]
     boxes = [(x1 + x, y1 + y, x2 + x, y2 + y) for x, y in steps]
     leave(identifier, 1, 1, "412", boxes)
 
@@ -1131,7 +1131,7 @@ def test_a_name_has_room_for_so_many_pictures_a_day_by_side_and_by_light(
     monkeypatch.setattr(herd_module, "SIDE_CROPS", 2)
     herd = herd_of(tmp_path)
     identifier = at_robot(herd, *["412"] * 7)
-    right, left = walking(0, 12, 24, 36, 48), walking(48, 36, 24, 12, 0)
+    right, left = walking(0, 24, 48, 72, 96), walking(96, 72, 48, 24, 0)
 
     def kept():
         return [(record.night, record.views) for record in records(herd)]

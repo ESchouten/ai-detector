@@ -145,9 +145,11 @@ TAG_CROPS = 16
 # compared against. The numbers are those of the proof of concept that showed
 # such pictures teach a model to recognise.
 # How an individual stands to the camera is told from where it walks, since
-# it walks forwards: when its box is VISIT_MOVED of the frame's diagonal from
+# it walks forwards: when its box is WALKING of the frame's diagonal from
 # where it was WALKED seconds before, or up to twice as long, and went as far
-# in the stretch before that, the same way rather than back. A box goes only
+# in the stretch before that, the same way rather than back. WALKING is set
+# high: a view that is wrong is worse than none, and these views are the first
+# that are known of an individual. A box goes only
 # as far as its two edges both go, so one that a tail, a head or a neighbour
 # makes wider goes nowhere, and two stretches leave out a box that jumps to
 # the neighbour. To the right in the picture it shows its right side, to the
@@ -168,6 +170,7 @@ DAILY_CROPS = 10
 SIDE_CROPS = 5
 COLOURLESS = 12
 WALKED = 1.0
+WALKING = 0.05
 VIEWS: tuple[View, ...] = (
     "right",
     "right-front",
@@ -1446,7 +1449,7 @@ def _walked(
             continue
         across = _together(end[0] - start[0], end[2] - start[2]) * width
         down = _together(end[1] - start[1], end[3] - start[3]) * height
-        if ago > 2 * WALKED or math.hypot(across, down) < VISIT_MOVED * math.hypot(
+        if ago > 2 * WALKED or math.hypot(across, down) < WALKING * math.hypot(
             width, height
         ):
             return None

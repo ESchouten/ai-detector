@@ -13,7 +13,7 @@ import { isMissingFile, readJson, writeJson } from './json-file.ts';
 const GROUPS_SHOWN = 24;
 const PICTURES_SHOWN = 12;
 const SIGHTING_ID = /^[a-f0-9]{32}$/;
-const PICTURE = /^(crop-[1-9]\d*|tag-picture|tag-read)\.jpg$/;
+const PICTURE = /^(crop-[1-9]\d*|read-[a-z][a-z0-9-]*-(picture|found))\.jpg$/;
 
 interface NamesFile {
 	version: 1;
@@ -35,10 +35,9 @@ interface ProvidedFile {
 	names: Record<string, Given>;
 }
 
-/** What the detector's tag reader keeps in a sighting; only a number it is sure of is shown. */
-interface TagFile {
-	number: string | null;
-	box: [number, number, number, number] | null;
+/** What the detector's readers keep in a sighting, by reader; only a name one is sure of is shown. */
+interface ReadsFile {
+	readers: Record<string, { name: string | null; box: [number, number, number, number] | null }>;
 }
 
 interface GroupsFile {
@@ -58,7 +57,7 @@ export interface NamedSighting extends Pick<Sighting, 'id' | 'seen' | 'crops' | 
 	night?: boolean;
 	name: string;
 	/**
-	 * Who gave the name: `person`, `tags` for the number read from its tag, or an identity provider,
+	 * Who gave the name: `person`, a reader by its name, such as `ear-tag`, or an identity provider,
 	 * such as `agrigate`.
 	 */
 	source: string;
@@ -128,9 +127,9 @@ export class IndividualsFolder {
 	}
 
 	async #record(id: string): Promise<Sighting | null> {
-		const [record, tag] = await Promise.all([
+		const [record, reads] = await Promise.all([
 			readJson<Sighting>(path.join(this.#sighting(id), 'sighting.json')),
-			readJson<TagFile>(path.join(this.#sighting(id), 'tag.json'))
+			readJson<ReadsFile>(path.join(this.#sighting(id), 'reads.json'))
 		]);
 		return (
 			record && {
@@ -138,7 +137,9 @@ export class IndividualsFolder {
 				seen: record.seen,
 				crops: record.crops,
 				outlines: record.outlines ?? [],
-				tag: tag?.number && tag.box ? { number: tag.number, box: tag.box } : null
+				reads: Object.entries(reads?.readers ?? {}).flatMap(([reader, { name, box }]) =>
+					name && box ? [{ reader, name, box }] : []
+				)
 			}
 		);
 	}
@@ -279,7 +280,7 @@ export class IndividualsFolder {
 		});
 	}
 
-	/** Where a sighting's picture is, for a picture name such as crop-1.jpg or tag-read.jpg. */
+	/** Where a sighting's picture is, for a picture name such as crop-1.jpg or read-ear-tag-found.jpg. */
 	picture(sighting: string, picture: string): string | null {
 		return SIGHTING_ID.test(sighting) && PICTURE.test(picture)
 			? path.join(this.#sighting(sighting), picture)

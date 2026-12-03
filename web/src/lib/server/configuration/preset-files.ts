@@ -91,13 +91,17 @@ function presetSettings(input: unknown): Pick<DetectorPreset, 'detector' | 'tele
 }
 
 /**
- * What an identity preset sets: `individuals` of the detector's configuration, without Agrigate,
- * and under `detector` the detector that follows them, as a detector preset holds one.
+ * What an identity preset sets: under `individuals` that part of the detector's configuration,
+ * without Agrigate, and under `detector` the detector that follows them, as a detector preset
+ * holds one.
  */
 function identitySettings(input: unknown): Pick<IdentityPreset, 'individuals' | 'detector'> {
-	const { detector, ...settings } = (input ?? {}) as { detector?: unknown };
-	const { individuals } = normalizeConfig({ detectors: [], individuals: settings });
-	if (!individuals) throw new ConfigurationError('An identity preset must contain its settings.');
+	const { individuals: settings, detector, ...other } = (input ?? {}) as Record<string, unknown>;
+	if (settings == null || Object.keys(other).length)
+		throw new ConfigurationError(
+			'An identity preset holds "individuals" and, when it brings one, "detector".'
+		);
+	const individuals = normalizeConfig({ detectors: [], individuals: settings }).individuals!;
 	if (individuals.providers?.agrigate)
 		throw new ConfigurationError(
 			'An identity preset leaves out Agrigate: its address, token and places are each installation’s own.'

@@ -1,19 +1,19 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { Sighting } from '$lib/individuals';
-	let { sighting, tag }: { sighting: Sighting; tag: NonNullable<Sighting['tag']> } = $props();
+	import type { Sighting, SightingRead } from '$lib/individuals';
+	let { sighting, read }: { sighting: Sighting; read: SightingRead } = $props();
 	let width = $state(0);
 	let height = $state(0);
-	const [x, y] = $derived(tag.box);
-	const size = $derived({ width: tag.box[2] - x, height: tag.box[3] - y });
+	const [x, y] = $derived(read.box);
+	const size = $derived({ width: read.box[2] - x, height: read.box[3] - y });
 </script>
 
-<!-- The picture a number was read from, with the tag marked, and beside it the tag enlarged, so a
-	person can check the number. -->
+<!-- The picture a name was read from, with where it was found marked, and beside it that part
+	enlarged, so a person can check the name. -->
 <div class="flex gap-2">
 	<div class="relative size-28 shrink-0 overflow-hidden rounded-lg bg-media">
 		<img
-			src={resolve(`/identities/${sighting.id}/tag-picture.jpg`)}
+			src={resolve(`/identities/${sighting.id}/read-${read.reader}-picture.jpg`)}
 			alt=""
 			decoding="async"
 			class="size-full object-contain"
@@ -51,7 +51,7 @@
 	</div>
 	<div class="size-28 shrink-0 overflow-hidden rounded-lg bg-media">
 		<img
-			src={resolve(`/identities/${sighting.id}/tag-read.jpg`)}
+			src={resolve(`/identities/${sighting.id}/read-${read.reader}-found.jpg`)}
 			alt=""
 			decoding="async"
 			class="size-full object-contain"

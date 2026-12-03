@@ -292,7 +292,7 @@ def test_cycle_guard_also_rejects_a_package_importing_its_child_and_back():
             "Source, inference, individuals and exporter adapters",
         ),
         (
-            "adapters/individuals/herd.py",
+            "adapters/individuals/register.py",
             "from aidetector.adapters.exporters import archive_metadata\n",
             "Source, inference, individuals and exporter adapters",
         ),

@@ -14,7 +14,7 @@ import { identityFromFile } from '../src/lib/server/configuration/preset-files.t
 import { exportIdentities } from '../src/lib/server/identities-export.ts';
 import { IndividualsFolder, SightingMissingError } from '../src/lib/server/individuals-folder.ts';
 import { writeJson } from '../src/lib/server/json-file.ts';
-import { settingsStore } from './support/configuration.ts';
+import { cowIndividuals, readerRules, settingsStore } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
 
 const id = (digit: string) => digit.repeat(32);
@@ -96,7 +96,7 @@ test('unnamed sightings are listed in the look-alike groups the detector made, t
 			name: '233',
 			ids: [id('3')],
 			shown: [
-				{ id: id('3'), seen: '2026-10-02T08:00:00', crops: 1, outlines: [outline], tag: null }
+				{ id: id('3'), seen: '2026-10-02T08:00:00', crops: 1, outlines: [outline], reads: [] }
 			],
 			days: 1
 		}
@@ -170,7 +170,7 @@ test('naming writes the whole names file the detector reads, and a name can be t
 		seen: '2026-10-02T13:00:00',
 		crops: 1,
 		outlines: [outline],
-		tag: null,
+		reads: [],
 		name: '87'
 	});
 
@@ -253,15 +253,16 @@ test('only existing sightings can be named and only their pictures are served', 
 		folder.picture(id('1'), 'crop-1.jpg'),
 		path.join(directory, 'sightings', id('1'), 'crop-1.jpg')
 	);
-	for (const picture of ['tag-picture.jpg', 'tag-read.jpg'])
+	for (const picture of ['read-ear-tag-picture.jpg', 'read-ear-tag-found.jpg'])
 		assert.equal(
 			folder.picture(id('1'), picture),
 			path.join(directory, 'sightings', id('1'), picture)
 		);
 	for (const [sightingId, picture] of [
 		[id('1'), 'sighting.json'],
-		[id('1'), 'tag.json'],
-		[id('1'), 'tag-1.jpg'],
+		[id('1'), 'reads.json'],
+		[id('1'), 'read-ear-tag-1.jpg'],
+		[id('1'), 'read-Ear Tag-found.jpg'],
 		[id('1'), '../crop-1.jpg'],
 		['..', 'crop-1.jpg'],
 		[id('1'), 'crop-0.jpg']
@@ -269,24 +270,29 @@ test('only existing sightings can be named and only their pictures are served', 
 		assert.equal(folder.picture(sightingId, picture), null);
 });
 
-test('a sighting carries the number read from its tag once the detector is sure of one', async (t) => {
+test('a sighting carries the name a reader read on it once the detector is sure of one', async (t) => {
 	const directory = await temporaryDirectory(t, 'individuals-');
 	const folder = new IndividualsFolder(directory);
 	await sighting(directory, id('1'), '2026-10-01T12:00:00');
-	const tag = path.join(directory, 'sightings', id('1'), 'tag.json');
+	const file = path.join(directory, 'sightings', id('1'), 'reads.json');
+	const reads = (readers: object) => writeFile(file, JSON.stringify({ version: 1, readers }));
 
 	// Tags were seen, but no number read twice.
-	await writeFile(tag, JSON.stringify({ version: 1, number: null, box: null, crops: [] }));
-	assert.equal((await folder.sighting(id('1')))?.tag, null);
+	await reads({ 'ear-tag': { name: null, box: null, crops: [] } });
+	assert.deepEqual((await folder.sighting(id('1')))?.reads, []);
 
-	await writeFile(tag, JSON.stringify({ version: 1, number: '5359', box: [40, 34, 70, 84] }));
-	assert.deepEqual((await folder.sighting(id('1')))?.tag, {
-		number: '5359',
-		box: [40, 34, 70, 84]
+	// Each reader that is sure of a name is listed under its own.
+	await reads({
+		'ear-tag': { name: '5359', box: [40, 34, 70, 84], crops: [] },
+		collar: { name: null, box: null, crops: [] }
 	});
+	const read = { reader: 'ear-tag', name: '5359', box: [40, 34, 70, 84] };
+	assert.deepEqual((await folder.sighting(id('1')))?.reads, [read]);
 	const [group] = (await folder.overview()).groups;
-	assert.equal(group.shown[0].tag?.number, '5359');
+	assert.deepEqual(group.shown[0].reads, [read]);
 });
+
+const { departure } = cowIndividuals().providers;
 
 test('a milking robot is connected and marked in the picture of a camera, which it follows', async (t) => {
 	const source = 'rtsp://camera.local/barn';
@@ -302,10 +308,12 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 	await assert.rejects(store.saveIdentityProvider(connection), /Turn on identities/);
 
 	// Another provider, which reads the number on a tag, is set beside it and stays.
-	const tags = { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx' };
+	const readers = {
+		'ear-tag': { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx', ...readerRules }
+	};
 	await writeJson(files.config, {
 		detectors: [detector],
-		individuals: { model: 'herd.onnx', labels: 'cow', providers: { tags } }
+		individuals: cowIndividuals({ model: 'herd.onnx', providers: { readers } })
 	});
 	await store.saveIdentityProvider(connection);
 	assert.deepEqual(await agrigate(), { url: connection.url, token: null });
@@ -339,7 +347,7 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 
 	await store.saveIdentityProvider(null);
 	assert.equal(await agrigate(), undefined);
-	assert.deepEqual((await store.read()).config.individuals?.providers, { tags });
+	assert.deepEqual((await store.read()).config.individuals?.providers, { departure, readers });
 });
 
 test('identities are turned on from a preset and follow it, while Agrigate stays the installation’s own', async (t) => {
@@ -347,10 +355,10 @@ test('identities are turned on from a preset and follow it, while Agrigate stays
 	await writeJson(files.config, { detectors: [] });
 	await writeJson(files.app, {});
 	const model = (version: number) => `https://models.example.test/herd-${version}.onnx`;
-	const cow = identityFromFile('cow.json', { model: model(1), labels: 'cow' });
+	const cow = identityFromFile('cow.json', { individuals: cowIndividuals({ model: model(1) }) });
 	await store.saveIdentity(cow);
 	let saved = await store.read();
-	assert.deepEqual(saved.config.individuals, { ...cow.individuals, providers: {} });
+	assert.deepEqual(saved.config.individuals, cow.individuals);
 	assert.deepEqual(saved.app.identity, {
 		preset: 'cow',
 		presetVersion: identityVersion(cow.individuals)
@@ -361,25 +369,25 @@ test('identities are turned on from a preset and follow it, while Agrigate stays
 	const agrigate = { url: 'http://192.168.1.20:8099', token: null };
 	assert.equal(newerIdentity(await store.read(), [cow]), undefined);
 
-	// A newer file names another model and reads tags too.
-	const tags = { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx' };
+	// A newer file names another model and has a reader too.
+	const readers = {
+		'ear-tag': { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx', ...readerRules }
+	};
 	const newer = identityFromFile('cow.json', {
-		model: model(2),
-		labels: 'cow',
-		providers: { tags }
+		individuals: cowIndividuals({ model: model(2), providers: { readers } })
 	});
 	assert.equal(newerIdentity(await store.read(), [newer]), newer);
 	assert.equal(await store.followIdentity(newer), true);
 	saved = await store.read();
 	assert.deepEqual(saved.config.individuals, {
 		...newer.individuals,
-		providers: { tags, agrigate }
+		providers: { departure, readers, agrigate }
 	});
 	assert.equal(saved.app.identity?.presetVersion, identityVersion(newer.individuals));
 	assert.equal(await store.followIdentity(newer), false);
 
 	// With updating switched off they keep the settings they have, by themselves and when saved.
-	const newest = identityFromFile('cow.json', { model: model(3), labels: 'cow' });
+	const newest = identityFromFile('cow.json', { individuals: cowIndividuals({ model: model(3) }) });
 	await store.saveIdentity(newest, undefined, false);
 	saved = await store.read();
 	assert.equal(saved.config.individuals?.model, model(2));
@@ -407,7 +415,7 @@ test('an installation’s own model comes in place of the preset’s and stays w
 	await writeJson(files.config, { detectors: [] });
 	await writeJson(files.app, {});
 	const own = 'https://models.example.test/own.onnx';
-	const cow = identityFromFile('cow.json', { labels: 'cow' });
+	const cow = identityFromFile('cow.json', { individuals: cowIndividuals() });
 	await store.saveIdentity(cow, undefined, true, own);
 	let saved = await store.read();
 	assert.equal(saved.config.individuals?.model, own);
@@ -420,9 +428,7 @@ test('an installation’s own model comes in place of the preset’s and stays w
 
 	// A newer file is followed and the own model stays, also when the preset names one.
 	const newer = identityFromFile('cow.json', {
-		model: 'https://models.example.test/herd.onnx',
-		labels: 'cow',
-		precision: 0.95
+		individuals: cowIndividuals({ model: 'https://models.example.test/herd.onnx', precision: 0.95 })
 	});
 	assert.equal(await store.followIdentity(newer), true);
 	saved = await store.read();
@@ -447,7 +453,8 @@ test('an identity that brings its detector is turned on for the cameras a person
 	const barn = await store.saveCamera({ source: both[0], label: 'Barn' });
 	await store.saveCamera({ source: both[1], label: 'Yard' });
 	const follows = (model: string) => ({ yolo: { model, task: 'segment', tracking: true } });
-	const cow = identityFromFile('cow.json', { labels: 'cow', detector: follows('yolo26m-seg.pt') });
+	const individuals = cowIndividuals();
+	const cow = identityFromFile('cow.json', { individuals, detector: follows('yolo26m-seg.pt') });
 	const detectors = async () => {
 		const { config, app } = await store.read();
 		return config.detectors.map((detector, index) => [
@@ -480,7 +487,7 @@ test('an identity that brings its detector is turned on for the cameras a person
 	// Another camera, and then another preset with a lighter model: the detector stays where it is.
 	await store.saveIdentity(cow, { source: [...both, 'rtsp://unknown'] });
 	const light = identityFromFile('cow.low-power.json', {
-		labels: 'cow',
+		individuals,
 		detector: follows('yolo26s-seg.pt')
 	});
 	assert.equal(light.name, 'Cow Low Power');
@@ -587,7 +594,7 @@ test('the named sightings are exported with a code for each individual, not its 
 	const given = {
 		[id('1')]: { name: '412', by: 'agrigate' },
 		[id('2')]: { name: '412', by: 'person' },
-		[id('3')]: { name: '87', by: 'tags' }
+		[id('3')]: { name: '87', by: 'ear-tag' }
 	};
 	await writeFile(
 		path.join(directory, 'provided.json'),
@@ -598,7 +605,7 @@ test('the named sightings are exported with a code for each individual, not its 
 		[
 			[id('1'), '412', 'agrigate', 'c'.repeat(12)],
 			[id('2'), '412', 'person', 'c'.repeat(12)],
-			[id('3'), '87', 'tags', 'c'.repeat(12)]
+			[id('3'), '87', 'ear-tag', 'c'.repeat(12)]
 		]
 	);
 
@@ -641,7 +648,7 @@ test('the named sightings are exported with a code for each individual, not its 
 	assert.match(first.cow, new RegExp(`^${farm}-[a-f0-9]{16}$`));
 	assert.equal(second.cow, first.cow);
 	assert.notEqual(third.cow, first.cow);
-	assert.deepEqual([second.source, third.source], ['person', 'tags']);
+	assert.deepEqual([second.source, third.source], ['person', 'ear-tag']);
 	// Pictures taken in infrared light say so, as night pictures are told apart in training.
 	assert.equal(third.ir, 1);
 	assert.deepEqual(manifest.cows, [first.cow, third.cow].sort());

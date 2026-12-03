@@ -4266,10 +4266,6 @@ msgstr "Нет"
 msgid "This picture was named {0} before."
 msgstr "Это фото раньше получило имя {0}."
 
-#: src/lib/components/live-naming.svelte
-msgid "This number was read from its tag."
-msgstr "Этот номер прочитан с бирки."
-
 #: src/lib/components/detection-area.svelte
 msgid "Not in this picture"
 msgstr "Нет на этом изображении"
@@ -4376,10 +4372,6 @@ msgstr "Agrigate больше не знает это место."
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate knows no place yet."
 msgstr "Agrigate пока не знает ни одного места."
-
-#: src/lib/server/configuration/preset-files.ts
-msgid "An identity preset must contain its settings."
-msgstr "Шаблон особей должен содержать свои настройки."
 
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
@@ -4552,3 +4544,11 @@ msgstr "Ваша собственная модель"
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
 msgstr "Ссылка на модель ONNX, которая их распознаёт, если она у вас есть. Без модели за ними следят и дают им имена, а их снимки сохраняются."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
+msgstr "Шаблон распознавания особей содержит \"individuals\" и, если приносит детектор, \"detector\"."
+
+#: src/lib/components/live-naming.svelte
+msgid "This name was read from this picture."
+msgstr "Это имя прочитано с этого изображения."

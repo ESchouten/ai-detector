@@ -4248,10 +4248,6 @@ msgstr "Não"
 msgid "This picture was named {0} before."
 msgstr "Esta foto já recebeu o nome {0}."
 
-#: src/lib/components/live-naming.svelte
-msgid "This number was read from its tag."
-msgstr "Este número foi lido na marca."
-
 #: src/lib/components/detection-area.svelte
 msgid "Not in this picture"
 msgstr "Não está nesta imagem"
@@ -4357,10 +4353,6 @@ msgstr "O Agrigate não conhece mais este local."
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate knows no place yet."
 msgstr "O Agrigate ainda não conhece nenhum local."
-
-#: src/lib/server/configuration/preset-files.ts
-msgid "An identity preset must contain its settings."
-msgstr "Uma predefinição de identidade deve conter suas configurações."
 
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
@@ -4533,3 +4525,11 @@ msgstr "Seu próprio modelo"
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
 msgstr "O link para um modelo ONNX que os reconhece, se você tiver um. Sem modelo, eles são acompanhados e nomeados, e suas imagens são guardadas."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
+msgstr "Uma predefinição de identidades contém \"individuals\" e, quando traz um, \"detector\"."
+
+#: src/lib/components/live-naming.svelte
+msgid "This name was read from this picture."
+msgstr "Este nome foi lido nesta imagem."

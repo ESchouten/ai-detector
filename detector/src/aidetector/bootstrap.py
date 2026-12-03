@@ -18,14 +18,14 @@ from aidetector.adapters.individuals.embedding import (
     input_size,
     model_key,
 )
-from aidetector.adapters.individuals.herd import (
+from aidetector.adapters.individuals.places import ProviderPlace
+from aidetector.adapters.individuals.readers import Reader, TextReader
+from aidetector.adapters.individuals.register import (
     SIGHTING_CROPS,
-    Herd,
     InsideIdentifier,
+    Register,
     TrackIdentifier,
 )
-from aidetector.adapters.individuals.places import ProviderPlace
-from aidetector.adapters.individuals.tags import TagReader
 from aidetector.adapters.inference.model_assets import resolve_model_path
 from aidetector.adapters.inference.onnx import ModelRequirements, inference_runtime
 from aidetector.adapters.live_preview import LivePreview
@@ -146,11 +146,11 @@ def _individuals_models(
     config_directory: Path,
     data_directory: Path,
     report_status: ReportStatus,
-) -> tuple[str | None, CoatModel | None, TagReader | None]:
-    """The embedding model's file, the coat check and the tag reader, each
-    when configured."""
+) -> tuple[str | None, CoatModel | None, dict[str, Reader]]:
+    """The embedding model's file, the coat check and the readers, each when
+    configured."""
     if config is None:
-        return None, None, None
+        return None, None, {}
 
     def file(model: str) -> str:
         path = resolve_model_path(
@@ -164,19 +164,19 @@ def _individuals_models(
             raise RuntimeError(message)
         return path
 
-    # Opened before the inference runtime: both run on the processor.
+    # Opened before the inference runtime: they run on the processor.
     coat = (
         None
         if config.coat is None
         else CoatModel(file(config.coat.keypoints), file(config.coat.matcher))
     )
-    read = config.providers.tags
-    tags = (
-        None
-        if read is None
-        else TagReader(file(read.finder), file(read.lines), file(read.reader))
-    )
-    return None if config.model is None else file(config.model), coat, tags
+    readers: dict[str, Reader] = {
+        name: TextReader(
+            rules, file(rules.finder), file(rules.lines), file(rules.reader)
+        )
+        for name, rules in config.providers.readers.items()
+    }
+    return None if config.model is None else file(config.model), coat, readers
 
 
 def _model_requirements(
@@ -199,26 +199,26 @@ def _model_requirements(
     )
 
 
-def _open_herd(
+def _open_register(
     config: IndividualsConfig | None,
     model: str | None,
     coat: CoatModel | None,
-    tags: TagReader | None,
+    readers: dict[str, Reader],
     data_directory: Path,
     resources: ExitStack,
-) -> Herd | None:
+) -> Register | None:
     if config is None:
         return None
-    herd = Herd(
+    register = Register(
         data_directory / "individuals",
         None if model is None else EmbeddingModel(model, model_key(model)),
         config,
         coat,
-        tags,
+        readers,
     )
     # Registered before the detectors, so it saves their last sightings after them.
-    resources.callback(herd.close)
-    return herd
+    resources.callback(register.close)
+    return register
 
 
 def _open_places(
@@ -227,18 +227,19 @@ def _open_places(
     """The places in a source's picture where an identity provider says who
     is, watched anew for every detector that follows the source's tracks."""
     settings = None if config is None else config.providers.agrigate
-    if settings is None:
+    if config is None or settings is None:
         return lambda source: []
     provider = Agrigate(settings)
     resources.enter_context(provider.following())
+    rules = config.providers.departure
     return lambda source: [
-        ProviderPlace(name, area, provider)
+        ProviderPlace(name, area, provider, rules)
         for name, area in settings.places.get(source, {}).items()
     ]
 
 
 def _identifier(
-    herd: Herd | None,
+    register: Register | None,
     settings: DetectorConfig,
     sources: Sequence[str],
     followers: dict[str, TrackIdentifier],
@@ -248,11 +249,11 @@ def _identifier(
     """Who names a detector's events: the detector itself when it follows
     individuals, and otherwise one that follows them on a source they share,
     for the individuals inside the events' boxes."""
-    if herd is None or settings.yolo is None:
+    if register is None or settings.yolo is None:
         return None
     if settings.yolo.outlines_tracks:
         follower = TrackIdentifier(
-            herd,
+            register,
             {
                 resolved: marked
                 for configured, resolved in zip(
@@ -325,7 +326,7 @@ def run_application(
         log_detector_configuration(
             index, settings, _resolved_sources(settings.detection, config_directory)
         )
-    individuals_model, coat, tags = _individuals_models(
+    individuals_model, coat, readers = _individuals_models(
         config.individuals, config_directory, data_directory, report_status
     )
     models = _model_requirements(config, individuals_model)
@@ -354,8 +355,13 @@ def run_application(
                 stop_requested,
                 report_status,
             )
-        herd = _open_herd(
-            config.individuals, individuals_model, coat, tags, data_directory, resources
+        register = _open_register(
+            config.individuals,
+            individuals_model,
+            coat,
+            readers,
+            data_directory,
+            resources,
         )
         places = _open_places(config.individuals, resources)
         followed = frozenset(
@@ -412,7 +418,9 @@ def run_application(
                         cache_directory=data_directory / "models" / "prepared",
                         report_status=rule_status,
                         engines=engines,
-                        outlined=herd.labels if herd is not None else frozenset(),
+                        outlined=register.labels
+                        if register is not None
+                        else frozenset(),
                         areas={
                             resolved: settings.detection.areas[configured]
                             for configured, resolved in zip(
@@ -435,7 +443,7 @@ def run_application(
 
                 validator = VlmValidator(settings.active_vlm, media)
             identifier = _identifier(
-                herd, settings, source.sources, followers, followed, places
+                register, settings, source.sources, followers, followed, places
             )
             cooldown = Cooldown(
                 settings.yolo.cooldown if settings.yolo is not None else 0,

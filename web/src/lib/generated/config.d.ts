@@ -143,6 +143,10 @@ export type Labels = string | string[];
  */
 export type Precision = number;
 /**
+ * The latest sightings kept of a name that new pictures are compared against.
+ */
+export type ComparedMax = number;
+/**
  * ONNX model that finds a picture's keypoints, as a path or an http(s) URL ending in .onnx.
  */
 export type Keypoints = string;
@@ -159,11 +163,11 @@ export type Url3 = string;
  */
 export type Token2 = string | null;
 /**
- * ONNX model that finds tags in a picture of an individual, as a path or an http(s) URL ending in .onnx.
+ * ONNX model that finds, in a picture of an individual, what carries its name, such as a tag, as a path or an http(s) URL ending in .onnx.
  */
 export type Finder = string;
 /**
- * ONNX model that finds the lines of text on a tag, as a path or an http(s) URL ending in .onnx.
+ * ONNX model that finds the lines of text on what was found, as a path or an http(s) URL ending in .onnx.
  */
 export type Lines = string;
 /**
@@ -171,21 +175,81 @@ export type Lines = string;
  */
 export type Reader = string;
 /**
- * How many digits the number has. A read with one digit more counts as its first digits, since a small check digit may follow the number; other reads name nobody.
+ * The characters the reader may read, such as 0123456789, of those its model knows; all of them unless given.
  */
-export type Digits = number;
+export type Characters = string | null;
 /**
- * Seconds an individual is followed after it came by a name.
+ * Regular expression that the whole of a read has to match to count; its first group, when it has one, is the name, so (\d{4})\d? takes four digits and leaves out a check digit after them. Every read counts unless given.
+ */
+export type Pattern = string | null;
+/**
+ * Seconds between two looks at a track's picture.
+ */
+export type Interval2 = number;
+/**
+ * Pixels high what the finder found has to be; smaller characters read as noise.
+ */
+export type HeightMin = number;
+/**
+ * How sure the finder must be of what it found.
+ */
+export type FinderConfidence = number;
+/**
+ * How sure the lines model must be of a line of text.
+ */
+export type LinesConfidence = number;
+/**
+ * Share of its size kept around an individual's box and around what the finder found, so what sticks out of a box, such as an ear, and what hangs tilted are whole.
+ */
+export type Margin = number;
+/**
+ * Share of its size kept around a line of text.
+ */
+export type LineMargin = number;
+/**
+ * How sure the reader must be of the character of a name it is least sure of, for the read to count.
+ */
+export type Confidence4 = number;
+/**
+ * Pictures a name must be read on so, to be the individual's name.
+ */
+export type ReadsMin = number;
+/**
+ * The tallest finds of a track that are kept as pictures, to train a reader with.
+ */
+export type KeptMax = number;
+/**
+ * Seconds its box centre must have been inside the place.
+ */
+export type InsideMin = number;
+/**
+ * Seconds it must then have been outside the place, to have left it; shorter is a box that flickers at the edge.
+ */
+export type OutsideMin = number;
+/**
+ * Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in.
+ */
+export type NamedMin = number;
+/**
+ * Seconds before it was last inside from which the provider's word counts.
+ */
+export type NamedMax = number;
+/**
+ * Seconds without its box after which another individual no longer counts as inside the place.
+ */
+export type UnseenMax = number;
+/**
+ * Seconds it is followed after it came by a name.
  */
 export type TimeMax1 = number;
 /**
- * Pictures taken while it is followed at most; they end the following.
+ * Pictures taken in that time at most; they end the following.
  */
-export type VisitMax = number;
+export type CountMax = number;
 /**
  * Seconds between two pictures at least.
  */
-export type Interval2 = number;
+export type Interval3 = number;
 /**
  * How far its box has to move for the next picture, as a share of the camera picture's diagonal, unless it turned.
  */
@@ -203,13 +267,21 @@ export type AreaMin = number;
  */
 export type EdgeAreaMin = number;
 /**
- * Share of its box that may lie under another box.
+ * Share of its box that may lie under another box on a picture.
  */
 export type CoveredMax = number;
 /**
+ * Share of its box under another box at which the following ends, since a tracker may then go on with the other individual.
+ */
+export type EndCovered = number;
+/**
+ * Seconds out of sight after which the following ends.
+ */
+export type EndAway = number;
+/**
  * Pictures kept of one name in a day at most, in daylight, and as many in infrared light.
  */
-export type DayMax = number;
+export type CountMax1 = number;
 /**
  * Of those, pictures of its left side at most, and as many of its right side.
  */
@@ -229,11 +301,7 @@ export type WalkingMin = number;
 /**
  * With a model: how much more a picture has to be like a kept picture of one side than like any of the other side, as cosine likeness, to be given that picture's view.
  */
-export type ViewMargin = number;
-/**
- * The latest sightings kept of a name that new pictures are compared against.
- */
-export type ComparedMax = number;
+export type Margin1 = number;
 
 export interface Config {
 	$schema?: $Schema;
@@ -372,12 +440,13 @@ export interface IndividualsConfig {
 	model?: Model2;
 	labels: Labels;
 	precision?: Precision;
+	compared_max: ComparedMax;
 	/**
 	 * Also compare coat details; needs pictures of individuals a few hundred pixels across.
 	 */
 	coat?: CoatConfig | null;
-	providers?: ProvidersConfig;
-	pictures?: PicturesConfig;
+	providers: ProvidersConfig;
+	pictures: PicturesConfig;
 }
 /**
  * Compare the coat details of a track and the individuals it resembles most.
@@ -387,17 +456,15 @@ export interface CoatConfig {
 	matcher: Matcher;
 }
 /**
- * What else says who an individual is: a place that knows who is there, or the tag it wears.
+ * What else says who an individual is: a place that knows who is there, or the name it carries on itself.
  */
 export interface ProvidersConfig {
 	/**
 	 * Name the individuals that leave a place where Agrigate's farm service says who is.
 	 */
 	agrigate?: AgrigateConfig | null;
-	/**
-	 * Read the number on each individual's tag and name it so; needs tags some 50 pixels high.
-	 */
-	tags?: TagsConfig | null;
+	readers?: Readers;
+	departure: DepartureConfig;
 }
 /**
  * Agrigate's farm service, which reads who is at a place from the farm's
@@ -429,31 +496,81 @@ export interface Places {
 	};
 }
 /**
- * Read the number on the tag an individual wears, which is then its name.
+ * Read the name each individual carries on itself, such as the number on its tag, and name it so; each reader by a name of its own, such as ear-tag, under which it names.
  */
-export interface TagsConfig {
+export interface Readers {
+	[k: string]: ReaderConfig;
+}
+/**
+ * Read the name an individual carries on itself in characters, such as
+ * the number on the tag it wears, which is then its name.
+ *
+ * This interface was referenced by `Readers`'s JSON-Schema definition
+ * via the `patternProperty` "^[a-z][a-z0-9-]*$".
+ */
+export interface ReaderConfig {
 	finder: Finder;
 	lines: Lines;
 	reader: Reader;
-	digits?: Digits;
+	characters?: Characters;
+	pattern?: Pattern;
+	interval: Interval2;
+	height_min: HeightMin;
+	finder_confidence: FinderConfidence;
+	lines_confidence: LinesConfidence;
+	margin: Margin;
+	line_margin: LineMargin;
+	confidence: Confidence4;
+	reads_min: ReadsMin;
+	kept_max: KeptMax;
+}
+/**
+ * When an individual has left a provider's place and gets the name the provider gave there.
+ */
+export interface DepartureConfig {
+	inside_min: InsideMin;
+	outside_min: OutsideMin;
+	named_min: NamedMin;
+	named_max: NamedMax;
+	unseen_max: UnseenMax;
 }
 /**
  * Which pictures are kept of an individual that came by a name, and how each is told to show its left or its right side.
  */
 export interface PicturesConfig {
-	time_max?: TimeMax1;
-	visit_max?: VisitMax;
-	interval?: Interval2;
-	moved_min?: MovedMin;
-	turned_min?: TurnedMin;
-	area_min?: AreaMin;
-	edge_area_min?: EdgeAreaMin;
-	covered_max?: CoveredMax;
-	day_max?: DayMax;
-	side_max?: SideMax;
-	infrared_saturation?: InfraredSaturation;
-	walking_time?: WalkingTime;
-	walking_min?: WalkingMin;
-	view_margin?: ViewMargin;
-	compared_max?: ComparedMax;
+	visit: VisitConfig;
+	day: DayConfig;
+	views: ViewsConfig;
+}
+/**
+ * Which pictures are taken of an individual while it is followed, after
+ * it came by a name.
+ */
+export interface VisitConfig {
+	time_max: TimeMax1;
+	count_max: CountMax;
+	interval: Interval3;
+	moved_min: MovedMin;
+	turned_min: TurnedMin;
+	area_min: AreaMin;
+	edge_area_min: EdgeAreaMin;
+	covered_max: CoveredMax;
+	end_covered: EndCovered;
+	end_away: EndAway;
+}
+/**
+ * How many of those pictures a name keeps of one day.
+ */
+export interface DayConfig {
+	count_max: CountMax1;
+	side_max: SideMax;
+	infrared_saturation: InfraredSaturation;
+}
+/**
+ * How a picture is told to show an individual's front, left side and so on.
+ */
+export interface ViewsConfig {
+	walking_time: WalkingTime;
+	walking_min: WalkingMin;
+	margin: Margin1;
 }

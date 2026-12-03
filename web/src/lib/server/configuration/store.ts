@@ -294,7 +294,7 @@ export class ConfigurationStore {
 		return this.update(({ config }) => {
 			if (!config.individuals)
 				throw new ConfigurationError('Turn on identities before connecting an identity provider.');
-			const providers = (config.individuals.providers ??= {});
+			const providers = config.individuals.providers;
 			if (!input) delete providers.agrigate;
 			else
 				providers.agrigate = {

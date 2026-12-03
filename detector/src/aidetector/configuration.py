@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
@@ -385,26 +386,106 @@ class CoatConfig(_ConfigModel):
     )
 
 
-class TagsConfig(_ConfigModel):
-    """Read the number on the tag an individual wears, which is then its name."""
+class ReaderConfig(_ConfigModel):
+    """Read the name an individual carries on itself in characters, such as
+    the number on the tag it wears, which is then its name."""
 
     finder: OnnxFile = Field(
-        description="ONNX model that finds tags in a picture of an individual, as "
-        "a path or an http(s) URL ending in .onnx."
+        description="ONNX model that finds, in a picture of an individual, what "
+        "carries its name, such as a tag, as a path or an http(s) URL ending "
+        "in .onnx."
     )
     lines: OnnxFile = Field(
-        description="ONNX model that finds the lines of text on a tag, as a path "
-        "or an http(s) URL ending in .onnx."
+        description="ONNX model that finds the lines of text on what was found, "
+        "as a path or an http(s) URL ending in .onnx."
     )
     reader: OnnxFile = Field(
         description="ONNX model that reads a line of text, as a path or an "
         "http(s) URL ending in .onnx."
     )
-    digits: PositiveInt = Field(
-        default=4,
-        description="How many digits the number has. A read with one digit more "
-        "counts as its first digits, since a small check digit may follow the "
-        "number; other reads name nobody.",
+    characters: NonEmptyString | None = Field(
+        default=None,
+        description="The characters the reader may read, such as 0123456789, "
+        "of those its model knows; all of them unless given.",
+    )
+    pattern: NonEmptyString | None = Field(
+        default=None,
+        description="Regular expression that the whole of a read has to match "
+        "to count; its first group, when it has one, is the name, so "
+        "(\\d{4})\\d? takes four digits and leaves out a check digit after "
+        "them. Every read counts unless given.",
+    )
+    interval: Duration = Field(
+        description="Seconds between two looks at a track's picture."
+    )
+    height_min: PositiveInt = Field(
+        description="Pixels high what the finder found has to be; smaller "
+        "characters read as noise."
+    )
+    finder_confidence: Probability = Field(
+        description="How sure the finder must be of what it found."
+    )
+    lines_confidence: Probability = Field(
+        description="How sure the lines model must be of a line of text."
+    )
+    margin: Probability = Field(
+        description="Share of its size kept around an individual's box and "
+        "around what the finder found, so what sticks out of a box, such as an "
+        "ear, and what hangs tilted are whole."
+    )
+    line_margin: Probability = Field(
+        description="Share of its size kept around a line of text."
+    )
+    confidence: Probability = Field(
+        description="How sure the reader must be of the character of a name it "
+        "is least sure of, for the read to count."
+    )
+    reads_min: PositiveInt = Field(
+        description="Pictures a name must be read on so, to be the individual's name."
+    )
+    kept_max: PositiveInt = Field(
+        description="The tallest finds of a track that are kept as pictures, to "
+        "train a reader with."
+    )
+
+    @field_validator("pattern")
+    @classmethod
+    def regular_expression(cls, value: str | None) -> str | None:
+        if value is not None:
+            try:
+                re.compile(value)
+            except re.error as error:
+                raise ValueError(f"is not a regular expression: {error}") from error
+        return value
+
+
+# A reader's name says who gave a name, and its files in a sighting start
+# with it.
+ReaderName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]*$")]
+
+
+class DepartureConfig(_ConfigModel):
+    """When an individual has left a place where an identity provider says
+    who is, and whether the provider's word is about it."""
+
+    inside_min: PositiveDuration = Field(
+        description="Seconds its box centre must have been inside the place."
+    )
+    outside_min: Duration = Field(
+        description="Seconds it must then have been outside the place, to have "
+        "left it; shorter is a box that flickers at the edge."
+    )
+    named_min: Duration = Field(
+        description="Seconds before it was last inside by which the provider "
+        "must have spoken; who is named just then is the next one coming in."
+    )
+    named_max: PositiveDuration = Field(
+        description="Seconds before it was last inside from which the "
+        "provider's word counts."
+    )
+    unseen_max: PositiveDuration = Field(
+        description="Seconds without its box after which another individual no "
+        "longer counts as inside the place."
     )
 
 
@@ -446,10 +527,96 @@ class ProvidersConfig(_ConfigModel):
         description="Name the individuals that leave a place where Agrigate's "
         "farm service says who is.",
     )
-    tags: TagsConfig | None = Field(
-        default=None,
-        description="Read the number on each individual's tag and name it so; "
-        "needs tags some 50 pixels high.",
+    readers: dict[ReaderName, ReaderConfig] = Field(
+        default_factory=dict,
+        description="Read the name each individual carries on itself, such as "
+        "the number on its tag, and name it so; each reader by a name of its "
+        "own, such as ear-tag, under which it names.",
+    )
+    departure: DepartureConfig = Field(
+        description="When an individual has left a provider's place and gets "
+        "the name the provider gave there."
+    )
+
+    @field_validator("readers")
+    @classmethod
+    def own_names(cls, value: dict[str, ReaderConfig]) -> dict[str, ReaderConfig]:
+        if taken := {"person", "agrigate"} & value.keys():
+            raise ValueError(f"A reader cannot be called {min(taken)}")
+        return value
+
+
+class VisitConfig(_ConfigModel):
+    """Which pictures are taken of an individual while it is followed, after
+    it came by a name."""
+
+    time_max: PositiveDuration = Field(
+        description="Seconds it is followed after it came by a name."
+    )
+    count_max: PositiveInt = Field(
+        description="Pictures taken in that time at most; they end the following.",
+    )
+    interval: Duration = Field(description="Seconds between two pictures at least.")
+    moved_min: Probability = Field(
+        description="How far its box has to move for the next picture, as a share "
+        "of the camera picture's diagonal, unless it turned.",
+    )
+    turned_min: Duration = Field(
+        description="How much its box's width to height has to change for the "
+        "next picture, as a logarithm, unless it moved.",
+    )
+    area_min: Probability = Field(
+        description="Share of the camera's picture that its box has to cover.",
+    )
+    edge_area_min: Probability = Field(
+        description="That share for a box that touches an edge of the camera's "
+        "picture; one that touches two is never kept.",
+    )
+    covered_max: Probability = Field(
+        description="Share of its box that may lie under another box on a picture."
+    )
+    end_covered: Probability = Field(
+        description="Share of its box under another box at which the following "
+        "ends, since a tracker may then go on with the other individual."
+    )
+    end_away: PositiveDuration = Field(
+        description="Seconds out of sight after which the following ends."
+    )
+
+
+class DayConfig(_ConfigModel):
+    """How many of those pictures a name keeps of one day."""
+
+    count_max: PositiveInt = Field(
+        description="Pictures kept of one name in a day at most, in daylight, and "
+        "as many in infrared light.",
+    )
+    side_max: PositiveInt = Field(
+        description="Of those, pictures of its left side at most, and as many of "
+        "its right side.",
+    )
+    infrared_saturation: Annotated[float, Field(ge=0, le=255)] = Field(
+        description="A camera's picture is in infrared light when its mean colour "
+        "saturation, of 255, is under this.",
+    )
+
+
+class ViewsConfig(_ConfigModel):
+    """How a picture is told to show an individual's front, left side and so on."""
+
+    walking_time: PositiveDuration = Field(
+        description="Seconds over which the way an individual walks tells the "
+        "side it shows.",
+    )
+    walking_min: Probability = Field(
+        description="How far its box has to go in that time, and again in the "
+        "time before it, as a share of the camera picture's diagonal, to count "
+        "as walking.",
+    )
+    margin: Probability = Field(
+        description="With a model: how much more a picture has to be like a kept "
+        "picture of one side than like any of the other side, as cosine "
+        "likeness, to be given that picture's view.",
     )
 
 
@@ -457,77 +624,9 @@ class PicturesConfig(_ConfigModel):
     """Which pictures are kept of an individual that came by a name, and how
     each is told to show its left or its right side."""
 
-    time_max: PositiveDuration = Field(
-        default=120,
-        description="Seconds an individual is followed after it came by a name.",
-    )
-    visit_max: PositiveInt = Field(
-        default=20,
-        description="Pictures taken while it is followed at most; they end the "
-        "following.",
-    )
-    interval: Duration = Field(
-        default=1, description="Seconds between two pictures at least."
-    )
-    moved_min: Probability = Field(
-        default=0.025,
-        description="How far its box has to move for the next picture, as a share "
-        "of the camera picture's diagonal, unless it turned.",
-    )
-    turned_min: Duration = Field(
-        default=0.2,
-        description="How much its box's width to height has to change for the "
-        "next picture, as a logarithm, unless it moved.",
-    )
-    area_min: Probability = Field(
-        default=0.004,
-        description="Share of the camera's picture that its box has to cover.",
-    )
-    edge_area_min: Probability = Field(
-        default=0.03,
-        description="That share for a box that touches an edge of the camera's "
-        "picture; one that touches two is never kept.",
-    )
-    covered_max: Probability = Field(
-        default=0.08, description="Share of its box that may lie under another box."
-    )
-    day_max: PositiveInt = Field(
-        default=10,
-        description="Pictures kept of one name in a day at most, in daylight, and "
-        "as many in infrared light.",
-    )
-    side_max: PositiveInt = Field(
-        default=5,
-        description="Of those, pictures of its left side at most, and as many of "
-        "its right side.",
-    )
-    infrared_saturation: Annotated[float, Field(ge=0, le=255)] = Field(
-        default=12,
-        description="A camera's picture is in infrared light when its mean colour "
-        "saturation, of 255, is under this.",
-    )
-    walking_time: PositiveDuration = Field(
-        default=1,
-        description="Seconds over which the way an individual walks tells the "
-        "side it shows.",
-    )
-    walking_min: Probability = Field(
-        default=0.05,
-        description="How far its box has to go in that time, and again in the "
-        "time before it, as a share of the camera picture's diagonal, to count "
-        "as walking.",
-    )
-    view_margin: Probability = Field(
-        default=0.1,
-        description="With a model: how much more a picture has to be like a kept "
-        "picture of one side than like any of the other side, as cosine "
-        "likeness, to be given that picture's view.",
-    )
-    compared_max: PositiveInt = Field(
-        default=10,
-        description="The latest sightings kept of a name that new pictures are "
-        "compared against.",
-    )
+    visit: VisitConfig
+    day: DayConfig
+    views: ViewsConfig
 
 
 class IndividualsConfig(_ConfigModel):
@@ -547,20 +646,22 @@ class IndividualsConfig(_ConfigModel):
         description="Share of names that must be right when the installation sets "
         "its naming threshold from its own named sightings.",
     )
+    compared_max: PositiveInt = Field(
+        description="The latest sightings kept of a name that new pictures are "
+        "compared against."
+    )
     coat: CoatConfig | None = Field(
         default=None,
         description="Also compare coat details; needs pictures of individuals a "
         "few hundred pixels across.",
     )
     providers: ProvidersConfig = Field(
-        default_factory=ProvidersConfig,
         description="What else says who an individual is: a place that knows "
-        "who is there, or the tag it wears.",
+        "who is there, or the name it carries on itself."
     )
     pictures: PicturesConfig = Field(
-        default_factory=PicturesConfig,
         description="Which pictures are kept of an individual that came by a "
-        "name, and how each is told to show its left or its right side.",
+        "name, and how each is told to show its left or its right side."
     )
 
     @field_validator(

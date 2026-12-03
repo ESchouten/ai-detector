@@ -4,7 +4,7 @@ const coordinate = v.pipe(v.number(), v.finite());
 /** Who a tracked box is, once the detector saved its pictures as a sighting. */
 const identitySchema = v.object({
 	sighting: v.pipe(v.string(), v.regex(/^[a-f0-9]{32}$/)),
-	/** Set when the detector recognises it, or it was given a name: by a person, an identity provider or the reader of its tag. */
+	/** Set when the detector recognises it, or it was given a name: by a person, an identity provider or a reader of the name it carries. */
 	name: v.nullable(v.string()),
 	/** The named identities it resembles most, best first. */
 	candidates: v.array(v.object({ name: v.string(), score: coordinate }))

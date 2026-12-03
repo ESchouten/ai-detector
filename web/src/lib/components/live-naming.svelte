@@ -10,8 +10,8 @@
 		getSighting,
 		nameSighting
 	} from '$lib/remote/identities.remote';
+	import ReadPictures from './read-pictures.svelte';
 	import SightingPicture from './sighting-picture.svelte';
-	import TagPictures from './tag-pictures.svelte';
 
 	let {
 		identity = $bindable(),
@@ -89,9 +89,10 @@
 							</li>
 						{/each}
 					</ul>
-					{#if sighting.tag && sighting.tag.number === identity.name}
-						<TagPictures {sighting} tag={sighting.tag} />
-						<p class="text-xs text-muted-foreground">This number was read from its tag.</p>
+					{@const read = sighting.reads.find(({ name }) => name === identity?.name)}
+					{#if read}
+						<ReadPictures {sighting} {read} />
+						<p class="text-xs text-muted-foreground">This name was read from this picture.</p>
 					{/if}
 				{:else}
 					<p class="text-sm text-muted-foreground">

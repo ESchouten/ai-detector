@@ -13,10 +13,14 @@ import {
 import { ConfigurationError } from '$lib/configuration';
 import { agrigatePlaces } from '$lib/server/agrigate';
 import { configuration } from '$lib/server/configuration';
-import { identityDetector, type Watched } from '$lib/server/configuration/followed-presets';
+import {
+	identityDetector,
+	ownModel,
+	type Watched
+} from '$lib/server/configuration/followed-presets';
 import { presetChoices, presetFile } from '$lib/server/configuration/preset-files';
 import { readIdentities } from '$lib/server/configuration/presets';
-import { identityAvailable } from '$lib/server/configuration/published-presets';
+import { downloadable, identityAvailable } from '$lib/server/configuration/published-presets';
 import { configurationAction } from '$lib/server/configuration/request';
 import { individuals } from '$lib/server/individuals';
 import { SightingMissingError } from '$lib/server/individuals-folder';
@@ -47,7 +51,8 @@ export const getIdentityPresets = query(async () => {
 		cameras: app.streams.map(({ id, label, source }) => ({ id, source, label: label ?? 'Camera' })),
 		source: detection?.source ?? [],
 		areas: detection?.areas,
-		autoUpdate: app.identity?.autoUpdate !== false
+		autoUpdate: app.identity?.autoUpdate !== false,
+		model: ownModel(document)
 	};
 	try {
 		const identities = await readIdentities();
@@ -71,9 +76,10 @@ export const getIdentityPresets = query(async () => {
 /**
  * Turn identities on as the preset with this ID sets them in this mode, or off with `null`.
  * `watched` are the cameras its detector follows individuals on; without them it stays on the
- * ones it has. Without `autoUpdate` they do not take the preset's newer settings.
+ * ones it has. Without `autoUpdate` they do not take the preset's newer settings. `model` is the
+ * link to the installation's own model that recognises, in place of the preset's.
  */
-export const saveIdentity = command(identityInput, ({ id, mode, watched, autoUpdate }) =>
+export const saveIdentity = command(identityInput, ({ id, mode, watched, autoUpdate, model }) =>
 	configurationAction(async () => {
 		const file = id === null ? null : presetFile(id, mode);
 		const preset = file === null ? null : (await readIdentities()).find((item) => item.id === file);
@@ -83,7 +89,11 @@ export const saveIdentity = command(identityInput, ({ id, mode, watched, autoUpd
 			throw new ConfigurationError(
 				'The models of this preset cannot be downloaded now. Try again later.'
 			);
-		await configuration.saveIdentity(preset, watched as Watched | undefined, autoUpdate);
+		if (preset && !(await downloadable(model, AbortSignal.timeout(10_000))))
+			throw new ConfigurationError(
+				'Your model cannot be downloaded from this link now. Check the link or try again later.'
+			);
+		await configuration.saveIdentity(preset, watched as Watched | undefined, autoUpdate, model);
 	})
 );
 

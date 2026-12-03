@@ -4498,3 +4498,19 @@ msgstr "Krijgt deze voorinstelling nieuwere instellingen, zoals een nieuwer mode
 #: src/routes/(admin)/identities/+page.svelte
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Aan. Nieuwere instellingen van deze voorinstelling worden niet overgenomen."
+
+#: src/lib/individuals.ts
+msgid "Use a link that starts with http:// or https:// and ends in .onnx."
+msgstr "Gebruik een link die begint met http:// of https:// en eindigt op .onnx."
+
+#: src/lib/remote/identities.remote.ts
+msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
+msgstr "Je model kan nu niet via deze link worden gedownload. Controleer de link of probeer het later opnieuw."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Your own model"
+msgstr "Je eigen model"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
+msgstr "De link naar een ONNX-model dat ze herkent, als je er een hebt. Zonder model worden ze gevolgd en benoemd, en worden hun foto’s bewaard."

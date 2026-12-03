@@ -4536,3 +4536,19 @@ msgstr "Коли цей шаблон отримує новіші налашту�
 #: src/routes/(admin)/identities/+page.svelte
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Увімкнено. Новіші налаштування цього шаблону не застосовуються."
+
+#: src/lib/individuals.ts
+msgid "Use a link that starts with http:// or https:// and ends in .onnx."
+msgstr "Використовуйте посилання, яке починається з http:// або https:// і закінчується на .onnx."
+
+#: src/lib/remote/identities.remote.ts
+msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
+msgstr "Зараз не вдається завантажити вашу модель за цим посиланням. Перевірте посилання або спробуйте пізніше."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Your own model"
+msgstr "Ваша власна модель"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
+msgstr "Посилання на модель ONNX, яка їх розпізнає, якщо вона у вас є. Без моделі за ними стежать і дають їм імена, а їхні знімки зберігаються."

@@ -86,7 +86,8 @@ export async function identityAvailable(
 	return (await Promise.all(models.map((item) => downloadable(item, signal)))).every(Boolean);
 }
 
-async function downloadable(
+/** Whether a model can be downloaded now; one that is a file, or none, always can. */
+export async function downloadable(
 	model: string | null | undefined,
 	signal: AbortSignal
 ): Promise<boolean> {

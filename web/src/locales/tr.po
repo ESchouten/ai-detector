@@ -4498,3 +4498,19 @@ msgstr "Bu hazır ayar daha yeni bir model gibi yeni ayarlar aldığında kimlik
 #: src/routes/(admin)/identities/+page.svelte
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Açık. Bu hazır ayarın yeni ayarları alınmaz."
+
+#: src/lib/individuals.ts
+msgid "Use a link that starts with http:// or https:// and ends in .onnx."
+msgstr "http:// veya https:// ile başlayan ve .onnx ile biten bir bağlantı kullanın."
+
+#: src/lib/remote/identities.remote.ts
+msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
+msgstr "Modeliniz şu anda bu bağlantıdan indirilemiyor. Bağlantıyı kontrol edin veya daha sonra yeniden deneyin."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Your own model"
+msgstr "Kendi modeliniz"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
+msgstr "Varsa, onları tanıyan bir ONNX modelinin bağlantısı. Model olmadan izlenir ve adlandırılırlar, görüntüleri de saklanır."

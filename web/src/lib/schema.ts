@@ -188,14 +188,16 @@ export const appSchema = v.object({
 	),
 	detectors: v.optional(v.array(detectorMeta), []),
 	// The identity preset the installation follows, which settings that gave, the name of the
-	// detector it brought to follow the individuals with, and `false` when a person switched off
-	// taking the preset's newer settings.
+	// detector it brought to follow the individuals with, `false` when a person switched off
+	// taking the preset's newer settings, and whether the model that recognises is the
+	// installation's own, not the preset's.
 	identity: v.optional(
 		v.object({
 			preset: text,
 			presetVersion: text,
 			detector: v.optional(text),
-			autoUpdate: v.optional(v.literal(false))
+			autoUpdate: v.optional(v.literal(false)),
+			ownModel: v.optional(v.literal(true))
 		})
 	),
 	// The identity provider as it was connected and marked when identities were turned off, for

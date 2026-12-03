@@ -4498,3 +4498,19 @@ msgstr "When this preset gets newer settings, such as a newer model, identities 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "On. Newer settings of this preset are not taken."
 msgstr "On. Newer settings of this preset are not taken."
+
+#: src/lib/individuals.ts
+msgid "Use a link that starts with http:// or https:// and ends in .onnx."
+msgstr "Use a link that starts with http:// or https:// and ends in .onnx."
+
+#: src/lib/remote/identities.remote.ts
+msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
+msgstr "Your model cannot be downloaded from this link now. Check the link or try again later."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Your own model"
+msgstr "Your own model"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
+msgstr "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."

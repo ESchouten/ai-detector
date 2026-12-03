@@ -4478,3 +4478,19 @@ msgstr "当此预设有更新的设置（例如新模型）时，身份功能会
 #: src/routes/(admin)/identities/+page.svelte
 msgid "On. Newer settings of this preset are not taken."
 msgstr "已开启。不会采用此预设的更新设置。"
+
+#: src/lib/individuals.ts
+msgid "Use a link that starts with http:// or https:// and ends in .onnx."
+msgstr "请使用以 http:// 或 https:// 开头并以 .onnx 结尾的链接。"
+
+#: src/lib/remote/identities.remote.ts
+msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
+msgstr "目前无法从此链接下载您的模型。请检查链接或稍后重试。"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Your own model"
+msgstr "您自己的模型"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
+msgstr "识别它们的 ONNX 模型的链接（如果您有的话）。没有模型时，仍会跟踪并命名它们，并保存它们的图片。"

@@ -113,11 +113,24 @@ export const placeInput = v.object({
 	area: areaInput
 });
 
-/** The identity preset to turn on, in one of its modes, and the cameras its detector watches. */
+/**
+ * The identity preset to turn on, in one of its modes, the cameras its detector watches, and the
+ * link to the installation's own model that recognises, empty for none.
+ */
 export const identityInput = v.object({
 	id: v.nullable(v.string()),
 	mode: v.optional(v.string(), ''),
 	autoUpdate: v.optional(v.boolean(), true),
+	model: v.optional(
+		v.pipe(
+			v.string(),
+			v.trim(),
+			v.regex(
+				/^(https?:\/\/\S+\.onnx)?$/i,
+				() => 'Use a link that starts with http:// or https:// and ends in .onnx.'
+			)
+		)
+	),
 	watched: v.optional(
 		v.object({
 			source: v.array(v.string()),

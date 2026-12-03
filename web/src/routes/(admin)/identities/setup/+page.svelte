@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import * as v from 'valibot';
 	import { Plus } from '@lucide/svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -10,9 +11,11 @@
 	import * as Alert from '$lib/components/ui/alert';
 	import { Button } from '$lib/components/ui/button';
 	import * as Field from '$lib/components/ui/field';
+	import { Input } from '$lib/components/ui/input';
 	import * as RadioGroup from '$lib/components/ui/radio-group';
 	import { Switch } from '$lib/components/ui/switch';
 	import type { Areas } from '$lib/detector-editor';
+	import { identityInput } from '$lib/individuals';
 	import { errorMessage, refresh } from '$lib/remote-calls';
 	import {
 		getIdentitiesFollowed,
@@ -32,6 +35,7 @@
 	let preset = $state(saved.followed?.id ?? (more.length ? '' : (only?.id ?? '')));
 	let mode = $state(saved.followed?.mode ?? '');
 	let autoUpdate = $state(saved.autoUpdate);
+	let model = $state(saved.model);
 	let selected = $state(
 		saved.source.length || saved.cameras.length !== 1
 			? [...saved.source]
@@ -48,8 +52,10 @@
 	const back = { href: resolve('/identities'), label: 'Identities' };
 
 	async function save(input: Parameters<typeof saveIdentity>[0]) {
+		const checked = v.safeParse(identityInput, input);
+		error = checked.success ? '' : checked.issues[0].message;
+		if (error) return;
 		pending = true;
-		error = '';
 		try {
 			await saveIdentity(input);
 			await Promise.all([
@@ -86,6 +92,7 @@
 				id: preset,
 				mode,
 				autoUpdate,
+				model,
 				watched: chosen?.cameras ? { source: selected, areas: $state.snapshot(areas) } : undefined
 			});
 		}}
@@ -146,6 +153,20 @@
 						<Switch id="identity-auto-update" bind:checked={autoUpdate} disabled={pending} />
 					</div>
 				</div>
+				<Field.Field>
+					<Field.Label for="identity-model">Your own model</Field.Label>
+					<Input
+						id="identity-model"
+						type="url"
+						bind:value={model}
+						placeholder="https://…/model.onnx"
+						disabled={pending}
+					/>
+					<Field.Description>
+						The link to an ONNX model that recognises them, if you have one. Without a model they
+						are followed and named, and their pictures are kept.
+					</Field.Description>
+				</Field.Field>
 			{/if}
 		</Field.Set>
 		{#if chosen?.cameras}

@@ -4517,3 +4517,19 @@ msgstr "Cuando este preajuste recibe ajustes más nuevos, como un modelo más nu
 #: src/routes/(admin)/identities/+page.svelte
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Activado. Los ajustes más recientes de este preajuste no se adoptan."
+
+#: src/lib/individuals.ts
+msgid "Use a link that starts with http:// or https:// and ends in .onnx."
+msgstr "Usa un enlace que empiece por http:// o https:// y termine en .onnx."
+
+#: src/lib/remote/identities.remote.ts
+msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
+msgstr "Tu modelo no se puede descargar desde este enlace ahora. Comprueba el enlace o inténtalo más tarde."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Your own model"
+msgstr "Tu propio modelo"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
+msgstr "El enlace a un modelo ONNX que los reconoce, si tienes uno. Sin modelo se les sigue y se les pone nombre, y sus imágenes se guardan."

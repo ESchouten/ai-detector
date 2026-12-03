@@ -42,11 +42,21 @@ export function forgetPreset(meta: DetectorMeta): void {
 
 /**
  * Names the settings an identity preset gives, with those of the detector it brings. Agrigate is
- * left out: its address, token and places are the installation's own, as a detector's cameras are.
+ * left out: its address, token and places are the installation's own, as a detector's cameras are,
+ * and so is the model that recognises when the installation brought its own.
  */
-export function identityVersion(individuals: IndividualsConfig, detector?: DetectorConfig): string {
+export function identityVersion(
+	individuals: IndividualsConfig,
+	detector?: DetectorConfig,
+	ownModel = false
+): string {
 	const providers = { ...individuals.providers, agrigate: undefined };
-	const settings = { ...individuals, providers, detector: detector && detectorSettings(detector) };
+	const settings = {
+		...individuals,
+		...(ownModel && { model: undefined }),
+		providers,
+		detector: detector && detectorSettings(detector)
+	};
 	return createHash('sha256').update(JSON.stringify(settings, ordered)).digest('hex');
 }
 
@@ -67,7 +77,8 @@ export function forgetChangedPresets<T extends Configuration>(document: T): T {
 	if (
 		app.identity &&
 		(!config.individuals ||
-			app.identity.presetVersion !== identityVersion(config.individuals, followed))
+			app.identity.presetVersion !==
+				identityVersion(config.individuals, followed, app.identity.ownModel))
 	)
 		delete app.identity;
 	return document;
@@ -106,18 +117,26 @@ function watching(detector: DetectorConfig, watched?: Watched): DetectorConfig {
 	};
 }
 
+/** The model that recognises, when the installation brought its own; otherwise nothing. */
+export function ownModel({ config, app }: Configuration): string {
+	return (app.identity?.ownModel && config.individuals?.model) || '';
+}
+
 /**
  * Turn identities on as a preset sets them, or off with `null`. A preset that brings a detector
  * puts it on the cameras `watched`, or leaves it on the ones it has, and turning off or choosing
  * a preset without one removes it. Agrigate stays as the installation connected it,
  * also while identities are off. Without `autoUpdate` the identities keep these settings when
- * the preset gets newer ones; left out, that stays as it was.
+ * the preset gets newer ones; left out, that stays as it was. `model` is the installation's own
+ * model that recognises, which comes in place of the preset's, or none when empty; left out, the
+ * own one it has stays.
  */
 export function applyIdentity(
 	document: Configuration,
 	preset: IdentityPreset | null,
 	watched?: Watched,
-	autoUpdate = document.app.identity?.autoUpdate !== false
+	autoUpdate = document.app.identity?.autoUpdate !== false,
+	model = ownModel(document)
 ): void {
 	const { config, app } = document;
 	const before = takeIdentityDetector(document);
@@ -131,12 +150,14 @@ export function applyIdentity(
 	}
 	config.individuals = {
 		...preset.individuals,
+		...(model && { model }),
 		providers: { ...preset.individuals.providers, ...(agrigate && { agrigate }) }
 	};
 	app.identity = {
 		preset: preset.id,
-		presetVersion: identityVersion(preset.individuals, preset.detector),
-		...(!autoUpdate && { autoUpdate: false as const })
+		presetVersion: identityVersion(preset.individuals, preset.detector, !!model),
+		...(!autoUpdate && { autoUpdate: false as const }),
+		...(model && { ownModel: true as const })
 	};
 	if (!preset.detector) return;
 	const label = uniqueLabel(preset.name, new Set(app.detectors.map((meta) => meta.label)));
@@ -158,7 +179,7 @@ export function newerIdentity(
 		({ id, individuals, detector }) =>
 			id === app.identity?.preset &&
 			app.identity.autoUpdate !== false &&
-			app.identity.presetVersion !== identityVersion(individuals, detector)
+			app.identity.presetVersion !== identityVersion(individuals, detector, app.identity.ownModel)
 	);
 }
 
@@ -170,7 +191,10 @@ export function followedIdentity(document: Configuration, preset: IdentityPreset
 	const { config, app } = document;
 	if (app.identity?.preset !== preset.id || !config.individuals) return preset;
 	const detector = config.detectors[identityDetector(document)];
-	return { ...preset, individuals: config.individuals, detector };
+	const individuals = { ...config.individuals };
+	// Its own model is the installation's, not a setting the preset gave.
+	if (app.identity.ownModel) delete individuals.model;
+	return { ...preset, individuals, detector };
 }
 
 function follows(meta: DetectorMeta, preset: DetectorPreset): boolean {

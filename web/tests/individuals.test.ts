@@ -402,6 +402,43 @@ test('identities are turned on from a preset and follow it, while Agrigate stays
 	assert.equal((await store.read()).config.individuals, undefined);
 });
 
+test('an installation’s own model comes in place of the preset’s and stays when the preset changes', async (t) => {
+	const { files, store } = await settingsStore(t);
+	await writeJson(files.config, { detectors: [] });
+	await writeJson(files.app, {});
+	const own = 'https://models.example.test/own.onnx';
+	const cow = identityFromFile('cow.json', { labels: 'cow' });
+	await store.saveIdentity(cow, undefined, true, own);
+	let saved = await store.read();
+	assert.equal(saved.config.individuals?.model, own);
+	assert.deepEqual(saved.app.identity, {
+		preset: 'cow',
+		presetVersion: identityVersion(cow.individuals),
+		ownModel: true
+	});
+	assert.equal(newerIdentity(saved, [cow]), undefined);
+
+	// A newer file is followed and the own model stays, also when the preset names one.
+	const newer = identityFromFile('cow.json', {
+		model: 'https://models.example.test/herd.onnx',
+		labels: 'cow',
+		precision: 0.95
+	});
+	assert.equal(await store.followIdentity(newer), true);
+	saved = await store.read();
+	assert.equal(saved.config.individuals?.model, own);
+	assert.equal(saved.config.individuals?.precision, 0.95);
+	assert.equal(await store.followIdentity(newer), false);
+
+	// Saved again without a word about the model, it stays; an empty link takes it away.
+	await store.saveIdentity(newer);
+	assert.equal((await store.read()).config.individuals?.model, own);
+	await store.saveIdentity(newer, undefined, true, '');
+	saved = await store.read();
+	assert.equal(saved.config.individuals?.model, newer.individuals.model);
+	assert.equal('ownModel' in saved.app.identity!, false);
+});
+
 test('an identity that brings its detector is turned on for the cameras a person chooses', async (t) => {
 	const { files, store } = await settingsStore(t);
 	await writeJson(files.config, { detectors: [] });

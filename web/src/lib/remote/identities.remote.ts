@@ -3,6 +3,7 @@ import { command, query } from '$app/server';
 import * as v from 'valibot';
 import {
 	AGRIGATE_ADDRESS,
+	identityInput,
 	individualNameInput,
 	placeInput,
 	providerInput,
@@ -12,7 +13,8 @@ import {
 import { ConfigurationError } from '$lib/configuration';
 import { agrigatePlaces } from '$lib/server/agrigate';
 import { configuration } from '$lib/server/configuration';
-import { identityDetector } from '$lib/server/configuration/followed-presets';
+import { identityDetector, type Watched } from '$lib/server/configuration/followed-presets';
+import { presetChoices, presetFile } from '$lib/server/configuration/preset-files';
 import { readIdentities } from '$lib/server/configuration/presets';
 import { identityAvailable } from '$lib/server/configuration/published-presets';
 import { configurationAction } from '$lib/server/configuration/request';
@@ -32,52 +34,56 @@ export const getIdentitiesRecognised = query(
 );
 
 /**
- * The identity presets to choose from, each with whether it brings the detector that follows the
- * individuals, the one that is followed, and the cameras with whether that detector is on them.
+ * The identity presets to choose from, each with its modes and whether it brings the detector
+ * that follows the individuals, the one that is followed, and the cameras with those that
+ * detector watches.
  */
 export const getIdentityPresets = query(async () => {
 	const document = await configuration.read();
 	const { app, config } = document;
-	const sources = config.detectors[identityDetector(document)]?.detection.source ?? [];
+	const detection = config.detectors[identityDetector(document)]?.detection;
 	const state = {
-		followed: app.identity?.preset,
-		cameras: app.streams.map(({ id, label, source }) => ({
-			id,
-			label: label ?? 'Camera',
-			followed: sources.includes(source)
-		}))
+		on: !!app.identity,
+		cameras: app.streams.map(({ id, label, source }) => ({ id, source, label: label ?? 'Camera' })),
+		source: detection?.source ?? [],
+		areas: detection?.areas
 	};
 	try {
-		const presets = (await readIdentities()).map(({ id, name, detector }) => ({
-			id,
-			name,
-			cameras: !!detector
+		const identities = await readIdentities();
+		const presets = presetChoices(identities).map((choice) => ({
+			...choice,
+			cameras: !!identities.find(({ id }) => id === choice.id)?.detector
 		}));
-		return { ...state, presets, warning: '' };
+		const followed = presets
+			.flatMap(({ id, modes = [] }) =>
+				['', ...modes.map((mode) => mode.id)].map((mode) => ({ id, mode }))
+			)
+			.find(({ id, mode }) => presetFile(id, mode) === app.identity?.preset);
+		return { ...state, presets, followed, warning: '' };
 	} catch (cause) {
 		// An invalid file must not keep a person from turning identities off.
 		if (!(cause instanceof ConfigurationError)) throw cause;
-		return { ...state, presets: [], warning: cause.message };
+		return { ...state, presets: [], followed: undefined, warning: cause.message };
 	}
 });
 
 /**
- * Turn identities on as the preset with this ID sets them, or off with `null`. `cameras` are the
- * cameras its detector follows individuals on; without them it stays on the ones it has.
+ * Turn identities on as the preset with this ID sets them in this mode, or off with `null`.
+ * `watched` are the cameras its detector follows individuals on; without them it stays on the
+ * ones it has.
  */
-export const saveIdentity = command(
-	v.object({ id: v.nullable(v.string()), cameras: v.optional(v.array(v.string())) }),
-	({ id, cameras }) =>
-		configurationAction(async () => {
-			const preset = id === null ? null : (await readIdentities()).find((item) => item.id === id);
-			if (preset === undefined)
-				throw new ConfigurationError('This identity is no longer there. Reload the page.');
-			if (preset && !(await identityAvailable(preset, AbortSignal.timeout(10_000))))
-				throw new ConfigurationError(
-					'The models of this identity cannot be downloaded now. Try again later.'
-				);
-			await configuration.saveIdentity(preset, cameras);
-		})
+export const saveIdentity = command(identityInput, ({ id, mode, watched }) =>
+	configurationAction(async () => {
+		const file = id === null ? null : presetFile(id, mode);
+		const preset = file === null ? null : (await readIdentities()).find((item) => item.id === file);
+		if (preset === undefined)
+			throw new ConfigurationError('This preset is no longer available. Choose another preset.');
+		if (preset && !(await identityAvailable(preset, AbortSignal.timeout(10_000))))
+			throw new ConfigurationError(
+				'The models of this preset cannot be downloaded now. Try again later.'
+			);
+		await configuration.saveIdentity(preset, watched as Watched | undefined);
+	})
 );
 
 export const getNamedIdentities = query(async () => (await individuals.overview()).named);

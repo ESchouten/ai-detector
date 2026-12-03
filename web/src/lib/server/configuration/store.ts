@@ -42,7 +42,8 @@ import {
 	applyIdentity,
 	followPresets,
 	forgetChangedPresets,
-	newerIdentity
+	newerIdentity,
+	type Watched
 } from './followed-presets.ts';
 import type { SettingsDocument } from '../../advanced-settings.ts';
 
@@ -340,15 +341,17 @@ export class ConfigurationStore {
 
 	/** Turn identities on as a preset sets them, or off with `null`. */
 	/**
-	 * Turn identities on as a preset sets them, or off with `null`. `cameras` are the IDs of the
-	 * cameras its detector follows individuals on; without them it stays on the ones it has.
+	 * Turn identities on as a preset sets them, or off with `null`. `watched` are the cameras its
+	 * detector follows individuals on; without them it stays on the ones it has.
 	 */
-	saveIdentity(preset: IdentityPreset | null, cameras?: string[]): Promise<void> {
+	saveIdentity(preset: IdentityPreset | null, watched?: Watched): Promise<void> {
 		return this.update((document) => {
-			const sources = cameras?.flatMap(
-				(id) => document.app.streams.find((camera) => camera.id === id)?.source ?? []
+			const known = (source: string) => document.app.streams.some((item) => item.source === source);
+			applyIdentity(
+				document,
+				preset,
+				watched && { ...watched, source: watched.source.filter(known) }
 			);
-			applyIdentity(document, preset, sources);
 		});
 	}
 

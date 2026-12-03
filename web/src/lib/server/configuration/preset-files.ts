@@ -24,7 +24,7 @@ function presetMode(id: string, ids: Set<string>): { preset: string; mode: strin
 }
 
 /** A preset's modes are chosen with the preset, not beside it. */
-function presetChoices(presets: DetectorPreset[]): PresetInfo[] {
+export function presetChoices(presets: Pick<DetectorPreset, 'id' | 'name'>[]): PresetInfo[] {
 	const ids = new Set(presets.map(({ id }) => id));
 	const modes = presets.flatMap(({ id }) => presetMode(id, ids) ?? []);
 	return presets

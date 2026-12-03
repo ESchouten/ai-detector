@@ -73,35 +73,29 @@ export function forgetChangedPresets<T extends Configuration>(document: T): T {
 	return document;
 }
 
-/** The detector an identity preset brought stays that preset's under another name. */
-export function renameIdentityDetector(app: Configuration['app'], from: string, to: string): void {
-	if (app.identity?.detector === from) app.identity.detector = to;
-}
-
 type Detection = DetectorConfig['detection'];
 
 /** Takes away the detector the followed identity preset brought, and says what and where it was. */
 function takeIdentityDetector(document: Configuration): {
 	position: number;
-	label?: string;
 	detection?: Detection;
 } {
 	const { config, app } = document;
 	const index = identityDetector(document);
 	if (index < 0) return { position: config.detectors.length };
 	const [{ detection }] = config.detectors.splice(index, 1);
-	const [{ label }] = app.detectors.splice(index, 1);
-	return { position: index, label, detection };
+	app.detectors.splice(index, 1);
+	return { position: index, detection };
 }
 
-/** A preset's detector on these cameras, with the areas drawn on them before. */
-function watching(
-	detector: DetectorConfig,
-	source: string[],
-	drawn: Detection['areas'] = {}
-): DetectorConfig {
+/** The cameras a detector watches, with the area it watches in each. */
+export type Watched = Pick<Detection, 'source' | 'areas'>;
+
+/** A preset's detector on these cameras, with the areas drawn on them. */
+function watching(detector: DetectorConfig, watched?: Watched): DetectorConfig {
+	const source = watched?.source ?? [];
 	if (!source.length) throw new ConfigurationError('Choose at least one camera.');
-	const areas = Object.entries(drawn).filter(([camera]) => source.includes(camera));
+	const areas = Object.entries(watched?.areas ?? {}).filter(([camera]) => source.includes(camera));
 	return {
 		...detector,
 		detection: {
@@ -114,14 +108,14 @@ function watching(
 
 /**
  * Turn identities on as a preset sets them, or off with `null`. A preset that brings a detector
- * puts it on the cameras with these `sources`, or leaves it on the ones it has, and turning off
- * or choosing a preset without one removes it. Agrigate stays as the installation connected it,
+ * puts it on the cameras `watched`, or leaves it on the ones it has, and turning off or choosing
+ * a preset without one removes it. Agrigate stays as the installation connected it,
  * also while identities are off.
  */
 export function applyIdentity(
 	document: Configuration,
 	preset: IdentityPreset | null,
-	sources?: string[]
+	watched?: Watched
 ): void {
 	const { config, app } = document;
 	const before = takeIdentityDetector(document);
@@ -142,13 +136,8 @@ export function applyIdentity(
 		presetVersion: identityVersion(preset.individuals, preset.detector)
 	};
 	if (!preset.detector) return;
-	const label =
-		before.label ?? uniqueLabel(preset.name, new Set(app.detectors.map((meta) => meta.label)));
-	const detector = watching(
-		preset.detector,
-		sources ?? before.detection?.source ?? [],
-		before.detection?.areas
-	);
+	const label = uniqueLabel(preset.name, new Set(app.detectors.map((meta) => meta.label)));
+	const detector = watching(preset.detector, watched ?? before.detection);
 	config.detectors.splice(before.position, 0, detector);
 	app.detectors.splice(before.position, 0, { label });
 	app.identity.detector = label;

@@ -205,6 +205,7 @@ msgid "Camera"
 msgstr "Camera"
 
 #: src/lib/remote/detector.remote.ts
+#: src/lib/remote/identities.remote.ts
 msgid "This preset is no longer available. Choose another preset."
 msgstr "Deze voorinstelling is niet meer beschikbaar. Kies een andere voorinstelling."
 
@@ -1433,6 +1434,7 @@ msgid "{0} You can still edit and save the current configuration."
 msgstr "{0} Je kunt de huidige configuratie nog wel bewerken en opslaan."
 
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Preset"
 msgstr "Voorinstelling"
 
@@ -1445,10 +1447,12 @@ msgid "Detector name"
 msgstr "Naam van de detector"
 
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Add a camera first"
 msgstr "Voeg eerst een camera toe"
 
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 msgstr "Een detector bewaakt camera’s die je hebt verbonden. <0><0/>Camera’s toevoegen</0>"
 
@@ -1686,11 +1690,13 @@ msgid "Nothing is called."
 msgstr "Er wordt niets aangeroepen."
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Change"
 msgstr "Wijzigen"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Set up"
 msgstr "Instellen"
@@ -2264,6 +2270,7 @@ msgstr "Even geduld…"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
@@ -3606,10 +3613,13 @@ msgstr "Nog steeds niet bewaakt: {0}."
 
 #: src/lib/components/detector-editor.svelte
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Mode"
 msgstr "Modus"
 
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Default"
 msgstr "Standaard"
 
@@ -3818,6 +3828,7 @@ msgstr "Naam of nummer"
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 #: src/routes/(admin)/detections/named-identities.svelte
+#: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities"
 msgstr "Identiteiten"
@@ -4342,26 +4353,6 @@ msgstr "Een voorinstelling voor identiteiten moet haar instellingen bevatten."
 msgid "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
 msgstr "Een voorinstelling voor identiteiten laat Agrigate weg: het adres, het token en de plekken zijn van elke installatie zelf."
 
-#: src/lib/remote/identities.remote.ts
-msgid "This identity is no longer there. Reload the page."
-msgstr "Deze identiteit is er niet meer. Laad de pagina opnieuw."
-
-#: src/lib/remote/identities.remote.ts
-msgid "The models of this identity cannot be downloaded now. Try again later."
-msgstr "De modellen van deze identiteit kunnen nu niet worden gedownload. Probeer het later opnieuw."
-
-#: src/routes/(admin)/identities/identity-choice.svelte
-msgid "Choose what the cameras recognise."
-msgstr "Kies wat de camera’s herkennen."
-
-#: src/routes/(admin)/identities/identity-choice.svelte
-msgid "There is no identity to turn on yet."
-msgstr "Er is nog geen identiteit om aan te zetten."
-
-#: src/routes/(admin)/identities/identity-choice.svelte
-msgid "On. Newer settings of this identity are taken by themselves."
-msgstr "Aan. Nieuwere instellingen van deze identiteit worden vanzelf overgenomen."
-
 #: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Own settings"
 msgstr "Eigen instellingen"
@@ -4411,22 +4402,6 @@ msgstr "{0} is nog niet aangewezen in het beeld van een camera."
 msgid "Still to do"
 msgstr "Nog te doen"
 
-#: src/routes/(admin)/identities/identity-choice.svelte
-msgid "Which cameras follow them?"
-msgstr "Welke camera’s volgen ze?"
-
-#: src/routes/(admin)/identities/identity-choice.svelte
-msgid "Connect a camera first."
-msgstr "Sluit eerst een camera aan."
-
-#: src/routes/(admin)/identities/identity-choice.svelte
-msgid "Turn on"
-msgstr "Aanzetten"
-
-#: src/routes/(admin)/identities/identity-choice.svelte
-msgid "Followed on"
-msgstr "Gevolgd op"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate does not hear from it now."
 msgstr "Agrigate hoort er nu niets van."
@@ -4439,3 +4414,48 @@ msgstr "Laatst hier: {0}, {1}"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Has identified nobody yet."
 msgstr "Hier is nog niemand gemeld."
+
+#: src/lib/remote/identities.remote.ts
+msgid "The models of this preset cannot be downloaded now. Try again later."
+msgstr "De modellen van deze voorinstelling kunnen nu niet worden gedownload. Probeer het later opnieuw."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Who do you want to recognise?"
+msgstr "Wie wil je herkennen?"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Choose a preset. It supplies everything needed to follow them and keep their pictures."
+msgstr "Kies een voorinstelling. Die bevat alles wat nodig is om ze te volgen en hun foto’s te bewaren."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Nobody is followed or recognised."
+msgstr "Niemand wordt gevolgd of herkend."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "There is no preset to turn on yet."
+msgstr "Er is nog geen voorinstelling om aan te zetten."
+
+#. 0: watching.map((camera) => camera.label).join(', ')
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Followed on {0}"
+msgstr "Gevolgd op {0}"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "On. Newer settings of this preset are taken by themselves."
+msgstr "Aan. Nieuwere instellingen van deze voorinstelling worden vanzelf overgenomen."
+
+#: src/lib/server/configuration/detectors.ts
+msgid "Identities follow individuals with this detector. Change it under Settings → Identities."
+msgstr "Identiteiten volgen de individuen met deze detector. Wijzig hem onder Instellingen → Identiteiten."
+
+#: src/routes/(admin)/detectors/+page.svelte
+msgid "<0/> Follows individuals for identities"
+msgstr "<0/> Volgt individuen voor identiteiten"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it."
+msgstr "Een individu dat een camera volgt krijgt een naam of nummer, van jou of van een identiteitsprovider, en zijn foto’s worden daaronder bewaard."
+
+#: src/routes/(admin)/detectors/add/+page.svelte
+msgid "This detector follows individuals for identities. Its preset and cameras are chosen under Settings → Identities."
+msgstr "Deze detector volgt individuen voor identiteiten. Zijn voorinstelling en camera’s kies je onder Instellingen → Identiteiten."

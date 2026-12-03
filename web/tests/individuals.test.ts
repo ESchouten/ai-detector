@@ -7,7 +7,8 @@ import { unzipSync } from 'fflate';
 import { agrigatePlaces } from '../src/lib/server/agrigate.ts';
 import {
 	identityVersion,
-	newerIdentity
+	newerIdentity,
+	type Watched
 } from '../src/lib/server/configuration/followed-presets.ts';
 import { identityFromFile } from '../src/lib/server/configuration/preset-files.ts';
 import { exportIdentities } from '../src/lib/server/identities-export.ts';
@@ -393,8 +394,9 @@ test('an identity that brings its detector is turned on for the cameras a person
 	const { files, store } = await settingsStore(t);
 	await writeJson(files.config, { detectors: [] });
 	await writeJson(files.app, {});
-	const barn = await store.saveCamera({ source: 'rtsp://camera.local/barn', label: 'Barn' });
-	const yard = await store.saveCamera({ source: 'rtsp://camera.local/yard', label: 'Yard' });
+	const both = ['rtsp://camera.local/barn', 'rtsp://camera.local/yard'];
+	const barn = await store.saveCamera({ source: both[0], label: 'Barn' });
+	await store.saveCamera({ source: both[1], label: 'Yard' });
 	const follows = (model: string) => ({ yolo: { model, task: 'segment', tracking: true } });
 	const cow = identityFromFile('cow.json', { labels: 'cow', detector: follows('yolo26m-seg.pt') });
 	const detectors = async () => {
@@ -407,7 +409,7 @@ test('an identity that brings its detector is turned on for the cameras a person
 	};
 
 	await assert.rejects(store.saveIdentity(cow), /Choose at least one camera/);
-	await store.saveIdentity(cow, [barn.id]);
+	await store.saveIdentity(cow, { source: [both[0]] });
 	assert.deepEqual(await detectors(), [['Cow', 'yolo26m-seg.pt', ['rtsp://camera.local/barn']]]);
 	let saved = await store.read();
 	assert.deepEqual(saved.app.identity, {
@@ -427,22 +429,21 @@ test('an identity that brings its detector is turned on for the cameras a person
 	await store.savePlace({ camera: barn.id, place: 'Robot 1', area });
 
 	// Another camera, and then another preset with a lighter model: the detector stays where it is.
-	await store.saveIdentity(cow, [barn.id, yard.id]);
+	await store.saveIdentity(cow, { source: [...both, 'rtsp://unknown'] });
 	const light = identityFromFile('cow.low-power.json', {
 		labels: 'cow',
 		detector: follows('yolo26s-seg.pt')
 	});
 	assert.equal(light.name, 'Cow Low Power');
 	await store.saveIdentity(light);
-	const both = ['rtsp://camera.local/barn', 'rtsp://camera.local/yard'];
-	assert.deepEqual(await detectors(), [['Cow', 'yolo26s-seg.pt', both]]);
+	assert.deepEqual(await detectors(), [['Cow Low Power', 'yolo26s-seg.pt', both]]);
 	assert.equal((await store.read()).app.identity?.preset, 'cow.low-power');
 
-	// It is the identities' own under another name too, and goes only with them.
+	// It is the identities' own: changed with them, and gone only with them.
 	const [detector] = (await store.read()).config.detectors;
-	await store.saveDetector({ original: 'Cow', meta: { label: 'Cows' }, detector });
-	assert.equal((await store.read()).app.identity?.detector, 'Cows');
-	await assert.rejects(store.deleteDetector('Cows'), /Turn identities off/);
+	const renamed = { original: 'Cow Low Power', meta: { label: 'Cows' }, detector };
+	await assert.rejects(store.saveDetector(renamed), /Settings → Identities/);
+	await assert.rejects(store.deleteDetector('Cow Low Power'), /Turn identities off/);
 
 	// Turning off removes it, and keeps the connection and what is marked for the next time.
 	await store.saveIdentity(null);
@@ -453,8 +454,13 @@ test('an identity that brings its detector is turned on for the cameras a person
 	);
 	const moved = 'rtsp://camera.local/moved';
 	await store.saveCamera({ id: barn.id, source: moved, label: 'Barn' });
-	await store.saveIdentity(cow, [barn.id]);
+	const areas: Watched['areas'] = { [moved]: [area[0], area[1], area[2]] };
+	await store.saveIdentity(cow, { source: [moved], areas });
 	saved = await store.read();
+	assert.deepEqual(saved.config.detectors[0].detection, {
+		source: [moved],
+		areas
+	});
 	assert.deepEqual(saved.config.individuals?.providers?.agrigate, {
 		url: connection.url,
 		token: null,

@@ -104,10 +104,23 @@ export const providerInput = v.nullable(
 );
 
 const fraction = v.pipe(v.number(), v.minValue(0), v.maxValue(1));
+const areaInput = v.array(v.tuple([fraction, fraction]));
 
 /** A place's area in a camera's picture; fewer than three corners take the place off the camera. */
 export const placeInput = v.object({
 	camera: v.string(),
 	place: v.pipe(v.string(), v.trim(), v.minLength(1)),
-	area: v.array(v.tuple([fraction, fraction]))
+	area: areaInput
+});
+
+/** The identity preset to turn on, in one of its modes, and the cameras its detector watches. */
+export const identityInput = v.object({
+	id: v.nullable(v.string()),
+	mode: v.optional(v.string(), ''),
+	watched: v.optional(
+		v.object({
+			source: v.array(v.string()),
+			areas: v.optional(v.record(v.string(), v.pipe(areaInput, v.minLength(3))))
+		})
+	)
 });

@@ -205,6 +205,7 @@ msgid "Camera"
 msgstr "摄像头"
 
 #: src/lib/remote/detector.remote.ts
+#: src/lib/remote/identities.remote.ts
 msgid "This preset is no longer available. Choose another preset."
 msgstr "此预设已不可用。请选择其他预设。"
 
@@ -1433,6 +1434,7 @@ msgid "{0} You can still edit and save the current configuration."
 msgstr "{0} 你仍可以编辑并保存当前配置。"
 
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Preset"
 msgstr "预设"
 
@@ -1445,10 +1447,12 @@ msgid "Detector name"
 msgstr "检测器名称"
 
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Add a camera first"
 msgstr "请先添加摄像头"
 
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 msgstr "检测器会监控你已连接的摄像头。<0><0/>添加摄像头</0>"
 
@@ -1686,11 +1690,13 @@ msgid "Nothing is called."
 msgstr "不调用任何地址。"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Change"
 msgstr "更改"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Set up"
 msgstr "设置"
@@ -2264,6 +2270,7 @@ msgstr "请稍候…"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
@@ -3592,10 +3599,13 @@ msgstr "仍未监控：{0}。"
 
 #: src/lib/components/detector-editor.svelte
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Mode"
 msgstr "模式"
 
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Default"
 msgstr "默认"
 
@@ -3801,6 +3811,7 @@ msgstr "名称或编号"
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 #: src/routes/(admin)/detections/named-identities.svelte
+#: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities"
 msgstr "身份"
@@ -4322,26 +4333,6 @@ msgstr "身份预设必须包含它的设置。"
 msgid "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
 msgstr "身份预设不包含 Agrigate：它的地址、令牌和地点属于每个安装自己。"
 
-#: src/lib/remote/identities.remote.ts
-msgid "This identity is no longer there. Reload the page."
-msgstr "这个身份已不存在。请重新加载页面。"
-
-#: src/lib/remote/identities.remote.ts
-msgid "The models of this identity cannot be downloaded now. Try again later."
-msgstr "现在无法下载这个身份的模型。请稍后再试。"
-
-#: src/routes/(admin)/identities/identity-choice.svelte
-msgid "Choose what the cameras recognise."
-msgstr "选择摄像头要识别什么。"
-
-#: src/routes/(admin)/identities/identity-choice.svelte
-msgid "There is no identity to turn on yet."
-msgstr "还没有可开启的身份。"
-
-#: src/routes/(admin)/identities/identity-choice.svelte
-msgid "On. Newer settings of this identity are taken by themselves."
-msgstr "已开启。这个身份的较新设置会自动采用。"
-
 #: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Own settings"
 msgstr "自有设置"
@@ -4391,22 +4382,6 @@ msgstr "{0} 尚未在任何摄像头的画面中标出。"
 msgid "Still to do"
 msgstr "待完成"
 
-#: src/routes/(admin)/identities/identity-choice.svelte
-msgid "Which cameras follow them?"
-msgstr "哪些摄像头跟踪它们？"
-
-#: src/routes/(admin)/identities/identity-choice.svelte
-msgid "Connect a camera first."
-msgstr "请先连接摄像头。"
-
-#: src/routes/(admin)/identities/identity-choice.svelte
-msgid "Turn on"
-msgstr "开启"
-
-#: src/routes/(admin)/identities/identity-choice.svelte
-msgid "Followed on"
-msgstr "跟踪的摄像头"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate does not hear from it now."
 msgstr "Agrigate 目前收不到它的消息。"
@@ -4419,3 +4394,48 @@ msgstr "最近识别：{0}，{1}"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Has identified nobody yet."
 msgstr "尚未识别任何个体。"
+
+#: src/lib/remote/identities.remote.ts
+msgid "The models of this preset cannot be downloaded now. Try again later."
+msgstr "此预设的模型目前无法下载。请稍后再试。"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Who do you want to recognise?"
+msgstr "您想识别谁？"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Choose a preset. It supplies everything needed to follow them and keep their pictures."
+msgstr "请选择一个预设。它提供跟踪个体并保存其照片所需的一切。"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Nobody is followed or recognised."
+msgstr "没有个体被跟踪或识别。"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "There is no preset to turn on yet."
+msgstr "还没有可开启的预设。"
+
+#. 0: watching.map((camera) => camera.label).join(', ')
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Followed on {0}"
+msgstr "跟踪的摄像头：{0}"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "On. Newer settings of this preset are taken by themselves."
+msgstr "已开启。此预设的更新设置会自动采用。"
+
+#: src/lib/server/configuration/detectors.ts
+msgid "Identities follow individuals with this detector. Change it under Settings → Identities."
+msgstr "身份功能用此检测器跟踪个体。请在“设置 → 身份”中更改它。"
+
+#: src/routes/(admin)/detectors/+page.svelte
+msgid "<0/> Follows individuals for identities"
+msgstr "<0/> 为身份功能跟踪个体"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it."
+msgstr "摄像头跟踪的个体会获得名称或编号，由您或身份提供方给出，其照片保存在该名称下。"
+
+#: src/routes/(admin)/detectors/add/+page.svelte
+msgid "This detector follows individuals for identities. Its preset and cameras are chosen under Settings → Identities."
+msgstr "此检测器为身份功能跟踪个体。它的预设和摄像头在“设置 → 身份”中选择。"

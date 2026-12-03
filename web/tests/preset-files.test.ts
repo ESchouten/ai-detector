@@ -203,7 +203,8 @@ test('the bundled identities bring a detector that follows and outlines cows', a
 			detector?.yolo?.model
 		]),
 		[
-			['cow', 'Cow', ['cow'], 'yolo26m-seg.pt'],
+			['cow.high-power', 'Cow High Power', ['cow'], 'yolo26x-seg.pt'],
+			['cow', 'Cow', ['cow'], 'yolo26l-seg.pt'],
 			['cow.low-power', 'Cow Low Power', ['cow'], 'yolo26s-seg.pt']
 		]
 	);

@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import DetectorEditor from '$lib/components/detector-editor.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
+	import { Button } from '$lib/components/ui/button';
 	import { getDetectors } from '$lib/remote/detector.remote';
 
 	const label = $derived(page.url.searchParams.get('label') ?? '');
@@ -20,6 +21,16 @@
 			title="Detector not found"
 			description="It may have been removed or renamed."
 		/>
+	{:else if saved?.identity}
+		<PageHeader
+			{back}
+			title={saved.meta.label}
+			description="This detector follows individuals for identities. Its preset and cameras are chosen under Settings → Identities."
+		>
+			{#snippet actions()}
+				<Button href={resolve('/identities')}>Identities</Button>
+			{/snippet}
+		</PageHeader>
 	{:else}
 		<PageHeader {back} title={saved ? saved.meta.label : 'Add a detector'} />
 		{#key label}

@@ -47,7 +47,9 @@
 	<PageHeader
 		back={{ href: resolve('/settings'), label: 'Settings' }}
 		title="Identities"
-		description="Each group holds sightings that look alike. Give it a name or number once; alerts then name the identities they recognise."
+		description={recognised
+			? 'Each group holds sightings that look alike. Give it a name or number once; alerts then name the identities they recognise.'
+			: 'An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it.'}
 	/>
 
 	<IdentityChoice />

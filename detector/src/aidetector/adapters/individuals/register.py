@@ -410,7 +410,7 @@ class CoatCheck:
 
 
 class _Stopping(Exception):
-    """The herd is closing while the coat check's threshold is being set."""
+    """The register is closing while the coat check's threshold is being set."""
 
 
 @dataclass(frozen=True)
@@ -557,7 +557,7 @@ class _Sighting:
 class _Later:
     """Embeddings of a track's pictures after its sighting, spread over its life.
 
-    Filled on the herd's thread; `spacing` and `unkept` are also read while
+    Filled on the register's thread; `spacing` and `unkept` are also read while
     observing.
     """
 
@@ -732,7 +732,7 @@ class _Spare:
         self._work.submit(run).add_done_callback(self._report)
 
 
-class Herd:
+class Register:
     """Named individuals and saved sightings in one folder, shared by every detector.
 
     Names are read again whenever names.json changes, so people can name
@@ -741,7 +741,7 @@ class Herd:
     named sighting without one for the current model is embedded again from
     its pictures. Without a model, sightings are saved and named all the same,
     and nothing is compared: a track goes by the name it was given itself.
-    Sightings are embedded and saved one at a time on the herd's
+    Sightings are embedded and saved one at a time on the register's
     own thread, so detection never waits for the model. With a coat check, a
     second thread sets the threshold for its scores and compares the coats of
     tracks on live pictures. With a tag reader, a third reads the tags on
@@ -789,7 +789,7 @@ class Herd:
         # read from provided.json once.
         self._provided: dict[str, Given] | None = None
         self._work = ThreadPoolExecutor(1, thread_name_prefix="individuals")
-        # Pictures that can be skipped: a track's later ones, on the herd's
+        # Pictures that can be skipped: a track's later ones, on the register's
         # thread, and those searched for tags, on their own.
         self.sides = _Spare(self._work, _report_failure)
         self._reading = ThreadPoolExecutor(1, thread_name_prefix="individuals-tags")
@@ -1264,7 +1264,7 @@ class Herd:
             ) from error
 
     def submit[T](self, job: Callable[[], T]) -> Future[T]:
-        """Run work on the herd's thread, after the work submitted before it."""
+        """Run work on the register's thread, after the work submitted before it."""
         return self._work.submit(job)
 
     def submit_coat[T](self, job: Callable[[], T]) -> Future[T]:
@@ -1278,7 +1278,7 @@ class Herd:
             logger.error("Grouping sightings for naming failed: %s", error)
 
     def regroup_soon(self) -> None:
-        """Group new sightings on the herd's thread, at most every REGROUPING
+        """Group new sightings on the register's thread, at most every REGROUPING
         seconds; cheap enough to call for every observation."""
         with self._grouping:
             if not self._ungrouped or monotonic() - self._regrouped < REGROUPING:
@@ -1337,7 +1337,7 @@ class _Track:
         self.person: Given | None = None
         self.provided: Given | None = None
         # Its pictures since it came by its name, with when that was, while it
-        # is followed, and the sightings kept of it so, on the herd's thread.
+        # is followed, and the sightings kept of it so, on the register's thread.
         self.leaving: tuple[datetime, _Visit] | None = None
         self.named: list[str] = []
         # The sighting's similarity to each named individual, with the names it
@@ -1543,16 +1543,16 @@ def _room(
 
 
 class TrackIdentifier:
-    """One detector's view of the herd; its tracker's IDs mean nothing elsewhere.
+    """One detector's view of the register; its tracker's IDs mean nothing elsewhere.
 
     Every track of the configured classes is watched as detection goes. Once
     it has been seen for a few seconds, or has gone, its best pictures are
-    saved as a sighting on the herd's thread. Live pictures and
+    saved as a sighting on the register's thread. Live pictures and
     events then compare that sighting with the named individuals; an event
     saves its tracks that are not saved yet, and waits for them. A source's
     saved tracks are decided together, since tracks seen in one picture are
     different individuals. With a coat check, the coat of a track on live
-    pictures is compared on the herd's second thread, and the track goes by
+    pictures is compared on the register's second thread, and the track goes by
     its embedding until that is done; an event compares its own tracks' coats
     before it decides, and waits for no other. An event of a detector that
     follows no individuals itself gets the tracks that were inside its boxes.
@@ -1563,9 +1563,11 @@ class TrackIdentifier:
     """
 
     def __init__(
-        self, herd: Herd, places: Mapping[str, Sequence[ProviderPlace]] | None = None
+        self,
+        register: Register,
+        places: Mapping[str, Sequence[ProviderPlace]] | None = None,
     ):
-        self.herd = herd
+        self.register = register
         self._places = places or {}
         for source, marked in self._places.items():
             logger.info(
@@ -1598,11 +1600,11 @@ class TrackIdentifier:
         given: Given | None = None,
         night: bool = False,
     ) -> _Sighting | None:
-        """Embed a track's pictures and save them as a sighting, on the herd's
+        """Embed a track's pictures and save them as a sighting, on the register's
         thread; with the name the track had, if it had one."""
         if not pictures:
             return None
-        model = self.herd.model
+        model = self.register.model
         embedded = [seen.vector for seen in pictures if seen.vector is not None]
         if model is None:
             vectors = _NO_VECTORS
@@ -1624,20 +1626,20 @@ class TrackIdentifier:
             night=night,
             views=[seen.view for seen in pictures] if given else [],
         )
-        self.herd.save(record, [seen.picture for seen in pictures], vectors, given)
+        self.register.save(record, [seen.picture for seen in pictures], vectors, given)
         return _Sighting(record.id, vectors)
 
     def _viewed(self, name: str, pictures: Sequence[_Seen]) -> Sequence[_Seen]:
-        """A visit's pictures as the model sees them, on the herd's thread,
+        """A visit's pictures as the model sees them, on the register's thread,
         each with the view the name's kept pictures give it; where they give
         none it keeps the one from the way it walked."""
-        model = self.herd.model
+        model = self.register.model
         if model is None or not pictures:
             return pictures
         vectors = model.embed(
             [_masked(seen.picture, seen.outline) for seen in pictures]
         )
-        views = self.herd.views(model, name, vectors)
+        views = self.register.views(model, name, vectors)
         return [
             replace(seen, view=view or seen.view, vector=vector)
             for seen, view, vector in zip(pictures, views, vectors, strict=True)
@@ -1649,7 +1651,7 @@ class TrackIdentifier:
         pictures = track.pictures.chosen()
         track.pictures = _Pictures()
         label, seen = track.label, track.first
-        track.sighting = self.herd.submit(
+        track.sighting = self.register.submit(
             lambda: self._keep(source, track_id, label, seen, pictures, event_id)
         )
         track.sighting.add_done_callback(_report_failure)
@@ -1667,7 +1669,7 @@ class TrackIdentifier:
         height, width = observation.image.shape[:2]
         centres = {
             track_id: ((box.x1 + box.x2) / 2 / width, (box.y1 + box.y2) / 2 / height)
-            for track_id, _, box in _tracked(observation, self.herd.labels)
+            for track_id, _, box in _tracked(observation, self.register.labels)
         }
         for place in places:
             departures = place.departures(observation.date, centres)
@@ -1699,16 +1701,16 @@ class TrackIdentifier:
         if (before and before.name) == (after and after.name):
             return
         self._together[source] = self._together.get(source, 0) + 1
-        track.leaving = None if after is None else (at, _Visit(self.herd.rules))
+        track.leaving = None if after is None else (at, _Visit(self.register.rules))
 
         def rename() -> None:
             named, track.named = track.named, []
-            self.herd.unname(named)
+            self.register.unname(named)
             if read is not None and after is not None and after is given:
-                self.herd.provide(read, after)
+                self.register.provide(read, after)
                 track.named.append(read)
 
-        self.herd.submit(rename).add_done_callback(_report_failure)
+        self.register.submit(rename).add_done_callback(_report_failure)
 
     def _follow(
         self,
@@ -1726,7 +1728,7 @@ class TrackIdentifier:
         if track.leaving is None or given is None:
             return
         left, visit = track.leaving
-        rules = self.herd.rules
+        rules = self.register.rules
         if (
             observation is not None
             and box is not None
@@ -1742,7 +1744,7 @@ class TrackIdentifier:
         label = track.label
 
         def keep() -> None:
-            kept = self.herd.kept_on(given.name, left, visit.night)
+            kept = self.register.kept_on(given.name, left, visit.night)
             chosen = _room(self._viewed(given.name, visit.pictures), kept, rules.day)
             logger.info("Keeping %d picture(s) of %s", len(chosen), given.name)
             saved = self._keep(
@@ -1751,7 +1753,7 @@ class TrackIdentifier:
             if saved is not None:
                 track.named.append(saved.id)
 
-        self.herd.submit(keep).add_done_callback(_report_failure)
+        self.register.submit(keep).add_done_callback(_report_failure)
 
     def _look_later(
         self,
@@ -1761,11 +1763,11 @@ class TrackIdentifier:
         box: BoundingBox,
     ) -> None:
         """Embed one more picture of a saved track, when the model has time."""
-        model = self.herd.model
+        model = self.register.model
         if (
             model is None
             or min(box.x2 - box.x1, box.y2 - box.y1) < SIDE_MIN
-            or not self.herd.sides.free
+            or not self.register.sides.free
         ):
             return
         track.asked = observation.date
@@ -1781,7 +1783,7 @@ class TrackIdentifier:
             ]
             track.later.add(vector, sighting, beside)
 
-        self.herd.sides.submit(embed)
+        self.register.sides.submit(embed)
 
     def _look_for_tags(
         self,
@@ -1796,7 +1798,7 @@ class TrackIdentifier:
         the reader has time."""
         if (
             min(box.x2 - box.x1, box.y2 - box.y1) < SIDE_MIN
-            or not self.herd.tagged.free
+            or not self.register.tagged.free
         ):
             return
         moment = track.looked = observation.date
@@ -1833,9 +1835,9 @@ class TrackIdentifier:
             ):
                 tags.unkept = False
                 tags.kept = moment
-                self.herd.keep_tags(sighting.id, tags)
+                self.register.keep_tags(sighting.id, tags)
 
-        self.herd.tagged.submit(read)
+        self.register.tagged.submit(read)
 
     def _look_again(
         self,
@@ -1850,7 +1852,7 @@ class TrackIdentifier:
         now = observation.date
         if (now - track.asked).total_seconds() >= track.later.spacing:
             self._look_later(tracks, track, observation, box)
-        reader = self.herd.tags
+        reader = self.register.tags
         if (
             reader is not None
             and (now - track.looked).total_seconds() >= reader.rules.interval
@@ -1861,9 +1863,9 @@ class TrackIdentifier:
         def keep() -> None:
             if (sighting := track.saved) is not None and track.later.unkept:
                 track.later.unkept = False
-                self.herd.keep_later(sighting.id, np.stack(track.later.vectors))
+                self.register.keep_later(sighting.id, np.stack(track.later.vectors))
 
-        self.herd.submit(keep).add_done_callback(_report_failure)
+        self.register.submit(keep).add_done_callback(_report_failure)
 
     def _seen_together(
         self, source: str, tracks: dict[int, _Track], seen: set[int]
@@ -1880,7 +1882,7 @@ class TrackIdentifier:
         with self._lock:
             tracks = self._tracks.setdefault(source, {})
             seen = set()
-            for track_id, label, box in _tracked(observation, self.herd.labels):
+            for track_id, label, box in _tracked(observation, self.register.labels):
                 seen.add(track_id)
                 track = tracks.get(track_id)
                 if track is None:
@@ -1903,14 +1905,14 @@ class TrackIdentifier:
             self._seen_together(source, tracks, seen)
             self._name_departures(source, tracks, observation)
             self._keep_up(source, tracks, now)
-        self.herd.regroup_soon()
+        self.register.regroup_soon()
 
     def _keep_up(self, source: str, tracks: dict[int, _Track], now: datetime) -> None:
         """Save what is left of the tracks that have gone, forget those long
         gone, and keep the others' later pictures now and then."""
         for track_id, track in list(tracks.items()):
             away = (now - track.last).total_seconds()
-            if away >= self.herd.rules.visit.end_away:
+            if away >= self.register.rules.visit.end_away:
                 self._follow(source, track_id, track)
             if away >= FORGOTTEN:
                 del tracks[track_id]
@@ -1924,7 +1926,7 @@ class TrackIdentifier:
         if monotonic() - self._looked >= LOOKING:
             self._looked = monotonic()
             try:
-                self._known = self.herd.known()
+                self._known = self.register.known()
                 self._failure = None
             except IdentificationUnavailable as error:
                 if str(error) != self._failure:
@@ -1952,17 +1954,17 @@ class TrackIdentifier:
     def _check_soon(self, track: _Track, known: Known, sighting: _Sighting) -> None:
         """Have the coat of a track on live pictures compared, unless that was
         asked for these names before."""
-        coat = self.herd.coat
+        coat = self.register.coat
         if coat is None or known.coat_threshold is None or track.check is known:
             return
         track.check = known
 
         def check() -> None:
-            # Not worth its seconds once the names changed or the herd closes.
+            # Not worth its seconds once the names changed or the register closes.
             if track.check is known and not coat.stopping.is_set():
                 self._check(coat, track, known, sighting)
 
-        self.herd.submit_coat(check).add_done_callback(_report_coat_failure)
+        self.register.submit_coat(check).add_done_callback(_report_coat_failure)
 
     def _similarities(
         self, track: _Track, known: Known, sighting: _Sighting
@@ -1986,7 +1988,7 @@ class TrackIdentifier:
         last read, so that an older `known` takes no name back."""
         with self._lock:
             tracks = dict(self._tracks.get(source, {}))
-            if self._heard.get(source) is not (latest := self.herd.latest):
+            if self._heard.get(source) is not (latest := self.register.latest):
                 self._heard[source] = latest
                 for track in tracks.values():
                     if (sighting := track.saved) is None:
@@ -2049,7 +2051,7 @@ class TrackIdentifier:
         pictures = []
         for observation in event.observations:
             seen = set()
-            for track_id, label, box in _tracked(observation, self.herd.labels):
+            for track_id, label, box in _tracked(observation, self.register.labels):
                 seen.add(track_id)
                 order[track_id] = None
                 if track_id not in watched:
@@ -2146,8 +2148,10 @@ class TrackIdentifier:
         }
         if not saved:
             return ()
-        known = self.herd.known()
-        if (coat := self.herd.coat) is not None and known.coat_threshold is not None:
+        known = self.register.known()
+        if (
+            coat := self.register.coat
+        ) is not None and known.coat_threshold is not None:
             for track_id, sighting in saved.items():
                 self._check(coat, tracks[track_id], known, sighting)
         decided = self._decided(source, known)

@@ -112,7 +112,7 @@ def test_multiple_rules_publish_picture_size_and_boxes_and_overwrite(tmp_path):
         assert len(list((tmp_path / "frames").iterdir())) == 2
 
 
-class Herd:
+class Register:
     def __init__(self):
         self.asked = []
 
@@ -131,9 +131,9 @@ class Herd:
 
 def test_tracked_boxes_carry_who_they_are(tmp_path):
     key = lease(tmp_path, "camera")
-    herd = Herd()
+    register = Register()
     publisher = LivePreview(tmp_path, interval=0.01)
-    publish = publisher.observer("detector-1", ("camera",), herd)
+    publish = publisher.observer("detector-1", ("camera",), register)
     file = tmp_path / "frames" / f"{key}.detector-1.json"
     with publisher.open():
         wait_for(lambda: read_record(tmp_path / "session.json"))
@@ -156,7 +156,7 @@ def test_tracked_boxes_carry_who_they_are(tmp_path):
             )
         )
         assert untracked["boxes"][0]["identity"] is None
-    assert herd.asked == [("camera", 7)]
+    assert register.asked == [("camera", 7)]
 
 
 def test_outlines_are_drawn_with_fewer_points(tmp_path):

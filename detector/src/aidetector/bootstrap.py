@@ -18,13 +18,13 @@ from aidetector.adapters.individuals.embedding import (
     input_size,
     model_key,
 )
-from aidetector.adapters.individuals.herd import (
+from aidetector.adapters.individuals.places import ProviderPlace
+from aidetector.adapters.individuals.register import (
     SIGHTING_CROPS,
-    Herd,
     InsideIdentifier,
+    Register,
     TrackIdentifier,
 )
-from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.tags import TagReader
 from aidetector.adapters.inference.model_assets import resolve_model_path
 from aidetector.adapters.inference.onnx import ModelRequirements, inference_runtime
@@ -199,17 +199,17 @@ def _model_requirements(
     )
 
 
-def _open_herd(
+def _open_register(
     config: IndividualsConfig | None,
     model: str | None,
     coat: CoatModel | None,
     tags: TagReader | None,
     data_directory: Path,
     resources: ExitStack,
-) -> Herd | None:
+) -> Register | None:
     if config is None:
         return None
-    herd = Herd(
+    register = Register(
         data_directory / "individuals",
         None if model is None else EmbeddingModel(model, model_key(model)),
         config,
@@ -217,8 +217,8 @@ def _open_herd(
         tags,
     )
     # Registered before the detectors, so it saves their last sightings after them.
-    resources.callback(herd.close)
-    return herd
+    resources.callback(register.close)
+    return register
 
 
 def _open_places(
@@ -239,7 +239,7 @@ def _open_places(
 
 
 def _identifier(
-    herd: Herd | None,
+    register: Register | None,
     settings: DetectorConfig,
     sources: Sequence[str],
     followers: dict[str, TrackIdentifier],
@@ -249,11 +249,11 @@ def _identifier(
     """Who names a detector's events: the detector itself when it follows
     individuals, and otherwise one that follows them on a source they share,
     for the individuals inside the events' boxes."""
-    if herd is None or settings.yolo is None:
+    if register is None or settings.yolo is None:
         return None
     if settings.yolo.outlines_tracks:
         follower = TrackIdentifier(
-            herd,
+            register,
             {
                 resolved: marked
                 for configured, resolved in zip(
@@ -355,7 +355,7 @@ def run_application(
                 stop_requested,
                 report_status,
             )
-        herd = _open_herd(
+        register = _open_register(
             config.individuals, individuals_model, coat, tags, data_directory, resources
         )
         places = _open_places(config.individuals, resources)
@@ -413,7 +413,9 @@ def run_application(
                         cache_directory=data_directory / "models" / "prepared",
                         report_status=rule_status,
                         engines=engines,
-                        outlined=herd.labels if herd is not None else frozenset(),
+                        outlined=register.labels
+                        if register is not None
+                        else frozenset(),
                         areas={
                             resolved: settings.detection.areas[configured]
                             for configured, resolved in zip(
@@ -436,7 +438,7 @@ def run_application(
 
                 validator = VlmValidator(settings.active_vlm, media)
             identifier = _identifier(
-                herd, settings, source.sources, followers, followed, places
+                register, settings, source.sources, followers, followed, places
             )
             cooldown = Cooldown(
                 settings.yolo.cooldown if settings.yolo is not None else 0,

@@ -63,7 +63,9 @@ def event(day, cows, frames=3, label="cow"):
     )
 
 
-def herd_of(tmp_path, metadata=None, coat=False, tags="", recognising=True):
+def herd_of(
+    tmp_path, metadata=None, coat=False, tags="", recognising=True, pictures=None
+):
     path = tmp_path / ("model.onnx" if metadata is None else "other.onnx")
     write_embedding_model(path, metadata=metadata)
     model = EmbeddingModel(str(path), model_key(str(path))) if recognising else None
@@ -79,6 +81,7 @@ def herd_of(tmp_path, metadata=None, coat=False, tags="", recognising=True):
                 if tags
                 else None
             },
+            pictures=pictures or {},
         ),
         CoatModel(*write_coat_models(tmp_path)) if coat else None,
         TagReader(finder, lines, reader) if tags else None,
@@ -1025,11 +1028,8 @@ def test_a_person_can_rename_a_providers_sighting_or_take_its_name_off(tmp_path)
     ]
 
 
-def test_every_provided_sighting_is_kept_and_a_names_latest_are_compared(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setattr(herd_module, "PROVIDED_KNOWN", 1)
-    herd = herd_of(tmp_path)
+def test_every_provided_sighting_is_kept_and_a_names_latest_are_compared(tmp_path):
+    herd = herd_of(tmp_path, pictures={"compared_max": 1})
     identifier = at_robot(herd, "412", "412", "233", "412")
     visit(identifier, 1, 1, "412")
     visit(identifier, 2, 2, "412")
@@ -1136,9 +1136,8 @@ def test_an_individuals_looks_tell_its_view_once_both_its_sides_are_known(tmp_pa
     assert views()[5:] == [[None]]
 
 
-def test_a_followed_track_has_all_its_pictures_after_twenty(tmp_path, monkeypatch):
-    monkeypatch.setattr(herd_module, "VISIT_CROPS", 2)
-    herd = herd_of(tmp_path)
+def test_a_followed_track_has_all_its_pictures_after_twenty(tmp_path):
+    herd = herd_of(tmp_path, pictures={"visit_max": 2})
     identifier = at_robot(herd, "412")
     for second, box in enumerate([*[PLACES[0]] * 5, *walking(0, 12, 24, 36)]):
         identifier.observe(SOURCE, observation(1, second, [(1, "412", box)]))
@@ -1149,12 +1148,8 @@ def test_a_followed_track_has_all_its_pictures_after_twenty(tmp_path, monkeypatc
     assert record.crops == 2
 
 
-def test_a_name_has_room_for_so_many_pictures_a_day_by_side_and_by_light(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setattr(herd_module, "DAILY_CROPS", 5)
-    monkeypatch.setattr(herd_module, "SIDE_CROPS", 2)
-    herd = herd_of(tmp_path)
+def test_a_name_has_room_for_so_many_pictures_a_day_by_side_and_by_light(tmp_path):
+    herd = herd_of(tmp_path, pictures={"day_max": 5, "side_max": 2})
     identifier = at_robot(herd, *["412"] * 7)
     right, left = walking(0, 24, 48, 72, 96), walking(96, 72, 48, 24, 0)
 
@@ -1292,8 +1287,7 @@ def test_a_persons_word_stands_above_a_providers_and_the_last_provider_above_the
     tmp_path, monkeypatch
 ):
     monkeypatch.setattr(herd_module, "LOOKING", 0)
-    monkeypatch.setattr(herd_module, "FOLLOWED", 3)
-    herd = herd_of(tmp_path, recognising=False)
+    herd = herd_of(tmp_path, recognising=False, pictures={"time_max": 3})
     # A second place in the right quarter of the picture: PLACES[3] is in it.
     gate = ProviderPlace("Gate", ((0.7, 0), (1, 0), (1, 1), (0.7, 1)), Robot("233"))
     robot = ProviderPlace("Robot 1", ROBOT, Robot("412"))

@@ -1,5 +1,22 @@
 {
     "labels": ["cow"],
+    "pictures": {
+        "time_max": 120,
+        "visit_max": 20,
+        "interval": 1,
+        "moved_min": 0.025,
+        "turned_min": 0.2,
+        "area_min": 0.004,
+        "edge_area_min": 0.03,
+        "covered_max": 0.08,
+        "day_max": 10,
+        "side_max": 5,
+        "infrared_saturation": 12,
+        "walking_time": 1,
+        "walking_min": 0.05,
+        "view_margin": 0.1,
+        "compared_max": 10
+    },
     "detector": {
         "yolo": {
             "model": "yolo26s-seg.pt",

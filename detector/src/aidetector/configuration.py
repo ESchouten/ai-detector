@@ -453,6 +453,83 @@ class ProvidersConfig(_ConfigModel):
     )
 
 
+class PicturesConfig(_ConfigModel):
+    """Which pictures are kept of an individual that came by a name, and how
+    each is told to show its left or its right side."""
+
+    time_max: PositiveDuration = Field(
+        default=120,
+        description="Seconds an individual is followed after it came by a name.",
+    )
+    visit_max: PositiveInt = Field(
+        default=20,
+        description="Pictures taken while it is followed at most; they end the "
+        "following.",
+    )
+    interval: Duration = Field(
+        default=1, description="Seconds between two pictures at least."
+    )
+    moved_min: Probability = Field(
+        default=0.025,
+        description="How far its box has to move for the next picture, as a share "
+        "of the camera picture's diagonal, unless it turned.",
+    )
+    turned_min: Duration = Field(
+        default=0.2,
+        description="How much its box's width to height has to change for the "
+        "next picture, as a logarithm, unless it moved.",
+    )
+    area_min: Probability = Field(
+        default=0.004,
+        description="Share of the camera's picture that its box has to cover.",
+    )
+    edge_area_min: Probability = Field(
+        default=0.03,
+        description="That share for a box that touches an edge of the camera's "
+        "picture; one that touches two is never kept.",
+    )
+    covered_max: Probability = Field(
+        default=0.08, description="Share of its box that may lie under another box."
+    )
+    day_max: PositiveInt = Field(
+        default=10,
+        description="Pictures kept of one name in a day at most, in daylight, and "
+        "as many in infrared light.",
+    )
+    side_max: PositiveInt = Field(
+        default=5,
+        description="Of those, pictures of its left side at most, and as many of "
+        "its right side.",
+    )
+    infrared_saturation: Annotated[float, Field(ge=0, le=255)] = Field(
+        default=12,
+        description="A camera's picture is in infrared light when its mean colour "
+        "saturation, of 255, is under this.",
+    )
+    walking_time: PositiveDuration = Field(
+        default=1,
+        description="Seconds over which the way an individual walks tells the "
+        "side it shows.",
+    )
+    walking_min: Probability = Field(
+        default=0.05,
+        description="How far its box has to go in that time, and again in the "
+        "time before it, as a share of the camera picture's diagonal, to count "
+        "as walking.",
+    )
+    view_margin: Probability = Field(
+        default=0.1,
+        description="With a model: how much more a picture has to be like a kept "
+        "picture of one side than like any of the other side, as cosine "
+        "likeness, to be given that picture's view.",
+    )
+    compared_max: PositiveInt = Field(
+        default=10,
+        description="The latest sightings kept of a name that new pictures are "
+        "compared against.",
+    )
+
+
 class IndividualsConfig(_ConfigModel):
     """Follow individuals of tracked classes and say who each is, in every detector."""
 
@@ -479,6 +556,11 @@ class IndividualsConfig(_ConfigModel):
         default_factory=ProvidersConfig,
         description="What else says who an individual is: a place that knows "
         "who is there, or the tag it wears.",
+    )
+    pictures: PicturesConfig = Field(
+        default_factory=PicturesConfig,
+        description="Which pictures are kept of an individual that came by a "
+        "name, and how each is told to show its left or its right side.",
     )
 
     @field_validator(

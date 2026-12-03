@@ -90,6 +90,7 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
 {
   "labels": ["cow"],
   "model": "https://example.com/<reid-model>.onnx",
+  "pictures": { "visit_max": 20, "day_max": 10, "side_max": 5 },
   "providers": {
     "tags": {
       "finder": "https://example.com/tag-finder.onnx",
@@ -109,6 +110,7 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
 ```
 
 - Only `labels` is required. Without `model`, individuals are followed and named, by a person or a provider, and their pictures are kept under that name, but nothing is recognised. The bundled **Cow** is such a preset. Its modes differ in the size of the detector's model: `yolo26l-seg.pt`, `yolo26s-seg.pt` for Low Power, which a processor without a GPU keeps up with, and `yolo26x-seg.pt` for High Power.
+- `pictures` holds the numbers by which pictures of a named individual are kept and their sides told, as the [detector's guide](../detector/README.md#individuals) lists them: how long it is followed, how many pictures a visit and a day give, how far it has to walk for its side to be told. The bundled files state every one of them, so that none is fixed in the program and changing a number is changing the file; a number an installation's own file leaves out is the one Cow has.
 - `detector` holds what a detector preset holds, and its model must follow and outline: `"tracking": true` and `"task": "segment"`. Choosing such a preset asks which cameras follow the individuals, and in which part of each picture, and adds that detector on them, named after the preset; `identity.detector` in `app.json` names it. It is listed under Detectors and is changed and removed only on the Identities page. Turning identities off, or choosing a preset without `detector`, removes it. Removing the last camera it watches turns identities off.
 - A preset without `detector` needs a detector of the installation's own that follows and outlines. Until one watches a camera, the Identities page lists that as still to do.
 - `providers.agrigate` cannot be in a preset: its address, token and the places marked in camera pictures belong to the installation, as cameras and recipients do for a detector. They are set on the Identities page and stay when the preset changes.

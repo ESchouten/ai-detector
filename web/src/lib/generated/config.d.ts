@@ -174,6 +174,66 @@ export type Reader = string;
  * How many digits the number has. A read with one digit more counts as its first digits, since a small check digit may follow the number; other reads name nobody.
  */
 export type Digits = number;
+/**
+ * Seconds an individual is followed after it came by a name.
+ */
+export type TimeMax1 = number;
+/**
+ * Pictures taken while it is followed at most; they end the following.
+ */
+export type VisitMax = number;
+/**
+ * Seconds between two pictures at least.
+ */
+export type Interval2 = number;
+/**
+ * How far its box has to move for the next picture, as a share of the camera picture's diagonal, unless it turned.
+ */
+export type MovedMin = number;
+/**
+ * How much its box's width to height has to change for the next picture, as a logarithm, unless it moved.
+ */
+export type TurnedMin = number;
+/**
+ * Share of the camera's picture that its box has to cover.
+ */
+export type AreaMin = number;
+/**
+ * That share for a box that touches an edge of the camera's picture; one that touches two is never kept.
+ */
+export type EdgeAreaMin = number;
+/**
+ * Share of its box that may lie under another box.
+ */
+export type CoveredMax = number;
+/**
+ * Pictures kept of one name in a day at most, in daylight, and as many in infrared light.
+ */
+export type DayMax = number;
+/**
+ * Of those, pictures of its left side at most, and as many of its right side.
+ */
+export type SideMax = number;
+/**
+ * A camera's picture is in infrared light when its mean colour saturation, of 255, is under this.
+ */
+export type InfraredSaturation = number;
+/**
+ * Seconds over which the way an individual walks tells the side it shows.
+ */
+export type WalkingTime = number;
+/**
+ * How far its box has to go in that time, and again in the time before it, as a share of the camera picture's diagonal, to count as walking.
+ */
+export type WalkingMin = number;
+/**
+ * With a model: how much more a picture has to be like a kept picture of one side than like any of the other side, as cosine likeness, to be given that picture's view.
+ */
+export type ViewMargin = number;
+/**
+ * The latest sightings kept of a name that new pictures are compared against.
+ */
+export type ComparedMax = number;
 
 export interface Config {
 	$schema?: $Schema;
@@ -317,6 +377,7 @@ export interface IndividualsConfig {
 	 */
 	coat?: CoatConfig | null;
 	providers?: ProvidersConfig;
+	pictures?: PicturesConfig;
 }
 /**
  * Compare the coat details of a track and the individuals it resembles most.
@@ -375,4 +436,24 @@ export interface TagsConfig {
 	lines: Lines;
 	reader: Reader;
 	digits?: Digits;
+}
+/**
+ * Which pictures are kept of an individual that came by a name, and how each is told to show its left or its right side.
+ */
+export interface PicturesConfig {
+	time_max?: TimeMax1;
+	visit_max?: VisitMax;
+	interval?: Interval2;
+	moved_min?: MovedMin;
+	turned_min?: TurnedMin;
+	area_min?: AreaMin;
+	edge_area_min?: EdgeAreaMin;
+	covered_max?: CoveredMax;
+	day_max?: DayMax;
+	side_max?: SideMax;
+	infrared_saturation?: InfraredSaturation;
+	walking_time?: WalkingTime;
+	walking_min?: WalkingMin;
+	view_margin?: ViewMargin;
+	compared_max?: ComparedMax;
 }

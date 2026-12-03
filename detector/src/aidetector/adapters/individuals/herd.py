@@ -52,7 +52,7 @@ from aidetector.adapters.individuals.tags import TAG_MARGIN, Tag, TagReader, aro
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import IdentificationUnavailable, camera_id
-from aidetector.configuration import IndividualsConfig
+from aidetector.configuration import IndividualsConfig, PicturesConfig
 from aidetector.domain.models import (
     BoundingBox,
     Candidate,
@@ -129,54 +129,38 @@ TAG_LOOK = 2.0
 TAG_SURE = 0.9
 TAG_AGREEING = 2
 TAG_CROPS = 16
-# A track that came by a name is followed for FOLLOWED seconds of source time,
-# until another box covers it, since a tracker may then go on with the other
-# one, or until it has gone. A picture of it is taken when the last one is
-# VISIT_APART seconds old and it has since moved VISIT_MOVED of the frame's
-# diagonal or turned, its box's width to height changing by VISIT_TURNED as a
-# logarithm; VISIT_CROPS at most, which end the following. The box has to
-# cover VISIT_SMALL of the frame, or VISIT_AT_EDGE when it touches one edge,
-# and never two, with no more than VISIT_BESIDE of it under another box. They
-# are saved as a sighting with the name. Of each name DAILY_CROPS pictures at
-# most are kept so a day in daylight and as many in infrared light, when a
-# camera's picture has a mean saturation under COLOURLESS of 255, and of
-# those SIDE_CROPS at most of its left side and as many of its right; nothing
-# limits how many are kept in all. The latest PROVIDED_KNOWN sightings are
-# compared against. The numbers are those of the proof of concept that showed
-# such pictures teach a model to recognise.
+# A track that came by a name is followed for a time, until another box
+# covers it, since a tracker may then go on with the other one, or until it
+# has gone. A picture of it is taken when the last one is old enough and it
+# has since moved or turned; so many at most, which end the following. The box
+# has to cover a share of the frame, a larger one when it touches one edge,
+# and never two, with little of it under another box. They are saved as a
+# sighting with the name. Of each name so many pictures at most are kept a day
+# in daylight and as many in infrared light, when a camera's picture has
+# little colour, and of those so many of its left side and as many of its
+# right; nothing limits how many are kept in all. The latest sightings of a
+# name are compared against. Each of these numbers is one of `pictures` in the
+# configuration, which an identity preset sets; those it has by itself are of
+# the proof of concept that showed such pictures teach a model to recognise.
 # How an individual stands to the camera is told from where it walks, since
-# it walks forwards: when its box is WALKING of the frame's diagonal from
-# where it was WALKED seconds before, or up to twice as long, and went as far
-# in the stretch before that, the same way rather than back. WALKING is set
-# high: a view that is wrong is worse than none, and these views are the first
-# that are known of an individual. A box goes only as far as its two edges
-# both go, so one that a tail, a head or a neighbour makes wider goes nowhere,
-# and two stretches leave out a box that jumps to the neighbour. To the right
-# in the picture it shows its right side, to the left its left side, down the
-# picture, towards the camera, its front and up the picture its back; VIEWS
-# are those and the four between, each an eighth of the round. The three with
-# its left side count as that side, and so for the right. One that stands is
-# not known to show any, and one that walks backwards is taken to show the
+# it walks forwards: when its box is `walking_min` of the frame's diagonal
+# from where it was `walking_time` seconds before, or up to twice as long, and
+# went as far in the stretch before that, the same way rather than back. That
+# is set high: a view that is wrong is worse than none, and these views are
+# the first that are known of an individual. A box goes only as far as its two
+# edges both go, so one that a tail, a head or a neighbour makes wider goes
+# nowhere, and two stretches leave out a box that jumps to the neighbour. To
+# the right in the picture it shows its right side, to the left its left side,
+# down the picture, towards the camera, its front and up the picture its back;
+# VIEWS are those and the four between, each an eighth of the round. The three
+# with its left side count as that side, and so for the right. One that stands
+# is not known to show any, and one that walks backwards is taken to show the
 # other side.
 # With a model, an individual's looks come before the way it walks, once the
 # pictures kept of it show both its left and its right side: a picture has the
 # view of the kept picture it is most like, among those of the name's latest
-# PROVIDED_KNOWN sightings, when no kept picture of another side comes within
-# VIEW_CLEAR of that likeness. Otherwise the way it walked still says.
-FOLLOWED = 120.0
-VISIT_CROPS = 20
-VISIT_APART = 1.0
-VISIT_MOVED = 0.025
-VISIT_TURNED = 0.2
-VISIT_SMALL = 0.004
-VISIT_AT_EDGE = 0.03
-VISIT_BESIDE = 0.08
-DAILY_CROPS = 10
-SIDE_CROPS = 5
-COLOURLESS = 12
-WALKED = 1.0
-WALKING = 0.05
-VIEW_CLEAR = 0.1
+# sightings, when no kept picture of another side comes within `view_margin`
+# of that likeness. Otherwise the way it walked still says.
 VIEWS: tuple[View, ...] = (
     "right",
     "right-front",
@@ -191,7 +175,6 @@ VIEWS: tuple[View, ...] = (
 # provider's, and when it was read from a tag.
 PERSON = "person"
 TAGS = "tags"
-PROVIDED_KNOWN = 10
 
 
 @dataclass(frozen=True)
@@ -260,11 +243,11 @@ def _side(view: View | None) -> str | None:
     return side if side in ("left", "right") else None
 
 
-def _infrared(image: Image) -> bool:
+def _infrared(image: Image, saturation: float) -> bool:
     """Whether a camera's picture is a night picture, in infrared light: it
     has next to no colour."""
     small = cv2.cvtColor(cv2.resize(image, (64, 36)), cv2.COLOR_BGR2HSV)
-    return float(small[..., 1].mean()) < COLOURLESS
+    return float(small[..., 1].mean()) < saturation
 
 
 def _cut(image: Image, box: BoundingBox) -> tuple[Image, Outline]:
@@ -494,15 +477,16 @@ class _Visit:
     """The pictures of a track that is followed since it came by a name, as
     they come: one whenever it has moved or turned since the last."""
 
-    def __init__(self) -> None:
+    def __init__(self, rules: PicturesConfig) -> None:
+        self.rules = rules
         self.pictures: list[_Seen] = []
         # Whether the first was taken in infrared light.
         self.night = False
         # When the last was taken, and the box's centre and shape then.
         self._last: tuple[datetime, float, float, float] | None = None
 
-    @staticmethod
-    def _shows(observation: Observation, box: BoundingBox) -> bool:
+    def _shows(self, observation: Observation, box: BoundingBox) -> bool:
+        rules = self.rules
         frame_height, frame_width = observation.image.shape[:2]
         width, height = box.x2 - box.x1, box.y2 - box.y1
         edges = (
@@ -515,31 +499,33 @@ class _Visit:
             min(width, height) >= SIDE_MIN
             and edges < 2
             and width * height
-            >= (VISIT_AT_EDGE if edges else VISIT_SMALL) * frame_width * frame_height
-            and not _covered(box, observation.boxes, VISIT_BESIDE)
+            >= (rules.edge_area_min if edges else rules.area_min)
+            * frame_width
+            * frame_height
+            and not _covered(box, observation.boxes, rules.covered_max)
         )
 
     def add(
         self, observation: Observation, box: BoundingBox, view: View | None
     ) -> None:
-        side = _side(view)
+        rules, side = self.rules, _side(view)
         if not self._shows(observation, box) or (
             side is not None
-            and sum(seen.side == side for seen in self.pictures) == SIDE_CROPS
+            and sum(seen.side == side for seen in self.pictures) == rules.side_max
         ):
             return
         width, height = box.x2 - box.x1, box.y2 - box.y1
         x, y, shape = (box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2, width / height
         if self._last is None:
-            self.night = _infrared(observation.image)
+            self.night = _infrared(observation.image, rules.infrared_saturation)
         else:
             moment, last_x, last_y, last_shape = self._last
-            if (observation.date - moment).total_seconds() < VISIT_APART:
+            if (observation.date - moment).total_seconds() < rules.interval:
                 return
             diagonal = math.hypot(*observation.image.shape[:2])
             if (
-                math.hypot(x - last_x, y - last_y) < VISIT_MOVED * diagonal
-                and abs(math.log(shape / last_shape)) < VISIT_TURNED
+                math.hypot(x - last_x, y - last_y) < rules.moved_min * diagonal
+                and abs(math.log(shape / last_shape)) < rules.turned_min
             ):
                 return
         self._last = (observation.date, x, y, shape)
@@ -769,6 +755,7 @@ class Herd:
         self.digits = 0 if read is None else read.digits
         self.labels = frozenset(config.labels)
         self.precision = config.precision
+        self.rules = config.pictures
         labels = ", ".join(sorted(self.labels))
         if model is None:
             logger.info(
@@ -885,7 +872,7 @@ class Herd:
         means = {
             sighting: mean for sighting, (_, mean) in self._sighting_index().items()
         }
-        compared = _latest(provided, PROVIDED_KNOWN) | file.names
+        compared = _latest(provided, self.rules.compared_max) | file.names
         for sighting_id, name in compared.items():
             sighting = self.sightings / sighting_id
             try:
@@ -1135,7 +1122,7 @@ class Herd:
                 for sighting, given in self._provided_names().items()
                 if given.name == name and names.get(sighting) == name
             ]
-            for sighting in own[-PROVIDED_KNOWN:]:
+            for sighting in own[-self.rules.compared_max :]:
                 folder = self.sightings / sighting
                 try:
                     record = SightingRecord.model_validate_json(
@@ -1150,7 +1137,7 @@ class Herd:
                     if view is not None:
                         views.append(view)
                         known.append(vector)
-        return _alike(vectors, views, known)
+        return _alike(vectors, views, known, self.rules.view_margin)
 
     def provide(self, sighting: str, given: Given) -> None:
         """Give a saved sighting the name its track had."""
@@ -1477,33 +1464,37 @@ def _walked(
     end: Place,
     at: datetime,
     size: tuple[int, int],
+    rules: PicturesConfig,
 ) -> tuple[float, float, Place, datetime] | None:
-    """How far a box went in the WALKED seconds or so before `at`, across and
+    """How far a box went in the `walking_time` or so before `at`, across and
     down the picture in pixels, with where it was then and when; None when it
     was not seen then or did not walk."""
     width, height = size
     for moment, start in reversed(places):
         ago = (at - moment).total_seconds()
-        if ago < WALKED:
+        if ago < rules.walking_time:
             continue
         across = _together(end[0] - start[0], end[2] - start[2]) * width
         down = _together(end[1] - start[1], end[3] - start[3]) * height
-        if ago > 2 * WALKED or math.hypot(across, down) < WALKING * math.hypot(
-            width, height
-        ):
+        if ago > 2 * rules.walking_time or math.hypot(
+            across, down
+        ) < rules.walking_min * math.hypot(width, height):
             return None
         return across, down, start, moment
     return None
 
 
 def _view(
-    places: deque[tuple[datetime, Place]], observation: Observation, box: BoundingBox
+    places: deque[tuple[datetime, Place]],
+    observation: Observation,
+    box: BoundingBox,
+    rules: PicturesConfig,
 ) -> View | None:
     """How a track stands to the camera, when it walks on."""
     height, width = observation.image.shape[:2]
     [now] = _places(observation, [box])
-    last = _walked(places, now, observation.date, (width, height))
-    before = last and _walked(places, last[2], last[3], (width, height))
+    last = _walked(places, now, observation.date, (width, height), rules)
+    before = last and _walked(places, last[2], last[3], (width, height), rules)
     if not last or not before or last[0] * before[0] + last[1] * before[1] <= 0:
         return None
     return VIEWS[round(math.atan2(last[1], last[0]) / (math.pi / 4)) % 8]
@@ -1513,10 +1504,11 @@ def _alike(
     vectors: NDArray[np.float32],
     views: Sequence[View],
     known: Sequence[NDArray[np.float32]],
+    margin: float,
 ) -> list[View | None]:
     """Per embedding the view of the known picture it is most like, when no
-    known picture of another side is nearly as alike; nothing until a left
-    and a right side are known."""
+    known picture of another side comes within `margin` of that; nothing
+    until a left and a right side are known."""
     sides = np.array([_side(view) or "" for view in views])
     if "left" not in sides or "right" not in sides:
         return [None] * len(vectors)
@@ -1524,17 +1516,19 @@ def _alike(
     for likeness in vectors @ np.stack(known).T:
         best = int(likeness.argmax())
         other = float(likeness[sides != sides[best]].max())
-        shown.append(views[best] if likeness[best] - other >= VIEW_CLEAR else None)
+        shown.append(views[best] if likeness[best] - other >= margin else None)
     return shown
 
 
-def _room(pictures: Sequence[_Seen], kept: Counter[str | None]) -> list[_Seen]:
+def _room(
+    pictures: Sequence[_Seen], kept: Counter[str | None], rules: PicturesConfig
+) -> list[_Seen]:
     """The pictures of a visit that its name's day still has room for."""
     chosen: list[_Seen] = []
     for seen in pictures:
-        if kept.total() == DAILY_CROPS:
+        if kept.total() == rules.day_max:
             break
-        if seen.side is None or kept[seen.side] < SIDE_CROPS:
+        if seen.side is None or kept[seen.side] < rules.side_max:
             chosen.append(seen)
             kept[seen.side] += 1
     return chosen
@@ -1697,7 +1691,7 @@ class TrackIdentifier:
         if (before and before.name) == (after and after.name):
             return
         self._together[source] = self._together.get(source, 0) + 1
-        track.leaving = None if after is None else (at, _Visit())
+        track.leaving = None if after is None else (at, _Visit(self.herd.rules))
 
         def rename() -> None:
             named, track.named = track.named, []
@@ -1724,21 +1718,22 @@ class TrackIdentifier:
         if track.leaving is None or given is None:
             return
         left, visit = track.leaving
+        rules = self.herd.rules
         if (
             observation is not None
             and box is not None
-            and (observation.date - left).total_seconds() < FOLLOWED
+            and (observation.date - left).total_seconds() < rules.time_max
             and not _covered(box, observation.boxes)
         ):
-            visit.add(observation, box, _view(track.places, observation, box))
-            if len(visit.pictures) < VISIT_CROPS:
+            visit.add(observation, box, _view(track.places, observation, box, rules))
+            if len(visit.pictures) < rules.visit_max:
                 return
         track.leaving = None
         label = track.label
 
         def keep() -> None:
             kept = self.herd.kept_on(given.name, left, visit.night)
-            chosen = _room(self._viewed(given.name, visit.pictures), kept)
+            chosen = _room(self._viewed(given.name, visit.pictures), kept, rules)
             logger.info("Keeping %d picture(s) of %s", len(chosen), given.name)
             saved = self._keep(
                 source, track_id, label, left, chosen, given=given, night=visit.night

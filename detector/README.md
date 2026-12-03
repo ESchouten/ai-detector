@@ -135,7 +135,7 @@ Every exporter accepts `confidence`, `crop_padding` (`0.1`) and `export_rejected
 
 An [identity preset](../config/README.md#identity-presets), chosen on the Identities page, fills it in: [cow.json](../config/identity/cow.json) holds a whole `individuals`. Every number of it is stated there, and the detector has none of its own: only `precision` has a value when left out.
 
-Without `model` nothing is recognised: an individual has the name a person or a provider gave it for as long as its track lasts, in alerts too, and its pictures are kept under that name, for instance to train a model with. Sightings are then listed one by one instead of in look-alike groups.
+Without `model` nothing is recognised: an individual has the name a person or a provider gave it for as long as its track lasts, in alerts too. Collecting its pictures under that name, for instance to train a model with, takes a model. Sightings are then listed one by one instead of in look-alike groups.
 
 | Field                 | Default  | Meaning                                                                                                                                                                                                                                                  |
 | --------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -148,25 +148,21 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 | `providers.departure` | required | When an individual has left a provider's place and gets the name the provider gave there, see below                                                                                                                                                      |
 | `providers.readers`   | none     | Readers of the name an individual carries on itself, such as the number on its tag, each under a name of its own, see below                                                                                                                              |
 | `providers.agrigate`  | off      | `{"url": …, "token": …, "places": …}`: [Agrigate](https://github.com/ESchouten/agrigate)'s farm service, which says who is at a place such as a milking robot; `url` is `http://localhost:8099` unless given, `token` only when the service asks for one |
-| `pictures`            | required | Which pictures are kept of an individual that came by a name, see below                                                                                                                                                                                  |
+| `pictures`            | required | Which pictures are kept of an individual that came by a name, with a model, see below                                                                                                                                                                    |
 
-`pictures` holds the numbers by which pictures of an individual that came by a name are kept: `visit` for the pictures taken while it is followed, `day` for how many of them a name keeps of one day, and `alike_max` for how unlike those already kept a picture has to be. All are required; the bundled Cow has the proof of concept's for `visit` and `day`, and an estimate for `alike_max`:
+`pictures` holds the numbers by which pictures of an individual that came by a name are kept, which takes a model: `visit` for the pictures taken while it is followed, and `alike_max` for how unlike those already kept a picture has to be to stay. All are required; `alike_max` in the bundled Cow is an estimate:
 
-| `pictures` field          | Cow     | Meaning                                                                                                                  |
-| ------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `visit.time_max`          | `120`   | Seconds an individual is followed after it came by a name                                                                |
-| `visit.count_max`         | `20`    | Pictures taken in that time at most; they end the following                                                              |
-| `visit.interval`          | `1`     | Seconds between two pictures at least                                                                                    |
-| `visit.moved_min`         | `0.025` | How far its box has to move for the next picture, as a share of the camera picture's diagonal, unless it turned          |
-| `visit.turned_min`        | `0.2`   | How much its box's width to height has to change for the next picture, as a logarithm, unless it moved                   |
-| `visit.area_min`          | `0.004` | Share of the camera's picture that its box has to cover                                                                  |
-| `visit.edge_area_min`     | `0.03`  | That share for a box that touches one edge; one that touches two is never kept                                           |
-| `visit.covered_max`       | `0.08`  | Share of its box that may lie under another box on a picture                                                             |
-| `visit.end_covered`       | `0.25`  | Share of its box under another box at which the following ends, since a tracker may then go on with the other individual |
-| `visit.end_away`          | `10`    | Seconds out of sight after which the following ends                                                                      |
-| `day.count_max`           | `10`    | Pictures kept of one name in a day at most, in daylight, and as many in infrared light                                   |
-| `day.infrared_saturation` | `12`    | A camera's picture is in infrared light when its mean colour saturation, of 255, is under this                           |
-| `alike_max`               | `0.8`   | With a model: a picture is kept when it is less like every picture kept under its name than this, as cosine likeness     |
+| `pictures` field      | Cow     | Meaning                                                                                                                  |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `visit.time_max`      | `120`   | Seconds an individual is followed after it came by a name                                                                |
+| `visit.count_max`     | `20`    | Pictures taken in that time at most; they end the following                                                              |
+| `visit.interval`      | `1`     | Seconds between two pictures                                                                                             |
+| `visit.area_min`      | `0.004` | Share of the camera's picture that its box has to cover                                                                  |
+| `visit.edge_area_min` | `0.03`  | That share for a box that touches one edge; one that touches two is never kept                                           |
+| `visit.covered_max`   | `0.08`  | Share of its box that may lie under another box on a picture                                                             |
+| `visit.end_covered`   | `0.25`  | Share of its box under another box at which the following ends, since a tracker may then go on with the other individual |
+| `visit.end_away`      | `10`    | Seconds out of sight after which the following ends                                                                      |
+| `alike_max`           | `0.8`   | A picture is kept when it is less like every picture kept under its name than this, as cosine likeness                   |
 
 `providers.departure` holds the numbers by which an individual counts as having left a place that a provider such as Agrigate names individuals at, all required:
 
@@ -234,7 +230,7 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 
   The corners are fractions of the picture's width and height, as for `areas`. An individual whose box centre was inside the place for two seconds and then leaves it is who the place named last; one that leaves while the place is still busy with its visitor, or while another has been inside for longer, only stood in front and gets no name. Over days every individual that visits the place so gets pictures with her name, without anyone typing it. These names are compared against like names people gave, but by themselves they only suggest: recognising needs sightings people named on two days. The farm service has to run on this computer or on one whose clock agrees with it.
 
-- However a track comes by its name, from a provider, from a reader or from a person who names it on the live picture, it is followed for the next two minutes and its pictures are kept under that name, with who gave it: one whenever it has moved or turned, 20 at most. A name gets at most 10 pictures a day in daylight and 10 in infrared light, and with a model only those that are unlike the pictures already kept under it, so they come to show its sides, lights and places; nothing limits how many it has in all. A person's name stands above a provider's. When a track's name changes, the pictures kept of it under the name before lose that name and wait to be named.
+- However a track comes by its name, from a provider, from a reader or from a person who names it on the live picture, it has that name for as long as it is tracked. With a model it is followed for the next two minutes and a picture of it is taken every second, 20 at most; those that are unlike the pictures already kept under the name are kept under it, with who gave it, so they come to show its sides, lights and places. Nothing else limits how many a name has. Without a model no pictures are collected under a name. A person's name stands above a provider's. When a track's name changes, the pictures kept of it under the name before lose that name and wait to be named.
 - Recognition starts once the named sightings come from at least two days, the least from which an installation can check its own threshold; until then alerts only suggest names. See [individuals](ARCHITECTURE.md#individuals) for the model contract, the files and the scoring.
 
 ### Runtime and health

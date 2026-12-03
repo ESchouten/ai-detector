@@ -556,15 +556,7 @@ class VisitConfig(_ConfigModel):
     count_max: PositiveInt = Field(
         description="Pictures taken in that time at most; they end the following.",
     )
-    interval: Duration = Field(description="Seconds between two pictures at least.")
-    moved_min: Probability = Field(
-        description="How far its box has to move for the next picture, as a share "
-        "of the camera picture's diagonal, unless it turned.",
-    )
-    turned_min: Duration = Field(
-        description="How much its box's width to height has to change for the "
-        "next picture, as a logarithm, unless it moved.",
-    )
+    interval: Duration = Field(description="Seconds between two pictures.")
     area_min: Probability = Field(
         description="Share of the camera's picture that its box has to cover.",
     )
@@ -584,28 +576,15 @@ class VisitConfig(_ConfigModel):
     )
 
 
-class DayConfig(_ConfigModel):
-    """How many of those pictures a name keeps of one day."""
-
-    count_max: PositiveInt = Field(
-        description="Pictures kept of one name in a day at most, in daylight, and "
-        "as many in infrared light.",
-    )
-    infrared_saturation: Annotated[float, Field(ge=0, le=255)] = Field(
-        description="A camera's picture is in infrared light when its mean colour "
-        "saturation, of 255, is under this.",
-    )
-
-
 class PicturesConfig(_ConfigModel):
-    """Which pictures are kept of an individual that came by a name."""
+    """Which pictures are kept of an individual that came by a name, with a
+    model."""
 
     visit: VisitConfig
-    day: DayConfig
     alike_max: Probability = Field(
-        description="With a model: a picture is kept when it is less like every "
-        "picture kept under its name than this, as cosine likeness, so the "
-        "pictures of a name differ.",
+        description="A picture is kept when it is less like every picture kept "
+        "under its name than this, as cosine likeness, so the pictures of a "
+        "name differ.",
     )
 
 

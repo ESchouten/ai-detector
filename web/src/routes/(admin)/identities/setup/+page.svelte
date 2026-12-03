@@ -164,7 +164,7 @@
 					/>
 					<Field.Description>
 						The link to an ONNX model that recognises them, if you have one. Without a model they
-						are followed and named, and their pictures are kept.
+						are followed and named, and no pictures of them are collected.
 					</Field.Description>
 				</Field.Field>
 			{/if}

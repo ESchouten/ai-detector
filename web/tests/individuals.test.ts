@@ -27,7 +27,7 @@ const outline: [number, number][] = [
 ];
 
 /** A sighting as the detector publishes it. */
-async function sighting(directory: string, sightingId: string, seen: string, night = false) {
+async function sighting(directory: string, sightingId: string, seen: string) {
 	const folder = path.join(directory, 'sightings', sightingId);
 	await mkdir(folder, { recursive: true });
 	await writeFile(path.join(folder, 'crop-1.jpg'), 'picture');
@@ -42,8 +42,7 @@ async function sighting(directory: string, sightingId: string, seen: string, nig
 			seen,
 			event_id: 'e'.repeat(32),
 			crops: 1,
-			outlines: [outline],
-			night
+			outlines: [outline]
 		})
 	);
 }
@@ -589,7 +588,7 @@ test('the named sightings are exported with a code for each individual, not its 
 	assert.equal((await exportIdentities(folder, request)).status, 404);
 
 	for (const digit of ['1', '2', '4']) await sighting(directory, id(digit), '2026-10-01T12:00:00');
-	await sighting(directory, id('3'), '2026-10-01T12:00:00', true);
+	await sighting(directory, id('3'), '2026-10-01T12:00:00');
 	// One a provider named at a place, one of a track a person named, and one whose tag was read.
 	const given = {
 		[id('1')]: { name: '412', by: 'agrigate' },
@@ -637,7 +636,6 @@ test('the named sightings are exported with a code for each individual, not its 
 		label: 'cow',
 		t: new Date('2026-10-01T12:00:00').getTime() / 1000,
 		camera: 'c'.repeat(12),
-		ir: 0,
 		source: 'agrigate',
 		visit: id('1'),
 		file: `foto/${id('1')}/crop-1.jpg`,
@@ -649,8 +647,6 @@ test('the named sightings are exported with a code for each individual, not its 
 	assert.equal(second.cow, first.cow);
 	assert.notEqual(third.cow, first.cow);
 	assert.deepEqual([second.source, third.source], ['person', 'ear-tag']);
-	// Pictures taken in infrared light say so, as night pictures are told apart in training.
-	assert.equal(third.ir, 1);
 	assert.deepEqual(manifest.cows, [first.cow, third.cow].sort());
 
 	// The same individual keeps its code in the next export.

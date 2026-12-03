@@ -4385,10 +4385,6 @@ msgstr "Собственные настройки"
 msgid "On, as set in config.json."
 msgstr "Включено, как задано в config.json."
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
-msgstr "Модель пока их не узнаёт. Особь носит данное ей имя, пока за ней следит камера, а её снимки сохраняются под этим именем."
-
 #: src/lib/components/live-naming.svelte
 msgid "Give it a name or number."
 msgstr "Дайте имя или номер."
@@ -4472,10 +4468,6 @@ msgstr "Включено. Новые настройки этого шаблон�
 msgid "<0/> Follows individuals for identities"
 msgstr "<0/> Отслеживает особей для распознавания"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it."
-msgstr "Особь, за которой следит камера, получает имя или номер от вас или от источника имён, и её снимки хранятся под ним."
-
 #: src/lib/server/configuration/detectors.ts
 msgid "Identities follow individuals with this detector. Change it under Identities."
 msgstr "Особи отслеживаются этим детектором. Измените его в разделе Особи."
@@ -4541,10 +4533,6 @@ msgstr "Сейчас не удаётся скачать вашу модель п
 msgid "Your own model"
 msgstr "Ваша собственная модель"
 
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-msgstr "Ссылка на модель ONNX, которая их распознаёт, если она у вас есть. Без модели за ними следят и дают им имена, а их снимки сохраняются."
-
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "Шаблон распознавания особей содержит \"individuals\" и, если приносит детектор, \"detector\"."
@@ -4552,3 +4540,15 @@ msgstr "Шаблон распознавания особей содержит \"
 #: src/lib/components/live-naming.svelte
 msgid "This name was read from this picture."
 msgstr "Это имя прочитано с этого изображения."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "An individual that a camera follows gets a name or number, from you or from an identity provider. Collecting its pictures takes a model."
+msgstr "Особь, за которой следит камера, получает имя или номер от вас или от источника имён. Чтобы собирать её снимки, нужна модель."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it. Collecting its pictures under that name takes a model."
+msgstr "Модель пока их не узнаёт. Особь носит данное ей имя, пока за ней следит камера. Чтобы собирать её снимки под этим именем, нужна модель."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and no pictures of them are collected."
+msgstr "Ссылка на модель ONNX, которая их распознаёт, если она у вас есть. Без модели за ними следят и дают им имена, но их снимки не собираются."

@@ -88,31 +88,6 @@
       "title": "CoatConfig",
       "type": "object"
     },
-    "DayConfig": {
-      "additionalProperties": false,
-      "description": "How many of those pictures a name keeps of one day.",
-      "properties": {
-        "count_max": {
-          "description": "Pictures kept of one name in a day at most, in daylight, and as many in infrared light.",
-          "exclusiveMinimum": 0,
-          "title": "Count Max",
-          "type": "integer"
-        },
-        "infrared_saturation": {
-          "description": "A camera's picture is in infrared light when its mean colour saturation, of 255, is under this.",
-          "maximum": 255,
-          "minimum": 0,
-          "title": "Infrared Saturation",
-          "type": "number"
-        }
-      },
-      "required": [
-        "count_max",
-        "infrared_saturation"
-      ],
-      "title": "DayConfig",
-      "type": "object"
-    },
     "DepartureConfig": {
       "additionalProperties": false,
       "description": "When an individual has left a place where an identity provider says\nwho is, and whether the provider's word is about it.",
@@ -524,16 +499,13 @@
     },
     "PicturesConfig": {
       "additionalProperties": false,
-      "description": "Which pictures are kept of an individual that came by a name.",
+      "description": "Which pictures are kept of an individual that came by a name, with a\nmodel.",
       "properties": {
         "visit": {
           "$ref": "#/$defs/VisitConfig"
         },
-        "day": {
-          "$ref": "#/$defs/DayConfig"
-        },
         "alike_max": {
-          "description": "With a model: a picture is kept when it is less like every picture kept under its name than this, as cosine likeness, so the pictures of a name differ.",
+          "description": "A picture is kept when it is less like every picture kept under its name than this, as cosine likeness, so the pictures of a name differ.",
           "maximum": 1,
           "minimum": 0,
           "title": "Alike Max",
@@ -542,7 +514,6 @@
       },
       "required": [
         "visit",
-        "day",
         "alike_max"
       ],
       "title": "PicturesConfig",
@@ -1077,22 +1048,9 @@
           "type": "integer"
         },
         "interval": {
-          "description": "Seconds between two pictures at least.",
+          "description": "Seconds between two pictures.",
           "minimum": 0,
           "title": "Interval",
-          "type": "number"
-        },
-        "moved_min": {
-          "description": "How far its box has to move for the next picture, as a share of the camera picture's diagonal, unless it turned.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Moved Min",
-          "type": "number"
-        },
-        "turned_min": {
-          "description": "How much its box's width to height has to change for the next picture, as a logarithm, unless it moved.",
-          "minimum": 0,
-          "title": "Turned Min",
           "type": "number"
         },
         "area_min": {
@@ -1134,8 +1092,6 @@
         "time_max",
         "count_max",
         "interval",
-        "moved_min",
-        "turned_min",
         "area_min",
         "edge_area_min",
         "covered_max",

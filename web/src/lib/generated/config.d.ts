@@ -247,17 +247,9 @@ export type TimeMax1 = number;
  */
 export type CountMax = number;
 /**
- * Seconds between two pictures at least.
+ * Seconds between two pictures.
  */
 export type Interval3 = number;
-/**
- * How far its box has to move for the next picture, as a share of the camera picture's diagonal, unless it turned.
- */
-export type MovedMin = number;
-/**
- * How much its box's width to height has to change for the next picture, as a logarithm, unless it moved.
- */
-export type TurnedMin = number;
 /**
  * Share of the camera's picture that its box has to cover.
  */
@@ -279,15 +271,7 @@ export type EndCovered = number;
  */
 export type EndAway = number;
 /**
- * Pictures kept of one name in a day at most, in daylight, and as many in infrared light.
- */
-export type CountMax1 = number;
-/**
- * A camera's picture is in infrared light when its mean colour saturation, of 255, is under this.
- */
-export type InfraredSaturation = number;
-/**
- * With a model: a picture is kept when it is less like every picture kept under its name than this, as cosine likeness, so the pictures of a name differ.
+ * A picture is kept when it is less like every picture kept under its name than this, as cosine likeness, so the pictures of a name differ.
  */
 export type AlikeMax = number;
 
@@ -527,7 +511,6 @@ export interface DepartureConfig {
  */
 export interface PicturesConfig {
 	visit: VisitConfig;
-	day: DayConfig;
 	alike_max: AlikeMax;
 }
 /**
@@ -538,18 +521,9 @@ export interface VisitConfig {
 	time_max: TimeMax1;
 	count_max: CountMax;
 	interval: Interval3;
-	moved_min: MovedMin;
-	turned_min: TurnedMin;
 	area_min: AreaMin;
 	edge_area_min: EdgeAreaMin;
 	covered_max: CoveredMax;
 	end_covered: EndCovered;
 	end_away: EndAway;
-}
-/**
- * How many of those pictures a name keeps of one day.
- */
-export interface DayConfig {
-	count_max: CountMax1;
-	infrared_saturation: InfraredSaturation;
 }

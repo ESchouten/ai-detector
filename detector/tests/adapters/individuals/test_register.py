@@ -1043,7 +1043,6 @@ def test_a_track_that_leaves_a_providers_place_is_kept_under_the_providers_name(
     # Her pictures since she left, a second after she was last inside: one,
     # as she stands still.
     assert (record.seen, record.track, record.crops) == ("2026-10-01T12:00:06", 1, 1)
-    assert not record.night
     assert not (register.directory / "names.json").exists()
     assert register.known().names == {sighting: "412"}
 
@@ -1105,18 +1104,17 @@ def test_every_provided_sighting_is_kept_and_a_names_latest_are_compared(tmp_pat
     assert compared == {first, list(kept)[2], list(kept)[3]}
 
 
-def leave(identifier, day, track, coat, boxes, minute=0, night=False):
+def leave(identifier, day, track, coats, boxes):
     """A cow stands in the robot for five seconds and is then a second in
-    each of `boxes`; then nobody is seen for a while. At night the camera's
-    picture has no colour."""
+    each of `boxes`, with each of `coats` in turn, or with the one; then
+    nobody is seen for a while."""
     seen = [PLACES[0]] * 5 + list(boxes)
+    if isinstance(coats, str):
+        coats = [coats] * len(boxes)
+    coats = [coats[0]] * 5 + list(coats)
     for second in range(len(seen) + 12):
-        cows = [(track, coat, seen[second])] if second < len(seen) else []
-        shown = observation(day, second, cows)
-        grey = cv2.cvtColor(shown.image, cv2.COLOR_BGR2GRAY)
-        image = cv2.cvtColor(grey, cv2.COLOR_GRAY2BGR) if night else shown.image
-        date = shown.date.replace(minute=minute)
-        identifier.observe(SOURCE, replace(shown, date=date, image=image))
+        cows = [(track, coats[second], seen[second])] if second < len(seen) else []
+        identifier.observe(SOURCE, observation(day, second, cows))
     identifier.register.flush()
 
 
@@ -1135,18 +1133,18 @@ def records(register):
     ]
 
 
-def test_a_followed_track_gives_a_picture_whenever_it_has_moved_or_turned(tmp_path):
-    register = register_of(tmp_path, recognising=False)
+def test_of_a_followed_track_the_pictures_that_differ_are_kept(tmp_path):
+    register = register_of(tmp_path)
     identifier = at_robot(register, "412")
-    x1, y1, x2, y2 = PLACES[1]
-    # She has her name a second after she left. She walks to the right for
-    # three seconds, stands for two, turns where she stands and walks back.
-    turned = (x1 + 96, y1, x2 + 111, y2)
-    back = [(x1 + step, y1, x2 + step + 15, y2) for step in (72, 48)]
-    leave(identifier, 1, 1, "412", [*walking(0, 24, 48, 72, 96, 96, 96), turned, *back])
+    # She has her name a second after she left, and a picture is taken every
+    # second from then on. She stands and turns: green stands in for her other
+    # side and blue for her front.
+    looks = ["412", "412", "412", "412", "233", "233", "412", "87"]
+    leave(identifier, 1, 1, looks, walking(*[0] * 8))
 
+    # Her side, her other side and her front, each once.
     [record] = records(register)
-    assert record.crops == 6
+    assert record.crops == 3
 
 
 def test_with_a_model_a_picture_is_kept_when_it_is_unlike_those_of_its_name(tmp_path):
@@ -1175,38 +1173,18 @@ def test_with_a_model_a_picture_is_kept_when_it_is_unlike_those_of_its_name(tmp_
 
 
 def test_a_followed_track_has_all_its_pictures_after_twenty(tmp_path):
-    register = register_of(
-        tmp_path, recognising=False, pictures={"visit": {"count_max": 2}}
-    )
+    register = register_of(tmp_path, pictures={"visit": {"count_max": 2}})
     identifier = at_robot(register, "412")
-    for second, box in enumerate([*[PLACES[0]] * 5, *walking(0, 12, 24, 36)]):
-        identifier.observe(SOURCE, observation(1, second, [(1, "412", box)]))
+    seen = [*[PLACES[0]] * 5, *walking(0, 12, 24, 36)]
+    for second, box in enumerate(seen):
+        # On the last picture she shows her other side.
+        coat = "233" if second == len(seen) - 1 else "412"
+        identifier.observe(SOURCE, observation(1, second, [(1, coat, box)]))
     register.flush()
 
     # Saved while she is still in the picture.
     [record] = records(register)
     assert record.crops == 2
-
-
-def test_a_name_has_room_for_so_many_pictures_a_day_by_light(tmp_path):
-    register = register_of(
-        tmp_path, recognising=False, pictures={"day": {"count_max": 3}}
-    )
-    identifier = at_robot(register, *["412"] * 5)
-    steps = walking(0, 24, 48, 72, 96)
-
-    def kept():
-        return [(record.night, record.crops) for record in records(register)]
-
-    # Of her first visits no more than the day has room for.
-    leave(identifier, 1, 1, "412", steps[:4])
-    leave(identifier, 1, 2, "412", steps, minute=1)
-    leave(identifier, 1, 3, "412", steps, minute=2)
-    assert kept() == [(False, 2), (False, 1)]
-    # By night, in infrared light, and the next day there is room again.
-    leave(identifier, 1, 4, "412", steps, minute=3, night=True)
-    leave(identifier, 2, 5, "412", steps)
-    assert kept()[2:] == [(True, 3), (False, 3)]
 
 
 def test_a_named_track_is_followed_until_another_box_covers_it(tmp_path):
@@ -1240,16 +1218,14 @@ def test_without_a_model_a_track_goes_by_the_name_a_provider_or_a_person_gave_it
     identifier = at_robot(register, "412")
     visit(identifier, 1, 1, "412")
 
-    # The provider's sighting is her pictures and its record, and nothing more.
-    [(sighting, given)] = provided(register).items()
-    assert given == "412"
-    assert sorted(path.name for path in (register.sightings / sighting).iterdir()) == [
-        "crop-1.jpg",
-        "sighting.json",
-    ]
+    # She has the provider's name for as long as she is followed. Nothing says
+    # which pictures of her differ, so none are kept under it, and her
+    # sighting is her pictures and its record, and nothing more.
+    assert not (register.directory / "provided.json").exists()
     live = identifier.identity(SOURCE, 1)
-    assert live is not None and live.sighting != sighting
+    assert live is not None
     assert (live.name, [c.name for c in live.candidates]) == ("412", ["412"])
+    assert not list((register.sightings / live.sighting).glob("*.npy"))
 
     # Another track is nobody until a person names it, and is then named in
     # its events too.
@@ -1269,7 +1245,7 @@ def test_without_a_model_a_track_goes_by_the_name_a_provider_or_a_person_gave_it
     register.regroup()
     assert not (register.directory / "groups.json").exists()
     kept = {path.name for path in register.sightings.iterdir()} - {".pending"}
-    assert kept == {sighting, unnamed.sighting}
+    assert kept == {unnamed.sighting}
 
 
 def test_without_a_model_the_number_on_a_tag_is_the_tracks_name_all_the_same(
@@ -1283,21 +1259,18 @@ def test_without_a_model_the_number_on_a_tag_is_the_tracks_name_all_the_same(
     read = identifier.identity(SOURCE, 1)
     assert read is not None and read.name == "5359"
 
-    # The sighting it was read from and her pictures from then on are kept
-    # under it, as read from her tag.
+    # The sighting it was read from is kept under it, as read from her tag.
     watch_tagged(identifier, 4, start=8)
     watch(identifier, 12, [], start=12)
     register.flush()
-    first, second = provided(register, "ear-tag").items()
-    assert first == (read.sighting, "5359")
-    assert second[1] == "5359"
+    assert provided(register, "ear-tag") == {read.sighting: "5359"}
 
 
 def test_a_track_a_person_names_is_followed_like_one_a_provider_named(
     tmp_path, monkeypatch
 ):
     monkeypatch.setattr(register_module, "LOOKING", 0)
-    register = register_of(tmp_path, recognising=False)
+    register = register_of(tmp_path)
     identifier = TrackIdentifier(register)
     watch(identifier, 6, [(1, "412", PLACES[0])])
     register.flush()
@@ -1307,7 +1280,8 @@ def test_a_track_a_person_names_is_followed_like_one_a_provider_named(
     named = identifier.identity(SOURCE, 1)
     assert named is not None and named.name == "412"
 
-    watch(identifier, 4, [(1, "412", PLACES[0])], start=6)
+    # She turns: green stands in for her other side.
+    watch(identifier, 4, [(1, "233", PLACES[0])], start=6)
     watch(identifier, 12, [], start=10)
     register.flush()
     [(sighting, given)] = provided(register, "person").items()
@@ -1323,9 +1297,7 @@ def test_a_persons_word_stands_above_a_providers_and_the_last_provider_above_the
     tmp_path, monkeypatch
 ):
     monkeypatch.setattr(register_module, "LOOKING", 0)
-    register = register_of(
-        tmp_path, recognising=False, pictures={"visit": {"time_max": 3}}
-    )
+    register = register_of(tmp_path, pictures={"visit": {"time_max": 3}})
     # A second place in the right quarter of the picture: PLACES[3] is in it.
     gate = ProviderPlace(
         "Gate", ((0.7, 0), (1, 0), (1, 1), (0.7, 1)), Robot("233"), DEPARTURE
@@ -1339,7 +1311,7 @@ def test_a_persons_word_stands_above_a_providers_and_the_last_provider_above_the
         assert live is not None
         return live
 
-    # She leaves the robot as 412, and three seconds of her are kept so.
+    # She leaves the robot as 412, and a picture of her is kept so.
     watch(identifier, 5, [(1, "412", PLACES[0])])
     watch(identifier, 6, [(1, "412", PLACES[1])], start=5)
     assert shown().name == "412"
@@ -1355,7 +1327,8 @@ def test_a_persons_word_stands_above_a_providers_and_the_last_provider_above_the
     # A person says she is 87: that stands, and her pictures go by it.
     name(register, {shown().sighting: "87"})
     assert shown().name == "87"
-    watch(identifier, 5, [(1, "412", PLACES[2])], start=21)
+    # She turns: green stands in for her other side.
+    watch(identifier, 5, [(1, "233", PLACES[2])], start=21)
     register.flush()
     assert (provided(register), list(provided(register, "person").values())) == (
         {},

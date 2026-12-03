@@ -4327,10 +4327,6 @@ msgstr "自有设置"
 msgid "On, as set in config.json."
 msgstr "已开启，按 config.json 中的设置。"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
-msgstr "目前还没有模型识别它们。只要摄像头还在跟踪，个体就保留所给的名称，它的图片也保存在该名称下。"
-
 #: src/lib/components/live-naming.svelte
 msgid "Give it a name or number."
 msgstr "为它命名或编号。"
@@ -4414,10 +4410,6 @@ msgstr "已开启。此预设的更新设置会自动采用。"
 msgid "<0/> Follows individuals for identities"
 msgstr "<0/> 为身份功能跟踪个体"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it."
-msgstr "摄像头跟踪的个体会获得名称或编号，由您或身份提供方给出，其照片保存在该名称下。"
-
 #: src/lib/server/configuration/detectors.ts
 msgid "Identities follow individuals with this detector. Change it under Identities."
 msgstr "身份功能用此检测器跟踪个体。请在“身份”中更改它。"
@@ -4483,10 +4475,6 @@ msgstr "目前无法从此链接下载您的模型。请检查链接或稍后重
 msgid "Your own model"
 msgstr "您自己的模型"
 
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-msgstr "识别它们的 ONNX 模型的链接（如果您有的话）。没有模型时，仍会跟踪并命名它们，并保存它们的图片。"
-
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "身份预设包含 \"individuals\"，如果自带检测器，还包含 \"detector\"。"
@@ -4494,3 +4482,15 @@ msgstr "身份预设包含 \"individuals\"，如果自带检测器，还包含 \
 #: src/lib/components/live-naming.svelte
 msgid "This name was read from this picture."
 msgstr "此名称是从这张图片中读取的。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "An individual that a camera follows gets a name or number, from you or from an identity provider. Collecting its pictures takes a model."
+msgstr "摄像头跟踪的个体会获得名称或编号，由您或身份提供方给出。收集它的照片需要模型。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it. Collecting its pictures under that name takes a model."
+msgstr "目前还没有模型识别它们。只要摄像头还在跟踪，个体就保留所给的名称。在该名称下收集它的图片需要模型。"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and no pictures of them are collected."
+msgstr "识别它们的 ONNX 模型的链接（如果您有的话）。没有模型时，仍会跟踪并命名它们，但不会收集它们的图片。"

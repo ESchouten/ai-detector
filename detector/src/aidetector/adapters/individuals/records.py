@@ -45,9 +45,6 @@ class SightingRecord(BaseModel):
     # Each picture's outline as [x, y] points in its pixels, empty without a
     # segmentation model; the model sees the pictures grey outside them.
     outlines: list[list[tuple[int, int]]] = []
-    # Of a track that had a name: whether its pictures were taken in infrared
-    # light.
-    night: bool = False
 
 
 class CoatRecord(BaseModel):

@@ -7,17 +7,11 @@
                 "time_max": 120,
                 "count_max": 20,
                 "interval": 1,
-                "moved_min": 0.025,
-                "turned_min": 0.2,
                 "area_min": 0.004,
                 "edge_area_min": 0.03,
                 "covered_max": 0.08,
                 "end_covered": 0.25,
                 "end_away": 10
-            },
-            "day": {
-                "count_max": 10,
-                "infrared_saturation": 12
             },
             "alike_max": 0.8
         },

@@ -4385,10 +4385,6 @@ msgstr "Własne ustawienia"
 msgid "On, as set in config.json."
 msgstr "Włączone, zgodnie z ustawieniami w config.json."
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
-msgstr "Żaden model jeszcze ich nie rozpoznaje. Tożsamość ma nadaną nazwę tak długo, jak kamera ją śledzi, a jej zdjęcia są przechowywane pod tą nazwą."
-
 #: src/lib/components/live-naming.svelte
 msgid "Give it a name or number."
 msgstr "Nadaj mu nazwę lub numer."
@@ -4472,10 +4468,6 @@ msgstr "Włączone. Nowsze ustawienia tego szablonu są przyjmowane samoczynnie.
 msgid "<0/> Follows individuals for identities"
 msgstr "<0/> Śledzi osobniki na potrzeby rozpoznawania"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it."
-msgstr "Osobnik śledzony przez kamerę dostaje nazwę lub numer, od Ciebie albo ze źródła nazw, a jego zdjęcia są pod nią przechowywane."
-
 #: src/lib/server/configuration/detectors.ts
 msgid "Identities follow individuals with this detector. Change it under Identities."
 msgstr "Osobniki są śledzone tym detektorem. Zmień go w sekcji Osobniki."
@@ -4541,10 +4533,6 @@ msgstr "Twojego modelu nie można teraz pobrać z tego linku. Sprawdź link lub 
 msgid "Your own model"
 msgstr "Twój własny model"
 
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-msgstr "Link do modelu ONNX, który je rozpoznaje, jeśli taki masz. Bez modelu są śledzone i nazywane, a ich zdjęcia są zachowywane."
-
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "Szablon tożsamości zawiera \"individuals\" oraz, jeśli wnosi detektor, \"detector\"."
@@ -4552,3 +4540,15 @@ msgstr "Szablon tożsamości zawiera \"individuals\" oraz, jeśli wnosi detektor
 #: src/lib/components/live-naming.svelte
 msgid "This name was read from this picture."
 msgstr "Ta nazwa została odczytana z tego obrazu."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "An individual that a camera follows gets a name or number, from you or from an identity provider. Collecting its pictures takes a model."
+msgstr "Osobnik śledzony przez kamerę dostaje nazwę lub numer, od Ciebie albo ze źródła nazw. Do zbierania jego zdjęć potrzebny jest model."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it. Collecting its pictures under that name takes a model."
+msgstr "Żaden model jeszcze ich nie rozpoznaje. Tożsamość ma nadaną nazwę tak długo, jak kamera ją śledzi. Do zbierania jej zdjęć pod tą nazwą potrzebny jest model."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and no pictures of them are collected."
+msgstr "Link do modelu ONNX, który je rozpoznaje, jeśli taki masz. Bez modelu są śledzone i nazywane, a ich zdjęcia nie są zbierane."

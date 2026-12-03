@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import math
 import re
 import shutil
 import tempfile
@@ -131,22 +130,19 @@ LOOKING = 1.0
 # was sure of it on enough pictures, and the tallest finds are kept as
 # pictures; `providers.readers` in the configuration says how often, how sure
 # and how many.
-# A track that came by a name is followed for a time, until another box
-# covers it, since a tracker may then go on with the other one, or until it
-# has gone. A picture of it is taken when the last one is old enough and it
-# has since moved or turned; so many at most, which end the following. The box
-# has to cover a share of the frame, a larger one when it touches one edge,
-# and never two, with little of it under another box. They are saved as a
-# sighting with the name. Of each name so many pictures at most are kept a day
-# in daylight and as many in infrared light, when a camera's picture has
-# little colour; nothing limits how many are kept in all. With a model, a
-# picture is kept only when it is less like every picture kept under its name
-# than `alike_max`: what differs teaches a model most, be it another side,
-# another light or another place, and a name whose looks are all kept keeps no
-# more. The latest sightings of a name are compared against. Each of these
-# numbers is one of `pictures` in the configuration, which an identity preset
-# sets; those of a visit and a day are of the proof of concept that showed
-# such pictures teach a model to recognise.
+# With a model, a track that came by a name is followed for a time, until
+# another box covers it, since a tracker may then go on with the other one, or
+# until it has gone. A picture of it is taken every so often; so many at most,
+# which end the following. The box has to cover a share of the frame, a larger
+# one when it touches one edge, and never two, with little of it under another
+# box. Of those pictures the ones are kept that are less like every picture
+# kept under the name than `alike_max`, and they are saved as a sighting with
+# the name: what differs teaches a model most, be it another side, another
+# light or another place, and a name whose looks are all kept keeps no more,
+# so nothing else limits how many are kept. The latest sightings of a name are
+# compared against. Each of these numbers is one of `pictures` in the
+# configuration, which an identity preset sets. Without a model nothing says
+# which pictures differ, and a track that came by a name is not followed.
 # Who gave a name when it was a person, whose word stands above any identity
 # provider's.
 PERSON = "person"
@@ -210,13 +206,6 @@ def _covered(
         if width > 0 and height > 0 and width * height > share * area:
             return True
     return False
-
-
-def _infrared(image: Image, saturation: float) -> bool:
-    """Whether a camera's picture is a night picture, in infrared light: it
-    has next to no colour."""
-    small = cv2.cvtColor(cv2.resize(image, (64, 36)), cv2.COLOR_BGR2HSV)
-    return float(small[..., 1].mean()) < saturation
 
 
 def _cut(image: Image, box: BoundingBox) -> tuple[Image, Outline]:
@@ -439,15 +428,11 @@ class _Pictures:
 
 class _Visit:
     """The pictures of a track that is followed since it came by a name, as
-    they come: one whenever it has moved or turned since the last."""
+    they come: one every so often."""
 
     def __init__(self, rules: PicturesConfig) -> None:
         self.rules = rules
         self.pictures: list[_Seen] = []
-        # Whether the first was taken in infrared light.
-        self.night = False
-        # When the last was taken, and the box's centre and shape then.
-        self._last: tuple[datetime, float, float, float] | None = None
 
     def _shows(self, observation: Observation, box: BoundingBox) -> bool:
         rules = self.rules.visit
@@ -470,26 +455,13 @@ class _Visit:
         )
 
     def add(self, observation: Observation, box: BoundingBox) -> None:
-        rules = self.rules.visit
-        if not self._shows(observation, box):
+        if not self._shows(observation, box) or (
+            self.pictures
+            and (observation.date - self.pictures[-1].moment).total_seconds()
+            < self.rules.visit.interval
+        ):
             return
         width, height = box.x2 - box.x1, box.y2 - box.y1
-        x, y, shape = (box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2, width / height
-        if self._last is None:
-            self.night = _infrared(
-                observation.image, self.rules.day.infrared_saturation
-            )
-        else:
-            moment, last_x, last_y, last_shape = self._last
-            if (observation.date - moment).total_seconds() < rules.interval:
-                return
-            diagonal = math.hypot(*observation.image.shape[:2])
-            if (
-                math.hypot(x - last_x, y - last_y) < rules.moved_min * diagonal
-                and abs(math.log(shape / last_shape)) < rules.turned_min
-            ):
-                return
-        self._last = (observation.date, x, y, shape)
         self.pictures.append(
             _Seen(width * height, observation.date, *_cut(observation.image, box))
         )
@@ -1052,28 +1024,6 @@ class Register:
         )
         pending.replace(path)
 
-    def kept_on(self, name: str, seen: datetime, night: bool) -> int:
-        """How many pictures are kept under a name its track had, of the day
-        of `seen` and in its light."""
-        day = seen.date().isoformat()
-        kept = 0
-        with self._lock:
-            provided = self._provided_names()
-            for sighting, given in reversed(provided.items()):
-                if given.name != name:
-                    continue
-                try:
-                    record = SightingRecord.model_validate_json(
-                        (self.sightings / sighting / "sighting.json").read_bytes()
-                    )
-                except FileNotFoundError:
-                    continue
-                if record.seen[:10] < day:
-                    break
-                if record.seen[:10] == day and record.night == night:
-                    kept += record.crops
-        return kept
-
     def kept_of(self, model: EmbeddingModel, name: str) -> list[NDArray[np.float32]]:
         """The embeddings of every picture kept under a name, per sighting."""
         kept: list[NDArray[np.float32]] = []
@@ -1426,8 +1376,9 @@ class TrackIdentifier:
     follows no individuals itself gets the tracks that were inside its boxes.
     A track comes by a name in one way, `_name`, whoever says it: an identity
     provider for the track that leaves one of a source's `places`, a reader
-    of the name it carries, or a person who names its sighting. Its pictures from then on
-    are saved as a sighting with that name.
+    of the name it carries, or a person who names its sighting. With a model,
+    its pictures from then on that differ from those kept under the name are
+    saved as a sighting with that name.
     """
 
     def __init__(
@@ -1466,7 +1417,6 @@ class TrackIdentifier:
         pictures: Sequence[_Seen],
         event_id: str | None = None,
         given: Given | None = None,
-        night: bool = False,
     ) -> _Sighting | None:
         """Embed a track's pictures and save them as a sighting, on the register's
         thread; with the name the track had, if it had one."""
@@ -1491,7 +1441,6 @@ class TrackIdentifier:
             event_id=event_id,
             crops=len(pictures),
             outlines=[list(seen.outline) for seen in pictures],
-            night=night,
         )
         self.register.save(record, [seen.picture for seen in pictures], vectors, given)
         return _Sighting(record.id, vectors)
@@ -1499,10 +1448,10 @@ class TrackIdentifier:
     def _unlike(self, name: str, pictures: Sequence[_Seen]) -> Sequence[_Seen]:
         """A visit's pictures that are unlike every picture kept under the
         name and every one of the visit before them that is, as the model sees
-        them, on the register's thread; all of them without a model."""
+        them, on the register's thread."""
         model = self.register.model
         if model is None or not pictures:
-            return pictures
+            return []
         vectors = model.embed(
             [_masked(seen.picture, seen.outline) for seen in pictures]
         )
@@ -1562,8 +1511,8 @@ class TrackIdentifier:
         tracks locked. A person's word stands above a provider's, and a
         provider's last word above its earlier ones. When that changes the
         track's name, the sightings kept of it lose the name they were kept
-        under, and its pictures from now on are kept under the new one; so is
-        `read`, the sighting the name was read from."""
+        under, and with a model its pictures from now on are kept under the
+        new one; so is `read`, the sighting the name was read from."""
         before = track.given
         if given is None or given.by == PERSON:
             track.person = given
@@ -1573,7 +1522,9 @@ class TrackIdentifier:
         if (before and before.name) == (after and after.name):
             return
         self._together[source] = self._together.get(source, 0) + 1
-        track.leaving = None if after is None else (at, _Visit(self.register.rules))
+        # Only a model says which pictures of it are worth keeping.
+        followed = after is not None and self.register.model is not None
+        track.leaving = (at, _Visit(self.register.rules)) if followed else None
 
         def rename() -> None:
             named, track.named = track.named, []
@@ -1592,11 +1543,11 @@ class TrackIdentifier:
         observation: Observation | None = None,
         box: BoundingBox | None = None,
     ) -> None:
-        """Keep one more picture of a track that came by a name, or save those
-        kept as a sighting with that name, as far as they are unlike what is
-        kept under it and the name's day has room: once the track has been
-        followed long enough, has all its pictures or another box covers it,
-        and, without a picture, because it has gone."""
+        """Take one more picture of a track that came by a name, or save those
+        taken as a sighting with that name, as far as they are unlike what is
+        kept under it: once the track has been followed long enough, has all
+        its pictures or another box covers it, and, without a picture, because
+        it has gone."""
         given = track.given
         if track.leaving is None or given is None:
             return
@@ -1615,13 +1566,9 @@ class TrackIdentifier:
         label = track.label
 
         def keep() -> None:
-            kept = self.register.kept_on(given.name, left, visit.night)
-            room = max(rules.day.count_max - kept, 0)
-            chosen = self._unlike(given.name, visit.pictures)[:room] if room else []
+            chosen = self._unlike(given.name, visit.pictures)
             logger.info("Keeping %d picture(s) of %s", len(chosen), given.name)
-            saved = self._keep(
-                source, track_id, label, left, chosen, given=given, night=visit.night
-            )
+            saved = self._keep(source, track_id, label, left, chosen, given=given)
             if saved is not None:
                 track.named.append(saved.id)
 

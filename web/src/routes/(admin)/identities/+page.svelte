@@ -59,7 +59,7 @@
 		title="Identities"
 		description={recognised
 			? 'Each group holds sightings that look alike. Give it a name or number once; alerts then name the identities they recognise.'
-			: 'An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it.'}
+			: 'An individual that a camera follows gets a name or number, from you or from an identity provider. Collecting its pictures takes a model.'}
 	>
 		{#snippet actions()}
 			{#if on}
@@ -105,7 +105,7 @@
 			{#if !recognised}
 				<p class="text-sm text-muted-foreground">
 					No model recognises them yet. One has the name it is given for as long as a camera follows
-					it, and its pictures are kept under that name.
+					it. Collecting its pictures under that name takes a model.
 				</p>
 			{/if}
 			{#if choice.warning}

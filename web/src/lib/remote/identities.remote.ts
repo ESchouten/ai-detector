@@ -12,6 +12,7 @@ import {
 import { ConfigurationError } from '$lib/configuration';
 import { agrigatePlaces } from '$lib/server/agrigate';
 import { configuration } from '$lib/server/configuration';
+import { identityDetector } from '$lib/server/configuration/followed-presets';
 import { readIdentities } from '$lib/server/configuration/presets';
 import { identityAvailable } from '$lib/server/configuration/published-presets';
 import { configurationAction } from '$lib/server/configuration/request';
@@ -30,31 +31,53 @@ export const getIdentitiesRecognised = query(
 	async () => !!(await configuration.read()).config.individuals?.model
 );
 
-/** The identity presets to choose from, and the one that is followed. */
+/**
+ * The identity presets to choose from, each with whether it brings the detector that follows the
+ * individuals, the one that is followed, and the cameras with whether that detector is on them.
+ */
 export const getIdentityPresets = query(async () => {
-	const { app } = await configuration.read();
+	const document = await configuration.read();
+	const { app, config } = document;
+	const sources = config.detectors[identityDetector(document)]?.detection.source ?? [];
+	const state = {
+		followed: app.identity?.preset,
+		cameras: app.streams.map(({ id, label, source }) => ({
+			id,
+			label: label ?? 'Camera',
+			followed: sources.includes(source)
+		}))
+	};
 	try {
-		const presets = (await readIdentities()).map(({ id, name }) => ({ id, name }));
-		return { presets, followed: app.identity?.preset };
+		const presets = (await readIdentities()).map(({ id, name, detector }) => ({
+			id,
+			name,
+			cameras: !!detector
+		}));
+		return { ...state, presets, warning: '' };
 	} catch (cause) {
 		// An invalid file must not keep a person from turning identities off.
 		if (!(cause instanceof ConfigurationError)) throw cause;
-		return { presets: [], followed: app.identity?.preset, warning: cause.message };
+		return { ...state, presets: [], warning: cause.message };
 	}
 });
 
-/** Turn identities on as the preset with this ID sets them, or off with `null`. */
-export const saveIdentity = command(v.nullable(v.string()), (id) =>
-	configurationAction(async () => {
-		const preset = id === null ? null : (await readIdentities()).find((item) => item.id === id);
-		if (preset === undefined)
-			throw new ConfigurationError('This identity is no longer there. Reload the page.');
-		if (preset && !(await identityAvailable(preset.individuals, AbortSignal.timeout(10_000))))
-			throw new ConfigurationError(
-				'The models of this identity cannot be downloaded now. Try again later.'
-			);
-		await configuration.saveIdentity(preset);
-	})
+/**
+ * Turn identities on as the preset with this ID sets them, or off with `null`. `cameras` are the
+ * cameras its detector follows individuals on; without them it stays on the ones it has.
+ */
+export const saveIdentity = command(
+	v.object({ id: v.nullable(v.string()), cameras: v.optional(v.array(v.string())) }),
+	({ id, cameras }) =>
+		configurationAction(async () => {
+			const preset = id === null ? null : (await readIdentities()).find((item) => item.id === id);
+			if (preset === undefined)
+				throw new ConfigurationError('This identity is no longer there. Reload the page.');
+			if (preset && !(await identityAvailable(preset, AbortSignal.timeout(10_000))))
+				throw new ConfigurationError(
+					'The models of this identity cannot be downloaded now. Try again later.'
+				);
+			await configuration.saveIdentity(preset, cameras);
+		})
 );
 
 export const getNamedIdentities = query(async () => (await individuals.overview()).named);
@@ -85,8 +108,9 @@ export const getIdentityProvider = query(async () => {
 	const known = await agrigatePlaces(agrigate);
 	const places = new Map<string, ProviderPlace>();
 	const place = (name: string) =>
-		places.get(name) ?? places.set(name, { name, kind: null, areas: {} }).get(name)!;
-	if (Array.isArray(known)) for (const { name, kind } of known) place(name).kind = kind;
+		places.get(name) ??
+		places.set(name, { name, kind: null, connected: false, last: null, areas: {} }).get(name)!;
+	if (Array.isArray(known)) for (const told of known) Object.assign(place(told.name), told);
 	for (const camera of app.streams)
 		for (const [name, area] of Object.entries(agrigate.places?.[camera.source] ?? {}))
 			place(name).areas[camera.id] = area as [number, number][];

@@ -1,0 +1,11 @@
+{
+  "labels": ["cow"],
+  "detector": {
+    "yolo": {
+      "model": "yolo26s-seg.pt",
+      "task": "segment",
+      "tracking": true,
+      "confidence": 0.5
+    }
+  }
+}

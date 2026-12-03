@@ -34,19 +34,15 @@ export function mainNavigation(): NavItem[] {
 	];
 }
 
-/** What people set once and return to occasionally. Identities only when individuals are recognised. */
-export function settingsNavigation({ individuals = false } = {}): NavItem[] {
+/** What people set once and return to occasionally. */
+export function settingsNavigation(): NavItem[] {
 	return [
-		...(individuals
-			? [
-					{
-						title: 'Identities',
-						href: resolve('/identities'),
-						icon: TagIcon,
-						description: 'Name the individuals the cameras recognise.'
-					}
-				]
-			: []),
+		{
+			title: 'Identities',
+			href: resolve('/identities'),
+			icon: TagIcon,
+			description: 'Name the individuals the cameras recognise.'
+		},
 		{
 			title: 'Alerts',
 			href: resolve('/notifications'),
@@ -98,8 +94,6 @@ function matches(item: NavItem, pathname: string): boolean {
 /** Whether an item is lit. Settings stands for every settings and support page. */
 export function isActive(item: NavItem, pathname: string): boolean {
 	return item.area === 'settings'
-		? [item, ...settingsNavigation({ individuals: true }), logsNavigation()].some((entry) =>
-				matches(entry, pathname)
-			)
+		? [item, ...settingsNavigation(), logsNavigation()].some((entry) => matches(entry, pathname))
 		: matches(item, pathname);
 }

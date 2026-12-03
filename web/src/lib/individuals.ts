@@ -10,7 +10,7 @@ export interface Sighting {
 	/** Each picture's outline as [x, y] points in its pixels; none without segmentation. */
 	outlines: [number, number][][];
 	/**
-	 * The number the detector read from the tag it wears, for a person to confirm: read from
+	 * The number the detector read from the tag it wears, which names its track: read from
 	 * tag-read.jpg, which is the part `box` (x1, y1, x2, y2) of tag-picture.jpg.
 	 */
 	tag: { number: string; box: [number, number, number, number] } | null;
@@ -76,6 +76,10 @@ export interface ProviderPlace {
 	name: string;
 	/** What the provider says the place is, such as `milkingRobot`; null for one it no longer knows, which can still be marked. */
 	kind: string | null;
+	/** Whether the provider hears from the place now. */
+	connected: boolean;
+	/** Who the place identified last, and when, in milliseconds since 1970; null before anyone. */
+	last: { name: string; at: number } | null;
 	/** Where it is marked in camera pictures, as fractions of each picture, by camera ID. */
 	areas: Record<string, [number, number][]>;
 }

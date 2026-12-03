@@ -389,15 +389,113 @@ test('identities are turned on from a preset and follow it, while Agrigate stays
 	assert.equal((await store.read()).config.individuals, undefined);
 });
 
-test("Agrigate's places are listed with what they are, or it is said why not", async (t) => {
+test('an identity that brings its detector is turned on for the cameras a person chooses', async (t) => {
+	const { files, store } = await settingsStore(t);
+	await writeJson(files.config, { detectors: [] });
+	await writeJson(files.app, {});
+	const barn = await store.saveCamera({ source: 'rtsp://camera.local/barn', label: 'Barn' });
+	const yard = await store.saveCamera({ source: 'rtsp://camera.local/yard', label: 'Yard' });
+	const follows = (model: string) => ({ yolo: { model, task: 'segment', tracking: true } });
+	const cow = identityFromFile('cow.json', { labels: 'cow', detector: follows('yolo26m-seg.pt') });
+	const detectors = async () => {
+		const { config, app } = await store.read();
+		return config.detectors.map((detector, index) => [
+			app.detectors[index].label,
+			detector.yolo?.model,
+			detector.detection.source
+		]);
+	};
+
+	await assert.rejects(store.saveIdentity(cow), /Choose at least one camera/);
+	await store.saveIdentity(cow, [barn.id]);
+	assert.deepEqual(await detectors(), [['Cow', 'yolo26m-seg.pt', ['rtsp://camera.local/barn']]]);
+	let saved = await store.read();
+	assert.deepEqual(saved.app.identity, {
+		preset: 'cow',
+		presetVersion: identityVersion(cow.individuals, cow.detector),
+		detector: 'Cow'
+	});
+	assert.equal(newerIdentity(saved, [cow]), undefined);
+
+	const connection = { url: 'http://192.168.1.20:8099', token: '' };
+	const area: [number, number][] = [
+		[0.1, 0.2],
+		[0.4, 0.2],
+		[0.4, 0.9]
+	];
+	await store.saveIdentityProvider(connection);
+	await store.savePlace({ camera: barn.id, place: 'Robot 1', area });
+
+	// Another camera, and then another preset with a lighter model: the detector stays where it is.
+	await store.saveIdentity(cow, [barn.id, yard.id]);
+	const light = identityFromFile('cow.low-power.json', {
+		labels: 'cow',
+		detector: follows('yolo26s-seg.pt')
+	});
+	assert.equal(light.name, 'Cow Low Power');
+	await store.saveIdentity(light);
+	const both = ['rtsp://camera.local/barn', 'rtsp://camera.local/yard'];
+	assert.deepEqual(await detectors(), [['Cow', 'yolo26s-seg.pt', both]]);
+	assert.equal((await store.read()).app.identity?.preset, 'cow.low-power');
+
+	// It is the identities' own under another name too, and goes only with them.
+	const [detector] = (await store.read()).config.detectors;
+	await store.saveDetector({ original: 'Cow', meta: { label: 'Cows' }, detector });
+	assert.equal((await store.read()).app.identity?.detector, 'Cows');
+	await assert.rejects(store.deleteDetector('Cows'), /Turn identities off/);
+
+	// Turning off removes it, and keeps the connection and what is marked for the next time.
+	await store.saveIdentity(null);
+	saved = await store.read();
+	assert.deepEqual(
+		[saved.config.detectors, saved.config.individuals, saved.app.identity],
+		[[], undefined, undefined]
+	);
+	const moved = 'rtsp://camera.local/moved';
+	await store.saveCamera({ id: barn.id, source: moved, label: 'Barn' });
+	await store.saveIdentity(cow, [barn.id]);
+	saved = await store.read();
+	assert.deepEqual(saved.config.individuals?.providers?.agrigate, {
+		url: connection.url,
+		token: null,
+		places: { [moved]: { 'Robot 1': area } }
+	});
+	assert.equal(saved.app.agrigate, undefined);
+	assert.deepEqual(await detectors(), [['Cow', 'yolo26m-seg.pt', [moved]]]);
+
+	// Without the only camera they were followed on, identities are off.
+	await store.removeCamera(barn.id);
+	saved = await store.read();
+	assert.deepEqual(
+		[saved.config.detectors, saved.config.individuals, saved.app.identity],
+		[[], undefined, undefined]
+	);
+});
+
+test("Agrigate's places are listed with what they are and who was there last, or it is said why not", async (t) => {
 	const requests: { url: string; init: RequestInit }[] = [];
+	const robot = { id: '10.4.1.102', name: 'Robot 2', kind: 'milkingRobot' };
+	const animal = { number: '73', name: 'JANNA 4', since: 1795437955042 };
 	let answer: () => Response = () =>
-		Response.json({ places: [{ id: '10.4.1.102', name: 'Robot 2', kind: 'milkingRobot' }] });
+		Response.json({
+			places: [
+				{ ...robot, connected: true, animal },
+				{ ...robot, name: 'Robot 3', connected: false }
+			]
+		});
 	t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
 		requests.push({ url, init });
 		return answer();
 	});
-	const places = [{ name: 'Robot 2', kind: 'milkingRobot' }];
+	const places = [
+		{
+			name: 'Robot 2',
+			kind: 'milkingRobot',
+			connected: true,
+			last: { name: '73', at: animal.since }
+		},
+		{ name: 'Robot 3', kind: 'milkingRobot', connected: false, last: null }
+	];
 	assert.deepEqual(
 		await agrigatePlaces({ url: 'http://farm.local:8099/', token: 'secret' }),
 		places

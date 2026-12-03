@@ -195,6 +195,7 @@ msgstr "Per importare i file, apri la dashboard localhost sul computer su cui è
 #: src/lib/components/camera-settings.svelte
 #: src/lib/remote/camera.remote.ts
 #: src/lib/remote/camera.remote.ts
+#: src/lib/remote/identities.remote.ts
 #: src/lib/server/cameras/relocation.ts
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/installation-import/metadata.ts
@@ -1189,6 +1190,7 @@ msgstr "Fatto"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/lib/components/recording-viewer.svelte
 #: src/lib/components/setup-finish.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Cancel"
 msgstr "Annulla"
@@ -1306,6 +1308,7 @@ msgstr "Mantieni connessione attuale"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
@@ -4393,3 +4396,65 @@ msgstr "Nessun modello le riconosce ancora. Un’identità ha il nome che le vie
 #: src/lib/components/live-naming.svelte
 msgid "Give it a name or number."
 msgstr "Dagli un nome o un numero."
+
+#: src/lib/server/configuration/detectors.ts
+msgid "Identities follow individuals with this detector. Turn identities off to remove it."
+msgstr "Le identità seguono gli individui con questo rilevatore. Disattiva le identità per rimuoverlo."
+
+#: src/lib/server/configuration/followed-presets.ts
+msgid "Choose at least one camera."
+msgstr "Scegli almeno una telecamera."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "The detector of an identity preset follows and outlines: \"tracking\": true and \"task\": \"segment\"."
+msgstr "Il rilevatore di una preimpostazione di identità segue e contorna: \"tracking\": true e \"task\": \"segment\"."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "No camera follows them yet."
+msgstr "Nessuna telecamera li segue ancora."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Nobody has a name yet. Connect an identity provider below, or tap one in the live picture."
+msgstr "Nessuno ha ancora un nome. Collega un fornitore di identità qui sotto, oppure toccane uno nell’immagine dal vivo."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "The identity provider does not answer, so its places name nobody."
+msgstr "Il fornitore di identità non risponde, quindi i suoi posti non danno un nome a nessuno."
+
+#. 0: place.name
+#: src/routes/(admin)/identities/+page.svelte
+msgid "{0} is not marked in a camera’s picture yet."
+msgstr "{0} non è ancora indicato nell’immagine di una telecamera."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Still to do"
+msgstr "Ancora da fare"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Which cameras follow them?"
+msgstr "Quali telecamere li seguono?"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Connect a camera first."
+msgstr "Prima collega una telecamera."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Turn on"
+msgstr "Attiva"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Followed on"
+msgstr "Seguiti su"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate does not hear from it now."
+msgstr "Agrigate ora non riceve nulla da lui."
+
+#. 0: place.last.name; 1: recentMoment(place.last.at)
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Last identified {0}, {1}"
+msgstr "Ultimo identificato: {0}, {1}"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Has identified nobody yet."
+msgstr "Non ha ancora identificato nessuno."

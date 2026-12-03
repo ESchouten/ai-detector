@@ -195,6 +195,7 @@ msgstr "请在运行 AI Detector 的电脑上打开 localhost 控制面板来导
 #: src/lib/components/camera-settings.svelte
 #: src/lib/remote/camera.remote.ts
 #: src/lib/remote/camera.remote.ts
+#: src/lib/remote/identities.remote.ts
 #: src/lib/server/cameras/relocation.ts
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/installation-import/metadata.ts
@@ -1189,6 +1190,7 @@ msgstr "完成"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/lib/components/recording-viewer.svelte
 #: src/lib/components/setup-finish.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Cancel"
 msgstr "取消"
@@ -1306,6 +1308,7 @@ msgstr "保留当前连接"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
@@ -4354,3 +4357,65 @@ msgstr "目前还没有模型识别它们。只要摄像头还在跟踪，个体
 #: src/lib/components/live-naming.svelte
 msgid "Give it a name or number."
 msgstr "为它命名或编号。"
+
+#: src/lib/server/configuration/detectors.ts
+msgid "Identities follow individuals with this detector. Turn identities off to remove it."
+msgstr "身份功能用此检测器跟踪个体。要删除它，请先关闭身份功能。"
+
+#: src/lib/server/configuration/followed-presets.ts
+msgid "Choose at least one camera."
+msgstr "请至少选择一个摄像头。"
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "The detector of an identity preset follows and outlines: \"tracking\": true and \"task\": \"segment\"."
+msgstr "身份预设的检测器需要跟踪并勾勒轮廓：\"tracking\": true 和 \"task\": \"segment\"。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "No camera follows them yet."
+msgstr "还没有摄像头跟踪它们。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Nobody has a name yet. Connect an identity provider below, or tap one in the live picture."
+msgstr "还没有个体有名称。请在下方连接身份提供方，或在实时画面中点按一个个体。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "The identity provider does not answer, so its places name nobody."
+msgstr "身份提供方没有响应，因此它的地点不会为任何个体命名。"
+
+#. 0: place.name
+#: src/routes/(admin)/identities/+page.svelte
+msgid "{0} is not marked in a camera’s picture yet."
+msgstr "{0} 尚未在任何摄像头的画面中标出。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Still to do"
+msgstr "待完成"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Which cameras follow them?"
+msgstr "哪些摄像头跟踪它们？"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Connect a camera first."
+msgstr "请先连接摄像头。"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Turn on"
+msgstr "开启"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Followed on"
+msgstr "跟踪的摄像头"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate does not hear from it now."
+msgstr "Agrigate 目前收不到它的消息。"
+
+#. 0: place.last.name; 1: recentMoment(place.last.at)
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Last identified {0}, {1}"
+msgstr "最近识别：{0}，{1}"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Has identified nobody yet."
+msgstr "尚未识别任何个体。"

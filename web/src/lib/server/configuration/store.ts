@@ -339,8 +339,17 @@ export class ConfigurationStore {
 	}
 
 	/** Turn identities on as a preset sets them, or off with `null`. */
-	saveIdentity(preset: IdentityPreset | null): Promise<void> {
-		return this.update((document) => applyIdentity(document, preset));
+	/**
+	 * Turn identities on as a preset sets them, or off with `null`. `cameras` are the IDs of the
+	 * cameras its detector follows individuals on; without them it stays on the ones it has.
+	 */
+	saveIdentity(preset: IdentityPreset | null, cameras?: string[]): Promise<void> {
+		return this.update((document) => {
+			const sources = cameras?.flatMap(
+				(id) => document.app.streams.find((camera) => camera.id === id)?.source ?? []
+			);
+			applyIdentity(document, preset, sources);
+		});
 	}
 
 	/** Give identities that follow this preset its current settings; says whether they changed. */

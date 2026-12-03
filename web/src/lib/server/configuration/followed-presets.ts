@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { detectorSettings } from '../../configuration.ts';
+import { ConfigurationError, detectorSettings, uniqueLabel } from '../../configuration.ts';
 import type {
 	Configuration,
 	DetectorConfig,
@@ -41,14 +41,19 @@ export function forgetPreset(meta: DetectorMeta): void {
 }
 
 /**
- * Names the settings an identity preset gives. Agrigate is left out: its address, token and
- * places are the installation's own, as a detector's cameras are.
+ * Names the settings an identity preset gives, with those of the detector it brings. Agrigate is
+ * left out: its address, token and places are the installation's own, as a detector's cameras are.
  */
-export function identityVersion(individuals: IndividualsConfig): string {
+export function identityVersion(individuals: IndividualsConfig, detector?: DetectorConfig): string {
 	const providers = { ...individuals.providers, agrigate: undefined };
-	return createHash('sha256')
-		.update(JSON.stringify({ ...individuals, providers }, ordered))
-		.digest('hex');
+	const settings = { ...individuals, providers, detector: detector && detectorSettings(detector) };
+	return createHash('sha256').update(JSON.stringify(settings, ordered)).digest('hex');
+}
+
+/** Where the detector is that the followed identity preset brought, or -1. */
+export function identityDetector({ app }: Configuration): number {
+	const label = app.identity?.detector;
+	return label === undefined ? -1 : app.detectors.findIndex((meta) => meta.label === label);
 }
 
 /** Detectors and identities whose settings were changed outside this application follow no preset. */
@@ -58,30 +63,95 @@ export function forgetChangedPresets<T extends Configuration>(document: T): T {
 		if (meta.preset && meta.presetVersion !== presetVersion(config.detectors[index]))
 			forgetPreset(meta);
 	}
+	const followed = config.detectors[identityDetector(document)];
 	if (
 		app.identity &&
-		(!config.individuals || app.identity.presetVersion !== identityVersion(config.individuals))
+		(!config.individuals ||
+			app.identity.presetVersion !== identityVersion(config.individuals, followed))
 	)
 		delete app.identity;
 	return document;
 }
 
+/** The detector an identity preset brought stays that preset's under another name. */
+export function renameIdentityDetector(app: Configuration['app'], from: string, to: string): void {
+	if (app.identity?.detector === from) app.identity.detector = to;
+}
+
+type Detection = DetectorConfig['detection'];
+
+/** Takes away the detector the followed identity preset brought, and says what and where it was. */
+function takeIdentityDetector(document: Configuration): {
+	position: number;
+	label?: string;
+	detection?: Detection;
+} {
+	const { config, app } = document;
+	const index = identityDetector(document);
+	if (index < 0) return { position: config.detectors.length };
+	const [{ detection }] = config.detectors.splice(index, 1);
+	const [{ label }] = app.detectors.splice(index, 1);
+	return { position: index, label, detection };
+}
+
+/** A preset's detector on these cameras, with the areas drawn on them before. */
+function watching(
+	detector: DetectorConfig,
+	source: string[],
+	drawn: Detection['areas'] = {}
+): DetectorConfig {
+	if (!source.length) throw new ConfigurationError('Choose at least one camera.');
+	const areas = Object.entries(drawn).filter(([camera]) => source.includes(camera));
+	return {
+		...detector,
+		detection: {
+			...detector.detection,
+			source,
+			...(areas.length && { areas: Object.fromEntries(areas) })
+		}
+	};
+}
+
 /**
- * Turn identities on as a preset sets them, or off with `null`. Agrigate stays as the
- * installation connected it while identities stay on.
+ * Turn identities on as a preset sets them, or off with `null`. A preset that brings a detector
+ * puts it on the cameras with these `sources`, or leaves it on the ones it has, and turning off
+ * or choosing a preset without one removes it. Agrigate stays as the installation connected it,
+ * also while identities are off.
  */
-export function applyIdentity({ config, app }: Configuration, preset: IdentityPreset | null): void {
+export function applyIdentity(
+	document: Configuration,
+	preset: IdentityPreset | null,
+	sources?: string[]
+): void {
+	const { config, app } = document;
+	const before = takeIdentityDetector(document);
+	const agrigate = config.individuals?.providers?.agrigate ?? app.agrigate;
+	delete app.agrigate;
+	delete app.identity;
 	if (!preset) {
 		delete config.individuals;
-		delete app.identity;
+		if (agrigate) app.agrigate = agrigate;
 		return;
 	}
-	const agrigate = config.individuals?.providers?.agrigate;
 	config.individuals = {
 		...preset.individuals,
 		providers: { ...preset.individuals.providers, ...(agrigate && { agrigate }) }
 	};
-	app.identity = { preset: preset.id, presetVersion: identityVersion(preset.individuals) };
+	app.identity = {
+		preset: preset.id,
+		presetVersion: identityVersion(preset.individuals, preset.detector)
+	};
+	if (!preset.detector) return;
+	const label =
+		before.label ?? uniqueLabel(preset.name, new Set(app.detectors.map((meta) => meta.label)));
+	const detector = watching(
+		preset.detector,
+		sources ?? before.detection?.source ?? [],
+		before.detection?.areas
+	);
+	config.detectors.splice(before.position, 0, detector);
+	app.detectors.splice(before.position, 0, { label });
+	app.identity.detector = label;
 }
 
 /** The preset the identities follow, when it has settings they lack. */
@@ -90,8 +160,9 @@ export function newerIdentity(
 	presets: IdentityPreset[]
 ): IdentityPreset | undefined {
 	return presets.find(
-		({ id, individuals }) =>
-			id === app.identity?.preset && app.identity.presetVersion !== identityVersion(individuals)
+		({ id, individuals, detector }) =>
+			id === app.identity?.preset &&
+			app.identity.presetVersion !== identityVersion(individuals, detector)
 	);
 }
 

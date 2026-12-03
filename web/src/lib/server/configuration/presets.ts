@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { dev } from '$app/environment';
 import { ConfigurationError } from '../../configuration.ts';
@@ -37,9 +37,12 @@ const DAY = 24 * 60 * 60 * 1000;
 /** As last fetched while this application runs. */
 let published: DetectorPreset[] = [];
 
-/** A folder of this installation's own presets replaces the bundled and the published ones. */
+/**
+ * This installation's own detector presets replace the bundled and the published ones. A folder
+ * that holds only its own identities leaves those in place.
+ */
 function hasOwnPresets(): boolean {
-	return existsSync(directory);
+	return existsSync(directory) && readdirSync(directory).some((name) => name.endsWith('.json'));
 }
 
 export async function readPresets(): Promise<DetectorPreset[]> {
@@ -50,8 +53,9 @@ export async function readPresets(): Promise<DetectorPreset[]> {
 
 /** The identities to turn on: this installation's own in `presets/identity/`, else the bundled ones. */
 export async function readIdentities(): Promise<IdentityPreset[]> {
-	if (!hasOwnPresets()) return bundledPresets(bundledIdentities, identityFromFile);
-	return existsSync(identityDirectory) ? loadPresets(identityDirectory, identityFromFile) : [];
+	return existsSync(identityDirectory)
+		? loadPresets(identityDirectory, identityFromFile)
+		: bundledPresets(bundledIdentities, identityFromFile);
 }
 
 /** What saving a detector takes from presets; none while a preset file is invalid. */
@@ -88,7 +92,7 @@ async function updateFollowedPresets(): Promise<void> {
 		for (const label of await configuration.followPresets(ready))
 			webLog.info(`Detector "${label}" now has the current settings of its preset.`);
 		const identity = newerIdentity(await configuration.read(), await readIdentities());
-		if (identity && !(await identityAvailable(identity.individuals, signal)))
+		if (identity && !(await identityAvailable(identity, signal)))
 			webLog.warn(`The models of identity preset "${identity.name}" cannot be downloaded now.`);
 		else if (identity && (await configuration.followIdentity(identity)))
 			webLog.info(`Identities now have the current settings of preset "${identity.name}".`);

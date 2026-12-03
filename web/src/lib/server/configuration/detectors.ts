@@ -12,6 +12,7 @@ import {
 	forgetPreset,
 	presetTelegram,
 	presetVersion,
+	renameIdentityDetector,
 	withPresetTelegram
 } from './followed-presets.ts';
 import { renamePhoneAlarms } from './phone-alarm.ts';
@@ -57,12 +58,17 @@ export function saveDetector(
 	const position = index < 0 ? config.detectors.length : index;
 	config.detectors[position] = normalized;
 	app.detectors[position] = meta;
+	if (input.original) renameIdentityDetector(app, input.original, meta.label);
 	renamePhoneAlarms({ config, app });
 }
 
 export function deleteDetector({ config, app }: Configuration, label: string): void {
 	const index = app.detectors.findIndex((item) => item.label === label);
 	if (index < 0) throw new ConfigurationError('This detector no longer exists.');
+	if (app.identity?.detector === label)
+		throw new ConfigurationError(
+			'Identities follow individuals with this detector. Turn identities off to remove it.'
+		);
 	config.detectors.splice(index, 1);
 	app.detectors.splice(index, 1);
 }

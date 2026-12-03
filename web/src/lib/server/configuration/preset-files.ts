@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as v from 'valibot';
 import { ConfigurationError, normalizeConfig } from '../../configuration.ts';
-import type { DetectorPreset, PresetInfo, TelegramSettings } from '../../schema.ts';
+import type { DetectorPreset, IdentityPreset, PresetInfo, TelegramSettings } from '../../schema.ts';
 
 /** A file name as people read it: `cow-catcher` is Cow Catcher, `low-power` is Low Power. */
 function readableName(id: string): string {
@@ -90,17 +90,34 @@ function presetSettings(input: unknown): Pick<DetectorPreset, 'detector' | 'tele
 	return { detector, ...(telegram && { telegram: telegram as TelegramSettings }) };
 }
 
-export function presetFromFile(file: string, input: unknown): DetectorPreset {
+/** What an identity preset sets: `individuals` of the detector's configuration, without Agrigate. */
+function identitySettings(input: unknown): Pick<IdentityPreset, 'individuals'> {
+	const { individuals } = normalizeConfig({ detectors: [], individuals: input });
+	if (!individuals) throw new ConfigurationError('An identity preset must contain its settings.');
+	if (individuals.providers?.agrigate)
+		throw new ConfigurationError(
+			'An identity preset leaves out Agrigate: its address, token and places are each installation’s own.'
+		);
+	return { individuals };
+}
+
+/** A preset named after its file, with what `settings` reads from the file. */
+function fromFile<T>(file: string, input: unknown, settings: (input: unknown) => T) {
 	const id = path.basename(file, '.json');
 	try {
-		return { id, name: readableName(id), ...presetSettings(input) };
+		return { id, name: readableName(id), ...settings(input) };
 	} catch (cause) {
 		if (!(cause instanceof ConfigurationError)) throw cause;
 		throw new ConfigurationError(`Invalid preset "${file}": ${cause.message}`, { cause });
 	}
 }
 
-async function readPresetFile(file: string): Promise<DetectorPreset> {
+export const presetFromFile = (file: string, input: unknown): DetectorPreset =>
+	fromFile(file, input, presetSettings);
+export const identityFromFile = (file: string, input: unknown): IdentityPreset =>
+	fromFile(file, input, identitySettings);
+
+async function readPresetFile<T>(file: string, read: (file: string, input: unknown) => T) {
 	let contents: string;
 	try {
 		contents = await readFile(file, 'utf8');
@@ -114,17 +131,24 @@ async function readPresetFile(file: string): Promise<DetectorPreset> {
 		if (!(cause instanceof SyntaxError)) throw cause;
 		throw new ConfigurationError(`Preset file "${file}" is not valid JSON.`, { cause });
 	}
-	return presetFromFile(file, input);
+	return read(file, input);
 }
 
 /** The presets built into the application, by file name. */
-export function bundledPresets(files: Record<string, unknown>): DetectorPreset[] {
+export function bundledPresets<T = DetectorPreset>(
+	files: Record<string, unknown>,
+	read = presetFromFile as (file: string, input: unknown) => T
+): T[] {
 	return Object.entries(files)
 		.sort(([a], [b]) => a.localeCompare(b, 'en'))
-		.map(([file, input]) => presetFromFile(file, input));
+		.map(([file, input]) => read(file, input));
 }
 
-export async function loadPresets(directory: string): Promise<DetectorPreset[]> {
+/** The presets in a folder: detector presets, or identity presets with `identityFromFile`. */
+export async function loadPresets<T = DetectorPreset>(
+	directory: string,
+	read = presetFromFile as (file: string, input: unknown) => T
+): Promise<T[]> {
 	let entries;
 	try {
 		entries = await readdir(directory, { withFileTypes: true });
@@ -135,5 +159,5 @@ export async function loadPresets(directory: string): Promise<DetectorPreset[]> 
 		.filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
 		.map((entry) => entry.name)
 		.sort((a, b) => a.localeCompare(b, 'en'));
-	return Promise.all(files.map((file) => readPresetFile(path.join(directory, file))));
+	return Promise.all(files.map((file) => readPresetFile(path.join(directory, file), read)));
 }

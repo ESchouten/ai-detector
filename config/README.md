@@ -4,11 +4,11 @@
 
 Settings live in the application's data folder, outside the installed program. The [user guide](../README.md#good-to-know) lists its location per system.
 
-| File or folder | Holds | Owner |
-| --- | --- | --- |
-| `config.json` | Sources, models, event rules, verification and delivery | Python [configuration models](../detector/src/aidetector/configuration.py); the web application validates with their generated schema |
-| `app.json` | Camera identities and names, setup progress, saved recipients, AI connections and the language, and what stays with the installation, as the [web architecture](../web/ARCHITECTURE.md#rules) lists | Web [schema](../web/src/lib/schema.ts) and [settings store](../web/src/lib/server/configuration/store.ts) |
-| `presets/` | Optional presets of this installation | Web [preset files](../web/src/lib/server/configuration/preset-files.ts) |
+| File or folder | Holds                                                                                                                                                                                               | Owner                                                                                                                                 |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `config.json`  | Sources, models, event rules, verification and delivery                                                                                                                                             | Python [configuration models](../detector/src/aidetector/configuration.py); the web application validates with their generated schema |
+| `app.json`     | Camera identities and names, setup progress, saved recipients, AI connections and the language, and what stays with the installation, as the [web architecture](../web/ARCHITECTURE.md#rules) lists | Web [schema](../web/src/lib/schema.ts) and [settings store](../web/src/lib/server/configuration/store.ts)                             |
+| `presets/`     | Optional presets of this installation: detector files in it, [identity](#identity-presets) files in `presets/identity/`                                                                             | Web [preset files](../web/src/lib/server/configuration/preset-files.ts)                                                               |
 
 `config.schema.json` and `metadata.schema.json` in this folder are generated. Change the Python models, then from the repository root:
 
@@ -25,10 +25,10 @@ Each JSON file in [detector/](detector/) is a preset. The filename without `.jso
 
 A second file named after a preset, with a mode before `.json`, is one of that preset's modes, named the way presets are: `calving-catcher.low-power.json` is Calving Catcher's **Low Power** mode. It is not listed as a preset of its own: the detector editor offers **Default** and the preset's modes under the preset. Default is the preset's own file, and a new detector starts in it. The low-power file differs only in `detection.interval` and `yolo.frames_min`: it analyses a picture less often, which asks less of the computer and notices an event later. Every other setting, the model first of all, is changed in both files together; a test compares them.
 
-| Calving Catcher | File | A picture every | Matching pictures an event needs |
-| --- | --- | --- | --- |
-| Default | `calving-catcher.json` | second | 10 |
-| Low Power | `calving-catcher.low-power.json` | 5 seconds | 5 |
+| Calving Catcher | File                             | A picture every | Matching pictures an event needs |
+| --------------- | -------------------------------- | --------------- | -------------------------------- |
+| Default         | `calving-catcher.json`           | second          | 10                               |
+| Low Power       | `calving-catcher.low-power.json` | 5 seconds       | 5                                |
 
 A mode file without a preset of that name is an ordinary preset. Versions from before presets had modes list every mode file as a preset of its own.
 
@@ -81,3 +81,27 @@ Publishing is therefore a change to a file in `config/detector/` on `main`: ever
 - A detector can watch several cameras, and a camera can be watched by several detectors. Telegram recipients are assigned to detectors and apply to every camera of that detector.
 - A detector can watch part of a camera's picture: `detection.areas` gives, per source, the corners of that area as fractions of the picture's width and height, and a detection counts only when the middle of its box is inside. The area is drawn in the detector editor, stays with the camera when its address changes, and is kept when a preset updates the detector.
 - Saving an AI connection fills in the detectors whose preset question was waiting for one. Detectors that already have a model or connection are not reassigned. Turning verification off clears the keys and keeps questions and models.
+
+## Identity presets
+
+Each JSON file in `identity/` is an identity to recognise, named like a detector preset: `cow.json` appears as **Cow** under Settings → Identities, where choosing it turns identities on. The file holds `individuals` of the [configuration schema](config.schema.json): the classes whose tracked objects are individuals, the model that recognises them, and what else says who one is, such as reading the number on its tag:
+
+```json
+{
+  "labels": ["cow"],
+  "model": "https://example.com/<reid-model>.onnx",
+  "providers": {
+    "tags": {
+      "finder": "https://example.com/tag-finder.onnx",
+      "lines": "https://example.com/tag-lines.onnx",
+      "reader": "https://example.com/tag-reader.onnx"
+    }
+  }
+}
+```
+
+- Only `labels` is required. Without `model`, individuals are followed and named, by a person or a provider, and their pictures are kept under that name, but nothing is recognised.
+- `providers.agrigate` cannot be in a preset: its address, token and the places marked in camera pictures belong to the installation, as cameras and recipients do for a detector. They are set under Settings → Identities and stay when the preset changes.
+- Choosing a preset copies its settings into `individuals` of `config.json`, and `identity` in `app.json` records the preset and which settings it gave. Before monitoring starts, and once a day, identities take the preset's newest settings when every model it names can be downloaded. Changing `individuals` in `config.json` itself makes them the installation's own: no preset updates them.
+- Turning identities off removes `individuals`, with its Agrigate connection and places. Sightings and names stay in the data folder.
+- No identity is bundled yet. An installation's own files go in `presets/identity/` in the data folder; that `presets/` folder also replaces the bundled detector presets, as [above](#presets-of-one-installation). Identity presets come with the application and are not published between its versions.

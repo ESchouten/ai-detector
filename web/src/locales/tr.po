@@ -580,6 +580,7 @@ msgstr "Her yapay zekâ bağlantısının farklı bir adı olmalı."
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/cameras.ts
+#: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "Bu kamera artık mevcut değil."
 
@@ -1001,6 +1002,7 @@ msgstr "Kayıt kontrolü tamamlanamadı. Tekrar deneyin."
 #: src/lib/components/guided-header.svelte
 #: src/lib/components/mobile-header.svelte
 #: src/lib/phone-alarm.ts
+#: src/lib/server/identities-export.ts
 msgid "AI Detector"
 msgstr "AI Detector"
 
@@ -1187,6 +1189,7 @@ msgstr "Bitti"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/lib/components/recording-viewer.svelte
 #: src/lib/components/setup-finish.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Cancel"
 msgstr "İptal"
 
@@ -1303,6 +1306,7 @@ msgstr "Mevcut bağlantıyı koru"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Saving…"
@@ -1374,6 +1378,7 @@ msgid "Optional. Leave both empty to include all dates."
 msgstr "İsteğe bağlı. Tüm tarihleri dahil etmek için ikisini de boş bırakın."
 
 #: src/lib/components/export-recordings.svelte
+#: src/routes/(admin)/detections/export-identities.svelte
 msgid "<0/>Download ZIP"
 msgstr "<0/>ZIP indir"
 
@@ -1386,6 +1391,7 @@ msgid "Could not read the recordings. Close this window and try again."
 msgstr "Kayıtlar okunamadı. Bu pencereyi kapatıp tekrar deneyin."
 
 #: src/lib/components/export-recordings.svelte
+#: src/routes/(admin)/detections/export-identities.svelte
 msgid "<0/>Export"
 msgstr "<0/>Dışa aktar"
 
@@ -1668,6 +1674,7 @@ msgid "Every {0} seconds while monitoring runs"
 msgstr "İzleme çalışırken her {0} saniyede bir"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Off"
 msgstr "Kapalı"
 
@@ -1676,14 +1683,18 @@ msgid "Nothing is called."
 msgstr "Hiçbir adres çağrılmıyor."
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Change"
 msgstr "Değiştir"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Set up"
 msgstr "Kur"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Turn off"
 msgstr "Kapat"
 
@@ -2222,6 +2233,8 @@ msgid "Settings saved."
 msgstr "Ayarlar kaydedildi."
 
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Could not save settings."
 msgstr "Ayarlar kaydedilemedi."
 
@@ -2248,6 +2261,7 @@ msgstr "Lütfen bekleyin…"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
 msgstr "Kaydet"
@@ -3114,6 +3128,8 @@ msgid "Enter the complete address, starting with https://."
 msgstr "https:// ile başlayan tam adresi girin."
 
 #: src/lib/configuration.ts
+#: src/lib/individuals.ts
+#: src/lib/individuals.ts
 msgid "Use an address that starts with http:// or https://."
 msgstr "http:// veya https:// ile başlayan bir adres kullanın."
 
@@ -3754,6 +3770,7 @@ msgstr[1] "Bunlar adlandırılınca # grup daha gelecek."
 msgid "To name"
 msgstr "Adlandırılacaklar"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "# sighting"
@@ -3796,6 +3813,8 @@ msgid "Name or number"
 msgstr "Ad veya numara"
 
 #: src/lib/navigation.ts
+#: src/routes/(admin)/detections/+page.svelte
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities"
 msgstr "Kimlikler"
@@ -3820,6 +3839,9 @@ msgstr "Her grup birbirine benzeyen gözlemleri içerir. Gruba bir kez ad veya n
 msgid "Alerts only suggest names until named sightings come from at least two days. From then on they name the identities they are sure of."
 msgstr "Adlandırılmış gözlemler en az iki günden gelene kadar bildirimler yalnızca ad önerir. Ondan sonra emin oldukları kimlikleri adıyla belirtir."
 
+#: src/lib/server/identities-export.ts
+#: src/routes/(admin)/detections/export-identities.svelte
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No identities named yet."
 msgstr "Henüz adlandırılmış kimlik yok."
@@ -4171,6 +4193,7 @@ msgstr "Üç günden az günde adlandırılmış bir kimlik daha seyrek tanını
 msgid "Name these on more days"
 msgstr "Bunları daha fazla günde adlandırın"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "# day"
 msgid_plural "# days"
@@ -4199,11 +4222,155 @@ msgstr "Hayır"
 msgid "This picture was named {0} before."
 msgstr "Bu fotoğrafa daha önce şu ad verildi: {0}."
 
-#. 0: identity.tag
 #: src/lib/components/live-naming.svelte
-msgid "Its tag was read as {0}. Check the number in the picture."
-msgstr "Etiketinde {0} okundu. Numarayı fotoğrafta kontrol edin."
-
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "This number was read from its tag."
 msgstr "Bu numara etiketinden okundu."
+
+#: src/lib/components/detection-area.svelte
+msgid "Not in this picture"
+msgstr "Bu görüntüde yok"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate address"
+msgstr "Agrigate adresi"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate has to run on this computer or on one in the same network."
+msgstr "Agrigate bu bilgisayarda veya aynı ağdaki bir bilgisayarda çalışmalıdır."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate token"
+msgstr "Agrigate token’ı"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Leave empty when Agrigate runs on this computer."
+msgstr "Agrigate bu bilgisayarda çalışıyorsa boş bırakın."
+
+#. 0: host
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate at {0}"
+msgstr "Agrigate: {0}"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate does not accept the token."
+msgstr "Agrigate token’ı kabul etmiyor."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate does not answer. Check that it is running and that the address is right."
+msgstr "Agrigate yanıt vermiyor. Çalıştığını ve adresin doğru olduğunu kontrol edin."
+
+#. 0: marked.map((camera) => camera.label).join(', ')
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Marked on {0}"
+msgstr "İşaretlendiği kamera: {0}"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Choose a camera to mark it in the picture."
+msgstr "Görüntüde işaretlemek için bir kamera seçin."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate answers."
+msgstr "Agrigate yanıt veriyor."
+
+#: src/routes/(admin)/detections/export-identities.svelte
+msgid "Export identities"
+msgstr "Kimlikleri dışa aktar"
+
+#: src/routes/(admin)/detections/export-identities.svelte
+msgid "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
+msgstr "Modelin geliştirilmesi için paylaşmak üzere adlandırılmış her kimliğin fotoğraflarını tek bir ZIP dosyası olarak indirin. Adlar ve numaralar burada kalır: her kimliğe bir kod verilir."
+
+#: src/routes/(admin)/detections/export-identities.svelte
+msgid "# picture selected."
+msgid_plural "# pictures selected."
+msgstr[0] "# fotoğraf seçildi."
+msgstr[1] "# fotoğraf seçildi."
+
+#: src/lib/server/configuration/store.ts
+msgid "Turn on identities before connecting an identity provider."
+msgstr "Bir kimlik sağlayıcısı bağlamadan önce kimlikleri açın."
+
+#. 0: place
+#: src/lib/components/detection-area.svelte
+msgid "Tap the corners of the spot where an individual stands while {0} reads who it is. One that stood there and walks away gets that name."
+msgstr "{0} kim olduğunu okurken bir bireyin durduğu yerin köşelerine dokunun. Orada durup uzaklaşan birey bu adı alır."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Identity providers"
+msgstr "Kimlik sağlayıcıları"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one and mark its places in a camera’s picture. An individual that leaves a place then gets the name the place gave it, and pictures of it are saved under that name."
+msgstr "Bir kimlik sağlayıcısı, sağım robotu veya yemleme istasyonu gibi bir yerde kimin durduğunu bilir. Birini bağlayın ve yerlerini bir kameranın görüntüsünde işaretleyin. Bir yerden ayrılan birey, o yerin ona verdiği adı alır ve fotoğrafları bu adla kaydedilir."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate"
+msgstr "Agrigate"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Not connected."
+msgstr "Bağlı değil."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Milking robot"
+msgstr "Sağım robotu"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Feeding station"
+msgstr "Yemleme istasyonu"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Gate"
+msgstr "Kapı"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate no longer knows this place."
+msgstr "Agrigate bu yeri artık tanımıyor."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate knows no place yet."
+msgstr "Agrigate henüz bir yer tanımıyor."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset must contain its settings."
+msgstr "Bir kimlik hazır ayarı kendi ayarlarını içermelidir."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
+msgstr "Bir kimlik hazır ayarı Agrigate’i içermez: adresi, belirteci ve yerleri her kurulumun kendisine aittir."
+
+#: src/lib/remote/identities.remote.ts
+msgid "This identity is no longer there. Reload the page."
+msgstr "Bu kimlik artık yok. Sayfayı yeniden yükleyin."
+
+#: src/lib/remote/identities.remote.ts
+msgid "The models of this identity cannot be downloaded now. Try again later."
+msgstr "Bu kimliğin modelleri şu anda indirilemiyor. Daha sonra yeniden deneyin."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Choose what the cameras recognise."
+msgstr "Kameraların neyi tanıyacağını seçin."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "There is no identity to turn on yet."
+msgstr "Henüz açılacak bir kimlik yok."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "On. Newer settings of this identity are taken by themselves."
+msgstr "Açık. Bu kimliğin daha yeni ayarları kendiliğinden alınır."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Own settings"
+msgstr "Kendi ayarları"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "On, as set in config.json."
+msgstr "Açık, config.json içinde ayarlandığı gibi."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
+msgstr "Henüz onları tanıyan bir model yok. Bir kimlik, kamera onu izlediği sürece verilen adı taşır ve görüntüleri bu adla saklanır."
+
+#: src/lib/components/live-naming.svelte
+msgid "Give it a name or number."
+msgstr "Bir ad veya numara verin."

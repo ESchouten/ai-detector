@@ -580,6 +580,7 @@ msgstr "Jede KI-Verbindung braucht einen eindeutigen Namen."
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/cameras.ts
+#: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "Diese Kamera existiert nicht mehr."
 
@@ -1001,6 +1002,7 @@ msgstr "Die Aufnahmeprüfung konnte nicht abgeschlossen werden. Versuchen Sie es
 #: src/lib/components/guided-header.svelte
 #: src/lib/components/mobile-header.svelte
 #: src/lib/phone-alarm.ts
+#: src/lib/server/identities-export.ts
 msgid "AI Detector"
 msgstr "AI Detector"
 
@@ -1187,6 +1189,7 @@ msgstr "Fertig"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/lib/components/recording-viewer.svelte
 #: src/lib/components/setup-finish.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Cancel"
 msgstr "Abbrechen"
 
@@ -1303,6 +1306,7 @@ msgstr "Aktuelle Verbindung behalten"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Saving…"
@@ -1374,6 +1378,7 @@ msgid "Optional. Leave both empty to include all dates."
 msgstr "Optional. Lassen Sie beide leer, um alle Daten einzuschließen."
 
 #: src/lib/components/export-recordings.svelte
+#: src/routes/(admin)/detections/export-identities.svelte
 msgid "<0/>Download ZIP"
 msgstr "<0/>ZIP herunterladen"
 
@@ -1386,6 +1391,7 @@ msgid "Could not read the recordings. Close this window and try again."
 msgstr "Die Aufnahmen konnten nicht gelesen werden. Schließen Sie dieses Fenster und versuchen Sie es erneut."
 
 #: src/lib/components/export-recordings.svelte
+#: src/routes/(admin)/detections/export-identities.svelte
 msgid "<0/>Export"
 msgstr "<0/>Exportieren"
 
@@ -1668,6 +1674,7 @@ msgid "Every {0} seconds while monitoring runs"
 msgstr "Alle {0} Sekunden, solange die Überwachung läuft"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Off"
 msgstr "Aus"
 
@@ -1676,14 +1683,18 @@ msgid "Nothing is called."
 msgstr "Es wird nichts aufgerufen."
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Change"
 msgstr "Ändern"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Set up"
 msgstr "Einrichten"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Turn off"
 msgstr "Ausschalten"
 
@@ -2222,6 +2233,8 @@ msgid "Settings saved."
 msgstr "Einstellungen gespeichert."
 
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Could not save settings."
 msgstr "Die Einstellungen konnten nicht gespeichert werden."
 
@@ -2248,6 +2261,7 @@ msgstr "Bitte warten…"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
 msgstr "Speichern"
@@ -3114,6 +3128,8 @@ msgid "Enter the complete address, starting with https://."
 msgstr "Geben Sie die vollständige Adresse ein, beginnend mit https://."
 
 #: src/lib/configuration.ts
+#: src/lib/individuals.ts
+#: src/lib/individuals.ts
 msgid "Use an address that starts with http:// or https://."
 msgstr "Verwenden Sie eine Adresse, die mit http:// oder https:// beginnt."
 
@@ -3754,6 +3770,7 @@ msgstr[1] "# weitere Gruppen folgen, sobald diese benannt sind."
 msgid "To name"
 msgstr "Zu benennen"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "# sighting"
@@ -3796,6 +3813,8 @@ msgid "Name or number"
 msgstr "Name oder Nummer"
 
 #: src/lib/navigation.ts
+#: src/routes/(admin)/detections/+page.svelte
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities"
 msgstr "Identitäten"
@@ -3820,6 +3839,9 @@ msgstr "Jede Gruppe enthält Sichtungen, die sich ähneln. Geben Sie ihr einmal 
 msgid "Alerts only suggest names until named sightings come from at least two days. From then on they name the identities they are sure of."
 msgstr "Solange die benannten Sichtungen nicht von mindestens zwei Tagen stammen, schlagen Benachrichtigungen nur Namen vor. Danach nennen sie die Identitäten, bei denen sie sicher sind."
 
+#: src/lib/server/identities-export.ts
+#: src/routes/(admin)/detections/export-identities.svelte
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No identities named yet."
 msgstr "Noch keine Identitäten benannt."
@@ -4171,6 +4193,7 @@ msgstr "Eine Identität mit Namen von weniger als drei Tagen wird seltener erkan
 msgid "Name these on more days"
 msgstr "Diese an mehr Tagen benennen"
 
+#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "# day"
 msgid_plural "# days"
@@ -4199,11 +4222,155 @@ msgstr "Nein"
 msgid "This picture was named {0} before."
 msgstr "Dieses Bild wurde früher {0} genannt."
 
-#. 0: identity.tag
 #: src/lib/components/live-naming.svelte
-msgid "Its tag was read as {0}. Check the number in the picture."
-msgstr "Auf der Marke wurde {0} gelesen. Prüfen Sie die Nummer im Bild."
-
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "This number was read from its tag."
 msgstr "Diese Nummer wurde von der Marke abgelesen."
+
+#: src/lib/components/detection-area.svelte
+msgid "Not in this picture"
+msgstr "Nicht in diesem Bild"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate address"
+msgstr "Adresse von Agrigate"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate has to run on this computer or on one in the same network."
+msgstr "Agrigate muss auf diesem Computer laufen oder auf einem im selben Netzwerk."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate token"
+msgstr "Token von Agrigate"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Leave empty when Agrigate runs on this computer."
+msgstr "Leer lassen, wenn Agrigate auf diesem Computer läuft."
+
+#. 0: host
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate at {0}"
+msgstr "Agrigate unter {0}"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate does not accept the token."
+msgstr "Agrigate akzeptiert das Token nicht."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate does not answer. Check that it is running and that the address is right."
+msgstr "Agrigate antwortet nicht. Prüfen Sie, ob es läuft und ob die Adresse stimmt."
+
+#. 0: marked.map((camera) => camera.label).join(', ')
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Marked on {0}"
+msgstr "Markiert auf {0}"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Choose a camera to mark it in the picture."
+msgstr "Wählen Sie eine Kamera, um ihn im Bild zu markieren."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate answers."
+msgstr "Agrigate antwortet."
+
+#: src/routes/(admin)/detections/export-identities.svelte
+msgid "Export identities"
+msgstr "Identitäten exportieren"
+
+#: src/routes/(admin)/detections/export-identities.svelte
+msgid "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
+msgstr "Laden Sie die Bilder jeder benannten Identität in einer ZIP-Datei herunter, um sie zur Verbesserung des Modells zu teilen. Namen und Nummern bleiben hier: Jede Identität bekommt einen Code."
+
+#: src/routes/(admin)/detections/export-identities.svelte
+msgid "# picture selected."
+msgid_plural "# pictures selected."
+msgstr[0] "# Bild ausgewählt."
+msgstr[1] "# Bilder ausgewählt."
+
+#: src/lib/server/configuration/store.ts
+msgid "Turn on identities before connecting an identity provider."
+msgstr "Schalten Sie zuerst die Identitäten ein, bevor Sie einen Identitätsanbieter verbinden."
+
+#. 0: place
+#: src/lib/components/detection-area.svelte
+msgid "Tap the corners of the spot where an individual stands while {0} reads who it is. One that stood there and walks away gets that name."
+msgstr "Tippen Sie auf die Ecken der Stelle, an der ein Individuum steht, während {0} liest, wer es ist. Ein Individuum, das dort stand und weggeht, bekommt diesen Namen."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Identity providers"
+msgstr "Identitätsanbieter"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one and mark its places in a camera’s picture. An individual that leaves a place then gets the name the place gave it, and pictures of it are saved under that name."
+msgstr "Ein Identitätsanbieter weiß, wer an einem Ort steht, etwa an einem Melkroboter oder einer Futterstation. Verbinden Sie einen und markieren Sie seine Orte im Bild einer Kamera. Ein Individuum, das einen Ort verlässt, bekommt dann den Namen, den der Ort ihm gab, und seine Bilder werden unter diesem Namen gespeichert."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate"
+msgstr "Agrigate"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Not connected."
+msgstr "Nicht verbunden."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Milking robot"
+msgstr "Melkroboter"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Feeding station"
+msgstr "Futterstation"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Gate"
+msgstr "Tor"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate no longer knows this place."
+msgstr "Agrigate kennt diesen Ort nicht mehr."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate knows no place yet."
+msgstr "Agrigate kennt noch keinen Ort."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset must contain its settings."
+msgstr "Eine Voreinstellung für Identitäten muss ihre Einstellungen enthalten."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
+msgstr "Eine Voreinstellung für Identitäten lässt Agrigate weg: Adresse, Token und Orte gehören zu jeder Installation selbst."
+
+#: src/lib/remote/identities.remote.ts
+msgid "This identity is no longer there. Reload the page."
+msgstr "Diese Identität gibt es nicht mehr. Laden Sie die Seite neu."
+
+#: src/lib/remote/identities.remote.ts
+msgid "The models of this identity cannot be downloaded now. Try again later."
+msgstr "Die Modelle dieser Identität können jetzt nicht heruntergeladen werden. Versuchen Sie es später erneut."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Choose what the cameras recognise."
+msgstr "Wählen Sie, was die Kameras erkennen."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "There is no identity to turn on yet."
+msgstr "Es gibt noch keine Identität zum Einschalten."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "On. Newer settings of this identity are taken by themselves."
+msgstr "Ein. Neuere Einstellungen dieser Identität werden von selbst übernommen."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "Own settings"
+msgstr "Eigene Einstellungen"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "On, as set in config.json."
+msgstr "Ein, wie in config.json eingestellt."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
+msgstr "Noch erkennt kein Modell sie wieder. Eine Identität hat den Namen, den sie bekommt, solange eine Kamera ihr folgt, und ihre Bilder werden unter diesem Namen aufbewahrt."
+
+#: src/lib/components/live-naming.svelte
+msgid "Give it a name or number."
+msgstr "Geben Sie ihm einen Namen oder eine Nummer."

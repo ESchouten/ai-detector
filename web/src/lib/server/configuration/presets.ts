@@ -2,14 +2,15 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { dev } from '$app/environment';
 import { ConfigurationError } from '../../configuration.ts';
-import type { DetectorPreset } from '../../schema.ts';
+import type { DetectorPreset, IdentityPreset } from '../../schema.ts';
 import { preview } from '../../version.ts';
 import { DATA_DIRECTORY } from '../application-paths.ts';
 import { webLog } from '../web-log.ts';
-import { newerPresets } from './followed-presets.ts';
+import { newerIdentity, newerPresets } from './followed-presets.ts';
 import { configuration } from './index.ts';
-import { bundledPresets, loadPresets } from './preset-files.ts';
+import { bundledPresets, identityFromFile, loadPresets } from './preset-files.ts';
 import {
+	identityAvailable,
 	modelAvailable,
 	PUBLISHED_PRESETS,
 	publishedPresets,
@@ -20,7 +21,13 @@ const bundledConfigurations = import.meta.glob('../../../../../config/detector/*
 	eager: true,
 	import: 'default'
 });
+// Identity presets come with the application; none are published between its versions yet.
+const bundledIdentities = import.meta.glob('../../../../../config/identity/*.json', {
+	eager: true,
+	import: 'default'
+});
 const directory = path.join(DATA_DIRECTORY, 'presets');
+const identityDirectory = path.join(directory, 'identity');
 /**
  * Where newer presets are published; empty for none. Development and test builds keep the
  * presets they were built with, which may be ahead of the published ones.
@@ -39,6 +46,12 @@ export async function readPresets(): Promise<DetectorPreset[]> {
 	return hasOwnPresets()
 		? loadPresets(directory)
 		: withPublished(bundledPresets(bundledConfigurations), published);
+}
+
+/** The identities to turn on: this installation's own in `presets/identity/`, else the bundled ones. */
+export async function readIdentities(): Promise<IdentityPreset[]> {
+	if (!hasOwnPresets()) return bundledPresets(bundledIdentities, identityFromFile);
+	return existsSync(identityDirectory) ? loadPresets(identityDirectory, identityFromFile) : [];
 }
 
 /** What saving a detector takes from presets; none while a preset file is invalid. */
@@ -74,6 +87,11 @@ async function updateFollowedPresets(): Promise<void> {
 		}
 		for (const label of await configuration.followPresets(ready))
 			webLog.info(`Detector "${label}" now has the current settings of its preset.`);
+		const identity = newerIdentity(await configuration.read(), await readIdentities());
+		if (identity && !(await identityAvailable(identity.individuals, signal)))
+			webLog.warn(`The models of identity preset "${identity.name}" cannot be downloaded now.`);
+		else if (identity && (await configuration.followIdentity(identity)))
+			webLog.info(`Identities now have the current settings of preset "${identity.name}".`);
 	} catch (error) {
 		webLog.warn(`Could not check for newer presets: ${(error as Error).message}`, error);
 	}

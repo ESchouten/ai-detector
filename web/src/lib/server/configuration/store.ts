@@ -5,6 +5,7 @@ import type {
 	Config,
 	Configuration,
 	DetectorPreset,
+	IdentityPreset,
 	LlmConnection,
 	LoadedConfiguration,
 	PairedDevice
@@ -22,6 +23,7 @@ import {
 	telegramInput,
 	heartbeatInput
 } from '../../configuration.ts';
+import type { placeInput, providerInput } from '../../individuals.ts';
 import {
 	identifyCameras,
 	relocateCameras,
@@ -36,7 +38,12 @@ import { saveLlm, deleteLlm } from './llms.ts';
 import { savePhoneAlarm, deletePhoneAlarm } from './phone-alarm.ts';
 import { replaceConnections, replaceDetectorConfig, settingsRevision } from './advanced.ts';
 import { recordArchiveCheck, finishCameraSetup } from './camera-setup.ts';
-import { followPresets, forgetChangedPresets } from './followed-presets.ts';
+import {
+	applyIdentity,
+	followPresets,
+	forgetChangedPresets,
+	newerIdentity
+} from './followed-presets.ts';
 import type { SettingsDocument } from '../../advanced-settings.ts';
 
 interface Runtime {
@@ -280,6 +287,36 @@ export class ConfigurationStore {
 		});
 	}
 
+	/** Connect Agrigate, change its address or token, or turn it off with `null`; other providers stay. */
+	saveIdentityProvider(input: v.InferOutput<typeof providerInput>): Promise<void> {
+		return this.update(({ config }) => {
+			if (!config.individuals)
+				throw new ConfigurationError('Turn on identities before connecting an identity provider.');
+			const providers = (config.individuals.providers ??= {});
+			if (!input) delete providers.agrigate;
+			else
+				providers.agrigate = {
+					...providers.agrigate,
+					url: input.url,
+					token: input.token || null
+				};
+		});
+	}
+
+	/** Mark a place of the identity provider in a camera's picture, or take it off that camera. */
+	savePlace({ camera, place, area }: v.InferOutput<typeof placeInput>): Promise<void> {
+		return this.update(({ config, app }) => {
+			const agrigate = config.individuals?.providers?.agrigate;
+			const source = app.streams.find((stream) => stream.id === camera)?.source;
+			if (!agrigate || !source) throw new ConfigurationError('This camera no longer exists.');
+			const places = { ...agrigate.places?.[source] };
+			delete places[place];
+			if (area.length >= 3) places[place] = area as (typeof places)[string];
+			agrigate.places = { ...agrigate.places, [source]: places };
+			if (!Object.keys(places).length) delete agrigate.places[source];
+		});
+	}
+
 	/** `presets` give the Telegram settings of a detector that follows one. */
 	saveDetector(
 		input: v.InferOutput<typeof detectorInput>,
@@ -298,6 +335,22 @@ export class ConfigurationStore {
 			const updated = followPresets(document, presets);
 			if (updated.length) await this.persist(document);
 			return updated;
+		});
+	}
+
+	/** Turn identities on as a preset sets them, or off with `null`. */
+	saveIdentity(preset: IdentityPreset | null): Promise<void> {
+		return this.update((document) => applyIdentity(document, preset));
+	}
+
+	/** Give identities that follow this preset its current settings; says whether they changed. */
+	followIdentity(preset: IdentityPreset): Promise<boolean> {
+		return this.enqueue(async () => {
+			const document = await this.load();
+			if (!newerIdentity(document, [preset])) return false;
+			applyIdentity(document, preset);
+			await this.persist(document);
+			return true;
 		});
 	}
 

@@ -103,6 +103,14 @@ def source_kind(source: str) -> SourceKind:
     return kind
 
 
+def _http_url(value: str, problem: str) -> str:
+    try:
+        _HTTP_URL.validate_python(value, strict=True)
+    except ValidationError:
+        raise ValueError(problem) from None
+    return value
+
+
 def _sequence(value: object) -> object:
     if value is None:
         return []
@@ -236,11 +244,7 @@ class HttpConfig(_ConfigModel):
     @field_validator("url")
     @classmethod
     def http_url(cls, value: str) -> str:
-        try:
-            _HTTP_URL.validate_python(value, strict=True)
-        except ValidationError:
-            raise ValueError("HTTP destination URL is invalid") from None
-        return value
+        return _http_url(value, "HTTP destination URL is invalid")
 
 
 class MediaConfig(ExporterConfig):
@@ -382,7 +386,7 @@ class CoatConfig(_ConfigModel):
 
 
 class TagsConfig(_ConfigModel):
-    """Read the number on the tag an individual wears, to suggest as its name."""
+    """Read the number on the tag an individual wears, which is then its name."""
 
     finder: OnnxFile = Field(
         description="ONNX model that finds tags in a picture of an individual, as "
@@ -400,15 +404,63 @@ class TagsConfig(_ConfigModel):
         default=4,
         description="How many digits the number has. A read with one digit more "
         "counts as its first digits, since a small check digit may follow the "
-        "number; other reads are not suggested.",
+        "number; other reads name nobody.",
+    )
+
+
+class AgrigateConfig(_ConfigModel):
+    """Agrigate's farm service, which reads who is at a place from the farm's
+    own systems, such as its milking robots."""
+
+    url: NonEmptyString = Field(
+        default="http://localhost:8099",
+        repr=False,
+        description="Where the farm service answers.",
+    )
+    token: str | None = Field(
+        default=None,
+        repr=False,
+        description="The farm service's token, when it asks for one.",
+    )
+    places: dict[NonEmptyString, dict[NonEmptyString, Area]] = Field(
+        default_factory=dict,
+        repr=False,
+        description="Per camera source, the area in its picture of each place "
+        "where the farm service says who is, such as a milking robot, by the "
+        "name or ID the service gives the place. An individual that a detector "
+        "tracks and outlines there gets the place's name for her as she leaves.",
+    )
+
+    @field_validator("url")
+    @classmethod
+    def http_url(cls, value: str) -> str:
+        return _http_url(value, "The farm service's URL is invalid")
+
+
+class ProvidersConfig(_ConfigModel):
+    """What else says who an individual is, besides its looks: identity
+    providers."""
+
+    agrigate: AgrigateConfig | None = Field(
+        default=None,
+        description="Name the individuals that leave a place where Agrigate's "
+        "farm service says who is.",
+    )
+    tags: TagsConfig | None = Field(
+        default=None,
+        description="Read the number on each individual's tag and name it so; "
+        "needs tags some 50 pixels high.",
     )
 
 
 class IndividualsConfig(_ConfigModel):
-    """Recognise individual animals of tracked classes, shared by every detector."""
+    """Follow individuals of tracked classes and say who each is, in every detector."""
 
-    model: OnnxFile = Field(
-        description="ONNX embedding model, as a path or an http(s) URL ending in .onnx."
+    model: OnnxFile | None = Field(
+        default=None,
+        description="ONNX embedding model that recognises individuals, as a path "
+        "or an http(s) URL ending in .onnx. Without one, an individual has the "
+        "name a person or a provider gave it for as long as it is tracked.",
     )
     labels: Annotated[tuple[NonEmptyString, ...], Field(min_length=1)] = Field(
         description="Detection classes whose tracked objects are individuals."
@@ -423,10 +475,10 @@ class IndividualsConfig(_ConfigModel):
         description="Also compare coat details; needs pictures of individuals a "
         "few hundred pixels across.",
     )
-    tags: TagsConfig | None = Field(
-        default=None,
-        description="Also read the number on each individual's tag and suggest it "
-        "as the name; needs tags some 50 pixels high.",
+    providers: ProvidersConfig = Field(
+        default_factory=ProvidersConfig,
+        description="What else says who an individual is: a place that knows "
+        "who is there, or the tag it wears.",
     )
 
     @field_validator(
@@ -437,6 +489,12 @@ class IndividualsConfig(_ConfigModel):
     @classmethod
     def normalize_labels(cls, value: object) -> object:
         return _sequence(value)
+
+    @model_validator(mode="after")
+    def coat_needs_a_model(self) -> IndividualsConfig:
+        if self.coat is not None and self.model is None:
+            raise ValueError("The coat check needs a model that recognises individuals")
+        return self
 
 
 class OnnxConfig(_ConfigModel):

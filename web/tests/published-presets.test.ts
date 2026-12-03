@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import {
+	identityAvailable,
 	modelAvailable,
 	publishedPresets,
 	withPublished
@@ -93,4 +94,17 @@ test('a model counts as available only when its address answers; a bare name is 
 	});
 	assert.equal(await modelAvailable(detector(model), signal()), false);
 	assert.equal(await modelAvailable(detector('yolo11n.pt'), signal()), true);
+});
+
+test('an identity counts as available only when every model it names answers', async (t) => {
+	const at = (name: string) => `https://models.example.test/${name}.onnx`;
+	publish(t, Object.fromEntries(['herd', 'finder', 'lines'].map((name) => [at(name), 'weights'])));
+	const tags = (reader: string) => ({ finder: at('finder'), lines: at('lines'), reader });
+	const identity = (reader: string) => ({
+		model: at('herd'),
+		labels: 'cow',
+		providers: { tags: tags(reader) }
+	});
+	assert.equal(await identityAvailable(identity('reader.onnx'), signal()), true);
+	assert.equal(await identityAvailable(identity(at('reader')), signal()), false);
 });

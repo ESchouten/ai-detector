@@ -4,12 +4,10 @@ const coordinate = v.pipe(v.number(), v.finite());
 /** Who a tracked box is, once the detector saved its pictures as a sighting. */
 const identitySchema = v.object({
 	sighting: v.pipe(v.string(), v.regex(/^[a-f0-9]{32}$/)),
-	/** Set when the detector recognises it, or a person named this sighting. */
+	/** Set when the detector recognises it, or it was given a name: by a person, an identity provider or the reader of its tag. */
 	name: v.nullable(v.string()),
 	/** The named identities it resembles most, best first. */
-	candidates: v.array(v.object({ name: v.string(), score: coordinate })),
-	/** The number the detector read from the tag it wears, for a person to confirm. */
-	tag: v.nullable(v.string())
+	candidates: v.array(v.object({ name: v.string(), score: coordinate }))
 });
 export type Identity = v.InferOutput<typeof identitySchema>;
 /** The boxes of one analyzed picture, with coordinates in pixels of the given image size. */
@@ -64,9 +62,9 @@ export function boxOutline(box: DetectionBox): string {
 	return points.map(([x, y]) => `${x},${y}`).join(' ');
 }
 
-/** Who an unnamed one probably is: the number read from its tag, or else the name it resembles most. */
+/** Who an unnamed one probably is: the name it resembles most. */
 export function identityGuess(identity: Identity): string | undefined {
-	return identity.tag ?? identity.candidates.at(0)?.name;
+	return identity.candidates.at(0)?.name;
 }
 
 /** `412` when recognised, `412?` when that is only a guess, nothing before there is one. */
@@ -77,7 +75,7 @@ export function identityLabel(identity: DetectionBox['identity']): string | null
 	return guess === undefined ? null : `${guess}?`;
 }
 
-/** Recognised, only guessed from a likeness or a tag, or not named at all. */
+/** Recognised or given a name, only guessed from a likeness, or not named at all. */
 export type IdentityState = 'recognised' | 'resembles' | 'unnamed';
 
 export function identityState(identity: Identity): IdentityState {

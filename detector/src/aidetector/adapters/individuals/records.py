@@ -3,6 +3,8 @@
 ```text
 individuals/
 ├── names.json                 written by people: sighting ID -> name, and which were a Yes
+├── provided.json              written by the detector: sighting ID -> the name its track had, and who gave it
+├── sharing.json               written by the web application: this farm's code and key in exports
 ├── groups.json                written by the detector: unnamed look-alikes
 └── sightings/<sighting ID>/
     ├── sighting.json          written once by the detector
@@ -32,7 +34,8 @@ class SightingRecord(BaseModel):
     camera: str = Field(pattern=r"^[a-f0-9]{12}$")
     label: str
     track: int
-    # Source time the track was first seen, in this computer's local time.
+    # Source time the track was first seen, or when it left the place where a
+    # provider named it, in this computer's local time.
     seen: str
     # The event that saved it; tracks seen before their event are saved without.
     event_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
@@ -66,8 +69,8 @@ class TagRecord(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     version: Literal[1] = 1
-    # The number the reader was sure of on more than one tag picture, for a
-    # person to confirm: read from tag-read.jpg, which is the part `box` (x1,
+    # The number the reader was sure of on more than one tag picture, which
+    # names the track: read from tag-read.jpg, which is the part `box` (x1,
     # y1, x2, y2) of tag-picture.jpg.
     number: str | None = None
     box: tuple[int, int, int, int] | None = None
@@ -84,6 +87,29 @@ class NamesFile(BaseModel):
     names: dict[SightingId, Annotated[str, Field(min_length=1, pattern=r"\S")]] = {}
     # Sightings named by answering Yes to the detector's own guess.
     confirmed: list[SightingId] = []
+    # Sightings a person took a provider's name off.
+    unnamed: list[SightingId] = []
+
+
+class Given(BaseModel):
+    """The name a track was given."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, Field(min_length=1, pattern=r"\S")]
+    # Who gave it: a `person`, or an identity provider by its name, such as
+    # `agrigate`, or `tags` for the number read from its tag.
+    by: str
+
+
+class ProvidedFile(BaseModel):
+    """The names tracks had when the detector kept their pictures, oldest
+    first; a name a person gave the same sighting comes before it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: Literal[1] = 1
+    names: dict[SightingId, Given] = {}
 
 
 class Suggestion(BaseModel):

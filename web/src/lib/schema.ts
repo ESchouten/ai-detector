@@ -187,6 +187,8 @@ export const appSchema = v.object({
 		})
 	),
 	detectors: v.optional(v.array(detectorMeta), []),
+	// The identity preset the installation follows, and which settings that gave.
+	identity: v.optional(v.object({ preset: text, presetVersion: text })),
 	devices: v.optional(v.array(pairedDevice))
 });
 
@@ -215,6 +217,16 @@ export interface DetectorPreset {
 	detector: DetectorConfig;
 	/** Replaces the defaults in each Telegram alert of a detector that follows the preset. */
 	telegram?: TelegramSettings;
+}
+
+/** What the detector recognises individuals with: `individuals` in its configuration. */
+export type IndividualsConfig = NonNullable<Config['individuals']>;
+
+/** An identity to turn on under Settings → Identities. */
+export interface IdentityPreset {
+	id: string;
+	name: string;
+	individuals: IndividualsConfig;
 }
 
 export interface Configuration {

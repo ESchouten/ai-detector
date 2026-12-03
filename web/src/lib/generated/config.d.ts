@@ -131,9 +131,9 @@ export type Headers2 = {
 export type Body1 = string | null;
 export type Interval1 = number;
 /**
- * ONNX embedding model, as a path or an http(s) URL ending in .onnx.
+ * ONNX embedding model that recognises individuals, as a path or an http(s) URL ending in .onnx. Without one, an individual has the name a person or a provider gave it for as long as it is tracked.
  */
-export type Model2 = string;
+export type Model2 = string | null;
 /**
  * Detection classes whose tracked objects are individuals.
  */
@@ -151,6 +151,14 @@ export type Keypoints = string;
  */
 export type Matcher = string;
 /**
+ * Where the farm service answers.
+ */
+export type Url3 = string;
+/**
+ * The farm service's token, when it asks for one.
+ */
+export type Token2 = string | null;
+/**
  * ONNX model that finds tags in a picture of an individual, as a path or an http(s) URL ending in .onnx.
  */
 export type Finder = string;
@@ -163,7 +171,7 @@ export type Lines = string;
  */
 export type Reader = string;
 /**
- * How many digits the number has. A read with one digit more counts as its first digits, since a small check digit may follow the number; other reads are not suggested.
+ * How many digits the number has. A read with one digit more counts as its first digits, since a small check digit may follow the number; other reads name nobody.
  */
 export type Digits = number;
 
@@ -298,20 +306,17 @@ export interface HealthcheckConfig {
 	interval?: Interval1;
 }
 /**
- * Recognise individual animals of tracked classes, shared by every detector.
+ * Follow individuals of tracked classes and say who each is, in every detector.
  */
 export interface IndividualsConfig {
-	model: Model2;
+	model?: Model2;
 	labels: Labels;
 	precision?: Precision;
 	/**
 	 * Also compare coat details; needs pictures of individuals a few hundred pixels across.
 	 */
 	coat?: CoatConfig | null;
-	/**
-	 * Also read the number on each individual's tag and suggest it as the name; needs tags some 50 pixels high.
-	 */
-	tags?: TagsConfig | null;
+	providers?: ProvidersConfig;
 }
 /**
  * Compare the coat details of a track and the individuals it resembles most.
@@ -321,7 +326,49 @@ export interface CoatConfig {
 	matcher: Matcher;
 }
 /**
- * Read the number on the tag an individual wears, to suggest as its name.
+ * What else says who an individual is: a place that knows who is there, or the tag it wears.
+ */
+export interface ProvidersConfig {
+	/**
+	 * Name the individuals that leave a place where Agrigate's farm service says who is.
+	 */
+	agrigate?: AgrigateConfig | null;
+	/**
+	 * Read the number on each individual's tag and name it so; needs tags some 50 pixels high.
+	 */
+	tags?: TagsConfig | null;
+}
+/**
+ * Agrigate's farm service, which reads who is at a place from the farm's
+ * own systems, such as its milking robots.
+ */
+export interface AgrigateConfig {
+	url?: Url3;
+	token?: Token2;
+	places?: Places;
+}
+/**
+ * Per camera source, the area in its picture of each place where the farm service says who is, such as a milking robot, by the name or ID the service gives the place. An individual that a detector tracks and outlines there gets the place's name for her as she leaves.
+ */
+export interface Places {
+	/**
+	 * This interface was referenced by `Places`'s JSON-Schema definition
+	 * via the `patternProperty` "\S".
+	 */
+	[k: string]: {
+		/**
+		 * Polygon corners as x, y fractions of the picture's width and height.
+		 *
+		 * @minItems 3
+		 *
+		 * This interface was referenced by `undefined`'s JSON-Schema definition
+		 * via the `patternProperty` "\S".
+		 */
+		[k: string]: [[number, number], [number, number], [number, number], ...[number, number][]];
+	};
+}
+/**
+ * Read the number on the tag an individual wears, which is then its name.
  */
 export interface TagsConfig {
 	finder: Finder;

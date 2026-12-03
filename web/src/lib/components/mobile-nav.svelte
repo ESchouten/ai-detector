@@ -8,10 +8,11 @@
 	aria-label="Main"
 	class="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
 >
-	<ul class="mx-auto grid max-w-lg grid-cols-4">
+	<!-- Each tab is as wide as its word needs, and they share what is left. -->
+	<ul class="mx-auto flex max-w-lg">
 		{#each items as item (item.href)}
 			{@const active = isActive(item, page.url.pathname)}
-			<li>
+			<li class="flex-auto">
 				<a
 					href={item.href}
 					aria-current={active ? 'page' : undefined}

@@ -25,7 +25,7 @@
 		<PageHeader
 			{back}
 			title={saved.meta.label}
-			description="This detector follows individuals for identities. Its preset and cameras are chosen under Settings → Identities."
+			description="This detector follows individuals for identities. Its preset and cameras are chosen under Identities."
 		>
 			{#snippet actions()}
 				<Button href={resolve('/identities')}>Identities</Button>

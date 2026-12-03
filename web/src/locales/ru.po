@@ -1191,8 +1191,8 @@ msgstr "Готово"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/lib/components/recording-viewer.svelte
 #: src/lib/components/setup-finish.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Cancel"
 msgstr "Отмена"
 
@@ -1309,8 +1309,8 @@ msgstr "Оставить текущее подключение"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Saving…"
@@ -1434,7 +1434,7 @@ msgid "{0} You can still edit and save the current configuration."
 msgstr "{0} Текущую настройку всё равно можно изменить и сохранить."
 
 #: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Preset"
 msgstr "Шаблон"
 
@@ -1447,12 +1447,12 @@ msgid "Detector name"
 msgstr "Имя детектора"
 
 #: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Add a camera first"
 msgstr "Сначала добавьте камеру"
 
 #: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 msgstr "Детектор наблюдает за подключёнными вами камерами. <0><0/>Добавить камеры</0>"
 
@@ -1681,7 +1681,6 @@ msgid "Every {0} seconds while monitoring runs"
 msgstr "Каждые {0} с во время наблюдения"
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Off"
 msgstr "Выключен"
 
@@ -1690,20 +1689,18 @@ msgid "Nothing is called."
 msgstr "Ничего не вызывается."
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Change"
 msgstr "Изменить"
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Set up"
 msgstr "Настроить"
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Turn off"
 msgstr "Выключить"
 
@@ -2194,7 +2191,6 @@ msgstr "Отправить тест снова"
 #: src/lib/navigation.ts
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/devices/+page.svelte
-#: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/logs/+page.svelte
 #: src/routes/(admin)/notifications/+page.svelte
 #: src/routes/(admin)/settings/+page.svelte
@@ -2242,8 +2238,8 @@ msgid "Settings saved."
 msgstr "Настройки сохранены."
 
 #: src/routes/(admin)/advanced/+page.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Could not save settings."
 msgstr "Не удалось сохранить настройки."
 
@@ -2270,8 +2266,8 @@ msgstr "Подождите…"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
 msgstr "Сохранить"
@@ -3639,13 +3635,13 @@ msgstr "По-прежнему без наблюдения: {0}."
 
 #: src/lib/components/detector-editor.svelte
 #: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Mode"
 msgstr "Режим"
 
 #: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Default"
 msgstr "По умолчанию"
 
@@ -3862,12 +3858,9 @@ msgstr "Имя или номер"
 #: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Identities"
 msgstr "Особи"
-
-#: src/lib/navigation.ts
-msgid "Name the individuals the cameras recognise."
-msgstr "Дайте имена особям, которых распознают камеры."
 
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Left out: a different one"
@@ -4391,15 +4384,15 @@ msgstr "Шаблон особей должен содержать свои на�
 msgid "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
 msgstr "Шаблон особей не содержит Agrigate: его адрес, токен и места принадлежат каждой установке."
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "Own settings"
 msgstr "Собственные настройки"
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "On, as set in config.json."
 msgstr "Включено, как задано в config.json."
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
 msgstr "Модель пока их не узнаёт. Особь носит данное ей имя, пока за ней следит камера, а её снимки сохраняются под этим именем."
 
@@ -4457,34 +4450,30 @@ msgstr "Пока никого не распознало."
 msgid "The models of this preset cannot be downloaded now. Try again later."
 msgstr "Модели этого шаблона сейчас нельзя загрузить. Повторите попытку позже."
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Who do you want to recognise?"
 msgstr "Кого вы хотите распознавать?"
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Choose a preset. It supplies everything needed to follow them and keep their pictures."
 msgstr "Выберите шаблон. В нём есть всё, что нужно, чтобы следить за ними и хранить их снимки."
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "Nobody is followed or recognised."
 msgstr "Никто не отслеживается и не распознаётся."
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "There is no preset to turn on yet."
 msgstr "Пока нет шаблона, который можно включить."
 
 #. 0: watching.map((camera) => camera.label).join(', ')
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "Followed on {0}"
 msgstr "Отслеживаются на {0}"
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "On. Newer settings of this preset are taken by themselves."
 msgstr "Включено. Новые настройки этого шаблона применяются сами."
-
-#: src/lib/server/configuration/detectors.ts
-msgid "Identities follow individuals with this detector. Change it under Settings → Identities."
-msgstr "Особи отслеживаются этим детектором. Измените его в разделе Настройки → Особи."
 
 #: src/routes/(admin)/detectors/+page.svelte
 msgid "<0/> Follows individuals for identities"
@@ -4494,6 +4483,47 @@ msgstr "<0/> Отслеживает особей для распознавани
 msgid "An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it."
 msgstr "Особь, за которой следит камера, получает имя или номер от вас или от источника имён, и её снимки хранятся под ним."
 
+#: src/lib/server/configuration/detectors.ts
+msgid "Identities follow individuals with this detector. Change it under Identities."
+msgstr "Особи отслеживаются этим детектором. Измените его в разделе Особи."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "<0/>Change"
+msgstr "<0/>Изменить"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Identities are off"
+msgstr "Особи выключены"
+
+#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Turn on identities"
+msgstr "Включить особей"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Change identities"
+msgstr "Изменить особей"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Identity presets are unavailable"
+msgstr "Шаблоны особей недоступны"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Turn identities off…"
+msgstr "Выключить особей…"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Turn identities off?"
+msgstr "Выключить особей?"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Individuals are no longer followed or named. The names and pictures you have, and the connection to an identity provider, are kept."
+msgstr "Особи больше не отслеживаются и не получают имён. Имеющиеся имена и снимки, а также подключение к источнику имён сохраняются."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Keep identities on"
+msgstr "Оставить включёнными"
+
 #: src/routes/(admin)/detectors/add/+page.svelte
-msgid "This detector follows individuals for identities. Its preset and cameras are chosen under Settings → Identities."
-msgstr "Этот детектор отслеживает особей для распознавания. Его шаблон и камеры выбираются в разделе Настройки → Особи."
+msgid "This detector follows individuals for identities. Its preset and cameras are chosen under Identities."
+msgstr "Этот детектор отслеживает особей для распознавания. Его шаблон и камеры выбираются в разделе Особи."

@@ -32,7 +32,7 @@ export function saveDetector(
 	if (input.original && index < 0) throw new ConfigurationError('This detector no longer exists.');
 	if (ofIdentity({ config, app }, index))
 		throw new ConfigurationError(
-			'Identities follow individuals with this detector. Change it under Settings → Identities.'
+			'Identities follow individuals with this detector. Change it under Identities.'
 		);
 	if (app.detectors.some((item, i) => i !== index && item.label === input.meta.label)) {
 		throw new ConfigurationError('A detector with this name already exists.');

@@ -1191,8 +1191,8 @@ msgstr "Fatto"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/lib/components/recording-viewer.svelte
 #: src/lib/components/setup-finish.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Cancel"
 msgstr "Annulla"
 
@@ -1309,8 +1309,8 @@ msgstr "Mantieni connessione attuale"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Saving…"
@@ -1434,7 +1434,7 @@ msgid "{0} You can still edit and save the current configuration."
 msgstr "{0} Puoi comunque modificare e salvare la configurazione attuale."
 
 #: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Preset"
 msgstr "Preimpostazione"
 
@@ -1447,12 +1447,12 @@ msgid "Detector name"
 msgstr "Nome del rilevatore"
 
 #: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Add a camera first"
 msgstr "Prima aggiungi una telecamera"
 
 #: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 msgstr "Un rilevatore sorveglia le telecamere che hai connesso. <0><0/>Aggiungi telecamere</0>"
 
@@ -1681,7 +1681,6 @@ msgid "Every {0} seconds while monitoring runs"
 msgstr "Ogni {0} secondi mentre il monitoraggio è attivo"
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Off"
 msgstr "Disattivato"
 
@@ -1690,20 +1689,18 @@ msgid "Nothing is called."
 msgstr "Nessuna chiamata."
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Change"
 msgstr "Cambia"
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Set up"
 msgstr "Configura"
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Turn off"
 msgstr "Disattiva"
 
@@ -2194,7 +2191,6 @@ msgstr "Invia di nuovo il test"
 #: src/lib/navigation.ts
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/devices/+page.svelte
-#: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/logs/+page.svelte
 #: src/routes/(admin)/notifications/+page.svelte
 #: src/routes/(admin)/settings/+page.svelte
@@ -2242,8 +2238,8 @@ msgid "Settings saved."
 msgstr "Impostazioni salvate."
 
 #: src/routes/(admin)/advanced/+page.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Could not save settings."
 msgstr "Impossibile salvare le impostazioni."
 
@@ -2270,8 +2266,8 @@ msgstr "Attendi…"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
 msgstr "Salva"
@@ -3626,13 +3622,13 @@ msgstr "Ancora non sorvegliate: {0}."
 
 #: src/lib/components/detector-editor.svelte
 #: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Mode"
 msgstr "Modalità"
 
 #: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Default"
 msgstr "Predefinita"
 
@@ -3846,12 +3842,9 @@ msgstr "Nome o numero"
 #: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Identities"
 msgstr "Identità"
-
-#: src/lib/navigation.ts
-msgid "Name the individuals the cameras recognise."
-msgstr "Dai un nome agli individui che le telecamere riconoscono."
 
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Left out: a different one"
@@ -4372,15 +4365,15 @@ msgstr "Una preimpostazione di identità deve contenere le sue impostazioni."
 msgid "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
 msgstr "Una preimpostazione di identità non include Agrigate: indirizzo, token e posti sono propri di ogni installazione."
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "Own settings"
 msgstr "Impostazioni proprie"
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "On, as set in config.json."
 msgstr "Attivo, come impostato in config.json."
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
 msgstr "Nessun modello le riconosce ancora. Un’identità ha il nome che le viene dato finché una telecamera la segue, e le sue immagini vengono conservate con quel nome."
 
@@ -4438,34 +4431,30 @@ msgstr "Non ha ancora identificato nessuno."
 msgid "The models of this preset cannot be downloaded now. Try again later."
 msgstr "I modelli di questa preimpostazione non possono essere scaricati ora. Riprova più tardi."
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Who do you want to recognise?"
 msgstr "Chi vuoi riconoscere?"
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Choose a preset. It supplies everything needed to follow them and keep their pictures."
 msgstr "Scegli una preimpostazione. Fornisce tutto il necessario per seguirli e conservare le loro immagini."
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "Nobody is followed or recognised."
 msgstr "Nessuno viene seguito o riconosciuto."
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "There is no preset to turn on yet."
 msgstr "Non c’è ancora una preimpostazione da attivare."
 
 #. 0: watching.map((camera) => camera.label).join(', ')
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "Followed on {0}"
 msgstr "Seguiti su {0}"
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "On. Newer settings of this preset are taken by themselves."
 msgstr "Attive. Le impostazioni più recenti di questa preimpostazione vengono adottate automaticamente."
-
-#: src/lib/server/configuration/detectors.ts
-msgid "Identities follow individuals with this detector. Change it under Settings → Identities."
-msgstr "Le identità seguono gli individui con questo rilevatore. Modificalo in Impostazioni → Identità."
 
 #: src/routes/(admin)/detectors/+page.svelte
 msgid "<0/> Follows individuals for identities"
@@ -4475,6 +4464,47 @@ msgstr "<0/> Segue gli individui per le identità"
 msgid "An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it."
 msgstr "Un individuo seguito da una telecamera riceve un nome o un numero, da te o da un fornitore di identità, e le sue immagini vengono conservate con quel nome."
 
+#: src/lib/server/configuration/detectors.ts
+msgid "Identities follow individuals with this detector. Change it under Identities."
+msgstr "Le identità seguono gli individui con questo rilevatore. Modificalo in Identità."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "<0/>Change"
+msgstr "<0/>Cambia"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Identities are off"
+msgstr "Le identità sono disattivate"
+
+#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Turn on identities"
+msgstr "Attiva le identità"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Change identities"
+msgstr "Cambia le identità"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Identity presets are unavailable"
+msgstr "Le preimpostazioni di identità non sono disponibili"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Turn identities off…"
+msgstr "Disattiva le identità…"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Turn identities off?"
+msgstr "Disattivare le identità?"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Individuals are no longer followed or named. The names and pictures you have, and the connection to an identity provider, are kept."
+msgstr "Gli individui non vengono più seguiti né nominati. I nomi e le immagini che hai e il collegamento a un fornitore di identità vengono conservati."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Keep identities on"
+msgstr "Mantieni attive le identità"
+
 #: src/routes/(admin)/detectors/add/+page.svelte
-msgid "This detector follows individuals for identities. Its preset and cameras are chosen under Settings → Identities."
-msgstr "Questo rilevatore segue gli individui per le identità. La sua preimpostazione e le sue telecamere si scelgono in Impostazioni → Identità."
+msgid "This detector follows individuals for identities. Its preset and cameras are chosen under Identities."
+msgstr "Questo rilevatore segue gli individui per le identità. La sua preimpostazione e le sue telecamere si scelgono in Identità."

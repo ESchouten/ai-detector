@@ -442,7 +442,7 @@ test('an identity that brings its detector is turned on for the cameras a person
 	// It is the identities' own: changed with them, and gone only with them.
 	const [detector] = (await store.read()).config.detectors;
 	const renamed = { original: 'Cow Low Power', meta: { label: 'Cows' }, detector };
-	await assert.rejects(store.saveDetector(renamed), /Settings → Identities/);
+	await assert.rejects(store.saveDetector(renamed), /under Identities/);
 	await assert.rejects(store.deleteDetector('Cow Low Power'), /Turn identities off/);
 
 	// Turning off removes it, and keeps the connection and what is marked for the next time.

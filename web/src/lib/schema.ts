@@ -229,7 +229,7 @@ export type IndividualsConfig = NonNullable<Config['individuals']>;
 /** Agrigate's farm service as an installation connected it, with the places marked on its cameras. */
 export type AgrigateConfig = NonNullable<NonNullable<IndividualsConfig['providers']>['agrigate']>;
 
-/** An identity to turn on under Settings → Identities. */
+/** An identity preset to turn on under Identities. */
 export interface IdentityPreset {
 	id: string;
 	name: string;

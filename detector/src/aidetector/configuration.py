@@ -406,6 +406,61 @@ class TagsConfig(_ConfigModel):
         "counts as its first digits, since a small check digit may follow the "
         "number; other reads name nobody.",
     )
+    interval: Duration = Field(
+        description="Seconds between two looks for tags on a track's picture."
+    )
+    height_min: PositiveInt = Field(
+        description="Pixels high a tag has to be; smaller digits read as noise."
+    )
+    tag_confidence: Probability = Field(
+        description="How sure the finder must be of a tag."
+    )
+    line_confidence: Probability = Field(
+        description="How sure the lines model must be of a line of text."
+    )
+    tag_margin: Probability = Field(
+        description="Share of its size kept around an individual's box and "
+        "around a tag, so ears that stick out and a tilted tag are whole."
+    )
+    line_margin: Probability = Field(
+        description="Share of its size kept around a line of text."
+    )
+    confidence: Probability = Field(
+        description="How sure the reader must be of the digit of a number it is "
+        "least sure of, for the read to count."
+    )
+    reads_min: PositiveInt = Field(
+        description="Tag pictures a number must be read on so, to be the "
+        "individual's name."
+    )
+    kept_max: PositiveInt = Field(
+        description="The tallest tags of a track that are kept as pictures."
+    )
+
+
+class DepartureConfig(_ConfigModel):
+    """When an individual has left a place where an identity provider says
+    who is, and whether the provider's word is about it."""
+
+    inside_min: PositiveDuration = Field(
+        description="Seconds its box centre must have been inside the place."
+    )
+    outside_min: Duration = Field(
+        description="Seconds it must then have been outside the place, to have "
+        "left it; shorter is a box that flickers at the edge."
+    )
+    named_min: Duration = Field(
+        description="Seconds before it was last inside by which the provider "
+        "must have spoken; who is named just then is the next one coming in."
+    )
+    named_max: PositiveDuration = Field(
+        description="Seconds before it was last inside from which the "
+        "provider's word counts."
+    )
+    unseen_max: PositiveDuration = Field(
+        description="Seconds without its box after which another individual no "
+        "longer counts as inside the place."
+    )
 
 
 class AgrigateConfig(_ConfigModel):
@@ -451,6 +506,10 @@ class ProvidersConfig(_ConfigModel):
         description="Read the number on each individual's tag and name it so; "
         "needs tags some 50 pixels high.",
     )
+    departure: DepartureConfig = Field(
+        description="When an individual has left a provider's place and gets "
+        "the name the provider gave there."
+    )
 
 
 class VisitConfig(_ConfigModel):
@@ -458,36 +517,36 @@ class VisitConfig(_ConfigModel):
     it came by a name."""
 
     time_max: PositiveDuration = Field(
-        default=120, description="Seconds it is followed after it came by a name."
+        description="Seconds it is followed after it came by a name."
     )
     count_max: PositiveInt = Field(
-        default=20,
         description="Pictures taken in that time at most; they end the following.",
     )
-    interval: Duration = Field(
-        default=1, description="Seconds between two pictures at least."
-    )
+    interval: Duration = Field(description="Seconds between two pictures at least.")
     moved_min: Probability = Field(
-        default=0.025,
         description="How far its box has to move for the next picture, as a share "
         "of the camera picture's diagonal, unless it turned.",
     )
     turned_min: Duration = Field(
-        default=0.2,
         description="How much its box's width to height has to change for the "
         "next picture, as a logarithm, unless it moved.",
     )
     area_min: Probability = Field(
-        default=0.004,
         description="Share of the camera's picture that its box has to cover.",
     )
     edge_area_min: Probability = Field(
-        default=0.03,
         description="That share for a box that touches an edge of the camera's "
         "picture; one that touches two is never kept.",
     )
     covered_max: Probability = Field(
-        default=0.08, description="Share of its box that may lie under another box."
+        description="Share of its box that may lie under another box on a picture."
+    )
+    end_covered: Probability = Field(
+        description="Share of its box under another box at which the following "
+        "ends, since a tracker may then go on with the other individual."
+    )
+    end_away: PositiveDuration = Field(
+        description="Seconds out of sight after which the following ends."
     )
 
 
@@ -495,17 +554,14 @@ class DayConfig(_ConfigModel):
     """How many of those pictures a name keeps of one day."""
 
     count_max: PositiveInt = Field(
-        default=10,
         description="Pictures kept of one name in a day at most, in daylight, and "
         "as many in infrared light.",
     )
     side_max: PositiveInt = Field(
-        default=5,
         description="Of those, pictures of its left side at most, and as many of "
         "its right side.",
     )
     infrared_saturation: Annotated[float, Field(ge=0, le=255)] = Field(
-        default=12,
         description="A camera's picture is in infrared light when its mean colour "
         "saturation, of 255, is under this.",
     )
@@ -515,18 +571,15 @@ class ViewsConfig(_ConfigModel):
     """How a picture is told to show an individual's front, left side and so on."""
 
     walking_time: PositiveDuration = Field(
-        default=1,
         description="Seconds over which the way an individual walks tells the "
         "side it shows.",
     )
     walking_min: Probability = Field(
-        default=0.05,
         description="How far its box has to go in that time, and again in the "
         "time before it, as a share of the camera picture's diagonal, to count "
         "as walking.",
     )
     margin: Probability = Field(
-        default=0.1,
         description="With a model: how much more a picture has to be like a kept "
         "picture of one side than like any of the other side, as cosine "
         "likeness, to be given that picture's view.",
@@ -537,9 +590,9 @@ class PicturesConfig(_ConfigModel):
     """Which pictures are kept of an individual that came by a name, and how
     each is told to show its left or its right side."""
 
-    visit: VisitConfig = Field(default_factory=VisitConfig)
-    day: DayConfig = Field(default_factory=DayConfig)
-    views: ViewsConfig = Field(default_factory=ViewsConfig)
+    visit: VisitConfig
+    day: DayConfig
+    views: ViewsConfig
 
 
 class IndividualsConfig(_ConfigModel):
@@ -560,9 +613,8 @@ class IndividualsConfig(_ConfigModel):
         "its naming threshold from its own named sightings.",
     )
     compared_max: PositiveInt = Field(
-        default=10,
         description="The latest sightings kept of a name that new pictures are "
-        "compared against.",
+        "compared against."
     )
     coat: CoatConfig | None = Field(
         default=None,
@@ -570,14 +622,12 @@ class IndividualsConfig(_ConfigModel):
         "few hundred pixels across.",
     )
     providers: ProvidersConfig = Field(
-        default_factory=ProvidersConfig,
         description="What else says who an individual is: a place that knows "
-        "who is there, or the tag it wears.",
+        "who is there, or the tag it wears."
     )
     pictures: PicturesConfig = Field(
-        default_factory=PicturesConfig,
         description="Which pictures are kept of an individual that came by a "
-        "name, and how each is told to show its left or its right side.",
+        "name, and how each is told to show its left or its right side."
     )
 
     @field_validator(

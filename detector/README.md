@@ -133,25 +133,24 @@ Every exporter accepts `confidence`, `crop_padding` (`0.1`) and `export_rejected
 
 `individuals` follows individual animals, such as cows, and says who each is, in every detector that has `yolo.tracking` on and a segmentation model (`"task": "segment"`, for example `yolo26m-seg.pt`). It is off without it, and the configuration check asks for at least one such detector.
 
-```json
-"individuals": {"model": "https://example.com/cow-embeddings.onnx", "labels": "cow"}
-```
+An [identity preset](../config/README.md#identity-presets), chosen on the Identities page, fills it in: [cow.json](../config/identity/cow.json) holds a whole `individuals`. Every number of it is stated there, and the detector has none of its own: only `precision` and `providers.tags.digits` have a value when left out.
 
 Without `model` nothing is recognised: an individual has the name a person or a provider gave it for as long as its track lasts, in alerts too, and its pictures are kept under that name, for instance to train a model with. Sightings are then listed one by one instead of in look-alike groups.
 
-| Field                | Default   | Meaning                                                                                                                                                                                                                                                  |
-| -------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`              | none      | ONNX embedding model that recognises, a local file or HTTP(S) URL; you bring your own                                                                                                                                                                    |
-| `labels`             | required  | Detection classes whose tracked objects are individuals                                                                                                                                                                                                  |
-| `precision`          | `0.99`    | Share of names that must be right when the installation sets its naming threshold                                                                                                                                                                        |
-| `compared_max`       | `10`      | The latest sightings kept of a name that new pictures are compared against                                                                                                                                                                               |
-| `coat`               | off       | `{"keypoints": …, "matcher": …}`: two more ONNX models, local files or HTTP(S) URLs, that also compare coat details                                                                                                                                      |
-| `providers`          | none      | What else says who an individual is, each off unless given:                                                                                                                                                                                              |
-| `providers.tags`     | off       | `{"finder": …, "lines": …, "reader": …}`: three more ONNX models that read the number on each individual's tag, and `digits` (`4`), how many digits a number has                                                                                         |
-| `providers.agrigate` | off       | `{"url": …, "token": …, "places": …}`: [Agrigate](https://github.com/ESchouten/agrigate)'s farm service, which says who is at a place such as a milking robot; `url` is `http://localhost:8099` unless given, `token` only when the service asks for one |
-| `pictures`           | see below | Which pictures are kept of an individual that came by a name, and how each is told to show a side                                                                                                                                                        |
+| Field                 | Default  | Meaning                                                                                                                                                                                                                                                  |
+| --------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`               | none     | ONNX embedding model that recognises, a local file or HTTP(S) URL; you bring your own                                                                                                                                                                    |
+| `labels`              | required | Detection classes whose tracked objects are individuals                                                                                                                                                                                                  |
+| `precision`           | `0.99`   | Share of names that must be right when the installation sets its naming threshold                                                                                                                                                                        |
+| `compared_max`        | required | The latest sightings kept of a name that new pictures are compared against; Cow has `10`                                                                                                                                                                 |
+| `coat`                | off      | `{"keypoints": …, "matcher": …}`: two more ONNX models, local files or HTTP(S) URLs, that also compare coat details                                                                                                                                      |
+| `providers`           | required | What else says who an individual is; `tags` and `agrigate` are off unless given:                                                                                                                                                                         |
+| `providers.departure` | required | When an individual has left a provider's place and gets the name the provider gave there, see below                                                                                                                                                      |
+| `providers.tags`      | off      | `{"finder": …, "lines": …, "reader": …}`: three more ONNX models that read the number on each individual's tag, with the numbers the reader works by, see below                                                                                          |
+| `providers.agrigate`  | off      | `{"url": …, "token": …, "places": …}`: [Agrigate](https://github.com/ESchouten/agrigate)'s farm service, which says who is at a place such as a milking robot; `url` is `http://localhost:8099` unless given, `token` only when the service asks for one |
+| `pictures`            | required | Which pictures are kept of an individual that came by a name, and how each is told to show a side, see below                                                                                                                                             |
 
-`pictures` holds the numbers by which pictures of an individual that came by a name are kept, in three groups: `visit` for the pictures taken while it is followed, `day` for how many of them a name keeps of one day, and `views` for how each is told to show a side. An [identity preset](../config/README.md#identity-presets) states them, and the bundled Cow has those of the proof of concept:
+`pictures` holds the numbers by which pictures of an individual that came by a name are kept, in three groups: `visit` for the pictures taken while it is followed, `day` for how many of them a name keeps of one day, and `views` for how each is told to show a side. All are required, and the bundled Cow has those of the proof of concept:
 
 | `pictures` field          | Cow     | Meaning                                                                                                                              |
 | ------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -162,13 +161,40 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 | `visit.turned_min`        | `0.2`   | How much its box's width to height has to change for the next picture, as a logarithm, unless it moved                               |
 | `visit.area_min`          | `0.004` | Share of the camera's picture that its box has to cover                                                                              |
 | `visit.edge_area_min`     | `0.03`  | That share for a box that touches one edge; one that touches two is never kept                                                       |
-| `visit.covered_max`       | `0.08`  | Share of its box that may lie under another box                                                                                      |
+| `visit.covered_max`       | `0.08`  | Share of its box that may lie under another box on a picture                                                                         |
+| `visit.end_covered`       | `0.25`  | Share of its box under another box at which the following ends, since a tracker may then go on with the other individual             |
+| `visit.end_away`          | `10`    | Seconds out of sight after which the following ends                                                                                  |
 | `day.count_max`           | `10`    | Pictures kept of one name in a day at most, in daylight, and as many in infrared light                                               |
 | `day.side_max`            | `5`     | Of those, pictures of its left side at most, and as many of its right side                                                           |
 | `day.infrared_saturation` | `12`    | A camera's picture is in infrared light when its mean colour saturation, of 255, is under this                                       |
 | `views.walking_time`      | `1`     | Seconds over which the way it walks tells the side it shows                                                                          |
 | `views.walking_min`       | `0.05`  | How far its box has to go in that time, and again in the time before, as a share of the diagonal, to count as walking                |
 | `views.margin`            | `0.1`   | With a model: how much more a picture has to be like a kept picture of one side than like any of the other side to be given its view |
+
+`providers.departure` holds the numbers by which an individual counts as having left a place that a provider such as Agrigate names individuals at, all required:
+
+| `providers.departure` field | Cow   | Meaning                                                                                                                    |
+| --------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------- |
+| `inside_min`                | `2`   | Seconds its box centre must have been inside the place                                                                     |
+| `outside_min`               | `1`   | Seconds it must then have been outside, to have left; shorter is a box that flickers at the edge                           |
+| `named_min`                 | `0.5` | Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in |
+| `named_max`                 | `900` | Seconds before it was last inside from which the provider's word counts                                                    |
+| `unseen_max`                | `1.5` | Seconds without its box after which another individual no longer counts as inside the place                                |
+
+`providers.tags` holds, beside its three models, the numbers the reader works by. Only `digits` has a value when left out; no bundled preset reads tags, and these are the values the reader was tried with:
+
+| `providers.tags` field | Tried with | Meaning                                                                                                |
+| ---------------------- | ---------- | ------------------------------------------------------------------------------------------------------ |
+| `digits`               | `4`        | How many digits a number has; this is its value when left out                                          |
+| `interval`             | `2`        | Seconds between two looks for tags on a track's picture                                                |
+| `height_min`           | `40`       | Pixels high a tag has to be; smaller digits read as noise                                              |
+| `tag_confidence`       | `0.25`     | How sure the finder must be of a tag                                                                   |
+| `line_confidence`      | `0.1`      | How sure the lines model must be of a line of text                                                     |
+| `tag_margin`           | `0.15`     | Share of its size kept around an individual's box and around a tag, so ears and a tilted tag are whole |
+| `line_margin`          | `0.08`     | Share of its size kept around a line of text                                                           |
+| `confidence`           | `0.9`      | How sure the reader must be of the digit it is least sure of, for the read to count                    |
+| `reads_min`            | `2`        | Tag pictures a number must be read on so, to be the individual's name                                  |
+| `kept_max`             | `16`       | The tallest tags of a track that are kept as pictures                                                  |
 
 - Each track of those classes is saved once as a sighting, a few seconds after it appears: its best pictures, with the object's outline; recognition looks only inside the outline, under `individuals/sightings/` in the data folder. While the track is still in view, a picture every few seconds is added to what the sighting knows of the individual, so a name given once also covers her other sides. People name sightings in `individuals/names.json`; a name covers every sighting given it, from every camera. Unnamed sightings that look alike are listed together in `individuals/groups.json`, so a whole group can be named at once. The latest 2000 unnamed sightings are kept; named ones always are.
 - With `--live-preview`, the live boxes carry each track's sighting and name, so a person can name an individual straight from the camera picture.

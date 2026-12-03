@@ -24,17 +24,10 @@ import numpy as np
 from numpy.typing import NDArray
 
 from aidetector.adapters.individuals.coat import processor_session
+from aidetector.configuration import TagsConfig
 
 Image = NDArray[np.uint8]
 Box = tuple[int, int, int, int]
-# Smaller tags have digits of a few pixels, which read as noise.
-HEIGHT_MIN = 40
-# How sure the models must be of a tag and of a line.
-TAG_FOUND = 0.25
-LINE_FOUND = 0.1
-# Share of its size kept around a tag and around a line, so a tilted one is whole.
-TAG_MARGIN = 0.15
-LINE_MARGIN = 0.08
 # The grey Ultralytics pads a picture with to make it square.
 PADDING = 114
 
@@ -98,8 +91,9 @@ class _Detector:
 
 
 class _Reader:
-    def __init__(self, path: str):
+    def __init__(self, path: str, margin: float):
         self._session: Any = processor_session(path)
+        self._margin = margin
         model_input = self._session.get_inputs()[0]
         self._input = model_input.name
         self._size = (int(model_input.shape[3]), int(model_input.shape[2]))
@@ -116,7 +110,7 @@ class _Reader:
         """The digits of a line in a BGR picture, and how sure the model is of
         each."""
         x1, y1, x2, y2 = line
-        across, down = LINE_MARGIN * (x2 - x1), LINE_MARGIN * (y2 - y1)
+        across, down = self._margin * (x2 - x1), self._margin * (y2 - y1)
         width, height = self._size
         # The line with its margin, stretched over the whole of the input.
         left, top = x1 - across, y1 - down
@@ -148,24 +142,26 @@ class TagReader:
     """The three ONNX Runtime sessions, on the processor.
 
     Create it outside the inference runtime's scope, as the coat check: the
-    models are small, and tags vary in size.
+    models are small, and tags vary in size. `rules` are its numbers, from
+    the configuration, and the three others the models' files.
     """
 
-    def __init__(self, finder: str, lines: str, reader: str):
+    def __init__(self, rules: TagsConfig, finder: str, lines: str, reader: str):
+        self.rules = rules
         self._finder = _Detector(finder)
         self._lines = _Detector(lines)
-        self._reader = _Reader(reader)
+        self._reader = _Reader(reader, rules.line_margin)
 
     def read(self, image: Image) -> list[Tag]:
-        """The tags of at least HEIGHT_MIN pixels in a BGR picture, each with
-        the number on it; no text where its line was not found."""
-        tags = []
-        for row in self._finder.found(image, TAG_FOUND):
+        """The tags that are high enough in a BGR picture, each with the number
+        on it; no text where its line was not found."""
+        rules, tags = self.rules, []
+        for row in self._finder.found(image, rules.tag_confidence):
             x1, y1, x2, y2 = (int(value) for value in row[:4].round())
             box = (x1, y1, x2, y2)
-            if y2 - y1 < HEIGHT_MIN:
+            if y2 - y1 < rules.height_min:
                 continue
-            left, top, right, bottom = around(image, box, TAG_MARGIN)
+            left, top, right, bottom = around(image, box, rules.tag_margin)
             crop = image[top:bottom, left:right].copy()
             scale = self._lines.size / 2 / max(crop.shape[:2])
             shown = cv2.resize(
@@ -175,7 +171,7 @@ class TagReader:
                 fy=scale,
                 interpolation=cv2.INTER_CUBIC if scale > 1 else cv2.INTER_AREA,
             )
-            lines = self._lines.found(shown, LINE_FOUND)
+            lines = self._lines.found(shown, rules.line_confidence)
             lines = lines[lines[:, 5] == 0]
             text, sure = "", ()
             if len(lines):

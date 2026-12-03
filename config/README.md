@@ -90,22 +90,36 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
 {
   "individuals": {
     "labels": ["cow"],
-    "model": "https://example.com/<reid-model>.onnx",
+    "compared_max": 10,
     "pictures": {
-      "visit": { "count_max": 20 },
-      "day": { "count_max": 10, "side_max": 5 }
+      "visit": {
+        "time_max": 120,
+        "count_max": 20,
+        "interval": 1,
+        "moved_min": 0.025,
+        "turned_min": 0.2,
+        "area_min": 0.004,
+        "edge_area_min": 0.03,
+        "covered_max": 0.08,
+        "end_covered": 0.25,
+        "end_away": 10
+      },
+      "day": { "count_max": 10, "side_max": 5, "infrared_saturation": 12 },
+      "views": { "walking_time": 1, "walking_min": 0.05, "margin": 0.1 }
     },
     "providers": {
-      "tags": {
-        "finder": "https://example.com/tag-finder.onnx",
-        "lines": "https://example.com/tag-lines.onnx",
-        "reader": "https://example.com/tag-reader.onnx"
+      "departure": {
+        "inside_min": 2,
+        "outside_min": 1,
+        "named_min": 0.5,
+        "named_max": 900,
+        "unseen_max": 1.5
       }
     }
   },
   "detector": {
     "yolo": {
-      "model": "yolo26m-seg.pt",
+      "model": "yolo26l-seg.pt",
       "task": "segment",
       "tracking": true,
       "confidence": 0.5
@@ -114,8 +128,9 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
 }
 ```
 
-- Of `individuals` only `labels` is required. Without `model`, individuals are followed and named, by a person or a provider, and their pictures are kept under that name, but nothing is recognised. The bundled **Cow** is such a preset. Its modes differ in the size of the detector's model: `yolo26l-seg.pt`, `yolo26s-seg.pt` for Low Power, which a processor without a GPU keeps up with, and `yolo26x-seg.pt` for High Power.
-- `pictures` and `compared_max` hold the numbers by which pictures of a named individual are kept and their sides told, as the [detector's guide](../detector/README.md#individuals) lists them: how long it is followed, how many pictures a visit and a day give, how far it has to walk for its side to be told. The bundled files state every one of them, so that none is fixed in the program and changing a number is changing the file, in the preset and each of its modes alike, which a test compares; a number an installation's own file leaves out is the one Cow has.
+- That is the bundled **Cow**. It names no `model`, so individuals are followed and named, by a person or a provider, and their pictures are kept under that name, but nothing is recognised. Its modes differ in the size of the detector's model: `yolo26l-seg.pt`, `yolo26s-seg.pt` for Low Power, which a processor without a GPU keeps up with, and `yolo26x-seg.pt` for High Power.
+- A preset states its numbers itself: `labels`, `compared_max`, every number of `pictures` and every number of `providers.departure` are required, as the [detector's guide](../detector/README.md#individuals) lists them. None is fixed in the program and none is filled in when a file leaves it out, so changing a number is changing the file, in the preset and each of its modes alike, which a test compares. `pictures` says which pictures of a named individual are kept and how their sides are told: how long it is followed and what ends that, how many pictures a visit and a day give, how far it has to walk for its side to be told. `providers.departure` says when an individual has left a place where a provider says who is, and gets that name.
+- `providers.tags` turns on reading the number on a tag: the links to its three models, `finder`, `lines` and `reader`, and the nine numbers the reader works by, required too once tags are read.
 - `detector` holds what a detector preset holds, and its model must follow and outline: `"tracking": true` and `"task": "segment"`. Choosing such a preset asks which cameras follow the individuals, and in which part of each picture, and adds that detector on them, named after the preset; `identity.detector` in `app.json` names it. It is listed under Detectors and is changed and removed only on the Identities page. Turning identities off, or choosing a preset without `detector`, removes it. Removing the last camera it watches turns identities off.
 - A preset without `detector` needs a detector of the installation's own that follows and outlines. Until one watches a camera, the Identities page lists that as still to do.
 - **Your own model**, where the preset is chosen, takes the link to an ONNX model that recognises, for as long as no preset can name one: it becomes `individuals.model` in place of the preset's, and `identity.ownModel` in `app.json` records that it is the installation's own, so it stays when the preset gets newer settings. Emptying the field gives the preset's model again, or none. Turning identities off forgets the link.

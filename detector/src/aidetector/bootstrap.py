@@ -174,7 +174,7 @@ def _individuals_models(
     tags = (
         None
         if read is None
-        else TagReader(file(read.finder), file(read.lines), file(read.reader))
+        else TagReader(read, file(read.finder), file(read.lines), file(read.reader))
     )
     return None if config.model is None else file(config.model), coat, tags
 
@@ -227,12 +227,13 @@ def _open_places(
     """The places in a source's picture where an identity provider says who
     is, watched anew for every detector that follows the source's tracks."""
     settings = None if config is None else config.providers.agrigate
-    if settings is None:
+    if config is None or settings is None:
         return lambda source: []
     provider = Agrigate(settings)
     resources.enter_context(provider.following())
+    rules = config.providers.departure
     return lambda source: [
-        ProviderPlace(name, area, provider)
+        ProviderPlace(name, area, provider, rules)
         for name, area in settings.places.get(source, {}).items()
     ]
 

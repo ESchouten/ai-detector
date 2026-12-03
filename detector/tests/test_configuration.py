@@ -18,6 +18,7 @@ from aidetector.configuration import (
     load_config,
     source_kind,
 )
+from tests.support.individuals import TAG_RULES, cow
 
 
 def test_scalar_and_list_representations_normalize_at_boundary():
@@ -274,12 +275,12 @@ def tracked(tracking=True, task="segment"):
 
 
 def test_individuals_need_a_tracking_detector_with_a_segmentation_model():
-    individuals = {"model": "herd.onnx", "labels": "cow"}
+    individuals = cow(model="herd.onnx", labels="cow")
     config = Config.model_validate(
         {"detectors": [tracked(False), tracked()], "individuals": individuals}
     )
     assert config.individuals == IndividualsConfig(
-        model="herd.onnx", labels=("cow",), precision=0.99
+        **individuals | {"labels": ("cow",), "precision": 0.99}
     )
     for detectors in ([tracked(False)], [tracked(task="detect")]):
         with pytest.raises(ValidationError, match="tracking and a segmentation model"):
@@ -288,8 +289,7 @@ def test_individuals_need_a_tracking_detector_with_a_segmentation_model():
 
 def test_an_identity_provider_has_an_address_and_places_in_camera_pictures():
     def configured(agrigate):
-        individuals = {"model": "herd.onnx", "labels": "cow"}
-        individuals["providers"] = {"agrigate": agrigate}
+        individuals = cow(model="herd.onnx", providers={"agrigate": agrigate})
         config = Config.model_validate(
             {"detectors": [tracked()], "individuals": individuals}
         )
@@ -312,10 +312,10 @@ def test_an_identity_provider_has_an_address_and_places_in_camera_pictures():
 
 
 def test_individuals_are_followed_without_a_model_but_a_coat_check_needs_one():
-    assert IndividualsConfig(labels="cow").model is None
+    assert IndividualsConfig(**cow()).model is None
     coat = {"keypoints": "keypoints.onnx", "matcher": "matcher.onnx"}
     with pytest.raises(ValidationError, match="coat check needs a model"):
-        IndividualsConfig(labels="cow", coat=coat)
+        IndividualsConfig(**cow(coat=coat))
 
 
 @pytest.mark.parametrize(
@@ -329,7 +329,7 @@ def test_individuals_are_followed_without_a_model_but_a_coat_check_needs_one():
 )
 def test_the_individuals_model_must_be_onnx(model, valid):
     try:
-        IndividualsConfig(model=model, labels=("cow",))
+        IndividualsConfig(**cow(model=model))
     except ValidationError as error:
         assert not valid
         assert "must be an ONNX file" in str(error)
@@ -339,27 +339,26 @@ def test_the_individuals_model_must_be_onnx(model, valid):
 
 def test_a_coat_check_needs_both_of_its_models_as_onnx():
     coat = {"keypoints": "keypoints.onnx", "matcher": "https://example.invalid/m.onnx"}
-    config = IndividualsConfig(model="herd.onnx", labels="cow", coat=coat)
+    config = IndividualsConfig(**cow(model="herd.onnx", coat=coat))
     assert config.coat is not None
     assert config.coat.keypoints == "keypoints.onnx"
     for invalid in ({"keypoints": "keypoints.onnx"}, coat | {"matcher": "matcher.pt"}):
         with pytest.raises(ValidationError):
-            IndividualsConfig(model="herd.onnx", labels="cow", coat=invalid)
+            IndividualsConfig(**cow(model="herd.onnx", coat=invalid))
 
 
 def test_reading_tags_needs_its_three_models_as_onnx():
     tags = {"finder": "finder.onnx", "lines": "lines.onnx", "reader": "reader.onnx"}
-    read = IndividualsConfig(
-        model="herd.onnx", labels="cow", providers={"tags": tags}
-    ).providers.tags
+    tags |= TAG_RULES
+    read = IndividualsConfig(**cow(providers={"tags": tags})).providers.tags
     assert read is not None
     assert (read.reader, read.digits) == ("reader.onnx", 4)
     for invalid in (
-        {"finder": "finder.onnx", "lines": "lines.onnx"},
+        {key: value for key, value in tags.items() if key != "reader"},
         tags | {"reader": "reader.pt"},
         tags | {"digits": 0},
+        # Its numbers come from the configuration: it has none of its own.
+        {key: value for key, value in tags.items() if key != "confidence"},
     ):
         with pytest.raises(ValidationError):
-            IndividualsConfig(
-                model="herd.onnx", labels="cow", providers={"tags": invalid}
-            )
+            IndividualsConfig(**cow(providers={"tags": invalid}))

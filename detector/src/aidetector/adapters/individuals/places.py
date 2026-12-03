@@ -14,21 +14,13 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol
 
+from aidetector.configuration import DepartureConfig
 from aidetector.domain.models import Area, inside
 
 logger = logging.getLogger(__name__)
-# Seconds a track's box centre must have been inside the place, and then
-# outside it, before it has left; shorter is a box that flickers at the edge.
-STAYED = 2.0
-OUTSIDE = 1.0
-# The provider's word counts when it is no older than RECENT, and EARLIER than
-# the moment the track was last inside: who it names just then is the next one
-# coming in.
-RECENT = timedelta(minutes=15)
-EARLIER = timedelta(seconds=0.5)
-# Seconds without its box after which a track is no longer in the place, and
-# after which it is forgotten.
-UNSEEN = 1.5
+# Seconds without its box after which a track in a place is forgotten. How
+# long it must have been inside and then outside to have left, and which word
+# of the provider is about it, are `providers.departure` in the configuration.
 FORGOTTEN = 30.0
 
 
@@ -57,10 +49,13 @@ class _Stay:
 class ProviderPlace:
     """One place in one camera's picture, and the tracks in and around it."""
 
-    def __init__(self, name: str, area: Area, provider: Provider):
+    def __init__(
+        self, name: str, area: Area, provider: Provider, rules: DepartureConfig
+    ):
         self.name = name
         self.area = area
         self.provider = provider
+        self.rules = rules
         self._stays: dict[int, _Stay] = {}
         # What the provider said until here has named a track.
         self._named_until = datetime.min
@@ -87,17 +82,20 @@ class ProviderPlace:
         if any(
             other.outside is None
             and other.inside > stay.inside
-            and (now - other.seen).total_seconds() < UNSEEN
+            and (now - other.seen).total_seconds() < self.rules.unseen_max
             for other in self._stays.values()
         ):
             reason = "another has been inside for longer"
         elif self.provider.serving(self.name, last):
             reason = "the place was still busy with its visitor"
         else:
+            until = last - timedelta(seconds=self.rules.named_min)
             name = self.provider.named(
-                self.name, max(self._named_until, last - RECENT), last - EARLIER
+                self.name,
+                max(self._named_until, last - timedelta(seconds=self.rules.named_max)),
+                until,
             )
-            self._named_until = last - EARLIER
+            self._named_until = until
             if name is not None:
                 logger.info("Track %d left %s: %s", track_id, self.name, name)
                 return name
@@ -117,9 +115,9 @@ class ProviderPlace:
             stay = self._stays[track_id]
             if (
                 stay.left
-                or stay.inside < STAYED
+                or stay.inside < self.rules.inside_min
                 or stay.outside is None
-                or (now - stay.outside).total_seconds() < OUTSIDE
+                or (now - stay.outside).total_seconds() < self.rules.outside_min
             ):
                 continue
             stay.left = True

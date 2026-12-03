@@ -48,7 +48,7 @@ from aidetector.adapters.individuals.scoring import (
     self_set_threshold,
     with_coat,
 )
-from aidetector.adapters.individuals.tags import TAG_MARGIN, Tag, TagReader, around
+from aidetector.adapters.individuals.tags import Tag, TagReader, around
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import IdentificationUnavailable, camera_id
@@ -56,6 +56,7 @@ from aidetector.configuration import (
     DayConfig,
     IndividualsConfig,
     PicturesConfig,
+    TagsConfig,
     ViewsConfig,
 )
 from aidetector.domain.models import (
@@ -126,14 +127,11 @@ DESCRIBED_MAX = 64
 REGROUPING = 30.0
 # Seconds between looks at names.json for live pictures.
 LOOKING = 1.0
-# With a tag reader, a saved track's picture is searched for tags every
-# TAG_LOOK seconds of source time, when the reader has time. A number is the
-# track's name once the reader was TAG_SURE of it on TAG_AGREEING tag pictures,
-# and the TAG_CROPS tallest tags are kept as pictures.
-TAG_LOOK = 2.0
-TAG_SURE = 0.9
-TAG_AGREEING = 2
-TAG_CROPS = 16
+# With a tag reader, a saved track's picture is searched for tags now and
+# then, in source time, when the reader has time. A number is the track's name
+# once the reader was sure of it on enough tag pictures, and the tallest tags
+# are kept as pictures; `providers.tags` in the configuration says how often,
+# how sure and how many.
 # A track that came by a name is followed for a time, until another box
 # covers it, since a tracker may then go on with the other one, or until it
 # has gone. A picture of it is taken when the last one is old enough and it
@@ -611,9 +609,10 @@ class _Tags:
         self.kept: datetime | None = None
         self.unkept = False
 
-    def add(self, tags: Sequence[Tag], picture: Image, digits: int) -> None:
+    def add(self, tags: Sequence[Tag], picture: Image, rules: TagsConfig) -> None:
         """Count the numbers the reader is sure of, each with its surest tag,
         and keep the tallest tags."""
+        digits = rules.digits
         for tag in tags:
             # A digit too many is the small check digit printed after a number,
             # which the reader need not be sure of.
@@ -621,7 +620,7 @@ class _Tags:
             if len(text) == digits + 1:
                 text, sure = text[:digits], sure[:digits]
             if (
-                min(sure, default=0.0) < TAG_SURE
+                min(sure, default=0.0) < rules.confidence
                 or len(text) != digits
                 or not (text.isascii() and text.isdigit())
             ):
@@ -638,9 +637,11 @@ class _Tags:
         self.unkept = True
         self.crops = sorted(
             [*self.crops, *tags], key=lambda tag: tag.crop.shape[0], reverse=True
-        )[:TAG_CROPS]
+        )[: rules.kept_max]
         agreed = [
-            number for number, read in self.sure.items() if read.times >= TAG_AGREEING
+            number
+            for number, read in self.sure.items()
+            if read.times >= rules.reads_min
         ]
         self.number = max(
             agreed, key=lambda number: self.sure[number].times, default=None
@@ -759,8 +760,6 @@ class Herd:
         self.model = model
         self.coat = None if coat is None else CoatCheck(coat, self.sightings)
         self.tags = tags
-        read = config.providers.tags
-        self.digits = 0 if read is None else read.digits
         self.labels = frozenset(config.labels)
         self.precision = config.precision
         self.rules = config.pictures
@@ -1732,7 +1731,7 @@ class TrackIdentifier:
             observation is not None
             and box is not None
             and (observation.date - left).total_seconds() < rules.visit.time_max
-            and not _covered(box, observation.boxes)
+            and not _covered(box, observation.boxes, rules.visit.end_covered)
         ):
             visit.add(
                 observation, box, _view(track.places, observation, box, rules.views)
@@ -1802,7 +1801,7 @@ class TrackIdentifier:
             return
         moment = track.looked = observation.date
         left, top, right, bottom = around(
-            observation.image, (box.x1, box.y1, box.x2, box.y2), TAG_MARGIN
+            observation.image, (box.x1, box.y1, box.x2, box.y2), reader.rules.tag_margin
         )
         picture = observation.image[top:bottom, left:right].copy()
         outline = np.asarray(box.outline, np.int32).reshape(-1, 2) - (left, top)
@@ -1819,7 +1818,7 @@ class TrackIdentifier:
                     if not len(outline) or _worn(tag, outline)
                 ],
                 picture,
-                self.herd.digits,
+                reader.rules,
             )
             # The number it is sure of is the track's name, as a provider's is.
             if tags.number is not None and tags.number != number:
@@ -1852,7 +1851,10 @@ class TrackIdentifier:
         if (now - track.asked).total_seconds() >= track.later.spacing:
             self._look_later(tracks, track, observation, box)
         reader = self.herd.tags
-        if reader is not None and (now - track.looked).total_seconds() >= TAG_LOOK:
+        if (
+            reader is not None
+            and (now - track.looked).total_seconds() >= reader.rules.interval
+        ):
             self._look_for_tags(source, reader, track, observation, box)
 
     def _keep_later(self, track: _Track) -> None:
@@ -1908,7 +1910,7 @@ class TrackIdentifier:
         gone, and keep the others' later pictures now and then."""
         for track_id, track in list(tracks.items()):
             away = (now - track.last).total_seconds()
-            if away >= GONE:
+            if away >= self.herd.rules.visit.end_away:
                 self._follow(source, track_id, track)
             if away >= FORGOTTEN:
                 del tracks[track_id]

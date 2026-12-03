@@ -12,7 +12,7 @@ import {
 	readPresetChoices
 } from '../src/lib/server/configuration/preset-files.ts';
 import type { DetectorConfig } from '../src/lib/schema.ts';
-import { readTestPresets } from './support/configuration.ts';
+import { cowIndividuals, readTestPresets, tagRules } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
 
 const fixture = (t: TestContext) => temporaryDirectory(t, 'detector-presets-');
@@ -219,8 +219,8 @@ test('the bundled identities bring a detector that follows and outlines cows, an
 
 test('an identity preset is named after its file and says what individuals are recognised with, without Agrigate', async (t) => {
 	const directory = await fixture(t);
-	const tags = { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx' };
-	const cow = { model: 'herd.onnx', labels: 'cow', providers: { tags } };
+	const tags = { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx', ...tagRules };
+	const cow = cowIndividuals({ model: 'herd.onnx', providers: { tags } });
 	const file = { individuals: cow };
 	await writeFile(path.join(directory, 'dairy-cow.json'), JSON.stringify(file));
 	const presets = [{ id: 'dairy-cow', name: 'Dairy Cow', individuals: cow }];
@@ -230,22 +230,24 @@ test('an identity preset is named after its file and says what individuals are r
 		presets
 	);
 	// Without a model, individuals are followed and named, and not recognised.
-	const unrecognised = { individuals: { labels: 'cow' } };
-	assert.deepEqual(identityFromFile('cow.json', unrecognised).individuals, { labels: 'cow' });
+	const unrecognised = { individuals: cowIndividuals() };
+	assert.deepEqual(identityFromFile('cow.json', unrecognised).individuals, cowIndividuals());
 	// One can bring the detector that follows them, as a detector preset holds one.
 	const follows = { yolo: { model: 'yolo26m-seg.pt', task: 'segment', tracking: true } };
 	const brought = identityFromFile('cow.json', { ...unrecognised, detector: follows });
-	assert.deepEqual(brought.individuals, { labels: 'cow' });
+	assert.deepEqual(brought.individuals, cowIndividuals());
 	assert.deepEqual(brought.detector?.detection.source, []);
 	assert.equal(brought.detector?.yolo?.model, 'yolo26m-seg.pt');
 	// Agrigate's address, token and places are each installation's own.
 	const agrigate = { url: 'http://farm.local:8099' };
 	for (const [invalid, message] of [
-		[{ individuals: { model: 'herd.onnx' } }, /Invalid preset "dairy-cow.json"/],
+		// It states its numbers itself: which pictures are kept, and when a place's name is taken.
+		[{ individuals: { labels: 'cow' } }, /Invalid preset "dairy-cow.json"/],
+		[{ individuals: { ...cow, pictures: undefined } }, /Invalid preset "dairy-cow.json"/],
 		// Its settings are under `individuals`, and nothing else is beside them and `detector`.
 		[cow, /holds "individuals"/],
 		[{ ...file, yolo: { model: 'custom.pt' } }, /holds "individuals"/],
-		[{ individuals: { ...cow, providers: { agrigate } } }, /leaves out Agrigate/],
+		[{ individuals: cowIndividuals({ providers: { agrigate } }) }, /leaves out Agrigate/],
 		[{ ...unrecognised, detector: { yolo: { model: 'yolo26m.pt' } } }, /follows and outlines/]
 	] as const)
 		assert.throws(() => identityFromFile('dairy-cow.json', invalid), message);

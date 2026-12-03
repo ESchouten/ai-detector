@@ -1,7 +1,9 @@
 import numpy as np
 import pytest
 
-from aidetector.adapters.individuals.tags import HEIGHT_MIN, TagReader
+from aidetector.adapters.individuals.tags import TagReader
+from aidetector.configuration import TagsConfig
+from tests.support.individuals import TAG_RULES
 from tests.support.onnx_model import write_tag_models
 
 WHITE, GREY = (255, 255, 255), (190, 190, 190)
@@ -15,8 +17,17 @@ def picture(tag, colour=WHITE, width=90, height=90):
     return image
 
 
+def rules(finder, lines, reader):
+    return TagsConfig(finder=finder, lines=lines, reader=reader, **TAG_RULES)
+
+
+def tag_reader(tmp_path):
+    models = write_tag_models(tmp_path)
+    return TagReader(rules(*models), *models)
+
+
 def test_a_tags_number_is_read_where_the_tag_is_found(tmp_path):
-    reader = TagReader(*write_tag_models(tmp_path))
+    reader = tag_reader(tmp_path)
 
     [tag] = reader.read(picture((20, 30, 50, 80)))
 
@@ -28,7 +39,7 @@ def test_a_tags_number_is_read_where_the_tag_is_found(tmp_path):
 
 
 def test_the_reader_is_less_sure_of_a_number_it_can_hardly_read(tmp_path):
-    reader = TagReader(*write_tag_models(tmp_path))
+    reader = tag_reader(tmp_path)
 
     [tag] = reader.read(picture((20, 30, 50, 80), GREY))
 
@@ -37,7 +48,7 @@ def test_the_reader_is_less_sure_of_a_number_it_can_hardly_read(tmp_path):
 
 
 def test_a_picture_larger_than_the_finder_takes_is_shrunk_to_fit(tmp_path):
-    reader = TagReader(*write_tag_models(tmp_path))
+    reader = tag_reader(tmp_path)
 
     [tag] = reader.read(picture((40, 60, 100, 160), width=540, height=576))
 
@@ -46,9 +57,9 @@ def test_a_picture_larger_than_the_finder_takes_is_shrunk_to_fit(tmp_path):
 
 
 def test_tags_too_small_to_read_and_pictures_without_a_tag_give_nothing(tmp_path):
-    reader = TagReader(*write_tag_models(tmp_path))
+    reader = tag_reader(tmp_path)
 
-    assert reader.read(picture((20, 30, 50, 30 + HEIGHT_MIN - 1))) == []
+    assert reader.read(picture((20, 30, 50, 30 + TAG_RULES["height_min"] - 1))) == []
     assert reader.read(picture((0, 0, 0, 0))) == []
 
 
@@ -56,4 +67,4 @@ def test_a_reader_without_a_charset_is_refused(tmp_path):
     finder, lines, _ = write_tag_models(tmp_path)
 
     with pytest.raises(ValueError, match="charset"):
-        TagReader(finder, lines, lines)
+        TagReader(rules(finder, lines, lines), finder, lines, lines)

@@ -93,21 +93,18 @@
       "description": "How many of those pictures a name keeps of one day.",
       "properties": {
         "count_max": {
-          "default": 10,
           "description": "Pictures kept of one name in a day at most, in daylight, and as many in infrared light.",
           "exclusiveMinimum": 0,
           "title": "Count Max",
           "type": "integer"
         },
         "side_max": {
-          "default": 5,
           "description": "Of those, pictures of its left side at most, and as many of its right side.",
           "exclusiveMinimum": 0,
           "title": "Side Max",
           "type": "integer"
         },
         "infrared_saturation": {
-          "default": 12,
           "description": "A camera's picture is in infrared light when its mean colour saturation, of 255, is under this.",
           "maximum": 255,
           "minimum": 0,
@@ -115,7 +112,57 @@
           "type": "number"
         }
       },
+      "required": [
+        "count_max",
+        "side_max",
+        "infrared_saturation"
+      ],
       "title": "DayConfig",
+      "type": "object"
+    },
+    "DepartureConfig": {
+      "additionalProperties": false,
+      "description": "When an individual has left a place where an identity provider says\nwho is, and whether the provider's word is about it.",
+      "properties": {
+        "inside_min": {
+          "description": "Seconds its box centre must have been inside the place.",
+          "exclusiveMinimum": 0,
+          "title": "Inside Min",
+          "type": "number"
+        },
+        "outside_min": {
+          "description": "Seconds it must then have been outside the place, to have left it; shorter is a box that flickers at the edge.",
+          "minimum": 0,
+          "title": "Outside Min",
+          "type": "number"
+        },
+        "named_min": {
+          "description": "Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in.",
+          "minimum": 0,
+          "title": "Named Min",
+          "type": "number"
+        },
+        "named_max": {
+          "description": "Seconds before it was last inside from which the provider's word counts.",
+          "exclusiveMinimum": 0,
+          "title": "Named Max",
+          "type": "number"
+        },
+        "unseen_max": {
+          "description": "Seconds without its box after which another individual no longer counts as inside the place.",
+          "exclusiveMinimum": 0,
+          "title": "Unseen Max",
+          "type": "number"
+        }
+      },
+      "required": [
+        "inside_min",
+        "outside_min",
+        "named_min",
+        "named_max",
+        "unseen_max"
+      ],
+      "title": "DepartureConfig",
       "type": "object"
     },
     "DetectorConfig": {
@@ -415,7 +462,6 @@
           "type": "number"
         },
         "compared_max": {
-          "default": 10,
           "description": "The latest sightings kept of a name that new pictures are compared against.",
           "exclusiveMinimum": 0,
           "title": "Compared Max",
@@ -443,7 +489,10 @@
         }
       },
       "required": [
-        "labels"
+        "labels",
+        "compared_max",
+        "providers",
+        "pictures"
       ],
       "title": "IndividualsConfig",
       "type": "object"
@@ -494,6 +543,11 @@
           "$ref": "#/$defs/ViewsConfig"
         }
       },
+      "required": [
+        "visit",
+        "day",
+        "views"
+      ],
       "title": "PicturesConfig",
       "type": "object"
     },
@@ -524,8 +578,15 @@
           ],
           "default": null,
           "description": "Read the number on each individual's tag and name it so; needs tags some 50 pixels high."
+        },
+        "departure": {
+          "$ref": "#/$defs/DepartureConfig",
+          "description": "When an individual has left a provider's place and gets the name the provider gave there."
         }
       },
+      "required": [
+        "departure"
+      ],
       "title": "ProvidersConfig",
       "type": "object"
     },
@@ -655,12 +716,80 @@
           "exclusiveMinimum": 0,
           "title": "Digits",
           "type": "integer"
+        },
+        "interval": {
+          "description": "Seconds between two looks for tags on a track's picture.",
+          "minimum": 0,
+          "title": "Interval",
+          "type": "number"
+        },
+        "height_min": {
+          "description": "Pixels high a tag has to be; smaller digits read as noise.",
+          "exclusiveMinimum": 0,
+          "title": "Height Min",
+          "type": "integer"
+        },
+        "tag_confidence": {
+          "description": "How sure the finder must be of a tag.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Tag Confidence",
+          "type": "number"
+        },
+        "line_confidence": {
+          "description": "How sure the lines model must be of a line of text.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Line Confidence",
+          "type": "number"
+        },
+        "tag_margin": {
+          "description": "Share of its size kept around an individual's box and around a tag, so ears that stick out and a tilted tag are whole.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Tag Margin",
+          "type": "number"
+        },
+        "line_margin": {
+          "description": "Share of its size kept around a line of text.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Line Margin",
+          "type": "number"
+        },
+        "confidence": {
+          "description": "How sure the reader must be of the digit of a number it is least sure of, for the read to count.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "reads_min": {
+          "description": "Tag pictures a number must be read on so, to be the individual's name.",
+          "exclusiveMinimum": 0,
+          "title": "Reads Min",
+          "type": "integer"
+        },
+        "kept_max": {
+          "description": "The tallest tags of a track that are kept as pictures.",
+          "exclusiveMinimum": 0,
+          "title": "Kept Max",
+          "type": "integer"
         }
       },
       "required": [
         "finder",
         "lines",
-        "reader"
+        "reader",
+        "interval",
+        "height_min",
+        "tag_confidence",
+        "line_confidence",
+        "tag_margin",
+        "line_margin",
+        "confidence",
+        "reads_min",
+        "kept_max"
       ],
       "title": "TagsConfig",
       "type": "object"
@@ -918,14 +1047,12 @@
       "description": "How a picture is told to show an individual's front, left side and so on.",
       "properties": {
         "walking_time": {
-          "default": 1,
           "description": "Seconds over which the way an individual walks tells the side it shows.",
           "exclusiveMinimum": 0,
           "title": "Walking Time",
           "type": "number"
         },
         "walking_min": {
-          "default": 0.05,
           "description": "How far its box has to go in that time, and again in the time before it, as a share of the camera picture's diagonal, to count as walking.",
           "maximum": 1,
           "minimum": 0,
@@ -933,7 +1060,6 @@
           "type": "number"
         },
         "margin": {
-          "default": 0.1,
           "description": "With a model: how much more a picture has to be like a kept picture of one side than like any of the other side, as cosine likeness, to be given that picture's view.",
           "maximum": 1,
           "minimum": 0,
@@ -941,6 +1067,11 @@
           "type": "number"
         }
       },
+      "required": [
+        "walking_time",
+        "walking_min",
+        "margin"
+      ],
       "title": "ViewsConfig",
       "type": "object"
     },
@@ -949,28 +1080,24 @@
       "description": "Which pictures are taken of an individual while it is followed, after\nit came by a name.",
       "properties": {
         "time_max": {
-          "default": 120,
           "description": "Seconds it is followed after it came by a name.",
           "exclusiveMinimum": 0,
           "title": "Time Max",
           "type": "number"
         },
         "count_max": {
-          "default": 20,
           "description": "Pictures taken in that time at most; they end the following.",
           "exclusiveMinimum": 0,
           "title": "Count Max",
           "type": "integer"
         },
         "interval": {
-          "default": 1,
           "description": "Seconds between two pictures at least.",
           "minimum": 0,
           "title": "Interval",
           "type": "number"
         },
         "moved_min": {
-          "default": 0.025,
           "description": "How far its box has to move for the next picture, as a share of the camera picture's diagonal, unless it turned.",
           "maximum": 1,
           "minimum": 0,
@@ -978,14 +1105,12 @@
           "type": "number"
         },
         "turned_min": {
-          "default": 0.2,
           "description": "How much its box's width to height has to change for the next picture, as a logarithm, unless it moved.",
           "minimum": 0,
           "title": "Turned Min",
           "type": "number"
         },
         "area_min": {
-          "default": 0.004,
           "description": "Share of the camera's picture that its box has to cover.",
           "maximum": 1,
           "minimum": 0,
@@ -993,7 +1118,6 @@
           "type": "number"
         },
         "edge_area_min": {
-          "default": 0.03,
           "description": "That share for a box that touches an edge of the camera's picture; one that touches two is never kept.",
           "maximum": 1,
           "minimum": 0,
@@ -1001,14 +1125,38 @@
           "type": "number"
         },
         "covered_max": {
-          "default": 0.08,
-          "description": "Share of its box that may lie under another box.",
+          "description": "Share of its box that may lie under another box on a picture.",
           "maximum": 1,
           "minimum": 0,
           "title": "Covered Max",
           "type": "number"
+        },
+        "end_covered": {
+          "description": "Share of its box under another box at which the following ends, since a tracker may then go on with the other individual.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "End Covered",
+          "type": "number"
+        },
+        "end_away": {
+          "description": "Seconds out of sight after which the following ends.",
+          "exclusiveMinimum": 0,
+          "title": "End Away",
+          "type": "number"
         }
       },
+      "required": [
+        "time_max",
+        "count_max",
+        "interval",
+        "moved_min",
+        "turned_min",
+        "area_min",
+        "edge_area_min",
+        "covered_max",
+        "end_covered",
+        "end_away"
+      ],
       "title": "VisitConfig",
       "type": "object"
     },

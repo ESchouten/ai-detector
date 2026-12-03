@@ -6,6 +6,7 @@ import {
 	publishedPresets,
 	withPublished
 } from '../src/lib/server/configuration/published-presets.ts';
+import { cowIndividuals, tagRules } from './support/configuration.ts';
 
 const folder = 'https://presets.example.test/folder';
 const signal = () => AbortSignal.timeout(5000);
@@ -99,9 +100,14 @@ test('a model counts as available only when its address answers; a bare name is 
 test('an identity counts as available only when every model it names answers', async (t) => {
 	const at = (name: string) => `https://models.example.test/${name}.onnx`;
 	publish(t, Object.fromEntries(['herd', 'finder', 'lines'].map((name) => [at(name), 'weights'])));
-	const tags = (reader: string) => ({ finder: at('finder'), lines: at('lines'), reader });
+	const tags = (reader: string) => ({
+		finder: at('finder'),
+		lines: at('lines'),
+		reader,
+		...tagRules
+	});
 	const identity = (reader: string, model = 'yolo26m-seg.pt') => ({
-		individuals: { model: at('herd'), labels: 'cow', providers: { tags: tags(reader) } },
+		individuals: cowIndividuals({ model: at('herd'), providers: { tags: tags(reader) } }),
 		detector: { detection: { source: [] }, yolo: { model } }
 	});
 	assert.equal(await identityAvailable(identity('reader.onnx'), signal()), true);

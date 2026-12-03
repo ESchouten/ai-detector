@@ -23,8 +23,9 @@ from aidetector.adapters.individuals.records import (
 )
 from aidetector.adapters.individuals.tags import TagReader
 from aidetector.application.ports import IdentificationUnavailable, camera_id
-from aidetector.configuration import IndividualsConfig
+from aidetector.configuration import DepartureConfig, IndividualsConfig
 from aidetector.domain.models import BoundingBox, DetectionEvent, Observation
+from tests.support.individuals import TAG_RULES, cow
 from tests.support.onnx_model import (
     write_coat_models,
     write_embedding_model,
@@ -63,26 +64,33 @@ def event(day, cows, frames=3, label="cow"):
     )
 
 
-def herd_of(tmp_path, metadata=None, coat=False, tags="", recognising=True, **settings):
+def herd_of(
+    tmp_path,
+    metadata=None,
+    coat=False,
+    tags="",
+    recognising=True,
+    reading=None,
+    **settings,
+):
     path = tmp_path / ("model.onnx" if metadata is None else "other.onnx")
     write_embedding_model(path, metadata=metadata)
     model = EmbeddingModel(str(path), model_key(str(path))) if recognising else None
-    finder, lines, reader = write_tag_models(tmp_path, tags) if tags else (None,) * 3
+    if tags:
+        finder, lines, reader = write_tag_models(tmp_path, tags)
+        read = {"finder": finder, "lines": lines, "reader": reader}
+        read |= TAG_RULES | (reading or {})
+        settings["providers"] = {"tags": read}
+    config = IndividualsConfig(
+        **cow(model=str(path) if recognising else None, **settings)
+    )
+    read = config.providers.tags
     return Herd(
         tmp_path / "individuals",
         model,
-        IndividualsConfig(
-            model=str(path) if recognising else None,
-            labels="cow",
-            providers={
-                "tags": {"finder": finder, "lines": lines, "reader": reader}
-                if tags
-                else None
-            },
-            **settings,
-        ),
+        config,
         CoatModel(*write_coat_models(tmp_path)) if coat else None,
-        TagReader(finder, lines, reader) if tags else None,
+        read and TagReader(read, read.finder, read.lines, read.reader),
     )
 
 
@@ -881,8 +889,7 @@ def test_tag_pictures_are_written_now_and_then_and_only_the_tallest_kept(
     tmp_path, monkeypatch
 ):
     monkeypatch.setattr(herd_module, "KEEPING", 4)
-    monkeypatch.setattr(herd_module, "TAG_CROPS", 3)
-    herd = herd_of(tmp_path, tags="5359")
+    herd = herd_of(tmp_path, tags="5359", reading={"kept_max": 3})
     identifier = TrackIdentifier(herd)
 
     watch_tagged(identifier, 14, GREY)
@@ -938,9 +945,12 @@ class Robot:
         return False
 
 
+DEPARTURE = DepartureConfig(**cow()["providers"]["departure"])
+
+
 def at_robot(herd, *names):
     return TrackIdentifier(
-        herd, {SOURCE: [ProviderPlace("Robot 1", ROBOT, Robot(*names))]}
+        herd, {SOURCE: [ProviderPlace("Robot 1", ROBOT, Robot(*names), DEPARTURE)]}
     )
 
 
@@ -1287,8 +1297,10 @@ def test_a_persons_word_stands_above_a_providers_and_the_last_provider_above_the
     monkeypatch.setattr(herd_module, "LOOKING", 0)
     herd = herd_of(tmp_path, recognising=False, pictures={"visit": {"time_max": 3}})
     # A second place in the right quarter of the picture: PLACES[3] is in it.
-    gate = ProviderPlace("Gate", ((0.7, 0), (1, 0), (1, 1), (0.7, 1)), Robot("233"))
-    robot = ProviderPlace("Robot 1", ROBOT, Robot("412"))
+    gate = ProviderPlace(
+        "Gate", ((0.7, 0), (1, 0), (1, 1), (0.7, 1)), Robot("233"), DEPARTURE
+    )
+    robot = ProviderPlace("Robot 1", ROBOT, Robot("412"), DEPARTURE)
     identifier = TrackIdentifier(herd, {SOURCE: [robot, gate]})
 
     def shown():

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +9,33 @@ import { temporaryDirectory } from './files.ts';
 
 type StoreArguments = ConstructorParameters<typeof ConfigurationStore>;
 type Runtime = NonNullable<ReturnType<NonNullable<StoreArguments[1]>>>;
+
+const cowPreset = JSON.parse(
+	readFileSync(new URL('../../../config/identity/cow.json', import.meta.url), 'utf8')
+);
+
+/** The numbers a preset states for reading tags. */
+export const tagRules = {
+	interval: 2,
+	height_min: 40,
+	tag_confidence: 0.25,
+	line_confidence: 0.1,
+	tag_margin: 0.15,
+	line_margin: 0.08,
+	confidence: 0.9,
+	reads_min: 2,
+	kept_max: 16
+};
+
+/** The Cow preset's `individuals` with a test's own settings; its providers come beside the preset's. */
+export function cowIndividuals(changes: Record<string, unknown> & { providers?: object } = {}) {
+	const individuals = structuredClone(cowPreset.individuals);
+	return {
+		...individuals,
+		...changes,
+		providers: { ...individuals.providers, ...changes.providers }
+	};
+}
 
 export function readTestPresets() {
 	return loadPresets(fileURLToPath(new URL('../../../config/detector/', import.meta.url)));

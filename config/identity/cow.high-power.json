@@ -11,7 +11,9 @@
                 "turned_min": 0.2,
                 "area_min": 0.004,
                 "edge_area_min": 0.03,
-                "covered_max": 0.08
+                "covered_max": 0.08,
+                "end_covered": 0.25,
+                "end_away": 10
             },
             "day": {
                 "count_max": 10,
@@ -22,6 +24,15 @@
                 "walking_time": 1,
                 "walking_min": 0.05,
                 "margin": 0.1
+            }
+        },
+        "providers": {
+            "departure": {
+                "inside_min": 2,
+                "outside_min": 1,
+                "named_min": 0.5,
+                "named_max": 900,
+                "unseen_max": 1.5
             }
         }
     },

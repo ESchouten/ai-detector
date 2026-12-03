@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from aidetector.cli import main
+from tests.support.individuals import TAG_RULES, cow
 from tests.support.status import status_records
 
 SOURCE = Path(__file__).resolve().parents[1] / "src"
@@ -305,15 +306,15 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
         json.dumps(
             {
                 "onnx": {"provider": "CPUExecutionProvider"},
-                "individuals": {
-                    "model": "herd.onnx",
-                    "labels": "cow",
-                    "coat": {"keypoints": "keypoints.onnx", "matcher": "matcher.onnx"},
-                    "providers": {
+                "individuals": cow(
+                    model="herd.onnx",
+                    coat={"keypoints": "keypoints.onnx", "matcher": "matcher.onnx"},
+                    providers={
                         "tags": {
                             "finder": "finder.onnx",
                             "lines": "lines.onnx",
                             "reader": "reader.onnx",
+                            **TAG_RULES,
                         },
                         # Nothing answers there: who is where stays unknown.
                         "agrigate": {
@@ -323,7 +324,7 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
                             },
                         },
                     },
-                },
+                ),
                 "detectors": [
                     {
                         "detection": {"source": str(source)},
@@ -390,7 +391,7 @@ def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
         json.dumps(
             {
                 "onnx": {"provider": "CPUExecutionProvider"},
-                "individuals": {"labels": "cow"},
+                "individuals": cow(),
                 "detectors": [
                     {
                         "detection": {"source": str(source)},

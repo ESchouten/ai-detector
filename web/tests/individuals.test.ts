@@ -14,7 +14,7 @@ import { identityFromFile } from '../src/lib/server/configuration/preset-files.t
 import { exportIdentities } from '../src/lib/server/identities-export.ts';
 import { IndividualsFolder, SightingMissingError } from '../src/lib/server/individuals-folder.ts';
 import { writeJson } from '../src/lib/server/json-file.ts';
-import { settingsStore } from './support/configuration.ts';
+import { cowIndividuals, settingsStore, tagRules } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
 
 const id = (digit: string) => digit.repeat(32);
@@ -288,6 +288,8 @@ test('a sighting carries the number read from its tag once the detector is sure 
 	assert.equal(group.shown[0].tag?.number, '5359');
 });
 
+const { departure } = cowIndividuals().providers;
+
 test('a milking robot is connected and marked in the picture of a camera, which it follows', async (t) => {
 	const source = 'rtsp://camera.local/barn';
 	const { files, store } = await settingsStore(t);
@@ -302,10 +304,10 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 	await assert.rejects(store.saveIdentityProvider(connection), /Turn on identities/);
 
 	// Another provider, which reads the number on a tag, is set beside it and stays.
-	const tags = { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx' };
+	const tags = { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx', ...tagRules };
 	await writeJson(files.config, {
 		detectors: [detector],
-		individuals: { model: 'herd.onnx', labels: 'cow', providers: { tags } }
+		individuals: cowIndividuals({ model: 'herd.onnx', providers: { tags } })
 	});
 	await store.saveIdentityProvider(connection);
 	assert.deepEqual(await agrigate(), { url: connection.url, token: null });
@@ -339,7 +341,7 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 
 	await store.saveIdentityProvider(null);
 	assert.equal(await agrigate(), undefined);
-	assert.deepEqual((await store.read()).config.individuals?.providers, { tags });
+	assert.deepEqual((await store.read()).config.individuals?.providers, { departure, tags });
 });
 
 test('identities are turned on from a preset and follow it, while Agrigate stays the installation’s own', async (t) => {
@@ -347,10 +349,10 @@ test('identities are turned on from a preset and follow it, while Agrigate stays
 	await writeJson(files.config, { detectors: [] });
 	await writeJson(files.app, {});
 	const model = (version: number) => `https://models.example.test/herd-${version}.onnx`;
-	const cow = identityFromFile('cow.json', { individuals: { model: model(1), labels: 'cow' } });
+	const cow = identityFromFile('cow.json', { individuals: cowIndividuals({ model: model(1) }) });
 	await store.saveIdentity(cow);
 	let saved = await store.read();
-	assert.deepEqual(saved.config.individuals, { ...cow.individuals, providers: {} });
+	assert.deepEqual(saved.config.individuals, cow.individuals);
 	assert.deepEqual(saved.app.identity, {
 		preset: 'cow',
 		presetVersion: identityVersion(cow.individuals)
@@ -362,22 +364,22 @@ test('identities are turned on from a preset and follow it, while Agrigate stays
 	assert.equal(newerIdentity(await store.read(), [cow]), undefined);
 
 	// A newer file names another model and reads tags too.
-	const tags = { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx' };
+	const tags = { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx', ...tagRules };
 	const newer = identityFromFile('cow.json', {
-		individuals: { model: model(2), labels: 'cow', providers: { tags } }
+		individuals: cowIndividuals({ model: model(2), providers: { tags } })
 	});
 	assert.equal(newerIdentity(await store.read(), [newer]), newer);
 	assert.equal(await store.followIdentity(newer), true);
 	saved = await store.read();
 	assert.deepEqual(saved.config.individuals, {
 		...newer.individuals,
-		providers: { tags, agrigate }
+		providers: { departure, tags, agrigate }
 	});
 	assert.equal(saved.app.identity?.presetVersion, identityVersion(newer.individuals));
 	assert.equal(await store.followIdentity(newer), false);
 
 	// With updating switched off they keep the settings they have, by themselves and when saved.
-	const newest = identityFromFile('cow.json', { individuals: { model: model(3), labels: 'cow' } });
+	const newest = identityFromFile('cow.json', { individuals: cowIndividuals({ model: model(3) }) });
 	await store.saveIdentity(newest, undefined, false);
 	saved = await store.read();
 	assert.equal(saved.config.individuals?.model, model(2));
@@ -405,7 +407,7 @@ test('an installation’s own model comes in place of the preset’s and stays w
 	await writeJson(files.config, { detectors: [] });
 	await writeJson(files.app, {});
 	const own = 'https://models.example.test/own.onnx';
-	const cow = identityFromFile('cow.json', { individuals: { labels: 'cow' } });
+	const cow = identityFromFile('cow.json', { individuals: cowIndividuals() });
 	await store.saveIdentity(cow, undefined, true, own);
 	let saved = await store.read();
 	assert.equal(saved.config.individuals?.model, own);
@@ -418,7 +420,7 @@ test('an installation’s own model comes in place of the preset’s and stays w
 
 	// A newer file is followed and the own model stays, also when the preset names one.
 	const newer = identityFromFile('cow.json', {
-		individuals: { model: 'https://models.example.test/herd.onnx', labels: 'cow', precision: 0.95 }
+		individuals: cowIndividuals({ model: 'https://models.example.test/herd.onnx', precision: 0.95 })
 	});
 	assert.equal(await store.followIdentity(newer), true);
 	saved = await store.read();
@@ -443,7 +445,7 @@ test('an identity that brings its detector is turned on for the cameras a person
 	const barn = await store.saveCamera({ source: both[0], label: 'Barn' });
 	await store.saveCamera({ source: both[1], label: 'Yard' });
 	const follows = (model: string) => ({ yolo: { model, task: 'segment', tracking: true } });
-	const individuals = { labels: 'cow' };
+	const individuals = cowIndividuals();
 	const cow = identityFromFile('cow.json', { individuals, detector: follows('yolo26m-seg.pt') });
 	const detectors = async () => {
 		const { config, app } = await store.read();

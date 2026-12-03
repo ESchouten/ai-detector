@@ -591,42 +591,22 @@ class DayConfig(_ConfigModel):
         description="Pictures kept of one name in a day at most, in daylight, and "
         "as many in infrared light.",
     )
-    side_max: PositiveInt = Field(
-        description="Of those, pictures of its left side at most, and as many of "
-        "its right side.",
-    )
     infrared_saturation: Annotated[float, Field(ge=0, le=255)] = Field(
         description="A camera's picture is in infrared light when its mean colour "
         "saturation, of 255, is under this.",
     )
 
 
-class ViewsConfig(_ConfigModel):
-    """How a picture is told to show an individual's front, left side and so on."""
-
-    walking_time: PositiveDuration = Field(
-        description="Seconds over which the way an individual walks tells the "
-        "side it shows.",
-    )
-    walking_min: Probability = Field(
-        description="How far its box has to go in that time, and again in the "
-        "time before it, as a share of the camera picture's diagonal, to count "
-        "as walking.",
-    )
-    margin: Probability = Field(
-        description="With a model: how much more a picture has to be like a kept "
-        "picture of one side than like any of the other side, as cosine "
-        "likeness, to be given that picture's view.",
-    )
-
-
 class PicturesConfig(_ConfigModel):
-    """Which pictures are kept of an individual that came by a name, and how
-    each is told to show its left or its right side."""
+    """Which pictures are kept of an individual that came by a name."""
 
     visit: VisitConfig
     day: DayConfig
-    views: ViewsConfig
+    alike_max: Probability = Field(
+        description="With a model: a picture is kept when it is less like every "
+        "picture kept under its name than this, as cosine likeness, so the "
+        "pictures of a name differ.",
+    )
 
 
 class IndividualsConfig(_ConfigModel):

@@ -98,12 +98,6 @@
           "title": "Count Max",
           "type": "integer"
         },
-        "side_max": {
-          "description": "Of those, pictures of its left side at most, and as many of its right side.",
-          "exclusiveMinimum": 0,
-          "title": "Side Max",
-          "type": "integer"
-        },
         "infrared_saturation": {
           "description": "A camera's picture is in infrared light when its mean colour saturation, of 255, is under this.",
           "maximum": 255,
@@ -114,7 +108,6 @@
       },
       "required": [
         "count_max",
-        "side_max",
         "infrared_saturation"
       ],
       "title": "DayConfig",
@@ -531,7 +524,7 @@
     },
     "PicturesConfig": {
       "additionalProperties": false,
-      "description": "Which pictures are kept of an individual that came by a name, and how\neach is told to show its left or its right side.",
+      "description": "Which pictures are kept of an individual that came by a name.",
       "properties": {
         "visit": {
           "$ref": "#/$defs/VisitConfig"
@@ -539,14 +532,18 @@
         "day": {
           "$ref": "#/$defs/DayConfig"
         },
-        "views": {
-          "$ref": "#/$defs/ViewsConfig"
+        "alike_max": {
+          "description": "With a model: a picture is kept when it is less like every picture kept under its name than this, as cosine likeness, so the pictures of a name differ.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Alike Max",
+          "type": "number"
         }
       },
       "required": [
         "visit",
         "day",
-        "views"
+        "alike_max"
       ],
       "title": "PicturesConfig",
       "type": "object"
@@ -1061,39 +1058,6 @@
         ]
       },
       "title": "VLMConfig",
-      "type": "object"
-    },
-    "ViewsConfig": {
-      "additionalProperties": false,
-      "description": "How a picture is told to show an individual's front, left side and so on.",
-      "properties": {
-        "walking_time": {
-          "description": "Seconds over which the way an individual walks tells the side it shows.",
-          "exclusiveMinimum": 0,
-          "title": "Walking Time",
-          "type": "number"
-        },
-        "walking_min": {
-          "description": "How far its box has to go in that time, and again in the time before it, as a share of the camera picture's diagonal, to count as walking.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Walking Min",
-          "type": "number"
-        },
-        "margin": {
-          "description": "With a model: how much more a picture has to be like a kept picture of one side than like any of the other side, as cosine likeness, to be given that picture's view.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Margin",
-          "type": "number"
-        }
-      },
-      "required": [
-        "walking_time",
-        "walking_min",
-        "margin"
-      ],
-      "title": "ViewsConfig",
       "type": "object"
     },
     "VisitConfig": {

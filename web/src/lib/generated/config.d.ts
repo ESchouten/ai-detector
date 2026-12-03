@@ -283,25 +283,13 @@ export type EndAway = number;
  */
 export type CountMax1 = number;
 /**
- * Of those, pictures of its left side at most, and as many of its right side.
- */
-export type SideMax = number;
-/**
  * A camera's picture is in infrared light when its mean colour saturation, of 255, is under this.
  */
 export type InfraredSaturation = number;
 /**
- * Seconds over which the way an individual walks tells the side it shows.
+ * With a model: a picture is kept when it is less like every picture kept under its name than this, as cosine likeness, so the pictures of a name differ.
  */
-export type WalkingTime = number;
-/**
- * How far its box has to go in that time, and again in the time before it, as a share of the camera picture's diagonal, to count as walking.
- */
-export type WalkingMin = number;
-/**
- * With a model: how much more a picture has to be like a kept picture of one side than like any of the other side, as cosine likeness, to be given that picture's view.
- */
-export type Margin1 = number;
+export type AlikeMax = number;
 
 export interface Config {
 	$schema?: $Schema;
@@ -540,7 +528,7 @@ export interface DepartureConfig {
 export interface PicturesConfig {
 	visit: VisitConfig;
 	day: DayConfig;
-	views: ViewsConfig;
+	alike_max: AlikeMax;
 }
 /**
  * Which pictures are taken of an individual while it is followed, after
@@ -563,14 +551,5 @@ export interface VisitConfig {
  */
 export interface DayConfig {
 	count_max: CountMax1;
-	side_max: SideMax;
 	infrared_saturation: InfraredSaturation;
-}
-/**
- * How a picture is told to show an individual's front, left side and so on.
- */
-export interface ViewsConfig {
-	walking_time: WalkingTime;
-	walking_min: WalkingMin;
-	margin: Margin1;
 }

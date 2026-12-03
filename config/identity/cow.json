@@ -17,14 +17,9 @@
             },
             "day": {
                 "count_max": 10,
-                "side_max": 5,
                 "infrared_saturation": 12
             },
-            "views": {
-                "walking_time": 1,
-                "walking_min": 0.05,
-                "margin": 0.1
-            }
+            "alike_max": 0.8
         },
         "providers": {
             "departure": {

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
@@ -385,57 +386,82 @@ class CoatConfig(_ConfigModel):
     )
 
 
-class TagsConfig(_ConfigModel):
-    """Read the number on the tag an individual wears, which is then its name."""
+class ReaderConfig(_ConfigModel):
+    """Read the name an individual carries on itself in characters, such as
+    the number on the tag it wears, which is then its name."""
 
     finder: OnnxFile = Field(
-        description="ONNX model that finds tags in a picture of an individual, as "
-        "a path or an http(s) URL ending in .onnx."
+        description="ONNX model that finds, in a picture of an individual, what "
+        "carries its name, such as a tag, as a path or an http(s) URL ending "
+        "in .onnx."
     )
     lines: OnnxFile = Field(
-        description="ONNX model that finds the lines of text on a tag, as a path "
-        "or an http(s) URL ending in .onnx."
+        description="ONNX model that finds the lines of text on what was found, "
+        "as a path or an http(s) URL ending in .onnx."
     )
     reader: OnnxFile = Field(
         description="ONNX model that reads a line of text, as a path or an "
         "http(s) URL ending in .onnx."
     )
-    digits: PositiveInt = Field(
-        default=4,
-        description="How many digits the number has. A read with one digit more "
-        "counts as its first digits, since a small check digit may follow the "
-        "number; other reads name nobody.",
+    characters: NonEmptyString | None = Field(
+        default=None,
+        description="The characters the reader may read, such as 0123456789, "
+        "of those its model knows; all of them unless given.",
+    )
+    pattern: NonEmptyString | None = Field(
+        default=None,
+        description="Regular expression that the whole of a read has to match "
+        "to count; its first group, when it has one, is the name, so "
+        "(\\d{4})\\d? takes four digits and leaves out a check digit after "
+        "them. Every read counts unless given.",
     )
     interval: Duration = Field(
-        description="Seconds between two looks for tags on a track's picture."
+        description="Seconds between two looks at a track's picture."
     )
     height_min: PositiveInt = Field(
-        description="Pixels high a tag has to be; smaller digits read as noise."
+        description="Pixels high what the finder found has to be; smaller "
+        "characters read as noise."
     )
-    tag_confidence: Probability = Field(
-        description="How sure the finder must be of a tag."
+    finder_confidence: Probability = Field(
+        description="How sure the finder must be of what it found."
     )
-    line_confidence: Probability = Field(
+    lines_confidence: Probability = Field(
         description="How sure the lines model must be of a line of text."
     )
-    tag_margin: Probability = Field(
+    margin: Probability = Field(
         description="Share of its size kept around an individual's box and "
-        "around a tag, so ears that stick out and a tilted tag are whole."
+        "around what the finder found, so what sticks out of a box, such as an "
+        "ear, and what hangs tilted are whole."
     )
     line_margin: Probability = Field(
         description="Share of its size kept around a line of text."
     )
     confidence: Probability = Field(
-        description="How sure the reader must be of the digit of a number it is "
-        "least sure of, for the read to count."
+        description="How sure the reader must be of the character of a name it "
+        "is least sure of, for the read to count."
     )
     reads_min: PositiveInt = Field(
-        description="Tag pictures a number must be read on so, to be the "
-        "individual's name."
+        description="Pictures a name must be read on so, to be the individual's name."
     )
     kept_max: PositiveInt = Field(
-        description="The tallest tags of a track that are kept as pictures."
+        description="The tallest finds of a track that are kept as pictures, to "
+        "train a reader with."
     )
+
+    @field_validator("pattern")
+    @classmethod
+    def regular_expression(cls, value: str | None) -> str | None:
+        if value is not None:
+            try:
+                re.compile(value)
+            except re.error as error:
+                raise ValueError(f"is not a regular expression: {error}") from error
+        return value
+
+
+# A reader's name says who gave a name, and its files in a sighting start
+# with it.
+ReaderName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]*$")]
 
 
 class DepartureConfig(_ConfigModel):
@@ -501,15 +527,23 @@ class ProvidersConfig(_ConfigModel):
         description="Name the individuals that leave a place where Agrigate's "
         "farm service says who is.",
     )
-    tags: TagsConfig | None = Field(
-        default=None,
-        description="Read the number on each individual's tag and name it so; "
-        "needs tags some 50 pixels high.",
+    readers: dict[ReaderName, ReaderConfig] = Field(
+        default_factory=dict,
+        description="Read the name each individual carries on itself, such as "
+        "the number on its tag, and name it so; each reader by a name of its "
+        "own, such as ear-tag, under which it names.",
     )
     departure: DepartureConfig = Field(
         description="When an individual has left a provider's place and gets "
         "the name the provider gave there."
     )
+
+    @field_validator("readers")
+    @classmethod
+    def own_names(cls, value: dict[str, ReaderConfig]) -> dict[str, ReaderConfig]:
+        if taken := {"person", "agrigate"} & value.keys():
+            raise ValueError(f"A reader cannot be called {min(taken)}")
+        return value
 
 
 class VisitConfig(_ConfigModel):
@@ -623,7 +657,7 @@ class IndividualsConfig(_ConfigModel):
     )
     providers: ProvidersConfig = Field(
         description="What else says who an individual is: a place that knows "
-        "who is there, or the tag it wears."
+        "who is there, or the name it carries on itself."
     )
     pictures: PicturesConfig = Field(
         description="Which pictures are kept of an individual that came by a "

@@ -5,13 +5,16 @@ import json
 from pathlib import Path
 
 _COW = Path(__file__).resolve().parents[3] / "config" / "identity" / "cow.json"
-# No bundled preset reads tags; these are the numbers its reader was tried with.
-TAG_RULES = {
+# No bundled preset has a reader; these are what one that reads the four
+# digits on an ear tag was tried with.
+READER_RULES = {
+    "characters": "0123456789",
+    "pattern": r"(\d{4})\d?",
     "interval": 2,
     "height_min": 40,
-    "tag_confidence": 0.25,
-    "line_confidence": 0.1,
-    "tag_margin": 0.15,
+    "finder_confidence": 0.25,
+    "lines_confidence": 0.1,
+    "margin": 0.15,
     "line_margin": 0.08,
     "confidence": 0.9,
     "reads_min": 2,

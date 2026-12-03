@@ -4211,10 +4211,6 @@ msgstr "否"
 msgid "This picture was named {0} before."
 msgstr "这张图片之前被命名为 {0}。"
 
-#: src/lib/components/live-naming.svelte
-msgid "This number was read from its tag."
-msgstr "这个号码是从它的标牌上读出的。"
-
 #: src/lib/components/detection-area.svelte
 msgid "Not in this picture"
 msgstr "不在这个画面中"
@@ -4494,3 +4490,7 @@ msgstr "识别它们的 ONNX 模型的链接（如果您有的话）。没有模
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "身份预设包含 \"individuals\"，如果自带检测器，还包含 \"detector\"。"
+
+#: src/lib/components/live-naming.svelte
+msgid "This name was read from this picture."
+msgstr "此名称是从这张图片中读取的。"

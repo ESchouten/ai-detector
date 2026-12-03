@@ -4266,10 +4266,6 @@ msgstr "Нет"
 msgid "This picture was named {0} before."
 msgstr "Это фото раньше получило имя {0}."
 
-#: src/lib/components/live-naming.svelte
-msgid "This number was read from its tag."
-msgstr "Этот номер прочитан с бирки."
-
 #: src/lib/components/detection-area.svelte
 msgid "Not in this picture"
 msgstr "Нет на этом изображении"
@@ -4552,3 +4548,7 @@ msgstr "Ссылка на модель ONNX, которая их распозн�
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "Шаблон распознавания особей содержит \"individuals\" и, если приносит детектор, \"detector\"."
+
+#: src/lib/components/live-naming.svelte
+msgid "This name was read from this picture."
+msgstr "Это имя прочитано с этого изображения."

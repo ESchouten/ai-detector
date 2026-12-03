@@ -4248,10 +4248,6 @@ msgstr "Não"
 msgid "This picture was named {0} before."
 msgstr "Esta foto já recebeu o nome {0}."
 
-#: src/lib/components/live-naming.svelte
-msgid "This number was read from its tag."
-msgstr "Este número foi lido na marca."
-
 #: src/lib/components/detection-area.svelte
 msgid "Not in this picture"
 msgstr "Não está nesta imagem"
@@ -4533,3 +4529,7 @@ msgstr "O link para um modelo ONNX que os reconhece, se você tiver um. Sem mode
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "Uma predefinição de identidades contém \"individuals\" e, quando traz um, \"detector\"."
+
+#: src/lib/components/live-naming.svelte
+msgid "This name was read from this picture."
+msgstr "Este nome foi lido nesta imagem."

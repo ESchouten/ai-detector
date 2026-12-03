@@ -4230,10 +4230,6 @@ msgstr "No"
 msgid "This picture was named {0} before."
 msgstr "This picture was named {0} before."
 
-#: src/lib/components/live-naming.svelte
-msgid "This number was read from its tag."
-msgstr "This number was read from its tag."
-
 #: src/lib/components/detection-area.svelte
 msgid "Not in this picture"
 msgstr "Not in this picture"
@@ -4514,3 +4510,7 @@ msgstr "The link to an ONNX model that recognises them, if you have one. Without
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
+
+#: src/lib/components/live-naming.svelte
+msgid "This name was read from this picture."
+msgstr "This name was read from this picture."

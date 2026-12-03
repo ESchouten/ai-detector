@@ -10,10 +10,18 @@ export interface Sighting {
 	/** Each picture's outline as [x, y] points in its pixels; none without segmentation. */
 	outlines: [number, number][][];
 	/**
-	 * The number the detector read from the tag it wears, which names its track: read from
-	 * tag-read.jpg, which is the part `box` (x1, y1, x2, y2) of tag-picture.jpg.
+	 * The names the detector's readers read on it, such as the number on the tag it wears, each of
+	 * which names its track: read from read-<reader>-found.jpg, which is the part `box` (x1, y1, x2,
+	 * y2) of read-<reader>-picture.jpg.
 	 */
-	tag: { number: string; box: [number, number, number, number] } | null;
+	reads: SightingRead[];
+}
+
+export interface SightingRead {
+	/** The reader's name in the configuration, such as `ear-tag`. */
+	reader: string;
+	name: string;
+	box: [number, number, number, number];
 }
 
 /** Unnamed sightings that look alike, to name at once. */

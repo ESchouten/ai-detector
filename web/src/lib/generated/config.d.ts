@@ -163,11 +163,11 @@ export type Url3 = string;
  */
 export type Token2 = string | null;
 /**
- * ONNX model that finds tags in a picture of an individual, as a path or an http(s) URL ending in .onnx.
+ * ONNX model that finds, in a picture of an individual, what carries its name, such as a tag, as a path or an http(s) URL ending in .onnx.
  */
 export type Finder = string;
 /**
- * ONNX model that finds the lines of text on a tag, as a path or an http(s) URL ending in .onnx.
+ * ONNX model that finds the lines of text on what was found, as a path or an http(s) URL ending in .onnx.
  */
 export type Lines = string;
 /**
@@ -175,43 +175,47 @@ export type Lines = string;
  */
 export type Reader = string;
 /**
- * How many digits the number has. A read with one digit more counts as its first digits, since a small check digit may follow the number; other reads name nobody.
+ * The characters the reader may read, such as 0123456789, of those its model knows; all of them unless given.
  */
-export type Digits = number;
+export type Characters = string | null;
 /**
- * Seconds between two looks for tags on a track's picture.
+ * Regular expression that the whole of a read has to match to count; its first group, when it has one, is the name, so (\d{4})\d? takes four digits and leaves out a check digit after them. Every read counts unless given.
+ */
+export type Pattern = string | null;
+/**
+ * Seconds between two looks at a track's picture.
  */
 export type Interval2 = number;
 /**
- * Pixels high a tag has to be; smaller digits read as noise.
+ * Pixels high what the finder found has to be; smaller characters read as noise.
  */
 export type HeightMin = number;
 /**
- * How sure the finder must be of a tag.
+ * How sure the finder must be of what it found.
  */
-export type TagConfidence = number;
+export type FinderConfidence = number;
 /**
  * How sure the lines model must be of a line of text.
  */
-export type LineConfidence = number;
+export type LinesConfidence = number;
 /**
- * Share of its size kept around an individual's box and around a tag, so ears that stick out and a tilted tag are whole.
+ * Share of its size kept around an individual's box and around what the finder found, so what sticks out of a box, such as an ear, and what hangs tilted are whole.
  */
-export type TagMargin = number;
+export type Margin = number;
 /**
  * Share of its size kept around a line of text.
  */
 export type LineMargin = number;
 /**
- * How sure the reader must be of the digit of a number it is least sure of, for the read to count.
+ * How sure the reader must be of the character of a name it is least sure of, for the read to count.
  */
 export type Confidence4 = number;
 /**
- * Tag pictures a number must be read on so, to be the individual's name.
+ * Pictures a name must be read on so, to be the individual's name.
  */
 export type ReadsMin = number;
 /**
- * The tallest tags of a track that are kept as pictures.
+ * The tallest finds of a track that are kept as pictures, to train a reader with.
  */
 export type KeptMax = number;
 /**
@@ -297,7 +301,7 @@ export type WalkingMin = number;
 /**
  * With a model: how much more a picture has to be like a kept picture of one side than like any of the other side, as cosine likeness, to be given that picture's view.
  */
-export type Margin = number;
+export type Margin1 = number;
 
 export interface Config {
 	$schema?: $Schema;
@@ -452,17 +456,14 @@ export interface CoatConfig {
 	matcher: Matcher;
 }
 /**
- * What else says who an individual is: a place that knows who is there, or the tag it wears.
+ * What else says who an individual is: a place that knows who is there, or the name it carries on itself.
  */
 export interface ProvidersConfig {
 	/**
 	 * Name the individuals that leave a place where Agrigate's farm service says who is.
 	 */
 	agrigate?: AgrigateConfig | null;
-	/**
-	 * Read the number on each individual's tag and name it so; needs tags some 50 pixels high.
-	 */
-	tags?: TagsConfig | null;
+	readers?: Readers;
 	departure: DepartureConfig;
 }
 /**
@@ -495,18 +496,29 @@ export interface Places {
 	};
 }
 /**
- * Read the number on the tag an individual wears, which is then its name.
+ * Read the name each individual carries on itself, such as the number on its tag, and name it so; each reader by a name of its own, such as ear-tag, under which it names.
  */
-export interface TagsConfig {
+export interface Readers {
+	[k: string]: ReaderConfig;
+}
+/**
+ * Read the name an individual carries on itself in characters, such as
+ * the number on the tag it wears, which is then its name.
+ *
+ * This interface was referenced by `Readers`'s JSON-Schema definition
+ * via the `patternProperty` "^[a-z][a-z0-9-]*$".
+ */
+export interface ReaderConfig {
 	finder: Finder;
 	lines: Lines;
 	reader: Reader;
-	digits?: Digits;
+	characters?: Characters;
+	pattern?: Pattern;
 	interval: Interval2;
 	height_min: HeightMin;
-	tag_confidence: TagConfidence;
-	line_confidence: LineConfidence;
-	tag_margin: TagMargin;
+	finder_confidence: FinderConfidence;
+	lines_confidence: LinesConfidence;
+	margin: Margin;
 	line_margin: LineMargin;
 	confidence: Confidence4;
 	reads_min: ReadsMin;
@@ -560,5 +572,5 @@ export interface DayConfig {
 export interface ViewsConfig {
 	walking_time: WalkingTime;
 	walking_min: WalkingMin;
-	margin: Margin;
+	margin: Margin1;
 }

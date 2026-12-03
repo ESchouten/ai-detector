@@ -18,7 +18,7 @@ from aidetector.configuration import (
     load_config,
     source_kind,
 )
-from tests.support.individuals import TAG_RULES, cow
+from tests.support.individuals import READER_RULES, cow
 
 
 def test_scalar_and_list_representations_normalize_at_boundary():
@@ -347,18 +347,30 @@ def test_a_coat_check_needs_both_of_its_models_as_onnx():
             IndividualsConfig(**cow(model="herd.onnx", coat=invalid))
 
 
-def test_reading_tags_needs_its_three_models_as_onnx():
-    tags = {"finder": "finder.onnx", "lines": "lines.onnx", "reader": "reader.onnx"}
-    tags |= TAG_RULES
-    read = IndividualsConfig(**cow(providers={"tags": tags})).providers.tags
-    assert read is not None
-    assert (read.reader, read.digits) == ("reader.onnx", 4)
+def test_a_reader_has_a_name_its_three_models_as_onnx_and_its_numbers():
+    tag = {"finder": "finder.onnx", "lines": "lines.onnx", "reader": "reader.onnx"}
+    tag |= READER_RULES
+
+    def providers(readers):
+        return IndividualsConfig(**cow(providers={"readers": readers})).providers
+
+    assert providers({}).readers == {}
+    read = providers({"ear-tag": tag}).readers["ear-tag"]
+    assert (read.reader, read.pattern) == ("reader.onnx", r"(\d{4})\d?")
+    # Without them every read counts, in any character the model knows.
+    free = providers({"ear-tag": tag | {"pattern": None, "characters": None}})
+    assert free.readers["ear-tag"].pattern is None
     for invalid in (
-        {key: value for key, value in tags.items() if key != "reader"},
-        tags | {"reader": "reader.pt"},
-        tags | {"digits": 0},
+        {key: value for key, value in tag.items() if key != "reader"},
+        tag | {"reader": "reader.pt"},
+        tag | {"pattern": "(\\d{4"},
+        tag | {"characters": ""},
         # Its numbers come from the configuration: it has none of its own.
-        {key: value for key, value in tags.items() if key != "confidence"},
+        {key: value for key, value in tag.items() if key != "confidence"},
     ):
         with pytest.raises(ValidationError):
-            IndividualsConfig(**cow(providers={"tags": invalid}))
+            providers({"ear-tag": invalid})
+    # Its name is who gave a name and starts its files: no person or place.
+    for name in ("person", "agrigate", "Ear tag", ""):
+        with pytest.raises(ValidationError):
+            providers({name: tag})

@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from aidetector.cli import main
-from tests.support.individuals import TAG_RULES, cow
+from tests.support.individuals import READER_RULES, cow
 from tests.support.status import status_records
 
 SOURCE = Path(__file__).resolve().parents[1] / "src"
@@ -291,7 +291,7 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
         write_coat_models,
         write_detection_model,
         write_embedding_model,
-        write_tag_models,
+        write_reader_models,
     )
 
     source = tmp_path / "input.png"
@@ -301,7 +301,7 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
     write_detection_model(tmp_path / "model.onnx", box=(6, 6, 58, 58), segment=True)
     write_embedding_model(tmp_path / "herd.onnx")
     write_coat_models(tmp_path)
-    write_tag_models(tmp_path)
+    write_reader_models(tmp_path)
     (tmp_path / "config.json").write_text(
         json.dumps(
             {
@@ -310,11 +310,13 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
                     model="herd.onnx",
                     coat={"keypoints": "keypoints.onnx", "matcher": "matcher.onnx"},
                     providers={
-                        "tags": {
-                            "finder": "finder.onnx",
-                            "lines": "lines.onnx",
-                            "reader": "reader.onnx",
-                            **TAG_RULES,
+                        "readers": {
+                            "ear-tag": {
+                                "finder": "finder.onnx",
+                                "lines": "lines.onnx",
+                                "reader": "reader.onnx",
+                                **READER_RULES,
+                            }
                         },
                         # Nothing answers there: who is where stays unknown.
                         "agrigate": {
@@ -372,7 +374,7 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
     assert [candidate["name"] for candidate in suggested["candidates"]] == ["412"]
     assert "Individuals: 412" in logs
     assert "Comparing coat details too" in logs
-    assert "Reading the numbers on tags too" in logs
+    assert "Reading names too, on the processor, with ear-tag" in logs
     assert "Asking Agrigate who is at which place" in logs
     assert "Naming the individuals that leave Robot 1 on camera" in logs
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import shutil
 import tempfile
 from bisect import bisect_left
@@ -26,17 +27,19 @@ from aidetector.adapters.individuals.coat import CoatModel, Described
 from aidetector.adapters.individuals.embedding import EmbeddingModel
 from aidetector.adapters.individuals.grouping import group
 from aidetector.adapters.individuals.places import ProviderPlace
+from aidetector.adapters.individuals.readers import Reader, Reading, around
 from aidetector.adapters.individuals.records import (
     CoatRecord,
     Given,
     GroupsFile,
     NamesFile,
     ProvidedFile,
+    ReadCrop,
+    ReadRecord,
+    ReadsRecord,
     SightingGroup,
     SightingRecord,
     Suggestion,
-    TagCrop,
-    TagRecord,
     View,
 )
 from aidetector.adapters.individuals.scoring import (
@@ -48,7 +51,6 @@ from aidetector.adapters.individuals.scoring import (
     self_set_threshold,
     with_coat,
 )
-from aidetector.adapters.individuals.tags import Tag, TagReader, around
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import IdentificationUnavailable, camera_id
@@ -56,7 +58,7 @@ from aidetector.configuration import (
     DayConfig,
     IndividualsConfig,
     PicturesConfig,
-    TagsConfig,
+    ReaderConfig,
     ViewsConfig,
 )
 from aidetector.domain.models import (
@@ -127,11 +129,11 @@ DESCRIBED_MAX = 64
 REGROUPING = 30.0
 # Seconds between looks at names.json for live pictures.
 LOOKING = 1.0
-# With a tag reader, a saved track's picture is searched for tags now and
-# then, in source time, when the reader has time. A number is the track's name
-# once the reader was sure of it on enough tag pictures, and the tallest tags
-# are kept as pictures; `providers.tags` in the configuration says how often,
-# how sure and how many.
+# With a reader, a saved track's picture is read now and then, in source time,
+# when the reader has time. What it read is the track's name once the reader
+# was sure of it on enough pictures, and the tallest finds are kept as
+# pictures; `providers.readers` in the configuration says how often, how sure
+# and how many.
 # A track that came by a name is followed for a time, until another box
 # covers it, since a tracker may then go on with the other one, or until it
 # has gone. A picture of it is taken when the last one is old enough and it
@@ -175,9 +177,8 @@ VIEWS: tuple[View, ...] = (
     "right-back",
 )
 # Who gave a name when it was a person, whose word stands above any identity
-# provider's, and when it was read from a tag.
+# provider's.
 PERSON = "person"
-TAGS = "tags"
 
 
 @dataclass(frozen=True)
@@ -590,95 +591,97 @@ class _Later:
 
 
 @dataclass(frozen=True)
-class _Read:
-    """A tag whose number the reader was sure of, in the picture it was on."""
+class _Sure:
+    """A reading the reader was sure of, in the picture it was on."""
 
-    tag: Tag
+    reading: Reading
     picture: Image
     times: int = 1
 
 
-class _Tags:
-    """What the tags on a track's pictures showed. Filled on the tag
-    reader's thread."""
+class _Readings:
+    """What one reader read on a track's pictures. Filled on the readers'
+    thread."""
 
     def __init__(self) -> None:
-        self.crops: list[Tag] = []
-        self.sure: dict[str, _Read] = {}
-        self.number: str | None = None
+        self.crops: list[Reading] = []
+        self.sure: dict[str, _Sure] = {}
+        self.name: str | None = None
         self.kept: datetime | None = None
         self.unkept = False
 
-    def add(self, tags: Sequence[Tag], picture: Image, rules: TagsConfig) -> None:
-        """Count the numbers the reader is sure of, each with its surest tag,
-        and keep the tallest tags."""
-        digits = rules.digits
-        for tag in tags:
-            # A digit too many is the small check digit printed after a number,
-            # which the reader need not be sure of.
-            text, sure = tag.text, tag.sure
-            if len(text) == digits + 1:
-                text, sure = text[:digits], sure[:digits]
-            if (
-                min(sure, default=0.0) < rules.confidence
-                or len(text) != digits
-                or not (text.isascii() and text.isdigit())
-            ):
+    def add(
+        self, readings: Sequence[Reading], picture: Image, rules: ReaderConfig
+    ) -> None:
+        """Count the names the reader is sure of, each with its surest
+        reading, and keep the tallest finds."""
+        for reading in readings:
+            start, end = 0, len(reading.text)
+            if rules.pattern is not None:
+                match = re.fullmatch(rules.pattern, reading.text)
+                if match is None:
+                    continue
+                # The part that is the name; the reader need not be sure of
+                # the rest, such as a small check digit printed after it.
+                if match.re.groups:
+                    start, end = match.span(1)
+            name = reading.text[start:end]
+            if not name or min(reading.sure[start:end]) < rules.confidence:
                 continue
-            read = self.sure.get(text)
-            if read is None:
-                self.sure[text] = _Read(tag, picture)
-            elif tag.confidence > read.tag.confidence:
-                self.sure[text] = _Read(tag, picture, read.times + 1)
+            sure = self.sure.get(name)
+            if sure is None:
+                self.sure[name] = _Sure(reading, picture)
+            elif reading.confidence > sure.reading.confidence:
+                self.sure[name] = _Sure(reading, picture, sure.times + 1)
             else:
-                self.sure[text] = replace(read, times=read.times + 1)
-        if not tags:
+                self.sure[name] = replace(sure, times=sure.times + 1)
+        if not readings:
             return
         self.unkept = True
         self.crops = sorted(
-            [*self.crops, *tags], key=lambda tag: tag.crop.shape[0], reverse=True
+            [*self.crops, *readings],
+            key=lambda reading: reading.crop.shape[0],
+            reverse=True,
         )[: rules.kept_max]
         agreed = [
-            number
-            for number, read in self.sure.items()
-            if read.times >= rules.reads_min
+            name for name, sure in self.sure.items() if sure.times >= rules.reads_min
         ]
-        self.number = max(
-            agreed, key=lambda number: self.sure[number].times, default=None
-        )
+        self.name = max(agreed, key=lambda name: self.sure[name].times, default=None)
 
-    def record(self) -> tuple[TagRecord, dict[str, Image]]:
+    def record(self, reader: str) -> tuple[ReadRecord, dict[str, Image]]:
         """What to keep in the sighting's folder: the record and its pictures."""
         pictures = {
-            f"tag-{index}.jpg": tag.crop for index, tag in enumerate(self.crops, 1)
+            f"read-{reader}-{index}.jpg": reading.crop
+            for index, reading in enumerate(self.crops, 1)
         }
         crops = [
-            TagCrop(read=tag.text, confidence=round(tag.confidence, 3))
-            for tag in self.crops
+            ReadCrop(read=reading.text, confidence=round(reading.confidence, 3))
+            for reading in self.crops
         ]
-        if self.number is None:
-            return TagRecord(crops=crops), pictures
-        read = self.sure[self.number]
-        scale = min(1.0, SIDE_MAX / max(read.picture.shape[:2]))
-        picture = read.picture
+        if self.name is None:
+            return ReadRecord(crops=crops), pictures
+        sure = self.sure[self.name]
+        scale = min(1.0, SIDE_MAX / max(sure.picture.shape[:2]))
+        picture = sure.picture
         if scale < 1:
             size = (
                 max(1, round(picture.shape[1] * scale)),
                 max(1, round(picture.shape[0] * scale)),
             )
             picture = cv2.resize(picture, size, interpolation=cv2.INTER_AREA)
-        pictures |= {"tag-picture.jpg": picture, "tag-read.jpg": read.tag.crop}
-        x1, y1, x2, y2 = (round(value * scale) for value in read.tag.box)
-        return TagRecord(
-            number=self.number, box=(x1, y1, x2, y2), crops=crops
-        ), pictures
+        pictures |= {
+            f"read-{reader}-picture.jpg": picture,
+            f"read-{reader}-found.jpg": sure.reading.crop,
+        }
+        x1, y1, x2, y2 = (round(value * scale) for value in sure.reading.box)
+        return ReadRecord(name=self.name, box=(x1, y1, x2, y2), crops=crops), pictures
 
 
-def _worn(tag: Tag, outline: NDArray[np.int32]) -> bool:
-    """Whether a tag hangs on the individual with this outline: its middle is
-    within the outline or no further from it than half the tag's height, since
-    a segmentation model may leave the tag itself out."""
-    x1, y1, x2, y2 = tag.box
+def _worn(reading: Reading, outline: NDArray[np.int32]) -> bool:
+    """Whether a find is on the individual with this outline: its middle is
+    within the outline or no further from it than half the find's height,
+    since a segmentation model may leave what hangs on it, such as a tag, out."""
+    x1, y1, x2, y2 = reading.box
     centre = ((x1 + x2) / 2, (y1 + y2) / 2)
     return cv2.pointPolygonTest(outline, centre, measureDist=True) >= (y1 - y2) / 2
 
@@ -744,7 +747,7 @@ class Register:
     Sightings are embedded and saved one at a time on the register's
     own thread, so detection never waits for the model. With a coat check, a
     second thread sets the threshold for its scores and compares the coats of
-    tracks on live pictures. With a tag reader, a third reads the tags on
+    tracks on live pictures. With readers, a third reads the names on
     tracks' pictures.
     """
 
@@ -754,12 +757,12 @@ class Register:
         model: EmbeddingModel | None,
         config: IndividualsConfig,
         coat: CoatModel | None = None,
-        tags: TagReader | None = None,
+        readers: Mapping[str, Reader] | None = None,
     ):
         self.directory = directory
         self.model = model
         self.coat = None if coat is None else CoatCheck(coat, self.sightings)
-        self.tags = tags
+        self.readers = readers or {}
         self.labels = frozenset(config.labels)
         self.precision = config.precision
         self.rules = config.pictures
@@ -780,8 +783,11 @@ class Register:
             )
         if coat is not None:
             logger.info("Comparing coat details too, on the processor")
-        if tags is not None:
-            logger.info("Reading the numbers on tags too, on the processor")
+        if self.readers:
+            logger.info(
+                "Reading names too, on the processor, with %s",
+                ", ".join(self.readers),
+            )
         self._lock = Lock()
         self._known = _NOTHING_KNOWN
         self._index: dict[str, tuple[str, NDArray[np.float32]]] | None = None
@@ -790,10 +796,10 @@ class Register:
         self._provided: dict[str, Given] | None = None
         self._work = ThreadPoolExecutor(1, thread_name_prefix="individuals")
         # Pictures that can be skipped: a track's later ones, on the register's
-        # thread, and those searched for tags, on their own.
+        # thread, and those the readers read, on their own.
         self.sides = _Spare(self._work, _report_failure)
-        self._reading = ThreadPoolExecutor(1, thread_name_prefix="individuals-tags")
-        self.tagged = _Spare(self._reading, _report_tag_failure)
+        self._reading = ThreadPoolExecutor(1, thread_name_prefix="individuals-read")
+        self.reading = _Spare(self._reading, _report_reading_failure)
         # The later pictures of named sightings.
         self._later: dict[str, NDArray[np.float32]] = {}
         self._richer = 0
@@ -1242,14 +1248,18 @@ class Register:
                 self._later[sighting] = vectors
                 self._richer += 1
 
-    def keep_tags(self, sighting: str, tags: _Tags) -> None:
-        """Replace what a sighting's tags showed; a sighting removed meanwhile
-        keeps nothing."""
+    def keep_readings(self, sighting: str, readings: Mapping[str, _Readings]) -> None:
+        """Replace what the readers read for a sighting; a sighting removed
+        meanwhile keeps nothing."""
         folder = self.sightings / sighting
-        record, pictures = tags.record()
-        files = {name: encode_jpeg(picture, 90) for name, picture in pictures.items()}
-        files["tag.json"] = record.model_dump_json().encode()
-        pending = folder / f"tag.{uuid4().hex}.tmp"
+        records, files = {}, {}
+        for reader, read in readings.items():
+            records[reader], pictures = read.record(reader)
+            files |= {
+                name: encode_jpeg(picture, 90) for name, picture in pictures.items()
+            }
+        files["reads.json"] = ReadsRecord(readers=records).model_dump_json().encode()
+        pending = folder / f"reads.{uuid4().hex}.tmp"
         try:
             # The record last, so it never names a picture that is not there.
             for name, content in files.items():
@@ -1260,7 +1270,7 @@ class Register:
         except OSError as error:
             pending.unlink(missing_ok=True)
             raise IdentificationUnavailable(
-                f"Cannot save a sighting's tags: {error}"
+                f"Cannot save what was read for a sighting: {error}"
             ) from error
 
     def submit[T](self, job: Callable[[], T]) -> Future[T]:
@@ -1289,7 +1299,7 @@ class Register:
 
     def flush(self) -> None:
         """Wait for the sightings being saved, the coats being compared and
-        the tags being read, then group any new ones."""
+        the names being read, then group any new ones."""
         self._work.submit(lambda: None).result()
         self._coats.submit(lambda: None).result()
         self._reading.submit(lambda: None).result()
@@ -1327,9 +1337,9 @@ class _Track:
         self.later = _Later()
         self.asked = seen
         self.kept = seen
-        # The tags on its pictures, and when they were last looked for.
-        self.tags = _Tags()
-        self.looked = seen
+        # What each reader read on its pictures, and when it last looked.
+        self.readings: dict[str, _Readings] = {}
+        self.looked: dict[str, datetime] = {}
         # Tracks seen in the same picture: other individuals.
         self.beside: set[int] = set()
         # Who it is said to be: by a person, and by the identity provider that
@@ -1557,8 +1567,8 @@ class TrackIdentifier:
     before it decides, and waits for no other. An event of a detector that
     follows no individuals itself gets the tracks that were inside its boxes.
     A track comes by a name in one way, `_name`, whoever says it: an identity
-    provider for the track that leaves one of a source's `places`, the reader
-    of its tag, or a person who names its sighting. Its pictures from then on
+    provider for the track that leaves one of a source's `places`, a reader
+    of the name it carries, or a person who names its sighting. Its pictures from then on
     are saved as a sighting with that name.
     """
 
@@ -1785,59 +1795,60 @@ class TrackIdentifier:
 
         self.register.sides.submit(embed)
 
-    def _look_for_tags(
+    def _read(
         self,
         source: str,
-        reader: TagReader,
+        name: str,
+        reader: Reader,
         track: _Track,
         observation: Observation,
         box: BoundingBox,
     ) -> None:
-        """Read the tags on one more picture of a saved track, at the size the
-        camera gave it and with a margin, since ears stick out of a box, when
-        the reader has time."""
+        """Read one more picture of a saved track, at the size the camera gave
+        it and with a margin, since a box leaves out what sticks out, such as
+        ears, when the readers have time."""
         if (
             min(box.x2 - box.x1, box.y2 - box.y1) < SIDE_MIN
-            or not self.register.tagged.free
+            or not self.register.reading.free
         ):
             return
-        moment = track.looked = observation.date
+        moment = track.looked[name] = observation.date
         left, top, right, bottom = around(
-            observation.image, (box.x1, box.y1, box.x2, box.y2), reader.rules.tag_margin
+            observation.image, (box.x1, box.y1, box.x2, box.y2), reader.rules.margin
         )
         picture = observation.image[top:bottom, left:right].copy()
         outline = np.asarray(box.outline, np.int32).reshape(-1, 2) - (left, top)
-        tags = track.tags
 
         def read() -> None:
             if (sighting := track.saved) is None:
                 return
-            number = tags.number
-            tags.add(
+            readings = track.readings.setdefault(name, _Readings())
+            before = readings.name
+            readings.add(
                 [
-                    tag
-                    for tag in reader.read(picture)
-                    if not len(outline) or _worn(tag, outline)
+                    reading
+                    for reading in reader.read(picture)
+                    if not len(outline) or _worn(reading, outline)
                 ],
                 picture,
                 reader.rules,
             )
-            # The number it is sure of is the track's name, as a provider's is.
-            if tags.number is not None and tags.number != number:
-                given = Given(name=tags.number, by=TAGS)
+            # The name it is sure of is the track's name, as a provider's is.
+            if readings.name is not None and readings.name != before:
+                given = Given(name=readings.name, by=name)
                 with self._lock:
                     self._name(source, track, given, moment, sighting.id)
-            # A new number at once; the pictures every KEEPING seconds.
-            if tags.unkept and (
-                tags.number != number
-                or tags.kept is None
-                or (moment - tags.kept).total_seconds() >= KEEPING
+            # A new name at once; the pictures every KEEPING seconds.
+            if readings.unkept and (
+                readings.name != before
+                or readings.kept is None
+                or (moment - readings.kept).total_seconds() >= KEEPING
             ):
-                tags.unkept = False
-                tags.kept = moment
-                self.register.keep_tags(sighting.id, tags)
+                readings.unkept = False
+                readings.kept = moment
+                self.register.keep_readings(sighting.id, track.readings)
 
-        self.register.tagged.submit(read)
+        self.register.reading.submit(read)
 
     def _look_again(
         self,
@@ -1848,16 +1859,14 @@ class TrackIdentifier:
         box: BoundingBox,
     ) -> None:
         """Look at a saved track when it is time: at another side of it, and
-        at its tags."""
+        at the name it carries."""
         now = observation.date
         if (now - track.asked).total_seconds() >= track.later.spacing:
             self._look_later(tracks, track, observation, box)
-        reader = self.register.tags
-        if (
-            reader is not None
-            and (now - track.looked).total_seconds() >= reader.rules.interval
-        ):
-            self._look_for_tags(source, reader, track, observation, box)
+        for name, reader in self.register.readers.items():
+            looked = track.looked.get(name, track.first)
+            if (now - looked).total_seconds() >= reader.rules.interval:
+                self._read(source, name, reader, track, observation, box)
 
     def _keep_later(self, track: _Track) -> None:
         def keep() -> None:
@@ -2190,4 +2199,4 @@ def _reporting(what: str) -> Callable[[Future], None]:
 
 _report_failure = _reporting("Saving a sighting")
 _report_coat_failure = _reporting("Comparing coat details")
-_report_tag_failure = _reporting("Reading a tag")
+_report_reading_failure = _reporting("Reading a name")

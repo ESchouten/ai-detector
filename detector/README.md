@@ -133,7 +133,7 @@ Every exporter accepts `confidence`, `crop_padding` (`0.1`) and `export_rejected
 
 `individuals` follows individual animals, such as cows, and says who each is, in every detector that has `yolo.tracking` on and a segmentation model (`"task": "segment"`, for example `yolo26m-seg.pt`). It is off without it, and the configuration check asks for at least one such detector.
 
-An [identity preset](../config/README.md#identity-presets), chosen on the Identities page, fills it in: [cow.json](../config/identity/cow.json) holds a whole `individuals`. Every number of it is stated there, and the detector has none of its own: only `precision` and `providers.tags.digits` have a value when left out.
+An [identity preset](../config/README.md#identity-presets), chosen on the Identities page, fills it in: [cow.json](../config/identity/cow.json) holds a whole `individuals`. Every number of it is stated there, and the detector has none of its own: only `precision` has a value when left out.
 
 Without `model` nothing is recognised: an individual has the name a person or a provider gave it for as long as its track lasts, in alerts too, and its pictures are kept under that name, for instance to train a model with. Sightings are then listed one by one instead of in look-alike groups.
 
@@ -144,9 +144,9 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 | `precision`           | `0.99`   | Share of names that must be right when the installation sets its naming threshold                                                                                                                                                                        |
 | `compared_max`        | required | The latest sightings kept of a name that new pictures are compared against; Cow has `10`                                                                                                                                                                 |
 | `coat`                | off      | `{"keypoints": …, "matcher": …}`: two more ONNX models, local files or HTTP(S) URLs, that also compare coat details                                                                                                                                      |
-| `providers`           | required | What else says who an individual is; `tags` and `agrigate` are off unless given:                                                                                                                                                                         |
+| `providers`           | required | What else says who an individual is; `readers` and `agrigate` are off unless given:                                                                                                                                                                      |
 | `providers.departure` | required | When an individual has left a provider's place and gets the name the provider gave there, see below                                                                                                                                                      |
-| `providers.tags`      | off      | `{"finder": …, "lines": …, "reader": …}`: three more ONNX models that read the number on each individual's tag, with the numbers the reader works by, see below                                                                                          |
+| `providers.readers`   | none     | Readers of the name an individual carries on itself, such as the number on its tag, each under a name of its own, see below                                                                                                                              |
 | `providers.agrigate`  | off      | `{"url": …, "token": …, "places": …}`: [Agrigate](https://github.com/ESchouten/agrigate)'s farm service, which says who is at a place such as a milking robot; `url` is `http://localhost:8099` unless given, `token` only when the service asks for one |
 | `pictures`            | required | Which pictures are kept of an individual that came by a name, and how each is told to show a side, see below                                                                                                                                             |
 
@@ -181,20 +181,45 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 | `named_max`                 | `900` | Seconds before it was last inside from which the provider's word counts                                                    |
 | `unseen_max`                | `1.5` | Seconds without its box after which another individual no longer counts as inside the place                                |
 
-`providers.tags` holds, beside its three models, the numbers the reader works by. Only `digits` has a value when left out; no bundled preset reads tags, and these are the values the reader was tried with:
+`providers.readers` holds the readers, each under a name of its own, such as `ear-tag`: lower-case letters, digits and hyphens. A reader names under that name and its files in a sighting start with it. No bundled preset has one. Each holds its three models, what counts as a name, and the numbers it works by, which are required; these are the values a reader of ear tags was tried with:
 
-| `providers.tags` field | Tried with | Meaning                                                                                                |
-| ---------------------- | ---------- | ------------------------------------------------------------------------------------------------------ |
-| `digits`               | `4`        | How many digits a number has; this is its value when left out                                          |
-| `interval`             | `2`        | Seconds between two looks for tags on a track's picture                                                |
-| `height_min`           | `40`       | Pixels high a tag has to be; smaller digits read as noise                                              |
-| `tag_confidence`       | `0.25`     | How sure the finder must be of a tag                                                                   |
-| `line_confidence`      | `0.1`      | How sure the lines model must be of a line of text                                                     |
-| `tag_margin`           | `0.15`     | Share of its size kept around an individual's box and around a tag, so ears and a tilted tag are whole |
-| `line_margin`          | `0.08`     | Share of its size kept around a line of text                                                           |
-| `confidence`           | `0.9`      | How sure the reader must be of the digit it is least sure of, for the read to count                    |
-| `reads_min`            | `2`        | Tag pictures a number must be read on so, to be the individual's name                                  |
-| `kept_max`             | `16`       | The tallest tags of a track that are kept as pictures                                                  |
+```json
+"readers": {
+  "ear-tag": {
+    "finder": "https://example.com/tag-finder.onnx",
+    "lines": "https://example.com/tag-lines.onnx",
+    "reader": "https://example.com/tag-reader.onnx",
+    "characters": "0123456789",
+    "pattern": "(\\d{4})\\d?",
+    "interval": 2,
+    "height_min": 40,
+    "finder_confidence": 0.25,
+    "lines_confidence": 0.1,
+    "margin": 0.15,
+    "line_margin": 0.08,
+    "confidence": 0.9,
+    "reads_min": 2,
+    "kept_max": 16
+  }
+}
+```
+
+| Reader field        | Tried with   | Meaning                                                                                                                                                                                       |
+| ------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `finder`            |              | ONNX model that finds what carries the name in a picture of an individual, such as a tag                                                                                                      |
+| `lines`             |              | ONNX model that finds the lines of text on it                                                                                                                                                 |
+| `reader`            |              | ONNX model that reads a line of text                                                                                                                                                          |
+| `characters`        | `0123456789` | Optional: the characters the reader may read, of those its model knows; all of them unless given                                                                                              |
+| `pattern`           | `(\d{4})\d?` | Optional: a regular expression the whole of a read has to match to count; its first group, when it has one, is the name, so this one leaves out a check digit. Every read counts unless given |
+| `interval`          | `2`          | Seconds between two looks at a track's picture                                                                                                                                                |
+| `height_min`        | `40`         | Pixels high what the finder found has to be; smaller characters read as noise                                                                                                                 |
+| `finder_confidence` | `0.25`       | How sure the finder must be of what it found                                                                                                                                                  |
+| `lines_confidence`  | `0.1`        | How sure the lines model must be of a line of text                                                                                                                                            |
+| `margin`            | `0.15`       | Share of its size kept around an individual's box and around what the finder found, so ears and a tilted tag are whole                                                                        |
+| `line_margin`       | `0.08`       | Share of its size kept around a line of text                                                                                                                                                  |
+| `confidence`        | `0.9`        | How sure the reader must be of the character of a name it is least sure of, for the read to count                                                                                             |
+| `reads_min`         | `2`          | Pictures a name must be read on so, to be the individual's name                                                                                                                               |
+| `kept_max`          | `16`         | The tallest finds of a track that are kept as pictures                                                                                                                                        |
 
 - Each track of those classes is saved once as a sighting, a few seconds after it appears: its best pictures, with the object's outline; recognition looks only inside the outline, under `individuals/sightings/` in the data folder. While the track is still in view, a picture every few seconds is added to what the sighting knows of the individual, so a name given once also covers her other sides. People name sightings in `individuals/names.json`; a name covers every sighting given it, from every camera. Unnamed sightings that look alike are listed together in `individuals/groups.json`, so a whole group can be named at once. The latest 2000 unnamed sightings are kept; named ones always are.
 - With `--live-preview`, the live boxes carry each track's sighting and name, so a person can name an individual straight from the camera picture.
@@ -203,7 +228,7 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 - A detector that follows no individuals itself, such as one that finds a mounting, gets them from a detector that does on the same camera: its alerts show the individuals that were at least half inside its boxes.
 - The picture with boxes (`include_plot`, and `best.jpg` of a recording) also shows each individual's own box with its name, or its likeliest name with a question mark, where it was in that picture.
 - With `coat`, a track's pictures are also compared, detail by detail, with the saved pictures of the three names it resembles most, and shared details count towards a name. It needs individuals a few hundred pixels across, so a camera's main stream, and several seconds of processor time for every new track. Once names from two days are there it first compares the named sightings with each other, which takes minutes of processor time once; until that is done names are given without the coat details.
-- With `providers.tags`, the number on the tag an individual wears, such as an ear tag, is read where a picture shows it large enough, about 50 pixels high, so from a camera's main stream and close by. A number the reader is sure of on two pictures is the track's name, as a provider's is, and nobody needs to confirm it; a person who names it otherwise is believed above the reader. The sighting keeps the picture it was read from, and the tags seen as pictures.
+- With a reader under `providers.readers`, the name an individual carries on itself, such as the number on its ear tag, is read where a picture shows it large enough, for an ear tag about 50 pixels high, so from a camera's main stream and close by. A name the reader is sure of on two pictures is the track's name, as a provider's is, and nobody needs to confirm it; a person who names it otherwise is believed above the reader. The sighting keeps the picture it was read from, and what the reader found as pictures.
 - With `providers.agrigate`, a place that knows who is there names individuals by itself. Mark the place in the picture of a camera on which a detector follows individuals, under the name or ID the provider gives it:
 
   ```json
@@ -212,7 +237,7 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 
   The corners are fractions of the picture's width and height, as for `areas`. An individual whose box centre was inside the place for two seconds and then leaves it is who the place named last; one that leaves while the place is still busy with its visitor, or while another has been inside for longer, only stood in front and gets no name. Over days every individual that visits the place so gets pictures with her name, without anyone typing it. These names are compared against like names people gave, but by themselves they only suggest: recognising needs sightings people named on two days. The farm service has to run on this computer or on one whose clock agrees with it.
 
-- However a track comes by its name, from a provider, from the number read from its tag or from a person who names it on the live picture, it is followed for the next two minutes and its pictures are kept under that name, with who gave it: one whenever it has moved or turned, 20 at most. A name gets at most 10 pictures a day in daylight and 10 in infrared light, of each 10 at most 5 of the left side and 5 of the right. How it stands to the camera on each picture, from its front, its right side and so on, is told from the direction it walks in, and with a model from its looks once pictures of both its sides are kept; nothing limits how many it has in all. A person's name stands above a provider's. When a track's name changes, the pictures kept of it under the name before lose that name and wait to be named.
+- However a track comes by its name, from a provider, from a reader or from a person who names it on the live picture, it is followed for the next two minutes and its pictures are kept under that name, with who gave it: one whenever it has moved or turned, 20 at most. A name gets at most 10 pictures a day in daylight and 10 in infrared light, of each 10 at most 5 of the left side and 5 of the right. How it stands to the camera on each picture, from its front, its right side and so on, is told from the direction it walks in, and with a model from its looks once pictures of both its sides are kept; nothing limits how many it has in all. A person's name stands above a provider's. When a track's name changes, the pictures kept of it under the name before lose that name and wait to be named.
 - Recognition starts once the named sightings come from at least two days, the least from which an installation can check its own threshold; until then alerts only suggest names. See [individuals](ARCHITECTURE.md#individuals) for the model contract, the files and the scoring.
 
 ### Runtime and health

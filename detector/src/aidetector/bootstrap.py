@@ -19,13 +19,13 @@ from aidetector.adapters.individuals.embedding import (
     model_key,
 )
 from aidetector.adapters.individuals.places import ProviderPlace
+from aidetector.adapters.individuals.readers import Reader, TextReader
 from aidetector.adapters.individuals.register import (
     SIGHTING_CROPS,
     InsideIdentifier,
     Register,
     TrackIdentifier,
 )
-from aidetector.adapters.individuals.tags import TagReader
 from aidetector.adapters.inference.model_assets import resolve_model_path
 from aidetector.adapters.inference.onnx import ModelRequirements, inference_runtime
 from aidetector.adapters.live_preview import LivePreview
@@ -146,11 +146,11 @@ def _individuals_models(
     config_directory: Path,
     data_directory: Path,
     report_status: ReportStatus,
-) -> tuple[str | None, CoatModel | None, TagReader | None]:
-    """The embedding model's file, the coat check and the tag reader, each
-    when configured."""
+) -> tuple[str | None, CoatModel | None, dict[str, Reader]]:
+    """The embedding model's file, the coat check and the readers, each when
+    configured."""
     if config is None:
-        return None, None, None
+        return None, None, {}
 
     def file(model: str) -> str:
         path = resolve_model_path(
@@ -164,19 +164,19 @@ def _individuals_models(
             raise RuntimeError(message)
         return path
 
-    # Opened before the inference runtime: both run on the processor.
+    # Opened before the inference runtime: they run on the processor.
     coat = (
         None
         if config.coat is None
         else CoatModel(file(config.coat.keypoints), file(config.coat.matcher))
     )
-    read = config.providers.tags
-    tags = (
-        None
-        if read is None
-        else TagReader(read, file(read.finder), file(read.lines), file(read.reader))
-    )
-    return None if config.model is None else file(config.model), coat, tags
+    readers: dict[str, Reader] = {
+        name: TextReader(
+            rules, file(rules.finder), file(rules.lines), file(rules.reader)
+        )
+        for name, rules in config.providers.readers.items()
+    }
+    return None if config.model is None else file(config.model), coat, readers
 
 
 def _model_requirements(
@@ -203,7 +203,7 @@ def _open_register(
     config: IndividualsConfig | None,
     model: str | None,
     coat: CoatModel | None,
-    tags: TagReader | None,
+    readers: dict[str, Reader],
     data_directory: Path,
     resources: ExitStack,
 ) -> Register | None:
@@ -214,7 +214,7 @@ def _open_register(
         None if model is None else EmbeddingModel(model, model_key(model)),
         config,
         coat,
-        tags,
+        readers,
     )
     # Registered before the detectors, so it saves their last sightings after them.
     resources.callback(register.close)
@@ -326,7 +326,7 @@ def run_application(
         log_detector_configuration(
             index, settings, _resolved_sources(settings.detection, config_directory)
         )
-    individuals_model, coat, tags = _individuals_models(
+    individuals_model, coat, readers = _individuals_models(
         config.individuals, config_directory, data_directory, report_status
     )
     models = _model_requirements(config, individuals_model)
@@ -356,7 +356,12 @@ def run_application(
                 report_status,
             )
         register = _open_register(
-            config.individuals, individuals_model, coat, tags, data_directory, resources
+            config.individuals,
+            individuals_model,
+            coat,
+            readers,
+            data_directory,
+            resources,
         )
         places = _open_places(config.individuals, resources)
         followed = frozenset(

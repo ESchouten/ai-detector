@@ -12,7 +12,7 @@ individuals/
     ├── vectors-<model>.npy    their embeddings, per model file
     ├── later-<model>.npy      embeddings of the track's later pictures
     ├── coat-<models>.json     coat details shared with named pictures
-    └── tag.json, tag-*.jpg    what the tags on the track's pictures showed
+    └── reads.json, read-*.jpg what the readers read on the track's pictures
 ```
 """
 
@@ -71,27 +71,37 @@ class CoatRecord(BaseModel):
     shared: dict[SightingId, dict[int, int]]
 
 
-class TagCrop(BaseModel):
+class ReadCrop(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # What the tag's number line read as, and how sure the reader was.
+    # What the find read as, and how sure the reader was.
     read: str
     confidence: float
 
 
-class TagRecord(BaseModel):
-    """What the tags on a track's pictures showed, replaced as more are seen."""
+class ReadRecord(BaseModel):
+    """What one reader read on a track's pictures."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # The name the reader was sure of on enough pictures, which names the
+    # track: read from read-<reader>-found.jpg, which is the part `box` (x1,
+    # y1, x2, y2) of read-<reader>-picture.jpg.
+    name: str | None = None
+    box: tuple[int, int, int, int] | None = None
+    # read-<reader>-1.jpg and onwards: the tallest finds, to train a reader
+    # with.
+    crops: list[ReadCrop] = []
+
+
+class ReadsRecord(BaseModel):
+    """What each reader read on a track's pictures, by the reader's name;
+    replaced as more is seen."""
 
     model_config = ConfigDict(extra="forbid")
 
     version: Literal[1] = 1
-    # The number the reader was sure of on more than one tag picture, which
-    # names the track: read from tag-read.jpg, which is the part `box` (x1,
-    # y1, x2, y2) of tag-picture.jpg.
-    number: str | None = None
-    box: tuple[int, int, int, int] | None = None
-    # tag-1.jpg and onwards: the tallest tags seen, to train a reader with.
-    crops: list[TagCrop] = []
+    readers: dict[str, ReadRecord] = {}
 
 
 class NamesFile(BaseModel):
@@ -114,7 +124,7 @@ class Given(BaseModel):
 
     name: Annotated[str, Field(min_length=1, pattern=r"\S")]
     # Who gave it: a `person`, or an identity provider by its name, such as
-    # `agrigate`, or `tags` for the number read from its tag.
+    # `agrigate`, or a reader by its name, such as `ear-tag`.
     by: str
 
 

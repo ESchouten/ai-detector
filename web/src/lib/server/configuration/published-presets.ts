@@ -73,14 +73,15 @@ export async function identityAvailable(
 	}: Pick<IdentityPreset, 'individuals' | 'detector'>,
 	signal: AbortSignal
 ): Promise<boolean> {
-	const tags = providers?.tags;
 	const models = [
 		model,
 		coat?.keypoints,
 		coat?.matcher,
-		tags?.finder,
-		tags?.lines,
-		tags?.reader,
+		...Object.values(providers.readers ?? {}).flatMap(({ finder, lines, reader }) => [
+			finder,
+			lines,
+			reader
+		]),
 		detector?.yolo?.model
 	];
 	return (await Promise.all(models.map((item) => downloadable(item, signal)))).every(Boolean);

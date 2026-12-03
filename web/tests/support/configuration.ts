@@ -14,13 +14,15 @@ const cowPreset = JSON.parse(
 	readFileSync(new URL('../../../config/identity/cow.json', import.meta.url), 'utf8')
 );
 
-/** The numbers a preset states for reading tags. */
-export const tagRules = {
+/** What a preset states for a reader, here of the four digits on an ear tag. */
+export const readerRules = {
+	characters: '0123456789',
+	pattern: '(\\d{4})\\d?',
 	interval: 2,
 	height_min: 40,
-	tag_confidence: 0.25,
-	line_confidence: 0.1,
-	tag_margin: 0.15,
+	finder_confidence: 0.25,
+	lines_confidence: 0.1,
+	margin: 0.15,
 	line_margin: 0.08,
 	confidence: 0.9,
 	reads_min: 2,

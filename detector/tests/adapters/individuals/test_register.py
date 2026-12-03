@@ -11,25 +11,25 @@ from aidetector.adapters.individuals import register as register_module
 from aidetector.adapters.individuals.coat import CoatModel
 from aidetector.adapters.individuals.embedding import EmbeddingModel, model_key
 from aidetector.adapters.individuals.places import ProviderPlace
+from aidetector.adapters.individuals.readers import TextReader
 from aidetector.adapters.individuals.records import (
     GroupsFile,
+    ReadsRecord,
     SightingRecord,
-    TagRecord,
 )
 from aidetector.adapters.individuals.register import (
     InsideIdentifier,
     Register,
     TrackIdentifier,
 )
-from aidetector.adapters.individuals.tags import TagReader
 from aidetector.application.ports import IdentificationUnavailable, camera_id
 from aidetector.configuration import DepartureConfig, IndividualsConfig
 from aidetector.domain.models import BoundingBox, DetectionEvent, Observation
-from tests.support.individuals import TAG_RULES, cow
+from tests.support.individuals import READER_RULES, cow
 from tests.support.onnx_model import (
     write_coat_models,
     write_embedding_model,
-    write_tag_models,
+    write_reader_models,
 )
 
 SOURCE = "rtsp://camera.invalid/stream"
@@ -70,27 +70,33 @@ def register_of(
     coat=False,
     tags="",
     recognising=True,
-    reading=None,
+    readers=None,
     **settings,
 ):
     path = tmp_path / ("model.onnx" if metadata is None else "other.onnx")
     write_embedding_model(path, metadata=metadata)
     model = EmbeddingModel(str(path), model_key(str(path))) if recognising else None
     if tags:
-        finder, lines, reader = write_tag_models(tmp_path, tags)
-        read = {"finder": finder, "lines": lines, "reader": reader}
-        read |= TAG_RULES | (reading or {})
-        settings["providers"] = {"tags": read}
+        finder, lines, reader = write_reader_models(tmp_path, tags)
+        read = {"finder": finder, "lines": lines, "reader": reader} | READER_RULES
+        settings["providers"] = {
+            "readers": {
+                name: read | changes
+                for name, changes in (readers or {"ear-tag": {}}).items()
+            }
+        }
     config = IndividualsConfig(
         **cow(model=str(path) if recognising else None, **settings)
     )
-    read = config.providers.tags
     return Register(
         tmp_path / "individuals",
         model,
         config,
         CoatModel(*write_coat_models(tmp_path)) if coat else None,
-        read and TagReader(read, read.finder, read.lines, read.reader),
+        {
+            name: TextReader(rules, rules.finder, rules.lines, rules.reader)
+            for name, rules in config.providers.readers.items()
+        },
     )
 
 
@@ -792,10 +798,14 @@ def watch_tagged(identifier, seconds, colour=WHITE, outline=(), start=0):
         identifier.register.flush()
 
 
-def tags_of(register, individual):
+def tags_of(register, individual, reader="ear-tag"):
+    """What a reader kept for a sighting, with its pictures by what follows
+    `read-<reader>-` in their names."""
     folder = register.sightings / individual.sighting
-    record = TagRecord.model_validate_json((folder / "tag.json").read_text())
-    return record, sorted(path.name for path in folder.glob("tag-*.jpg"))
+    reads = ReadsRecord.model_validate_json((folder / "reads.json").read_text())
+    start = f"read-{reader}-"
+    pictures = sorted(path.name[len(start) :] for path in folder.glob(f"{start}*"))
+    return reads.readers[reader], pictures
 
 
 def test_the_number_on_a_tracks_tag_is_its_name_once_two_pictures_agree(
@@ -810,7 +820,7 @@ def test_the_number_on_a_tracks_tag_is_its_name_once_two_pictures_agree(
     assert once is not None
     assert once.name is None
     record, pictures = tags_of(register, once)
-    assert (record.number, record.box, pictures) == (None, None, ["tag-1.jpg"])
+    assert (record.name, record.box, pictures) == (None, None, ["1.jpg"])
     assert [(crop.read, crop.confidence > 0.9) for crop in record.crops] == [
         ("5359", True)
     ]
@@ -824,23 +834,23 @@ def test_the_number_on_a_tracks_tag_is_its_name_once_two_pictures_agree(
     assert (twice.name, twice.recognised) == ("5359", True)
     assert twice.sighting == once.sighting
     record, pictures = tags_of(register, twice)
-    assert pictures == ["tag-1.jpg", "tag-2.jpg", "tag-picture.jpg", "tag-read.jpg"]
-    assert (record.number, record.box) == ("5359", (40, 34, 70, 84))
+    assert pictures == ["1.jpg", "2.jpg", "found.jpg", "picture.jpg"]
+    assert (record.name, record.box) == ("5359", (40, 34, 70, 84))
     folder = register.sightings / twice.sighting
-    assert cv2.imread(str(folder / "tag-picture.jpg")).shape[:2] == (208, 260)
-    read = cv2.imread(str(folder / "tag-read.jpg"))
+    assert cv2.imread(str(folder / "read-ear-tag-picture.jpg")).shape[:2] == (208, 260)
+    read = cv2.imread(str(folder / "read-ear-tag-found.jpg"))
     assert read.shape[:2] == (50 + 2 * 8, 30 + 2 * 4)
     assert read[25, 15].min() > 240
 
     # The sighting it was read from is kept under it, as read from her tag.
-    assert provided(register, "tags") == {once.sighting: "5359"}
+    assert provided(register, "ear-tag") == {once.sighting: "5359"}
 
     # A person who names her otherwise is believed above the reader.
     name(register, {twice.sighting: "412"})
     named = identifier.identity(SOURCE, 1)
     assert named is not None and named.name == "412"
     register.flush()
-    assert provided(register, "tags") == {}
+    assert provided(register, "ear-tag") == {}
 
 
 def test_a_number_read_is_her_name_before_it_is_among_those_compared_against(
@@ -877,14 +887,15 @@ def test_a_number_the_reader_is_not_sure_of_is_kept_but_names_nobody(tmp_path):
     assert unsure is not None
     assert unsure.name is None
     record, pictures = tags_of(register, unsure)
-    assert (record.number, pictures) == (None, ["tag-1.jpg"])
+    assert (record.name, pictures) == (None, ["1.jpg"])
     assert [(crop.read, crop.confidence < 0.9) for crop in record.crops] == [
         ("5359", True)
     ]
 
 
-def test_a_digit_too_many_on_a_tag_is_left_off_the_name(tmp_path):
-    # The small check digit after a number, read with it and not surely.
+def test_the_name_is_the_part_of_a_read_that_the_pattern_marks(tmp_path):
+    # The small check digit after a number, read with it and not surely: the
+    # pattern takes four digits and lets a fifth follow.
     register = register_of(tmp_path, tags="5359 6")
     identifier = TrackIdentifier(register)
 
@@ -894,24 +905,47 @@ def test_a_digit_too_many_on_a_tag_is_left_off_the_name(tmp_path):
     assert checked is not None
     assert checked.name == "5359"
     record, _ = tags_of(register, checked)
-    assert record.number == "5359"
+    assert record.name == "5359"
     assert {(crop.read, crop.confidence < 0.9) for crop in record.crops} == {
         ("53596", True)
     }
+
+
+def test_what_does_not_match_a_readers_pattern_names_nobody(tmp_path, monkeypatch):
+    monkeypatch.setattr(register_module, "LOOKING", 0)
+    # Two readers are shown the same pictures: one takes any read, the other
+    # only two letters and two digits.
+    readers = {"number": {"pattern": None}, "plate": {"pattern": "[a-z]{2}\\d{2}"}}
+    register = register_of(tmp_path, tags="5359", readers=readers)
+    identifier = TrackIdentifier(register)
+
+    watch_tagged(identifier, 12)
+    register.flush()
+
+    read = identifier.identity(SOURCE, 1)
+    assert read is not None and read.name == "5359"
+    # Each keeps what it read under its own name, and names under it.
+    number, pictures = tags_of(register, read, "number")
+    assert number.name == "5359" and "found.jpg" in pictures
+    plate, pictures = tags_of(register, read, "plate")
+    assert plate.name is None and "found.jpg" not in pictures
+    assert {crop.read for crop in plate.crops} == {"5359"}
+    assert provided(register, "number") == {read.sighting: "5359"}
+    assert provided(register, "plate") == {}
 
 
 def test_tag_pictures_are_written_now_and_then_and_only_the_tallest_kept(
     tmp_path, monkeypatch
 ):
     monkeypatch.setattr(register_module, "KEEPING", 4)
-    register = register_of(tmp_path, tags="5359", reading={"kept_max": 3})
+    register = register_of(tmp_path, tags="5359", readers={"ear-tag": {"kept_max": 3}})
     identifier = TrackIdentifier(register)
 
     watch_tagged(identifier, 14, GREY)
 
     # Read at 5, 7, 9, 11 and 13 seconds; written at 5, 9 and 13.
     record, pictures = tags_of(register, identifier.identity(SOURCE, 1))
-    assert pictures == ["tag-1.jpg", "tag-2.jpg", "tag-3.jpg"]
+    assert pictures == ["1.jpg", "2.jpg", "3.jpg"]
     assert len(record.crops) == 3
 
 
@@ -926,7 +960,7 @@ def test_a_tag_beside_the_individuals_outline_is_not_hers(tmp_path):
     other = identifier.identity(SOURCE, 1)
     assert other is not None
     assert other.name is None
-    assert not (register.sightings / other.sighting / "tag.json").exists()
+    assert not (register.sightings / other.sighting / "reads.json").exists()
 
 
 def test_tags_are_not_looked_for_without_a_reader(tmp_path):
@@ -938,7 +972,7 @@ def test_tags_are_not_looked_for_without_a_reader(tmp_path):
     plain = identifier.identity(SOURCE, 1)
     assert plain is not None
     assert plain.name is None
-    assert not (register.sightings / plain.sighting / "tag.json").exists()
+    assert not (register.sightings / plain.sighting / "reads.json").exists()
 
 
 # The left quarter of the picture is a milking robot's box: PLACES[0] is in it.
@@ -1275,7 +1309,7 @@ def test_without_a_model_the_number_on_a_tag_is_the_tracks_name_all_the_same(
     watch_tagged(identifier, 4, start=8)
     watch(identifier, 12, [], start=12)
     register.flush()
-    first, second = provided(register, "tags").items()
+    first, second = provided(register, "ear-tag").items()
     assert first == (read.sighting, "5359")
     assert second[1] == "5359"
 

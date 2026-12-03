@@ -4230,10 +4230,6 @@ msgstr "Hayır"
 msgid "This picture was named {0} before."
 msgstr "Bu fotoğrafa daha önce şu ad verildi: {0}."
 
-#: src/lib/components/live-naming.svelte
-msgid "This number was read from its tag."
-msgstr "Bu numara etiketinden okundu."
-
 #: src/lib/components/detection-area.svelte
 msgid "Not in this picture"
 msgstr "Bu görüntüde yok"
@@ -4514,3 +4510,7 @@ msgstr "Varsa, onları tanıyan bir ONNX modelinin bağlantısı. Model olmadan 
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "Bir kimlik hazır ayarı \"individuals\" ve bir dedektör getiriyorsa \"detector\" içerir."
+
+#: src/lib/components/live-naming.svelte
+msgid "This name was read from this picture."
+msgstr "Bu ad bu görüntüden okundu."

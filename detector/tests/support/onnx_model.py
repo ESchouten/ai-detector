@@ -229,8 +229,8 @@ def _white_patch_finder(size):
     )
 
 
-def write_tag_models(directory, number="5359", charset="ab0123456789"):
-    """Real, tiny tag models. The finder and the lines model each find the
+def write_reader_models(directory, number="5359", charset="ab0123456789"):
+    """Real, tiny models of a reader of tags. The finder and the lines model each find the
     light patch of their picture; the reader reads `number` from any line,
     surer the lighter the line is: sure of a white one, not of a grey one.
     Digits after a space in `number` are small print, read but never surely."""

@@ -481,7 +481,7 @@
         },
         "providers": {
           "$ref": "#/$defs/ProvidersConfig",
-          "description": "What else says who an individual is: a place that knows who is there, or the tag it wears."
+          "description": "What else says who an individual is: a place that knows who is there, or the name it carries on itself."
         },
         "pictures": {
           "$ref": "#/$defs/PicturesConfig",
@@ -567,17 +567,15 @@
           "default": null,
           "description": "Name the individuals that leave a place where Agrigate's farm service says who is."
         },
-        "tags": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TagsConfig"
-            },
-            {
-              "type": "null"
+        "readers": {
+          "description": "Read the name each individual carries on itself, such as the number on its tag, and name it so; each reader by a name of its own, such as ear-tag, under which it names.",
+          "patternProperties": {
+            "^[a-z][a-z0-9-]*$": {
+              "$ref": "#/$defs/ReaderConfig"
             }
-          ],
-          "default": null,
-          "description": "Read the number on each individual's tag and name it so; needs tags some 50 pixels high."
+          },
+          "title": "Readers",
+          "type": "object"
         },
         "departure": {
           "$ref": "#/$defs/DepartureConfig",
@@ -610,6 +608,138 @@
         "end"
       ],
       "title": "QuietHours",
+      "type": "object"
+    },
+    "ReaderConfig": {
+      "additionalProperties": false,
+      "description": "Read the name an individual carries on itself in characters, such as\nthe number on the tag it wears, which is then its name.",
+      "properties": {
+        "finder": {
+          "description": "ONNX model that finds, in a picture of an individual, what carries its name, such as a tag, as a path or an http(s) URL ending in .onnx.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Finder",
+          "type": "string"
+        },
+        "lines": {
+          "description": "ONNX model that finds the lines of text on what was found, as a path or an http(s) URL ending in .onnx.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Lines",
+          "type": "string"
+        },
+        "reader": {
+          "description": "ONNX model that reads a line of text, as a path or an http(s) URL ending in .onnx.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reader",
+          "type": "string"
+        },
+        "characters": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The characters the reader may read, such as 0123456789, of those its model knows; all of them unless given.",
+          "title": "Characters"
+        },
+        "pattern": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Regular expression that the whole of a read has to match to count; its first group, when it has one, is the name, so (\\d{4})\\d? takes four digits and leaves out a check digit after them. Every read counts unless given.",
+          "title": "Pattern"
+        },
+        "interval": {
+          "description": "Seconds between two looks at a track's picture.",
+          "minimum": 0,
+          "title": "Interval",
+          "type": "number"
+        },
+        "height_min": {
+          "description": "Pixels high what the finder found has to be; smaller characters read as noise.",
+          "exclusiveMinimum": 0,
+          "title": "Height Min",
+          "type": "integer"
+        },
+        "finder_confidence": {
+          "description": "How sure the finder must be of what it found.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Finder Confidence",
+          "type": "number"
+        },
+        "lines_confidence": {
+          "description": "How sure the lines model must be of a line of text.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Lines Confidence",
+          "type": "number"
+        },
+        "margin": {
+          "description": "Share of its size kept around an individual's box and around what the finder found, so what sticks out of a box, such as an ear, and what hangs tilted are whole.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Margin",
+          "type": "number"
+        },
+        "line_margin": {
+          "description": "Share of its size kept around a line of text.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Line Margin",
+          "type": "number"
+        },
+        "confidence": {
+          "description": "How sure the reader must be of the character of a name it is least sure of, for the read to count.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "reads_min": {
+          "description": "Pictures a name must be read on so, to be the individual's name.",
+          "exclusiveMinimum": 0,
+          "title": "Reads Min",
+          "type": "integer"
+        },
+        "kept_max": {
+          "description": "The tallest finds of a track that are kept as pictures, to train a reader with.",
+          "exclusiveMinimum": 0,
+          "title": "Kept Max",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "finder",
+        "lines",
+        "reader",
+        "interval",
+        "height_min",
+        "finder_confidence",
+        "lines_confidence",
+        "margin",
+        "line_margin",
+        "confidence",
+        "reads_min",
+        "kept_max"
+      ],
+      "title": "ReaderConfig",
       "type": "object"
     },
     "SourceConfig": {
@@ -683,115 +813,6 @@
         "source"
       ],
       "title": "SourceConfig",
-      "type": "object"
-    },
-    "TagsConfig": {
-      "additionalProperties": false,
-      "description": "Read the number on the tag an individual wears, which is then its name.",
-      "properties": {
-        "finder": {
-          "description": "ONNX model that finds tags in a picture of an individual, as a path or an http(s) URL ending in .onnx.",
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Finder",
-          "type": "string"
-        },
-        "lines": {
-          "description": "ONNX model that finds the lines of text on a tag, as a path or an http(s) URL ending in .onnx.",
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Lines",
-          "type": "string"
-        },
-        "reader": {
-          "description": "ONNX model that reads a line of text, as a path or an http(s) URL ending in .onnx.",
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Reader",
-          "type": "string"
-        },
-        "digits": {
-          "default": 4,
-          "description": "How many digits the number has. A read with one digit more counts as its first digits, since a small check digit may follow the number; other reads name nobody.",
-          "exclusiveMinimum": 0,
-          "title": "Digits",
-          "type": "integer"
-        },
-        "interval": {
-          "description": "Seconds between two looks for tags on a track's picture.",
-          "minimum": 0,
-          "title": "Interval",
-          "type": "number"
-        },
-        "height_min": {
-          "description": "Pixels high a tag has to be; smaller digits read as noise.",
-          "exclusiveMinimum": 0,
-          "title": "Height Min",
-          "type": "integer"
-        },
-        "tag_confidence": {
-          "description": "How sure the finder must be of a tag.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Tag Confidence",
-          "type": "number"
-        },
-        "line_confidence": {
-          "description": "How sure the lines model must be of a line of text.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Line Confidence",
-          "type": "number"
-        },
-        "tag_margin": {
-          "description": "Share of its size kept around an individual's box and around a tag, so ears that stick out and a tilted tag are whole.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Tag Margin",
-          "type": "number"
-        },
-        "line_margin": {
-          "description": "Share of its size kept around a line of text.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Line Margin",
-          "type": "number"
-        },
-        "confidence": {
-          "description": "How sure the reader must be of the digit of a number it is least sure of, for the read to count.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Confidence",
-          "type": "number"
-        },
-        "reads_min": {
-          "description": "Tag pictures a number must be read on so, to be the individual's name.",
-          "exclusiveMinimum": 0,
-          "title": "Reads Min",
-          "type": "integer"
-        },
-        "kept_max": {
-          "description": "The tallest tags of a track that are kept as pictures.",
-          "exclusiveMinimum": 0,
-          "title": "Kept Max",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "finder",
-        "lines",
-        "reader",
-        "interval",
-        "height_min",
-        "tag_confidence",
-        "line_confidence",
-        "tag_margin",
-        "line_margin",
-        "confidence",
-        "reads_min",
-        "kept_max"
-      ],
-      "title": "TagsConfig",
       "type": "object"
     },
     "TelegramConfig": {

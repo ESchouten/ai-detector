@@ -146,12 +146,16 @@ TAG_CROPS = 16
 # such pictures teach a model to recognise.
 # How an individual stands to the camera is told from where it walks, since
 # it walks forwards: when its box is VISIT_MOVED of the frame's diagonal from
-# where it was WALKED seconds before, or up to twice as long. To the right in
-# the picture it shows its right side, to the left its left side, down the
-# picture, towards the camera, its front and up the picture its back; VIEWS
-# are those and the four between, each an eighth of the round. The three with
-# its left side count as that side, and so for the right. One that stands is
-# not known to show any.
+# where it was WALKED seconds before, or up to twice as long, and went as far
+# in the stretch before that, the same way rather than back. A box goes only
+# as far as its two edges both go, so one that a tail, a head or a neighbour
+# makes wider goes nowhere, and two stretches leave out a box that jumps to
+# the neighbour. To the right in the picture it shows its right side, to the
+# left its left side, down the picture, towards the camera, its front and up
+# the picture its back; VIEWS are those and the four between, each an eighth
+# of the round. The three with its left side count as that side, and so for
+# the right. One that stands is not known to show any, and one that walks
+# backwards is taken to show the other side.
 FOLLOWED = 120.0
 VISIT_CROPS = 20
 VISIT_APART = 1.0
@@ -1421,23 +1425,46 @@ def _place_at(places: Sequence[tuple[datetime, Place]], date: datetime) -> Place
     return near[1]
 
 
-def _view(
-    places: deque[tuple[datetime, Place]], observation: Observation, box: BoundingBox
-) -> View | None:
-    """How a track stands to the camera, when it walks."""
-    height, width = observation.image.shape[:2]
-    for moment, (x1, y1, x2, y2) in reversed(places):
-        ago = (observation.date - moment).total_seconds()
+def _together(first: float, second: float) -> float:
+    """How far two edges of a box both went the same way."""
+    return min(first, second, key=abs) if first * second > 0 else 0.0
+
+
+def _walked(
+    places: deque[tuple[datetime, Place]],
+    end: Place,
+    at: datetime,
+    size: tuple[int, int],
+) -> tuple[float, float, Place, datetime] | None:
+    """How far a box went in the WALKED seconds or so before `at`, across and
+    down the picture in pixels, with where it was then and when; None when it
+    was not seen then or did not walk."""
+    width, height = size
+    for moment, start in reversed(places):
+        ago = (at - moment).total_seconds()
         if ago < WALKED:
             continue
-        across = (box.x1 + box.x2) / 2 - (x1 + x2) / 2 * width
-        down = (box.y1 + box.y2) / 2 - (y1 + y2) / 2 * height
+        across = _together(end[0] - start[0], end[2] - start[2]) * width
+        down = _together(end[1] - start[1], end[3] - start[3]) * height
         if ago > 2 * WALKED or math.hypot(across, down) < VISIT_MOVED * math.hypot(
             width, height
         ):
             return None
-        return VIEWS[round(math.atan2(down, across) / (math.pi / 4)) % 8]
+        return across, down, start, moment
     return None
+
+
+def _view(
+    places: deque[tuple[datetime, Place]], observation: Observation, box: BoundingBox
+) -> View | None:
+    """How a track stands to the camera, when it walks on."""
+    height, width = observation.image.shape[:2]
+    [now] = _places(observation, [box])
+    last = _walked(places, now, observation.date, (width, height))
+    before = last and _walked(places, last[2], last[3], (width, height))
+    if not last or not before or last[0] * before[0] + last[1] * before[1] <= 0:
+        return None
+    return VIEWS[round(math.atan2(last[1], last[0]) / (math.pi / 4)) % 8]
 
 
 def _room(pictures: Sequence[_Seen], kept: Counter[str | None]) -> list[_Seen]:

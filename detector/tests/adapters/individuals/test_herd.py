@@ -1083,13 +1083,15 @@ def test_a_followed_track_gives_a_picture_whenever_it_has_moved_or_turned(tmp_pa
     # She has her name a second after she left. She walks to the right for
     # three seconds, stands for two, turns where she stands and walks back.
     turned = (x1 + 48, y1, x2 + 63, y2)
-    back = (x1 + 36, y1, x2 + 51, y2)
-    leave(identifier, 1, 1, "412", [*walking(0, 12, 24, 36, 48, 48, 48), turned, back])
+    back = [(x1 + step, y1, x2 + step + 15, y2) for step in (36, 24)]
+    leave(identifier, 1, 1, "412", [*walking(0, 12, 24, 36, 48, 48, 48), turned, *back])
 
     [record] = records(herd)
-    assert record.crops == 5
-    # Walking to the right she shows her right side, and back her left one.
-    assert record.views == ["right", "right", "right", None, "left"]
+    assert record.crops == 6
+    # Walking to the right she shows her right side, and back her left one. A
+    # box that only grew wider went nowhere, and the first second of walking
+    # does not say yet where she goes.
+    assert record.views == ["right", "right", "right", None, None, "left"]
 
 
 def test_how_a_walking_track_stands_to_the_camera_is_told_from_where_it_goes(
@@ -1105,7 +1107,8 @@ def test_how_a_walking_track_stands_to_the_camera_is_told_from_where_it_goes(
     leave(identifier, 1, 1, "412", boxes)
 
     [record] = records(herd)
-    assert record.views == ["right-front", "front", "front", "left-back", "left-back"]
+    # Turning back the way she came is not walking on.
+    assert record.views == ["right-front", "front", "front", None, "left-back"]
 
 
 def test_a_followed_track_has_all_its_pictures_after_twenty(tmp_path, monkeypatch):

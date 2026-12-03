@@ -160,11 +160,12 @@
 						type="url"
 						bind:value={model}
 						placeholder="https://…/model.onnx"
+						required
 						disabled={pending}
 					/>
 					<Field.Description>
-						The link to an ONNX model that recognises them, if you have one. Without a model they
-						are followed and named, and no pictures of them are collected.
+						The link to the ONNX model that recognises them. It also says which of their pictures
+						are worth keeping.
 					</Field.Description>
 				</Field.Field>
 			{/if}

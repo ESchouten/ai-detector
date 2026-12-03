@@ -4,6 +4,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { unzipSync } from 'fflate';
+import * as v from 'valibot';
+import { identityInput } from '../src/lib/individuals.ts';
 import { agrigatePlaces } from '../src/lib/server/agrigate.ts';
 import {
 	identityVersion,
@@ -442,6 +444,15 @@ test('an installation’s own model comes in place of the preset’s and stays w
 	saved = await store.read();
 	assert.equal(saved.config.individuals?.model, newer.individuals.model);
 	assert.equal('ownModel' in saved.app.identity!, false);
+});
+
+test('turning identities on takes the link to a model, and turning them off does not', () => {
+	const issue = (input: unknown) => v.safeParse(identityInput, input).issues?.[0].message;
+	assert.match(issue({ id: 'cow' }) ?? '', /Add the link to your model/);
+	assert.match(issue({ id: 'cow', model: ' ' }) ?? '', /Add the link to your model/);
+	assert.match(issue({ id: 'cow', model: 'models.example.test/own.onnx' }) ?? '', /ends in \.onnx/);
+	assert.equal(issue({ id: 'cow', model: 'https://models.example.test/own.onnx' }), undefined);
+	assert.equal(issue({ id: null }), undefined);
 });
 
 test('an identity that brings its detector is turned on for the cameras a person chooses', async (t) => {

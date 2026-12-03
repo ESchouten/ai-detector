@@ -4530,6 +4530,10 @@ msgstr "Un individu suivi par une caméra reçoit un nom ou un numéro, de vous 
 msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it. Collecting its pictures under that name takes a model."
 msgstr "Aucun modèle ne les reconnaît encore. Une identité porte le nom qu’on lui donne tant qu’une caméra la suit. Il faut un modèle pour collecter ses images sous ce nom."
 
+#: src/lib/individuals.ts
+msgid "Add the link to your model. Collecting pictures takes one."
+msgstr "Ajoutez le lien vers votre modèle. Sans modèle, aucune image n’est collectée."
+
 #: src/routes/(admin)/identities/setup/+page.svelte
-msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and no pictures of them are collected."
-msgstr "Le lien vers un modèle ONNX qui les reconnaît, si vous en avez un. Sans modèle, ils sont suivis et nommés, et aucune image d’eux n’est collectée."
+msgid "The link to the ONNX model that recognises them. It also says which of their pictures are worth keeping."
+msgstr "Le lien vers le modèle ONNX qui les reconnaît. Il détermine aussi lesquelles de leurs images valent d’être conservées."

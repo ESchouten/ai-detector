@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -11,6 +12,7 @@ import numpy as np
 import pytest
 
 from aidetector.cli import main
+from tests.support.individuals import READER_RULES, cow
 from tests.support.status import status_records
 
 SOURCE = Path(__file__).resolve().parents[1] / "src"
@@ -280,6 +282,147 @@ def test_launcher_inference_status_follows_real_onnx_prediction(
         "Event delivered to disk-1",
     ):
         assert (diagnostic in logs) is (level == "DEBUG"), logs
+
+
+def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
+    tmp_path,
+):
+    from tests.support.onnx_model import (
+        write_coat_models,
+        write_detection_model,
+        write_embedding_model,
+        write_reader_models,
+    )
+
+    source = tmp_path / "input.png"
+    image = np.full((64, 64, 3), 90, dtype=np.uint8)
+    image[6:58, 6:58] = (40, 160, 200)
+    assert cv2.imwrite(str(source), image)
+    write_detection_model(tmp_path / "model.onnx", box=(6, 6, 58, 58), segment=True)
+    write_embedding_model(tmp_path / "herd.onnx")
+    write_coat_models(tmp_path)
+    write_reader_models(tmp_path)
+    (tmp_path / "config.json").write_text(
+        json.dumps(
+            {
+                "onnx": {"provider": "CPUExecutionProvider"},
+                "individuals": cow(
+                    model="herd.onnx",
+                    coat={"keypoints": "keypoints.onnx", "matcher": "matcher.onnx"},
+                    providers={
+                        "readers": {
+                            "ear-tag": {
+                                "finder": "finder.onnx",
+                                "lines": "lines.onnx",
+                                "reader": "reader.onnx",
+                                **READER_RULES,
+                            }
+                        },
+                        # Nothing answers there: who is where stays unknown.
+                        "agrigate": {
+                            "url": "http://127.0.0.1:9",
+                            "places": {
+                                str(source): {"Robot 1": [[0, 0], [1, 0], [1, 1]]}
+                            },
+                        },
+                    },
+                ),
+                "detectors": [
+                    {
+                        "detection": {"source": str(source)},
+                        "yolo": {
+                            "model": "model.onnx",
+                            "task": "segment",
+                            "imgsz": 64,
+                            "frames_min": 1,
+                            "tracking": True,
+                        },
+                        "exporters": {"disk": {}},
+                    }
+                ],
+            }
+        )
+    )
+
+    def run():
+        process = run_cli(tmp_path)
+        assert process.returncode == 0, process.stderr
+        [path] = tmp_path.glob("detections/cow/unvalidated/*/metadata.json")
+        metadata = json.loads(path.read_text())
+        shutil.rmtree(path.parent)
+        return metadata["individuals"], process.stderr
+
+    [unnamed], _ = run()
+    assert (unnamed["track"], unnamed["name"], unnamed["candidates"]) == (1, None, [])
+    sighting = tmp_path / "individuals" / "sightings" / unnamed["sighting"]
+    assert (sighting / "crop-1.jpg").is_file()
+    # The segmentation's outline around the whole box, in the picture's pixels.
+    record = json.loads((sighting / "sighting.json").read_text())
+    assert sorted(map(tuple, record["outlines"][0])) == [
+        (0, 0),
+        (0, 51),
+        (51, 0),
+        (51, 51),
+    ]
+
+    (tmp_path / "individuals" / "names.json").write_text(
+        json.dumps({"version": 1, "names": {unnamed["sighting"]: "412"}})
+    )
+    [suggested], logs = run()
+    # One day of names suggests; the threshold needs a second day.
+    assert suggested["name"] is None
+    assert [candidate["name"] for candidate in suggested["candidates"]] == ["412"]
+    assert "Individuals: 412" in logs
+    assert "Comparing coat details too" in logs
+    assert "Reading names too, on the processor, with ear-tag" in logs
+    assert "Asking Agrigate who is at which place" in logs
+    assert "Naming the individuals that leave Robot 1 on camera" in logs
+
+
+def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
+    tmp_path,
+):
+    from tests.support.onnx_model import write_detection_model
+
+    source = tmp_path / "input.png"
+    image = np.full((64, 64, 3), 90, dtype=np.uint8)
+    image[6:58, 6:58] = (40, 160, 200)
+    assert cv2.imwrite(str(source), image)
+    write_detection_model(tmp_path / "model.onnx", box=(6, 6, 58, 58), segment=True)
+    (tmp_path / "config.json").write_text(
+        json.dumps(
+            {
+                "onnx": {"provider": "CPUExecutionProvider"},
+                "individuals": cow(),
+                "detectors": [
+                    {
+                        "detection": {"source": str(source)},
+                        "yolo": {
+                            "model": "model.onnx",
+                            "task": "segment",
+                            "imgsz": 64,
+                            "frames_min": 1,
+                            "tracking": True,
+                        },
+                        "exporters": {"disk": {}},
+                    }
+                ],
+            }
+        )
+    )
+
+    process = run_cli(tmp_path)
+
+    assert process.returncode == 0, process.stderr
+    assert "without a model that recognises them" in process.stderr
+    [path] = tmp_path.glob("detections/cow/unvalidated/*/metadata.json")
+    [individual] = json.loads(path.read_text())["individuals"]
+    assert (individual["name"], individual["candidates"]) == (None, [])
+    sighting = tmp_path / "individuals" / "sightings" / individual["sighting"]
+    assert sorted(path.name for path in sighting.iterdir()) == [
+        "crop-1.jpg",
+        "sighting.json",
+    ]
 
 
 def test_launcher_keeps_shared_camera_rule_and_archive_failures_distinct(tmp_path):

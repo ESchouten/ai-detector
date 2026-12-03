@@ -1,0 +1,148 @@
+import * as v from 'valibot';
+
+/** One track's pictures from one event, as the detector saved them. */
+export interface Sighting {
+	id: string;
+	/** The source time of the event, in the detector computer's local time. */
+	seen: string;
+	/** How many pictures it has: crop-1.jpg and onwards. */
+	crops: number;
+	/** Each picture's outline as [x, y] points in its pixels; none without segmentation. */
+	outlines: [number, number][][];
+	/**
+	 * The names the detector's readers read on it, such as the number on the tag it wears, each of
+	 * which names its track: read from read-<reader>-found.jpg, which is the part `box` (x1, y1, x2,
+	 * y2) of read-<reader>-picture.jpg.
+	 */
+	reads: SightingRead[];
+}
+
+export interface SightingRead {
+	/** The reader's name in the configuration, such as `ear-tag`. */
+	reader: string;
+	name: string;
+	box: [number, number, number, number];
+}
+
+/** Unnamed sightings that look alike, to name at once. */
+export interface SightingGroup {
+	/** Every sighting of the group; only the first few are in `shown`. */
+	ids: string[];
+	shown: Sighting[];
+	/** Named individuals the group resembles most, best first. */
+	suggestions: string[];
+	/** The latest named sighting of the first suggestion, to compare the group with. */
+	reference: Sighting | null;
+}
+
+export interface NamedIndividual {
+	name: string;
+	/** Its latest sightings first; only the first few are in `shown`. */
+	ids: string[];
+	shown: Sighting[];
+	/** On how many days its named sightings were seen. */
+	days: number;
+}
+
+/**
+ * From how many days an individual needs named sightings. With fewer it is recognised less often,
+ * and with one or two named sightings it is given the name of one that looks like it.
+ */
+export const DAYS_WANTED = 3;
+
+export interface IndividualsOverview {
+	groups: SightingGroup[];
+	/** Groups after the ones listed. */
+	moreGroups: number;
+	unnamed: number;
+	named: NamedIndividual[];
+	/** On how many days the named sightings were seen; recognition needs two. */
+	namedDays: number;
+}
+
+export const sightingIdInput = v.pipe(v.string(), v.regex(/^[a-f0-9]{32}$/));
+
+export const individualNameInput = v.pipe(
+	v.string(),
+	v.trim(),
+	v.minLength(1, () => 'Enter a name or number.'),
+	v.maxLength(40, () => 'Use at most 40 characters.')
+);
+
+export const nameSightingsInput = v.object({
+	sightings: v.pipe(
+		v.array(sightingIdInput),
+		v.minLength(1, () => 'Keep at least one picture to name.')
+	),
+	name: individualNameInput,
+	/** Whether the name was a Yes to the detector's guess. */
+	confirmed: v.boolean()
+});
+
+/** A place where an identity provider says who is, such as a milking robot or a feeding station. */
+export interface ProviderPlace {
+	name: string;
+	/** What the provider says the place is, such as `milkingRobot`; null for one it no longer knows, which can still be marked. */
+	kind: string | null;
+	/** Whether the provider hears from the place now. */
+	connected: boolean;
+	/** Who the place identified last, and when, in milliseconds since 1970; null before anyone. */
+	last: { name: string; at: number } | null;
+	/** Where it is marked in camera pictures, as fractions of each picture, by camera ID. */
+	areas: Record<string, [number, number][]>;
+}
+
+/** Why the provider's places are not listed: no answer that is understood, or a refused token. */
+export type ProviderProblem = 'unreachable' | 'token';
+
+/** Where Agrigate's farm service answers when it runs on this computer. */
+export const AGRIGATE_ADDRESS = 'http://localhost:8099';
+
+/** Agrigate's farm service: where it answers, and its token when it asks for one. */
+export const providerInput = v.nullable(
+	v.object({
+		url: v.pipe(
+			v.string(),
+			v.trim(),
+			v.url(() => 'Use an address that starts with http:// or https://.'),
+			v.regex(/^https?:\/\//i, () => 'Use an address that starts with http:// or https://.')
+		),
+		token: v.pipe(v.string(), v.trim())
+	})
+);
+
+const fraction = v.pipe(v.number(), v.minValue(0), v.maxValue(1));
+const areaInput = v.array(v.tuple([fraction, fraction]));
+
+/** A place's area in a camera's picture; fewer than three corners take the place off the camera. */
+export const placeInput = v.object({
+	camera: v.string(),
+	place: v.pipe(v.string(), v.trim(), v.minLength(1)),
+	area: areaInput
+});
+
+/**
+ * The identity preset to turn on, in one of its modes, the cameras its detector watches, and the
+ * link to the installation's own model that recognises, empty for none.
+ */
+export const identityInput = v.object({
+	id: v.nullable(v.string()),
+	mode: v.optional(v.string(), ''),
+	autoUpdate: v.optional(v.boolean(), true),
+	model: v.optional(
+		v.pipe(
+			v.string(),
+			v.trim(),
+			v.regex(
+				/^(https?:\/\/\S+\.onnx)?$/i,
+				() => 'Use a link that starts with http:// or https:// and ends in .onnx.'
+			)
+		)
+	),
+	watched: v.optional(
+		v.object({
+			source: v.array(v.string()),
+			areas: v.optional(v.record(v.string(), v.pipe(areaInput, v.minLength(3))))
+		})
+	)
+});

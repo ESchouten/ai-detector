@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import {
+	identityAvailable,
 	modelAvailable,
 	publishedPresets,
 	withPublished
 } from '../src/lib/server/configuration/published-presets.ts';
+import { cowIndividuals, readerRules } from './support/configuration.ts';
 
 const folder = 'https://presets.example.test/folder';
 const signal = () => AbortSignal.timeout(5000);
@@ -93,4 +95,26 @@ test('a model counts as available only when its address answers; a bare name is 
 	});
 	assert.equal(await modelAvailable(detector(model), signal()), false);
 	assert.equal(await modelAvailable(detector('yolo11n.pt'), signal()), true);
+});
+
+test('an identity counts as available only when every model it names answers', async (t) => {
+	const at = (name: string) => `https://models.example.test/${name}.onnx`;
+	publish(t, Object.fromEntries(['herd', 'finder', 'lines'].map((name) => [at(name), 'weights'])));
+	const tag = (reader: string) => ({
+		finder: at('finder'),
+		lines: at('lines'),
+		reader,
+		...readerRules
+	});
+	const identity = (reader: string, model = 'yolo26m-seg.pt') => ({
+		individuals: cowIndividuals({
+			model: at('herd'),
+			providers: { readers: { 'ear-tag': tag(reader) } }
+		}),
+		detector: { detection: { source: [] }, yolo: { model } }
+	});
+	assert.equal(await identityAvailable(identity('reader.onnx'), signal()), true);
+	assert.equal(await identityAvailable(identity(at('reader')), signal()), false);
+	// The model of the detector it brings counts too.
+	assert.equal(await identityAvailable(identity('reader.onnx', at('missing')), signal()), false);
 });

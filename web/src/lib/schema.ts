@@ -187,6 +187,22 @@ export const appSchema = v.object({
 		})
 	),
 	detectors: v.optional(v.array(detectorMeta), []),
+	// The identity preset the installation follows, which settings that gave, the name of the
+	// detector it brought to follow the individuals with, `false` when a person switched off
+	// taking the preset's newer settings, and whether the model that recognises is the
+	// installation's own, not the preset's.
+	identity: v.optional(
+		v.object({
+			preset: text,
+			presetVersion: text,
+			detector: v.optional(text),
+			autoUpdate: v.optional(v.literal(false)),
+			ownModel: v.optional(v.literal(true))
+		})
+	),
+	// The identity provider as it was connected and marked when identities were turned off, for
+	// when they are turned on again.
+	agrigate: v.optional(v.custom<AgrigateConfig>((value) => !!value && typeof value === 'object')),
 	devices: v.optional(v.array(pairedDevice))
 });
 
@@ -215,6 +231,21 @@ export interface DetectorPreset {
 	detector: DetectorConfig;
 	/** Replaces the defaults in each Telegram alert of a detector that follows the preset. */
 	telegram?: TelegramSettings;
+}
+
+/** What the detector recognises individuals with: `individuals` in its configuration. */
+export type IndividualsConfig = NonNullable<Config['individuals']>;
+
+/** Agrigate's farm service as an installation connected it, with the places marked on its cameras. */
+export type AgrigateConfig = NonNullable<NonNullable<IndividualsConfig['providers']>['agrigate']>;
+
+/** An identity preset to turn on under Identities. */
+export interface IdentityPreset {
+	id: string;
+	name: string;
+	individuals: IndividualsConfig;
+	/** The detector that follows the individuals, which the preset brings to the chosen cameras. */
+	detector?: DetectorConfig;
 }
 
 export interface Configuration {

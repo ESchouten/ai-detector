@@ -89,6 +89,24 @@ def test_detector_presets_satisfy_the_canonical_contract_after_binding(path):
     Config.model_validate(document)
 
 
+@pytest.mark.parametrize(
+    "path",
+    sorted((ROOT / "config" / "identity").glob("*.json")),
+    ids=lambda path: path.stem,
+)
+def test_identity_presets_say_themselves_which_pictures_are_kept(path):
+    preset = json.loads(path.read_text(encoding="utf-8"))
+    detector = preset["detector"]
+    detector["detection"] = {"source": ["rtsp://preset.invalid/stream"]}
+    document = {"detectors": [detector], "individuals": preset["individuals"]}
+    Draft202012Validator(schemas()["config.schema.json"]).validate(document)
+    individuals = Config.model_validate(document).individuals
+    # Nothing is left to what the detector would take by itself.
+    assert "compared_max" in individuals.model_fields_set
+    pictures = individuals.pictures
+    assert pictures.model_dump(exclude_unset=True) == pictures.model_dump()
+
+
 @pytest.mark.parametrize("source", [[], "", " ", ["camera", "camera"], None])
 def test_schema_and_runtime_reject_invalid_sources(source):
     document = {"detectors": [{"detection": {"source": source}}]}

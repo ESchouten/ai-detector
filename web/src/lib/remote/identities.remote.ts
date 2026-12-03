@@ -1,0 +1,148 @@
+import { error } from '@sveltejs/kit';
+import { command, query } from '$app/server';
+import * as v from 'valibot';
+import {
+	AGRIGATE_ADDRESS,
+	identityInput,
+	individualNameInput,
+	placeInput,
+	providerInput,
+	sightingIdInput,
+	type ProviderPlace
+} from '$lib/individuals';
+import { ConfigurationError } from '$lib/configuration';
+import { agrigatePlaces } from '$lib/server/agrigate';
+import { configuration } from '$lib/server/configuration';
+import {
+	identityDetector,
+	ownModel,
+	type Watched
+} from '$lib/server/configuration/followed-presets';
+import { presetChoices, presetFile } from '$lib/server/configuration/preset-files';
+import { readIdentities } from '$lib/server/configuration/presets';
+import { downloadable, identityAvailable } from '$lib/server/configuration/published-presets';
+import { configurationAction } from '$lib/server/configuration/request';
+import { individuals } from '$lib/server/individuals';
+import { SightingMissingError } from '$lib/server/individuals-folder';
+
+export const getSighting = query(sightingIdInput, (id) => individuals.sighting(id));
+
+/** Whether individuals are followed, so the Recordings page lists them beside its categories. */
+export const getIdentitiesFollowed = query(
+	async () => !!(await configuration.read()).config.individuals
+);
+
+/** Whether a model recognises them; without one an individual has only the name it was given. */
+export const getIdentitiesRecognised = query(
+	async () => !!(await configuration.read()).config.individuals?.model
+);
+
+/**
+ * The identity presets to choose from, each with its modes and whether it brings the detector
+ * that follows the individuals, the one that is followed, and the cameras with those that
+ * detector watches.
+ */
+export const getIdentityPresets = query(async () => {
+	const document = await configuration.read();
+	const { app, config } = document;
+	const detection = config.detectors[identityDetector(document)]?.detection;
+	const state = {
+		on: !!app.identity,
+		cameras: app.streams.map(({ id, label, source }) => ({ id, source, label: label ?? 'Camera' })),
+		source: detection?.source ?? [],
+		areas: detection?.areas,
+		autoUpdate: app.identity?.autoUpdate !== false,
+		model: ownModel(document)
+	};
+	try {
+		const identities = await readIdentities();
+		const presets = presetChoices(identities).map((choice) => ({
+			...choice,
+			cameras: !!identities.find(({ id }) => id === choice.id)?.detector
+		}));
+		const followed = presets
+			.flatMap(({ id, modes = [] }) =>
+				['', ...modes.map((mode) => mode.id)].map((mode) => ({ id, mode }))
+			)
+			.find(({ id, mode }) => presetFile(id, mode) === app.identity?.preset);
+		return { ...state, presets, followed, warning: '' };
+	} catch (cause) {
+		// An invalid file must not keep a person from turning identities off.
+		if (!(cause instanceof ConfigurationError)) throw cause;
+		return { ...state, presets: [], followed: undefined, warning: cause.message };
+	}
+});
+
+/**
+ * Turn identities on as the preset with this ID sets them in this mode, or off with `null`.
+ * `watched` are the cameras its detector follows individuals on; without them it stays on the
+ * ones it has. Without `autoUpdate` they do not take the preset's newer settings. `model` is the
+ * link to the installation's own model that recognises, in place of the preset's.
+ */
+export const saveIdentity = command(identityInput, ({ id, mode, watched, autoUpdate, model }) =>
+	configurationAction(async () => {
+		const file = id === null ? null : presetFile(id, mode);
+		const preset = file === null ? null : (await readIdentities()).find((item) => item.id === file);
+		if (preset === undefined)
+			throw new ConfigurationError('This preset is no longer available. Choose another preset.');
+		if (preset && !(await identityAvailable(preset, AbortSignal.timeout(10_000))))
+			throw new ConfigurationError(
+				'The models of this preset cannot be downloaded now. Try again later.'
+			);
+		if (preset && !(await downloadable(model, AbortSignal.timeout(10_000))))
+			throw new ConfigurationError(
+				'Your model cannot be downloaded from this link now. Check the link or try again later.'
+			);
+		await configuration.saveIdentity(preset, watched as Watched | undefined, autoUpdate, model);
+	})
+);
+
+export const getNamedIdentities = query(async () => (await individuals.overview()).named);
+
+/** How many pictures an export of the named identities holds. */
+export const getIdentityExportCount = query(async () =>
+	(await individuals.named()).reduce((count, sighting) => count + sighting.crops, 0)
+);
+
+/** Names the sighting a live box shows, as naming it on the Identities page does. */
+export const nameSighting = command(
+	v.object({ sighting: sightingIdInput, name: individualNameInput, confirmed: v.boolean() }),
+	async ({ sighting, name, confirmed }) => {
+		try {
+			await individuals.name([sighting], name, confirmed);
+		} catch (failure) {
+			if (failure instanceof SightingMissingError) error(400, failure.message);
+			throw failure;
+		}
+	}
+);
+
+/** The identity provider as it is set, with its places and where each is marked on a camera. */
+export const getIdentityProvider = query(async () => {
+	const { app, config } = await configuration.read();
+	const agrigate = config.individuals?.providers?.agrigate;
+	if (!agrigate) return null;
+	const known = await agrigatePlaces(agrigate);
+	const places = new Map<string, ProviderPlace>();
+	const place = (name: string) =>
+		places.get(name) ??
+		places.set(name, { name, kind: null, connected: false, last: null, areas: {} }).get(name)!;
+	if (Array.isArray(known)) for (const told of known) Object.assign(place(told.name), told);
+	for (const camera of app.streams)
+		for (const [name, area] of Object.entries(agrigate.places?.[camera.source] ?? {}))
+			place(name).areas[camera.id] = area as [number, number][];
+	return {
+		url: agrigate.url ?? AGRIGATE_ADDRESS,
+		token: agrigate.token ?? '',
+		problem: Array.isArray(known) ? null : known,
+		places: [...places.values()]
+	};
+});
+
+export const saveIdentityProvider = command(providerInput, (input) =>
+	configurationAction(() => configuration.saveIdentityProvider(input))
+);
+
+export const savePlace = command(placeInput, (input) =>
+	configurationAction(() => configuration.savePlace(input))
+);

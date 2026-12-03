@@ -5,6 +5,7 @@ import * as v from 'valibot';
 import { configuration } from '$lib/server/configuration';
 import { detectorInput } from '$lib/configuration';
 import { detectorMeta } from '$lib/schema';
+import { identityDetector } from '$lib/server/configuration/followed-presets';
 import { readPresets, readPresetsForSaving } from '$lib/server/configuration/presets';
 import { presetFile, readPresetChoices } from '$lib/server/configuration/preset-files';
 
@@ -30,9 +31,16 @@ export const getDetectorCount = query(async () => {
 	}
 });
 
+/** The saved detectors; `identity` marks the one the followed identity preset brought. */
 export const getDetectors = query(async () => {
-	const { config, app } = await configuration.read();
-	return config.detectors.map((detector, index) => ({ detector, meta: app.detectors[index] }));
+	const document = await configuration.read();
+	const { config, app } = document;
+	const identity = identityDetector(document);
+	return config.detectors.map((detector, index) => ({
+		detector,
+		meta: app.detectors[index],
+		identity: index === identity
+	}));
 });
 
 export const saveDetector = command(detectorInput, (input) =>

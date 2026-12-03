@@ -1,0 +1,47 @@
+{
+    "individuals": {
+        "labels": ["cow"],
+        "compared_max": 10,
+        "pictures": {
+            "visit": {
+                "time_max": 120,
+                "count_max": 20,
+                "interval": 1,
+                "moved_min": 0.025,
+                "turned_min": 0.2,
+                "area_min": 0.004,
+                "edge_area_min": 0.03,
+                "covered_max": 0.08,
+                "end_covered": 0.25,
+                "end_away": 10
+            },
+            "day": {
+                "count_max": 10,
+                "side_max": 5,
+                "infrared_saturation": 12
+            },
+            "views": {
+                "walking_time": 1,
+                "walking_min": 0.05,
+                "margin": 0.1
+            }
+        },
+        "providers": {
+            "departure": {
+                "inside_min": 2,
+                "outside_min": 1,
+                "named_min": 0.5,
+                "named_max": 900,
+                "unseen_max": 1.5
+            }
+        }
+    },
+    "detector": {
+        "yolo": {
+            "model": "yolo26x-seg.pt",
+            "task": "segment",
+            "tracking": true,
+            "confidence": 0.5
+        }
+    }
+}

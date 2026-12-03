@@ -5,7 +5,11 @@
 	import { Input } from '$lib/components/ui/input';
 	import { identityGuess, type Identity } from '$lib/live-preview';
 	import { errorMessage } from '$lib/remote-calls';
-	import { getSighting, nameSighting } from '$lib/remote/identities.remote';
+	import {
+		getIdentitiesRecognised,
+		getSighting,
+		nameSighting
+	} from '$lib/remote/identities.remote';
 	import SightingPicture from './sighting-picture.svelte';
 	import TagPictures from './tag-pictures.svelte';
 
@@ -72,8 +76,10 @@
 						Its tag was read as {identity.tag}. Check the number in the picture.
 					{:else if identity.candidates.length}
 						Looks most like {identity.candidates[0].name}, but not enough to be sure.
-					{:else}
+					{:else if await getIdentitiesRecognised()}
 						Give it a name or number; the camera then recognises it.
+					{:else}
+						Give it a name or number.
 					{/if}
 				</Dialog.Description>
 			</Dialog.Header>

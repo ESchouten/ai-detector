@@ -4371,3 +4371,11 @@ msgstr "Kendi ayarları"
 #: src/routes/(admin)/identities/identity-choice.svelte
 msgid "On, as set in config.json."
 msgstr "Açık, config.json içinde ayarlandığı gibi."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
+msgstr "Henüz onları tanıyan bir model yok. Bir kimlik, kamera onu izlediği sürece verilen adı taşır ve görüntüleri bu adla saklanır."
+
+#: src/lib/components/live-naming.svelte
+msgid "Give it a name or number."
+msgstr "Bir ad veya numara verin."

@@ -311,6 +311,13 @@ def test_an_identity_provider_has_an_address_and_places_in_camera_pictures():
         configured({"places": {"barn.mp4": {"Robot 1": triangle[:2]}}})
 
 
+def test_individuals_are_followed_without_a_model_but_a_coat_check_needs_one():
+    assert IndividualsConfig(labels="cow").model is None
+    coat = {"keypoints": "keypoints.onnx", "matcher": "matcher.onnx"}
+    with pytest.raises(ValidationError, match="coat check needs a model"):
+        IndividualsConfig(labels="cow", coat=coat)
+
+
 @pytest.mark.parametrize(
     "model, valid",
     [

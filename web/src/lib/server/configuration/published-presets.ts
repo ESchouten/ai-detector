@@ -75,7 +75,10 @@ export async function identityAvailable(
 	return (await Promise.all(models.map((item) => downloadable(item, signal)))).every(Boolean);
 }
 
-async function downloadable(model: string | undefined, signal: AbortSignal): Promise<boolean> {
+async function downloadable(
+	model: string | null | undefined,
+	signal: AbortSignal
+): Promise<boolean> {
 	if (!model || !/^https?:\/\//i.test(model)) return true;
 	try {
 		const response = await fetch(model, { signal, headers: { Range: 'bytes=0-0' } });

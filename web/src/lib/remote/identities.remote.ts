@@ -25,6 +25,11 @@ export const getIdentitiesFollowed = query(
 	async () => !!(await configuration.read()).config.individuals
 );
 
+/** Whether a model recognises them; without one an individual has only the name it was given. */
+export const getIdentitiesRecognised = query(
+	async () => !!(await configuration.read()).config.individuals?.model
+);
+
 /** The identity presets to choose from, and the one that is followed. */
 export const getIdentityPresets = query(async () => {
 	const { app } = await configuration.read();

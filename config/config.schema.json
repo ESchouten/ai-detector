@@ -340,14 +340,22 @@
     },
     "IndividualsConfig": {
       "additionalProperties": false,
-      "description": "Recognise individual animals of tracked classes, shared by every detector.",
+      "description": "Follow individuals of tracked classes and say who each is, in every detector.",
       "properties": {
         "model": {
-          "description": "ONNX embedding model, as a path or an http(s) URL ending in .onnx.",
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Model",
-          "type": "string"
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ONNX embedding model that recognises individuals, as a path or an http(s) URL ending in .onnx. Without one, an individual has the name a person or a provider gave it for as long as it is tracked.",
+          "title": "Model"
         },
         "labels": {
           "anyOf": [
@@ -394,7 +402,6 @@
         }
       },
       "required": [
-        "model",
         "labels"
       ],
       "title": "IndividualsConfig",

@@ -5,6 +5,7 @@
 	import { errorMessage, refresh } from '$lib/remote-calls';
 	import {
 		getIdentitiesFollowed,
+		getIdentitiesRecognised,
 		getIdentityPresets,
 		getIdentityProvider,
 		saveIdentity
@@ -12,7 +13,9 @@
 
 	// Identities are turned on by choosing a preset, as a detector is made from one: its file says
 	// what is recognised and with which models, and identities follow that file from then on.
-	const [on, choice] = $derived(await Promise.all([getIdentitiesFollowed(), getIdentityPresets()]));
+	const [on, recognised, choice] = $derived(
+		await Promise.all([getIdentitiesFollowed(), getIdentitiesRecognised(), getIdentityPresets()])
+	);
 	const followed = $derived(choice.presets.find(({ id }) => id === choice.followed));
 	let pending = $state(false);
 	let error = $state('');
@@ -23,7 +26,12 @@
 		try {
 			await saveIdentity(id);
 			await Promise.all([
-				refresh(getIdentitiesFollowed(), getIdentityPresets(), getIdentityProvider()),
+				refresh(
+					getIdentitiesFollowed(),
+					getIdentitiesRecognised(),
+					getIdentityPresets(),
+					getIdentityProvider()
+				),
 				invalidateAll()
 			]);
 		} catch (cause) {
@@ -76,6 +84,12 @@
 			{/if}
 		</div>
 	</div>
+	{#if on && !recognised}
+		<p class="text-sm text-muted-foreground">
+			No model recognises them yet. One has the name it is given for as long as a camera follows it,
+			and its pictures are kept under that name.
+		</p>
+	{/if}
 	{#if choice.warning || error}
 		<p role="alert" class="text-sm text-danger-foreground">{error || choice.warning}</p>
 	{/if}

@@ -4390,3 +4390,11 @@ msgstr "Configurações próprias"
 #: src/routes/(admin)/identities/identity-choice.svelte
 msgid "On, as set in config.json."
 msgstr "Ativado, como definido em config.json."
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
+msgstr "Nenhum modelo as reconhece ainda. Uma identidade tem o nome que recebe enquanto uma câmera a segue, e as imagens dela são guardadas com esse nome."
+
+#: src/lib/components/live-naming.svelte
+msgid "Give it a name or number."
+msgstr "Dê a ele um nome ou número."

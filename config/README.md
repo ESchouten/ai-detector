@@ -100,7 +100,8 @@ Each JSON file in `identity/` is an identity to recognise, named like a detector
 }
 ```
 
+- Only `labels` is required. Without `model`, individuals are followed and named, by a person or a provider, and their pictures are kept under that name, but nothing is recognised.
 - `providers.agrigate` cannot be in a preset: its address, token and the places marked in camera pictures belong to the installation, as cameras and recipients do for a detector. They are set under Settings → Identities and stay when the preset changes.
 - Choosing a preset copies its settings into `individuals` of `config.json`, and `identity` in `app.json` records the preset and which settings it gave. Before monitoring starts, and once a day, identities take the preset's newest settings when every model it names can be downloaded. Changing `individuals` in `config.json` itself makes them the installation's own: no preset updates them.
 - Turning identities off removes `individuals`, with its Agrigate connection and places. Sightings and names stay in the data folder.
-- No identity is bundled yet, so there is nothing to choose until a model can be published. An installation's own files go in `presets/identity/` in the data folder; that `presets/` folder also replaces the bundled detector presets, as [above](#presets-of-one-installation). Identity presets come with the application and are not published between its versions.
+- No identity is bundled yet. An installation's own files go in `presets/identity/` in the data folder; that `presets/` folder also replaces the bundled detector presets, as [above](#presets-of-one-installation). Identity presets come with the application and are not published between its versions.

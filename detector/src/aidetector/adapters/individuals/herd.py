@@ -152,6 +152,8 @@ class Known:
 
 
 _NOTHING_KNOWN = Known(None, {}, Gallery.of(()), None)
+# What a sighting has for embeddings where no model recognises individuals.
+_NO_VECTORS = np.empty((0, 0), np.float32)
 
 
 def _mean(vectors: NDArray[np.float32]) -> NDArray[np.float32]:
@@ -607,7 +609,9 @@ class Herd:
     sightings while monitoring runs, and whenever an identity provider named
     one. Embeddings are kept per model file; a
     named sighting without one for the current model is embedded again from
-    its pictures. Sightings are embedded and saved one at a time on the herd's
+    its pictures. Without a model, sightings are saved and named all the same,
+    and nothing is compared: a track goes by the name it was given itself.
+    Sightings are embedded and saved one at a time on the herd's
     own thread, so detection never waits for the model. With a coat check, a
     second thread sets the threshold for its scores and compares the coats of
     tracks on live pictures. With a tag reader, a third reads the tags on
@@ -617,7 +621,7 @@ class Herd:
     def __init__(
         self,
         directory: Path,
-        model: EmbeddingModel,
+        model: EmbeddingModel | None,
         config: IndividualsConfig,
         coat: CoatModel | None = None,
         tags: TagReader | None = None,
@@ -630,12 +634,20 @@ class Herd:
         self.digits = 0 if read is None else read.digits
         self.labels = frozenset(config.labels)
         self.precision = config.precision
-        logger.info(
-            "Recognising individuals of %s in tracking detectors; model %s on %s",
-            ", ".join(sorted(self.labels)),
-            model.key,
-            ", ".join(model.providers),
-        )
+        labels = ", ".join(sorted(self.labels))
+        if model is None:
+            logger.info(
+                "Following individuals of %s in tracking detectors, without a "
+                "model that recognises them",
+                labels,
+            )
+        else:
+            logger.info(
+                "Recognising individuals of %s in tracking detectors; model %s on %s",
+                labels,
+                model.key,
+                ", ".join(model.providers),
+            )
         if coat is not None:
             logger.info("Comparing coat details too, on the processor")
         if tags is not None:
@@ -665,18 +677,20 @@ class Herd:
     def sightings(self) -> Path:
         return self.directory / "sightings"
 
-    def _vectors(self, sighting: Path, record: SightingRecord) -> NDArray[np.float32]:
-        stored = sighting / f"vectors-{self.model.key}.npy"
+    def _vectors(
+        self, model: EmbeddingModel, sighting: Path, record: SightingRecord
+    ) -> NDArray[np.float32]:
+        stored = sighting / f"vectors-{model.key}.npy"
         if stored.exists():
             return np.load(stored)
-        vectors = self.model.embed(_model_pictures(sighting, record))
+        vectors = model.embed(_model_pictures(sighting, record))
         np.save(stored, vectors)
         return vectors
 
-    def _later_vectors(self, sighting: str) -> NDArray[np.float32] | None:
+    def _later_vectors(self, model: str, sighting: str) -> NDArray[np.float32] | None:
         """A named sighting's later pictures as embeddings, read once."""
         if sighting not in self._later:
-            stored = self.sightings / sighting / f"later-{self.model.key}.npy"
+            stored = self.sightings / sighting / f"later-{model}.npy"
             if not stored.exists():
                 return None
             vectors = np.load(stored).astype(np.float32)
@@ -720,6 +734,11 @@ class Herd:
             if sighting not in file.names and sighting not in file.unnamed
         }
         names = provided | file.names
+        model = self.model
+        if model is None:
+            return Known(
+                signature, names, Gallery.of(()), None, provided=frozenset(provided)
+            )
         confirmed = set(file.confirmed)
         self._later = {
             sighting: vectors
@@ -740,14 +759,14 @@ class Herd:
             except FileNotFoundError:
                 logger.warning("Named sighting %s no longer exists", sighting_id)
                 continue
-            vectors = self._vectors(sighting, record)
+            vectors = self._vectors(model, sighting, record)
             named.append(
                 NamedSighting(
                     sighting_id,
                     name,
                     record.seen[:10],
                     vectors,
-                    self._later_vectors(sighting_id),
+                    self._later_vectors(model.key, sighting_id),
                     # Nor with a provider's: every visit brings more of them,
                     # and asking with them all takes too long.
                     sighting_id not in confirmed and sighting_id not in provided,
@@ -844,18 +863,24 @@ class Herd:
 
     def _sighting_index(self) -> dict[str, tuple[str, NDArray[np.float32]]]:
         """When each sighting with the current model's embeddings was seen, and
-        its mean embedding; read from the folder once, then kept up to date."""
+        its mean embedding; read from the folder once, then kept up to date.
+        Without a model, every sighting, without embedding."""
         if self._index is None:
             self._index = {}
             folders = self.sightings.iterdir() if self.sightings.is_dir() else ()
             for folder in folders:
-                stored = folder / f"vectors-{self.model.key}.npy"
-                if folder.name.startswith(".") or not stored.exists():
+                if folder.name.startswith("."):
+                    continue
+                if self.model is None:
+                    mean = _NO_VECTORS
+                elif (stored := folder / f"vectors-{self.model.key}.npy").exists():
+                    mean = _mean(np.load(stored))
+                else:
                     continue
                 record = SightingRecord.model_validate_json(
                     (folder / "sighting.json").read_bytes()
                 )
-                self._index[record.id] = (record.seen, _mean(np.load(stored)))
+                self._index[record.id] = (record.seen, mean)
         return self._index
 
     def _remove(self, sighting: str) -> None:
@@ -892,6 +917,9 @@ class Herd:
                     del provided[sighting]
                 if gone:
                     self._keep_provided(provided)
+                if (model := self.model) is None:
+                    # Nothing says which look alike: each is listed on its own.
+                    return
                 unnamed = unnamed[:GROUPED_MAX]
                 groups = []
                 if unnamed:
@@ -911,7 +939,7 @@ class Herd:
                 path = self.directory / "groups.json"
                 pending = path.with_suffix(f".{uuid4().hex}.tmp")
                 pending.write_text(
-                    GroupsFile(model=self.model.key, groups=groups).model_dump_json(),
+                    GroupsFile(model=model.key, groups=groups).model_dump_json(),
                     encoding="utf-8",
                 )
                 pending.replace(path)
@@ -959,11 +987,13 @@ class Herd:
         self,
         record: SightingRecord,
         images: Sequence[Image],
-        vectors,
+        vectors: NDArray[np.float32],
         name: str | None = None,
     ) -> None:
         """Publish a sighting's folder whole, so readers never see it half
-        written; with the name an identity provider gave it, if one did."""
+        written; with the name an identity provider gave it, if one did.
+        Without a model there are no embeddings to keep."""
+        model = self.model
         staging = self.sightings / ".pending"
         try:
             staging.mkdir(parents=True, exist_ok=True)
@@ -973,7 +1003,8 @@ class Herd:
                 folder = Path(pending)
                 for index, image in enumerate(images, start=1):
                     (folder / f"crop-{index}.jpg").write_bytes(encode_jpeg(image, 90))
-                np.save(folder / f"vectors-{self.model.key}.npy", vectors)
+                if model is not None:
+                    np.save(folder / f"vectors-{model.key}.npy", vectors)
                 (folder / "sighting.json").write_text(
                     record.model_dump_json(), encoding="utf-8"
                 )
@@ -982,7 +1013,10 @@ class Herd:
             raise IdentificationUnavailable(f"Cannot save sighting: {error}") from error
         with self._lock:
             if self._index is not None:
-                self._index[record.id] = (record.seen, _mean(vectors))
+                self._index[record.id] = (
+                    record.seen,
+                    vectors if model is None else _mean(vectors),
+                )
         if name is not None:
             self._provide(record.id, name)
         with self._grouping:
@@ -991,6 +1025,8 @@ class Herd:
     def keep_later(self, sighting: str, vectors: NDArray[np.float32]) -> None:
         """Replace the embeddings of a sighting's later pictures; a sighting
         removed meanwhile keeps nothing."""
+        if self.model is None:
+            return
         stored = self.sightings / sighting / f"later-{self.model.key}.npy"
         pending = stored.with_suffix(f".{uuid4().hex}.tmp")
         try:
@@ -1138,9 +1174,17 @@ def _decide(
 ) -> dict[int, Individual]:
     names = known.gallery.names
     if not names:
+        # Nothing to compare with: each goes by the name it was given itself.
         return {
-            track_id: Individual(track_id, track.label, sighting.id)
+            track_id: Individual(
+                track_id,
+                track.label,
+                sighting.id,
+                () if name is None else (Candidate(name, 1.0),),
+                name is not None,
+            )
             for track_id, (track, sighting) in saved.items()
+            for name in [known.names.get(sighting.id) or track.given]
         }
     order = list(saved)
     position = {track_id: index for index, track_id in enumerate(order)}
@@ -1263,8 +1307,11 @@ class TrackIdentifier:
         thread; with the name an identity provider gave the track, if one did."""
         if not pictures:
             return None
-        vectors = self.herd.model.embed(
-            [_masked(seen.picture, seen.outline) for seen in pictures]
+        model = self.herd.model
+        vectors = (
+            _NO_VECTORS
+            if model is None
+            else model.embed([_masked(seen.picture, seen.outline) for seen in pictures])
         )
         record = SightingRecord(
             id=uuid4().hex,
@@ -1350,7 +1397,12 @@ class TrackIdentifier:
         box: BoundingBox,
     ) -> None:
         """Embed one more picture of a saved track, when the model has time."""
-        if min(box.x2 - box.x1, box.y2 - box.y1) < SIDE_MIN or not self.herd.sides.free:
+        model = self.herd.model
+        if (
+            model is None
+            or min(box.x2 - box.x1, box.y2 - box.y1) < SIDE_MIN
+            or not self.herd.sides.free
+        ):
             return
         track.asked = observation.date
         picture, outline = _cut(observation.image, box)
@@ -1359,7 +1411,7 @@ class TrackIdentifier:
         def embed() -> None:
             if (sighting := track.saved) is None:
                 return
-            vector = self.herd.model.embed([_masked(picture, outline)])[0]
+            vector = model.embed([_masked(picture, outline)])[0]
             beside = [
                 saved.vectors for other in others if (saved := other.saved) is not None
             ]

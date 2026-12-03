@@ -131,15 +131,17 @@ Every exporter accepts `confidence`, `crop_padding` (`0.1`) and `export_rejected
 
 ### Individuals
 
-`individuals` recognises individual animals, such as cows, in every detector that has `yolo.tracking` on and a segmentation model (`"task": "segment"`, for example `yolo26m-seg.pt`). It is off without it, and the configuration check asks for at least one such detector.
+`individuals` follows individual animals, such as cows, and says who each is, in every detector that has `yolo.tracking` on and a segmentation model (`"task": "segment"`, for example `yolo26m-seg.pt`). It is off without it, and the configuration check asks for at least one such detector.
 
 ```json
 "individuals": {"model": "https://example.com/cow-embeddings.onnx", "labels": "cow"}
 ```
 
+Without `model` nothing is recognised: an individual has the name a person or a provider gave it for as long as its track lasts, in alerts too, and its pictures are kept under that name, for instance to train a model with. Sightings are then listed one by one instead of in look-alike groups.
+
 | Field                | Default  | Meaning                                                                                                                                                                                                                                                  |
 | -------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`              | required | ONNX embedding model, a local file or HTTP(S) URL; you bring your own                                                                                                                                                                                    |
+| `model`              | none     | ONNX embedding model that recognises, a local file or HTTP(S) URL; you bring your own                                                                                                                                                                    |
 | `labels`             | required | Detection classes whose tracked objects are individuals                                                                                                                                                                                                  |
 | `precision`          | `0.99`   | Share of names that must be right when the installation sets its naming threshold                                                                                                                                                                        |
 | `coat`               | off      | `{"keypoints": …, "matcher": …}`: two more ONNX models, local files or HTTP(S) URLs, that also compare coat details                                                                                                                                      |

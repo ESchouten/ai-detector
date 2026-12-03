@@ -203,10 +203,12 @@ test('an identity preset is named after its file and says what individuals are r
 		bundledPresets({ 'config/identity/dairy-cow.json': cow }, identityFromFile),
 		presets
 	);
+	// Without a model, individuals are followed and named, and not recognised.
+	assert.deepEqual(identityFromFile('cow.json', { labels: 'cow' }).individuals, { labels: 'cow' });
 	// Agrigate's address, token and places are each installation's own.
 	const agrigate = { url: 'http://farm.local:8099' };
 	for (const [invalid, message] of [
-		[{ labels: 'cow' }, /Invalid preset "dairy-cow.json"/],
+		[{ model: 'herd.onnx' }, /Invalid preset "dairy-cow.json"/],
 		[{ yolo: { model: 'custom.pt' } }, /Invalid preset "dairy-cow.json"/],
 		[{ ...cow, providers: { agrigate } }, /leaves out Agrigate/]
 	] as const)

@@ -10,7 +10,7 @@
 	import { DAYS_WANTED } from '$lib/individuals';
 	import type { Identity } from '$lib/live-preview';
 	import LiveNaming from '$lib/components/live-naming.svelte';
-	import { getIdentitiesFollowed } from '$lib/remote/identities.remote';
+	import { getIdentitiesFollowed, getIdentitiesRecognised } from '$lib/remote/identities.remote';
 	import IdentityChoice from './identity-choice.svelte';
 	import IdentityProvider from './identity-provider.svelte';
 	import SightingGroup from './sighting-group.svelte';
@@ -28,7 +28,10 @@
 	let cameraId = $state<string>();
 	const camera = $derived(data.cameras.find((item) => item.id === cameraId) ?? data.cameras.at(0));
 	let naming = $state<Identity | null>(null);
-	const on = $derived(await getIdentitiesFollowed());
+	// Naming on more days helps a model recognise; without one the page does not ask for it.
+	const [on, recognised] = $derived(
+		await Promise.all([getIdentitiesFollowed(), getIdentitiesRecognised()])
+	);
 </script>
 
 <section class="page-narrow">
@@ -46,7 +49,7 @@
 			<Alert.Description>{form.message}</Alert.Description>
 		</Alert.Root>
 	{/if}
-	{#if overview.named.length && overview.namedDays < 2}
+	{#if recognised && overview.named.length && overview.namedDays < 2}
 		<Alert.Root>
 			<Alert.Title>Name sightings from one more day</Alert.Title>
 			<Alert.Description>
@@ -54,7 +57,7 @@
 				they name the identities they are sure of.
 			</Alert.Description>
 		</Alert.Root>
-	{:else if few.length}
+	{:else if recognised && few.length}
 		<Alert.Root>
 			<Alert.Title>Name these on more days</Alert.Title>
 			<Alert.Description>

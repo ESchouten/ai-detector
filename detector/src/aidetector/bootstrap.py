@@ -147,8 +147,8 @@ def _individuals_models(
     data_directory: Path,
     report_status: ReportStatus,
 ) -> tuple[str | None, CoatModel | None, TagReader | None]:
-    """The embedding model's file and, when configured, the coat check and the
-    tag reader."""
+    """The embedding model's file, the coat check and the tag reader, each
+    when configured."""
     if config is None:
         return None, None, None
 
@@ -176,7 +176,7 @@ def _individuals_models(
         if read is None
         else TagReader(file(read.finder), file(read.lines), file(read.reader))
     )
-    return file(config.model), coat, tags
+    return None if config.model is None else file(config.model), coat, tags
 
 
 def _model_requirements(
@@ -207,11 +207,11 @@ def _open_herd(
     data_directory: Path,
     resources: ExitStack,
 ) -> Herd | None:
-    if config is None or model is None:
+    if config is None:
         return None
     herd = Herd(
         data_directory / "individuals",
-        EmbeddingModel(model, model_key(model)),
+        None if model is None else EmbeddingModel(model, model_key(model)),
         config,
         coat,
         tags,

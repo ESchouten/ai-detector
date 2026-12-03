@@ -131,9 +131,9 @@ export type Headers2 = {
 export type Body1 = string | null;
 export type Interval1 = number;
 /**
- * ONNX embedding model, as a path or an http(s) URL ending in .onnx.
+ * ONNX embedding model that recognises individuals, as a path or an http(s) URL ending in .onnx. Without one, an individual has the name a person or a provider gave it for as long as it is tracked.
  */
-export type Model2 = string;
+export type Model2 = string | null;
 /**
  * Detection classes whose tracked objects are individuals.
  */
@@ -306,10 +306,10 @@ export interface HealthcheckConfig {
 	interval?: Interval1;
 }
 /**
- * Recognise individual animals of tracked classes, shared by every detector.
+ * Follow individuals of tracked classes and say who each is, in every detector.
  */
 export interface IndividualsConfig {
-	model: Model2;
+	model?: Model2;
 	labels: Labels;
 	precision?: Precision;
 	/**

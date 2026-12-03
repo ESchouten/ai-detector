@@ -4351,3 +4351,11 @@ msgstr "自有设置"
 #: src/routes/(admin)/identities/identity-choice.svelte
 msgid "On, as set in config.json."
 msgstr "已开启，按 config.json 中的设置。"
+
+#: src/routes/(admin)/identities/identity-choice.svelte
+msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
+msgstr "目前还没有模型识别它们。只要摄像头还在跟踪，个体就保留所给的名称，它的图片也保存在该名称下。"
+
+#: src/lib/components/live-naming.svelte
+msgid "Give it a name or number."
+msgstr "为它命名或编号。"

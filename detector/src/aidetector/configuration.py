@@ -454,10 +454,13 @@ class ProvidersConfig(_ConfigModel):
 
 
 class IndividualsConfig(_ConfigModel):
-    """Recognise individual animals of tracked classes, shared by every detector."""
+    """Follow individuals of tracked classes and say who each is, in every detector."""
 
-    model: OnnxFile = Field(
-        description="ONNX embedding model, as a path or an http(s) URL ending in .onnx."
+    model: OnnxFile | None = Field(
+        default=None,
+        description="ONNX embedding model that recognises individuals, as a path "
+        "or an http(s) URL ending in .onnx. Without one, an individual has the "
+        "name a person or a provider gave it for as long as it is tracked.",
     )
     labels: Annotated[tuple[NonEmptyString, ...], Field(min_length=1)] = Field(
         description="Detection classes whose tracked objects are individuals."
@@ -486,6 +489,12 @@ class IndividualsConfig(_ConfigModel):
     @classmethod
     def normalize_labels(cls, value: object) -> object:
         return _sequence(value)
+
+    @model_validator(mode="after")
+    def coat_needs_a_model(self) -> IndividualsConfig:
+        if self.coat is not None and self.model is None:
+            raise ValueError("The coat check needs a model that recognises individuals")
+        return self
 
 
 class OnnxConfig(_ConfigModel):

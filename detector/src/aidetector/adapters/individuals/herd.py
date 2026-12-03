@@ -149,15 +149,20 @@ TAG_CROPS = 16
 # where it was WALKED seconds before, or up to twice as long, and went as far
 # in the stretch before that, the same way rather than back. WALKING is set
 # high: a view that is wrong is worse than none, and these views are the first
-# that are known of an individual. A box goes only
-# as far as its two edges both go, so one that a tail, a head or a neighbour
-# makes wider goes nowhere, and two stretches leave out a box that jumps to
-# the neighbour. To the right in the picture it shows its right side, to the
-# left its left side, down the picture, towards the camera, its front and up
-# the picture its back; VIEWS are those and the four between, each an eighth
-# of the round. The three with its left side count as that side, and so for
-# the right. One that stands is not known to show any, and one that walks
-# backwards is taken to show the other side.
+# that are known of an individual. A box goes only as far as its two edges
+# both go, so one that a tail, a head or a neighbour makes wider goes nowhere,
+# and two stretches leave out a box that jumps to the neighbour. To the right
+# in the picture it shows its right side, to the left its left side, down the
+# picture, towards the camera, its front and up the picture its back; VIEWS
+# are those and the four between, each an eighth of the round. The three with
+# its left side count as that side, and so for the right. One that stands is
+# not known to show any, and one that walks backwards is taken to show the
+# other side.
+# With a model, an individual's looks come before the way it walks, once the
+# pictures kept of it show both its left and its right side: a picture has the
+# view of the kept picture it is most like, among those of the name's latest
+# PROVIDED_KNOWN sightings, when no kept picture of another side comes within
+# VIEW_CLEAR of that likeness. Otherwise the way it walked still says.
 FOLLOWED = 120.0
 VISIT_CROPS = 20
 VISIT_APART = 1.0
@@ -171,6 +176,7 @@ SIDE_CROPS = 5
 COLOURLESS = 12
 WALKED = 1.0
 WALKING = 0.05
+VIEW_CLEAR = 0.1
 VIEWS: tuple[View, ...] = (
     "right",
     "right-front",
@@ -428,6 +434,7 @@ class _Seen:
     picture: Image
     outline: Outline
     view: View | None = None
+    vector: NDArray[np.float32] | None = None
 
     @property
     def side(self) -> str | None:
@@ -1113,6 +1120,38 @@ class Herd:
                     kept[None] += record.crops - len(record.views)
         return kept
 
+    def views(
+        self, model: EmbeddingModel, name: str, vectors: NDArray[np.float32]
+    ) -> list[View | None]:
+        """How the individual with this name stands to the camera on the
+        pictures with these embeddings, as far as the latest pictures kept of
+        it with a known view tell."""
+        views: list[View] = []
+        known: list[NDArray[np.float32]] = []
+        with self._lock:
+            names = self._refresh().names
+            own = [
+                sighting
+                for sighting, given in self._provided_names().items()
+                if given.name == name and names.get(sighting) == name
+            ]
+            for sighting in own[-PROVIDED_KNOWN:]:
+                folder = self.sightings / sighting
+                try:
+                    record = SightingRecord.model_validate_json(
+                        (folder / "sighting.json").read_bytes()
+                    )
+                except FileNotFoundError:
+                    continue
+                if not any(record.views):
+                    continue
+                kept = self._vectors(model, folder, record)
+                for view, vector in zip(record.views, kept, strict=True):
+                    if view is not None:
+                        views.append(view)
+                        known.append(vector)
+        return _alike(vectors, views, known)
+
     def provide(self, sighting: str, given: Given) -> None:
         """Give a saved sighting the name its track had."""
         with self._lock:
@@ -1470,6 +1509,25 @@ def _view(
     return VIEWS[round(math.atan2(last[1], last[0]) / (math.pi / 4)) % 8]
 
 
+def _alike(
+    vectors: NDArray[np.float32],
+    views: Sequence[View],
+    known: Sequence[NDArray[np.float32]],
+) -> list[View | None]:
+    """Per embedding the view of the known picture it is most like, when no
+    known picture of another side is nearly as alike; nothing until a left
+    and a right side are known."""
+    sides = np.array([_side(view) or "" for view in views])
+    if "left" not in sides or "right" not in sides:
+        return [None] * len(vectors)
+    shown: list[View | None] = []
+    for likeness in vectors @ np.stack(known).T:
+        best = int(likeness.argmax())
+        other = float(likeness[sides != sides[best]].max())
+        shown.append(views[best] if likeness[best] - other >= VIEW_CLEAR else None)
+    return shown
+
+
 def _room(pictures: Sequence[_Seen], kept: Counter[str | None]) -> list[_Seen]:
     """The pictures of a visit that its name's day still has room for."""
     chosen: list[_Seen] = []
@@ -1543,11 +1601,15 @@ class TrackIdentifier:
         if not pictures:
             return None
         model = self.herd.model
-        vectors = (
-            _NO_VECTORS
-            if model is None
-            else model.embed([_masked(seen.picture, seen.outline) for seen in pictures])
-        )
+        embedded = [seen.vector for seen in pictures if seen.vector is not None]
+        if model is None:
+            vectors = _NO_VECTORS
+        elif len(embedded) == len(pictures):
+            vectors = np.stack(embedded)
+        else:
+            vectors = model.embed(
+                [_masked(seen.picture, seen.outline) for seen in pictures]
+            )
         record = SightingRecord(
             id=uuid4().hex,
             camera=camera_id(source),
@@ -1562,6 +1624,22 @@ class TrackIdentifier:
         )
         self.herd.save(record, [seen.picture for seen in pictures], vectors, given)
         return _Sighting(record.id, vectors)
+
+    def _viewed(self, name: str, pictures: Sequence[_Seen]) -> Sequence[_Seen]:
+        """A visit's pictures as the model sees them, on the herd's thread,
+        each with the view the name's kept pictures give it; where they give
+        none it keeps the one from the way it walked."""
+        model = self.herd.model
+        if model is None or not pictures:
+            return pictures
+        vectors = model.embed(
+            [_masked(seen.picture, seen.outline) for seen in pictures]
+        )
+        views = self.herd.views(model, name, vectors)
+        return [
+            replace(seen, view=view or seen.view, vector=vector)
+            for seen, view, vector in zip(pictures, views, vectors, strict=True)
+        ]
 
     def _save(
         self, source: str, track_id: int, track: _Track, event_id: str | None = None
@@ -1660,7 +1738,7 @@ class TrackIdentifier:
 
         def keep() -> None:
             kept = self.herd.kept_on(given.name, left, visit.night)
-            chosen = _room(visit.pictures, kept)
+            chosen = _room(self._viewed(given.name, visit.pictures), kept)
             logger.info("Keeping %d picture(s) of %s", len(chosen), given.name)
             saved = self._keep(
                 source, track_id, label, left, chosen, given=given, night=visit.night

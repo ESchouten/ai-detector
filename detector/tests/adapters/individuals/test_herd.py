@@ -1111,6 +1111,31 @@ def test_how_a_walking_track_stands_to_the_camera_is_told_from_where_it_goes(
     assert record.views == ["right-front", "front", "front", None, "left-back"]
 
 
+def test_an_individuals_looks_tell_its_view_once_both_its_sides_are_known(tmp_path):
+    herd = herd_of(tmp_path)
+    identifier = at_robot(herd, *["412"] * 6)
+    right, left = walking(0, 24, 48, 72), walking(72, 48, 24, 0)
+    standing = walking(0, 0, 0)
+
+    def views():
+        return [record.views for record in records(herd)]
+
+    # Red stands in for her right side and green for her left. With only her
+    # right side known, the way she walks says how she stands, or nothing.
+    leave(identifier, 1, 1, "412", right)
+    leave(identifier, 1, 2, "412", standing, minute=1)
+    leave(identifier, 1, 3, "233", left, minute=2)
+    assert views() == [["right", "right"], [None], ["left", "left"]]
+    # With both known her looks say it, also when she stands, and before the
+    # way she walks.
+    leave(identifier, 1, 4, "233", standing, minute=3)
+    leave(identifier, 1, 5, "233", right, minute=4)
+    assert views()[3:] == [["left"], ["left", "left"]]
+    # A look that is like neither side says nothing.
+    leave(identifier, 1, 6, "87", standing, minute=5)
+    assert views()[5:] == [[None]]
+
+
 def test_a_followed_track_has_all_its_pictures_after_twenty(tmp_path, monkeypatch):
     monkeypatch.setattr(herd_module, "VISIT_CROPS", 2)
     herd = herd_of(tmp_path)

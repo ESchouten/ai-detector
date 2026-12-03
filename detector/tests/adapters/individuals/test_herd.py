@@ -42,8 +42,12 @@ PLACES = [
 ]
 
 
+# A camera's picture by day has colour; one without is taken for infrared.
+BARN = (110, 128, 146)
+
+
 def observation(day, second, cows, label="cow"):
-    image = np.full((240, 320, 3), 128, np.uint8)
+    image = np.full((240, 320, 3), BARN, np.uint8)
     boxes = []
     for track, coat, (x1, y1, x2, y2) in cows:
         image[y1:y2, x1:x2] = COATS[coat]
@@ -59,7 +63,9 @@ def event(day, cows, frames=3, label="cow"):
     )
 
 
-def herd_of(tmp_path, metadata=None, coat=False, tags="", recognising=True):
+def herd_of(
+    tmp_path, metadata=None, coat=False, tags="", recognising=True, pictures=None
+):
     path = tmp_path / ("model.onnx" if metadata is None else "other.onnx")
     write_embedding_model(path, metadata=metadata)
     model = EmbeddingModel(str(path), model_key(str(path))) if recognising else None
@@ -75,6 +81,7 @@ def herd_of(tmp_path, metadata=None, coat=False, tags="", recognising=True):
                 if tags
                 else None
             },
+            pictures=pictures or {},
         ),
         CoatModel(*write_coat_models(tmp_path)) if coat else None,
         TagReader(finder, lines, reader) if tags else None,
@@ -976,8 +983,10 @@ def test_a_track_that_leaves_a_providers_place_is_kept_under_the_providers_name(
     record = SightingRecord.model_validate_json(
         (herd.sightings / sighting / "sighting.json").read_text()
     )
-    # Her pictures since she left, a second after she was last inside.
-    assert (record.seen, record.track, record.crops) == ("2026-10-01T12:00:06", 1, 4)
+    # Her pictures since she left, a second after she was last inside: one,
+    # as she stands still.
+    assert (record.seen, record.track, record.crops) == ("2026-10-01T12:00:06", 1, 1)
+    assert (record.night, record.views) == (False, [None])
     assert not (herd.directory / "names.json").exists()
     assert herd.known().names == {sighting: "412"}
 
@@ -994,7 +1003,7 @@ def test_a_track_that_leaves_a_providers_place_is_kept_under_the_providers_name(
     assert ([c.name for c in later.candidates], later.name) == (["412"], None)
     visit(identifier, 2, 2, "412")
     assert herd.known().threshold is None
-    assert len(herd.known().gallery.pictures) == 8
+    assert len(herd.known().gallery.pictures) == 2
 
 
 def test_a_person_can_rename_a_providers_sighting_or_take_its_name_off(tmp_path):
@@ -1019,28 +1028,149 @@ def test_a_person_can_rename_a_providers_sighting_or_take_its_name_off(tmp_path)
     ]
 
 
-def test_only_a_names_latest_provided_sightings_are_kept_and_compared(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setattr(herd_module, "PROVIDED_KEPT", 2)
-    monkeypatch.setattr(herd_module, "PROVIDED_KNOWN", 1)
-    herd = herd_of(tmp_path)
-    identifier = at_robot(herd, "412", "412", "233", "412", "412")
+def test_every_provided_sighting_is_kept_and_a_names_latest_are_compared(tmp_path):
+    herd = herd_of(tmp_path, pictures={"compared_max": 1})
+    identifier = at_robot(herd, "412", "412", "233", "412")
     visit(identifier, 1, 1, "412")
     visit(identifier, 2, 2, "412")
     first, second = provided(herd)
-    # A sighting a person named too is that person's, and stays.
     name(herd, {first: "412"})
     visit(identifier, 3, 3, "233")
     visit(identifier, 4, 4, "412")
-    visit(identifier, 5, 5, "412")
 
     kept = provided(herd)
-    assert list(kept.values()) == ["412", "233", "412", "412"]
-    assert first in kept and second not in kept
-    assert not (herd.sightings / second).exists()
+    assert list(kept.values()) == ["412", "412", "233", "412"]
+    assert all((herd.sightings / sighting).exists() for sighting in kept)
+    # The one a person named too, and the latest of each name.
     compared = {sighting for sighting, _ in herd.known().gallery.pictures}
-    assert compared == {first, list(kept)[1], list(kept)[3]}
+    assert compared == {first, list(kept)[2], list(kept)[3]}
+
+
+def leave(identifier, day, track, coat, boxes, minute=0, night=False):
+    """A cow stands in the robot for five seconds and is then a second in
+    each of `boxes`; then nobody is seen for a while. At night the camera's
+    picture has no colour."""
+    seen = [PLACES[0]] * 5 + list(boxes)
+    for second in range(len(seen) + 12):
+        cows = [(track, coat, seen[second])] if second < len(seen) else []
+        shown = observation(day, second, cows)
+        grey = cv2.cvtColor(shown.image, cv2.COLOR_BGR2GRAY)
+        image = cv2.cvtColor(grey, cv2.COLOR_GRAY2BGR) if night else shown.image
+        date = shown.date.replace(minute=minute)
+        identifier.observe(SOURCE, replace(shown, date=date, image=image))
+    identifier.herd.flush()
+
+
+def walking(*steps):
+    """PLACES[1], moved to the right by each of `steps` in pixels."""
+    x1, y1, x2, y2 = PLACES[1]
+    return [(x1 + step, y1, x2 + step, y2) for step in steps]
+
+
+def records(herd):
+    return [
+        SightingRecord.model_validate_json(
+            (herd.sightings / sighting / "sighting.json").read_text()
+        )
+        for sighting in provided(herd)
+    ]
+
+
+def test_a_followed_track_gives_a_picture_whenever_it_has_moved_or_turned(tmp_path):
+    herd = herd_of(tmp_path)
+    identifier = at_robot(herd, "412")
+    x1, y1, x2, y2 = PLACES[1]
+    # She has her name a second after she left. She walks to the right for
+    # three seconds, stands for two, turns where she stands and walks back.
+    turned = (x1 + 96, y1, x2 + 111, y2)
+    back = [(x1 + step, y1, x2 + step + 15, y2) for step in (72, 48)]
+    leave(identifier, 1, 1, "412", [*walking(0, 24, 48, 72, 96, 96, 96), turned, *back])
+
+    [record] = records(herd)
+    assert record.crops == 6
+    # Walking to the right she shows her right side, and back her left one. A
+    # box that only grew wider went nowhere, and the first second of walking
+    # does not say yet where she goes.
+    assert record.views == ["right", "right", "right", None, None, "left"]
+
+
+def test_how_a_walking_track_stands_to_the_camera_is_told_from_where_it_goes(
+    tmp_path,
+):
+    herd = herd_of(tmp_path)
+    identifier = at_robot(herd, "412")
+    x1, y1, x2, y2 = PLACES[1]
+    # Down the picture is towards the camera: at a slant to the right, straight
+    # on, and then away from it to the left.
+    steps = [(0, 0), (24, 24), (48, 48), (48, 72), (48, 96), (24, 72), (0, 48)]
+    boxes = [(x1 + x, y1 + y, x2 + x, y2 + y) for x, y in steps]
+    leave(identifier, 1, 1, "412", boxes)
+
+    [record] = records(herd)
+    # Turning back the way she came is not walking on.
+    assert record.views == ["right-front", "front", "front", None, "left-back"]
+
+
+def test_an_individuals_looks_tell_its_view_once_both_its_sides_are_known(tmp_path):
+    herd = herd_of(tmp_path)
+    identifier = at_robot(herd, *["412"] * 6)
+    right, left = walking(0, 24, 48, 72), walking(72, 48, 24, 0)
+    standing = walking(0, 0, 0)
+
+    def views():
+        return [record.views for record in records(herd)]
+
+    # Red stands in for her right side and green for her left. With only her
+    # right side known, the way she walks says how she stands, or nothing.
+    leave(identifier, 1, 1, "412", right)
+    leave(identifier, 1, 2, "412", standing, minute=1)
+    leave(identifier, 1, 3, "233", left, minute=2)
+    assert views() == [["right", "right"], [None], ["left", "left"]]
+    # With both known her looks say it, also when she stands, and before the
+    # way she walks.
+    leave(identifier, 1, 4, "233", standing, minute=3)
+    leave(identifier, 1, 5, "233", right, minute=4)
+    assert views()[3:] == [["left"], ["left", "left"]]
+    # A look that is like neither side says nothing.
+    leave(identifier, 1, 6, "87", standing, minute=5)
+    assert views()[5:] == [[None]]
+
+
+def test_a_followed_track_has_all_its_pictures_after_twenty(tmp_path):
+    herd = herd_of(tmp_path, pictures={"visit_max": 2})
+    identifier = at_robot(herd, "412")
+    for second, box in enumerate([*[PLACES[0]] * 5, *walking(0, 12, 24, 36)]):
+        identifier.observe(SOURCE, observation(1, second, [(1, "412", box)]))
+    herd.flush()
+
+    # Saved while she is still in the picture.
+    [record] = records(herd)
+    assert record.crops == 2
+
+
+def test_a_name_has_room_for_so_many_pictures_a_day_by_side_and_by_light(tmp_path):
+    herd = herd_of(tmp_path, pictures={"day_max": 5, "side_max": 2})
+    identifier = at_robot(herd, *["412"] * 7)
+    right, left = walking(0, 24, 48, 72, 96), walking(96, 72, 48, 24, 0)
+
+    def kept():
+        return [(record.night, record.views) for record in records(herd)]
+
+    # Of a visit no more of one side than a day has room for.
+    leave(identifier, 1, 1, "412", right)
+    assert kept() == [(False, ["right", "right"])]
+    # Her right side has had its pictures for the day; her left side has not.
+    leave(identifier, 1, 2, "412", right, minute=1)
+    leave(identifier, 1, 3, "412", left, minute=2)
+    assert kept() == [(False, ["right", "right"]), (False, ["left", "left"])]
+    # Standing she shows no side that is known, which fills the day.
+    leave(identifier, 1, 4, "412", walking(0, 0, 0), minute=3)
+    leave(identifier, 1, 5, "412", walking(0, 0, 0), minute=4)
+    assert kept()[2:] == [(False, [None])]
+    # By night, in infrared light, and the next day there is room again.
+    leave(identifier, 1, 6, "412", right, minute=5, night=True)
+    leave(identifier, 2, 7, "412", right)
+    assert kept()[3:] == [(True, ["right", "right"]), (False, ["right", "right"])]
 
 
 def test_a_named_track_is_followed_until_another_box_covers_it(tmp_path):
@@ -1052,8 +1182,8 @@ def test_a_named_track_is_followed_until_another_box_covers_it(tmp_path):
     record = SightingRecord.model_validate_json(
         (herd.sightings / sighting / "sighting.json").read_text()
     )
-    # Seconds 7 and 8; from 9 on a tracker may go on with the other one.
-    assert record.crops == 2
+    # Second 7; from 9 on a tracker may go on with the other one.
+    assert record.crops == 1
 
     # One covered from the moment she left leaves no picture, so no sighting.
     for second in range(5):
@@ -1078,7 +1208,7 @@ def test_without_a_model_a_track_goes_by_the_name_a_provider_or_a_person_gave_it
     [(sighting, given)] = provided(herd).items()
     assert given == "412"
     assert sorted(path.name for path in (herd.sightings / sighting).iterdir()) == [
-        *(f"crop-{index}.jpg" for index in range(1, 5)),
+        "crop-1.jpg",
         "sighting.json",
     ]
     live = identifier.identity(SOURCE, 1)
@@ -1149,7 +1279,7 @@ def test_a_track_a_person_names_is_followed_like_one_a_provider_named(
     record = SightingRecord.model_validate_json(
         (herd.sightings / sighting / "sighting.json").read_text()
     )
-    assert (record.track, record.crops) == (1, 4)
+    assert (record.track, record.crops) == (1, 1)
     assert provided(herd) == {}
 
 
@@ -1157,8 +1287,7 @@ def test_a_persons_word_stands_above_a_providers_and_the_last_provider_above_the
     tmp_path, monkeypatch
 ):
     monkeypatch.setattr(herd_module, "LOOKING", 0)
-    monkeypatch.setattr(herd_module, "FOLLOWED", 3)
-    herd = herd_of(tmp_path, recognising=False)
+    herd = herd_of(tmp_path, recognising=False, pictures={"time_max": 3})
     # A second place in the right quarter of the picture: PLACES[3] is in it.
     gate = ProviderPlace("Gate", ((0.7, 0), (1, 0), (1, 1), (0.7, 1)), Robot("233"))
     robot = ProviderPlace("Robot 1", ROBOT, Robot("412"))

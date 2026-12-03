@@ -7,7 +7,8 @@ import { unzipSync } from 'fflate';
 import { agrigatePlaces } from '../src/lib/server/agrigate.ts';
 import {
 	identityVersion,
-	newerIdentity
+	newerIdentity,
+	type Watched
 } from '../src/lib/server/configuration/followed-presets.ts';
 import { identityFromFile } from '../src/lib/server/configuration/preset-files.ts';
 import { exportIdentities } from '../src/lib/server/identities-export.ts';
@@ -26,7 +27,7 @@ const outline: [number, number][] = [
 ];
 
 /** A sighting as the detector publishes it. */
-async function sighting(directory: string, sightingId: string, seen: string) {
+async function sighting(directory: string, sightingId: string, seen: string, night = false) {
 	const folder = path.join(directory, 'sightings', sightingId);
 	await mkdir(folder, { recursive: true });
 	await writeFile(path.join(folder, 'crop-1.jpg'), 'picture');
@@ -41,7 +42,8 @@ async function sighting(directory: string, sightingId: string, seen: string) {
 			seen,
 			event_id: 'e'.repeat(32),
 			crops: 1,
-			outlines: [outline]
+			outlines: [outline],
+			night
 		})
 	);
 }
@@ -376,6 +378,17 @@ test('identities are turned on from a preset and follow it, while Agrigate stays
 	assert.equal(saved.app.identity?.presetVersion, identityVersion(newer.individuals));
 	assert.equal(await store.followIdentity(newer), false);
 
+	// With updating switched off they keep the settings they have, by themselves and when saved.
+	const newest = identityFromFile('cow.json', { model: model(3), labels: 'cow' });
+	await store.saveIdentity(newest, undefined, false);
+	saved = await store.read();
+	assert.equal(saved.config.individuals?.model, model(2));
+	assert.equal(saved.app.identity?.autoUpdate, false);
+	assert.equal(newerIdentity(saved, [newest]), undefined);
+	assert.equal(await store.followIdentity(newest), false);
+	await store.saveIdentity(newer);
+	assert.equal('autoUpdate' in (await store.read()).app.identity!, false);
+
 	// Settings changed in config.json are the installation's own: no preset updates them.
 	await writeJson(files.config, {
 		...saved.config,
@@ -389,15 +402,155 @@ test('identities are turned on from a preset and follow it, while Agrigate stays
 	assert.equal((await store.read()).config.individuals, undefined);
 });
 
-test("Agrigate's places are listed with what they are, or it is said why not", async (t) => {
+test('an installation’s own model comes in place of the preset’s and stays when the preset changes', async (t) => {
+	const { files, store } = await settingsStore(t);
+	await writeJson(files.config, { detectors: [] });
+	await writeJson(files.app, {});
+	const own = 'https://models.example.test/own.onnx';
+	const cow = identityFromFile('cow.json', { labels: 'cow' });
+	await store.saveIdentity(cow, undefined, true, own);
+	let saved = await store.read();
+	assert.equal(saved.config.individuals?.model, own);
+	assert.deepEqual(saved.app.identity, {
+		preset: 'cow',
+		presetVersion: identityVersion(cow.individuals),
+		ownModel: true
+	});
+	assert.equal(newerIdentity(saved, [cow]), undefined);
+
+	// A newer file is followed and the own model stays, also when the preset names one.
+	const newer = identityFromFile('cow.json', {
+		model: 'https://models.example.test/herd.onnx',
+		labels: 'cow',
+		precision: 0.95
+	});
+	assert.equal(await store.followIdentity(newer), true);
+	saved = await store.read();
+	assert.equal(saved.config.individuals?.model, own);
+	assert.equal(saved.config.individuals?.precision, 0.95);
+	assert.equal(await store.followIdentity(newer), false);
+
+	// Saved again without a word about the model, it stays; an empty link takes it away.
+	await store.saveIdentity(newer);
+	assert.equal((await store.read()).config.individuals?.model, own);
+	await store.saveIdentity(newer, undefined, true, '');
+	saved = await store.read();
+	assert.equal(saved.config.individuals?.model, newer.individuals.model);
+	assert.equal('ownModel' in saved.app.identity!, false);
+});
+
+test('an identity that brings its detector is turned on for the cameras a person chooses', async (t) => {
+	const { files, store } = await settingsStore(t);
+	await writeJson(files.config, { detectors: [] });
+	await writeJson(files.app, {});
+	const both = ['rtsp://camera.local/barn', 'rtsp://camera.local/yard'];
+	const barn = await store.saveCamera({ source: both[0], label: 'Barn' });
+	await store.saveCamera({ source: both[1], label: 'Yard' });
+	const follows = (model: string) => ({ yolo: { model, task: 'segment', tracking: true } });
+	const cow = identityFromFile('cow.json', { labels: 'cow', detector: follows('yolo26m-seg.pt') });
+	const detectors = async () => {
+		const { config, app } = await store.read();
+		return config.detectors.map((detector, index) => [
+			app.detectors[index].label,
+			detector.yolo?.model,
+			detector.detection.source
+		]);
+	};
+
+	await assert.rejects(store.saveIdentity(cow), /Choose at least one camera/);
+	await store.saveIdentity(cow, { source: [both[0]] });
+	assert.deepEqual(await detectors(), [['Cow', 'yolo26m-seg.pt', ['rtsp://camera.local/barn']]]);
+	let saved = await store.read();
+	assert.deepEqual(saved.app.identity, {
+		preset: 'cow',
+		presetVersion: identityVersion(cow.individuals, cow.detector),
+		detector: 'Cow'
+	});
+	assert.equal(newerIdentity(saved, [cow]), undefined);
+
+	const connection = { url: 'http://192.168.1.20:8099', token: '' };
+	const area: [number, number][] = [
+		[0.1, 0.2],
+		[0.4, 0.2],
+		[0.4, 0.9]
+	];
+	await store.saveIdentityProvider(connection);
+	await store.savePlace({ camera: barn.id, place: 'Robot 1', area });
+
+	// Another camera, and then another preset with a lighter model: the detector stays where it is.
+	await store.saveIdentity(cow, { source: [...both, 'rtsp://unknown'] });
+	const light = identityFromFile('cow.low-power.json', {
+		labels: 'cow',
+		detector: follows('yolo26s-seg.pt')
+	});
+	assert.equal(light.name, 'Cow Low Power');
+	await store.saveIdentity(light);
+	assert.deepEqual(await detectors(), [['Cow Low Power', 'yolo26s-seg.pt', both]]);
+	assert.equal((await store.read()).app.identity?.preset, 'cow.low-power');
+
+	// It is the identities' own: changed with them, and gone only with them.
+	const [detector] = (await store.read()).config.detectors;
+	const renamed = { original: 'Cow Low Power', meta: { label: 'Cows' }, detector };
+	await assert.rejects(store.saveDetector(renamed), /under Identities/);
+	await assert.rejects(store.deleteDetector('Cow Low Power'), /Turn identities off/);
+
+	// Turning off removes it, and keeps the connection and what is marked for the next time.
+	await store.saveIdentity(null);
+	saved = await store.read();
+	assert.deepEqual(
+		[saved.config.detectors, saved.config.individuals, saved.app.identity],
+		[[], undefined, undefined]
+	);
+	const moved = 'rtsp://camera.local/moved';
+	await store.saveCamera({ id: barn.id, source: moved, label: 'Barn' });
+	const areas: Watched['areas'] = { [moved]: [area[0], area[1], area[2]] };
+	await store.saveIdentity(cow, { source: [moved], areas });
+	saved = await store.read();
+	assert.deepEqual(saved.config.detectors[0].detection, {
+		source: [moved],
+		areas
+	});
+	assert.deepEqual(saved.config.individuals?.providers?.agrigate, {
+		url: connection.url,
+		token: null,
+		places: { [moved]: { 'Robot 1': area } }
+	});
+	assert.equal(saved.app.agrigate, undefined);
+	assert.deepEqual(await detectors(), [['Cow', 'yolo26m-seg.pt', [moved]]]);
+
+	// Without the only camera they were followed on, identities are off.
+	await store.removeCamera(barn.id);
+	saved = await store.read();
+	assert.deepEqual(
+		[saved.config.detectors, saved.config.individuals, saved.app.identity],
+		[[], undefined, undefined]
+	);
+});
+
+test("Agrigate's places are listed with what they are and who was there last, or it is said why not", async (t) => {
 	const requests: { url: string; init: RequestInit }[] = [];
+	const robot = { id: '10.4.1.102', name: 'Robot 2', kind: 'milkingRobot' };
+	const animal = { number: '73', name: 'JANNA 4', since: 1795437955042 };
 	let answer: () => Response = () =>
-		Response.json({ places: [{ id: '10.4.1.102', name: 'Robot 2', kind: 'milkingRobot' }] });
+		Response.json({
+			places: [
+				{ ...robot, connected: true, animal },
+				{ ...robot, name: 'Robot 3', connected: false }
+			]
+		});
 	t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
 		requests.push({ url, init });
 		return answer();
 	});
-	const places = [{ name: 'Robot 2', kind: 'milkingRobot' }];
+	const places = [
+		{
+			name: 'Robot 2',
+			kind: 'milkingRobot',
+			connected: true,
+			last: { name: '73', at: animal.since }
+		},
+		{ name: 'Robot 3', kind: 'milkingRobot', connected: false, last: null }
+	];
 	assert.deepEqual(
 		await agrigatePlaces({ url: 'http://farm.local:8099/', token: 'secret' }),
 		places
@@ -428,8 +581,8 @@ test('the named sightings are exported with a code for each individual, not its 
 	const request = new Request('http://localhost/identities/export');
 	assert.equal((await exportIdentities(folder, request)).status, 404);
 
-	for (const digit of ['1', '2', '3', '4'])
-		await sighting(directory, id(digit), '2026-10-01T12:00:00');
+	for (const digit of ['1', '2', '4']) await sighting(directory, id(digit), '2026-10-01T12:00:00');
+	await sighting(directory, id('3'), '2026-10-01T12:00:00', true);
 	// One a provider named at a place, one of a track a person named, and one whose tag was read.
 	const given = {
 		[id('1')]: { name: '412', by: 'agrigate' },
@@ -477,6 +630,7 @@ test('the named sightings are exported with a code for each individual, not its 
 		label: 'cow',
 		t: new Date('2026-10-01T12:00:00').getTime() / 1000,
 		camera: 'c'.repeat(12),
+		ir: 0,
 		source: 'agrigate',
 		visit: id('1'),
 		file: `foto/${id('1')}/crop-1.jpg`,
@@ -488,6 +642,8 @@ test('the named sightings are exported with a code for each individual, not its 
 	assert.equal(second.cow, first.cow);
 	assert.notEqual(third.cow, first.cow);
 	assert.deepEqual([second.source, third.source], ['person', 'tags']);
+	// Pictures taken in infrared light say so, as night pictures are told apart in training.
+	assert.equal(third.ir, 1);
 	assert.deepEqual(manifest.cows, [first.cow, third.cow].sort());
 
 	// The same individual keeps its code in the next export.

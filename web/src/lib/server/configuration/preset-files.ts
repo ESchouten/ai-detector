@@ -24,7 +24,7 @@ function presetMode(id: string, ids: Set<string>): { preset: string; mode: strin
 }
 
 /** A preset's modes are chosen with the preset, not beside it. */
-function presetChoices(presets: DetectorPreset[]): PresetInfo[] {
+export function presetChoices(presets: Pick<DetectorPreset, 'id' | 'name'>[]): PresetInfo[] {
 	const ids = new Set(presets.map(({ id }) => id));
 	const modes = presets.flatMap(({ id }) => presetMode(id, ids) ?? []);
 	return presets
@@ -90,15 +90,25 @@ function presetSettings(input: unknown): Pick<DetectorPreset, 'detector' | 'tele
 	return { detector, ...(telegram && { telegram: telegram as TelegramSettings }) };
 }
 
-/** What an identity preset sets: `individuals` of the detector's configuration, without Agrigate. */
-function identitySettings(input: unknown): Pick<IdentityPreset, 'individuals'> {
-	const { individuals } = normalizeConfig({ detectors: [], individuals: input });
+/**
+ * What an identity preset sets: `individuals` of the detector's configuration, without Agrigate,
+ * and under `detector` the detector that follows them, as a detector preset holds one.
+ */
+function identitySettings(input: unknown): Pick<IdentityPreset, 'individuals' | 'detector'> {
+	const { detector, ...settings } = (input ?? {}) as { detector?: unknown };
+	const { individuals } = normalizeConfig({ detectors: [], individuals: settings });
 	if (!individuals) throw new ConfigurationError('An identity preset must contain its settings.');
 	if (individuals.providers?.agrigate)
 		throw new ConfigurationError(
 			'An identity preset leaves out Agrigate: its address, token and places are each installation’s own.'
 		);
-	return { individuals };
+	if (detector === undefined) return { individuals };
+	const brought = presetSettings(detector).detector;
+	if (!brought.yolo?.tracking || brought.yolo.task !== 'segment')
+		throw new ConfigurationError(
+			'The detector of an identity preset follows and outlines: "tracking": true and "task": "segment".'
+		);
+	return { individuals, detector: brought };
 }
 
 /** A preset named after its file, with what `settings` reads from the file. */

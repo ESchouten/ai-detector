@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { ConfigurationError } from '../../configuration.ts';
-import type { DetectorConfig, DetectorPreset, IndividualsConfig } from '../../schema.ts';
+import type { DetectorConfig, DetectorPreset, IdentityPreset } from '../../schema.ts';
 import { webLog } from '../web-log.ts';
 import { presetFromFile } from './preset-files.ts';
 
@@ -65,17 +65,29 @@ export function modelAvailable(detector: DetectorConfig, signal: AbortSignal): P
 	return downloadable(detector.yolo?.model, signal);
 }
 
-/** Whether every model an identity preset names can be downloaded now. */
+/** Whether every model an identity preset names can be downloaded now, its detector's too. */
 export async function identityAvailable(
-	{ model, coat, providers }: IndividualsConfig,
+	{
+		individuals: { model, coat, providers },
+		detector
+	}: Pick<IdentityPreset, 'individuals' | 'detector'>,
 	signal: AbortSignal
 ): Promise<boolean> {
 	const tags = providers?.tags;
-	const models = [model, coat?.keypoints, coat?.matcher, tags?.finder, tags?.lines, tags?.reader];
+	const models = [
+		model,
+		coat?.keypoints,
+		coat?.matcher,
+		tags?.finder,
+		tags?.lines,
+		tags?.reader,
+		detector?.yolo?.model
+	];
 	return (await Promise.all(models.map((item) => downloadable(item, signal)))).every(Boolean);
 }
 
-async function downloadable(
+/** Whether a model can be downloaded now; one that is a file, or none, always can. */
+export async function downloadable(
 	model: string | null | undefined,
 	signal: AbortSignal
 ): Promise<boolean> {

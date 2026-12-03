@@ -195,6 +195,7 @@ msgstr "Open the localhost dashboard on the computer running AI Detector to impo
 #: src/lib/components/camera-settings.svelte
 #: src/lib/remote/camera.remote.ts
 #: src/lib/remote/camera.remote.ts
+#: src/lib/remote/identities.remote.ts
 #: src/lib/server/cameras/relocation.ts
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/installation-import/metadata.ts
@@ -204,6 +205,7 @@ msgid "Camera"
 msgstr "Camera"
 
 #: src/lib/remote/detector.remote.ts
+#: src/lib/remote/identities.remote.ts
 msgid "This preset is no longer available. Choose another preset."
 msgstr "This preset is no longer available. Choose another preset."
 
@@ -1190,6 +1192,7 @@ msgstr "Done"
 #: src/lib/components/recording-viewer.svelte
 #: src/lib/components/setup-finish.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Cancel"
 msgstr "Cancel"
 
@@ -1307,6 +1310,7 @@ msgstr "Keep current connection"
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Saving…"
@@ -1430,6 +1434,7 @@ msgid "{0} You can still edit and save the current configuration."
 msgstr "{0} You can still edit and save the current configuration."
 
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Preset"
 msgstr "Preset"
 
@@ -1442,10 +1447,12 @@ msgid "Detector name"
 msgstr "Detector name"
 
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Add a camera first"
 msgstr "Add a camera first"
 
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 msgstr "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 
@@ -1674,7 +1681,6 @@ msgid "Every {0} seconds while monitoring runs"
 msgstr "Every {0} seconds while monitoring runs"
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 msgid "Off"
 msgstr "Off"
 
@@ -1693,8 +1699,8 @@ msgid "Set up"
 msgstr "Set up"
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Turn off"
 msgstr "Turn off"
 
@@ -2185,7 +2191,6 @@ msgstr "Send test again"
 #: src/lib/navigation.ts
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/devices/+page.svelte
-#: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/logs/+page.svelte
 #: src/routes/(admin)/notifications/+page.svelte
 #: src/routes/(admin)/settings/+page.svelte
@@ -2233,8 +2238,8 @@ msgid "Settings saved."
 msgstr "Settings saved."
 
 #: src/routes/(admin)/advanced/+page.svelte
-#: src/routes/(admin)/identities/identity-choice.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Could not save settings."
 msgstr "Could not save settings."
 
@@ -2262,6 +2267,7 @@ msgstr "Please wait…"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
 msgstr "Save"
@@ -3502,6 +3508,7 @@ msgid "Last hour"
 msgstr "Last hour"
 
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Update automatically"
 msgstr "Update automatically"
 
@@ -3603,10 +3610,13 @@ msgstr "Still not watched: {0}."
 
 #: src/lib/components/detector-editor.svelte
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Mode"
 msgstr "Mode"
 
 #: src/lib/components/detector-editor.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Default"
 msgstr "Default"
 
@@ -3815,13 +3825,11 @@ msgstr "Name or number"
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 #: src/routes/(admin)/detections/named-identities.svelte
+#: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Identities"
 msgstr "Identities"
-
-#: src/lib/navigation.ts
-msgid "Name the individuals the cameras recognise."
-msgstr "Name the individuals the cameras recognise."
 
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Left out: a different one"
@@ -4339,38 +4347,170 @@ msgstr "An identity preset must contain its settings."
 msgid "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
 msgstr "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
 
-#: src/lib/remote/identities.remote.ts
-msgid "This identity is no longer there. Reload the page."
-msgstr "This identity is no longer there. Reload the page."
-
-#: src/lib/remote/identities.remote.ts
-msgid "The models of this identity cannot be downloaded now. Try again later."
-msgstr "The models of this identity cannot be downloaded now. Try again later."
-
-#: src/routes/(admin)/identities/identity-choice.svelte
-msgid "Choose what the cameras recognise."
-msgstr "Choose what the cameras recognise."
-
-#: src/routes/(admin)/identities/identity-choice.svelte
-msgid "There is no identity to turn on yet."
-msgstr "There is no identity to turn on yet."
-
-#: src/routes/(admin)/identities/identity-choice.svelte
-msgid "On. Newer settings of this identity are taken by themselves."
-msgstr "On. Newer settings of this identity are taken by themselves."
-
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "Own settings"
 msgstr "Own settings"
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "On, as set in config.json."
 msgstr "On, as set in config.json."
 
-#: src/routes/(admin)/identities/identity-choice.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
 msgstr "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
 
 #: src/lib/components/live-naming.svelte
 msgid "Give it a name or number."
 msgstr "Give it a name or number."
+
+#: src/lib/server/configuration/detectors.ts
+msgid "Identities follow individuals with this detector. Turn identities off to remove it."
+msgstr "Identities follow individuals with this detector. Turn identities off to remove it."
+
+#: src/lib/server/configuration/followed-presets.ts
+msgid "Choose at least one camera."
+msgstr "Choose at least one camera."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "The detector of an identity preset follows and outlines: \"tracking\": true and \"task\": \"segment\"."
+msgstr "The detector of an identity preset follows and outlines: \"tracking\": true and \"task\": \"segment\"."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "No camera follows them yet."
+msgstr "No camera follows them yet."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Nobody has a name yet. Connect an identity provider below, or tap one in the live picture."
+msgstr "Nobody has a name yet. Connect an identity provider below, or tap one in the live picture."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "The identity provider does not answer, so its places name nobody."
+msgstr "The identity provider does not answer, so its places name nobody."
+
+#. 0: place.name
+#: src/routes/(admin)/identities/+page.svelte
+msgid "{0} is not marked in a camera’s picture yet."
+msgstr "{0} is not marked in a camera’s picture yet."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Still to do"
+msgstr "Still to do"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate does not hear from it now."
+msgstr "Agrigate does not hear from it now."
+
+#. 0: place.last.name; 1: recentMoment(place.last.at)
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Last identified {0}, {1}"
+msgstr "Last identified {0}, {1}"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Has identified nobody yet."
+msgstr "Has identified nobody yet."
+
+#: src/lib/remote/identities.remote.ts
+msgid "The models of this preset cannot be downloaded now. Try again later."
+msgstr "The models of this preset cannot be downloaded now. Try again later."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Who do you want to recognise?"
+msgstr "Who do you want to recognise?"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Choose a preset. It supplies everything needed to follow them and keep their pictures."
+msgstr "Choose a preset. It supplies everything needed to follow them and keep their pictures."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Nobody is followed or recognised."
+msgstr "Nobody is followed or recognised."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "There is no preset to turn on yet."
+msgstr "There is no preset to turn on yet."
+
+#. 0: watching.map((camera) => camera.label).join(', ')
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Followed on {0}"
+msgstr "Followed on {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "On. Newer settings of this preset are taken by themselves."
+msgstr "On. Newer settings of this preset are taken by themselves."
+
+#: src/routes/(admin)/detectors/+page.svelte
+msgid "<0/> Follows individuals for identities"
+msgstr "<0/> Follows individuals for identities"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it."
+msgstr "An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it."
+
+#: src/lib/server/configuration/detectors.ts
+msgid "Identities follow individuals with this detector. Change it under Identities."
+msgstr "Identities follow individuals with this detector. Change it under Identities."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "<0/>Change"
+msgstr "<0/>Change"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Identities are off"
+msgstr "Identities are off"
+
+#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Turn on identities"
+msgstr "Turn on identities"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Change identities"
+msgstr "Change identities"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Identity presets are unavailable"
+msgstr "Identity presets are unavailable"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Turn identities off…"
+msgstr "Turn identities off…"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Turn identities off?"
+msgstr "Turn identities off?"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Individuals are no longer followed or named. The names and pictures you have, and the connection to an identity provider, are kept."
+msgstr "Individuals are no longer followed or named. The names and pictures you have, and the connection to an identity provider, are kept."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Keep identities on"
+msgstr "Keep identities on"
+
+#: src/routes/(admin)/detectors/add/+page.svelte
+msgid "This detector follows individuals for identities. Its preset and cameras are chosen under Identities."
+msgstr "This detector follows individuals for identities. Its preset and cameras are chosen under Identities."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "When this preset gets newer settings, such as a newer model, identities take them by themselves, at start and once a day."
+msgstr "When this preset gets newer settings, such as a newer model, identities take them by themselves, at start and once a day."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "On. Newer settings of this preset are not taken."
+msgstr "On. Newer settings of this preset are not taken."
+
+#: src/lib/individuals.ts
+msgid "Use a link that starts with http:// or https:// and ends in .onnx."
+msgstr "Use a link that starts with http:// or https:// and ends in .onnx."
+
+#: src/lib/remote/identities.remote.ts
+msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
+msgstr "Your model cannot be downloaded from this link now. Check the link or try again later."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "Your own model"
+msgstr "Your own model"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
+msgstr "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."

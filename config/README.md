@@ -40,7 +40,7 @@ A preset contains only detector settings: model, watched classes, event rules an
 
 Create a `presets/` folder in the data folder, beside `config.json`, and put detector JSON files directly in it; then reload the editor. The data folder is shown on the monitoring status page under **Technical details**.
 
-A local folder replaces the bundled and the published choices: copy the bundled files into it to keep them. Such copies are yours, and nothing published updates them. An empty folder gives an empty list, and no folder gives the bundled presets. An invalid file is reported by name; it is never replaced by something else.
+A local folder with detector files replaces the bundled and the published choices: copy the bundled files into it to keep them. Such copies are yours, and nothing published updates them. No folder, or one without detector files, gives the bundled presets. An invalid file is reported by name; it is never replaced by something else.
 
 For example, `presets/entrance-activity.json` adds **Entrance Activity**:
 
@@ -84,24 +84,37 @@ Publishing is therefore a change to a file in `config/detector/` on `main`: ever
 
 ## Identity presets
 
-Each JSON file in `identity/` is an identity to recognise, named like a detector preset: `cow.json` appears as **Cow** under Settings → Identities, where choosing it turns identities on. The file holds `individuals` of the [configuration schema](config.schema.json): the classes whose tracked objects are individuals, the model that recognises them, and what else says who one is, such as reading the number on its tag:
+Each JSON file in [identity/](identity/) is an identity preset, named like a detector preset and with modes like one: `cow.json` appears as **Cow** on the Identities page, with `cow.low-power.json` and `cow.high-power.json` as its modes **Low Power** and **High Power**. Choosing one there turns identities on. The file holds `individuals` of the [configuration schema](config.schema.json): the classes whose tracked objects are individuals, the model that recognises them, and what else says who one is, such as reading the number on its tag. Beside those it can hold `detector`, the detector that follows and outlines them:
 
 ```json
 {
   "labels": ["cow"],
   "model": "https://example.com/<reid-model>.onnx",
+  "pictures": { "visit_max": 20, "day_max": 10, "side_max": 5 },
   "providers": {
     "tags": {
       "finder": "https://example.com/tag-finder.onnx",
       "lines": "https://example.com/tag-lines.onnx",
       "reader": "https://example.com/tag-reader.onnx"
     }
+  },
+  "detector": {
+    "yolo": {
+      "model": "yolo26m-seg.pt",
+      "task": "segment",
+      "tracking": true,
+      "confidence": 0.5
+    }
   }
 }
 ```
 
-- Only `labels` is required. Without `model`, individuals are followed and named, by a person or a provider, and their pictures are kept under that name, but nothing is recognised.
-- `providers.agrigate` cannot be in a preset: its address, token and the places marked in camera pictures belong to the installation, as cameras and recipients do for a detector. They are set under Settings → Identities and stay when the preset changes.
-- Choosing a preset copies its settings into `individuals` of `config.json`, and `identity` in `app.json` records the preset and which settings it gave. Before monitoring starts, and once a day, identities take the preset's newest settings when every model it names can be downloaded. Changing `individuals` in `config.json` itself makes them the installation's own: no preset updates them.
-- Turning identities off removes `individuals`, with its Agrigate connection and places. Sightings and names stay in the data folder.
-- No identity is bundled yet. An installation's own files go in `presets/identity/` in the data folder; that `presets/` folder also replaces the bundled detector presets, as [above](#presets-of-one-installation). Identity presets come with the application and are not published between its versions.
+- Only `labels` is required. Without `model`, individuals are followed and named, by a person or a provider, and their pictures are kept under that name, but nothing is recognised. The bundled **Cow** is such a preset. Its modes differ in the size of the detector's model: `yolo26l-seg.pt`, `yolo26s-seg.pt` for Low Power, which a processor without a GPU keeps up with, and `yolo26x-seg.pt` for High Power.
+- `pictures` holds the numbers by which pictures of a named individual are kept and their sides told, as the [detector's guide](../detector/README.md#individuals) lists them: how long it is followed, how many pictures a visit and a day give, how far it has to walk for its side to be told. The bundled files state every one of them, so that none is fixed in the program and changing a number is changing the file; a number an installation's own file leaves out is the one Cow has.
+- `detector` holds what a detector preset holds, and its model must follow and outline: `"tracking": true` and `"task": "segment"`. Choosing such a preset asks which cameras follow the individuals, and in which part of each picture, and adds that detector on them, named after the preset; `identity.detector` in `app.json` names it. It is listed under Detectors and is changed and removed only on the Identities page. Turning identities off, or choosing a preset without `detector`, removes it. Removing the last camera it watches turns identities off.
+- A preset without `detector` needs a detector of the installation's own that follows and outlines. Until one watches a camera, the Identities page lists that as still to do.
+- **Your own model**, where the preset is chosen, takes the link to an ONNX model that recognises, for as long as no preset can name one: it becomes `individuals.model` in place of the preset's, and `identity.ownModel` in `app.json` records that it is the installation's own, so it stays when the preset gets newer settings. Emptying the field gives the preset's model again, or none. Turning identities off forgets the link.
+- `providers.agrigate` cannot be in a preset: its address, token and the places marked in camera pictures belong to the installation, as cameras and recipients do for a detector. They are set on the Identities page and stay when the preset changes.
+- Choosing a preset copies its settings into `individuals` of `config.json`, and `identity` in `app.json` records the preset and which settings it gave. Before monitoring starts, and once a day, identities take the preset's newest settings when every model it names can be downloaded, unless **Update automatically** is switched off where the preset is chosen (`identity.autoUpdate` is then `false`); they then keep the settings they have until it is switched on again or another preset or mode is chosen. Changing `individuals` in `config.json` itself, or the detection settings of the identity's detector, makes them the installation's own: no preset updates them.
+- Turning identities off removes `individuals`. The Agrigate connection and its places move to `agrigate` in `app.json` and come back when identities are turned on again. Sightings and names stay in the data folder.
+- An installation's own files go in `presets/identity/` in the data folder and replace the bundled ones; the bundled detector presets stay unless `presets/` itself holds detector files, as [above](#presets-of-one-installation). Identity presets come with the application and are not published between its versions.

@@ -6,7 +6,7 @@ import pytest
 from jsonschema import Draft202012Validator, ValidationError
 
 from aidetector.cli import initial_config
-from aidetector.configuration import Config
+from aidetector.configuration import Config, PicturesConfig
 from aidetector.schema import schemas
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -87,6 +87,22 @@ def test_detector_presets_satisfy_the_canonical_contract_after_binding(path):
     }
     Draft202012Validator(schemas()["config.schema.json"]).validate(document)
     Config.model_validate(document)
+
+
+@pytest.mark.parametrize(
+    "path",
+    sorted((ROOT / "config" / "identity").glob("*.json")),
+    ids=lambda path: path.stem,
+)
+def test_identity_presets_say_themselves_which_pictures_are_kept(path):
+    preset = json.loads(path.read_text(encoding="utf-8"))
+    detector = preset.pop("detector")
+    detector["detection"] = {"source": ["rtsp://preset.invalid/stream"]}
+    document = {"detectors": [detector], "individuals": preset}
+    Draft202012Validator(schemas()["config.schema.json"]).validate(document)
+    Config.model_validate(document)
+    # Nothing is left to what the detector would take by itself.
+    assert set(preset["pictures"]) == set(PicturesConfig.model_fields)
 
 
 @pytest.mark.parametrize("source", [[], "", " ", ["camera", "camera"], None])

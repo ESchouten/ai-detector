@@ -5,12 +5,12 @@ import BracesIcon from '@lucide/svelte/icons/braces';
 import CctvIcon from '@lucide/svelte/icons/cctv';
 import FilmIcon from '@lucide/svelte/icons/film';
 import HardDriveIcon from '@lucide/svelte/icons/hard-drive';
+import ScanFaceIcon from '@lucide/svelte/icons/scan-face';
 import ScanSearchIcon from '@lucide/svelte/icons/scan-search';
 import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
 import SettingsIcon from '@lucide/svelte/icons/settings';
 import SmartphoneIcon from '@lucide/svelte/icons/smartphone';
 import SparklesIcon from '@lucide/svelte/icons/sparkles';
-import TagIcon from '@lucide/svelte/icons/tag';
 
 export interface NavItem {
 	title: string;
@@ -24,29 +24,20 @@ export interface NavItem {
 
 // The lists are functions so their titles are written in the language of each request.
 
-/** The sidebar and the phone's four tabs: what people open every day, and Settings for the rest. */
+/** The sidebar and the phone's tabs: what people open every day, and Settings for the rest. */
 export function mainNavigation(): NavItem[] {
 	return [
 		{ title: 'Recordings', href: resolve('/detections'), icon: FilmIcon },
 		{ title: 'Cameras', href: resolve('/streams'), icon: CctvIcon },
 		{ title: 'Detectors', href: resolve('/detectors'), icon: ScanSearchIcon },
+		{ title: 'Identities', href: resolve('/identities'), icon: ScanFaceIcon },
 		{ title: 'Settings', href: resolve('/settings'), icon: SettingsIcon, area: 'settings' }
 	];
 }
 
-/** What people set once and return to occasionally. Identities only when individuals are recognised. */
-export function settingsNavigation({ individuals = false } = {}): NavItem[] {
+/** What people set once and return to occasionally. */
+export function settingsNavigation(): NavItem[] {
 	return [
-		...(individuals
-			? [
-					{
-						title: 'Identities',
-						href: resolve('/identities'),
-						icon: TagIcon,
-						description: 'Name the individuals the cameras recognise.'
-					}
-				]
-			: []),
 		{
 			title: 'Alerts',
 			href: resolve('/notifications'),
@@ -98,8 +89,6 @@ function matches(item: NavItem, pathname: string): boolean {
 /** Whether an item is lit. Settings stands for every settings and support page. */
 export function isActive(item: NavItem, pathname: string): boolean {
 	return item.area === 'settings'
-		? [item, ...settingsNavigation({ individuals: true }), logsNavigation()].some((entry) =>
-				matches(entry, pathname)
-			)
+		? [item, ...settingsNavigation(), logsNavigation()].some((entry) => matches(entry, pathname))
 		: matches(item, pathname);
 }

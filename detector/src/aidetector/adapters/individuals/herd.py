@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import logging
+import math
 import shutil
 import tempfile
 from bisect import bisect_left
-from collections import OrderedDict, defaultdict, deque
+from collections import Counter, OrderedDict, defaultdict, deque
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -36,6 +37,7 @@ from aidetector.adapters.individuals.records import (
     Suggestion,
     TagCrop,
     TagRecord,
+    View,
 )
 from aidetector.adapters.individuals.scoring import (
     Decision,
@@ -50,7 +52,7 @@ from aidetector.adapters.individuals.tags import TAG_MARGIN, Tag, TagReader, aro
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import IdentificationUnavailable, camera_id
-from aidetector.configuration import IndividualsConfig
+from aidetector.configuration import IndividualsConfig, PicturesConfig
 from aidetector.domain.models import (
     BoundingBox,
     Candidate,
@@ -127,20 +129,52 @@ TAG_LOOK = 2.0
 TAG_SURE = 0.9
 TAG_AGREEING = 2
 TAG_CROPS = 16
-# A track that left a place where an identity provider named it is followed
-# for FOLLOWED seconds of source time, until another box covers it, since a
-# tracker may then go on with the other one, or until it has gone. Its
-# PROVIDED_CROPS best pictures of that time are saved as a sighting with the
-# provider's name. Of each name the latest PROVIDED_KEPT such sightings are
-# kept, and the latest PROVIDED_KNOWN are compared against.
-FOLLOWED = 120.0
-PROVIDED_CROPS = 8
+# A track that came by a name is followed for a time, until another box
+# covers it, since a tracker may then go on with the other one, or until it
+# has gone. A picture of it is taken when the last one is old enough and it
+# has since moved or turned; so many at most, which end the following. The box
+# has to cover a share of the frame, a larger one when it touches one edge,
+# and never two, with little of it under another box. They are saved as a
+# sighting with the name. Of each name so many pictures at most are kept a day
+# in daylight and as many in infrared light, when a camera's picture has
+# little colour, and of those so many of its left side and as many of its
+# right; nothing limits how many are kept in all. The latest sightings of a
+# name are compared against. Each of these numbers is one of `pictures` in the
+# configuration, which an identity preset sets; those it has by itself are of
+# the proof of concept that showed such pictures teach a model to recognise.
+# How an individual stands to the camera is told from where it walks, since
+# it walks forwards: when its box is `walking_min` of the frame's diagonal
+# from where it was `walking_time` seconds before, or up to twice as long, and
+# went as far in the stretch before that, the same way rather than back. That
+# is set high: a view that is wrong is worse than none, and these views are
+# the first that are known of an individual. A box goes only as far as its two
+# edges both go, so one that a tail, a head or a neighbour makes wider goes
+# nowhere, and two stretches leave out a box that jumps to the neighbour. To
+# the right in the picture it shows its right side, to the left its left side,
+# down the picture, towards the camera, its front and up the picture its back;
+# VIEWS are those and the four between, each an eighth of the round. The three
+# with its left side count as that side, and so for the right. One that stands
+# is not known to show any, and one that walks backwards is taken to show the
+# other side.
+# With a model, an individual's looks come before the way it walks, once the
+# pictures kept of it show both its left and its right side: a picture has the
+# view of the kept picture it is most like, among those of the name's latest
+# sightings, when no kept picture of another side comes within `view_margin`
+# of that likeness. Otherwise the way it walked still says.
+VIEWS: tuple[View, ...] = (
+    "right",
+    "right-front",
+    "front",
+    "left-front",
+    "left",
+    "left-back",
+    "back",
+    "right-back",
+)
 # Who gave a name when it was a person, whose word stands above any identity
 # provider's, and when it was read from a tag.
 PERSON = "person"
 TAGS = "tags"
-PROVIDED_KEPT = 50
-PROVIDED_KNOWN = 10
 
 
 @dataclass(frozen=True)
@@ -189,16 +223,31 @@ def _latest(names: Mapping[str, str], count: int) -> dict[str, str]:
     }
 
 
-def _covered(box: BoundingBox, others: Sequence[BoundingBox]) -> bool:
+def _covered(
+    box: BoundingBox, others: Sequence[BoundingBox], share: float = COVERED
+) -> bool:
     area = (box.x2 - box.x1) * (box.y2 - box.y1)
     for other in others:
         if other is box:
             continue
         width = min(box.x2, other.x2) - max(box.x1, other.x1)
         height = min(box.y2, other.y2) - max(box.y1, other.y1)
-        if width > 0 and height > 0 and width * height > COVERED * area:
+        if width > 0 and height > 0 and width * height > share * area:
             return True
     return False
+
+
+def _side(view: View | None) -> str | None:
+    """The side of itself an individual shows, left or right, if it shows one."""
+    side = (view or "").split("-")[0]
+    return side if side in ("left", "right") else None
+
+
+def _infrared(image: Image, saturation: float) -> bool:
+    """Whether a camera's picture is a night picture, in infrared light: it
+    has next to no colour."""
+    small = cv2.cvtColor(cv2.resize(image, (64, 36)), cv2.COLOR_BGR2HSV)
+    return float(small[..., 1].mean()) < saturation
 
 
 def _cut(image: Image, box: BoundingBox) -> tuple[Image, Outline]:
@@ -367,6 +416,12 @@ class _Seen:
     moment: datetime
     picture: Image
     outline: Outline
+    view: View | None = None
+    vector: NDArray[np.float32] | None = None
+
+    @property
+    def side(self) -> str | None:
+        return _side(self.view)
 
 
 class _Pictures:
@@ -416,6 +471,67 @@ class _Pictures:
         picks = np.linspace(0, len(pool) - 1, min(self.count, len(pool))).round()
         chosen = [pool[int(index)] for index in np.unique(picks)]
         return chosen + self._other[: self.count - len(chosen)]
+
+
+class _Visit:
+    """The pictures of a track that is followed since it came by a name, as
+    they come: one whenever it has moved or turned since the last."""
+
+    def __init__(self, rules: PicturesConfig) -> None:
+        self.rules = rules
+        self.pictures: list[_Seen] = []
+        # Whether the first was taken in infrared light.
+        self.night = False
+        # When the last was taken, and the box's centre and shape then.
+        self._last: tuple[datetime, float, float, float] | None = None
+
+    def _shows(self, observation: Observation, box: BoundingBox) -> bool:
+        rules = self.rules
+        frame_height, frame_width = observation.image.shape[:2]
+        width, height = box.x2 - box.x1, box.y2 - box.y1
+        edges = (
+            (box.x1 <= EDGE)
+            + (box.y1 <= EDGE)
+            + (box.x2 >= frame_width - EDGE)
+            + (box.y2 >= frame_height - EDGE)
+        )
+        return (
+            min(width, height) >= SIDE_MIN
+            and edges < 2
+            and width * height
+            >= (rules.edge_area_min if edges else rules.area_min)
+            * frame_width
+            * frame_height
+            and not _covered(box, observation.boxes, rules.covered_max)
+        )
+
+    def add(
+        self, observation: Observation, box: BoundingBox, view: View | None
+    ) -> None:
+        rules, side = self.rules, _side(view)
+        if not self._shows(observation, box) or (
+            side is not None
+            and sum(seen.side == side for seen in self.pictures) == rules.side_max
+        ):
+            return
+        width, height = box.x2 - box.x1, box.y2 - box.y1
+        x, y, shape = (box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2, width / height
+        if self._last is None:
+            self.night = _infrared(observation.image, rules.infrared_saturation)
+        else:
+            moment, last_x, last_y, last_shape = self._last
+            if (observation.date - moment).total_seconds() < rules.interval:
+                return
+            diagonal = math.hypot(*observation.image.shape[:2])
+            if (
+                math.hypot(x - last_x, y - last_y) < rules.moved_min * diagonal
+                and abs(math.log(shape / last_shape)) < rules.turned_min
+            ):
+                return
+        self._last = (observation.date, x, y, shape)
+        self.pictures.append(
+            _Seen(width * height, observation.date, *_cut(observation.image, box), view)
+        )
 
 
 def _tracked(
@@ -639,6 +755,7 @@ class Herd:
         self.digits = 0 if read is None else read.digits
         self.labels = frozenset(config.labels)
         self.precision = config.precision
+        self.rules = config.pictures
         labels = ", ".join(sorted(self.labels))
         if model is None:
             logger.info(
@@ -755,7 +872,7 @@ class Herd:
         means = {
             sighting: mean for sighting, (_, mean) in self._sighting_index().items()
         }
-        compared = _latest(provided, PROVIDED_KNOWN) | file.names
+        compared = _latest(provided, self.rules.compared_max) | file.names
         for sighting_id, name in compared.items():
             sighting = self.sightings / sighting_id
             try:
@@ -967,26 +1084,67 @@ class Herd:
         )
         pending.replace(path)
 
-    def provide(self, sighting: str, given: Given) -> None:
-        """Give a saved sighting the name its track had, and remove the oldest
-        sightings that came by that name so beyond those kept. One a person
-        named too is that person's, and stays."""
+    def kept_on(self, name: str, seen: datetime, night: bool) -> Counter[str | None]:
+        """How many pictures are kept under a name its track had, of the day
+        of `seen` and in its light, by the side they show."""
+        day = seen.date().isoformat()
+        kept: Counter[str | None] = Counter()
         with self._lock:
-            known = self._refresh()
+            provided = self._provided_names()
+            for sighting, given in reversed(provided.items()):
+                if given.name != name:
+                    continue
+                try:
+                    record = SightingRecord.model_validate_json(
+                        (self.sightings / sighting / "sighting.json").read_bytes()
+                    )
+                except FileNotFoundError:
+                    continue
+                if record.seen[:10] < day:
+                    break
+                if record.seen[:10] == day and record.night == night:
+                    kept.update(_side(view) for view in record.views)
+                    kept[None] += record.crops - len(record.views)
+        return kept
+
+    def views(
+        self, model: EmbeddingModel, name: str, vectors: NDArray[np.float32]
+    ) -> list[View | None]:
+        """How the individual with this name stands to the camera on the
+        pictures with these embeddings, as far as the latest pictures kept of
+        it with a known view tell."""
+        views: list[View] = []
+        known: list[NDArray[np.float32]] = []
+        with self._lock:
+            names = self._refresh().names
+            own = [
+                sighting
+                for sighting, given in self._provided_names().items()
+                if given.name == name and names.get(sighting) == name
+            ]
+            for sighting in own[-self.rules.compared_max :]:
+                folder = self.sightings / sighting
+                try:
+                    record = SightingRecord.model_validate_json(
+                        (folder / "sighting.json").read_bytes()
+                    )
+                except FileNotFoundError:
+                    continue
+                if not any(record.views):
+                    continue
+                kept = self._vectors(model, folder, record)
+                for view, vector in zip(record.views, kept, strict=True):
+                    if view is not None:
+                        views.append(view)
+                        known.append(vector)
+        return _alike(vectors, views, known, self.rules.view_margin)
+
+    def provide(self, sighting: str, given: Given) -> None:
+        """Give a saved sighting the name its track had."""
+        with self._lock:
             try:
                 provided = self._provided_names()
                 provided[sighting] = given
-                own = [
-                    other
-                    for other, said in provided.items()
-                    if said.name == given.name
-                    and (other in known.provided or other not in known.names)
-                ]
-                for old in own[:-PROVIDED_KEPT]:
-                    del provided[old]
-                    if self._index is not None:
-                        self._index.pop(old, None)
-                    self._remove(old)
                 self._keep_provided(provided)
             except OSError as error:
                 raise IdentificationUnavailable(
@@ -1172,7 +1330,7 @@ class _Track:
         self.provided: Given | None = None
         # Its pictures since it came by its name, with when that was, while it
         # is followed, and the sightings kept of it so, on the herd's thread.
-        self.leaving: tuple[datetime, _Pictures] | None = None
+        self.leaving: tuple[datetime, _Visit] | None = None
         self.named: list[str] = []
         # The sighting's similarity to each named individual, with the names it
         # was compared against.
@@ -1296,6 +1454,86 @@ def _place_at(places: Sequence[tuple[datetime, Place]], date: datetime) -> Place
     return near[1]
 
 
+def _together(first: float, second: float) -> float:
+    """How far two edges of a box both went the same way."""
+    return min(first, second, key=abs) if first * second > 0 else 0.0
+
+
+def _walked(
+    places: deque[tuple[datetime, Place]],
+    end: Place,
+    at: datetime,
+    size: tuple[int, int],
+    rules: PicturesConfig,
+) -> tuple[float, float, Place, datetime] | None:
+    """How far a box went in the `walking_time` or so before `at`, across and
+    down the picture in pixels, with where it was then and when; None when it
+    was not seen then or did not walk."""
+    width, height = size
+    for moment, start in reversed(places):
+        ago = (at - moment).total_seconds()
+        if ago < rules.walking_time:
+            continue
+        across = _together(end[0] - start[0], end[2] - start[2]) * width
+        down = _together(end[1] - start[1], end[3] - start[3]) * height
+        if ago > 2 * rules.walking_time or math.hypot(
+            across, down
+        ) < rules.walking_min * math.hypot(width, height):
+            return None
+        return across, down, start, moment
+    return None
+
+
+def _view(
+    places: deque[tuple[datetime, Place]],
+    observation: Observation,
+    box: BoundingBox,
+    rules: PicturesConfig,
+) -> View | None:
+    """How a track stands to the camera, when it walks on."""
+    height, width = observation.image.shape[:2]
+    [now] = _places(observation, [box])
+    last = _walked(places, now, observation.date, (width, height), rules)
+    before = last and _walked(places, last[2], last[3], (width, height), rules)
+    if not last or not before or last[0] * before[0] + last[1] * before[1] <= 0:
+        return None
+    return VIEWS[round(math.atan2(last[1], last[0]) / (math.pi / 4)) % 8]
+
+
+def _alike(
+    vectors: NDArray[np.float32],
+    views: Sequence[View],
+    known: Sequence[NDArray[np.float32]],
+    margin: float,
+) -> list[View | None]:
+    """Per embedding the view of the known picture it is most like, when no
+    known picture of another side comes within `margin` of that; nothing
+    until a left and a right side are known."""
+    sides = np.array([_side(view) or "" for view in views])
+    if "left" not in sides or "right" not in sides:
+        return [None] * len(vectors)
+    shown: list[View | None] = []
+    for likeness in vectors @ np.stack(known).T:
+        best = int(likeness.argmax())
+        other = float(likeness[sides != sides[best]].max())
+        shown.append(views[best] if likeness[best] - other >= margin else None)
+    return shown
+
+
+def _room(
+    pictures: Sequence[_Seen], kept: Counter[str | None], rules: PicturesConfig
+) -> list[_Seen]:
+    """The pictures of a visit that its name's day still has room for."""
+    chosen: list[_Seen] = []
+    for seen in pictures:
+        if kept.total() == rules.day_max:
+            break
+        if seen.side is None or kept[seen.side] < rules.side_max:
+            chosen.append(seen)
+            kept[seen.side] += 1
+    return chosen
+
+
 class TrackIdentifier:
     """One detector's view of the herd; its tracker's IDs mean nothing elsewhere.
 
@@ -1350,17 +1588,22 @@ class TrackIdentifier:
         pictures: Sequence[_Seen],
         event_id: str | None = None,
         given: Given | None = None,
+        night: bool = False,
     ) -> _Sighting | None:
         """Embed a track's pictures and save them as a sighting, on the herd's
         thread; with the name the track had, if it had one."""
         if not pictures:
             return None
         model = self.herd.model
-        vectors = (
-            _NO_VECTORS
-            if model is None
-            else model.embed([_masked(seen.picture, seen.outline) for seen in pictures])
-        )
+        embedded = [seen.vector for seen in pictures if seen.vector is not None]
+        if model is None:
+            vectors = _NO_VECTORS
+        elif len(embedded) == len(pictures):
+            vectors = np.stack(embedded)
+        else:
+            vectors = model.embed(
+                [_masked(seen.picture, seen.outline) for seen in pictures]
+            )
         record = SightingRecord(
             id=uuid4().hex,
             camera=camera_id(source),
@@ -1370,9 +1613,27 @@ class TrackIdentifier:
             event_id=event_id,
             crops=len(pictures),
             outlines=[list(seen.outline) for seen in pictures],
+            night=night,
+            views=[seen.view for seen in pictures] if given else [],
         )
         self.herd.save(record, [seen.picture for seen in pictures], vectors, given)
         return _Sighting(record.id, vectors)
+
+    def _viewed(self, name: str, pictures: Sequence[_Seen]) -> Sequence[_Seen]:
+        """A visit's pictures as the model sees them, on the herd's thread,
+        each with the view the name's kept pictures give it; where they give
+        none it keeps the one from the way it walked."""
+        model = self.herd.model
+        if model is None or not pictures:
+            return pictures
+        vectors = model.embed(
+            [_masked(seen.picture, seen.outline) for seen in pictures]
+        )
+        views = self.herd.views(model, name, vectors)
+        return [
+            replace(seen, view=view or seen.view, vector=vector)
+            for seen, view, vector in zip(pictures, views, vectors, strict=True)
+        ]
 
     def _save(
         self, source: str, track_id: int, track: _Track, event_id: str | None = None
@@ -1430,7 +1691,7 @@ class TrackIdentifier:
         if (before and before.name) == (after and after.name):
             return
         self._together[source] = self._together.get(source, 0) + 1
-        track.leaving = None if after is None else (at, _Pictures(PROVIDED_CROPS))
+        track.leaving = None if after is None else (at, _Visit(self.herd.rules))
 
         def rename() -> None:
             named, track.named = track.named, []
@@ -1450,29 +1711,35 @@ class TrackIdentifier:
         box: BoundingBox | None = None,
     ) -> None:
         """Keep one more picture of a track that came by a name, or save those
-        kept as a sighting with that name: once the track has been followed
-        long enough or another box covers it, and, without a picture, because
-        it has gone."""
+        kept as a sighting with that name, as far as the name's day has room:
+        once the track has been followed long enough, has all its pictures or
+        another box covers it, and, without a picture, because it has gone."""
         given = track.given
         if track.leaving is None or given is None:
             return
-        left, pictures = track.leaving
+        left, visit = track.leaving
+        rules = self.herd.rules
         if (
             observation is not None
             and box is not None
-            and (observation.date - left).total_seconds() < FOLLOWED
+            and (observation.date - left).total_seconds() < rules.time_max
             and not _covered(box, observation.boxes)
         ):
-            pictures.add(observation, box)
-            return
+            visit.add(observation, box, _view(track.places, observation, box, rules))
+            if len(visit.pictures) < rules.visit_max:
+                return
         track.leaving = None
-        label, chosen = track.label, pictures.chosen()
-        logger.info("Keeping %d picture(s) of %s", len(chosen), given.name)
+        label = track.label
 
         def keep() -> None:
-            kept = self._keep(source, track_id, label, left, chosen, given=given)
-            if kept is not None:
-                track.named.append(kept.id)
+            kept = self.herd.kept_on(given.name, left, visit.night)
+            chosen = _room(self._viewed(given.name, visit.pictures), kept, rules)
+            logger.info("Keeping %d picture(s) of %s", len(chosen), given.name)
+            saved = self._keep(
+                source, track_id, label, left, chosen, given=given, night=visit.night
+            )
+            if saved is not None:
+                track.named.append(saved.id)
 
         self.herd.submit(keep).add_done_callback(_report_failure)
 

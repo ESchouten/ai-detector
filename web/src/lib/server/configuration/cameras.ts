@@ -12,6 +12,7 @@ import type {
 import { movedSource } from '../cameras/connection.ts';
 import type { CameraMove } from '../cameras/identity.ts';
 import { keepCameraSetup } from './camera-setup.ts';
+import { applyIdentity, identityDetector } from './followed-presets.ts';
 
 /** A camera's id comes from its first address and stays when the address changes. */
 function cameraId(source: string): string {
@@ -34,9 +35,14 @@ function moveKey(kept: Record<string, unknown> | undefined, from: string, to: st
 	delete kept[from];
 }
 
-/** The places an identity provider names at, as marked in each camera's picture. */
-const places = (document: Configuration) =>
-	document.config.individuals?.providers?.agrigate?.places;
+/**
+ * The places an identity provider names at, as marked in each camera's picture, also as kept
+ * while identities are off.
+ */
+const places = ({ config, app }: Configuration) => [
+	config.individuals?.providers?.agrigate?.places,
+	app.agrigate?.places
+];
 
 /** The detector watches the camera at its new address, within the same area. */
 function moveSource(detector: DetectorConfig, from: string, to: string): void {
@@ -48,11 +54,11 @@ function moveSource(detector: DetectorConfig, from: string, to: string): void {
 /** Whatever is set for the camera's picture stays with it at its new address. */
 function moveCamera(document: Configuration, from: string, to: string): void {
 	for (const detector of document.config.detectors) moveSource(detector, from, to);
-	moveKey(places(document), from, to);
+	for (const marked of places(document)) moveKey(marked, from, to);
 }
 
 function detachCamera(document: Configuration, source: string): void {
-	delete places(document)?.[source];
+	for (const marked of places(document)) delete marked?.[source];
 	for (let index = document.config.detectors.length - 1; index >= 0; index--) {
 		const detector = document.config.detectors[index];
 		if (!detector.detection.source.includes(source)) continue;
@@ -107,6 +113,9 @@ export function removeCamera(document: Configuration, id: string): void {
 	const camera = document.app.streams.find((stream) => stream.id === id);
 	if (!camera) throw new ConfigurationError('This camera no longer exists.');
 	detachCamera(document, camera.source);
+	// Identities whose own detector watched only this camera are turned off with it.
+	if (document.app.identity?.detector && identityDetector(document) < 0)
+		applyIdentity(document, null);
 	document.app.streams = document.app.streams.filter((stream) => stream !== camera);
 }
 

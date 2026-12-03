@@ -40,9 +40,11 @@ import { replaceConnections, replaceDetectorConfig, settingsRevision } from './a
 import { recordArchiveCheck, finishCameraSetup } from './camera-setup.ts';
 import {
 	applyIdentity,
+	followedIdentity,
 	followPresets,
 	forgetChangedPresets,
-	newerIdentity
+	newerIdentity,
+	type Watched
 } from './followed-presets.ts';
 import type { SettingsDocument } from '../../advanced-settings.ts';
 
@@ -339,8 +341,28 @@ export class ConfigurationStore {
 	}
 
 	/** Turn identities on as a preset sets them, or off with `null`. */
-	saveIdentity(preset: IdentityPreset | null): Promise<void> {
-		return this.update((document) => applyIdentity(document, preset));
+	/**
+	 * Turn identities on as a preset sets them, or off with `null`. `watched` are the cameras its
+	 * detector follows individuals on; without them it stays on the ones it has. Without
+	 * `autoUpdate` identities that follow the preset already keep the settings they have, now and
+	 * when the preset gets newer ones.
+	 */
+	saveIdentity(
+		preset: IdentityPreset | null,
+		watched?: Watched,
+		autoUpdate = true,
+		model?: string
+	): Promise<void> {
+		return this.update((document) => {
+			const known = (source: string) => document.app.streams.some((item) => item.source === source);
+			applyIdentity(
+				document,
+				preset && !autoUpdate ? followedIdentity(document, preset) : preset,
+				watched && { ...watched, source: watched.source.filter(known) },
+				autoUpdate,
+				model
+			);
+		});
 	}
 
 	/** Give identities that follow this preset its current settings; says whether they changed. */

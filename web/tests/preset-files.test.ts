@@ -192,6 +192,24 @@ test('bundled presets are named after their files, in file order, and leave the 
 	assert.deepEqual(bundled, before);
 });
 
+test('the bundled identities bring a detector that follows and outlines cows', async () => {
+	const directory = fileURLToPath(new URL('../../config/identity/', import.meta.url));
+	const presets = await loadPresets(directory, identityFromFile);
+	assert.deepEqual(
+		presets.map(({ id, name, individuals, detector }) => [
+			id,
+			name,
+			individuals.labels,
+			detector?.yolo?.model
+		]),
+		[
+			['cow.high-power', 'Cow High Power', ['cow'], 'yolo26x-seg.pt'],
+			['cow', 'Cow', ['cow'], 'yolo26l-seg.pt'],
+			['cow.low-power', 'Cow Low Power', ['cow'], 'yolo26s-seg.pt']
+		]
+	);
+});
+
 test('an identity preset is named after its file and says what individuals are recognised with, without Agrigate', async (t) => {
 	const directory = await fixture(t);
 	const tags = { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx' };
@@ -205,12 +223,19 @@ test('an identity preset is named after its file and says what individuals are r
 	);
 	// Without a model, individuals are followed and named, and not recognised.
 	assert.deepEqual(identityFromFile('cow.json', { labels: 'cow' }).individuals, { labels: 'cow' });
+	// One can bring the detector that follows them, as a detector preset holds one.
+	const follows = { yolo: { model: 'yolo26m-seg.pt', task: 'segment', tracking: true } };
+	const brought = identityFromFile('cow.json', { labels: 'cow', detector: follows });
+	assert.deepEqual(brought.individuals, { labels: 'cow' });
+	assert.deepEqual(brought.detector?.detection.source, []);
+	assert.equal(brought.detector?.yolo?.model, 'yolo26m-seg.pt');
 	// Agrigate's address, token and places are each installation's own.
 	const agrigate = { url: 'http://farm.local:8099' };
 	for (const [invalid, message] of [
 		[{ model: 'herd.onnx' }, /Invalid preset "dairy-cow.json"/],
 		[{ yolo: { model: 'custom.pt' } }, /Invalid preset "dairy-cow.json"/],
-		[{ ...cow, providers: { agrigate } }, /leaves out Agrigate/]
+		[{ ...cow, providers: { agrigate } }, /leaves out Agrigate/],
+		[{ labels: 'cow', detector: { yolo: { model: 'yolo26m.pt' } } }, /follows and outlines/]
 	] as const)
 		assert.throws(() => identityFromFile('dairy-cow.json', invalid), message);
 });

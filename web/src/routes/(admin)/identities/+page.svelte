@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { X } from '@lucide/svelte';
+	import { ScanFace, Settings2, X } from '@lucide/svelte';
 	import * as Alert from '$lib/components/ui/alert';
+	import { Button } from '$lib/components/ui/button';
+	import * as Empty from '$lib/components/ui/empty';
 	import CameraPicture from '$lib/components/camera-picture.svelte';
 	import FilterChips from '$lib/components/filter-chips.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
@@ -10,8 +12,12 @@
 	import { DAYS_WANTED } from '$lib/individuals';
 	import type { Identity } from '$lib/live-preview';
 	import LiveNaming from '$lib/components/live-naming.svelte';
-	import { getIdentitiesFollowed, getIdentitiesRecognised } from '$lib/remote/identities.remote';
-	import IdentityChoice from './identity-choice.svelte';
+	import {
+		getIdentitiesFollowed,
+		getIdentitiesRecognised,
+		getIdentityPresets,
+		getIdentityProvider
+	} from '$lib/remote/identities.remote';
 	import IdentityProvider from './identity-provider.svelte';
 	import SightingGroup from './sighting-group.svelte';
 	import SightingPicture from '$lib/components/sighting-picture.svelte';
@@ -29,19 +35,119 @@
 	const camera = $derived(data.cameras.find((item) => item.id === cameraId) ?? data.cameras.at(0));
 	let naming = $state<Identity | null>(null);
 	// Naming on more days helps a model recognise; without one the page does not ask for it.
-	const [on, recognised] = $derived(
-		await Promise.all([getIdentitiesFollowed(), getIdentitiesRecognised()])
+	const [on, recognised, provider, choice] = $derived(
+		await Promise.all([
+			getIdentitiesFollowed(),
+			getIdentitiesRecognised(),
+			getIdentityProvider(),
+			getIdentityPresets()
+		])
 	);
+	const setup = resolve('/identities/setup');
+	const followed = $derived(choice.presets.find(({ id }) => id === choice.followed?.id));
+	const followedMode = $derived(followed?.modes?.find(({ id }) => id === choice.followed?.mode));
+	const watching = $derived(choice.cameras.filter(({ source }) => choice.source.includes(source)));
+	// Places the provider names at that no camera's picture shows yet: they name nobody.
+	const unmarked = $derived(
+		provider?.places.filter((place) => place.kind && !Object.keys(place.areas).length) ?? []
+	);
+	const unnamed = $derived(!provider && !overview.named.length);
 </script>
 
 <section class="page-narrow">
 	<PageHeader
-		back={{ href: resolve('/settings'), label: 'Settings' }}
 		title="Identities"
-		description="Each group holds sightings that look alike. Give it a name or number once; alerts then name the identities they recognise."
-	/>
+		description={recognised
+			? 'Each group holds sightings that look alike. Give it a name or number once; alerts then name the identities they recognise.'
+			: 'An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it.'}
+	>
+		{#snippet actions()}
+			{#if on}
+				<Button href={setup} variant="outline">
+					<Settings2 data-icon="inline-start" aria-hidden="true" />Change
+				</Button>
+			{/if}
+		{/snippet}
+	</PageHeader>
 
-	<IdentityChoice />
+	{#if on}
+		<!-- What is on, as a detector's card says what it watches. -->
+		<div class="panel flex flex-col gap-3 p-4">
+			<div class="flex items-center gap-4">
+				<span
+					class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground"
+				>
+					<ScanFace class="size-[1.125rem]" aria-hidden="true" />
+				</span>
+				<div class="flex min-w-0 flex-col">
+					{#if followed}
+						<p class="text-sm font-medium break-words">
+							{followed.name}
+							{#if followedMode}
+								<span class="font-normal text-muted-foreground">{followedMode.name}</span>
+							{/if}
+						</p>
+						<p class="text-sm text-muted-foreground">
+							{#if watching.length}
+								Followed on {watching.map((camera) => camera.label).join(', ')}
+							{:else if choice.autoUpdate}
+								On. Newer settings of this preset are taken by themselves.
+							{:else}
+								On. Newer settings of this preset are not taken.
+							{/if}
+						</p>
+					{:else}
+						<p class="text-sm font-medium">Own settings</p>
+						<p class="text-sm text-muted-foreground">On, as set in config.json.</p>
+					{/if}
+				</div>
+			</div>
+			{#if !recognised}
+				<p class="text-sm text-muted-foreground">
+					No model recognises them yet. One has the name it is given for as long as a camera follows
+					it, and its pictures are kept under that name.
+				</p>
+			{/if}
+			{#if choice.warning}
+				<p role="alert" class="text-sm text-danger-foreground">{choice.warning}</p>
+			{/if}
+		</div>
+	{:else}
+		<Empty.Root class="border border-dashed">
+			<Empty.Header>
+				<Empty.Media variant="icon"><ScanFace aria-hidden="true" /></Empty.Media>
+				<Empty.Title>Identities are off</Empty.Title>
+				<Empty.Description>Nobody is followed or recognised.</Empty.Description>
+			</Empty.Header>
+			<Empty.Content>
+				<Button href={setup}>Turn on identities</Button>
+			</Empty.Content>
+		</Empty.Root>
+	{/if}
+
+	{#if on && (!data.cameras.length || unnamed || provider?.problem || unmarked.length)}
+		<Alert.Root>
+			<Alert.Title>Still to do</Alert.Title>
+			<Alert.Description>
+				<ul class="flex list-disc flex-col gap-1 pl-4">
+					{#if !data.cameras.length}
+						<li>No camera follows them yet.</li>
+					{/if}
+					{#if unnamed}
+						<li>
+							Nobody has a name yet. Connect an identity provider below, or tap one in the live
+							picture.
+						</li>
+					{:else if provider?.problem}
+						<li>The identity provider does not answer, so its places name nobody.</li>
+					{/if}
+					{#each unmarked as place (place.name)}
+						<li>{place.name} is not marked in a camera’s picture yet.</li>
+					{/each}
+				</ul>
+			</Alert.Description>
+		</Alert.Root>
+	{/if}
 
 	{#if form?.message}
 		<Alert.Root variant="destructive">
@@ -109,75 +215,78 @@
 		<LiveNaming bind:identity={naming} names="identity-names" />
 	{/if}
 
-	<section class="flex flex-col gap-3" aria-labelledby="identities-unnamed">
-		<h2 id="identities-unnamed" class="text-base font-semibold">To name</h2>
-		{#if overview.groups.length}
-			{#each overview.groups as group (group.ids[0])}
-				<SightingGroup {group} names="identity-names" />
-			{/each}
-			{#if overview.moreGroups}
+	<!-- Off and never used, the page is only the invitation above. -->
+	{#if on || overview.groups.length || overview.named.length}
+		<section class="flex flex-col gap-3" aria-labelledby="identities-unnamed">
+			<h2 id="identities-unnamed" class="text-base font-semibold">To name</h2>
+			{#if overview.groups.length}
+				{#each overview.groups as group (group.ids[0])}
+					<SightingGroup {group} names="identity-names" />
+				{/each}
+				{#if overview.moreGroups}
+					<p class="text-sm text-muted-foreground">
+						{plural(overview.moreGroups, [
+							'# more group follows once these are named.',
+							'# more groups follow once these are named.'
+						])}
+					</p>
+				{/if}
+			{:else}
 				<p class="text-sm text-muted-foreground">
-					{plural(overview.moreGroups, [
-						'# more group follows once these are named.',
-						'# more groups follow once these are named.'
-					])}
+					Nothing to name. New sightings appear here when a detector with tracking and a
+					segmentation model records an individual.
 				</p>
 			{/if}
-		{:else}
-			<p class="text-sm text-muted-foreground">
-				Nothing to name. New sightings appear here when a detector with tracking and a segmentation
-				model records an individual.
-			</p>
-		{/if}
-	</section>
+		</section>
 
-	<section class="flex flex-col gap-3" aria-labelledby="identities-named">
-		<h2 id="identities-named" class="text-base font-semibold">Named identities</h2>
-		{#if overview.named.length}
-			<ul class="panel divide-y">
-				{#each overview.named as identity (identity.name)}
-					<li>
-						<details class="group">
-							<summary
-								class="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-3.5"
-							>
-								<span class="text-sm font-medium">{identity.name}</span>
-								<span class="flex flex-wrap justify-end gap-x-1 text-sm text-muted-foreground">
-									<span>{plural(identity.ids.length, ['# sighting', '# sightings'])}</span>
-									<span>·</span>
-									<span>{plural(identity.days, ['# day', '# days'])}</span>
-								</span>
-							</summary>
-							<ul class="flex flex-wrap gap-2 px-4 pb-4">
-								{#each identity.shown as sighting (sighting.id)}
-									<li class="relative size-24 overflow-hidden rounded-lg bg-media">
-										<SightingPicture {sighting} loading="lazy" />
-										<form
-											method="POST"
-											action="?/unname"
-											use:enhance
-											class="absolute top-1 right-1"
-										>
-											<input type="hidden" name="sighting" value={sighting.id} />
-											<button
-												type="submit"
-												aria-label={`Not ${identity.name}: remove the name from this picture`}
-												class="flex size-7 items-center justify-center rounded-full bg-black/65 text-white outline-none hover:bg-black/80 focus-visible:ring-[3px] focus-visible:ring-ring/60"
+		<section class="flex flex-col gap-3" aria-labelledby="identities-named">
+			<h2 id="identities-named" class="text-base font-semibold">Named identities</h2>
+			{#if overview.named.length}
+				<ul class="panel divide-y">
+					{#each overview.named as identity (identity.name)}
+						<li>
+							<details class="group">
+								<summary
+									class="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-3.5"
+								>
+									<span class="text-sm font-medium">{identity.name}</span>
+									<span class="flex flex-wrap justify-end gap-x-1 text-sm text-muted-foreground">
+										<span>{plural(identity.ids.length, ['# sighting', '# sightings'])}</span>
+										<span>·</span>
+										<span>{plural(identity.days, ['# day', '# days'])}</span>
+									</span>
+								</summary>
+								<ul class="flex flex-wrap gap-2 px-4 pb-4">
+									{#each identity.shown as sighting (sighting.id)}
+										<li class="relative size-24 overflow-hidden rounded-lg bg-media">
+											<SightingPicture {sighting} loading="lazy" />
+											<form
+												method="POST"
+												action="?/unname"
+												use:enhance
+												class="absolute top-1 right-1"
 											>
-												<X class="size-4" aria-hidden="true" />
-											</button>
-										</form>
-									</li>
-								{/each}
-							</ul>
-						</details>
-					</li>
-				{/each}
-			</ul>
-		{:else}
-			<p class="text-sm text-muted-foreground">No identities named yet.</p>
-		{/if}
-	</section>
+												<input type="hidden" name="sighting" value={sighting.id} />
+												<button
+													type="submit"
+													aria-label={`Not ${identity.name}: remove the name from this picture`}
+													class="flex size-7 items-center justify-center rounded-full bg-black/65 text-white outline-none hover:bg-black/80 focus-visible:ring-[3px] focus-visible:ring-ring/60"
+												>
+													<X class="size-4" aria-hidden="true" />
+												</button>
+											</form>
+										</li>
+									{/each}
+								</ul>
+							</details>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="text-sm text-muted-foreground">No identities named yet.</p>
+			{/if}
+		</section>
+	{/if}
 
 	{#if on}<IdentityProvider cameras={data.cameras} />{/if}
 </section>

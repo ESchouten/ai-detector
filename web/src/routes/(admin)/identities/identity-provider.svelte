@@ -7,6 +7,7 @@
 	import * as Field from '$lib/components/ui/field';
 	import DetectionArea from '$lib/components/detection-area.svelte';
 	import SecretInput from '$lib/components/secret-input.svelte';
+	import { recentMoment } from '$lib/format';
 	import { AGRIGATE_ADDRESS, providerInput, type ProviderPlace } from '$lib/individuals';
 	import { errorMessage, refresh } from '$lib/remote-calls';
 	import {
@@ -166,6 +167,16 @@
 										Choose a camera to mark it in the picture.
 									{/if}
 								</p>
+								<!-- What the place last said, so a person sees that it speaks. -->
+								{#if place.kind && !place.connected}
+									<p class="text-sm text-danger-foreground">Agrigate does not hear from it now.</p>
+								{:else if place.last}
+									<p class="text-sm text-muted-foreground">
+										Last identified {place.last.name}, {recentMoment(place.last.at)}
+									</p>
+								{:else if place.kind}
+									<p class="text-sm text-muted-foreground">Has identified nobody yet.</p>
+								{/if}
 							</div>
 							<div class="flex flex-wrap gap-2">
 								{#each cameras as camera (camera.id)}

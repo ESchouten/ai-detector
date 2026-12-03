@@ -69,8 +69,8 @@ class TagRecord(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     version: Literal[1] = 1
-    # The number the reader was sure of on more than one tag picture, for a
-    # person to confirm: read from tag-read.jpg, which is the part `box` (x1,
+    # The number the reader was sure of on more than one tag picture, which
+    # names the track: read from tag-read.jpg, which is the part `box` (x1,
     # y1, x2, y2) of tag-picture.jpg.
     number: str | None = None
     box: tuple[int, int, int, int] | None = None
@@ -97,8 +97,8 @@ class Given(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: Annotated[str, Field(min_length=1, pattern=r"\S")]
-    # Who gave it: an identity provider by its name, such as `agrigate`, a
-    # `person`, or `tags` for a number read from its tag that a person confirmed.
+    # Who gave it: a `person`, or an identity provider by its name, such as
+    # `agrigate`, or `tags` for the number read from its tag.
     by: str
 
 

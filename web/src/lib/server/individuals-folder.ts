@@ -35,7 +35,7 @@ interface ProvidedFile {
 	names: Record<string, Given>;
 }
 
-/** What the detector's tag reader keeps in a sighting; only a number it suggests is shown. */
+/** What the detector's tag reader keeps in a sighting; only a number it is sure of is shown. */
 interface TagFile {
 	number: string | null;
 	box: [number, number, number, number] | null;
@@ -56,8 +56,8 @@ export interface NamedSighting extends Pick<Sighting, 'id' | 'seen' | 'crops' | 
 	label: string;
 	name: string;
 	/**
-	 * Who gave the name: `person`, `tags` for the number read from its tag that a person confirmed,
-	 * or an identity provider, such as `agrigate`.
+	 * Who gave the name: `person`, `tags` for the number read from its tag, or an identity provider,
+	 * such as `agrigate`.
 	 */
 	source: string;
 }
@@ -115,17 +115,10 @@ export class IndividualsFolder {
 		const { own, provided } = await this.#given();
 		const named = await Promise.all(
 			Object.keys({ ...provided, ...own }).map(async (id) => {
-				const [record, tag] = await Promise.all([
-					readJson<Omit<NamedSighting, 'name' | 'source'>>(
-						path.join(this.#sighting(id), 'sighting.json')
-					),
-					readJson<TagFile>(path.join(this.#sighting(id), 'tag.json'))
-				]);
-				// A person's name that is the number read from its tag was read there and confirmed.
-				const given =
-					id in own
-						? { name: own[id], by: tag?.number === own[id] ? 'tags' : 'person' }
-						: provided[id];
+				const record = await readJson<Omit<NamedSighting, 'name' | 'source'>>(
+					path.join(this.#sighting(id), 'sighting.json')
+				);
+				const given = id in own ? { name: own[id], by: 'person' } : provided[id];
 				return record && { ...record, id, name: given.name, source: given.by };
 			})
 		);

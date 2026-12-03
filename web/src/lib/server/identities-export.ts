@@ -77,7 +77,7 @@ async function* identityFiles(
 		photo_key: "farm_id + ':' + sighting id + '-' + picture; sha256 = hash of the jpg",
 		label: 'the class the individual was tracked as; cow is the field for any class',
 		source:
-			'who gave the name: person, tags (read from its tag and confirmed by a person) or an identity provider, such as agrigate',
+			'who gave the name: person, tags (read from its tag) or an identity provider, such as agrigate',
 		outline: 'the individual in the picture, as x, y points in its pixels',
 		photos,
 		cows: [...new Set(photos.map((photo) => photo.cow))].sort()

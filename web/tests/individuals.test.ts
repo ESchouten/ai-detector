@@ -267,7 +267,7 @@ test('only existing sightings can be named and only their pictures are served', 
 		assert.equal(folder.picture(sightingId, picture), null);
 });
 
-test('a sighting carries the number read from its tag once the detector suggests one', async (t) => {
+test('a sighting carries the number read from its tag once the detector is sure of one', async (t) => {
 	const directory = await temporaryDirectory(t, 'individuals-');
 	const folder = new IndividualsFolder(directory);
 	await sighting(directory, id('1'), '2026-10-01T12:00:00');
@@ -430,21 +430,16 @@ test('the named sightings are exported with a code for each individual, not its 
 
 	for (const digit of ['1', '2', '3', '4'])
 		await sighting(directory, id(digit), '2026-10-01T12:00:00');
-	// One a provider named at a place, and one of a track a person named.
+	// One a provider named at a place, one of a track a person named, and one whose tag was read.
 	const given = {
 		[id('1')]: { name: '412', by: 'agrigate' },
-		[id('2')]: { name: '412', by: 'person' }
+		[id('2')]: { name: '412', by: 'person' },
+		[id('3')]: { name: '87', by: 'tags' }
 	};
 	await writeFile(
 		path.join(directory, 'provided.json'),
 		JSON.stringify({ version: 1, names: given })
 	);
-	// A person says Yes to the number read from its tag.
-	await writeFile(
-		path.join(directory, 'sightings', id('3'), 'tag.json'),
-		JSON.stringify({ version: 1, number: '87', box: [0, 0, 1, 1], crops: [] })
-	);
-	await folder.name([id('3')], '87');
 	assert.deepEqual(
 		(await folder.named()).map((one) => [one.id, one.name, one.source, one.camera]),
 		[

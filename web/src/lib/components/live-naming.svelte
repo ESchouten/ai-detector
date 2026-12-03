@@ -25,13 +25,12 @@
 	let name = $state('');
 	let saving = $state(false);
 	let message = $state('');
-	// Asked whether it is the number on its tag or else the one it looks most like, until a person
-	// says no.
+	// Asked whether it is the one it looks most like, until a person says no.
 	let declined = $state(false);
 	const asked = $derived(identity?.name === null ? identityGuess(identity) : undefined);
 	const guess = $derived(declined ? undefined : asked);
 	const others = $derived(
-		identity?.candidates.filter((candidate) => candidate.name !== asked) ?? []
+		identity?.candidates.filter(({ name }) => name !== asked && name !== identity?.name) ?? []
 	);
 
 	$effect(() => {
@@ -72,8 +71,6 @@
 				<Dialog.Description>
 					{#if identity.name !== null}
 						Shown as {identity.name}. Enter another name or number if that is wrong.
-					{:else if identity.tag !== null}
-						Its tag was read as {identity.tag}. Check the number in the picture.
 					{:else if identity.candidates.length}
 						Looks most like {identity.candidates[0].name}, but not enough to be sure.
 					{:else if await getIdentitiesRecognised()}
@@ -92,8 +89,9 @@
 							</li>
 						{/each}
 					</ul>
-					{#if sighting.tag && sighting.tag.number === guess}
+					{#if sighting.tag && sighting.tag.number === identity.name}
 						<TagPictures {sighting} tag={sighting.tag} />
+						<p class="text-xs text-muted-foreground">This number was read from its tag.</p>
 					{/if}
 				{:else}
 					<p class="text-sm text-muted-foreground">
@@ -104,8 +102,7 @@
 			{#if guess}
 				<div class="flex flex-col gap-2">
 					<div class="flex gap-2">
-						<!-- A Yes to a likeness is the detector's own guess; a number read from a tag is not. -->
-						<Button disabled={saving} onclick={() => save(guess, guess !== identity?.tag)}>
+						<Button disabled={saving} onclick={() => save(guess, true)}>
 							{saving ? 'Saving…' : 'Yes'}
 						</Button>
 						<Button variant="outline" disabled={saving} onclick={() => (declined = true)}>

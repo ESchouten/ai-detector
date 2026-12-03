@@ -171,7 +171,7 @@ export type Lines = string;
  */
 export type Reader = string;
 /**
- * How many digits the number has. A read with one digit more counts as its first digits, since a small check digit may follow the number; other reads are not suggested.
+ * How many digits the number has. A read with one digit more counts as its first digits, since a small check digit may follow the number; other reads name nobody.
  */
 export type Digits = number;
 
@@ -334,7 +334,7 @@ export interface ProvidersConfig {
 	 */
 	agrigate?: AgrigateConfig | null;
 	/**
-	 * Read the number on each individual's tag and suggest it as the name; needs tags some 50 pixels high.
+	 * Read the number on each individual's tag and name it so; needs tags some 50 pixels high.
 	 */
 	tags?: TagsConfig | null;
 }
@@ -368,7 +368,7 @@ export interface Places {
 	};
 }
 /**
- * Read the number on the tag an individual wears, to suggest as its name.
+ * Read the number on the tag an individual wears, which is then its name.
  */
 export interface TagsConfig {
 	finder: Finder;

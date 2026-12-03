@@ -770,7 +770,7 @@ def tags_of(herd, individual):
     return record, sorted(path.name for path in folder.glob("tag-*.jpg"))
 
 
-def test_the_number_on_a_tracks_tag_is_suggested_once_two_pictures_agree(
+def test_the_number_on_a_tracks_tag_is_its_name_once_two_pictures_agree(
     tmp_path, monkeypatch
 ):
     monkeypatch.setattr(herd_module, "LOOKING", 0)
@@ -780,19 +780,21 @@ def test_the_number_on_a_tracks_tag_is_suggested_once_two_pictures_agree(
     watch_tagged(identifier, 6)
     once = identifier.identity(SOURCE, 1)
     assert once is not None
-    assert once.tag is None
+    assert once.name is None
     record, pictures = tags_of(herd, once)
     assert (record.number, record.box, pictures) == (None, None, ["tag-1.jpg"])
     assert [(crop.read, crop.confidence > 0.9) for crop in record.crops] == [
         ("5359", True)
     ]
 
-    # Two seconds on it is read again, and suggested with the picture it was
-    # read from: her box with a margin, in which `box` is the tag.
+    # Two seconds on it is read again, and is her name, with the picture it
+    # was read from: her box with a margin, in which `box` is the tag.
     watch_tagged(identifier, 2, start=6)
+    herd.flush()
     twice = identifier.identity(SOURCE, 1)
     assert twice is not None
-    assert (twice.tag, twice.name, twice.sighting) == ("5359", None, once.sighting)
+    assert (twice.name, twice.recognised) == ("5359", True)
+    assert twice.sighting == once.sighting
     record, pictures = tags_of(herd, twice)
     assert pictures == ["tag-1.jpg", "tag-2.jpg", "tag-picture.jpg", "tag-read.jpg"]
     assert (record.number, record.box) == ("5359", (40, 34, 70, 84))
@@ -802,14 +804,42 @@ def test_the_number_on_a_tracks_tag_is_suggested_once_two_pictures_agree(
     assert read.shape[:2] == (50 + 2 * 8, 30 + 2 * 4)
     assert read[25, 15].min() > 240
 
-    # The name a person then gives it shows instead; the tag stays known.
-    name(herd, {twice.sighting: "5359"})
+    # The sighting it was read from is kept under it, as read from her tag.
+    assert provided(herd, "tags") == {once.sighting: "5359"}
+
+    # A person who names her otherwise is believed above the reader.
+    name(herd, {twice.sighting: "412"})
     named = identifier.identity(SOURCE, 1)
-    assert named is not None
-    assert (named.name, named.tag) == ("5359", "5359")
+    assert named is not None and named.name == "412"
+    herd.flush()
+    assert provided(herd, "tags") == {}
 
 
-def test_a_number_the_reader_is_not_sure_of_is_kept_but_never_suggested(tmp_path):
+def test_a_number_read_is_her_name_before_it_is_among_those_compared_against(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(herd_module, "LOOKING", 0)
+    herd = herd_of(tmp_path, tags="5359")
+    identifier = TrackIdentifier(herd)
+    watch(identifier, 6, [(2, "233", PLACES[2])])
+    herd.flush()
+    other = identifier.identity(SOURCE, 2)
+    assert other is not None
+    name(herd, {other.sighting: "233"})
+    named = identifier.identity(SOURCE, 2)
+    assert named is not None and named.name == "233"
+    # From here on live pictures compare against 233 alone.
+    monkeypatch.setattr(herd_module, "LOOKING", 3600)
+
+    watch_tagged(identifier, 8, start=10)
+    herd.flush()
+
+    read = identifier.identity(SOURCE, 1)
+    assert read is not None
+    assert (read.name, read.recognised) == ("5359", True)
+
+
+def test_a_number_the_reader_is_not_sure_of_is_kept_but_names_nobody(tmp_path):
     herd = herd_of(tmp_path, tags="5359")
     identifier = TrackIdentifier(herd)
 
@@ -817,7 +847,7 @@ def test_a_number_the_reader_is_not_sure_of_is_kept_but_never_suggested(tmp_path
 
     unsure = identifier.identity(SOURCE, 1)
     assert unsure is not None
-    assert unsure.tag is None
+    assert unsure.name is None
     record, pictures = tags_of(herd, unsure)
     assert (record.number, pictures) == (None, ["tag-1.jpg"])
     assert [(crop.read, crop.confidence < 0.9) for crop in record.crops] == [
@@ -825,7 +855,7 @@ def test_a_number_the_reader_is_not_sure_of_is_kept_but_never_suggested(tmp_path
     ]
 
 
-def test_a_digit_too_many_on_a_tag_is_left_off_the_suggestion(tmp_path):
+def test_a_digit_too_many_on_a_tag_is_left_off_the_name(tmp_path):
     # The small check digit after a number, read with it and not surely.
     herd = herd_of(tmp_path, tags="5359 6")
     identifier = TrackIdentifier(herd)
@@ -834,7 +864,7 @@ def test_a_digit_too_many_on_a_tag_is_left_off_the_suggestion(tmp_path):
 
     checked = identifier.identity(SOURCE, 1)
     assert checked is not None
-    assert checked.tag == "5359"
+    assert checked.name == "5359"
     record, _ = tags_of(herd, checked)
     assert record.number == "5359"
     assert {(crop.read, crop.confidence < 0.9) for crop in record.crops} == {
@@ -868,7 +898,7 @@ def test_a_tag_beside_the_individuals_outline_is_not_hers(tmp_path):
 
     other = identifier.identity(SOURCE, 1)
     assert other is not None
-    assert other.tag is None
+    assert other.name is None
     assert not (herd.sightings / other.sighting / "tag.json").exists()
 
 
@@ -880,7 +910,7 @@ def test_tags_are_not_looked_for_without_a_reader(tmp_path):
 
     plain = identifier.identity(SOURCE, 1)
     assert plain is not None
-    assert plain.tag is None
+    assert plain.name is None
     assert not (herd.sightings / plain.sighting / "tag.json").exists()
 
 
@@ -1076,27 +1106,25 @@ def test_without_a_model_a_track_goes_by_the_name_a_provider_or_a_person_gave_it
     assert kept == {sighting, unnamed.sighting}
 
 
-def test_without_a_model_the_number_on_a_tag_is_suggested_all_the_same(
+def test_without_a_model_the_number_on_a_tag_is_the_tracks_name_all_the_same(
     tmp_path, monkeypatch
 ):
     monkeypatch.setattr(herd_module, "LOOKING", 0)
     herd = herd_of(tmp_path, tags="5359", recognising=False)
     identifier = TrackIdentifier(herd)
     watch_tagged(identifier, 8)
+    herd.flush()
     read = identifier.identity(SOURCE, 1)
-    assert read is not None
-    assert (read.tag, read.name) == ("5359", None)
+    assert read is not None and read.name == "5359"
 
-    name(herd, {read.sighting: "5359"})
-    named = identifier.identity(SOURCE, 1)
-    assert named is not None
-    assert (named.name, named.tag) == ("5359", "5359")
-
-    # Her pictures from then on are kept under it, as read from her tag.
+    # The sighting it was read from and her pictures from then on are kept
+    # under it, as read from her tag.
     watch_tagged(identifier, 4, start=8)
     watch(identifier, 12, [], start=12)
     herd.flush()
-    assert list(provided(herd, "tags").values()) == ["5359"]
+    first, second = provided(herd, "tags").items()
+    assert first == (read.sighting, "5359")
+    assert second[1] == "5359"
 
 
 def test_a_track_a_person_names_is_followed_like_one_a_provider_named(

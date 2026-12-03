@@ -142,7 +142,6 @@ class Individual:
     none before anything is named. The best is recognised only when its score
     clears the threshold the installation set from its own named sightings.
     `sighting` names the saved pictures of this track that a person can name.
-    `tag` is the number read from the tag it wears, for a person to confirm.
     `place` is where it was in the event's best picture, as fractions of
     its width and height.
     """
@@ -152,7 +151,6 @@ class Individual:
     sighting: str
     candidates: tuple[Candidate, ...] = ()
     recognised: bool = False
-    tag: str | None = None
     place: tuple[float, float, float, float] | None = None
 
     @property

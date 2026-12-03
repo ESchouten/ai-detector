@@ -465,7 +465,7 @@
             }
           ],
           "default": null,
-          "description": "Read the number on each individual's tag and suggest it as the name; needs tags some 50 pixels high."
+          "description": "Read the number on each individual's tag and name it so; needs tags some 50 pixels high."
         }
       },
       "title": "ProvidersConfig",
@@ -568,7 +568,7 @@
     },
     "TagsConfig": {
       "additionalProperties": false,
-      "description": "Read the number on the tag an individual wears, to suggest as its name.",
+      "description": "Read the number on the tag an individual wears, which is then its name.",
       "properties": {
         "finder": {
           "description": "ONNX model that finds tags in a picture of an individual, as a path or an http(s) URL ending in .onnx.",
@@ -593,7 +593,7 @@
         },
         "digits": {
           "default": 4,
-          "description": "How many digits the number has. A read with one digit more counts as its first digits, since a small check digit may follow the number; other reads are not suggested.",
+          "description": "How many digits the number has. A read with one digit more counts as its first digits, since a small check digit may follow the number; other reads name nobody.",
           "exclusiveMinimum": 0,
           "title": "Digits",
           "type": "integer"

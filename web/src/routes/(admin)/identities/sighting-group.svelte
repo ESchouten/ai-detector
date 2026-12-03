@@ -6,7 +6,6 @@
 	import { plural, recentMoment } from '$lib/format';
 	import type { SightingGroup } from '$lib/individuals';
 	import SightingPicture from '$lib/components/sighting-picture.svelte';
-	import TagPictures from '$lib/components/tag-pictures.svelte';
 
 	let {
 		group,
@@ -22,13 +21,9 @@
 	const field = $derived(`name-${group.ids[0]}`);
 	let name = $state('');
 	let saving = $state(false);
-	// Asked whether it is the number on the tag in one of its pictures or else the one it looks
-	// most like, until a person says no.
+	// Asked whether it is the one it looks most like, until a person says no.
 	let declined = $state(false);
-	const tagged = $derived(
-		group.shown.find((sighting) => sighting.tag && !leftOut.has(sighting.id))
-	);
-	const asked = $derived(tagged?.tag?.number ?? group.suggestions.at(0));
+	const asked = $derived(group.suggestions.at(0));
 	const guess = $derived(declined ? undefined : asked);
 	const others = $derived(group.suggestions.filter((suggestion) => suggestion !== asked));
 
@@ -106,28 +101,18 @@
 		{/each}
 		{#if guess}
 			<div class="flex flex-wrap items-center gap-3">
-				{#if tagged?.tag}
-					<TagPictures sighting={tagged} tag={tagged.tag} />
-				{:else if group.reference}
+				{#if group.reference}
 					<div class="relative size-24 shrink-0 overflow-hidden rounded-lg bg-media">
 						<SightingPicture sighting={group.reference} loading="lazy" />
 					</div>
 				{/if}
 				<div class="flex flex-col gap-2">
 					<p class="text-sm font-medium">Is this {guess}?</p>
-					{#if tagged}
-						<p class="text-xs text-muted-foreground">This number was read from its tag.</p>
-					{:else if group.reference}
+					{#if group.reference}
 						<p class="text-xs text-muted-foreground">This picture was named {guess} before.</p>
 					{/if}
 					<div class="flex gap-2">
-						<!-- A Yes to a likeness is the detector's own guess; a number read from a tag is not. -->
-						<Button
-							type="submit"
-							name={tagged ? 'name' : 'confirm'}
-							value={guess}
-							disabled={saving || !kept.length}
-						>
+						<Button type="submit" name="confirm" value={guess} disabled={saving || !kept.length}>
 							{saving ? 'Saving…' : 'Yes'}
 						</Button>
 						<Button type="button" variant="outline" onclick={() => (declined = true)}>No</Button>

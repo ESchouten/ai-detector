@@ -386,7 +386,7 @@ class CoatConfig(_ConfigModel):
 
 
 class TagsConfig(_ConfigModel):
-    """Read the number on the tag an individual wears, to suggest as its name."""
+    """Read the number on the tag an individual wears, which is then its name."""
 
     finder: OnnxFile = Field(
         description="ONNX model that finds tags in a picture of an individual, as "
@@ -404,7 +404,7 @@ class TagsConfig(_ConfigModel):
         default=4,
         description="How many digits the number has. A read with one digit more "
         "counts as its first digits, since a small check digit may follow the "
-        "number; other reads are not suggested.",
+        "number; other reads name nobody.",
     )
 
 
@@ -448,8 +448,8 @@ class ProvidersConfig(_ConfigModel):
     )
     tags: TagsConfig | None = Field(
         default=None,
-        description="Read the number on each individual's tag and suggest it as "
-        "the name; needs tags some 50 pixels high.",
+        description="Read the number on each individual's tag and name it so; "
+        "needs tags some 50 pixels high.",
     )
 
 

@@ -11,7 +11,7 @@
 		await Promise.all(individuals.map((individual) => getSighting(individual.sighting)))
 	);
 	// Its pictures go when a person removes a sighting; the recording then only keeps the name. A
-	// name given since the recording counts, and a tag's number is asked of one without a name.
+	// name given since the recording counts.
 	const shown = $derived(
 		individuals.flatMap((individual, index) => {
 			const sighting = sightings[index];
@@ -19,8 +19,7 @@
 			const identity: Identity = {
 				sighting: sighting.id,
 				name: sighting.name ?? individual.name,
-				candidates: individual.candidates,
-				tag: sighting.tag?.number ?? null
+				candidates: individual.candidates
 			};
 			return [{ sighting, identity }];
 		})

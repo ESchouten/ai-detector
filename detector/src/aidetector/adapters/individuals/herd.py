@@ -32,12 +32,12 @@ from aidetector.adapters.individuals.records import (
     GroupsFile,
     NamesFile,
     ProvidedFile,
-    Side,
     SightingGroup,
     SightingRecord,
     Suggestion,
     TagCrop,
     TagRecord,
+    View,
 )
 from aidetector.adapters.individuals.scoring import (
     Decision,
@@ -144,12 +144,14 @@ TAG_CROPS = 16
 # limits how many are kept in all. The latest PROVIDED_KNOWN sightings are
 # compared against. The numbers are those of the proof of concept that showed
 # such pictures teach a model to recognise.
-# An individual shows its right side when it walks to the right in the
-# picture, and its left side to the left: when its box is VISIT_MOVED of the
-# frame's diagonal from where it was WALKED seconds before, or up to twice as
-# long, and at least STRAIGHT as far sideways as up or down, so that walking
-# at a slant counts for a side too. One that stands, or walks straight towards
-# the camera or away from it, shows no side that is known.
+# How an individual stands to the camera is told from where it walks, since
+# it walks forwards: when its box is VISIT_MOVED of the frame's diagonal from
+# where it was WALKED seconds before, or up to twice as long. To the right in
+# the picture it shows its right side, to the left its left side, down the
+# picture, towards the camera, its front and up the picture its back; VIEWS
+# are those and the four between, each an eighth of the round. The three with
+# its left side count as that side, and so for the right. One that stands is
+# not known to show any.
 FOLLOWED = 120.0
 VISIT_CROPS = 20
 VISIT_APART = 1.0
@@ -162,7 +164,16 @@ DAILY_CROPS = 10
 SIDE_CROPS = 5
 COLOURLESS = 12
 WALKED = 1.0
-STRAIGHT = 0.4
+VIEWS: tuple[View, ...] = (
+    "right",
+    "right-front",
+    "front",
+    "left-front",
+    "left",
+    "left-back",
+    "back",
+    "right-back",
+)
 # Who gave a name when it was a person, whose word stands above any identity
 # provider's, and when it was read from a tag.
 PERSON = "person"
@@ -228,6 +239,12 @@ def _covered(
         if width > 0 and height > 0 and width * height > share * area:
             return True
     return False
+
+
+def _side(view: View | None) -> str | None:
+    """The side of itself an individual shows, left or right, if it shows one."""
+    side = (view or "").split("-")[0]
+    return side if side in ("left", "right") else None
 
 
 def _infrared(image: Image) -> bool:
@@ -403,7 +420,11 @@ class _Seen:
     moment: datetime
     picture: Image
     outline: Outline
-    side: Side | None = None
+    view: View | None = None
+
+    @property
+    def side(self) -> str | None:
+        return _side(self.view)
 
 
 class _Pictures:
@@ -485,8 +506,9 @@ class _Visit:
         )
 
     def add(
-        self, observation: Observation, box: BoundingBox, side: Side | None
+        self, observation: Observation, box: BoundingBox, view: View | None
     ) -> None:
+        side = _side(view)
         if not self._shows(observation, box) or (
             side is not None
             and sum(seen.side == side for seen in self.pictures) == SIDE_CROPS
@@ -508,7 +530,7 @@ class _Visit:
                 return
         self._last = (observation.date, x, y, shape)
         self.pictures.append(
-            _Seen(width * height, observation.date, *_cut(observation.image, box), side)
+            _Seen(width * height, observation.date, *_cut(observation.image, box), view)
         )
 
 
@@ -1061,11 +1083,11 @@ class Herd:
         )
         pending.replace(path)
 
-    def kept_on(self, name: str, seen: datetime, night: bool) -> Counter[Side | None]:
+    def kept_on(self, name: str, seen: datetime, night: bool) -> Counter[str | None]:
         """How many pictures are kept under a name its track had, of the day
         of `seen` and in its light, by the side they show."""
         day = seen.date().isoformat()
-        kept: Counter[Side | None] = Counter()
+        kept: Counter[str | None] = Counter()
         with self._lock:
             provided = self._provided_names()
             for sighting, given in reversed(provided.items()):
@@ -1080,8 +1102,8 @@ class Herd:
                 if record.seen[:10] < day:
                     break
                 if record.seen[:10] == day and record.night == night:
-                    kept.update(record.sides)
-                    kept[None] += record.crops - len(record.sides)
+                    kept.update(_side(view) for view in record.views)
+                    kept[None] += record.crops - len(record.views)
         return kept
 
     def provide(self, sighting: str, given: Given) -> None:
@@ -1399,10 +1421,10 @@ def _place_at(places: Sequence[tuple[datetime, Place]], date: datetime) -> Place
     return near[1]
 
 
-def _side(
+def _view(
     places: deque[tuple[datetime, Place]], observation: Observation, box: BoundingBox
-) -> Side | None:
-    """The side of itself a track shows the camera, when it walks sideways."""
+) -> View | None:
+    """How a track stands to the camera, when it walks."""
     height, width = observation.image.shape[:2]
     for moment, (x1, y1, x2, y2) in reversed(places):
         ago = (observation.date - moment).total_seconds()
@@ -1410,17 +1432,15 @@ def _side(
             continue
         across = (box.x1 + box.x2) / 2 - (x1 + x2) / 2 * width
         down = (box.y1 + box.y2) / 2 - (y1 + y2) / 2 * height
-        if (
-            ago > 2 * WALKED
-            or abs(across) < STRAIGHT * abs(down)
-            or math.hypot(across, down) < VISIT_MOVED * math.hypot(width, height)
+        if ago > 2 * WALKED or math.hypot(across, down) < VISIT_MOVED * math.hypot(
+            width, height
         ):
             return None
-        return "right" if across > 0 else "left"
+        return VIEWS[round(math.atan2(down, across) / (math.pi / 4)) % 8]
     return None
 
 
-def _room(pictures: Sequence[_Seen], kept: Counter[Side | None]) -> list[_Seen]:
+def _room(pictures: Sequence[_Seen], kept: Counter[str | None]) -> list[_Seen]:
     """The pictures of a visit that its name's day still has room for."""
     chosen: list[_Seen] = []
     for seen in pictures:
@@ -1508,7 +1528,7 @@ class TrackIdentifier:
             crops=len(pictures),
             outlines=[list(seen.outline) for seen in pictures],
             night=night,
-            sides=[seen.side for seen in pictures] if given else [],
+            views=[seen.view for seen in pictures] if given else [],
         )
         self.herd.save(record, [seen.picture for seen in pictures], vectors, given)
         return _Sighting(record.id, vectors)
@@ -1602,7 +1622,7 @@ class TrackIdentifier:
             and (observation.date - left).total_seconds() < FOLLOWED
             and not _covered(box, observation.boxes)
         ):
-            visit.add(observation, box, _side(track.places, observation, box))
+            visit.add(observation, box, _view(track.places, observation, box))
             if len(visit.pictures) < VISIT_CROPS:
                 return
         track.leaving = None

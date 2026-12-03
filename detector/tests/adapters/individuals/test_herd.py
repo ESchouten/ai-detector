@@ -983,7 +983,7 @@ def test_a_track_that_leaves_a_providers_place_is_kept_under_the_providers_name(
     # Her pictures since she left, a second after she was last inside: one,
     # as she stands still.
     assert (record.seen, record.track, record.crops) == ("2026-10-01T12:00:06", 1, 1)
-    assert (record.night, record.sides) == (False, [None])
+    assert (record.night, record.views) == (False, [None])
     assert not (herd.directory / "names.json").exists()
     assert herd.known().names == {sighting: "412"}
 
@@ -1089,7 +1089,23 @@ def test_a_followed_track_gives_a_picture_whenever_it_has_moved_or_turned(tmp_pa
     [record] = records(herd)
     assert record.crops == 5
     # Walking to the right she shows her right side, and back her left one.
-    assert record.sides == ["right", "right", "right", None, "left"]
+    assert record.views == ["right", "right", "right", None, "left"]
+
+
+def test_how_a_walking_track_stands_to_the_camera_is_told_from_where_it_goes(
+    tmp_path,
+):
+    herd = herd_of(tmp_path)
+    identifier = at_robot(herd, "412")
+    x1, y1, x2, y2 = PLACES[1]
+    # Down the picture is towards the camera: at a slant to the right, straight
+    # on, and then away from it to the left.
+    steps = [(0, 0), (12, 12), (24, 24), (24, 36), (24, 48), (12, 36), (0, 24)]
+    boxes = [(x1 + x, y1 + y, x2 + x, y2 + y) for x, y in steps]
+    leave(identifier, 1, 1, "412", boxes)
+
+    [record] = records(herd)
+    assert record.views == ["right-front", "front", "front", "left-back", "left-back"]
 
 
 def test_a_followed_track_has_all_its_pictures_after_twenty(tmp_path, monkeypatch):
@@ -1115,7 +1131,7 @@ def test_a_name_has_room_for_so_many_pictures_a_day_by_side_and_by_light(
     right, left = walking(0, 12, 24, 36, 48), walking(48, 36, 24, 12, 0)
 
     def kept():
-        return [(record.night, record.sides) for record in records(herd)]
+        return [(record.night, record.views) for record in records(herd)]
 
     # Of a visit no more of one side than a day has room for.
     leave(identifier, 1, 1, "412", right)

@@ -21,7 +21,18 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 SightingId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
-Side = Literal["left", "right"]
+# How an individual stands to the camera, by the part of itself that it shows,
+# as KoeHerkenning Open names it. Going round from its right side: VIEWS.
+View = Literal[
+    "right",
+    "right-front",
+    "front",
+    "left-front",
+    "left",
+    "left-back",
+    "back",
+    "right-back",
+]
 
 
 class SightingRecord(BaseModel):
@@ -45,9 +56,9 @@ class SightingRecord(BaseModel):
     # segmentation model; the model sees the pictures grey outside them.
     outlines: list[list[tuple[int, int]]] = []
     # Of a track that had a name: whether its pictures were taken in infrared
-    # light, and the side of itself each shows, where it was walking sideways.
+    # light, and how it stood to the camera on each, where it was walking.
     night: bool = False
-    sides: list[Side | None] = []
+    views: list[View | None] = []
 
 
 class CoatRecord(BaseModel):

@@ -300,6 +300,7 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
     assert cv2.imwrite(str(source), image)
     write_detection_model(tmp_path / "model.onnx", box=(6, 6, 58, 58), segment=True)
     write_embedding_model(tmp_path / "herd.onnx")
+    write_embedding_model(tmp_path / "likeness.onnx", size=None)
     write_coat_models(tmp_path)
     write_reader_models(tmp_path)
     (tmp_path / "config.json").write_text(
@@ -308,6 +309,7 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
                 "onnx": {"provider": "CPUExecutionProvider"},
                 "individuals": cow(
                     model="herd.onnx",
+                    pictures={"model": "likeness.onnx"},
                     coat={"keypoints": "keypoints.onnx", "matcher": "matcher.onnx"},
                     providers={
                         "readers": {
@@ -382,18 +384,19 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
 def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
     tmp_path,
 ):
-    from tests.support.onnx_model import write_detection_model
+    from tests.support.onnx_model import write_detection_model, write_embedding_model
 
     source = tmp_path / "input.png"
     image = np.full((64, 64, 3), 90, dtype=np.uint8)
     image[6:58, 6:58] = (40, 160, 200)
     assert cv2.imwrite(str(source), image)
     write_detection_model(tmp_path / "model.onnx", box=(6, 6, 58, 58), segment=True)
+    write_embedding_model(tmp_path / "likeness.onnx", size=None)
     (tmp_path / "config.json").write_text(
         json.dumps(
             {
                 "onnx": {"provider": "CPUExecutionProvider"},
-                "individuals": cow(),
+                "individuals": cow(pictures={"model": "likeness.onnx"}),
                 "detectors": [
                     {
                         "detection": {"source": str(source)},

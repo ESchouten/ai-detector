@@ -88,12 +88,19 @@ def register_of(
                 for name, changes in (readers or {"ear-tag": {}}).items()
             }
         }
-    config = IndividualsConfig(
-        **cow(model=str(path) if recognising else None, **settings)
-    )
+    # Like the public model the Cow preset names, the likeness model takes
+    # pictures of any size and gives an embedding per token.
+    likeness = str(tmp_path / "likeness.onnx")
+    write_embedding_model(likeness, size=None)
+    individuals = cow(model=str(path) if recognising else None, **settings)
+    individuals["pictures"]["model"] = likeness
+    config = IndividualsConfig(**individuals)
     return Register(
         tmp_path / "individuals",
         model,
+        EmbeddingModel(
+            likeness, model_key(likeness), config.pictures.size, processor=True
+        ),
         config,
         CoatModel(*write_coat_models(tmp_path)) if coat else None,
         {
@@ -1149,7 +1156,28 @@ def test_of_a_followed_track_the_pictures_that_differ_are_kept_while_they_show_i
     assert record.crops == 2
 
 
-def test_with_a_model_a_picture_is_kept_when_it_is_unlike_those_of_its_name(tmp_path):
+def test_what_is_kept_is_compared_as_the_likeness_model_sees_it(tmp_path):
+    register = register_of(tmp_path)
+    identifier = at_robot(register, "412", "412")
+    steps = walking(0, 24, 48, 72)
+    leave(identifier, 1, 1, "412", steps)
+
+    # Her sighting has the embeddings of the model that recognises.
+    [record] = records(register)
+    folder = register.sightings / record.id
+    recognising = f"vectors-{register.model.key}.npy"
+    assert [path.name for path in folder.glob("*.npy")] == [recognising]
+
+    # Her next visit is compared against it as the likeness model sees it,
+    # which is kept apart, by that model and the size of its pictures.
+    leave(identifier, 2, 2, "412", steps)
+    assert register.likeness.key.endswith("-224")
+    assert sorted(path.name for path in folder.glob("*.npy")) == sorted(
+        [recognising, f"vectors-{register.likeness.key}.npy"]
+    )
+
+
+def test_a_picture_is_kept_when_it_is_unlike_those_of_its_name(tmp_path):
     register = register_of(tmp_path)
     identifier = at_robot(register, *["412"] * 5, "233")
     steps = walking(0, 24, 48, 72)
@@ -1220,12 +1248,15 @@ def test_without_a_model_a_track_goes_by_the_name_a_provider_or_a_person_gave_it
     identifier = at_robot(register, "412")
     visit(identifier, 1, 1, "412")
 
-    # She has the provider's name for as long as she is followed. Nothing says
-    # which pictures of her differ, so none are kept under it, and her
-    # sighting is her pictures and its record, and nothing more.
-    assert not (register.directory / "provided.json").exists()
+    # The provider's sighting is her pictures and its record, and nothing more.
+    [(sighting, given)] = provided(register).items()
+    assert given == "412"
+    assert sorted(path.name for path in (register.sightings / sighting).iterdir()) == [
+        "crop-1.jpg",
+        "sighting.json",
+    ]
     live = identifier.identity(SOURCE, 1)
-    assert live is not None
+    assert live is not None and live.sighting != sighting
     assert (live.name, [c.name for c in live.candidates]) == ("412", ["412"])
     assert not list((register.sightings / live.sighting).glob("*.npy"))
 
@@ -1247,7 +1278,7 @@ def test_without_a_model_a_track_goes_by_the_name_a_provider_or_a_person_gave_it
     register.regroup()
     assert not (register.directory / "groups.json").exists()
     kept = {path.name for path in register.sightings.iterdir()} - {".pending"}
-    assert kept == {unnamed.sighting}
+    assert kept == {sighting, unnamed.sighting}
 
 
 def test_without_a_model_the_number_on_a_tag_is_the_tracks_name_all_the_same(
@@ -1261,7 +1292,8 @@ def test_without_a_model_the_number_on_a_tag_is_the_tracks_name_all_the_same(
     read = identifier.identity(SOURCE, 1)
     assert read is not None and read.name == "5359"
 
-    # The sighting it was read from is kept under it, as read from her tag.
+    # The sighting it was read from is kept under it, as read from her tag;
+    # her pictures from then on look like it.
     watch_tagged(identifier, 4, start=8)
     watch(identifier, 12, [], start=12)
     register.flush()

@@ -146,11 +146,11 @@ def _individuals_models(
     config_directory: Path,
     data_directory: Path,
     report_status: ReportStatus,
-) -> tuple[str | None, CoatModel | None, dict[str, Reader]]:
-    """The embedding model's file, the coat check and the readers, each when
-    configured."""
+) -> tuple[str | None, EmbeddingModel | None, CoatModel | None, dict[str, Reader]]:
+    """The file of the model that recognises, when configured, and the model
+    that says how alike pictures are, the coat check and the readers."""
     if config is None:
-        return None, None, {}
+        return None, None, None, {}
 
     def file(model: str) -> str:
         path = resolve_model_path(
@@ -165,6 +165,10 @@ def _individuals_models(
         return path
 
     # Opened before the inference runtime: they run on the processor.
+    pictures = file(config.pictures.model)
+    likeness = EmbeddingModel(
+        pictures, model_key(pictures), config.pictures.size, processor=True
+    )
     coat = (
         None
         if config.coat is None
@@ -176,7 +180,8 @@ def _individuals_models(
         )
         for name, rules in config.providers.readers.items()
     }
-    return None if config.model is None else file(config.model), coat, readers
+    model = None if config.model is None else file(config.model)
+    return model, likeness, coat, readers
 
 
 def _model_requirements(
@@ -202,16 +207,18 @@ def _model_requirements(
 def _open_register(
     config: IndividualsConfig | None,
     model: str | None,
+    likeness: EmbeddingModel | None,
     coat: CoatModel | None,
     readers: dict[str, Reader],
     data_directory: Path,
     resources: ExitStack,
 ) -> Register | None:
-    if config is None:
+    if config is None or likeness is None:
         return None
     register = Register(
         data_directory / "individuals",
         None if model is None else EmbeddingModel(model, model_key(model)),
+        likeness,
         config,
         coat,
         readers,
@@ -326,7 +333,7 @@ def run_application(
         log_detector_configuration(
             index, settings, _resolved_sources(settings.detection, config_directory)
         )
-    individuals_model, coat, readers = _individuals_models(
+    individuals_model, likeness, coat, readers = _individuals_models(
         config.individuals, config_directory, data_directory, report_status
     )
     models = _model_requirements(config, individuals_model)
@@ -358,6 +365,7 @@ def run_application(
         register = _open_register(
             config.individuals,
             individuals_model,
+            likeness,
             coat,
             readers,
             data_directory,

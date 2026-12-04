@@ -4366,6 +4366,10 @@ msgstr "Configurações próprias"
 msgid "On, as set in config.json."
 msgstr "Ativado, como definido em config.json."
 
+#: src/routes/(admin)/identities/+page.svelte
+msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
+msgstr "Nenhum modelo as reconhece ainda. Uma identidade tem o nome que recebe enquanto uma câmera a segue, e as imagens dela são guardadas com esse nome."
+
 #: src/lib/components/live-naming.svelte
 msgid "Give it a name or number."
 msgstr "Dê a ele um nome ou número."
@@ -4449,6 +4453,10 @@ msgstr "Ativado. As configurações mais recentes desta predefinição são adot
 msgid "<0/> Follows individuals for identities"
 msgstr "<0/> Segue os indivíduos para as identidades"
 
+#: src/routes/(admin)/identities/+page.svelte
+msgid "An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it."
+msgstr "Um indivíduo seguido por uma câmera recebe um nome ou número, de você ou de um provedor de identidade, e suas imagens são guardadas com ele."
+
 #: src/lib/server/configuration/detectors.ts
 msgid "Identities follow individuals with this detector. Change it under Identities."
 msgstr "As identidades seguem os indivíduos com este detector. Altere-o em Identidades."
@@ -4514,6 +4522,10 @@ msgstr "Não é possível baixar seu modelo por este link agora. Verifique o lin
 msgid "Your own model"
 msgstr "Seu próprio modelo"
 
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
+msgstr "O link para um modelo ONNX que os reconhece, se você tiver um. Sem modelo, eles são acompanhados e nomeados, e suas imagens são guardadas."
+
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "Uma predefinição de identidades contém \"individuals\" e, quando traz um, \"detector\"."
@@ -4521,19 +4533,3 @@ msgstr "Uma predefinição de identidades contém \"individuals\" e, quando traz
 #: src/lib/components/live-naming.svelte
 msgid "This name was read from this picture."
 msgstr "Este nome foi lido nesta imagem."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "An individual that a camera follows gets a name or number, from you or from an identity provider. Collecting its pictures takes a model."
-msgstr "Um indivíduo seguido por uma câmera recebe um nome ou número, de você ou de um provedor de identidade. Para coletar suas imagens é preciso um modelo."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it. Collecting its pictures under that name takes a model."
-msgstr "Nenhum modelo as reconhece ainda. Uma identidade tem o nome que recebe enquanto uma câmera a segue. Para coletar as imagens dela com esse nome é preciso um modelo."
-
-#: src/lib/individuals.ts
-msgid "Add the link to your model. Collecting pictures takes one."
-msgstr "Adicione o link do seu modelo. Sem modelo, nenhuma imagem é coletada."
-
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "The link to the ONNX model that recognises them. It also says which of their pictures are worth keeping."
-msgstr "O link para o modelo ONNX que os reconhece. Ele também define quais imagens deles vale a pena guardar."

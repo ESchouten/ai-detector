@@ -583,9 +583,20 @@ class VisitConfig(_ConfigModel):
 
 
 class PicturesConfig(_ConfigModel):
-    """Which pictures are kept of an individual that came by a name, with a
-    model."""
+    """Which pictures are kept of an individual that came by a name, as a
+    model sees them that says how alike two pictures are."""
 
+    model: OnnxFile = Field(
+        description="ONNX embedding model that says how alike two pictures "
+        "are, as a path or an http(s) URL ending in .onnx. It runs on the "
+        "processor and need not know the individuals; the numbers below "
+        "belong to it.",
+    )
+    size: PositiveInt | None = Field(
+        default=None,
+        description="Side, in pixels, of the square pictures the model is "
+        "given, for a model that takes pictures of any size.",
+    )
     visit: VisitConfig
     alike_max: Probability = Field(
         description="A picture is kept when it is less like every picture kept "
@@ -622,7 +633,7 @@ class IndividualsConfig(_ConfigModel):
     )
     pictures: PicturesConfig = Field(
         description="Which pictures are kept of an individual that came by a "
-        "name, and how each is told to show its left or its right side."
+        "name, and the model that says how alike two of them are."
     )
 
     @field_validator(

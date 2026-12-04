@@ -1,9 +1,11 @@
-"""Run a bring-your-own ONNX embedding model on pictures of individuals.
+"""Run an ONNX embedding model on pictures of individuals.
 
-The model takes float32 RGB pictures as N×3×H×W, with a fixed height and
-width, and returns one embedding per picture as N×D. Its metadata may set
-`mean` and `std`, three comma-separated values each on the 0 to 1 scale, for
-the normalisation it was trained with; ImageNet's are used otherwise.
+The model takes float32 RGB pictures as N×3×H×W and returns one embedding per
+picture as N×D, or one per token as N×T×D, of which the first is the
+picture's. A model that takes pictures of any size is given square ones of the
+size it is opened with. Its metadata may set `mean` and `std`, three
+comma-separated values each on the 0 to 1 scale, for the normalisation it was
+trained with; ImageNet's are used otherwise.
 """
 
 from __future__ import annotations
@@ -53,23 +55,51 @@ def _triple(metadata: dict[str, str], key: str, default: tuple[float, ...]):
     return np.asarray(values, np.float32)
 
 
+def processor_session(path: str) -> Any:
+    """An ONNX Runtime session on the processor."""
+    import onnxruntime as ort
+
+    options = ort.SessionOptions()
+    # Camera capture and the detectors need the processor between runs.
+    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    options.add_session_config_entry("session.inter_op.allow_spinning", "0")
+    return ort.InferenceSession(
+        path, sess_options=options, providers=["CPUExecutionProvider"]
+    )
+
+
 class EmbeddingModel:
     """One ONNX Runtime session, shared by the delivery workers.
 
     Create it inside the inference runtime's scope, which supplies execution
-    providers. ONNX Runtime allows concurrent runs on one session.
+    providers, or with `processor` anywhere, to run on the processor. ONNX
+    Runtime allows concurrent runs on one session. `size` is the side of the
+    pictures given to a model that takes any size; their embeddings are kept
+    apart from another size's.
     """
 
-    def __init__(self, path: str, key: str):
+    def __init__(
+        self, path: str, key: str, size: int | None = None, processor: bool = False
+    ):
         import onnxruntime as ort
 
-        self.key = key
-        self._session: Any = ort.InferenceSession(path)
+        self._session: Any = (
+            processor_session(path) if processor else ort.InferenceSession(path)
+        )
         self.providers: tuple[str, ...] = tuple(self._session.get_providers())
         model_input = self._session.get_inputs()[0]
         self._input = model_input.name
         batch, _, height, width = model_input.shape
-        self._size = (int(width), int(height))
+        if isinstance(height, int) and isinstance(width, int):
+            self.key = key
+            self._size = (width, height)
+        elif size is None:
+            raise ValueError(
+                "The model takes pictures of any size and needs to be told which"
+            )
+        else:
+            self.key = f"{key}-{size}"
+            self._size = (size, size)
         # A fixed batch of one takes its pictures one at a time.
         self._batch = 1 if batch == 1 else None
         metadata = self._session.get_modelmeta().custom_metadata_map
@@ -97,4 +127,6 @@ class EmbeddingModel:
                 for start in range(0, len(pixels), size)
             ]
         ).astype(np.float32)
+        if vectors.ndim == 3:
+            vectors = vectors[:, 0]
         return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)

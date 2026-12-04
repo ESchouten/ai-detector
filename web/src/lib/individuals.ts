@@ -123,33 +123,26 @@ export const placeInput = v.object({
 
 /**
  * The identity preset to turn on, in one of its modes, the cameras its detector watches, and the
- * link to the installation's own model that recognises. Turning on takes that link for as long as
- * no preset names a model: only a model says which pictures of an individual to collect.
+ * link to the installation's own model that recognises, empty for none.
  */
-export const identityInput = v.pipe(
-	v.object({
-		id: v.nullable(v.string()),
-		mode: v.optional(v.string(), ''),
-		autoUpdate: v.optional(v.boolean(), true),
-		model: v.optional(
-			v.pipe(
-				v.string(),
-				v.trim(),
-				v.regex(
-					/^(https?:\/\/\S+\.onnx)?$/i,
-					() => 'Use a link that starts with http:// or https:// and ends in .onnx.'
-				)
+export const identityInput = v.object({
+	id: v.nullable(v.string()),
+	mode: v.optional(v.string(), ''),
+	autoUpdate: v.optional(v.boolean(), true),
+	model: v.optional(
+		v.pipe(
+			v.string(),
+			v.trim(),
+			v.regex(
+				/^(https?:\/\/\S+\.onnx)?$/i,
+				() => 'Use a link that starts with http:// or https:// and ends in .onnx.'
 			)
-		),
-		watched: v.optional(
-			v.object({
-				source: v.array(v.string()),
-				areas: v.optional(v.record(v.string(), v.pipe(areaInput, v.minLength(3))))
-			})
 		)
-	}),
-	v.check(
-		({ id, model }) => id === null || !!model,
-		() => 'Add the link to your model. Collecting pictures takes one.'
+	),
+	watched: v.optional(
+		v.object({
+			source: v.array(v.string()),
+			areas: v.optional(v.record(v.string(), v.pipe(areaInput, v.minLength(3))))
+		})
 	)
-);
+});

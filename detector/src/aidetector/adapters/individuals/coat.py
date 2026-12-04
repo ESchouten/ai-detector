@@ -13,31 +13,17 @@ the longer side its pictures are scaled to; 512 otherwise.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 import cv2
 import numpy as np
 from numpy.typing import NDArray
 
-from aidetector.adapters.individuals.embedding import model_key
+from aidetector.adapters.individuals.embedding import model_key, processor_session
 
 SIZE = 512
 SIDE_MIN = 32
 # A keypoint counts as shared when the matcher is at least this sure of it.
 SURE = 0.5
-
-
-def processor_session(path: str) -> Any:
-    """An ONNX Runtime session on the processor."""
-    import onnxruntime as ort
-
-    options = ort.SessionOptions()
-    # Camera capture and the detectors need the processor between runs.
-    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-    options.add_session_config_entry("session.inter_op.allow_spinning", "0")
-    return ort.InferenceSession(
-        path, sess_options=options, providers=["CPUExecutionProvider"]
-    )
 
 
 @dataclass(frozen=True)

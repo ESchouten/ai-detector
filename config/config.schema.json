@@ -447,7 +447,7 @@
         },
         "pictures": {
           "$ref": "#/$defs/PicturesConfig",
-          "description": "Which pictures are kept of an individual that came by a name, and how each is told to show its left or its right side."
+          "description": "Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are."
         }
       },
       "required": [
@@ -492,8 +492,29 @@
     },
     "PicturesConfig": {
       "additionalProperties": false,
-      "description": "Which pictures are kept of an individual that came by a name, with a\nmodel.",
+      "description": "Which pictures are kept of an individual that came by a name, as a\nmodel sees them that says how alike two pictures are.",
       "properties": {
+        "model": {
+          "description": "ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It runs on the processor and need not know the individuals; the numbers below belong to it.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model",
+          "type": "string"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Side, in pixels, of the square pictures the model is given, for a model that takes pictures of any size.",
+          "title": "Size"
+        },
         "visit": {
           "$ref": "#/$defs/VisitConfig"
         },
@@ -506,6 +527,7 @@
         }
       },
       "required": [
+        "model",
         "visit",
         "alike_max"
       ],

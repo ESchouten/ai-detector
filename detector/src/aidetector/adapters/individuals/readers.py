@@ -29,7 +29,7 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
-from aidetector.adapters.individuals.coat import processor_session
+from aidetector.adapters.individuals.embedding import processor_session
 from aidetector.configuration import ReaderConfig
 
 Image = NDArray[np.uint8]

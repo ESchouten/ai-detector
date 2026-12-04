@@ -4347,6 +4347,10 @@ msgstr "Kendi ayarları"
 msgid "On, as set in config.json."
 msgstr "Açık, config.json içinde ayarlandığı gibi."
 
+#: src/routes/(admin)/identities/+page.svelte
+msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
+msgstr "Henüz onları tanıyan bir model yok. Bir kimlik, kamera onu izlediği sürece verilen adı taşır ve görüntüleri bu adla saklanır."
+
 #: src/lib/components/live-naming.svelte
 msgid "Give it a name or number."
 msgstr "Bir ad veya numara verin."
@@ -4430,6 +4434,10 @@ msgstr "Açık. Bu hazır ayarın yeni ayarları kendiliğinden alınır."
 msgid "<0/> Follows individuals for identities"
 msgstr "<0/> Kimlikler için bireyleri izler"
 
+#: src/routes/(admin)/identities/+page.svelte
+msgid "An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it."
+msgstr "Bir kameranın izlediği birey, sizden veya bir kimlik sağlayıcısından bir ad ya da numara alır ve görüntüleri bu adla saklanır."
+
 #: src/lib/server/configuration/detectors.ts
 msgid "Identities follow individuals with this detector. Change it under Identities."
 msgstr "Kimlikler bireyleri bu dedektörle izliyor. Onu Kimlikler altında değiştirin."
@@ -4495,6 +4503,10 @@ msgstr "Modeliniz şu anda bu bağlantıdan indirilemiyor. Bağlantıyı kontrol
 msgid "Your own model"
 msgstr "Kendi modeliniz"
 
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
+msgstr "Varsa, onları tanıyan bir ONNX modelinin bağlantısı. Model olmadan izlenir ve adlandırılırlar, görüntüleri de saklanır."
+
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "Bir kimlik hazır ayarı \"individuals\" ve bir dedektör getiriyorsa \"detector\" içerir."
@@ -4502,19 +4514,3 @@ msgstr "Bir kimlik hazır ayarı \"individuals\" ve bir dedektör getiriyorsa \"
 #: src/lib/components/live-naming.svelte
 msgid "This name was read from this picture."
 msgstr "Bu ad bu görüntüden okundu."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "An individual that a camera follows gets a name or number, from you or from an identity provider. Collecting its pictures takes a model."
-msgstr "Bir kameranın izlediği birey, sizden veya bir kimlik sağlayıcısından bir ad ya da numara alır. Görüntülerini toplamak için bir model gerekir."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it. Collecting its pictures under that name takes a model."
-msgstr "Henüz onları tanıyan bir model yok. Bir kimlik, kamera onu izlediği sürece verilen adı taşır. Görüntülerini bu adla toplamak için bir model gerekir."
-
-#: src/lib/individuals.ts
-msgid "Add the link to your model. Collecting pictures takes one."
-msgstr "Modelinizin bağlantısını ekleyin. Model olmadan görüntü toplanmaz."
-
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "The link to the ONNX model that recognises them. It also says which of their pictures are worth keeping."
-msgstr "Onları tanıyan ONNX modelinin bağlantısı. Hangi görüntülerinin saklanmaya değer olduğunu da bu model belirler."

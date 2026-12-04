@@ -130,7 +130,7 @@ LOOKING = 1.0
 # was sure of it on enough pictures, and the tallest finds are kept as
 # pictures; `providers.readers` in the configuration says how often, how sure
 # and how many.
-# With a model, a track that came by a name is followed for a time, until
+# A track that came by a name is followed for a time, until
 # another box covers it, since a tracker may then go on with the other one, or
 # until it has gone. A picture of it is taken every so often; so many at most,
 # which end the following. The box has to cover a share of the frame, a larger
@@ -142,9 +142,11 @@ LOOKING = 1.0
 # sighting with the name: what differs teaches a model most, be it another
 # side, another light or another place, and a name whose looks are all kept
 # keeps no more, so nothing else limits how many are kept. Being few and
-# unlike each other, all of them are compared against. Each of these numbers
-# is one of `pictures` in the configuration, which an identity preset sets. Without a model nothing says
-# which pictures differ, and a track that came by a name is not followed.
+# unlike each other, all of them are compared against. How alike two pictures
+# are says a model of its own, which need not know the individuals: the one
+# that recognises them was taught to find one individual's pictures alike.
+# It and each of these numbers are among `pictures` in the configuration,
+# which an identity preset sets.
 # Who gave a name when it was a person, whose word stands above any identity
 # provider's.
 PERSON = "person"
@@ -661,7 +663,9 @@ class Register:
     one. Embeddings are kept per model file; a
     named sighting without one for the current model is embedded again from
     its pictures. Without a model, sightings are saved and named all the same,
-    and nothing is compared: a track goes by the name it was given itself.
+    and nothing is recognised: a track goes by the name it was given itself.
+    Which pictures of a named track are kept says the likeness model, which
+    runs on the processor.
     Sightings are embedded and saved one at a time on the register's
     own thread, so detection never waits for the model. With a coat check, a
     second thread sets the threshold for its scores and compares the coats of
@@ -673,12 +677,14 @@ class Register:
         self,
         directory: Path,
         model: EmbeddingModel | None,
+        likeness: EmbeddingModel,
         config: IndividualsConfig,
         coat: CoatModel | None = None,
         readers: Mapping[str, Reader] | None = None,
     ):
         self.directory = directory
         self.model = model
+        self.likeness = likeness
         self.coat = None if coat is None else CoatCheck(coat, self.sightings)
         self.readers = readers or {}
         self.labels = frozenset(config.labels)
@@ -698,6 +704,11 @@ class Register:
                 model.key,
                 ", ".join(model.providers),
             )
+        logger.info(
+            "Keeping the pictures of a named individual that differ, as model %s "
+            "sees them, on the processor",
+            likeness.key,
+        )
         if coat is not None:
             logger.info("Comparing coat details too, on the processor")
         if self.readers:
@@ -1014,8 +1025,9 @@ class Register:
         )
         pending.replace(path)
 
-    def kept_of(self, model: EmbeddingModel, name: str) -> list[NDArray[np.float32]]:
-        """The embeddings of every picture kept under a name, per sighting."""
+    def kept_of(self, name: str) -> list[NDArray[np.float32]]:
+        """Every picture kept under a name as the likeness model sees it, per
+        sighting."""
         kept: list[NDArray[np.float32]] = []
         with self._lock:
             for sighting, named in self._refresh().names.items():
@@ -1028,7 +1040,7 @@ class Register:
                     )
                 except FileNotFoundError:
                     continue
-                kept.append(self._vectors(model, folder, record))
+                kept.append(self._vectors(self.likeness, folder, record))
         return kept
 
     def provide(self, sighting: str, given: Given) -> None:
@@ -1366,9 +1378,9 @@ class TrackIdentifier:
     follows no individuals itself gets the tracks that were inside its boxes.
     A track comes by a name in one way, `_name`, whoever says it: an identity
     provider for the track that leaves one of a source's `places`, a reader
-    of the name it carries, or a person who names its sighting. With a model,
-    its pictures from then on that differ from those kept under the name are
-    saved as a sighting with that name.
+    of the name it carries, or a person who names its sighting. Its pictures
+    from then on that differ from those kept under the name are saved as a
+    sighting with that name.
     """
 
     def __init__(
@@ -1437,17 +1449,16 @@ class TrackIdentifier:
 
     def _unlike(self, name: str, pictures: Sequence[_Seen]) -> Sequence[_Seen]:
         """A visit's pictures that are unlike every picture kept under the
-        name and every one of the visit before them that is, as the model sees
-        them, on the register's thread. They end before the first that is not
-        like those before it, which shows another individual."""
-        model = self.register.model
-        if model is None or not pictures:
+        name and every one of the visit before them that is, as the likeness
+        model sees them, on the register's thread. They end before the first
+        that is not like those before it, which shows another individual."""
+        if not pictures:
             return []
         rules = self.register.rules
-        vectors = model.embed(
+        vectors = self.register.likeness.embed(
             [_masked(seen.picture, seen.outline) for seen in pictures]
         )
-        kept = self.register.kept_of(model, name)
+        kept = self.register.kept_of(name)
         unlike: list[_Seen] = []
         for index, (seen, vector) in enumerate(zip(pictures, vectors, strict=True)):
             if (
@@ -1463,7 +1474,7 @@ class TrackIdentifier:
                 )
                 break
             if all(float((known @ vector).max()) < rules.alike_max for known in kept):
-                unlike.append(replace(seen, vector=vector))
+                unlike.append(seen)
                 kept.append(vector[None])
         return unlike
 
@@ -1512,8 +1523,8 @@ class TrackIdentifier:
         tracks locked. A person's word stands above a provider's, and a
         provider's last word above its earlier ones. When that changes the
         track's name, the sightings kept of it lose the name they were kept
-        under, and with a model its pictures from now on are kept under the
-        new one; so is `read`, the sighting the name was read from."""
+        under, and its pictures from now on are kept under the new one; so is
+        `read`, the sighting the name was read from."""
         before = track.given
         if given is None or given.by == PERSON:
             track.person = given
@@ -1523,9 +1534,7 @@ class TrackIdentifier:
         if (before and before.name) == (after and after.name):
             return
         self._together[source] = self._together.get(source, 0) + 1
-        # Only a model says which pictures of it are worth keeping.
-        followed = after is not None and self.register.model is not None
-        track.leaving = (at, _Visit(self.register.rules)) if followed else None
+        track.leaving = None if after is None else (at, _Visit(self.register.rules))
 
         def rename() -> None:
             named, track.named = track.named, []

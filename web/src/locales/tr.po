@@ -4514,3 +4514,12 @@ msgstr "Bir kimlik hazır ayarı \"individuals\" ve bir dedektör getiriyorsa \"
 #: src/lib/components/live-naming.svelte
 msgid "This name was read from this picture."
 msgstr "Bu ad bu görüntüden okundu."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from the robot itself."
+msgstr "Robotun kendisinden okundu."
+
+#. 0: PROGRAMS[place.driver] ?? place.driver
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from {0}."
+msgstr "{0} üzerinden okundu."

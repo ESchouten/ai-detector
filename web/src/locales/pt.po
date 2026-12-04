@@ -4533,3 +4533,12 @@ msgstr "Uma predefinição de identidades contém \"individuals\" e, quando traz
 #: src/lib/components/live-naming.svelte
 msgid "This name was read from this picture."
 msgstr "Este nome foi lido nesta imagem."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from the robot itself."
+msgstr "Lido do próprio robô."
+
+#. 0: PROGRAMS[place.driver] ?? place.driver
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from {0}."
+msgstr "Lido de {0}."

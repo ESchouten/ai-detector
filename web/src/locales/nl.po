@@ -4514,3 +4514,12 @@ msgstr "Een voorinstelling voor identiteiten bevat \"individuals\" en, als ze er
 #: src/lib/components/live-naming.svelte
 msgid "This name was read from this picture."
 msgstr "Deze naam is van dit beeld afgelezen."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from the robot itself."
+msgstr "Gelezen van de robot zelf."
+
+#. 0: PROGRAMS[place.driver] ?? place.driver
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from {0}."
+msgstr "Gelezen uit {0}."

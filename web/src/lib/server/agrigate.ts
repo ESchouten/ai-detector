@@ -4,6 +4,7 @@ import { AGRIGATE_ADDRESS, type ProviderPlace, type ProviderProblem } from '../i
 interface Place {
 	name: string;
 	kind: string;
+	driver?: string;
 	connected?: boolean;
 	animal?: { number?: string; since?: number } | null;
 }
@@ -24,9 +25,10 @@ export async function agrigatePlaces(settings: {
 		});
 		if (response.status === 401) return 'token';
 		const answer = (await response.json()) as { places: Place[] };
-		return answer.places.map(({ name, kind, connected, animal }) => ({
+		return answer.places.map(({ name, kind, driver, connected, animal }) => ({
 			name,
 			kind,
+			driver: driver ?? null,
 			connected: connected ?? true,
 			last: animal?.number && animal.since ? { name: animal.number, at: animal.since } : null
 		}));

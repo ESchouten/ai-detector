@@ -4552,3 +4552,12 @@ msgstr "Szablon tożsamości zawiera \"individuals\" oraz, jeśli wnosi detektor
 #: src/lib/components/live-naming.svelte
 msgid "This name was read from this picture."
 msgstr "Ta nazwa została odczytana z tego obrazu."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from the robot itself."
+msgstr "Odczytane z samego robota."
+
+#. 0: PROGRAMS[place.driver] ?? place.driver
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from {0}."
+msgstr "Odczytane z {0}."

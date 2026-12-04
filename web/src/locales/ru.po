@@ -4552,3 +4552,12 @@ msgstr "Шаблон распознавания особей содержит \"
 #: src/lib/components/live-naming.svelte
 msgid "This name was read from this picture."
 msgstr "Это имя прочитано с этого изображения."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from the robot itself."
+msgstr "Прочитано с самого робота."
+
+#. 0: PROGRAMS[place.driver] ?? place.driver
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from {0}."
+msgstr "Прочитано из {0}."

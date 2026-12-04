@@ -540,7 +540,7 @@ test("Agrigate's places are listed with what they are and who was there last, or
 	let answer: () => Response = () =>
 		Response.json({
 			places: [
-				{ ...robot, connected: true, animal },
+				{ ...robot, driver: 'astronaut', connected: true, animal },
 				{ ...robot, name: 'Robot 3', connected: false }
 			]
 		});
@@ -552,10 +552,11 @@ test("Agrigate's places are listed with what they are and who was there last, or
 		{
 			name: 'Robot 2',
 			kind: 'milkingRobot',
+			driver: 'astronaut',
 			connected: true,
 			last: { name: '73', at: animal.since }
 		},
-		{ name: 'Robot 3', kind: 'milkingRobot', connected: false, last: null }
+		{ name: 'Robot 3', kind: 'milkingRobot', driver: null, connected: false, last: null }
 	];
 	assert.deepEqual(
 		await agrigatePlaces({ url: 'http://farm.local:8099/', token: 'secret' }),

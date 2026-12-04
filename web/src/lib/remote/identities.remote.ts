@@ -126,7 +126,9 @@ export const getIdentityProvider = query(async () => {
 	const places = new Map<string, ProviderPlace>();
 	const place = (name: string) =>
 		places.get(name) ??
-		places.set(name, { name, kind: null, connected: false, last: null, areas: {} }).get(name)!;
+		places
+			.set(name, { name, kind: null, driver: null, connected: false, last: null, areas: {} })
+			.get(name)!;
 	if (Array.isArray(known)) for (const told of known) Object.assign(place(told.name), told);
 	for (const camera of app.streams)
 		for (const [name, area] of Object.entries(agrigate.places?.[camera.source] ?? {}))

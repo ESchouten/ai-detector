@@ -4494,3 +4494,12 @@ msgstr "身份预设包含 \"individuals\"，如果自带检测器，还包含 \
 #: src/lib/components/live-naming.svelte
 msgid "This name was read from this picture."
 msgstr "此名称是从这张图片中读取的。"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from the robot itself."
+msgstr "从机器人本身读取。"
+
+#. 0: PROGRAMS[place.driver] ?? place.driver
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from {0}."
+msgstr "从 {0} 读取。"

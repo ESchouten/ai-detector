@@ -4514,3 +4514,12 @@ msgstr "An identity preset holds \"individuals\" and, when it brings one, \"dete
 #: src/lib/components/live-naming.svelte
 msgid "This name was read from this picture."
 msgstr "This name was read from this picture."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from the robot itself."
+msgstr "Read from the robot itself."
+
+#. 0: PROGRAMS[place.driver] ?? place.driver
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from {0}."
+msgstr "Read from {0}."

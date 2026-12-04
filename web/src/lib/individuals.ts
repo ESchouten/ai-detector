@@ -84,6 +84,8 @@ export interface ProviderPlace {
 	name: string;
 	/** What the provider says the place is, such as `milkingRobot`; null for one it no longer knows, which can still be marked. */
 	kind: string | null;
+	/** What the provider reads the place through, such as Agrigate's driver `astronaut` for a robot's own messages; null when it does not say. */
+	driver: string | null;
 	/** Whether the provider hears from the place now. */
 	connected: boolean;
 	/** Who the place identified last, and when, in milliseconds since 1970; null before anyone. */

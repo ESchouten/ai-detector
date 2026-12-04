@@ -130,14 +130,16 @@ LOOKING = 1.0
 # was sure of it on enough pictures, and the tallest finds are kept as
 # pictures; `providers.readers` in the configuration says how often, how sure
 # and how many.
-# A track that came by a name is followed for a time, until
-# another box covers it, since a tracker may then go on with the other one, or
-# until it has gone. A picture of it is taken every so often; so many at most,
-# which end the following. The box has to cover a share of the frame, a larger
-# one when it touches one edge, and never two, with little of it under another
-# box. A picture that is less like those taken before it than `same_min`, on
-# average, shows another individual, which the tracker went on with: the
-# pictures end before it. Of the others the ones are kept that are less like
+# A track that came by a name is followed for a time, or until it has gone. A
+# picture of it is taken every so often; so many at most, which end the
+# following. The box has to cover a share of the frame, a larger one when it
+# touches one edge, and never two, with little of it under another box. A
+# picture that is less like those taken before it than `same_min`, on average,
+# shows another individual, which the tracker went on with: the pictures end
+# before it. While another box covers a share of it, or it of the other, no
+# picture is taken, since a tracker may then go on with the other one; the
+# first picture after has to be as like those before as `contact_same_min`,
+# which asks more, and with none before the following ends. Of the others the ones are kept that are less like
 # every picture kept under the name than `alike_max`, and they are saved as a
 # sighting with the name: what differs teaches a model most, be it another
 # side, another light or another place, and a name whose looks are all kept
@@ -200,6 +202,13 @@ def _covered(
         if width > 0 and height > 0 and width * height > share * area:
             return True
     return False
+
+
+def _touches(box: BoundingBox, others: Sequence[BoundingBox], share: float) -> bool:
+    """Whether another box covers this share of the box, or the box of it."""
+    return _covered(box, others, share) or any(
+        _covered(other, [box], share) for other in others if other is not box
+    )
 
 
 def _cut(image: Image, box: BoundingBox) -> tuple[Image, Outline]:
@@ -369,6 +378,8 @@ class _Seen:
     picture: Image
     outline: Outline
     vector: NDArray[np.float32] | None = None
+    # Taken first after another box touched its track.
+    touched: bool = False
 
 
 class _Pictures:
@@ -427,6 +438,8 @@ class _Visit:
     def __init__(self, rules: PicturesConfig) -> None:
         self.rules = rules
         self.pictures: list[_Seen] = []
+        # Another box touched the track since its last picture.
+        self._touched = False
 
     def _shows(self, observation: Observation, box: BoundingBox) -> bool:
         rules = self.rules.visit
@@ -448,17 +461,31 @@ class _Visit:
             and not _covered(box, observation.boxes, rules.covered_max)
         )
 
-    def add(self, observation: Observation, box: BoundingBox) -> None:
-        if not self._shows(observation, box) or (
+    def add(self, observation: Observation, box: BoundingBox) -> bool:
+        """Take a picture when it is time for one, and say whether the track
+        is followed on. While another box touches it none is taken, and
+        without one from before nothing could say afterwards that it is still
+        the same individual."""
+        rules = self.rules.visit
+        if _touches(box, observation.boxes, rules.contact_min):
+            self._touched = True
+            return bool(self.pictures)
+        if self._shows(observation, box) and not (
             self.pictures
             and (observation.date - self.pictures[-1].moment).total_seconds()
-            < self.rules.visit.interval
+            < rules.interval
         ):
-            return
-        width, height = box.x2 - box.x1, box.y2 - box.y1
-        self.pictures.append(
-            _Seen(width * height, observation.date, *_cut(observation.image, box))
-        )
+            width, height = box.x2 - box.x1, box.y2 - box.y1
+            self.pictures.append(
+                _Seen(
+                    width * height,
+                    observation.date,
+                    *_cut(observation.image, box),
+                    touched=self._touched,
+                )
+            )
+            self._touched = False
+        return len(self.pictures) < rules.count_max
 
 
 def _tracked(
@@ -1451,7 +1478,8 @@ class TrackIdentifier:
         """A visit's pictures that are unlike every picture kept under the
         name and every one of the visit before them that is, as the likeness
         model sees them, on the register's thread. They end before the first
-        that is not like those before it, which shows another individual."""
+        that is not like those before it, which shows another individual; the
+        first after another box touched the track has to be more like them."""
         if not pictures:
             return []
         rules = self.register.rules
@@ -1461,10 +1489,10 @@ class TrackIdentifier:
         kept = self.register.kept_of(name)
         unlike: list[_Seen] = []
         for index, (seen, vector) in enumerate(zip(pictures, vectors, strict=True)):
-            if (
-                index
-                and float((vectors[:index] @ vector).mean()) < rules.visit.same_min
-            ):
+            same_min = (
+                rules.visit.contact_same_min if seen.touched else rules.visit.same_min
+            )
+            if index and float((vectors[:index] @ vector).mean()) < same_min:
                 logger.info(
                     "The track of %s went on with another individual: %d of its "
                     "%d picture(s) are left out",
@@ -1556,8 +1584,8 @@ class TrackIdentifier:
         """Take one more picture of a track that came by a name, or save those
         taken as a sighting with that name, as far as they are unlike what is
         kept under it: once the track has been followed long enough, has all
-        its pictures or another box covers it, and, without a picture, because
-        it has gone."""
+        its pictures or another box touches it before its first, and, without
+        a picture, because it has gone."""
         given = track.given
         if track.leaving is None or given is None:
             return
@@ -1567,11 +1595,9 @@ class TrackIdentifier:
             observation is not None
             and box is not None
             and (observation.date - left).total_seconds() < rules.visit.time_max
-            and not _covered(box, observation.boxes, rules.visit.end_covered)
+            and visit.add(observation, box)
         ):
-            visit.add(observation, box)
-            if len(visit.pictures) < rules.visit.count_max:
-                return
+            return
         track.leaving = None
         label = track.label
 

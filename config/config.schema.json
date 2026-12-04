@@ -1096,11 +1096,18 @@
           "title": "Covered Max",
           "type": "number"
         },
-        "end_covered": {
-          "description": "Share of its box under another box at which the following ends, since a tracker may then go on with the other individual.",
+        "contact_min": {
+          "description": "Share of its box under another box, or of the other box under its, from which the two touch: no picture is taken meanwhile, since a tracker may then go on with the other individual, and without a picture from before the following ends.",
           "maximum": 1,
           "minimum": 0,
-          "title": "End Covered",
+          "title": "Contact Min",
+          "type": "number"
+        },
+        "contact_same_min": {
+          "description": "The first picture after such a touch has to be at least this like the pictures taken before it, on average as cosine likeness, or it and those after it are not kept.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Contact Same Min",
           "type": "number"
         },
         "end_away": {
@@ -1118,7 +1125,8 @@
         "area_min",
         "edge_area_min",
         "covered_max",
-        "end_covered",
+        "contact_min",
+        "contact_same_min",
         "end_away"
       ],
       "title": "VisitConfig",

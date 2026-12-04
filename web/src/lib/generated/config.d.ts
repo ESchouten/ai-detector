@@ -271,9 +271,13 @@ export type EdgeAreaMin = number;
  */
 export type CoveredMax = number;
 /**
- * Share of its box under another box at which the following ends, since a tracker may then go on with the other individual.
+ * Share of its box under another box, or of the other box under its, from which the two touch: no picture is taken meanwhile, since a tracker may then go on with the other individual, and without a picture from before the following ends.
  */
-export type EndCovered = number;
+export type ContactMin = number;
+/**
+ * The first picture after such a touch has to be at least this like the pictures taken before it, on average as cosine likeness, or it and those after it are not kept.
+ */
+export type ContactSameMin = number;
 /**
  * Seconds out of sight after which the following ends.
  */
@@ -534,6 +538,7 @@ export interface VisitConfig {
 	area_min: AreaMin;
 	edge_area_min: EdgeAreaMin;
 	covered_max: CoveredMax;
-	end_covered: EndCovered;
+	contact_min: ContactMin;
+	contact_same_min: ContactSameMin;
 	end_away: EndAway;
 }

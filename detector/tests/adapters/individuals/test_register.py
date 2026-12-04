@@ -38,6 +38,9 @@ COATS = {"412": (0, 0, 255), "233": (0, 255, 0), "87": (255, 0, 0), "15": (0, 25
 # 412 from her other side: the test model finds it like her, and unlike enough
 # to be new.
 TURNED = (0, 128, 255)
+# A look the test model finds like her for an ordinary picture, and not for
+# the first one after another cow touched her.
+UNSURE = (0, 150, 255)
 PLACES = [
     (20, 40, 80, 100),
     (100, 40, 160, 100),
@@ -1217,26 +1220,47 @@ def test_a_followed_track_has_all_its_pictures_after_twenty(tmp_path):
     assert record.crops == 2
 
 
-def test_a_named_track_is_followed_until_another_box_covers_it(tmp_path):
+def test_a_named_track_is_followed_through_a_touch_while_it_still_looks_like_it(
+    tmp_path,
+):
     register = register_of(tmp_path)
-    identifier = at_robot(register, "412", "233")
+    identifier = at_robot(register, "412", "233", "87", "15")
     x1, y1, x2, y2 = PLACES[1]
-    visit(identifier, 1, 1, "412", beside=[(9, "87", (x1 + 20, y1, x2 + 20, y2))])
-    [sighting] = provided(register)
-    record = SightingRecord.model_validate_json(
-        (register.sightings / sighting / "sighting.json").read_text()
-    )
-    # Second 7; from 9 on a tracker may go on with the other one.
-    assert record.crops == 1
+    neighbour = (9, "87", (x1 + 20, y1, x2 + 20, y2))
 
-    # One covered from the moment she left leaves no picture, so no sighting.
-    for second in range(5):
-        identifier.observe(SOURCE, observation(2, second, [(2, "233", PLACES[0])]))
-    watch_beside = [(2, "233", PLACES[1]), (8, "87", (x1 + 20, y1, x2 + 20, y2))]
-    for second in range(5, 23):
-        identifier.observe(SOURCE, observation(2, second, watch_beside))
-    register.flush()
-    assert list(provided(register)) == [sighting]
+    def left(day, track, after, touched=range(9, 11)):
+        """A red cow stands in the robot for five seconds and is then nine
+        seconds in view, with a neighbour against her in the `touched`
+        seconds, and looks `after` from the ninth on; then nobody is seen."""
+        for second in range(5):
+            cows = [(track, "412", PLACES[0])]
+            identifier.observe(SOURCE, observation(day, second, cows))
+        for second in range(5, 14):
+            coat = "412" if second < 9 else after
+            beside = [neighbour] if second in touched else []
+            cows = [(track, coat, PLACES[1]), *beside]
+            identifier.observe(SOURCE, observation(day, second, cows))
+        for second in range(14, 26):
+            identifier.observe(SOURCE, observation(day, second, []))
+        register.flush()
+
+    def kept():
+        return [record.crops for record in records(register)]
+
+    # No picture is taken while the neighbour is against her. After it she
+    # shows her other side, which is like her: she is followed on.
+    left(1, 1, TURNED)
+    assert kept() == [2]
+    # One that looks less like her after the touch may be the neighbour: her
+    # pictures end there.
+    left(2, 2, UNSURE)
+    assert kept() == [2, 1]
+    # Without a touch that look is still taken for her.
+    left(3, 3, UNSURE, touched=())
+    assert kept() == [2, 1, 2]
+    # One touched before her first picture leaves none, so no sighting.
+    left(4, 4, "412", touched=range(5, 14))
+    assert kept() == [2, 1, 2]
 
 
 def test_without_a_model_a_track_goes_by_the_name_a_provider_or_a_person_gave_it(

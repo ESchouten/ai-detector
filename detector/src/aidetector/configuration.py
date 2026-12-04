@@ -573,9 +573,16 @@ class VisitConfig(_ConfigModel):
     covered_max: Probability = Field(
         description="Share of its box that may lie under another box on a picture."
     )
-    end_covered: Probability = Field(
-        description="Share of its box under another box at which the following "
-        "ends, since a tracker may then go on with the other individual."
+    contact_min: Probability = Field(
+        description="Share of its box under another box, or of the other box "
+        "under its, from which the two touch: no picture is taken meanwhile, "
+        "since a tracker may then go on with the other individual, and "
+        "without a picture from before the following ends.",
+    )
+    contact_same_min: Probability = Field(
+        description="The first picture after such a touch has to be at least "
+        "this like the pictures taken before it, on average as cosine "
+        "likeness, or it and those after it are not kept.",
     )
     end_away: PositiveDuration = Field(
         description="Seconds out of sight after which the following ends."

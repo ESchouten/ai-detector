@@ -142,8 +142,10 @@ LOOKING = 1.0
 # with: the pictures end before it. While another box covers a share of it, or
 # it of the other, no picture is taken, since a tracker may then go on with
 # the other one; the first picture after has to be as like those before as
-# `contact_same_min`, which asks more, and with none before the following
-# ends. A tracker may also lose a track and go on with it under a new number:
+# `contact_same_min`, which asks more; with none before, the model that
+# recognises says whether it is the same one when it is sure, and otherwise
+# the picture has to be as like the pictures saved of the track before it had
+# the name. A tracker may also lose a track and go on with it under a new number:
 # a new track near where a followed one was lost moments before goes on under
 # its name and with its pictures when it is as like them as after a touch. Of
 # the pictures the ones are kept that are less like every picture kept under
@@ -490,16 +492,14 @@ class _Visit:
             return "partly under another"
         return None
 
-    def add(self, observation: Observation, box: BoundingBox) -> bool:
-        """Take a picture when it is time for one, and say whether the track
-        is followed on. While another box touches it none is taken, and
-        without one from before nothing could say afterwards that it is still
-        the same individual."""
+    def add(self, observation: Observation, box: BoundingBox) -> None:
+        """Take a picture when it is time for one. While another box touches
+        the track none is taken, and the first after it is marked so."""
         rules = self.rules.visit
         if _touches(box, observation.boxes, rules.contact_min):
             self._touched = True
             self.missed["touched by another"] += 1
-            return bool(self.pictures)
+            return
         hidden = self._hidden(observation, box)
         if hidden is not None:
             self.missed[hidden] += 1
@@ -518,7 +518,6 @@ class _Visit:
                 )
             )
             self._touched = False
-        return True
 
     def alike(
         self, see: Callable[[Sequence[Image]], NDArray[np.float32]]
@@ -1110,26 +1109,33 @@ class Register:
             ]
         )
 
+    def alike_of(self, sighting: str) -> NDArray[np.float32] | None:
+        """A saved sighting's pictures as the likeness model sees them, which
+        is kept beside the sighting once seen; None once the sighting is
+        gone. On the register's thread."""
+        folder = self.sightings / sighting
+        try:
+            record = SightingRecord.model_validate_json(
+                (folder / "sighting.json").read_bytes()
+            )
+        except FileNotFoundError:
+            return None
+        stored = folder / f"likeness-{self.likeness.key}.npy"
+        if not stored.exists():
+            np.save(stored, self.alike(_model_pictures(folder, record)))
+        return np.load(stored)
+
     def kept_of(self, name: str) -> list[NDArray[np.float32]]:
         """Every picture kept under a name as the likeness model sees it, per
-        sighting, which is kept beside the sighting once seen."""
-        kept: list[NDArray[np.float32]] = []
+        sighting."""
         with self._lock:
-            for sighting, named in self._refresh().names.items():
-                if named != name:
-                    continue
-                folder = self.sightings / sighting
-                try:
-                    record = SightingRecord.model_validate_json(
-                        (folder / "sighting.json").read_bytes()
-                    )
-                except FileNotFoundError:
-                    continue
-                stored = folder / f"likeness-{self.likeness.key}.npy"
-                if not stored.exists():
-                    np.save(stored, self.alike(_model_pictures(folder, record)))
-                kept.append(np.load(stored))
-        return kept
+            named = [
+                sighting
+                for sighting, called in self._refresh().names.items()
+                if called == name
+            ]
+        seen = (self.alike_of(sighting) for sighting in named)
+        return [vectors for vectors in seen if vectors is not None]
 
     def provide(self, sighting: str, given: Given) -> None:
         """Give a saved sighting the name its track had."""
@@ -1536,12 +1542,60 @@ class TrackIdentifier:
         self.register.save(record, [seen.picture for seen in pictures], vectors, given)
         return _Sighting(record.id, vectors)
 
-    def _unlike(self, name: str, visit: _Visit) -> Sequence[_Seen]:
+    def _after_touch(
+        self,
+        name: str,
+        seen: _Seen,
+        vector: NDArray[np.float32],
+        before: _Sighting | None,
+    ) -> bool:
+        """Whether a track that another box touched before its first picture
+        still shows the one called `name`, on the register's thread. The model
+        that recognises says so when it is sure, of this name or of another.
+        Otherwise the picture has to be as like the sighting saved of the
+        track before it had the name as after any touch; without that
+        sighting nothing says it is the same one."""
+        model, known = self.register.model, self.register.known()
+        names = known.gallery.names
+        if model is not None and known.threshold is not None and names:
+            scores = known.gallery.scores(
+                model.embed([_masked(seen.picture, seen.outline)])
+            )
+            best = int(scores.argmax())
+            if scores[best] >= known.threshold:
+                logger.info(
+                    "Touched before its first picture, the track of %s is "
+                    "recognised as %s",
+                    name,
+                    names[best],
+                )
+                return names[best] == name
+        earlier = None if before is None else self.register.alike_of(before.id)
+        if earlier is None:
+            logger.info(
+                "Touched before its first picture, the track of %s has no "
+                "picture from before it had the name",
+                name,
+            )
+            return False
+        alike = float((earlier @ vector).mean())
+        logger.info(
+            "Touched before its first picture, the track of %s is %.2f like "
+            "its pictures from before it had the name",
+            name,
+            alike,
+        )
+        return alike >= self.register.rules.visit.contact_same_min
+
+    def _unlike(
+        self, name: str, visit: _Visit, before: _Sighting | None
+    ) -> Sequence[_Seen]:
         """A visit's pictures that are unlike every picture kept under the
         name and every one of the visit before them that is, as the likeness
         model sees them, on the register's thread. They end before the first
         that is not like those before it, which shows another individual; the
-        first after another box touched the track has to be more like them."""
+        first after another box touched the track has to be more like them,
+        and with none before it `_after_touch` says whether it is the same."""
         pictures, alike = visit.alike(self.register.alike)
         if not pictures:
             return []
@@ -1553,7 +1607,11 @@ class TrackIdentifier:
             same_min = (
                 rules.visit.contact_same_min if seen.touched else rules.visit.same_min
             )
-            if index and float((vectors[:index] @ vector).mean()) < same_min:
+            if index:
+                same = float((vectors[:index] @ vector).mean()) >= same_min
+            else:
+                same = not seen.touched or self._after_touch(name, seen, vector, before)
+            if not same:
                 logger.info(
                     "The track of %s went on with another individual: %d of its "
                     "%d picture(s) are left out",
@@ -1644,9 +1702,8 @@ class TrackIdentifier:
     ) -> None:
         """Take one more picture of a track that came by a name, or save those
         taken as a sighting with that name, as far as they are unlike what is
-        kept under it: once the track has been followed long enough or another
-        box touches it before its first, and, without a picture, because it
-        has gone."""
+        kept under it: once the track has been followed long enough and,
+        without a picture, because it has gone."""
         given = track.given
         if track.leaving is None or given is None:
             return
@@ -1656,14 +1713,14 @@ class TrackIdentifier:
             observation is not None
             and box is not None
             and (observation.date - left).total_seconds() < rules.visit.time_max
-            and visit.add(observation, box)
         ):
+            visit.add(observation, box)
             return
         track.leaving = None
-        label = track.label
+        label, before = track.label, track.saved
 
         def keep() -> None:
-            chosen = self._unlike(given.name, visit)
+            chosen = self._unlike(given.name, visit, before)
             missed = ", ".join(
                 f"{count} {why}" for why, count in visit.missed.most_common()
             )

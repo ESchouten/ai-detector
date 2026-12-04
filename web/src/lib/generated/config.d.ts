@@ -267,11 +267,11 @@ export type EdgeAreaMin = number;
  */
 export type CoveredMax = number;
 /**
- * Share of its box under another box, or of the other box under its, from which the two touch: no picture is taken meanwhile, since a tracker may then go on with the other individual, and without a picture from before the following ends.
+ * Share of its box under another box, or of the other box under its, from which the two touch: no picture is taken meanwhile, since a tracker may then go on with the other individual.
  */
 export type ContactMin = number;
 /**
- * The first picture after such a touch has to be at least this like the pictures taken before it, on average as cosine likeness, or it and those after it are not kept.
+ * The first picture after such a touch has to be at least this like the pictures taken before it, on average as cosine likeness, or it and those after it are not kept. With none taken before it, the model that recognises says whether it is the same one when it is sure, and otherwise the picture has to be this like the pictures saved of the track before it had the name.
  */
 export type ContactSameMin = number;
 /**

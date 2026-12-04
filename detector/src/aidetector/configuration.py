@@ -573,13 +573,15 @@ class VisitConfig(_ConfigModel):
     contact_min: Probability = Field(
         description="Share of its box under another box, or of the other box "
         "under its, from which the two touch: no picture is taken meanwhile, "
-        "since a tracker may then go on with the other individual, and "
-        "without a picture from before the following ends.",
+        "since a tracker may then go on with the other individual.",
     )
     contact_same_min: Probability = Field(
         description="The first picture after such a touch has to be at least "
         "this like the pictures taken before it, on average as cosine "
-        "likeness, or it and those after it are not kept.",
+        "likeness, or it and those after it are not kept. With none taken "
+        "before it, the model that recognises says whether it is the same "
+        "one when it is sure, and otherwise the picture has to be this like "
+        "the pictures saved of the track before it had the name.",
     )
     lost_max: Duration = Field(
         description="Seconds after a followed track was last seen in which a "

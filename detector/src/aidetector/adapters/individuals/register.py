@@ -1717,9 +1717,15 @@ class TrackIdentifier:
             visit.add(observation, box)
             return
         track.leaving = None
-        label, before = track.label, track.saved
+        label, sighting = track.label, track.sighting
 
         def keep() -> None:
+            # Its own sighting was saved on this thread before this, or failed.
+            before = (
+                sighting.result()
+                if sighting is not None and sighting.exception() is None
+                else None
+            )
             chosen = self._unlike(given.name, visit, before)
             missed = ", ".join(
                 f"{count} {why}" for why, count in visit.missed.most_common()

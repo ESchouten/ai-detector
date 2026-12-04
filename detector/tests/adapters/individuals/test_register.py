@@ -1279,8 +1279,9 @@ def test_a_new_track_where_a_followed_one_was_lost_goes_on_under_its_name(
 
 
 def test_a_named_track_is_followed_through_a_touch_while_it_still_looks_like_it(
-    tmp_path,
+    tmp_path, caplog
 ):
+    caplog.set_level("INFO")
     register = register_of(tmp_path)
     identifier = at_robot(register, "412", "233", "87", "15")
     x1, y1, x2, y2 = PLACES[1]
@@ -1309,6 +1310,11 @@ def test_a_named_track_is_followed_through_a_touch_while_it_still_looks_like_it(
     # shows her other side, which is like her: she is followed on.
     left(1, 1, TURNED)
     assert kept() == [2]
+    # The log says what was kept of her and what kept pictures away.
+    assert (
+        "Keeping 2 of 5 picture(s) of 412; observations without one: "
+        "2 touched by another"
+    ) in caplog.text
     # One that looks less like her after the touch may be the neighbour: her
     # pictures end there.
     left(2, 2, UNSURE)
@@ -1319,6 +1325,10 @@ def test_a_named_track_is_followed_through_a_touch_while_it_still_looks_like_it(
     # One touched before her first picture leaves none, so no sighting.
     left(4, 4, "412", touched=range(5, 14))
     assert kept() == [2, 1, 2]
+    assert (
+        "Keeping 0 of 0 picture(s) of 15; observations without one: "
+        "1 touched by another"
+    ) in caplog.text
 
 
 def test_without_a_model_a_track_goes_by_the_name_a_provider_or_a_person_gave_it(

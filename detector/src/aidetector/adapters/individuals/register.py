@@ -7,7 +7,7 @@ import re
 import shutil
 import tempfile
 from bisect import bisect_left
-from collections import OrderedDict, deque
+from collections import Counter, OrderedDict, deque
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -463,8 +463,12 @@ class _Visit:
         # Its first pictures as the likeness model sees them, which looks at
         # each once, on the register's thread.
         self._alike: list[NDArray[np.float32]] = []
+        # How often no picture could be taken, by what was in the way, for
+        # the log: it says which rule keeps an individual's pictures away.
+        self.missed: Counter[str] = Counter()
 
-    def _shows(self, observation: Observation, box: BoundingBox) -> bool:
+    def _hidden(self, observation: Observation, box: BoundingBox) -> str | None:
+        """What keeps a picture from showing the individual, if anything."""
         rules = self.rules.visit
         frame_height, frame_width = observation.image.shape[:2]
         width, height = box.x2 - box.x1, box.y2 - box.y1
@@ -474,15 +478,17 @@ class _Visit:
             + (box.x2 >= frame_width - EDGE)
             + (box.y2 >= frame_height - EDGE)
         )
-        return (
-            min(width, height) >= SIDE_MIN
-            and edges < 2
-            and width * height
-            >= (rules.edge_area_min if edges else rules.area_min)
-            * frame_width
-            * frame_height
-            and not _covered(box, observation.boxes, rules.covered_max)
-        )
+        area_min = rules.edge_area_min if edges else rules.area_min
+        if edges > 1:
+            return "at two edges"
+        if (
+            min(width, height) < SIDE_MIN
+            or width * height < area_min * frame_width * frame_height
+        ):
+            return "too small"
+        if _covered(box, observation.boxes, rules.covered_max):
+            return "partly under another"
+        return None
 
     def add(self, observation: Observation, box: BoundingBox) -> bool:
         """Take a picture when it is time for one, and say whether the track
@@ -492,8 +498,12 @@ class _Visit:
         rules = self.rules.visit
         if _touches(box, observation.boxes, rules.contact_min):
             self._touched = True
+            self.missed["touched by another"] += 1
             return bool(self.pictures)
-        if self._shows(observation, box) and not (
+        hidden = self._hidden(observation, box)
+        if hidden is not None:
+            self.missed[hidden] += 1
+        elif not (
             self.pictures
             and (observation.date - self.pictures[-1].moment).total_seconds()
             < rules.interval
@@ -1654,7 +1664,16 @@ class TrackIdentifier:
 
         def keep() -> None:
             chosen = self._unlike(given.name, visit)
-            logger.info("Keeping %d picture(s) of %s", len(chosen), given.name)
+            missed = ", ".join(
+                f"{count} {why}" for why, count in visit.missed.most_common()
+            )
+            logger.info(
+                "Keeping %d of %d picture(s) of %s; observations without one: %s",
+                len(chosen),
+                len(visit.pictures),
+                given.name,
+                missed or "none",
+            )
             saved = self._keep(source, track_id, label, left, chosen, given=given)
             if saved is not None:
                 track.named.append(saved.id)

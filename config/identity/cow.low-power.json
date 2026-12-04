@@ -6,7 +6,6 @@
             "size": 224,
             "visit": {
                 "time_max": 120,
-                "count_max": 20,
                 "interval": 1,
                 "same_min": 0.62,
                 "area_min": 0.004,
@@ -14,6 +13,8 @@
                 "covered_max": 0.08,
                 "contact_min": 0.25,
                 "contact_same_min": 0.75,
+                "lost_max": 4,
+                "lost_distance_max": 0.15,
                 "end_away": 10
             },
             "alike_max": 0.8

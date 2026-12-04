@@ -247,10 +247,6 @@ export type Size = number | null;
  */
 export type TimeMax1 = number;
 /**
- * Pictures taken in that time at most; they end the following.
- */
-export type CountMax = number;
-/**
  * Seconds between two pictures.
  */
 export type Interval3 = number;
@@ -278,6 +274,14 @@ export type ContactMin = number;
  * The first picture after such a touch has to be at least this like the pictures taken before it, on average as cosine likeness, or it and those after it are not kept.
  */
 export type ContactSameMin = number;
+/**
+ * Seconds after a followed track was last seen in which a new track can go on under its name and with its pictures: a tracker may give an individual a new number. The new one has to look as like its pictures as after a touch.
+ */
+export type LostMax = number;
+/**
+ * How far from where the track was last seen such a new track may appear, between their boxes' centres, as a share of the picture's diagonal.
+ */
+export type LostDistanceMax = number;
 /**
  * Seconds out of sight after which the following ends.
  */
@@ -532,7 +536,6 @@ export interface PicturesConfig {
  */
 export interface VisitConfig {
 	time_max: TimeMax1;
-	count_max: CountMax;
 	interval: Interval3;
 	same_min: SameMin;
 	area_min: AreaMin;
@@ -540,5 +543,7 @@ export interface VisitConfig {
 	covered_max: CoveredMax;
 	contact_min: ContactMin;
 	contact_same_min: ContactSameMin;
+	lost_max: LostMax;
+	lost_distance_max: LostDistanceMax;
 	end_away: EndAway;
 }

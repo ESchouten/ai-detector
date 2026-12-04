@@ -553,9 +553,6 @@ class VisitConfig(_ConfigModel):
     time_max: PositiveDuration = Field(
         description="Seconds it is followed after it came by a name."
     )
-    count_max: PositiveInt = Field(
-        description="Pictures taken in that time at most; they end the following.",
-    )
     interval: Duration = Field(description="Seconds between two pictures.")
     same_min: Probability = Field(
         description="A picture that is less like the pictures taken before it "
@@ -583,6 +580,17 @@ class VisitConfig(_ConfigModel):
         description="The first picture after such a touch has to be at least "
         "this like the pictures taken before it, on average as cosine "
         "likeness, or it and those after it are not kept.",
+    )
+    lost_max: Duration = Field(
+        description="Seconds after a followed track was last seen in which a "
+        "new track can go on under its name and with its pictures: a tracker "
+        "may give an individual a new number. The new one has to look as "
+        "like its pictures as after a touch.",
+    )
+    lost_distance_max: Probability = Field(
+        description="How far from where the track was last seen such a new "
+        "track may appear, between their boxes' centres, as a share of the "
+        "picture's diagonal.",
     )
     end_away: PositiveDuration = Field(
         description="Seconds out of sight after which the following ends."

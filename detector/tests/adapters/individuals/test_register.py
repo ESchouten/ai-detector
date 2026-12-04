@@ -53,12 +53,17 @@ PLACES = [
 BARN = (110, 128, 146)
 
 
-def observation(day, second, cows, label="cow"):
+def observation(day, second, cows, label="cow", half=False):
+    """Cows as coloured boxes, each outlined as its left half with `half`."""
     image = np.full((240, 320, 3), BARN, np.uint8)
     boxes = []
     for track, coat, (x1, y1, x2, y2) in cows:
         image[y1:y2, x1:x2] = COATS.get(coat, coat)
-        boxes.append(BoundingBox(x1, y1, x2, y2, label, 0.9, track))
+        middle = (x1 + x2) // 2 - 1
+        outline = ((x1, y1), (middle, y1), (middle, y2 - 1), (x1, y2 - 1))
+        boxes.append(
+            BoundingBox(x1, y1, x2, y2, label, 0.9, track, outline if half else ())
+        )
     return Observation(
         datetime(2026, 10, day, 12, 0, second), image, {"cow": 0.9}, tuple(boxes)
     )
@@ -1113,17 +1118,18 @@ def test_every_sighting_kept_under_a_name_is_compared_against(tmp_path):
     assert compared == set(kept)
 
 
-def leave(identifier, day, track, coats, boxes):
+def leave(identifier, day, track, coats, boxes, half=False):
     """A cow stands in the robot for five seconds and is then a second in
     each of `boxes`, with each of `coats` in turn, or with the one; then
-    nobody is seen for a while."""
+    nobody is seen for a while. With `half` her outline is her box's left
+    half."""
     seen = [PLACES[0]] * 5 + list(boxes)
     if isinstance(coats, str):
         coats = [coats] * len(boxes)
     coats = [coats[0]] * 5 + list(coats)
     for second in range(len(seen) + 12):
         cows = [(track, coats[second], seen[second])] if second < len(seen) else []
-        identifier.observe(SOURCE, observation(day, second, cows))
+        identifier.observe(SOURCE, observation(day, second, cows, half=half))
     identifier.register.flush()
 
 
@@ -1162,8 +1168,10 @@ def test_of_a_followed_track_the_pictures_that_differ_are_kept_while_they_show_i
 def test_what_is_kept_is_compared_as_the_likeness_model_sees_it(tmp_path):
     register = register_of(tmp_path)
     identifier = at_robot(register, "412", "412")
-    steps = walking(0, 24, 48, 72)
-    leave(identifier, 1, 1, "412", steps)
+    # Her box is wider than it is high.
+    x1, y1, x2, y2 = PLACES[1]
+    steps = [(x1 + step, y1, x2 + step + 20, y2) for step in (0, 24, 48, 72)]
+    leave(identifier, 1, 1, "412", steps, half=True)
 
     # Her sighting has the embeddings of the model that recognises.
     [record] = records(register)
@@ -1173,11 +1181,23 @@ def test_what_is_kept_is_compared_as_the_likeness_model_sees_it(tmp_path):
 
     # Her next visit is compared against it as the likeness model sees it,
     # which is kept apart, by that model and the size of its pictures.
-    leave(identifier, 2, 2, "412", steps)
+    leave(identifier, 2, 2, "412", steps, half=True)
+    likeness = f"likeness-{register.likeness.key}.npy"
     assert register.likeness.key.endswith("-224")
-    assert sorted(path.name for path in folder.glob("*.npy")) == sorted(
-        [recognising, f"vectors-{register.likeness.key}.npy"]
-    )
+    assert sorted(path.name for path in folder.glob("*.npy")) == [likeness, recognising]
+
+    # That model is shown the picture grey outside her outline, as the other
+    # models are, and in a grey square instead of stretched to one.
+    picture = cv2.imread(str(folder / "crop-1.jpg"))
+    assert picture.shape == (60, 80, 3)
+    whole = np.full((80, 80, 3), 127, np.uint8)
+    whole[10:70] = picture
+    square = whole.copy()
+    square[:, 40:] = 127
+    seen = register.likeness.embed([square])
+    assert np.allclose(np.load(folder / likeness), seen, atol=1e-4)
+    for other in (whole, square[10:70]):
+        assert not np.allclose(seen, register.likeness.embed([other]), atol=1e-2)
 
 
 def test_a_picture_is_kept_when_it_is_unlike_those_of_its_name(tmp_path):
@@ -1205,19 +1225,57 @@ def test_a_picture_is_kept_when_it_is_unlike_those_of_its_name(tmp_path):
     assert list(provided(register).values()) == ["412", "412", "412", "233"]
 
 
-def test_a_followed_track_has_all_its_pictures_after_twenty(tmp_path):
-    register = register_of(tmp_path, pictures={"visit": {"count_max": 2}})
+def test_a_followed_track_that_stands_still_is_followed_on(tmp_path):
+    register = register_of(tmp_path)
     identifier = at_robot(register, "412")
-    seen = [*[PLACES[0]] * 5, *walking(0, 12, 24, 36)]
-    for second, box in enumerate(seen):
-        # On the last picture she shows her other side.
-        coat = TURNED if second == len(seen) - 1 else "412"
-        identifier.observe(SOURCE, observation(1, second, [(1, coat, box)]))
-    register.flush()
+    # She stands for half a minute and then shows her other side.
+    leave(identifier, 1, 1, ["412"] * 30 + [TURNED] * 2, walking(*[0] * 32))
 
-    # Saved while she is still in the picture.
+    # However many pictures looked alike before it, the new look is kept.
     [record] = records(register)
     assert record.crops == 2
+
+
+def test_a_new_track_where_a_followed_one_was_lost_goes_on_under_its_name(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(register_module, "LOOKING", 0)
+    register = register_of(tmp_path)
+    identifier = at_robot(register, "412", "233", "87", "15")
+    x1, y1, x2, y2 = PLACES[1]
+
+    def lost(day, track, new, coat, last=PLACES[1], place=PLACES[1]):
+        """A red cow stands in the robot for five seconds and is four seconds
+        in view as `track`, at last at `last`. Then the tracker follows
+        `new`, with `coat`, at `place`, for eight seconds; then nobody is
+        seen for a while."""
+        for second in range(5):
+            cows = [(track, "412", PLACES[0])]
+            identifier.observe(SOURCE, observation(day, second, cows))
+        for second in range(5, 9):
+            cows = [(track, "412", last if second == 8 else PLACES[1])]
+            identifier.observe(SOURCE, observation(day, second, cows))
+        for second in range(9, 17):
+            identifier.observe(SOURCE, observation(day, second, [(new, coat, place)]))
+            register.flush()
+        for second in range(17, 29):
+            identifier.observe(SOURCE, observation(day, second, []))
+        register.flush()
+        live = identifier.identity(SOURCE, new)
+        assert live is not None
+        return live.name, [(record.track, record.crops) for record in records(register)]
+
+    # The tracker gives her a new number where she stands. She shows her other
+    # side, which is like her: the new track has her name and her visit goes
+    # on with it, so that side is kept with the first.
+    assert lost(1, 1, 11, TURNED) == ("412", [(11, 2)])
+    # A new track there that does not look like her is another cow.
+    assert lost(2, 2, 12, "233") == (None, [(11, 2), (2, 1)])
+    # So is one that looks like her further away,
+    assert lost(3, 3, 13, TURNED, place=PLACES[3])[0] is None
+    # and one in the robot, where the next cow stands, however near.
+    beside, inside = (x1 - 30, y1, x2 - 30, y2), (x1 - 60, y1, x2 - 60, y2)
+    assert lost(4, 4, 14, TURNED, last=beside, place=inside)[0] is None
 
 
 def test_a_named_track_is_followed_through_a_touch_while_it_still_looks_like_it(

@@ -95,7 +95,6 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
       "size": 224,
       "visit": {
         "time_max": 120,
-        "count_max": 20,
         "interval": 1,
         "same_min": 0.62,
         "area_min": 0.004,
@@ -103,6 +102,8 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
         "covered_max": 0.08,
         "contact_min": 0.25,
         "contact_same_min": 0.75,
+        "lost_max": 4,
+        "lost_distance_max": 0.15,
         "end_away": 10
       },
       "alike_max": 0.8
@@ -129,7 +130,7 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
 ```
 
 - That is the bundled **Cow**. It names no `model`, so individuals are followed and named, by a person or a provider, and nothing is recognised. Their pictures are collected under their names all the same: which of them differ says `pictures.model`, the public ONNX export of DINOv2 small, which is downloaded once and runs on the processor. Its modes differ in the size of the detector's model: `yolo26l-seg.pt`, `yolo26s-seg.pt` for Low Power, which a processor without a GPU keeps up with, and `yolo26x-seg.pt` for High Power.
-- A preset states its numbers itself: `labels`, `pictures` with its model and every number but `size`, and every number of `providers.departure` are required, as the [detector's guide](../detector/README.md#individuals) lists them. None is fixed in the program and none is filled in when a file leaves it out, so changing a number is changing the file, in the preset and each of its modes alike, which a test compares. `pictures` says which pictures of a named individual are kept: the model that says how alike two pictures are, with the size of the pictures it is given, how long it is followed and what ends that, how many pictures a visit gives, and how unlike those already kept a picture has to be. `providers.departure` says when an individual has left a place where a provider says who is, and gets that name.
+- A preset states its numbers itself: `labels`, `pictures` with its model and every number but `size`, and every number of `providers.departure` are required, as the [detector's guide](../detector/README.md#individuals) lists them. None is fixed in the program and none is filled in when a file leaves it out, so changing a number is changing the file, in the preset and each of its modes alike, which a test compares. `pictures` says which pictures of a named individual are kept: the model that says how alike two pictures are, with the size of the pictures it is given, how long it is followed and what ends that, how often a picture is taken, what happens when another individual touches it or the tracker loses it, and how unlike those already kept a picture has to be. `providers.departure` says when an individual has left a place where a provider says who is, and gets that name.
 - `providers.readers` holds readers of the name an individual carries on itself, such as the number on its ear tag, each under a name of its own: `"readers": {"ear-tag": {…}}`. A reader has the links to its three models, `finder`, `lines` and `reader`, optionally the `characters` it may read and the `pattern`, a regular expression, that a read has to match, and the nine numbers it works by, which are required with it.
 - `detector` holds what a detector preset holds, and its model must follow and outline: `"tracking": true` and `"task": "segment"`. Choosing such a preset asks which cameras follow the individuals, and in which part of each picture, and adds that detector on them, named after the preset; `identity.detector` in `app.json` names it. It is listed under Detectors and is changed and removed only on the Identities page. Turning identities off, or choosing a preset without `detector`, removes it. Removing the last camera it watches turns identities off.
 - A preset without `detector` needs a detector of the installation's own that follows and outlines. Until one watches a camera, the Identities page lists that as still to do.

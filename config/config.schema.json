@@ -1056,12 +1056,6 @@
           "title": "Time Max",
           "type": "number"
         },
-        "count_max": {
-          "description": "Pictures taken in that time at most; they end the following.",
-          "exclusiveMinimum": 0,
-          "title": "Count Max",
-          "type": "integer"
-        },
         "interval": {
           "description": "Seconds between two pictures.",
           "minimum": 0,
@@ -1110,6 +1104,19 @@
           "title": "Contact Same Min",
           "type": "number"
         },
+        "lost_max": {
+          "description": "Seconds after a followed track was last seen in which a new track can go on under its name and with its pictures: a tracker may give an individual a new number. The new one has to look as like its pictures as after a touch.",
+          "minimum": 0,
+          "title": "Lost Max",
+          "type": "number"
+        },
+        "lost_distance_max": {
+          "description": "How far from where the track was last seen such a new track may appear, between their boxes' centres, as a share of the picture's diagonal.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Lost Distance Max",
+          "type": "number"
+        },
         "end_away": {
           "description": "Seconds out of sight after which the following ends.",
           "exclusiveMinimum": 0,
@@ -1119,7 +1126,6 @@
       },
       "required": [
         "time_max",
-        "count_max",
         "interval",
         "same_min",
         "area_min",
@@ -1127,6 +1133,8 @@
         "covered_max",
         "contact_min",
         "contact_same_min",
+        "lost_max",
+        "lost_distance_max",
         "end_away"
       ],
       "title": "VisitConfig",

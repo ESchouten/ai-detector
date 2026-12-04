@@ -1,6 +1,7 @@
 import json
 from dataclasses import replace
 from datetime import datetime
+from pathlib import Path
 from threading import Event
 
 import cv2
@@ -513,6 +514,32 @@ def test_a_track_gone_before_it_settled_is_saved_with_what_was_seen(tmp_path):
     gone = identifier.identity(SOURCE, 1)
     assert gone is not None
     assert len(pictures(register, gone)) == 2
+
+
+def test_a_sighting_is_saved_when_its_folder_is_refused_for_a_moment(
+    tmp_path, monkeypatch
+):
+    register = register_of(tmp_path)
+    identifier = TrackIdentifier(register)
+    rename, refused = Path.rename, []
+
+    def busy(folder, target):
+        """Windows, while another program reads a file just written."""
+        if len(refused) < 2:
+            refused.append(folder)
+            raise PermissionError(13, "Access is denied", str(folder))
+        return rename(folder, target)
+
+    monkeypatch.setattr(Path, "rename", busy)
+    [individual] = identifier.identify(event(1, [(1, "412", PLACES[0])]), "e" * 32)
+    assert len(refused) == 2
+    assert len(pictures(register, individual)) == 3
+
+    # Refused for good, the failure is told.
+    monkeypatch.setattr(register_module, "REFUSED", ())
+    refused.clear()
+    with pytest.raises(IdentificationUnavailable, match="Cannot save sighting"):
+        identifier.identify(event(2, [(2, "233", PLACES[1])]), "f" * 32)
 
 
 def test_only_the_latest_unnamed_sightings_are_kept(tmp_path, monkeypatch):

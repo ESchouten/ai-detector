@@ -15,7 +15,7 @@ from datetime import datetime
 from math import hypot
 from pathlib import Path
 from threading import Event, Lock
-from time import monotonic, perf_counter
+from time import monotonic, perf_counter, sleep
 from uuid import uuid4
 
 import cv2
@@ -92,6 +92,10 @@ OUTLINE_TOLERANCE = 1.0
 GROUPED_MAX = 1000
 # Older unnamed sightings are removed; named ones are kept.
 KEPT_MAX = 2 * GROUPED_MAX
+# Seconds to wait before putting a sighting's folder in place again: Windows
+# refuses while another program, such as a virus scanner, reads a file just
+# written in it.
+REFUSED = (0.05, 0.2, 0.5)
 # Seconds of source time: a track is saved as a sighting once it has been seen
 # this long with a whole picture, this long with only partial ones, or once it
 # has been gone this long; it is forgotten after the last.
@@ -1195,7 +1199,14 @@ class Register:
                 (folder / "sighting.json").write_text(
                     record.model_dump_json(), encoding="utf-8"
                 )
-                folder.rename(self.sightings / record.id)
+                for wait in (*REFUSED, None):
+                    try:
+                        folder.rename(self.sightings / record.id)
+                        break
+                    except PermissionError:
+                        if wait is None:
+                            raise
+                        sleep(wait)
         except (OSError, MediaError) as error:
             raise IdentificationUnavailable(f"Cannot save sighting: {error}") from error
         with self._lock:

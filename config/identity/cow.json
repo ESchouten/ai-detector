@@ -1,12 +1,12 @@
 {
     "individuals": {
         "labels": ["cow"],
-        "compared_max": 10,
         "pictures": {
             "visit": {
                 "time_max": 120,
                 "count_max": 20,
                 "interval": 1,
+                "same_min": 0.62,
                 "area_min": 0.004,
                 "edge_area_min": 0.03,
                 "covered_max": 0.08,

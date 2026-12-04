@@ -557,6 +557,12 @@ class VisitConfig(_ConfigModel):
         description="Pictures taken in that time at most; they end the following.",
     )
     interval: Duration = Field(description="Seconds between two pictures.")
+    same_min: Probability = Field(
+        description="A picture that is less like the pictures taken before it "
+        "than this, on average as cosine likeness, is taken to show another "
+        "individual, which the tracker went on with: it and those after it "
+        "are not kept.",
+    )
     area_min: Probability = Field(
         description="Share of the camera's picture that its box has to cover.",
     )
@@ -604,10 +610,6 @@ class IndividualsConfig(_ConfigModel):
         default=0.99,
         description="Share of names that must be right when the installation sets "
         "its naming threshold from its own named sightings.",
-    )
-    compared_max: PositiveInt = Field(
-        description="The latest sightings kept of a name that new pictures are "
-        "compared against."
     )
     coat: CoatConfig | None = Field(
         default=None,

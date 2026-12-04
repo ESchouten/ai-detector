@@ -35,6 +35,9 @@ from tests.support.onnx_model import (
 SOURCE = "rtsp://camera.invalid/stream"
 # BGR coat colours stand in for coat patterns: the test model embeds mean colour.
 COATS = {"412": (0, 0, 255), "233": (0, 255, 0), "87": (255, 0, 0), "15": (0, 255, 255)}
+# 412 from her other side: the test model finds it like her, and unlike enough
+# to be new.
+TURNED = (0, 128, 255)
 PLACES = [
     (20, 40, 80, 100),
     (100, 40, 160, 100),
@@ -51,7 +54,7 @@ def observation(day, second, cows, label="cow"):
     image = np.full((240, 320, 3), BARN, np.uint8)
     boxes = []
     for track, coat, (x1, y1, x2, y2) in cows:
-        image[y1:y2, x1:x2] = COATS[coat]
+        image[y1:y2, x1:x2] = COATS.get(coat, coat)
         boxes.append(BoundingBox(x1, y1, x2, y2, label, 0.9, track))
     return Observation(
         datetime(2026, 10, day, 12, 0, second), image, {"cow": 0.9}, tuple(boxes)
@@ -1085,23 +1088,19 @@ def test_a_person_can_rename_a_providers_sighting_or_take_its_name_off(tmp_path)
     ]
 
 
-def test_every_provided_sighting_is_kept_and_a_names_latest_are_compared(tmp_path):
-    register = register_of(tmp_path, compared_max=1)
-    identifier = at_robot(register, "412", "412", "233", "412")
-    # Each time 412 shows another side, which another colour stands in for.
-    visit(identifier, 1, 1, "412")
-    visit(identifier, 2, 2, "87")
-    first, second = provided(register)
-    name(register, {first: "412"})
-    visit(identifier, 3, 3, "233")
-    visit(identifier, 4, 4, "15")
+def test_every_sighting_kept_under_a_name_is_compared_against(tmp_path):
+    register = register_of(tmp_path)
+    identifier = at_robot(register, *["412"] * 4, "233")
+    # Each time 412 shows another look, which another colour stands in for.
+    for day, look in enumerate(COATS, 1):
+        visit(identifier, day, day, look)
+    visit(identifier, 5, 5, "412")
 
     kept = provided(register)
-    assert list(kept.values()) == ["412", "412", "233", "412"]
-    assert all((register.sightings / sighting).exists() for sighting in kept)
-    # The one a person named too, and the latest of each name.
+    assert list(kept.values()) == ["412", "412", "412", "412", "233"]
+    # However many looks a name has, none is left out.
     compared = {sighting for sighting, _ in register.known().gallery.pictures}
-    assert compared == {first, list(kept)[2], list(kept)[3]}
+    assert compared == set(kept)
 
 
 def leave(identifier, day, track, coats, boxes):
@@ -1133,18 +1132,21 @@ def records(register):
     ]
 
 
-def test_of_a_followed_track_the_pictures_that_differ_are_kept(tmp_path):
+def test_of_a_followed_track_the_pictures_that_differ_are_kept_while_they_show_it(
+    tmp_path,
+):
     register = register_of(tmp_path)
     identifier = at_robot(register, "412")
     # She has her name a second after she left, and a picture is taken every
-    # second from then on. She stands and turns: green stands in for her other
-    # side and blue for her front.
-    looks = ["412", "412", "412", "412", "233", "233", "412", "87"]
-    leave(identifier, 1, 1, looks, walking(*[0] * 8))
+    # second from then on. She stands and turns, and shows her other side,
+    # which is still like her. Then the tracker goes on with her neighbour,
+    # who is green and nothing like her.
+    looks = ["412", "412", "412", "412", TURNED, TURNED, "412", "233", "233"]
+    leave(identifier, 1, 1, looks, walking(*[0] * 9))
 
-    # Her side, her other side and her front, each once.
+    # Her side and her other side, each once, and nothing of the neighbour.
     [record] = records(register)
-    assert record.crops == 3
+    assert record.crops == 2
 
 
 def test_with_a_model_a_picture_is_kept_when_it_is_unlike_those_of_its_name(tmp_path):
@@ -1178,7 +1180,7 @@ def test_a_followed_track_has_all_its_pictures_after_twenty(tmp_path):
     seen = [*[PLACES[0]] * 5, *walking(0, 12, 24, 36)]
     for second, box in enumerate(seen):
         # On the last picture she shows her other side.
-        coat = "233" if second == len(seen) - 1 else "412"
+        coat = TURNED if second == len(seen) - 1 else "412"
         identifier.observe(SOURCE, observation(1, second, [(1, coat, box)]))
     register.flush()
 

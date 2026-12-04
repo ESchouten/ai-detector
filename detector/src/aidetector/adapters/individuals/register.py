@@ -7,7 +7,7 @@ import re
 import shutil
 import tempfile
 from bisect import bisect_left
-from collections import OrderedDict, defaultdict, deque
+from collections import OrderedDict, deque
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -135,13 +135,15 @@ LOOKING = 1.0
 # until it has gone. A picture of it is taken every so often; so many at most,
 # which end the following. The box has to cover a share of the frame, a larger
 # one when it touches one edge, and never two, with little of it under another
-# box. Of those pictures the ones are kept that are less like every picture
-# kept under the name than `alike_max`, and they are saved as a sighting with
-# the name: what differs teaches a model most, be it another side, another
-# light or another place, and a name whose looks are all kept keeps no more,
-# so nothing else limits how many are kept. The latest sightings of a name are
-# compared against. Each of these numbers is one of `pictures` in the
-# configuration, which an identity preset sets. Without a model nothing says
+# box. A picture that is less like those taken before it than `same_min`, on
+# average, shows another individual, which the tracker went on with: the
+# pictures end before it. Of the others the ones are kept that are less like
+# every picture kept under the name than `alike_max`, and they are saved as a
+# sighting with the name: what differs teaches a model most, be it another
+# side, another light or another place, and a name whose looks are all kept
+# keeps no more, so nothing else limits how many are kept. Being few and
+# unlike each other, all of them are compared against. Each of these numbers
+# is one of `pictures` in the configuration, which an identity preset sets. Without a model nothing says
 # which pictures differ, and a track that came by a name is not followed.
 # Who gave a name when it was a person, whose word stands above any identity
 # provider's.
@@ -182,16 +184,6 @@ def _ranked(
         given = gallery.names.index(first)
         order = [given, *(i for i in order if i != given)]
     return [(gallery.names[i], float(scores[i])) for i in order[:CANDIDATES]]
-
-
-def _latest(names: Mapping[str, str], count: int) -> dict[str, str]:
-    """The last `count` sightings of each name."""
-    sightings: defaultdict[str, list[str]] = defaultdict(list)
-    for sighting, name in names.items():
-        sightings[name].append(sighting)
-    return {
-        sighting: name for name, own in sightings.items() for sighting in own[-count:]
-    }
 
 
 def _covered(
@@ -692,7 +684,6 @@ class Register:
         self.labels = frozenset(config.labels)
         self.precision = config.precision
         self.rules = config.pictures
-        self.compared = config.compared_max
         labels = ", ".join(sorted(self.labels))
         if model is None:
             logger.info(
@@ -812,8 +803,7 @@ class Register:
         means = {
             sighting: mean for sighting, (_, mean) in self._sighting_index().items()
         }
-        compared = _latest(provided, self.compared) | file.names
-        for sighting_id, name in compared.items():
+        for sighting_id, name in names.items():
             sighting = self.sightings / sighting_id
             try:
                 record = SightingRecord.model_validate_json(
@@ -1448,20 +1438,31 @@ class TrackIdentifier:
     def _unlike(self, name: str, pictures: Sequence[_Seen]) -> Sequence[_Seen]:
         """A visit's pictures that are unlike every picture kept under the
         name and every one of the visit before them that is, as the model sees
-        them, on the register's thread."""
+        them, on the register's thread. They end before the first that is not
+        like those before it, which shows another individual."""
         model = self.register.model
         if model is None or not pictures:
             return []
+        rules = self.register.rules
         vectors = model.embed(
             [_masked(seen.picture, seen.outline) for seen in pictures]
         )
         kept = self.register.kept_of(model, name)
         unlike: list[_Seen] = []
-        for seen, vector in zip(pictures, vectors, strict=True):
-            if all(
-                float((known @ vector).max()) < self.register.rules.alike_max
-                for known in kept
+        for index, (seen, vector) in enumerate(zip(pictures, vectors, strict=True)):
+            if (
+                index
+                and float((vectors[:index] @ vector).mean()) < rules.visit.same_min
             ):
+                logger.info(
+                    "The track of %s went on with another individual: %d of its "
+                    "%d picture(s) are left out",
+                    name,
+                    len(pictures) - index,
+                    len(pictures),
+                )
+                break
+            if all(float((known @ vector).max()) < rules.alike_max for known in kept):
                 unlike.append(replace(seen, vector=vector))
                 kept.append(vector[None])
         return unlike

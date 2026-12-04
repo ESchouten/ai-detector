@@ -142,7 +142,6 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 | `model`               | none     | ONNX embedding model that recognises, a local file or HTTP(S) URL; you bring your own                                                                                                                                                                    |
 | `labels`              | required | Detection classes whose tracked objects are individuals                                                                                                                                                                                                  |
 | `precision`           | `0.99`   | Share of names that must be right when the installation sets its naming threshold                                                                                                                                                                        |
-| `compared_max`        | required | The latest sightings kept of a name that new pictures are compared against; Cow has `10`                                                                                                                                                                 |
 | `coat`                | off      | `{"keypoints": …, "matcher": …}`: two more ONNX models, local files or HTTP(S) URLs, that also compare coat details                                                                                                                                      |
 | `providers`           | required | What else says who an individual is; `readers` and `agrigate` are off unless given:                                                                                                                                                                      |
 | `providers.departure` | required | When an individual has left a provider's place and gets the name the provider gave there, see below                                                                                                                                                      |
@@ -152,17 +151,18 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 
 `pictures` holds the numbers by which pictures of an individual that came by a name are kept, which takes a model: `visit` for the pictures taken while it is followed, and `alike_max` for how unlike those already kept a picture has to be to stay. All are required; `alike_max` in the bundled Cow is an estimate:
 
-| `pictures` field      | Cow     | Meaning                                                                                                                  |
-| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `visit.time_max`      | `120`   | Seconds an individual is followed after it came by a name                                                                |
-| `visit.count_max`     | `20`    | Pictures taken in that time at most; they end the following                                                              |
-| `visit.interval`      | `1`     | Seconds between two pictures                                                                                             |
-| `visit.area_min`      | `0.004` | Share of the camera's picture that its box has to cover                                                                  |
-| `visit.edge_area_min` | `0.03`  | That share for a box that touches one edge; one that touches two is never kept                                           |
-| `visit.covered_max`   | `0.08`  | Share of its box that may lie under another box on a picture                                                             |
-| `visit.end_covered`   | `0.25`  | Share of its box under another box at which the following ends, since a tracker may then go on with the other individual |
-| `visit.end_away`      | `10`    | Seconds out of sight after which the following ends                                                                      |
-| `alike_max`           | `0.8`   | A picture is kept when it is less like every picture kept under its name than this, as cosine likeness                   |
+| `pictures` field      | Cow     | Meaning                                                                                                                                                                                            |
+| --------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `visit.time_max`      | `120`   | Seconds an individual is followed after it came by a name                                                                                                                                          |
+| `visit.count_max`     | `20`    | Pictures taken in that time at most; they end the following                                                                                                                                        |
+| `visit.interval`      | `1`     | Seconds between two pictures                                                                                                                                                                       |
+| `visit.same_min`      | `0.62`  | A picture less like the pictures taken before it than this, on average as cosine likeness, is taken to show another individual, which the tracker went on with: it and those after it are not kept |
+| `visit.area_min`      | `0.004` | Share of the camera's picture that its box has to cover                                                                                                                                            |
+| `visit.edge_area_min` | `0.03`  | That share for a box that touches one edge; one that touches two is never kept                                                                                                                     |
+| `visit.covered_max`   | `0.08`  | Share of its box that may lie under another box on a picture                                                                                                                                       |
+| `visit.end_covered`   | `0.25`  | Share of its box under another box at which the following ends, since a tracker may then go on with the other individual                                                                           |
+| `visit.end_away`      | `10`    | Seconds out of sight after which the following ends                                                                                                                                                |
+| `alike_max`           | `0.8`   | A picture is kept when it is less like every picture kept under its name than this, as cosine likeness                                                                                             |
 
 `providers.departure` holds the numbers by which an individual counts as having left a place that a provider such as Agrigate names individuals at, all required:
 

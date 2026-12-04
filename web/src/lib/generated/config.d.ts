@@ -143,10 +143,6 @@ export type Labels = string | string[];
  */
 export type Precision = number;
 /**
- * The latest sightings kept of a name that new pictures are compared against.
- */
-export type ComparedMax = number;
-/**
  * ONNX model that finds a picture's keypoints, as a path or an http(s) URL ending in .onnx.
  */
 export type Keypoints = string;
@@ -250,6 +246,10 @@ export type CountMax = number;
  * Seconds between two pictures.
  */
 export type Interval3 = number;
+/**
+ * A picture that is less like the pictures taken before it than this, on average as cosine likeness, is taken to show another individual, which the tracker went on with: it and those after it are not kept.
+ */
+export type SameMin = number;
 /**
  * Share of the camera's picture that its box has to cover.
  */
@@ -412,7 +412,6 @@ export interface IndividualsConfig {
 	model?: Model2;
 	labels: Labels;
 	precision?: Precision;
-	compared_max: ComparedMax;
 	/**
 	 * Also compare coat details; needs pictures of individuals a few hundred pixels across.
 	 */
@@ -521,6 +520,7 @@ export interface VisitConfig {
 	time_max: TimeMax1;
 	count_max: CountMax;
 	interval: Interval3;
+	same_min: SameMin;
 	area_min: AreaMin;
 	edge_area_min: EdgeAreaMin;
 	covered_max: CoveredMax;

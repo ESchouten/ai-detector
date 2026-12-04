@@ -429,12 +429,6 @@
           "title": "Precision",
           "type": "number"
         },
-        "compared_max": {
-          "description": "The latest sightings kept of a name that new pictures are compared against.",
-          "exclusiveMinimum": 0,
-          "title": "Compared Max",
-          "type": "integer"
-        },
         "coat": {
           "anyOf": [
             {
@@ -458,7 +452,6 @@
       },
       "required": [
         "labels",
-        "compared_max",
         "providers",
         "pictures"
       ],
@@ -1053,6 +1046,13 @@
           "title": "Interval",
           "type": "number"
         },
+        "same_min": {
+          "description": "A picture that is less like the pictures taken before it than this, on average as cosine likeness, is taken to show another individual, which the tracker went on with: it and those after it are not kept.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Same Min",
+          "type": "number"
+        },
         "area_min": {
           "description": "Share of the camera's picture that its box has to cover.",
           "maximum": 1,
@@ -1092,6 +1092,7 @@
         "time_max",
         "count_max",
         "interval",
+        "same_min",
         "area_min",
         "edge_area_min",
         "covered_max",

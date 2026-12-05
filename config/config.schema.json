@@ -57,6 +57,39 @@
           },
           "title": "Places",
           "type": "object"
+        },
+        "exits": {
+          "description": "Per camera source, the area in its picture where an individual comes out of such a place, for a place where the camera hardly sees who stands in it. The individual that comes out there gets the place's name for her, instead of the one that leaves the place's own area.",
+          "patternProperties": {
+            "\\S": {
+              "patternProperties": {
+                "\\S": {
+                  "description": "Polygon corners as x, y fractions of the picture's width and height.",
+                  "items": {
+                    "items": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Exits",
+          "type": "object"
         }
       },
       "title": "AgrigateConfig",
@@ -88,68 +121,36 @@
       "title": "CoatConfig",
       "type": "object"
     },
-    "DayConfig": {
-      "additionalProperties": false,
-      "description": "How many of those pictures a name keeps of one day.",
-      "properties": {
-        "count_max": {
-          "description": "Pictures kept of one name in a day at most, in daylight, and as many in infrared light.",
-          "exclusiveMinimum": 0,
-          "title": "Count Max",
-          "type": "integer"
-        },
-        "side_max": {
-          "description": "Of those, pictures of its left side at most, and as many of its right side.",
-          "exclusiveMinimum": 0,
-          "title": "Side Max",
-          "type": "integer"
-        },
-        "infrared_saturation": {
-          "description": "A camera's picture is in infrared light when its mean colour saturation, of 255, is under this.",
-          "maximum": 255,
-          "minimum": 0,
-          "title": "Infrared Saturation",
-          "type": "number"
-        }
-      },
-      "required": [
-        "count_max",
-        "side_max",
-        "infrared_saturation"
-      ],
-      "title": "DayConfig",
-      "type": "object"
-    },
     "DepartureConfig": {
       "additionalProperties": false,
       "description": "When an individual has left a place where an identity provider says\nwho is, and whether the provider's word is about it.",
       "properties": {
         "inside_min": {
-          "description": "Seconds its box centre must have been inside the place.",
+          "description": "Seconds its box centre must have been inside the place, or inside the exit of a place that has one, where it has then come out.",
           "exclusiveMinimum": 0,
           "title": "Inside Min",
           "type": "number"
         },
         "outside_min": {
-          "description": "Seconds it must then have been outside the place, to have left it; shorter is a box that flickers at the edge.",
+          "description": "Seconds it must then have been outside the place, to have left it; shorter is a box that flickers at the edge. Not for a place with an exit.",
           "minimum": 0,
           "title": "Outside Min",
           "type": "number"
         },
         "named_min": {
-          "description": "Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in.",
+          "description": "Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in. Not for a place with an exit, where the provider must have spoken before it came into the exit.",
           "minimum": 0,
           "title": "Named Min",
           "type": "number"
         },
         "named_max": {
-          "description": "Seconds before it was last inside from which the provider's word counts.",
+          "description": "Seconds before it was last inside, or before it came into the exit, from which the provider's word counts.",
           "exclusiveMinimum": 0,
           "title": "Named Max",
           "type": "number"
         },
         "unseen_max": {
-          "description": "Seconds without its box after which another individual no longer counts as inside the place.",
+          "description": "Seconds without its box after which another individual no longer counts as inside the place. Not for a place with an exit.",
           "exclusiveMinimum": 0,
           "title": "Unseen Max",
           "type": "number"
@@ -461,12 +462,6 @@
           "title": "Precision",
           "type": "number"
         },
-        "compared_max": {
-          "description": "The latest sightings kept of a name that new pictures are compared against.",
-          "exclusiveMinimum": 0,
-          "title": "Compared Max",
-          "type": "integer"
-        },
         "coat": {
           "anyOf": [
             {
@@ -485,12 +480,11 @@
         },
         "pictures": {
           "$ref": "#/$defs/PicturesConfig",
-          "description": "Which pictures are kept of an individual that came by a name, and how each is told to show its left or its right side."
+          "description": "Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are."
         }
       },
       "required": [
         "labels",
-        "compared_max",
         "providers",
         "pictures"
       ],
@@ -531,22 +525,44 @@
     },
     "PicturesConfig": {
       "additionalProperties": false,
-      "description": "Which pictures are kept of an individual that came by a name, and how\neach is told to show its left or its right side.",
+      "description": "Which pictures are kept of an individual that came by a name, as a\nmodel sees them that says how alike two pictures are.",
       "properties": {
+        "model": {
+          "description": "ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It runs on the processor and need not know the individuals; the numbers below belong to it.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model",
+          "type": "string"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Side, in pixels, of the square pictures the model is given, for a model that takes pictures of any size.",
+          "title": "Size"
+        },
         "visit": {
           "$ref": "#/$defs/VisitConfig"
         },
-        "day": {
-          "$ref": "#/$defs/DayConfig"
-        },
-        "views": {
-          "$ref": "#/$defs/ViewsConfig"
+        "alike_max": {
+          "description": "A picture is kept when it is less like every picture kept under its name than this, as cosine likeness, so the pictures of a name differ.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Alike Max",
+          "type": "number"
         }
       },
       "required": [
+        "model",
         "visit",
-        "day",
-        "views"
+        "alike_max"
       ],
       "title": "PicturesConfig",
       "type": "object"
@@ -1063,39 +1079,6 @@
       "title": "VLMConfig",
       "type": "object"
     },
-    "ViewsConfig": {
-      "additionalProperties": false,
-      "description": "How a picture is told to show an individual's front, left side and so on.",
-      "properties": {
-        "walking_time": {
-          "description": "Seconds over which the way an individual walks tells the side it shows.",
-          "exclusiveMinimum": 0,
-          "title": "Walking Time",
-          "type": "number"
-        },
-        "walking_min": {
-          "description": "How far its box has to go in that time, and again in the time before it, as a share of the camera picture's diagonal, to count as walking.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Walking Min",
-          "type": "number"
-        },
-        "margin": {
-          "description": "With a model: how much more a picture has to be like a kept picture of one side than like any of the other side, as cosine likeness, to be given that picture's view.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Margin",
-          "type": "number"
-        }
-      },
-      "required": [
-        "walking_time",
-        "walking_min",
-        "margin"
-      ],
-      "title": "ViewsConfig",
-      "type": "object"
-    },
     "VisitConfig": {
       "additionalProperties": false,
       "description": "Which pictures are taken of an individual while it is followed, after\nit came by a name.",
@@ -1106,29 +1089,17 @@
           "title": "Time Max",
           "type": "number"
         },
-        "count_max": {
-          "description": "Pictures taken in that time at most; they end the following.",
-          "exclusiveMinimum": 0,
-          "title": "Count Max",
-          "type": "integer"
-        },
         "interval": {
-          "description": "Seconds between two pictures at least.",
+          "description": "Seconds between two pictures.",
           "minimum": 0,
           "title": "Interval",
           "type": "number"
         },
-        "moved_min": {
-          "description": "How far its box has to move for the next picture, as a share of the camera picture's diagonal, unless it turned.",
+        "same_min": {
+          "description": "A picture that is less like every picture taken before it than this, as cosine likeness, is taken to show another individual, which the tracker went on with: it and those after it are not kept. The model that recognises says how alike they are, and without one the pictures' model.",
           "maximum": 1,
           "minimum": 0,
-          "title": "Moved Min",
-          "type": "number"
-        },
-        "turned_min": {
-          "description": "How much its box's width to height has to change for the next picture, as a logarithm, unless it moved.",
-          "minimum": 0,
-          "title": "Turned Min",
+          "title": "Same Min",
           "type": "number"
         },
         "area_min": {
@@ -1146,17 +1117,30 @@
           "type": "number"
         },
         "covered_max": {
-          "description": "Share of its box that may lie under another box on a picture.",
+          "description": "Share of its box that may lie under another box on a picture that is kept.",
           "maximum": 1,
           "minimum": 0,
           "title": "Covered Max",
           "type": "number"
         },
-        "end_covered": {
-          "description": "Share of its box under another box at which the following ends, since a tracker may then go on with the other individual.",
+        "contact_min": {
+          "description": "Share of its box under another box, or of the other box under its, from which the two touch. A picture taken meanwhile, or with more of its box under another than may be, is not kept: it only says whether the track still shows the same individual.",
           "maximum": 1,
           "minimum": 0,
-          "title": "End Covered",
+          "title": "Contact Min",
+          "type": "number"
+        },
+        "lost_max": {
+          "description": "Seconds after a followed track was last seen in which a new track can go on under its name and with its pictures: a tracker may give an individual a new number. The new one has to look as like one of its pictures as its own pictures have to.",
+          "minimum": 0,
+          "title": "Lost Max",
+          "type": "number"
+        },
+        "lost_distance_max": {
+          "description": "How far from where the track was last seen such a new track may appear, between their boxes' centres, as a share of the picture's diagonal.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Lost Distance Max",
           "type": "number"
         },
         "end_away": {
@@ -1168,14 +1152,14 @@
       },
       "required": [
         "time_max",
-        "count_max",
         "interval",
-        "moved_min",
-        "turned_min",
+        "same_min",
         "area_min",
         "edge_area_min",
         "covered_max",
-        "end_covered",
+        "contact_min",
+        "lost_max",
+        "lost_distance_max",
         "end_away"
       ],
       "title": "VisitConfig",

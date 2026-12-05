@@ -56,7 +56,6 @@ async function* identityFiles(
 				label: sighting.label,
 				t: new Date(sighting.seen).getTime() / 1000,
 				camera: sighting.camera,
-				ir: sighting.night ? 1 : 0,
 				source: sighting.source,
 				visit: sighting.id,
 				file: name,

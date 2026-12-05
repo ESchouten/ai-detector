@@ -77,20 +77,40 @@ def write_detection_model(path, box=(10, 10, 40, 50), segment=False):
 
 
 def write_embedding_model(path, size=32, metadata=None):
-    """A real, tiny embedding model: each picture's mean of every colour channel."""
+    """A real, tiny embedding model: each picture's mean of every colour
+    channel. Without a size it takes pictures of any size and gives one
+    embedding per token, of which the first is the picture's."""
+    sides = ["height", "width"] if size is None else [size, size]
+    mean = helper.make_node(
+        "ReduceMean",
+        ["images"],
+        ["means" if size is None else "embeddings"],
+        axes=[2, 3],
+        keepdims=0,
+    )
+    tokens = [
+        helper.make_node("Unsqueeze", ["means", "second"], ["first"]),
+        helper.make_node("Neg", ["first"], ["other"]),
+        helper.make_node("Concat", ["first", "other"], ["embeddings"], axis=1),
+    ]
     graph = helper.make_graph(
-        [
-            helper.make_node(
-                "ReduceMean", ["images"], ["embeddings"], axes=[2, 3], keepdims=0
-            )
-        ],
+        [mean, *(tokens if size is None else [])],
         "embedding-contract",
         [
             helper.make_tensor_value_info(
-                "images", TensorProto.FLOAT, ["batch", 3, size, size]
+                "images", TensorProto.FLOAT, ["batch", 3, *sides]
             )
         ],
-        [helper.make_tensor_value_info("embeddings", TensorProto.FLOAT, ["batch", 3])],
+        [
+            helper.make_tensor_value_info(
+                "embeddings",
+                TensorProto.FLOAT,
+                ["batch", 2, 3] if size is None else ["batch", 3],
+            )
+        ],
+        [helper.make_tensor("second", TensorProto.INT64, [1], [1])]
+        if size is None
+        else [],
     )
     model = helper.make_model(
         graph, opset_imports=[helper.make_opsetid("", 13)], ir_version=9

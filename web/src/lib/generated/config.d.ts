@@ -143,10 +143,6 @@ export type Labels = string | string[];
  */
 export type Precision = number;
 /**
- * The latest sightings kept of a name that new pictures are compared against.
- */
-export type ComparedMax = number;
-/**
  * ONNX model that finds a picture's keypoints, as a path or an http(s) URL ending in .onnx.
  */
 export type Keypoints = string;
@@ -219,45 +215,45 @@ export type ReadsMin = number;
  */
 export type KeptMax = number;
 /**
- * Seconds its box centre must have been inside the place.
+ * Seconds its box centre must have been inside the place, or inside the exit of a place that has one, where it has then come out.
  */
 export type InsideMin = number;
 /**
- * Seconds it must then have been outside the place, to have left it; shorter is a box that flickers at the edge.
+ * Seconds it must then have been outside the place, to have left it; shorter is a box that flickers at the edge. Not for a place with an exit.
  */
 export type OutsideMin = number;
 /**
- * Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in.
+ * Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in. Not for a place with an exit, where the provider must have spoken before it came into the exit.
  */
 export type NamedMin = number;
 /**
- * Seconds before it was last inside from which the provider's word counts.
+ * Seconds before it was last inside, or before it came into the exit, from which the provider's word counts.
  */
 export type NamedMax = number;
 /**
- * Seconds without its box after which another individual no longer counts as inside the place.
+ * Seconds without its box after which another individual no longer counts as inside the place. Not for a place with an exit.
  */
 export type UnseenMax = number;
+/**
+ * ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It runs on the processor and need not know the individuals; the numbers below belong to it.
+ */
+export type Model3 = string;
+/**
+ * Side, in pixels, of the square pictures the model is given, for a model that takes pictures of any size.
+ */
+export type Size = number | null;
 /**
  * Seconds it is followed after it came by a name.
  */
 export type TimeMax1 = number;
 /**
- * Pictures taken in that time at most; they end the following.
- */
-export type CountMax = number;
-/**
- * Seconds between two pictures at least.
+ * Seconds between two pictures.
  */
 export type Interval3 = number;
 /**
- * How far its box has to move for the next picture, as a share of the camera picture's diagonal, unless it turned.
+ * A picture that is less like every picture taken before it than this, as cosine likeness, is taken to show another individual, which the tracker went on with: it and those after it are not kept. The model that recognises says how alike they are, and without one the pictures' model.
  */
-export type MovedMin = number;
-/**
- * How much its box's width to height has to change for the next picture, as a logarithm, unless it moved.
- */
-export type TurnedMin = number;
+export type SameMin = number;
 /**
  * Share of the camera's picture that its box has to cover.
  */
@@ -267,41 +263,29 @@ export type AreaMin = number;
  */
 export type EdgeAreaMin = number;
 /**
- * Share of its box that may lie under another box on a picture.
+ * Share of its box that may lie under another box on a picture that is kept.
  */
 export type CoveredMax = number;
 /**
- * Share of its box under another box at which the following ends, since a tracker may then go on with the other individual.
+ * Share of its box under another box, or of the other box under its, from which the two touch. A picture taken meanwhile, or with more of its box under another than may be, is not kept: it only says whether the track still shows the same individual.
  */
-export type EndCovered = number;
+export type ContactMin = number;
+/**
+ * Seconds after a followed track was last seen in which a new track can go on under its name and with its pictures: a tracker may give an individual a new number. The new one has to look as like one of its pictures as its own pictures have to.
+ */
+export type LostMax = number;
+/**
+ * How far from where the track was last seen such a new track may appear, between their boxes' centres, as a share of the picture's diagonal.
+ */
+export type LostDistanceMax = number;
 /**
  * Seconds out of sight after which the following ends.
  */
 export type EndAway = number;
 /**
- * Pictures kept of one name in a day at most, in daylight, and as many in infrared light.
+ * A picture is kept when it is less like every picture kept under its name than this, as cosine likeness, so the pictures of a name differ.
  */
-export type CountMax1 = number;
-/**
- * Of those, pictures of its left side at most, and as many of its right side.
- */
-export type SideMax = number;
-/**
- * A camera's picture is in infrared light when its mean colour saturation, of 255, is under this.
- */
-export type InfraredSaturation = number;
-/**
- * Seconds over which the way an individual walks tells the side it shows.
- */
-export type WalkingTime = number;
-/**
- * How far its box has to go in that time, and again in the time before it, as a share of the camera picture's diagonal, to count as walking.
- */
-export type WalkingMin = number;
-/**
- * With a model: how much more a picture has to be like a kept picture of one side than like any of the other side, as cosine likeness, to be given that picture's view.
- */
-export type Margin1 = number;
+export type AlikeMax = number;
 
 export interface Config {
 	$schema?: $Schema;
@@ -440,7 +424,6 @@ export interface IndividualsConfig {
 	model?: Model2;
 	labels: Labels;
 	precision?: Precision;
-	compared_max: ComparedMax;
 	/**
 	 * Also compare coat details; needs pictures of individuals a few hundred pixels across.
 	 */
@@ -474,6 +457,7 @@ export interface AgrigateConfig {
 	url?: Url3;
 	token?: Token2;
 	places?: Places;
+	exits?: Exits;
 }
 /**
  * Per camera source, the area in its picture of each place where the farm service says who is, such as a milking robot, by the name or ID the service gives the place. An individual that a detector tracks and outlines there gets the place's name for her as she leaves.
@@ -481,6 +465,26 @@ export interface AgrigateConfig {
 export interface Places {
 	/**
 	 * This interface was referenced by `Places`'s JSON-Schema definition
+	 * via the `patternProperty` "\S".
+	 */
+	[k: string]: {
+		/**
+		 * Polygon corners as x, y fractions of the picture's width and height.
+		 *
+		 * @minItems 3
+		 *
+		 * This interface was referenced by `undefined`'s JSON-Schema definition
+		 * via the `patternProperty` "\S".
+		 */
+		[k: string]: [[number, number], [number, number], [number, number], ...[number, number][]];
+	};
+}
+/**
+ * Per camera source, the area in its picture where an individual comes out of such a place, for a place where the camera hardly sees who stands in it. The individual that comes out there gets the place's name for her, instead of the one that leaves the place's own area.
+ */
+export interface Exits {
+	/**
+	 * This interface was referenced by `Exits`'s JSON-Schema definition
 	 * via the `patternProperty` "\S".
 	 */
 	[k: string]: {
@@ -535,12 +539,13 @@ export interface DepartureConfig {
 	unseen_max: UnseenMax;
 }
 /**
- * Which pictures are kept of an individual that came by a name, and how each is told to show its left or its right side.
+ * Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are.
  */
 export interface PicturesConfig {
+	model: Model3;
+	size?: Size;
 	visit: VisitConfig;
-	day: DayConfig;
-	views: ViewsConfig;
+	alike_max: AlikeMax;
 }
 /**
  * Which pictures are taken of an individual while it is followed, after
@@ -548,29 +553,13 @@ export interface PicturesConfig {
  */
 export interface VisitConfig {
 	time_max: TimeMax1;
-	count_max: CountMax;
 	interval: Interval3;
-	moved_min: MovedMin;
-	turned_min: TurnedMin;
+	same_min: SameMin;
 	area_min: AreaMin;
 	edge_area_min: EdgeAreaMin;
 	covered_max: CoveredMax;
-	end_covered: EndCovered;
+	contact_min: ContactMin;
+	lost_max: LostMax;
+	lost_distance_max: LostDistanceMax;
 	end_away: EndAway;
-}
-/**
- * How many of those pictures a name keeps of one day.
- */
-export interface DayConfig {
-	count_max: CountMax1;
-	side_max: SideMax;
-	infrared_saturation: InfraredSaturation;
-}
-/**
- * How a picture is told to show an individual's front, left side and so on.
- */
-export interface ViewsConfig {
-	walking_time: WalkingTime;
-	walking_min: WalkingMin;
-	margin: Margin1;
 }

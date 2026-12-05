@@ -26,7 +26,8 @@ function diagnosticRedactor(...documents: unknown[]) {
 		if (value && typeof value === 'object')
 			return Object.fromEntries(
 				Object.entries(value).map(([key, item]) => [
-					key,
+					// A camera's address names its detection area and its places.
+					sanitizeTextForLogs(key),
 					settings(
 						item,
 						// Whoever has the health check's or a webhook's address can ping it.

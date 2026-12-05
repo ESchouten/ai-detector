@@ -84,12 +84,16 @@ export interface ProviderPlace {
 	name: string;
 	/** What the provider says the place is, such as `milkingRobot`; null for one it no longer knows, which can still be marked. */
 	kind: string | null;
+	/** What the provider reads the place through, such as Agrigate's driver `astronaut` for a robot's own messages; null when it does not say. */
+	driver: string | null;
 	/** Whether the provider hears from the place now. */
 	connected: boolean;
 	/** Who the place identified last, and when, in milliseconds since 1970; null before anyone. */
 	last: { name: string; at: number } | null;
 	/** Where it is marked in camera pictures, as fractions of each picture, by camera ID. */
 	areas: Record<string, [number, number][]>;
+	/** Where an individual comes out of it, for the cameras on which that is marked too. */
+	exits: Record<string, [number, number][]>;
 }
 
 /** Why the provider's places are not listed: no answer that is understood, or a refused token. */
@@ -114,11 +118,15 @@ export const providerInput = v.nullable(
 const fraction = v.pipe(v.number(), v.minValue(0), v.maxValue(1));
 const areaInput = v.array(v.tuple([fraction, fraction]));
 
-/** A place's area in a camera's picture; fewer than three corners take the place off the camera. */
+/**
+ * A place's area in a camera's picture, and where an individual comes out of it; fewer than three
+ * corners take the place off the camera, or leave it without an exit.
+ */
 export const placeInput = v.object({
 	camera: v.string(),
 	place: v.pipe(v.string(), v.trim(), v.minLength(1)),
-	area: areaInput
+	area: areaInput,
+	exit: v.optional(areaInput, [])
 });
 
 /**

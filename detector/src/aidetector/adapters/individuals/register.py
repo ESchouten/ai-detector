@@ -3,19 +3,19 @@
 from __future__ import annotations
 
 import logging
-import math
 import re
 import shutil
 import tempfile
 from bisect import bisect_left
-from collections import Counter, OrderedDict, defaultdict, deque
+from collections import Counter, OrderedDict, deque
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import datetime
+from math import hypot
 from pathlib import Path
 from threading import Event, Lock
-from time import monotonic, perf_counter
+from time import monotonic, perf_counter, sleep
 from uuid import uuid4
 
 import cv2
@@ -40,7 +40,6 @@ from aidetector.adapters.individuals.records import (
     SightingGroup,
     SightingRecord,
     Suggestion,
-    View,
 )
 from aidetector.adapters.individuals.scoring import (
     Decision,
@@ -55,11 +54,9 @@ from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import IdentificationUnavailable, camera_id
 from aidetector.configuration import (
-    DayConfig,
     IndividualsConfig,
     PicturesConfig,
     ReaderConfig,
-    ViewsConfig,
 )
 from aidetector.domain.models import (
     BoundingBox,
@@ -67,6 +64,7 @@ from aidetector.domain.models import (
     DetectionEvent,
     Individual,
     Observation,
+    inside,
 )
 
 logger = logging.getLogger(__name__)
@@ -86,12 +84,18 @@ COVERED = 0.25
 # Outside an outline is painted this grey for the model, as in the pictures the
 # models were tested on; people see the pictures whole, with the outline drawn.
 BACKGROUND = 127
+# Pictures the likeness model is given at once.
+BATCH = 16
 # Pixels a saved outline may stray from the segmentation's.
 OUTLINE_TOLERANCE = 1.0
 # The latest unnamed sightings grouped for naming; grouping takes n² memory.
 GROUPED_MAX = 1000
 # Older unnamed sightings are removed; named ones are kept.
 KEPT_MAX = 2 * GROUPED_MAX
+# Seconds to wait before putting a sighting's folder in place again: Windows
+# refuses while another program, such as a virus scanner, reads a file just
+# written in it.
+REFUSED = (0.05, 0.2, 0.5)
 # Seconds of source time: a track is saved as a sighting once it has been seen
 # this long with a whole picture, this long with only partial ones, or once it
 # has been gone this long; it is forgotten after the last.
@@ -134,48 +138,32 @@ LOOKING = 1.0
 # was sure of it on enough pictures, and the tallest finds are kept as
 # pictures; `providers.readers` in the configuration says how often, how sure
 # and how many.
-# A track that came by a name is followed for a time, until another box
-# covers it, since a tracker may then go on with the other one, or until it
-# has gone. A picture of it is taken when the last one is old enough and it
-# has since moved or turned; so many at most, which end the following. The box
-# has to cover a share of the frame, a larger one when it touches one edge,
-# and never two, with little of it under another box. They are saved as a
-# sighting with the name. Of each name so many pictures at most are kept a day
-# in daylight and as many in infrared light, when a camera's picture has
-# little colour, and of those so many of its left side and as many of its
-# right; nothing limits how many are kept in all. The latest sightings of a
-# name are compared against. Each of these numbers is one of `pictures` in the
-# configuration, which an identity preset sets; those it has by itself are of
-# the proof of concept that showed such pictures teach a model to recognise.
-# How an individual stands to the camera is told from where it walks, since
-# it walks forwards: when its box is `walking_min` of the frame's diagonal
-# from where it was `walking_time` seconds before, or up to twice as long, and
-# went as far in the stretch before that, the same way rather than back. That
-# is set high: a view that is wrong is worse than none, and these views are
-# the first that are known of an individual. A box goes only as far as its two
-# edges both go, so one that a tail, a head or a neighbour makes wider goes
-# nowhere, and two stretches leave out a box that jumps to the neighbour. To
-# the right in the picture it shows its right side, to the left its left side,
-# down the picture, towards the camera, its front and up the picture its back;
-# VIEWS are those and the four between, each an eighth of the round. The three
-# with its left side count as that side, and so for the right. One that stands
-# is not known to show any, and one that walks backwards is taken to show the
-# other side.
-# With a model, an individual's looks come before the way it walks, once the
-# pictures kept of it show both its left and its right side: a picture has the
-# view of the kept picture it is most like, among those of the name's latest
-# sightings, when no kept picture of another side comes within the `margin`
-# of that likeness. Otherwise the way it walked still says.
-VIEWS: tuple[View, ...] = (
-    "right",
-    "right-front",
-    "front",
-    "left-front",
-    "left",
-    "left-back",
-    "back",
-    "right-back",
-)
+# A track that came by a name is followed for a time, or until it has gone. A
+# picture of it is taken every so often. The box has to cover a share of the
+# frame, a larger one when it touches one edge, and never two, with little of
+# it under another box. A picture that is less like those taken before it than
+# `same_min`, on average, shows another individual, which the tracker went on
+# with: the pictures end before it. While another box covers a share of it, or
+# it of the other, no picture is taken, since a tracker may then go on with
+# the other one; the first picture after has to be as like those before as
+# `contact_same_min`, which asks more; with none before, the model that
+# recognises says whether it is the same one when it is sure, and otherwise
+# the picture has to be as like the pictures saved of the track before it had
+# the name. A tracker may also lose a track and go on with it under a new number:
+# a new track near where a followed one was lost moments before goes on under
+# its name and with its pictures when it is as like them as after a touch. Of
+# the pictures the ones are kept that are less like every picture kept under
+# the name than `alike_max`, and they are saved as a sighting with the name:
+# what differs teaches a model most, be it another side, another light or
+# another place, and a name whose looks are all kept keeps no more, so nothing
+# else limits how many are kept. Being few and unlike each other, all of them
+# are compared against. How alike two pictures are says a model of its own,
+# which need not know the individuals: the one that recognises them was taught
+# to find one individual's pictures alike. It sees a picture as the other
+# models do, grey outside the outline, but in a square of that grey instead of
+# stretched to one.
+# It and each of these numbers are among `pictures` in the configuration,
+# which an identity preset sets.
 # Who gave a name when it was a person, whose word stands above any identity
 # provider's.
 PERSON = "person"
@@ -217,16 +205,6 @@ def _ranked(
     return [(gallery.names[i], float(scores[i])) for i in order[:CANDIDATES]]
 
 
-def _latest(names: Mapping[str, str], count: int) -> dict[str, str]:
-    """The last `count` sightings of each name."""
-    sightings: defaultdict[str, list[str]] = defaultdict(list)
-    for sighting, name in names.items():
-        sightings[name].append(sighting)
-    return {
-        sighting: name for name, own in sightings.items() for sighting in own[-count:]
-    }
-
-
 def _covered(
     box: BoundingBox, others: Sequence[BoundingBox], share: float = COVERED
 ) -> bool:
@@ -241,17 +219,11 @@ def _covered(
     return False
 
 
-def _side(view: View | None) -> str | None:
-    """The side of itself an individual shows, left or right, if it shows one."""
-    side = (view or "").split("-")[0]
-    return side if side in ("left", "right") else None
-
-
-def _infrared(image: Image, saturation: float) -> bool:
-    """Whether a camera's picture is a night picture, in infrared light: it
-    has next to no colour."""
-    small = cv2.cvtColor(cv2.resize(image, (64, 36)), cv2.COLOR_BGR2HSV)
-    return float(small[..., 1].mean()) < saturation
+def _touches(box: BoundingBox, others: Sequence[BoundingBox], share: float) -> bool:
+    """Whether another box covers this share of the box, or the box of it."""
+    return _covered(box, others, share) or any(
+        _covered(other, [box], share) for other in others if other is not box
+    )
 
 
 def _cut(image: Image, box: BoundingBox) -> tuple[Image, Outline]:
@@ -284,6 +256,17 @@ def _masked(picture: Image, outline: Sequence[Sequence[int]]) -> Image:
     masked = picture.copy()
     masked[inside == 0] = BACKGROUND
     return masked
+
+
+def _padded(picture: Image) -> Image:
+    """A picture in a grey square, so the likeness model, which takes square
+    pictures, sees the individual in its own proportions."""
+    height, width = picture.shape[:2]
+    side = max(height, width)
+    padded = np.full((side, side, 3), BACKGROUND, np.uint8)
+    top, left = (side - height) // 2, (side - width) // 2
+    padded[top : top + height, left : left + width] = picture
+    return padded
 
 
 def _model_pictures(folder: Path, record: SightingRecord) -> list[Image]:
@@ -420,12 +403,9 @@ class _Seen:
     moment: datetime
     picture: Image
     outline: Outline
-    view: View | None = None
     vector: NDArray[np.float32] | None = None
-
-    @property
-    def side(self) -> str | None:
-        return _side(self.view)
+    # Nothing was in the way: it shows the individual well enough to keep.
+    clear: bool = True
 
 
 class _Pictures:
@@ -479,17 +459,26 @@ class _Pictures:
 
 class _Visit:
     """The pictures of a track that is followed since it came by a name, as
-    they come: one whenever it has moved or turned since the last."""
+    they come: one every so often to keep, and while another individual is
+    in the way one that only says whether the track still shows the same."""
 
     def __init__(self, rules: PicturesConfig) -> None:
         self.rules = rules
         self.pictures: list[_Seen] = []
-        # Whether the first was taken in infrared light.
-        self.night = False
-        # When the last was taken, and the box's centre and shape then.
-        self._last: tuple[datetime, float, float, float] | None = None
+        # When the last picture to keep was taken.
+        self._clear: datetime | None = None
+        # Its first pictures as the model sees them that says whether they
+        # show one individual, which looks at each once, on the register's
+        # thread.
+        self._same: list[NDArray[np.float32]] = []
+        # How often no picture to keep could be taken, by what was in the
+        # way, for the log: it says which rule keeps an individual's pictures
+        # away.
+        self.missed: Counter[str] = Counter()
 
-    def _shows(self, observation: Observation, box: BoundingBox) -> bool:
+    def _hidden(self, observation: Observation, box: BoundingBox) -> str | None:
+        """What keeps a picture from showing the individual at all, if
+        anything."""
         rules = self.rules.visit
         frame_height, frame_width = observation.image.shape[:2]
         width, height = box.x2 - box.x1, box.y2 - box.y1
@@ -499,46 +488,63 @@ class _Visit:
             + (box.x2 >= frame_width - EDGE)
             + (box.y2 >= frame_height - EDGE)
         )
-        return (
-            min(width, height) >= SIDE_MIN
-            and edges < 2
-            and width * height
-            >= (rules.edge_area_min if edges else rules.area_min)
-            * frame_width
-            * frame_height
-            and not _covered(box, observation.boxes, rules.covered_max)
-        )
+        area_min = rules.edge_area_min if edges else rules.area_min
+        if edges > 1:
+            return "at two edges"
+        if (
+            min(width, height) < SIDE_MIN
+            or width * height < area_min * frame_width * frame_height
+        ):
+            return "too small"
+        return None
 
-    def add(
-        self, observation: Observation, box: BoundingBox, view: View | None
-    ) -> None:
-        rules, side = self.rules.visit, _side(view)
-        if not self._shows(observation, box) or (
-            side is not None
-            and sum(seen.side == side for seen in self.pictures)
-            == self.rules.day.side_max
+    def add(self, observation: Observation, box: BoundingBox) -> None:
+        """Take a picture when it is time for one: one to keep when the last
+        such is old enough, and with another box in the way one that is not
+        kept when the last picture of either kind is."""
+        rules = self.rules.visit
+        hidden = self._hidden(observation, box)
+        if hidden is not None:
+            self.missed[hidden] += 1
+            return
+        if _touches(box, observation.boxes, rules.contact_min):
+            crowded = "touched by another"
+        elif _covered(box, observation.boxes, rules.covered_max):
+            crowded = "partly under another"
+        else:
+            crowded = None
+        last = self._clear
+        if crowded is not None:
+            self.missed[crowded] += 1
+            last = self.pictures[-1].moment if self.pictures else None
+        if (
+            last is not None
+            and (observation.date - last).total_seconds() < rules.interval
         ):
             return
         width, height = box.x2 - box.x1, box.y2 - box.y1
-        x, y, shape = (box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2, width / height
-        if self._last is None:
-            self.night = _infrared(
-                observation.image, self.rules.day.infrared_saturation
-            )
-        else:
-            moment, last_x, last_y, last_shape = self._last
-            if (observation.date - moment).total_seconds() < rules.interval:
-                return
-            diagonal = math.hypot(*observation.image.shape[:2])
-            if (
-                math.hypot(x - last_x, y - last_y) < rules.moved_min * diagonal
-                and abs(math.log(shape / last_shape)) < rules.turned_min
-            ):
-                return
-        self._last = (observation.date, x, y, shape)
         self.pictures.append(
-            _Seen(width * height, observation.date, *_cut(observation.image, box), view)
+            _Seen(
+                width * height,
+                observation.date,
+                *_cut(observation.image, box),
+                clear=crowded is None,
+            )
         )
+        if crowded is None:
+            self._clear = observation.date
+
+    def same(
+        self, see: Callable[[Sequence[Image]], NDArray[np.float32]]
+    ) -> tuple[list[_Seen], NDArray[np.float32]]:
+        """Its pictures so far, and how `see` sees each."""
+        pictures = list(self.pictures)
+        if len(pictures) > len(self._same):
+            new = pictures[len(self._same) :]
+            self._same.extend(
+                see([_masked(seen.picture, seen.outline) for seen in new])
+            )
+        return pictures, np.stack(self._same[: len(pictures)])
 
 
 def _tracked(
@@ -743,7 +749,9 @@ class Register:
     one. Embeddings are kept per model file; a
     named sighting without one for the current model is embedded again from
     its pictures. Without a model, sightings are saved and named all the same,
-    and nothing is compared: a track goes by the name it was given itself.
+    and nothing is recognised: a track goes by the name it was given itself.
+    Which pictures of a named track are kept says the likeness model, which
+    runs on the processor.
     Sightings are embedded and saved one at a time on the register's
     own thread, so detection never waits for the model. With a coat check, a
     second thread sets the threshold for its scores and compares the coats of
@@ -755,18 +763,19 @@ class Register:
         self,
         directory: Path,
         model: EmbeddingModel | None,
+        likeness: EmbeddingModel,
         config: IndividualsConfig,
         coat: CoatModel | None = None,
         readers: Mapping[str, Reader] | None = None,
     ):
         self.directory = directory
         self.model = model
+        self.likeness = likeness
         self.coat = None if coat is None else CoatCheck(coat, self.sightings)
         self.readers = readers or {}
         self.labels = frozenset(config.labels)
         self.precision = config.precision
         self.rules = config.pictures
-        self.compared = config.compared_max
         labels = ", ".join(sorted(self.labels))
         if model is None:
             logger.info(
@@ -781,6 +790,11 @@ class Register:
                 model.key,
                 ", ".join(model.providers),
             )
+        logger.info(
+            "Keeping the pictures of a named individual that differ, as model %s "
+            "sees them, on the processor",
+            likeness.key,
+        )
         if coat is not None:
             logger.info("Comparing coat details too, on the processor")
         if self.readers:
@@ -886,8 +900,7 @@ class Register:
         means = {
             sighting: mean for sighting, (_, mean) in self._sighting_index().items()
         }
-        compared = _latest(provided, self.compared) | file.names
-        for sighting_id, name in compared.items():
+        for sighting_id, name in names.items():
             sighting = self.sightings / sighting_id
             try:
                 record = SightingRecord.model_validate_json(
@@ -1098,60 +1111,59 @@ class Register:
         )
         pending.replace(path)
 
-    def kept_on(self, name: str, seen: datetime, night: bool) -> Counter[str | None]:
-        """How many pictures are kept under a name its track had, of the day
-        of `seen` and in its light, by the side they show."""
-        day = seen.date().isoformat()
-        kept: Counter[str | None] = Counter()
-        with self._lock:
-            provided = self._provided_names()
-            for sighting, given in reversed(provided.items()):
-                if given.name != name:
-                    continue
-                try:
-                    record = SightingRecord.model_validate_json(
-                        (self.sightings / sighting / "sighting.json").read_bytes()
-                    )
-                except FileNotFoundError:
-                    continue
-                if record.seen[:10] < day:
-                    break
-                if record.seen[:10] == day and record.night == night:
-                    kept.update(_side(view) for view in record.views)
-                    kept[None] += record.crops - len(record.views)
-        return kept
-
-    def views(
-        self, model: EmbeddingModel, name: str, vectors: NDArray[np.float32]
-    ) -> list[View | None]:
-        """How the individual with this name stands to the camera on the
-        pictures with these embeddings, as far as the latest pictures kept of
-        it with a known view tell."""
-        views: list[View] = []
-        known: list[NDArray[np.float32]] = []
-        with self._lock:
-            names = self._refresh().names
-            own = [
-                sighting
-                for sighting, given in self._provided_names().items()
-                if given.name == name and names.get(sighting) == name
+    def alike(self, pictures: Sequence[Image]) -> NDArray[np.float32]:
+        """How the likeness model sees pictures that are grey outside their
+        outline, a few at a time, so a long visit takes no more memory than a
+        short one."""
+        return np.concatenate(
+            [
+                self.likeness.embed(
+                    [_padded(picture) for picture in pictures[start : start + BATCH]]
+                )
+                for start in range(0, len(pictures), BATCH)
             ]
-            for sighting in own[-self.compared :]:
-                folder = self.sightings / sighting
-                try:
-                    record = SightingRecord.model_validate_json(
-                        (folder / "sighting.json").read_bytes()
-                    )
-                except FileNotFoundError:
-                    continue
-                if not any(record.views):
-                    continue
-                kept = self._vectors(model, folder, record)
-                for view, vector in zip(record.views, kept, strict=True):
-                    if view is not None:
-                        views.append(view)
-                        known.append(vector)
-        return _alike(vectors, views, known, self.rules.views.margin)
+        )
+
+    def same(self, pictures: Sequence[Image]) -> NDArray[np.float32]:
+        """How such pictures are seen by the model that says whether two show
+        one individual: the one that recognises, and without it the likeness
+        model."""
+        if self.model is None:
+            return self.alike(pictures)
+        return np.concatenate(
+            [
+                self.model.embed(pictures[start : start + BATCH])
+                for start in range(0, len(pictures), BATCH)
+            ]
+        )
+
+    def alike_of(self, sighting: str) -> NDArray[np.float32] | None:
+        """A saved sighting's pictures as the likeness model sees them, which
+        is kept beside the sighting once seen; None once the sighting is
+        gone. On the register's thread."""
+        folder = self.sightings / sighting
+        try:
+            record = SightingRecord.model_validate_json(
+                (folder / "sighting.json").read_bytes()
+            )
+        except FileNotFoundError:
+            return None
+        stored = folder / f"likeness-{self.likeness.key}.npy"
+        if not stored.exists():
+            np.save(stored, self.alike(_model_pictures(folder, record)))
+        return np.load(stored)
+
+    def kept_of(self, name: str) -> list[NDArray[np.float32]]:
+        """Every picture kept under a name as the likeness model sees it, per
+        sighting."""
+        with self._lock:
+            named = [
+                sighting
+                for sighting, called in self._refresh().names.items()
+                if called == name
+            ]
+        seen = (self.alike_of(sighting) for sighting in named)
+        return [vectors for vectors in seen if vectors is not None]
 
     def provide(self, sighting: str, given: Given) -> None:
         """Give a saved sighting the name its track had."""
@@ -1211,7 +1223,14 @@ class Register:
                 (folder / "sighting.json").write_text(
                     record.model_dump_json(), encoding="utf-8"
                 )
-                folder.rename(self.sightings / record.id)
+                for wait in (*REFUSED, None):
+                    try:
+                        folder.rename(self.sightings / record.id)
+                        break
+                    except PermissionError:
+                        if wait is None:
+                            raise
+                        sleep(wait)
         except (OSError, MediaError) as error:
             raise IdentificationUnavailable(f"Cannot save sighting: {error}") from error
         with self._lock:
@@ -1333,6 +1352,7 @@ class _Track:
         self.sighting: Future[_Sighting | None] | None = None
         # Where it was and when, oldest first.
         self.places: deque[tuple[datetime, Place]] = deque(maxlen=PLACES_MAX)
+        self.box: BoundingBox | None = None
         # Pictures after the sighting, when the last was taken and last kept.
         self.later = _Later()
         self.asked = seen
@@ -1472,86 +1492,6 @@ def _place_at(places: Sequence[tuple[datetime, Place]], date: datetime) -> Place
     return near[1]
 
 
-def _together(first: float, second: float) -> float:
-    """How far two edges of a box both went the same way."""
-    return min(first, second, key=abs) if first * second > 0 else 0.0
-
-
-def _walked(
-    places: deque[tuple[datetime, Place]],
-    end: Place,
-    at: datetime,
-    size: tuple[int, int],
-    rules: ViewsConfig,
-) -> tuple[float, float, Place, datetime] | None:
-    """How far a box went in the `walking_time` or so before `at`, across and
-    down the picture in pixels, with where it was then and when; None when it
-    was not seen then or did not walk."""
-    width, height = size
-    for moment, start in reversed(places):
-        ago = (at - moment).total_seconds()
-        if ago < rules.walking_time:
-            continue
-        across = _together(end[0] - start[0], end[2] - start[2]) * width
-        down = _together(end[1] - start[1], end[3] - start[3]) * height
-        if ago > 2 * rules.walking_time or math.hypot(
-            across, down
-        ) < rules.walking_min * math.hypot(width, height):
-            return None
-        return across, down, start, moment
-    return None
-
-
-def _view(
-    places: deque[tuple[datetime, Place]],
-    observation: Observation,
-    box: BoundingBox,
-    rules: ViewsConfig,
-) -> View | None:
-    """How a track stands to the camera, when it walks on."""
-    height, width = observation.image.shape[:2]
-    [now] = _places(observation, [box])
-    last = _walked(places, now, observation.date, (width, height), rules)
-    before = last and _walked(places, last[2], last[3], (width, height), rules)
-    if not last or not before or last[0] * before[0] + last[1] * before[1] <= 0:
-        return None
-    return VIEWS[round(math.atan2(last[1], last[0]) / (math.pi / 4)) % 8]
-
-
-def _alike(
-    vectors: NDArray[np.float32],
-    views: Sequence[View],
-    known: Sequence[NDArray[np.float32]],
-    margin: float,
-) -> list[View | None]:
-    """Per embedding the view of the known picture it is most like, when no
-    known picture of another side comes within `margin` of that; nothing
-    until a left and a right side are known."""
-    sides = np.array([_side(view) or "" for view in views])
-    if "left" not in sides or "right" not in sides:
-        return [None] * len(vectors)
-    shown: list[View | None] = []
-    for likeness in vectors @ np.stack(known).T:
-        best = int(likeness.argmax())
-        other = float(likeness[sides != sides[best]].max())
-        shown.append(views[best] if likeness[best] - other >= margin else None)
-    return shown
-
-
-def _room(
-    pictures: Sequence[_Seen], kept: Counter[str | None], rules: DayConfig
-) -> list[_Seen]:
-    """The pictures of a visit that its name's day still has room for."""
-    chosen: list[_Seen] = []
-    for seen in pictures:
-        if kept.total() == rules.count_max:
-            break
-        if seen.side is None or kept[seen.side] < rules.side_max:
-            chosen.append(seen)
-            kept[seen.side] += 1
-    return chosen
-
-
 class TrackIdentifier:
     """One detector's view of the register; its tracker's IDs mean nothing elsewhere.
 
@@ -1568,8 +1508,9 @@ class TrackIdentifier:
     follows no individuals itself gets the tracks that were inside its boxes.
     A track comes by a name in one way, `_name`, whoever says it: an identity
     provider for the track that leaves one of a source's `places`, a reader
-    of the name it carries, or a person who names its sighting. Its pictures from then on
-    are saved as a sighting with that name.
+    of the name it carries, or a person who names its sighting. Its pictures
+    from then on that differ from those kept under the name are saved as a
+    sighting with that name.
     """
 
     def __init__(
@@ -1608,7 +1549,6 @@ class TrackIdentifier:
         pictures: Sequence[_Seen],
         event_id: str | None = None,
         given: Given | None = None,
-        night: bool = False,
     ) -> _Sighting | None:
         """Embed a track's pictures and save them as a sighting, on the register's
         thread; with the name the track had, if it had one."""
@@ -1633,27 +1573,54 @@ class TrackIdentifier:
             event_id=event_id,
             crops=len(pictures),
             outlines=[list(seen.outline) for seen in pictures],
-            night=night,
-            views=[seen.view for seen in pictures] if given else [],
         )
         self.register.save(record, [seen.picture for seen in pictures], vectors, given)
         return _Sighting(record.id, vectors)
 
-    def _viewed(self, name: str, pictures: Sequence[_Seen]) -> Sequence[_Seen]:
-        """A visit's pictures as the model sees them, on the register's thread,
-        each with the view the name's kept pictures give it; where they give
-        none it keeps the one from the way it walked."""
-        model = self.register.model
-        if model is None or not pictures:
-            return pictures
-        vectors = model.embed(
-            [_masked(seen.picture, seen.outline) for seen in pictures]
+    def _unlike(self, name: str, visit: _Visit) -> Sequence[_Seen]:
+        """A visit's pictures to keep that are unlike every picture kept under
+        the name and every one of the visit before them that is, as the
+        likeness model sees them, on the register's thread. They end before
+        the first picture, kept or not, that is like none before it as
+        `Register.same` sees them: the tracker went on with another
+        individual."""
+        if not visit.pictures:
+            return []
+        pictures, same = visit.same(self.register.same)
+        clear = [index for index, seen in enumerate(pictures) if seen.clear]
+        rules = self.register.rules
+        for index in range(1, len(pictures)):
+            if float((same[:index] @ same[index]).max()) < rules.visit.same_min:
+                logger.info(
+                    "The track of %s went on with another individual: %d of its "
+                    "%d picture(s) are left out",
+                    name,
+                    sum(later >= index for later in clear),
+                    len(clear),
+                )
+                clear = [earlier for earlier in clear if earlier < index]
+                break
+        if not clear:
+            return []
+        recognising = self.register.model is not None
+        alike = (
+            self.register.alike(
+                [_masked(pictures[i].picture, pictures[i].outline) for i in clear]
+            )
+            if recognising
+            else same[clear]
         )
-        views = self.register.views(model, name, vectors)
-        return [
-            replace(seen, view=view or seen.view, vector=vector)
-            for seen, view, vector in zip(pictures, views, vectors, strict=True)
-        ]
+        kept = self.register.kept_of(name)
+        unlike: list[_Seen] = []
+        for index, vector in zip(clear, alike, strict=True):
+            if all(float((known @ vector).max()) < rules.alike_max for known in kept):
+                seen = pictures[index]
+                # What the model that recognises saw is what its sighting keeps.
+                unlike.append(
+                    replace(seen, vector=same[index]) if recognising else seen
+                )
+                kept.append(vector[None])
+        return unlike
 
     def _save(
         self, source: str, track_id: int, track: _Track, event_id: str | None = None
@@ -1730,10 +1697,10 @@ class TrackIdentifier:
         observation: Observation | None = None,
         box: BoundingBox | None = None,
     ) -> None:
-        """Keep one more picture of a track that came by a name, or save those
-        kept as a sighting with that name, as far as the name's day has room:
-        once the track has been followed long enough, has all its pictures or
-        another box covers it, and, without a picture, because it has gone."""
+        """Take one more picture of a track that came by a name, or save those
+        taken as a sighting with that name, as far as they are unlike what is
+        kept under it: once the track has been followed long enough and,
+        without a picture, because it has gone."""
         given = track.given
         if track.leaving is None or given is None:
             return
@@ -1743,27 +1710,103 @@ class TrackIdentifier:
             observation is not None
             and box is not None
             and (observation.date - left).total_seconds() < rules.visit.time_max
-            and not _covered(box, observation.boxes, rules.visit.end_covered)
         ):
-            visit.add(
-                observation, box, _view(track.places, observation, box, rules.views)
-            )
-            if len(visit.pictures) < rules.visit.count_max:
-                return
+            visit.add(observation, box)
+            return
         track.leaving = None
         label = track.label
 
         def keep() -> None:
-            kept = self.register.kept_on(given.name, left, visit.night)
-            chosen = _room(self._viewed(given.name, visit.pictures), kept, rules.day)
-            logger.info("Keeping %d picture(s) of %s", len(chosen), given.name)
-            saved = self._keep(
-                source, track_id, label, left, chosen, given=given, night=visit.night
+            chosen = self._unlike(given.name, visit)
+            missed = ", ".join(
+                f"{count} {why}" for why, count in visit.missed.most_common()
             )
+            logger.info(
+                "Keeping %d of %d picture(s) of %s; observations without one: %s",
+                len(chosen),
+                sum(seen.clear for seen in visit.pictures),
+                given.name,
+                missed or "none",
+            )
+            saved = self._keep(source, track_id, label, left, chosen, given=given)
             if saved is not None:
                 track.named.append(saved.id)
 
         self.register.submit(keep).add_done_callback(_report_failure)
+
+    def _take_over(
+        self,
+        source: str,
+        tracks: dict[int, _Track],
+        seen: set[int],
+        track: _Track,
+        observation: Observation,
+        box: BoundingBox,
+    ) -> None:
+        """Let a new track go on under the name and with the visit of a
+        followed one that was lost near it moments before, when it looks like
+        one of that one's pictures: a tracker gave the individual a new
+        number. Not inside a place where a provider says who is, where the
+        next one stands."""
+        rules = self.register.rules.visit
+        height, width = observation.image.shape[:2]
+        x, y = (box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2
+        if any(
+            inside(place.area, x / width, y / height)
+            for place in self._places.get(source, ())
+        ):
+            return
+        reach = rules.lost_distance_max * hypot(width, height)
+        nearest: tuple[float, _Track, tuple[datetime, _Visit]] | None = None
+        for track_id, old in tracks.items():
+            if (
+                track_id in seen
+                or old.box is None
+                or old.leaving is None
+                or not old.leaving[1].pictures
+                or (observation.date - old.last).total_seconds() > rules.lost_max
+            ):
+                continue
+            distance = hypot(
+                x - (old.box.x1 + old.box.x2) / 2, y - (old.box.y1 + old.box.y2) / 2
+            )
+            if distance <= reach and (nearest is None or distance < nearest[0]):
+                nearest = (distance, old, old.leaving)
+        if nearest is None:
+            return
+        _, old, leaving = nearest
+        last = old.last
+        picture = _masked(*_cut(observation.image, box))
+
+        def take_over() -> None:
+            _, before = leaving[1].same(self.register.same)
+            alike = float((before @ self.register.same([picture])[0]).max())
+            with self._lock:
+                given = old.given
+                # Only while the lost one is still lost and followed, and
+                # nobody named the new one meanwhile.
+                same = (
+                    alike >= rules.same_min
+                    and given is not None
+                    and old.leaving is leaving
+                    and old.last == last
+                    and track.given is None
+                )
+                if same:
+                    track.person, track.provided = old.person, old.provided
+                    track.leaving, track.named = leaving, old.named
+                    old.person = old.provided = old.leaving = None
+                    old.named = []
+                    self._together[source] = self._together.get(source, 0) + 1
+            if given is not None:
+                logger.info(
+                    "A new track where %s was lost %s (likeness %.2f)",
+                    given.name,
+                    "goes on under its name" if same else "is not taken for it",
+                    alike,
+                )
+
+        self.register.submit(take_over).add_done_callback(_report_failure)
 
     def _look_later(
         self,
@@ -1890,13 +1933,15 @@ class TrackIdentifier:
         now = observation.date
         with self._lock:
             tracks = self._tracks.setdefault(source, {})
-            seen = set()
-            for track_id, label, box in _tracked(observation, self.register.labels):
-                seen.add(track_id)
+            tracked = list(_tracked(observation, self.register.labels))
+            seen = {track_id for track_id, _, _ in tracked}
+            for track_id, label, box in tracked:
                 track = tracks.get(track_id)
                 if track is None:
                     track = tracks[track_id] = _Track(label, now)
+                    self._take_over(source, tracks, seen, track, observation, box)
                 track.last = now
+                track.box = box
                 if (
                     not track.places
                     or (now - track.places[-1][0]).total_seconds() >= PLACED

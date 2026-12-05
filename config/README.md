@@ -90,22 +90,22 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
 {
   "individuals": {
     "labels": ["cow"],
-    "compared_max": 10,
     "pictures": {
+      "model": "https://huggingface.co/onnx-community/dinov2-small/resolve/ef1fb1005bfd7768839d18080f7038b403506f87/onnx/model.onnx",
+      "size": 224,
       "visit": {
         "time_max": 120,
-        "count_max": 20,
         "interval": 1,
-        "moved_min": 0.025,
-        "turned_min": 0.2,
+        "same_min": 0.4,
         "area_min": 0.004,
         "edge_area_min": 0.03,
-        "covered_max": 0.08,
-        "end_covered": 0.25,
+        "covered_max": 0.25,
+        "contact_min": 0.5,
+        "lost_max": 4,
+        "lost_distance_max": 0.15,
         "end_away": 10
       },
-      "day": { "count_max": 10, "side_max": 5, "infrared_saturation": 12 },
-      "views": { "walking_time": 1, "walking_min": 0.05, "margin": 0.1 }
+      "alike_max": 0.8
     },
     "providers": {
       "departure": {
@@ -128,13 +128,13 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
 }
 ```
 
-- That is the bundled **Cow**. It names no `model`, so individuals are followed and named, by a person or a provider, and their pictures are kept under that name, but nothing is recognised. Its modes differ in the size of the detector's model: `yolo26l-seg.pt`, `yolo26s-seg.pt` for Low Power, which a processor without a GPU keeps up with, and `yolo26x-seg.pt` for High Power.
-- A preset states its numbers itself: `labels`, `compared_max`, every number of `pictures` and every number of `providers.departure` are required, as the [detector's guide](../detector/README.md#individuals) lists them. None is fixed in the program and none is filled in when a file leaves it out, so changing a number is changing the file, in the preset and each of its modes alike, which a test compares. `pictures` says which pictures of a named individual are kept and how their sides are told: how long it is followed and what ends that, how many pictures a visit and a day give, how far it has to walk for its side to be told. `providers.departure` says when an individual has left a place where a provider says who is, and gets that name.
+- That is the bundled **Cow**. It names no `model`, so individuals are followed and named, by a person or a provider, and nothing is recognised. Their pictures are collected under their names all the same: which of them differ says `pictures.model`, the public ONNX export of DINOv2 small, which is downloaded once and runs on the processor. Its modes differ in the size of the detector's model: `yolo26l-seg.pt`, `yolo26s-seg.pt` for Low Power, which a processor without a GPU keeps up with, and `yolo26x-seg.pt` for High Power.
+- A preset states its numbers itself: `labels`, `pictures` with its model and every number but `size`, and every number of `providers.departure` are required, as the [detector's guide](../detector/README.md#individuals) lists them. None is fixed in the program and none is filled in when a file leaves it out, so changing a number is changing the file, in the preset and each of its modes alike, which a test compares. `pictures` says which pictures of a named individual are kept: the model that says how alike two pictures are, with the size of the pictures it is given, how long it is followed and what ends that, how often a picture is taken, what happens when another individual touches it or the tracker loses it, and how unlike those already kept a picture has to be. `providers.departure` says when an individual has left a place where a provider says who is, and gets that name.
 - `providers.readers` holds readers of the name an individual carries on itself, such as the number on its ear tag, each under a name of its own: `"readers": {"ear-tag": {…}}`. A reader has the links to its three models, `finder`, `lines` and `reader`, optionally the `characters` it may read and the `pattern`, a regular expression, that a read has to match, and the nine numbers it works by, which are required with it.
 - `detector` holds what a detector preset holds, and its model must follow and outline: `"tracking": true` and `"task": "segment"`. Choosing such a preset asks which cameras follow the individuals, and in which part of each picture, and adds that detector on them, named after the preset; `identity.detector` in `app.json` names it. It is listed under Detectors and is changed and removed only on the Identities page. Turning identities off, or choosing a preset without `detector`, removes it. Removing the last camera it watches turns identities off.
 - A preset without `detector` needs a detector of the installation's own that follows and outlines. Until one watches a camera, the Identities page lists that as still to do.
 - **Your own model**, where the preset is chosen, takes the link to an ONNX model that recognises, for as long as no preset can name one: it becomes `individuals.model` in place of the preset's, and `identity.ownModel` in `app.json` records that it is the installation's own, so it stays when the preset gets newer settings. Emptying the field gives the preset's model again, or none. Turning identities off forgets the link.
 - `providers.agrigate` cannot be in a preset: its address, token and the places marked in camera pictures belong to the installation, as cameras and recipients do for a detector. They are set on the Identities page and stay when the preset changes.
-- Choosing a preset copies its settings into `individuals` of `config.json`, and `identity` in `app.json` records the preset and which settings it gave. Before monitoring starts, and once a day, identities take the preset's newest settings when every model it names can be downloaded, unless **Update automatically** is switched off where the preset is chosen (`identity.autoUpdate` is then `false`); they then keep the settings they have until it is switched on again or another preset or mode is chosen. Changing `individuals` in `config.json` itself, or the detection settings of the identity's detector, makes them the installation's own: no preset updates them.
+- Choosing a preset copies its settings into `individuals` of `config.json`, and `identity` in `app.json` records the preset and which settings it gave. Before monitoring starts, and once a day, identities take the preset's newest settings when every model it names can be downloaded, unless **Update automatically** is switched off where the preset is chosen (`identity.autoUpdate` is then `false`); they then keep the settings they have until it is switched on again or another preset or mode is chosen. Changing `individuals` in `config.json` itself, or the detection settings of the identity's detector, makes them the installation's own: no preset updates them. When a newer version of the application can no longer read the saved `individuals`, identities that follow a preset take its settings again as it starts; the cameras, Agrigate with its places and your own model stay, and the files as they were are kept beside them, ending in `.invalid`. Settings of the installation's own are not replaced: the application then asks to correct them or to restore the last valid ones.
 - Turning identities off removes `individuals`. The Agrigate connection and its places move to `agrigate` in `app.json` and come back when identities are turned on again. Sightings and names stay in the data folder.
 - An installation's own files go in `presets/identity/` in the data folder and replace the bundled ones; the bundled detector presets stay unless `presets/` itself holds detector files, as [above](#presets-of-one-installation). Identity presets come with the application and are not published between its versions.

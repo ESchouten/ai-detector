@@ -4494,3 +4494,29 @@ msgstr "身份预设包含 \"individuals\"，如果自带检测器，还包含 \
 #: src/lib/components/live-naming.svelte
 msgid "This name was read from this picture."
 msgstr "此名称是从这张图片中读取的。"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from the robot itself."
+msgstr "从机器人本身读取。"
+
+#. 0: PROGRAMS[place.driver] ?? place.driver
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from {0}."
+msgstr "从 {0} 读取。"
+
+#. 0: place
+#: src/lib/components/detection-area.svelte
+msgid "Does the camera hardly see who stands there, as in a dark milking box? Then also tap the corners of where an individual comes out of {0}. One that comes out there gets that name instead."
+msgstr "摄像头几乎看不清谁站在那里，比如在昏暗的挤奶位里？那就再点按个体从 {0} 出来的位置的各个角。这样，从那里出来的个体会得到这个名字。"
+
+#: src/lib/components/detection-area.svelte
+msgid "What to mark"
+msgstr "要标记什么"
+
+#: src/lib/components/detection-area.svelte
+msgid "Where it stands"
+msgstr "它站立的位置"
+
+#: src/lib/components/detection-area.svelte
+msgid "Where it comes out"
+msgstr "它出来的位置"

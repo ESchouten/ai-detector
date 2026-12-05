@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { ScanFace, Settings2, X } from '@lucide/svelte';
 	import * as Alert from '$lib/components/ui/alert';
@@ -34,6 +36,17 @@
 	let cameraId = $state<string>();
 	const camera = $derived(data.cameras.find((item) => item.id === cameraId) ?? data.cameras.at(0));
 	let naming = $state<Identity | null>(null);
+	// Sightings and names come while the page shows, so they are read again every so often; not
+	// while someone names one, whose field would move or go.
+	const REFRESH = 15_000;
+	onMount(() => {
+		const timer = setInterval(() => {
+			const typing = document.activeElement instanceof HTMLInputElement;
+			if (naming || typing || document.hidden) return;
+			void invalidateAll().catch(() => undefined);
+		}, REFRESH);
+		return () => clearInterval(timer);
+	});
 	// Naming on more days helps a model recognise; without one the page does not ask for it.
 	const [on, recognised, provider, choice] = $derived(
 		await Promise.all([

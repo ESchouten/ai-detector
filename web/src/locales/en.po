@@ -4514,3 +4514,29 @@ msgstr "An identity preset holds \"individuals\" and, when it brings one, \"dete
 #: src/lib/components/live-naming.svelte
 msgid "This name was read from this picture."
 msgstr "This name was read from this picture."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from the robot itself."
+msgstr "Read from the robot itself."
+
+#. 0: PROGRAMS[place.driver] ?? place.driver
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from {0}."
+msgstr "Read from {0}."
+
+#. 0: place
+#: src/lib/components/detection-area.svelte
+msgid "Does the camera hardly see who stands there, as in a dark milking box? Then also tap the corners of where an individual comes out of {0}. One that comes out there gets that name instead."
+msgstr "Does the camera hardly see who stands there, as in a dark milking box? Then also tap the corners of where an individual comes out of {0}. One that comes out there gets that name instead."
+
+#: src/lib/components/detection-area.svelte
+msgid "What to mark"
+msgstr "What to mark"
+
+#: src/lib/components/detection-area.svelte
+msgid "Where it stands"
+msgstr "Where it stands"
+
+#: src/lib/components/detection-area.svelte
+msgid "Where it comes out"
+msgstr "Where it comes out"

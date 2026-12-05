@@ -44,6 +44,7 @@ import {
 	followPresets,
 	forgetChangedPresets,
 	newerIdentity,
+	refitIdentity,
 	type Watched
 } from './followed-presets.ts';
 import type { SettingsDocument } from '../../advanced-settings.ts';
@@ -61,6 +62,24 @@ interface LanguageSource {
 	requested(): Locale | undefined;
 	/** Told whenever settings are read or written, so work outside a request uses it too. */
 	saved(language: Locale | undefined): void;
+}
+
+/**
+ * The areas marked per camera and place, with this place's on this camera, or without it when
+ * it has fewer than three corners.
+ */
+function markedAreas<Areas extends Record<string, Record<string, unknown>>>(
+	kept: Areas | undefined,
+	source: string,
+	place: string,
+	corners: unknown[]
+): Areas {
+	const areas = { ...kept?.[source] };
+	delete areas[place];
+	if (corners.length >= 3) areas[place] = corners;
+	const marked: Record<string, Record<string, unknown>> = { ...kept, [source]: areas };
+	if (!Object.keys(areas).length) delete marked[source];
+	return marked as Areas;
 }
 
 /**
@@ -305,17 +324,19 @@ export class ConfigurationStore {
 		});
 	}
 
-	/** Mark a place of the identity provider in a camera's picture, or take it off that camera. */
-	savePlace({ camera, place, area }: v.InferOutput<typeof placeInput>): Promise<void> {
+	/**
+	 * Mark a place of the identity provider in a camera's picture, with where an individual comes
+	 * out of it when that is marked too, or take it off that camera.
+	 */
+	savePlace({ camera, place, area, exit = [] }: v.InferInput<typeof placeInput>): Promise<void> {
 		return this.update(({ config, app }) => {
 			const agrigate = config.individuals?.providers?.agrigate;
 			const source = app.streams.find((stream) => stream.id === camera)?.source;
 			if (!agrigate || !source) throw new ConfigurationError('This camera no longer exists.');
-			const places = { ...agrigate.places?.[source] };
-			delete places[place];
-			if (area.length >= 3) places[place] = area as (typeof places)[string];
-			agrigate.places = { ...agrigate.places, [source]: places };
-			if (!Object.keys(places).length) delete agrigate.places[source];
+			const marked = area.length >= 3;
+			agrigate.places = markedAreas(agrigate.places, source, place, area);
+			agrigate.exits = markedAreas(agrigate.exits, source, place, marked ? exit : []);
+			if (!Object.keys(agrigate.exits).length) delete agrigate.exits;
 		});
 	}
 
@@ -372,6 +393,31 @@ export class ConfigurationStore {
 			if (!newerIdentity(document, [preset])) return false;
 			applyIdentity(document, preset);
 			await this.persist(document);
+			return true;
+		});
+	}
+
+	/**
+	 * When the saved settings cannot be read, give identities that follow one of `presets` its
+	 * settings again; says whether that made them readable. A newer version may ask for other
+	 * identity settings than the one that saved them. The files as they were are kept beside them.
+	 */
+	refitIdentity(presets: () => Promise<IdentityPreset[]>): Promise<boolean> {
+		return this.enqueue(async () => {
+			try {
+				await this.load();
+				return false;
+			} catch (error) {
+				if (!(error instanceof ConfigurationError)) throw error;
+			}
+			const document = refitIdentity(
+				await this.files.savedConfig(),
+				await this.files.savedApp(),
+				await presets()
+			);
+			if (!document) return false;
+			await this.files.setAside();
+			await this.save(identifyCameras(document));
 			return true;
 		});
 	}

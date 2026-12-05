@@ -15,6 +15,7 @@ test('support bundles include rotated, TensorRT and Windows ML logs while redact
 		detectors: [
 			{
 				source: 'rtsp://farmer:camera-secret@192.168.1.2/feed',
+				areas: { 'rtsp://farmer:camera-secret@192.168.1.2/feed': [[0, 0]] },
 				vlm: {
 					key: 'vision-secret',
 					url: 'https://vision.example/v1',

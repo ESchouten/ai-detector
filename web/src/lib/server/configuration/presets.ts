@@ -76,13 +76,18 @@ async function followedPresets(signal: AbortSignal): Promise<DetectorPreset[]> {
 }
 
 /**
- * Detectors that follow a preset take its newest settings, such as a newer model. When the
+ * Detectors that follow a preset take its newest settings, such as a newer model, and identities
+ * whose saved settings this version cannot read take those of their preset again. When the
  * published presets cannot be fetched, or the new model cannot be downloaded, they keep the
  * settings they have.
  */
 async function updateFollowedPresets(): Promise<void> {
 	const signal = AbortSignal.timeout(10_000);
 	try {
+		if (await configuration.refitIdentity(readIdentities))
+			webLog.info(
+				'The saved identity settings did not fit this version; identities have the settings of their preset again.'
+			);
 		const presets = await followedPresets(signal);
 		const ready: DetectorPreset[] = [];
 		for (const preset of newerPresets(await configuration.read(), presets)) {

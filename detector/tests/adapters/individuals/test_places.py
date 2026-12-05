@@ -108,3 +108,48 @@ def test_a_track_that_leaves_while_the_place_is_busy_only_walked_past():
     assert walk(place, [{1: INSIDE}] * 5 + [{1: OUTSIDE}] * 3, start=28) == {
         1: (34, "73")
     }
+
+
+# The top of the right half is the place's exit, where COMING is; OUTSIDE is
+# further on.
+EXIT = ((0.5, 0), (1, 0), (1, 0.4), (0.5, 0.4))
+COMING = (0.75, 0.2)
+
+
+def test_with_an_exit_the_track_that_comes_out_there_is_who_the_provider_named():
+    robot = Robot(named=[(0, "73"), (10, "412"), (20, "87")])
+    place = ProviderPlace("Robot 1", AREA, robot, RULES, EXIT)
+    # The camera never saw her in the place: she is first seen in its exit,
+    # and has her name once she has been there for two seconds.
+    assert walk(place, [{1: COMING}] * 4, start=3) == {1: (5, "73")}
+    # One that was seen in the place has it so after coming out, and does not
+    # have to leave the exit for it.
+    steps = [{1: COMING, 2: INSIDE}] * 3 + [{1: COMING, 2: COMING}] * 3
+    assert walk(place, steps, start=11) == {2: (15, "412")}
+    # One that comes into the exit from elsewhere did not come out of the
+    # place, and the name is still there for the one that does.
+    steps = [{3: OUTSIDE}] * 2 + [{3: COMING}] * 4 + [{3: COMING, 4: COMING}] * 3
+    assert walk(place, steps, start=21) == {4: (29, "87")}
+
+
+def test_who_is_named_after_a_track_came_out_is_the_next_one_coming_in():
+    robot = Robot(named=[(0, "73"), (4, "412")])
+    place = ProviderPlace("Robot 1", AREA, robot, RULES, EXIT)
+    assert walk(place, [{1: COMING}] * 4, start=3) == {1: (5, "73")}
+    # Each word names one track: nobody was named since 412, who came out.
+    assert walk(place, [{2: COMING}] * 4, start=7) == {2: (9, "412")}
+    assert walk(place, [{3: COMING}] * 4, start=11) == {}
+
+
+def test_a_track_in_the_exit_while_the_place_is_busy_did_not_come_out_of_it():
+    robot = Robot(named=[(0, "73")], visits=[(1, 30)])
+    place = ProviderPlace("Robot 1", AREA, robot, RULES, EXIT)
+    assert walk(place, [{2: COMING}] * 4, start=5) == {}
+    # It is not who comes out after the visit either, however long it stays;
+    # the one first seen there then is.
+    steps = [{2: COMING}] * 2 + [{1: COMING, 2: COMING}] * 4
+    assert walk(place, steps, start=29) == {1: (33, "73")}
+    # Seen in the place again, it can come out of it like any other.
+    robot.said.append((at(40), "412"))
+    steps = [{2: INSIDE}] * 2 + [{2: COMING}] * 3
+    assert walk(place, steps, start=41) == {2: (44, "412")}

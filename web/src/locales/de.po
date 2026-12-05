@@ -4514,3 +4514,29 @@ msgstr "Eine Voreinstellung für Identitäten enthält \"individuals\" und, wenn
 #: src/lib/components/live-naming.svelte
 msgid "This name was read from this picture."
 msgstr "Dieser Name wurde von diesem Bild abgelesen."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from the robot itself."
+msgstr "Vom Roboter selbst gelesen."
+
+#. 0: PROGRAMS[place.driver] ?? place.driver
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from {0}."
+msgstr "Aus {0} gelesen."
+
+#. 0: place
+#: src/lib/components/detection-area.svelte
+msgid "Does the camera hardly see who stands there, as in a dark milking box? Then also tap the corners of where an individual comes out of {0}. One that comes out there gets that name instead."
+msgstr "Sieht die Kamera kaum, wer dort steht, etwa in einer dunklen Melkbox? Dann tippen Sie auch auf die Ecken der Stelle, an der ein Individuum aus {0} herauskommt. Ein Individuum, das dort herauskommt, bekommt dann diesen Namen."
+
+#: src/lib/components/detection-area.svelte
+msgid "What to mark"
+msgstr "Was markiert wird"
+
+#: src/lib/components/detection-area.svelte
+msgid "Where it stands"
+msgstr "Wo es steht"
+
+#: src/lib/components/detection-area.svelte
+msgid "Where it comes out"
+msgstr "Wo es herauskommt"

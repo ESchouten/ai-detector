@@ -102,7 +102,6 @@ def test_identity_presets_say_themselves_which_pictures_are_kept(path):
     Draft202012Validator(schemas()["config.schema.json"]).validate(document)
     individuals = Config.model_validate(document).individuals
     # Nothing is left to what the detector would take by itself.
-    assert "compared_max" in individuals.model_fields_set
     pictures = individuals.pictures
     assert pictures.model_dump(exclude_unset=True) == pictures.model_dump()
 

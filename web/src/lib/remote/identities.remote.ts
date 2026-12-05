@@ -117,6 +117,16 @@ export const nameSighting = command(
 	}
 );
 
+/** What is marked per camera address and place, by place and camera ID. */
+function* marked(
+	streams: { id: string; source: string }[],
+	kept: Record<string, Record<string, unknown>> | undefined
+) {
+	for (const camera of streams)
+		for (const [name, area] of Object.entries(kept?.[camera.source] ?? {}))
+			yield [name, camera.id, area as [number, number][]] as const;
+}
+
 /** The identity provider as it is set, with its places and where each is marked on a camera. */
 export const getIdentityProvider = query(async () => {
 	const { app, config } = await configuration.read();
@@ -126,11 +136,22 @@ export const getIdentityProvider = query(async () => {
 	const places = new Map<string, ProviderPlace>();
 	const place = (name: string) =>
 		places.get(name) ??
-		places.set(name, { name, kind: null, connected: false, last: null, areas: {} }).get(name)!;
+		places
+			.set(name, {
+				name,
+				kind: null,
+				driver: null,
+				connected: false,
+				last: null,
+				areas: {},
+				exits: {}
+			})
+			.get(name)!;
 	if (Array.isArray(known)) for (const told of known) Object.assign(place(told.name), told);
-	for (const camera of app.streams)
-		for (const [name, area] of Object.entries(agrigate.places?.[camera.source] ?? {}))
-			place(name).areas[camera.id] = area as [number, number][];
+	for (const [name, camera, area] of marked(app.streams, agrigate.places))
+		place(name).areas[camera] = area;
+	for (const [name, camera, exit] of marked(app.streams, agrigate.exits))
+		place(name).exits[camera] = exit;
 	return {
 		url: agrigate.url ?? AGRIGATE_ADDRESS,
 		token: agrigate.token ?? '',

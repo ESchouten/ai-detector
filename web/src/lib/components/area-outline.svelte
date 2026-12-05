@@ -3,13 +3,16 @@
 	let {
 		area,
 		size,
-		corners = false
+		corners = false,
+		dashed = false
 	}: {
 		area: Area;
 		/** The picture's size in pixels. */
 		size: { width: number; height: number };
 		/** Mark each corner, while the area is being drawn. */
 		corners?: boolean;
+		/** Draw it with a dashed line, as the area that is not being drawn. */
+		dashed?: boolean;
 	} = $props();
 	const points = $derived(area.map(([x, y]) => [x * size.width, y * size.height]));
 </script>
@@ -26,6 +29,7 @@
 		fill-opacity="0.15"
 		stroke="white"
 		stroke-width="2"
+		stroke-dasharray={dashed ? '6 4' : undefined}
 		vector-effect="non-scaling-stroke"
 	/>
 	{#if corners}

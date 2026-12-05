@@ -4552,3 +4552,29 @@ msgstr "Шаблон розпізнавання особин містить \"in
 #: src/lib/components/live-naming.svelte
 msgid "This name was read from this picture."
 msgstr "Це ім’я прочитано з цього зображення."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from the robot itself."
+msgstr "Прочитано із самого робота."
+
+#. 0: PROGRAMS[place.driver] ?? place.driver
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Read from {0}."
+msgstr "Прочитано з {0}."
+
+#. 0: place
+#: src/lib/components/detection-area.svelte
+msgid "Does the camera hardly see who stands there, as in a dark milking box? Then also tap the corners of where an individual comes out of {0}. One that comes out there gets that name instead."
+msgstr "Камера майже не бачить, хто там стоїть, наприклад у темному доїльному боксі? Тоді торкніться також кутів місця, де особина виходить із {0}. Це ім’я тоді отримує особина, яка там виходить."
+
+#: src/lib/components/detection-area.svelte
+msgid "What to mark"
+msgstr "Що позначити"
+
+#: src/lib/components/detection-area.svelte
+msgid "Where it stands"
+msgstr "Де стоїть"
+
+#: src/lib/components/detection-area.svelte
+msgid "Where it comes out"
+msgstr "Де виходить"

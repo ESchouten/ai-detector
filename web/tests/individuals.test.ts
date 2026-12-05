@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { unzipSync } from 'fflate';
@@ -27,7 +27,7 @@ const outline: [number, number][] = [
 ];
 
 /** A sighting as the detector publishes it. */
-async function sighting(directory: string, sightingId: string, seen: string, night = false) {
+async function sighting(directory: string, sightingId: string, seen: string) {
 	const folder = path.join(directory, 'sightings', sightingId);
 	await mkdir(folder, { recursive: true });
 	await writeFile(path.join(folder, 'crop-1.jpg'), 'picture');
@@ -42,8 +42,7 @@ async function sighting(directory: string, sightingId: string, seen: string, nig
 			seen,
 			event_id: 'e'.repeat(32),
 			crops: 1,
-			outlines: [outline],
-			night
+			outlines: [outline]
 		})
 	);
 }
@@ -338,10 +337,16 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 		places: { [source]: { 'Robot 1': area, 'Robot 2': area } }
 	});
 
+	// Where an individual comes out of a place is marked with it, and goes with it.
+	await store.savePlace({ camera: camera.id, place: 'Robot 2', area, exit: area });
+	assert.deepEqual((await agrigate())?.exits, { [source]: { 'Robot 2': area } });
+
 	const moved = 'rtsp://camera.local/moved';
 	await store.saveCamera({ id: camera.id, source: moved, label: 'Barn' });
-	await store.savePlace({ camera: camera.id, place: 'Robot 2', area: [] });
+	assert.deepEqual((await agrigate())?.exits, { [moved]: { 'Robot 2': area } });
+	await store.savePlace({ camera: camera.id, place: 'Robot 2', area: [], exit: area });
 	assert.deepEqual((await agrigate())?.places, { [moved]: { 'Robot 1': area } });
+	assert.equal((await agrigate())?.exits, undefined);
 	await store.savePlace({ camera: camera.id, place: 'Robot 1', area: [] });
 	assert.deepEqual((await agrigate())?.places, {});
 
@@ -534,6 +539,58 @@ test('an identity that brings its detector is turned on for the cameras a person
 	);
 });
 
+test('identities that follow a preset take its settings again when this version cannot read the saved ones', async (t) => {
+	const { directory, files, store } = await settingsStore(t);
+	await writeJson(files.config, { detectors: [] });
+	await writeJson(files.app, {});
+	const source = 'rtsp://camera.local/barn';
+	const barn = await store.saveCamera({ source, label: 'Barn' });
+	const cow = identityFromFile('cow.json', {
+		individuals: cowIndividuals(),
+		detector: { yolo: { model: 'yolo26m-seg.pt', task: 'segment', tracking: true } }
+	});
+	const own = 'https://example.com/herd.onnx';
+	const area: [number, number][] = [
+		[0.1, 0.2],
+		[0.4, 0.2],
+		[0.4, 0.9]
+	];
+	await store.saveIdentity(cow, { source: [source] }, true, own);
+	await store.saveIdentityProvider({ url: 'http://192.168.1.20:8099', token: '' });
+	await store.savePlace({ camera: barn.id, place: 'Robot 1', area });
+	const fitting = await store.read();
+	assert.equal(await store.refitIdentity(async () => [cow]), false);
+
+	// As a version before this one saved them: a number it did not know, and one it had.
+	const { pictures, ...individuals } = fitting.config.individuals!;
+	const older = {
+		...fitting.config,
+		individuals: {
+			...individuals,
+			pictures: { ...pictures, alike_max: undefined },
+			compared_max: 10
+		}
+	};
+	await writeJson(files.config, older);
+	await assert.rejects(store.read(), /Invalid detector configuration/);
+	assert.equal(await store.refitIdentity(async () => []), false);
+	await assert.rejects(store.read(), /Invalid detector configuration/);
+
+	assert.equal(await store.refitIdentity(async () => [cow]), true);
+	assert.deepEqual(await store.read(), fitting);
+	const kept = (await readdir(directory)).find((name) => /^config\.json\..*\.invalid$/.test(name));
+	assert.equal(
+		JSON.parse(await readFile(path.join(directory, kept!), 'utf8')).individuals.compared_max,
+		10
+	);
+
+	// Settings of the installation's own follow no preset, and stay as they are.
+	await writeJson(files.app, { ...fitting.app, identity: undefined });
+	await writeJson(files.config, older);
+	assert.equal(await store.refitIdentity(async () => [cow]), false);
+	await assert.rejects(store.read(), /Invalid detector configuration/);
+});
+
 test("Agrigate's places are listed with what they are and who was there last, or it is said why not", async (t) => {
 	const requests: { url: string; init: RequestInit }[] = [];
 	const robot = { id: '10.4.1.102', name: 'Robot 2', kind: 'milkingRobot' };
@@ -541,7 +598,7 @@ test("Agrigate's places are listed with what they are and who was there last, or
 	let answer: () => Response = () =>
 		Response.json({
 			places: [
-				{ ...robot, connected: true, animal },
+				{ ...robot, driver: 'astronaut', connected: true, animal },
 				{ ...robot, name: 'Robot 3', connected: false }
 			]
 		});
@@ -553,10 +610,11 @@ test("Agrigate's places are listed with what they are and who was there last, or
 		{
 			name: 'Robot 2',
 			kind: 'milkingRobot',
+			driver: 'astronaut',
 			connected: true,
 			last: { name: '73', at: animal.since }
 		},
-		{ name: 'Robot 3', kind: 'milkingRobot', connected: false, last: null }
+		{ name: 'Robot 3', kind: 'milkingRobot', driver: null, connected: false, last: null }
 	];
 	assert.deepEqual(
 		await agrigatePlaces({ url: 'http://farm.local:8099/', token: 'secret' }),
@@ -589,7 +647,7 @@ test('the named sightings are exported with a code for each individual, not its 
 	assert.equal((await exportIdentities(folder, request)).status, 404);
 
 	for (const digit of ['1', '2', '4']) await sighting(directory, id(digit), '2026-10-01T12:00:00');
-	await sighting(directory, id('3'), '2026-10-01T12:00:00', true);
+	await sighting(directory, id('3'), '2026-10-01T12:00:00');
 	// One a provider named at a place, one of a track a person named, and one whose tag was read.
 	const given = {
 		[id('1')]: { name: '412', by: 'agrigate' },
@@ -637,7 +695,6 @@ test('the named sightings are exported with a code for each individual, not its 
 		label: 'cow',
 		t: new Date('2026-10-01T12:00:00').getTime() / 1000,
 		camera: 'c'.repeat(12),
-		ir: 0,
 		source: 'agrigate',
 		visit: id('1'),
 		file: `foto/${id('1')}/crop-1.jpg`,
@@ -649,8 +706,6 @@ test('the named sightings are exported with a code for each individual, not its 
 	assert.equal(second.cow, first.cow);
 	assert.notEqual(third.cow, first.cow);
 	assert.deepEqual([second.source, third.source], ['person', 'ear-tag']);
-	// Pictures taken in infrared light say so, as night pictures are told apart in training.
-	assert.equal(third.ir, 1);
 	assert.deepEqual(manifest.cows, [first.cow, third.cow].sort());
 
 	// The same individual keeps its code in the next export.

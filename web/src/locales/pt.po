@@ -4542,3 +4542,20 @@ msgstr "Lido do próprio robô."
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Read from {0}."
 msgstr "Lido de {0}."
+
+#. 0: place
+#: src/lib/components/detection-area.svelte
+msgid "Does the camera hardly see who stands there, as in a dark milking box? Then also tap the corners of where an individual comes out of {0}. One that comes out there gets that name instead."
+msgstr "A câmera mal vê quem fica ali, como em um box de ordenha escuro? Então toque também nos cantos do local por onde um indivíduo sai de {0}. O indivíduo que sai por ali é quem recebe esse nome."
+
+#: src/lib/components/detection-area.svelte
+msgid "What to mark"
+msgstr "O que marcar"
+
+#: src/lib/components/detection-area.svelte
+msgid "Where it stands"
+msgstr "Onde fica"
+
+#: src/lib/components/detection-area.svelte
+msgid "Where it comes out"
+msgstr "Por onde sai"

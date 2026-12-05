@@ -4523,3 +4523,20 @@ msgstr "Gelezen van de robot zelf."
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Read from {0}."
 msgstr "Gelezen uit {0}."
+
+#. 0: place
+#: src/lib/components/detection-area.svelte
+msgid "Does the camera hardly see who stands there, as in a dark milking box? Then also tap the corners of where an individual comes out of {0}. One that comes out there gets that name instead."
+msgstr "Ziet de camera nauwelijks wie daar staat, zoals in een donkere melkbox? Tik dan ook de hoeken aan van de plek waar een individu uit {0} komt. Een individu dat daar naar buiten komt, krijgt dan die naam."
+
+#: src/lib/components/detection-area.svelte
+msgid "What to mark"
+msgstr "Wat je markeert"
+
+#: src/lib/components/detection-area.svelte
+msgid "Where it stands"
+msgstr "Waar het staat"
+
+#: src/lib/components/detection-area.svelte
+msgid "Where it comes out"
+msgstr "Waar het uitkomt"

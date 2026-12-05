@@ -36,13 +36,14 @@ function moveKey(kept: Record<string, unknown> | undefined, from: string, to: st
 }
 
 /**
- * The places an identity provider names at, as marked in each camera's picture, also as kept
- * while identities are off.
+ * The places an identity provider names at and their exits, as marked in each camera's picture,
+ * also as kept while identities are off.
  */
-const places = ({ config, app }: Configuration) => [
-	config.individuals?.providers?.agrigate?.places,
-	app.agrigate?.places
-];
+const places = ({ config, app }: Configuration) =>
+	[config.individuals?.providers?.agrigate, app.agrigate].flatMap((agrigate) => [
+		agrigate?.places,
+		agrigate?.exits
+	]);
 
 /** The detector watches the camera at its new address, within the same area. */
 function moveSource(detector: DetectorConfig, from: string, to: string): void {

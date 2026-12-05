@@ -4523,3 +4523,20 @@ msgstr "Robotun kendisinden okundu."
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Read from {0}."
 msgstr "{0} üzerinden okundu."
+
+#. 0: place
+#: src/lib/components/detection-area.svelte
+msgid "Does the camera hardly see who stands there, as in a dark milking box? Then also tap the corners of where an individual comes out of {0}. One that comes out there gets that name instead."
+msgstr "Kamera orada kimin durduğunu zor mu görüyor, örneğin karanlık bir sağım bölmesinde? O zaman bir bireyin {0} adlı yerden çıktığı noktanın köşelerine de dokunun. Bu adı o zaman oradan çıkan birey alır."
+
+#: src/lib/components/detection-area.svelte
+msgid "What to mark"
+msgstr "İşaretlenecek yer"
+
+#: src/lib/components/detection-area.svelte
+msgid "Where it stands"
+msgstr "Durduğu yer"
+
+#: src/lib/components/detection-area.svelte
+msgid "Where it comes out"
+msgstr "Çıktığı yer"

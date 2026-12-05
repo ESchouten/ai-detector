@@ -243,7 +243,9 @@
 				{camera}
 				place={place.name}
 				area={place.areas[camera.id] ?? []}
-				onDone={(area) => change(() => savePlace({ camera: camera.id, place: place.name, area }))}
+				exit={place.exits[camera.id] ?? []}
+				onDone={(area, exit) =>
+					change(() => savePlace({ camera: camera.id, place: place.name, area, exit }))}
 			/>
 		{/if}
 	</Dialog.Content>

@@ -337,10 +337,16 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 		places: { [source]: { 'Robot 1': area, 'Robot 2': area } }
 	});
 
+	// Where an individual comes out of a place is marked with it, and goes with it.
+	await store.savePlace({ camera: camera.id, place: 'Robot 2', area, exit: area });
+	assert.deepEqual((await agrigate())?.exits, { [source]: { 'Robot 2': area } });
+
 	const moved = 'rtsp://camera.local/moved';
 	await store.saveCamera({ id: camera.id, source: moved, label: 'Barn' });
-	await store.savePlace({ camera: camera.id, place: 'Robot 2', area: [] });
+	assert.deepEqual((await agrigate())?.exits, { [moved]: { 'Robot 2': area } });
+	await store.savePlace({ camera: camera.id, place: 'Robot 2', area: [], exit: area });
 	assert.deepEqual((await agrigate())?.places, { [moved]: { 'Robot 1': area } });
+	assert.equal((await agrigate())?.exits, undefined);
 	await store.savePlace({ camera: camera.id, place: 'Robot 1', area: [] });
 	assert.deepEqual((await agrigate())?.places, {});
 

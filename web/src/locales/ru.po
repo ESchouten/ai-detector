@@ -4561,3 +4561,20 @@ msgstr "Прочитано с самого робота."
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Read from {0}."
 msgstr "Прочитано из {0}."
+
+#. 0: place
+#: src/lib/components/detection-area.svelte
+msgid "Does the camera hardly see who stands there, as in a dark milking box? Then also tap the corners of where an individual comes out of {0}. One that comes out there gets that name instead."
+msgstr "Камера почти не видит, кто там стоит, например в тёмном доильном боксе? Тогда коснитесь также углов места, где особь выходит из {0}. Это имя тогда получает особь, которая там выходит."
+
+#: src/lib/components/detection-area.svelte
+msgid "What to mark"
+msgstr "Что отметить"
+
+#: src/lib/components/detection-area.svelte
+msgid "Where it stands"
+msgstr "Где стоит"
+
+#: src/lib/components/detection-area.svelte
+msgid "Where it comes out"
+msgstr "Где выходит"

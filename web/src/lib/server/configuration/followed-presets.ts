@@ -1,7 +1,14 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { ConfigurationError, detectorSettings, uniqueLabel } from '../../configuration.ts';
+import * as v from 'valibot';
+import {
+	ConfigurationError,
+	detectorSettings,
+	normalizeConfiguration,
+	uniqueLabel
+} from '../../configuration.ts';
 import type {
+	AgrigateConfig,
 	Configuration,
 	DetectorConfig,
 	DetectorMeta,
@@ -166,6 +173,38 @@ export function applyIdentity(
 	app.detectors.splice(before.position, 0, { label });
 	app.identity.detector = label;
 }
+
+/**
+ * Saved settings whose identities do not fit this version, with the identities as the preset they
+ * follow sets them now: a newer version may ask for other identity settings than the one that
+ * saved them. The cameras of the identities' detector, Agrigate with its places and the
+ * installation's own model stay. Nothing when the identities follow none of these presets, or
+ * the settings are still not valid then.
+ */
+export function refitIdentity(
+	config: unknown,
+	app: unknown,
+	presets: IdentityPreset[]
+): Configuration | undefined {
+	const { individuals, ...rest } = { ...(config as { individuals?: Saved }) };
+	try {
+		const document = normalizeConfiguration(rest, app);
+		const identity = document.app.identity;
+		const preset = presets.find(({ id }) => id === identity?.preset);
+		if (!identity || !preset) return undefined;
+		const agrigate = individuals?.providers?.agrigate;
+		if (agrigate) document.app.agrigate = agrigate;
+		const model = identity.ownModel && typeof individuals?.model === 'string' && individuals.model;
+		applyIdentity(document, preset, undefined, undefined, model || '');
+		return normalizeConfiguration(document.config, document.app);
+	} catch (error) {
+		if (error instanceof ConfigurationError || error instanceof v.ValiError) return undefined;
+		throw error;
+	}
+}
+
+/** Identities as a version saved them that this one may not read. */
+type Saved = { model?: unknown; providers?: { agrigate?: AgrigateConfig } };
 
 /**
  * The preset the identities follow, when it has settings they lack, unless a person switched

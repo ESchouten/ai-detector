@@ -44,6 +44,7 @@ import {
 	followPresets,
 	forgetChangedPresets,
 	newerIdentity,
+	refitIdentity,
 	type Watched
 } from './followed-presets.ts';
 import type { SettingsDocument } from '../../advanced-settings.ts';
@@ -372,6 +373,31 @@ export class ConfigurationStore {
 			if (!newerIdentity(document, [preset])) return false;
 			applyIdentity(document, preset);
 			await this.persist(document);
+			return true;
+		});
+	}
+
+	/**
+	 * When the saved settings cannot be read, give identities that follow one of `presets` its
+	 * settings again; says whether that made them readable. A newer version may ask for other
+	 * identity settings than the one that saved them. The files as they were are kept beside them.
+	 */
+	refitIdentity(presets: () => Promise<IdentityPreset[]>): Promise<boolean> {
+		return this.enqueue(async () => {
+			try {
+				await this.load();
+				return false;
+			} catch (error) {
+				if (!(error instanceof ConfigurationError)) throw error;
+			}
+			const document = refitIdentity(
+				await this.files.savedConfig(),
+				await this.files.savedApp(),
+				await presets()
+			);
+			if (!document) return false;
+			await this.files.setAside();
+			await this.save(identifyCameras(document));
 			return true;
 		});
 	}

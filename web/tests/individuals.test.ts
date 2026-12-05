@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { unzipSync } from 'fflate';
@@ -531,6 +531,58 @@ test('an identity that brings its detector is turned on for the cameras a person
 		[saved.config.detectors, saved.config.individuals, saved.app.identity],
 		[[], undefined, undefined]
 	);
+});
+
+test('identities that follow a preset take its settings again when this version cannot read the saved ones', async (t) => {
+	const { directory, files, store } = await settingsStore(t);
+	await writeJson(files.config, { detectors: [] });
+	await writeJson(files.app, {});
+	const source = 'rtsp://camera.local/barn';
+	const barn = await store.saveCamera({ source, label: 'Barn' });
+	const cow = identityFromFile('cow.json', {
+		individuals: cowIndividuals(),
+		detector: { yolo: { model: 'yolo26m-seg.pt', task: 'segment', tracking: true } }
+	});
+	const own = 'https://example.com/herd.onnx';
+	const area: [number, number][] = [
+		[0.1, 0.2],
+		[0.4, 0.2],
+		[0.4, 0.9]
+	];
+	await store.saveIdentity(cow, { source: [source] }, true, own);
+	await store.saveIdentityProvider({ url: 'http://192.168.1.20:8099', token: '' });
+	await store.savePlace({ camera: barn.id, place: 'Robot 1', area });
+	const fitting = await store.read();
+	assert.equal(await store.refitIdentity(async () => [cow]), false);
+
+	// As a version before this one saved them: a number it did not know, and one it had.
+	const { pictures, ...individuals } = fitting.config.individuals!;
+	const older = {
+		...fitting.config,
+		individuals: {
+			...individuals,
+			pictures: { ...pictures, alike_max: undefined },
+			compared_max: 10
+		}
+	};
+	await writeJson(files.config, older);
+	await assert.rejects(store.read(), /Invalid detector configuration/);
+	assert.equal(await store.refitIdentity(async () => []), false);
+	await assert.rejects(store.read(), /Invalid detector configuration/);
+
+	assert.equal(await store.refitIdentity(async () => [cow]), true);
+	assert.deepEqual(await store.read(), fitting);
+	const kept = (await readdir(directory)).find((name) => /^config\.json\..*\.invalid$/.test(name));
+	assert.equal(
+		JSON.parse(await readFile(path.join(directory, kept!), 'utf8')).individuals.compared_max,
+		10
+	);
+
+	// Settings of the installation's own follow no preset, and stay as they are.
+	await writeJson(files.app, { ...fitting.app, identity: undefined });
+	await writeJson(files.config, older);
+	assert.equal(await store.refitIdentity(async () => [cow]), false);
+	await assert.rejects(store.read(), /Invalid detector configuration/);
 });
 
 test("Agrigate's places are listed with what they are and who was there last, or it is said why not", async (t) => {

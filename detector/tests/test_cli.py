@@ -326,6 +326,9 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
                             "places": {
                                 str(source): {"Robot 1": [[0, 0], [1, 0], [1, 1]]}
                             },
+                            "exits": {
+                                str(source): {"Robot 1": [[0, 0], [0, 1], [1, 1]]}
+                            },
                         },
                     },
                 ),

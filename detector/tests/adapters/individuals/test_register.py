@@ -39,9 +39,6 @@ COATS = {"412": (0, 0, 255), "233": (0, 255, 0), "87": (255, 0, 0), "15": (0, 25
 # 412 from her other side: the test model finds it like her, and unlike enough
 # to be new.
 TURNED = (0, 128, 255)
-# A look the test model finds like her for an ordinary picture, and not for
-# the first one after another cow touched her.
-UNSURE = (0, 150, 255)
 PLACES = [
     (20, 40, 80, 100),
     (100, 40, 160, 100),
@@ -1310,21 +1307,21 @@ def test_a_named_track_is_followed_through_a_touch_while_it_still_looks_like_it(
 ):
     caplog.set_level("INFO")
     register = register_of(tmp_path)
-    identifier = at_robot(register, "412", "233", "87", "15", "16", "17")
+    identifier = at_robot(register, "412", "233", "87", "15")
     x1, y1, x2, y2 = PLACES[1]
+    # A neighbour behind her, over more than half of her box.
     neighbour = (9, "87", (x1 + 20, y1, x2 + 20, y2))
 
-    def left(day, track, after, touched=range(9, 11)):
-        """A red cow stands in the robot for five seconds and is then nine
-        seconds in view, with a neighbour against her in the `touched`
-        seconds, and looks `after` from the ninth on; then nobody is seen."""
+    def left(day, track, looks, touched=range(9, 11)):
+        """A red cow stands in the robot for five seconds and is then in view
+        with each of `looks` for a second, with a neighbour against her in
+        the `touched` seconds; then nobody is seen."""
         for second in range(5):
             cows = [(track, "412", PLACES[0])]
             identifier.observe(SOURCE, observation(day, second, cows))
-        for second in range(5, 14):
-            coat = "412" if second < 9 else after
+        for second, look in enumerate(looks, 5):
             beside = [neighbour] if second in touched else []
-            cows = [(track, coat, PLACES[1]), *beside]
+            cows = [*beside, (track, look, PLACES[1])]
             identifier.observe(SOURCE, observation(day, second, cows))
         for second in range(14, 26):
             identifier.observe(SOURCE, observation(day, second, []))
@@ -1333,77 +1330,54 @@ def test_a_named_track_is_followed_through_a_touch_while_it_still_looks_like_it(
     def kept():
         return [record.crops for record in records(register)]
 
-    # No picture is taken while the neighbour is against her. After it she
-    # shows her other side, which is like her: she is followed on.
-    left(1, 1, TURNED)
+    # No picture is kept while the neighbour is against her. She turns
+    # meanwhile, and what she shows after it, yellow here, is unlike her
+    # first pictures and like how she looked against the neighbour: she is
+    # followed on and the new look is kept.
+    left(1, 1, ["412"] * 4 + [TURNED] * 2 + ["15"] * 3)
     assert kept() == [2]
     # The log says what was kept of her and what kept pictures away.
     assert (
         "Keeping 2 of 5 picture(s) of 412; observations without one: "
         "2 touched by another"
     ) in caplog.text
-    # One that looks less like her after the touch may be the neighbour: her
-    # pictures end there.
-    left(2, 2, UNSURE)
+    # One that looks like nothing she showed before, also against the
+    # neighbour, may be the neighbour: her pictures end there.
+    left(2, 2, ["412"] * 6 + ["15"] * 3)
     assert kept() == [2, 1]
-    # Without a touch that look is still taken for her.
-    left(3, 3, UNSURE, touched=())
-    assert kept() == [2, 1, 2]
+    assert "3 of its 5 picture(s) are left out" in caplog.text
     # One touched all the way leaves no picture, so no sighting.
-    left(4, 4, "412", touched=range(5, 14))
-    assert kept() == [2, 1, 2]
+    left(3, 3, ["412"] * 9, touched=range(5, 14))
+    assert kept() == [2, 1]
     assert (
-        "Keeping 0 of 0 picture(s) of 15; observations without one: "
+        "Keeping 0 of 0 picture(s) of 87; observations without one: "
         "7 touched by another"
     ) in caplog.text
-    # One touched before her first picture is followed on when she then looks
-    # like the pictures saved of her track in the robot, before it had the name.
-    left(5, 5, TURNED, touched=range(5, 9))
-    assert kept() == [2, 1, 2, 1]
-    # One that then looks less like them may be the neighbour: none is kept.
-    left(6, 6, UNSURE, touched=range(5, 9))
-    assert kept() == [2, 1, 2, 1]
-    assert "Keeping 0 of 5 picture(s) of 17" in caplog.text
+    # One touched as she got her name is followed on like any other.
+    left(4, 4, ["412"] * 4 + [TURNED] * 5, touched=range(5, 9))
+    assert kept() == [2, 1, 1]
+    assert "Keeping 1 of 5 picture(s) of 15" in caplog.text
 
 
-def test_the_model_that_recognises_says_first_who_a_track_touched_before_its_first_picture_is(
-    tmp_path, caplog
+def test_the_model_that_recognises_says_whether_a_track_still_shows_the_same_one(
+    tmp_path,
 ):
-    caplog.set_level("INFO")
-    register = register_of(tmp_path)
-    named_on_two_days(register)
-    register.flush()
-    identifier = at_robot(register, "412", "412")
-    x1, y1, x2, y2 = PLACES[1]
-    neighbour = (9, "15", (x1 + 20, y1, x2 + 20, y2))
+    # She shows a look that the likeness model finds unlike her.
+    looks = ["412"] * 3 + ["15"] * 3
 
-    def left(day, track, inside, outside):
-        """A cow that looks `inside` stands in the robot for five seconds and
-        is then nine seconds in view looking `outside`, the first four with a
-        neighbour against her; then nobody is seen."""
-        for second in range(5):
-            cows = [(track, inside, PLACES[0])]
-            identifier.observe(SOURCE, observation(day, second, cows))
-        for second in range(5, 14):
-            beside = [neighbour] if second < 9 else []
-            cows = [(track, outside, PLACES[1]), *beside]
-            identifier.observe(SOURCE, observation(day, second, cows))
-        for second in range(14, 26):
-            identifier.observe(SOURCE, observation(day, second, []))
-        register.flush()
+    def kept(folder, **model):
+        folder.mkdir()
+        register = register_of(folder, **model)
+        leave(at_robot(register, "412"), 1, 1, looks, walking(*[0] * 6))
+        return [record.crops for record in records(register)]
 
-    # She looked otherwise in the robot, so her pictures from there do not
-    # say it is her; the model that recognises does, and she is followed on.
-    left(3, 5, "233", "412")
-    assert "the track of 412 is recognised as 412" in caplog.text
-    assert "went on with another individual" not in caplog.text
-    # One the model recognises as another is not kept under her name, though
-    # it looks as it did in the robot.
-    left(4, 6, "87", "87")
-    assert "the track of 412 is recognised as 87" in caplog.text
-    assert "5 of its 5 picture(s) are left out" in caplog.text
-    # Neither visit kept a picture: she showed nothing new, and the other is not her.
-    assert not (register.directory / "provided.json").exists()
+    # Without a model that recognises, the likeness model says it is another
+    # individual, and her pictures end there.
+    assert kept(tmp_path / "likeness", recognising=False) == [1]
+    # A model that recognises and finds the two looks alike says it is her:
+    # the new look is kept.
+    own = {"mean": "0,0,0", "std": "1,1,1"}
+    assert kept(tmp_path / "recognising", metadata=own) == [2]
 
 
 def test_without_a_model_a_track_goes_by_the_name_a_provider_or_a_person_gave_it(

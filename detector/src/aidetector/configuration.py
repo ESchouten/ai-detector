@@ -469,23 +469,27 @@ class DepartureConfig(_ConfigModel):
     who is, and whether the provider's word is about it."""
 
     inside_min: PositiveDuration = Field(
-        description="Seconds its box centre must have been inside the place."
+        description="Seconds its box centre must have been inside the place, "
+        "or inside the exit of a place that has one, where it has then come out."
     )
     outside_min: Duration = Field(
         description="Seconds it must then have been outside the place, to have "
-        "left it; shorter is a box that flickers at the edge."
+        "left it; shorter is a box that flickers at the edge. Not for a place "
+        "with an exit."
     )
     named_min: Duration = Field(
         description="Seconds before it was last inside by which the provider "
-        "must have spoken; who is named just then is the next one coming in."
+        "must have spoken; who is named just then is the next one coming in. "
+        "Not for a place with an exit, where the provider must have spoken "
+        "before it came into the exit."
     )
     named_max: PositiveDuration = Field(
-        description="Seconds before it was last inside from which the "
-        "provider's word counts."
+        description="Seconds before it was last inside, or before it came "
+        "into the exit, from which the provider's word counts."
     )
     unseen_max: PositiveDuration = Field(
         description="Seconds without its box after which another individual no "
-        "longer counts as inside the place."
+        "longer counts as inside the place. Not for a place with an exit."
     )
 
 
@@ -511,11 +515,30 @@ class AgrigateConfig(_ConfigModel):
         "name or ID the service gives the place. An individual that a detector "
         "tracks and outlines there gets the place's name for her as she leaves.",
     )
+    exits: dict[NonEmptyString, dict[NonEmptyString, Area]] = Field(
+        default_factory=dict,
+        repr=False,
+        description="Per camera source, the area in its picture where an "
+        "individual comes out of such a place, for a place where the camera "
+        "hardly sees who stands in it. The individual that comes out there "
+        "gets the place's name for her, instead of the one that leaves the "
+        "place's own area.",
+    )
 
     @field_validator("url")
     @classmethod
     def http_url(cls, value: str) -> str:
         return _http_url(value, "The farm service's URL is invalid")
+
+    @model_validator(mode="after")
+    def exits_of_places(self) -> AgrigateConfig:
+        for source, exits in self.exits.items():
+            if unmarked := exits.keys() - self.places.get(source, {}).keys():
+                raise ValueError(
+                    f"The exit of {min(unmarked)} is marked on a camera where "
+                    "the place itself is not"
+                )
+        return self
 
 
 class ProvidersConfig(_ConfigModel):
@@ -555,10 +578,11 @@ class VisitConfig(_ConfigModel):
     )
     interval: Duration = Field(description="Seconds between two pictures.")
     same_min: Probability = Field(
-        description="A picture that is less like the pictures taken before it "
-        "than this, on average as cosine likeness, is taken to show another "
+        description="A picture that is less like every picture taken before "
+        "it than this, as cosine likeness, is taken to show another "
         "individual, which the tracker went on with: it and those after it "
-        "are not kept.",
+        "are not kept. The model that recognises says how alike they are, "
+        "and without one the pictures' model.",
     )
     area_min: Probability = Field(
         description="Share of the camera's picture that its box has to cover.",
@@ -568,26 +592,20 @@ class VisitConfig(_ConfigModel):
         "picture; one that touches two is never kept.",
     )
     covered_max: Probability = Field(
-        description="Share of its box that may lie under another box on a picture."
+        description="Share of its box that may lie under another box on a "
+        "picture that is kept."
     )
     contact_min: Probability = Field(
         description="Share of its box under another box, or of the other box "
-        "under its, from which the two touch: no picture is taken meanwhile, "
-        "since a tracker may then go on with the other individual.",
-    )
-    contact_same_min: Probability = Field(
-        description="The first picture after such a touch has to be at least "
-        "this like the pictures taken before it, on average as cosine "
-        "likeness, or it and those after it are not kept. With none taken "
-        "before it, the model that recognises says whether it is the same "
-        "one when it is sure, and otherwise the picture has to be this like "
-        "the pictures saved of the track before it had the name.",
+        "under its, from which the two touch. A picture taken meanwhile, or "
+        "with more of its box under another than may be, is not kept: it only "
+        "says whether the track still shows the same individual.",
     )
     lost_max: Duration = Field(
         description="Seconds after a followed track was last seen in which a "
         "new track can go on under its name and with its pictures: a tracker "
         "may give an individual a new number. The new one has to look as "
-        "like its pictures as after a touch.",
+        "like one of its pictures as its own pictures have to.",
     )
     lost_distance_max: Probability = Field(
         description="How far from where the track was last seen such a new "

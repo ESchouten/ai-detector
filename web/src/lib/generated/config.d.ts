@@ -215,23 +215,23 @@ export type ReadsMin = number;
  */
 export type KeptMax = number;
 /**
- * Seconds its box centre must have been inside the place.
+ * Seconds its box centre must have been inside the place, or inside the exit of a place that has one, where it has then come out.
  */
 export type InsideMin = number;
 /**
- * Seconds it must then have been outside the place, to have left it; shorter is a box that flickers at the edge.
+ * Seconds it must then have been outside the place, to have left it; shorter is a box that flickers at the edge. Not for a place with an exit.
  */
 export type OutsideMin = number;
 /**
- * Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in.
+ * Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in. Not for a place with an exit, where the provider must have spoken before it came into the exit.
  */
 export type NamedMin = number;
 /**
- * Seconds before it was last inside from which the provider's word counts.
+ * Seconds before it was last inside, or before it came into the exit, from which the provider's word counts.
  */
 export type NamedMax = number;
 /**
- * Seconds without its box after which another individual no longer counts as inside the place.
+ * Seconds without its box after which another individual no longer counts as inside the place. Not for a place with an exit.
  */
 export type UnseenMax = number;
 /**
@@ -251,7 +251,7 @@ export type TimeMax1 = number;
  */
 export type Interval3 = number;
 /**
- * A picture that is less like the pictures taken before it than this, on average as cosine likeness, is taken to show another individual, which the tracker went on with: it and those after it are not kept.
+ * A picture that is less like every picture taken before it than this, as cosine likeness, is taken to show another individual, which the tracker went on with: it and those after it are not kept. The model that recognises says how alike they are, and without one the pictures' model.
  */
 export type SameMin = number;
 /**
@@ -263,19 +263,15 @@ export type AreaMin = number;
  */
 export type EdgeAreaMin = number;
 /**
- * Share of its box that may lie under another box on a picture.
+ * Share of its box that may lie under another box on a picture that is kept.
  */
 export type CoveredMax = number;
 /**
- * Share of its box under another box, or of the other box under its, from which the two touch: no picture is taken meanwhile, since a tracker may then go on with the other individual.
+ * Share of its box under another box, or of the other box under its, from which the two touch. A picture taken meanwhile, or with more of its box under another than may be, is not kept: it only says whether the track still shows the same individual.
  */
 export type ContactMin = number;
 /**
- * The first picture after such a touch has to be at least this like the pictures taken before it, on average as cosine likeness, or it and those after it are not kept. With none taken before it, the model that recognises says whether it is the same one when it is sure, and otherwise the picture has to be this like the pictures saved of the track before it had the name.
- */
-export type ContactSameMin = number;
-/**
- * Seconds after a followed track was last seen in which a new track can go on under its name and with its pictures: a tracker may give an individual a new number. The new one has to look as like its pictures as after a touch.
+ * Seconds after a followed track was last seen in which a new track can go on under its name and with its pictures: a tracker may give an individual a new number. The new one has to look as like one of its pictures as its own pictures have to.
  */
 export type LostMax = number;
 /**
@@ -461,6 +457,7 @@ export interface AgrigateConfig {
 	url?: Url3;
 	token?: Token2;
 	places?: Places;
+	exits?: Exits;
 }
 /**
  * Per camera source, the area in its picture of each place where the farm service says who is, such as a milking robot, by the name or ID the service gives the place. An individual that a detector tracks and outlines there gets the place's name for her as she leaves.
@@ -468,6 +465,26 @@ export interface AgrigateConfig {
 export interface Places {
 	/**
 	 * This interface was referenced by `Places`'s JSON-Schema definition
+	 * via the `patternProperty` "\S".
+	 */
+	[k: string]: {
+		/**
+		 * Polygon corners as x, y fractions of the picture's width and height.
+		 *
+		 * @minItems 3
+		 *
+		 * This interface was referenced by `undefined`'s JSON-Schema definition
+		 * via the `patternProperty` "\S".
+		 */
+		[k: string]: [[number, number], [number, number], [number, number], ...[number, number][]];
+	};
+}
+/**
+ * Per camera source, the area in its picture where an individual comes out of such a place, for a place where the camera hardly sees who stands in it. The individual that comes out there gets the place's name for her, instead of the one that leaves the place's own area.
+ */
+export interface Exits {
+	/**
+	 * This interface was referenced by `Exits`'s JSON-Schema definition
 	 * via the `patternProperty` "\S".
 	 */
 	[k: string]: {
@@ -542,7 +559,6 @@ export interface VisitConfig {
 	edge_area_min: EdgeAreaMin;
 	covered_max: CoveredMax;
 	contact_min: ContactMin;
-	contact_same_min: ContactSameMin;
 	lost_max: LostMax;
 	lost_distance_max: LostDistanceMax;
 	end_away: EndAway;

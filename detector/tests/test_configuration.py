@@ -310,6 +310,13 @@ def test_an_identity_provider_has_an_address_and_places_in_camera_pictures():
     with pytest.raises(ValidationError):
         configured({"places": {"barn.mp4": {"Robot 1": triangle[:2]}}})
 
+    # Where an individual comes out of a place is marked beside the place.
+    places = {"barn.mp4": {"Robot 1": triangle}}
+    _, agrigate = configured({"places": places, "exits": places})
+    assert agrigate.exits == places
+    with pytest.raises(ValidationError, match="exit of Robot 2"):
+        configured({"places": places, "exits": {"barn.mp4": {"Robot 2": triangle}}})
+
 
 def test_individuals_are_followed_without_a_model_but_a_coat_check_needs_one():
     assert IndividualsConfig(**cow()).model is None

@@ -57,6 +57,39 @@
           },
           "title": "Places",
           "type": "object"
+        },
+        "exits": {
+          "description": "Per camera source, the area in its picture where an individual comes out of such a place, for a place where the camera hardly sees who stands in it. The individual that comes out there gets the place's name for her, instead of the one that leaves the place's own area.",
+          "patternProperties": {
+            "\\S": {
+              "patternProperties": {
+                "\\S": {
+                  "description": "Polygon corners as x, y fractions of the picture's width and height.",
+                  "items": {
+                    "items": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Exits",
+          "type": "object"
         }
       },
       "title": "AgrigateConfig",
@@ -93,31 +126,31 @@
       "description": "When an individual has left a place where an identity provider says\nwho is, and whether the provider's word is about it.",
       "properties": {
         "inside_min": {
-          "description": "Seconds its box centre must have been inside the place.",
+          "description": "Seconds its box centre must have been inside the place, or inside the exit of a place that has one, where it has then come out.",
           "exclusiveMinimum": 0,
           "title": "Inside Min",
           "type": "number"
         },
         "outside_min": {
-          "description": "Seconds it must then have been outside the place, to have left it; shorter is a box that flickers at the edge.",
+          "description": "Seconds it must then have been outside the place, to have left it; shorter is a box that flickers at the edge. Not for a place with an exit.",
           "minimum": 0,
           "title": "Outside Min",
           "type": "number"
         },
         "named_min": {
-          "description": "Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in.",
+          "description": "Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in. Not for a place with an exit, where the provider must have spoken before it came into the exit.",
           "minimum": 0,
           "title": "Named Min",
           "type": "number"
         },
         "named_max": {
-          "description": "Seconds before it was last inside from which the provider's word counts.",
+          "description": "Seconds before it was last inside, or before it came into the exit, from which the provider's word counts.",
           "exclusiveMinimum": 0,
           "title": "Named Max",
           "type": "number"
         },
         "unseen_max": {
-          "description": "Seconds without its box after which another individual no longer counts as inside the place.",
+          "description": "Seconds without its box after which another individual no longer counts as inside the place. Not for a place with an exit.",
           "exclusiveMinimum": 0,
           "title": "Unseen Max",
           "type": "number"
@@ -1063,7 +1096,7 @@
           "type": "number"
         },
         "same_min": {
-          "description": "A picture that is less like the pictures taken before it than this, on average as cosine likeness, is taken to show another individual, which the tracker went on with: it and those after it are not kept.",
+          "description": "A picture that is less like every picture taken before it than this, as cosine likeness, is taken to show another individual, which the tracker went on with: it and those after it are not kept. The model that recognises says how alike they are, and without one the pictures' model.",
           "maximum": 1,
           "minimum": 0,
           "title": "Same Min",
@@ -1084,28 +1117,21 @@
           "type": "number"
         },
         "covered_max": {
-          "description": "Share of its box that may lie under another box on a picture.",
+          "description": "Share of its box that may lie under another box on a picture that is kept.",
           "maximum": 1,
           "minimum": 0,
           "title": "Covered Max",
           "type": "number"
         },
         "contact_min": {
-          "description": "Share of its box under another box, or of the other box under its, from which the two touch: no picture is taken meanwhile, since a tracker may then go on with the other individual.",
+          "description": "Share of its box under another box, or of the other box under its, from which the two touch. A picture taken meanwhile, or with more of its box under another than may be, is not kept: it only says whether the track still shows the same individual.",
           "maximum": 1,
           "minimum": 0,
           "title": "Contact Min",
           "type": "number"
         },
-        "contact_same_min": {
-          "description": "The first picture after such a touch has to be at least this like the pictures taken before it, on average as cosine likeness, or it and those after it are not kept. With none taken before it, the model that recognises says whether it is the same one when it is sure, and otherwise the picture has to be this like the pictures saved of the track before it had the name.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Contact Same Min",
-          "type": "number"
-        },
         "lost_max": {
-          "description": "Seconds after a followed track was last seen in which a new track can go on under its name and with its pictures: a tracker may give an individual a new number. The new one has to look as like its pictures as after a touch.",
+          "description": "Seconds after a followed track was last seen in which a new track can go on under its name and with its pictures: a tracker may give an individual a new number. The new one has to look as like one of its pictures as its own pictures have to.",
           "minimum": 0,
           "title": "Lost Max",
           "type": "number"
@@ -1132,7 +1158,6 @@
         "edge_area_min",
         "covered_max",
         "contact_min",
-        "contact_same_min",
         "lost_max",
         "lost_distance_max",
         "end_away"

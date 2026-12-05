@@ -239,9 +239,10 @@ def _open_places(
     provider = Agrigate(settings)
     resources.enter_context(provider.following())
     rules = config.providers.departure
+    places, exits = settings.places, settings.exits
     return lambda source: [
-        ProviderPlace(name, area, provider, rules)
-        for name, area in settings.places.get(source, {}).items()
+        ProviderPlace(name, area, provider, rules, exits.get(source, {}).get(name))
+        for name, area in places.get(source, {}).items()
     ]
 
 

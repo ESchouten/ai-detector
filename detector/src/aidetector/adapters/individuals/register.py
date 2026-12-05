@@ -404,8 +404,8 @@ class _Seen:
     picture: Image
     outline: Outline
     vector: NDArray[np.float32] | None = None
-    # Taken first after another box touched its track.
-    touched: bool = False
+    # Nothing was in the way: it shows the individual well enough to keep.
+    clear: bool = True
 
 
 class _Pictures:
@@ -459,22 +459,26 @@ class _Pictures:
 
 class _Visit:
     """The pictures of a track that is followed since it came by a name, as
-    they come: one every so often."""
+    they come: one every so often to keep, and while another individual is
+    in the way one that only says whether the track still shows the same."""
 
     def __init__(self, rules: PicturesConfig) -> None:
         self.rules = rules
         self.pictures: list[_Seen] = []
-        # Another box touched the track since its last picture.
-        self._touched = False
-        # Its first pictures as the likeness model sees them, which looks at
-        # each once, on the register's thread.
-        self._alike: list[NDArray[np.float32]] = []
-        # How often no picture could be taken, by what was in the way, for
-        # the log: it says which rule keeps an individual's pictures away.
+        # When the last picture to keep was taken.
+        self._clear: datetime | None = None
+        # Its first pictures as the model sees them that says whether they
+        # show one individual, which looks at each once, on the register's
+        # thread.
+        self._same: list[NDArray[np.float32]] = []
+        # How often no picture to keep could be taken, by what was in the
+        # way, for the log: it says which rule keeps an individual's pictures
+        # away.
         self.missed: Counter[str] = Counter()
 
     def _hidden(self, observation: Observation, box: BoundingBox) -> str | None:
-        """What keeps a picture from showing the individual, if anything."""
+        """What keeps a picture from showing the individual at all, if
+        anything."""
         rules = self.rules.visit
         frame_height, frame_width = observation.image.shape[:2]
         width, height = box.x2 - box.x1, box.y2 - box.y1
@@ -492,48 +496,55 @@ class _Visit:
             or width * height < area_min * frame_width * frame_height
         ):
             return "too small"
-        if _covered(box, observation.boxes, rules.covered_max):
-            return "partly under another"
         return None
 
     def add(self, observation: Observation, box: BoundingBox) -> None:
-        """Take a picture when it is time for one. While another box touches
-        the track none is taken, and the first after it is marked so."""
+        """Take a picture when it is time for one: one to keep when the last
+        such is old enough, and with another box in the way one that is not
+        kept when the last picture of either kind is."""
         rules = self.rules.visit
-        if _touches(box, observation.boxes, rules.contact_min):
-            self._touched = True
-            self.missed["touched by another"] += 1
-            return
         hidden = self._hidden(observation, box)
         if hidden is not None:
             self.missed[hidden] += 1
-        elif not (
-            self.pictures
-            and (observation.date - self.pictures[-1].moment).total_seconds()
-            < rules.interval
+            return
+        if _touches(box, observation.boxes, rules.contact_min):
+            crowded = "touched by another"
+        elif _covered(box, observation.boxes, rules.covered_max):
+            crowded = "partly under another"
+        else:
+            crowded = None
+        last = self._clear
+        if crowded is not None:
+            self.missed[crowded] += 1
+            last = self.pictures[-1].moment if self.pictures else None
+        if (
+            last is not None
+            and (observation.date - last).total_seconds() < rules.interval
         ):
-            width, height = box.x2 - box.x1, box.y2 - box.y1
-            self.pictures.append(
-                _Seen(
-                    width * height,
-                    observation.date,
-                    *_cut(observation.image, box),
-                    touched=self._touched,
-                )
+            return
+        width, height = box.x2 - box.x1, box.y2 - box.y1
+        self.pictures.append(
+            _Seen(
+                width * height,
+                observation.date,
+                *_cut(observation.image, box),
+                clear=crowded is None,
             )
-            self._touched = False
+        )
+        if crowded is None:
+            self._clear = observation.date
 
-    def alike(
+    def same(
         self, see: Callable[[Sequence[Image]], NDArray[np.float32]]
-    ) -> tuple[list[_Seen], list[NDArray[np.float32]]]:
+    ) -> tuple[list[_Seen], NDArray[np.float32]]:
         """Its pictures so far, and how `see` sees each."""
         pictures = list(self.pictures)
-        if len(pictures) > len(self._alike):
-            new = pictures[len(self._alike) :]
-            self._alike.extend(
+        if len(pictures) > len(self._same):
+            new = pictures[len(self._same) :]
+            self._same.extend(
                 see([_masked(seen.picture, seen.outline) for seen in new])
             )
-        return pictures, self._alike[: len(pictures)]
+        return pictures, np.stack(self._same[: len(pictures)])
 
 
 def _tracked(
@@ -1113,6 +1124,19 @@ class Register:
             ]
         )
 
+    def same(self, pictures: Sequence[Image]) -> NDArray[np.float32]:
+        """How such pictures are seen by the model that says whether two show
+        one individual: the one that recognises, and without it the likeness
+        model."""
+        if self.model is None:
+            return self.alike(pictures)
+        return np.concatenate(
+            [
+                self.model.embed(pictures[start : start + BATCH])
+                for start in range(0, len(pictures), BATCH)
+            ]
+        )
+
     def alike_of(self, sighting: str) -> NDArray[np.float32] | None:
         """A saved sighting's pictures as the likeness model sees them, which
         is kept beside the sighting once seen; None once the sighting is
@@ -1553,86 +1577,48 @@ class TrackIdentifier:
         self.register.save(record, [seen.picture for seen in pictures], vectors, given)
         return _Sighting(record.id, vectors)
 
-    def _after_touch(
-        self,
-        name: str,
-        seen: _Seen,
-        vector: NDArray[np.float32],
-        before: _Sighting | None,
-    ) -> bool:
-        """Whether a track that another box touched before its first picture
-        still shows the one called `name`, on the register's thread. The model
-        that recognises says so when it is sure, of this name or of another.
-        Otherwise the picture has to be as like the sighting saved of the
-        track before it had the name as after any touch; without that
-        sighting nothing says it is the same one."""
-        model, known = self.register.model, self.register.known()
-        names = known.gallery.names
-        if model is not None and known.threshold is not None and names:
-            scores = known.gallery.scores(
-                model.embed([_masked(seen.picture, seen.outline)])
-            )
-            best = int(scores.argmax())
-            if scores[best] >= known.threshold:
-                logger.info(
-                    "Touched before its first picture, the track of %s is "
-                    "recognised as %s",
-                    name,
-                    names[best],
-                )
-                return names[best] == name
-        earlier = None if before is None else self.register.alike_of(before.id)
-        if earlier is None:
-            logger.info(
-                "Touched before its first picture, the track of %s has no "
-                "picture from before it had the name",
-                name,
-            )
-            return False
-        alike = float((earlier @ vector).mean())
-        logger.info(
-            "Touched before its first picture, the track of %s is %.2f like "
-            "its pictures from before it had the name",
-            name,
-            alike,
-        )
-        return alike >= self.register.rules.visit.contact_same_min
-
-    def _unlike(
-        self, name: str, visit: _Visit, before: _Sighting | None
-    ) -> Sequence[_Seen]:
-        """A visit's pictures that are unlike every picture kept under the
-        name and every one of the visit before them that is, as the likeness
-        model sees them, on the register's thread. They end before the first
-        that is not like those before it, which shows another individual; the
-        first after another box touched the track has to be more like them,
-        and with none before it `_after_touch` says whether it is the same."""
-        pictures, alike = visit.alike(self.register.alike)
-        if not pictures:
+    def _unlike(self, name: str, visit: _Visit) -> Sequence[_Seen]:
+        """A visit's pictures to keep that are unlike every picture kept under
+        the name and every one of the visit before them that is, as the
+        likeness model sees them, on the register's thread. They end before
+        the first picture, kept or not, that is like none before it as
+        `Register.same` sees them: the tracker went on with another
+        individual."""
+        if not visit.pictures:
             return []
+        pictures, same = visit.same(self.register.same)
+        clear = [index for index, seen in enumerate(pictures) if seen.clear]
         rules = self.register.rules
-        vectors = np.stack(alike)
-        kept = self.register.kept_of(name)
-        unlike: list[_Seen] = []
-        for index, (seen, vector) in enumerate(zip(pictures, vectors, strict=True)):
-            same_min = (
-                rules.visit.contact_same_min if seen.touched else rules.visit.same_min
-            )
-            if index:
-                same = float((vectors[:index] @ vector).mean()) >= same_min
-            else:
-                same = not seen.touched or self._after_touch(name, seen, vector, before)
-            if not same:
+        for index in range(1, len(pictures)):
+            if float((same[:index] @ same[index]).max()) < rules.visit.same_min:
                 logger.info(
                     "The track of %s went on with another individual: %d of its "
                     "%d picture(s) are left out",
                     name,
-                    len(pictures) - index,
-                    len(pictures),
+                    sum(later >= index for later in clear),
+                    len(clear),
                 )
+                clear = [earlier for earlier in clear if earlier < index]
                 break
+        if not clear:
+            return []
+        recognising = self.register.model is not None
+        alike = (
+            self.register.alike(
+                [_masked(pictures[i].picture, pictures[i].outline) for i in clear]
+            )
+            if recognising
+            else same[clear]
+        )
+        kept = self.register.kept_of(name)
+        unlike: list[_Seen] = []
+        for index, vector in zip(clear, alike, strict=True):
             if all(float((known @ vector).max()) < rules.alike_max for known in kept):
-                unlike.append(seen)
+                seen = pictures[index]
+                # What the model that recognises saw is what its sighting keeps.
+                unlike.append(
+                    replace(seen, vector=same[index]) if recognising else seen
+                )
                 kept.append(vector[None])
         return unlike
 
@@ -1728,23 +1714,17 @@ class TrackIdentifier:
             visit.add(observation, box)
             return
         track.leaving = None
-        label, sighting = track.label, track.sighting
+        label = track.label
 
         def keep() -> None:
-            # Its own sighting was saved on this thread before this, or failed.
-            before = (
-                sighting.result()
-                if sighting is not None and sighting.exception() is None
-                else None
-            )
-            chosen = self._unlike(given.name, visit, before)
+            chosen = self._unlike(given.name, visit)
             missed = ", ".join(
                 f"{count} {why}" for why, count in visit.missed.most_common()
             )
             logger.info(
                 "Keeping %d of %d picture(s) of %s; observations without one: %s",
                 len(chosen),
-                len(visit.pictures),
+                sum(seen.clear for seen in visit.pictures),
                 given.name,
                 missed or "none",
             )
@@ -1765,9 +1745,9 @@ class TrackIdentifier:
     ) -> None:
         """Let a new track go on under the name and with the visit of a
         followed one that was lost near it moments before, when it looks like
-        that one's pictures: a tracker gave the individual a new number. Not
-        inside a place where a provider says who is, where the next one
-        stands."""
+        one of that one's pictures: a tracker gave the individual a new
+        number. Not inside a place where a provider says who is, where the
+        next one stands."""
         rules = self.register.rules.visit
         height, width = observation.image.shape[:2]
         x, y = (box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2
@@ -1799,14 +1779,14 @@ class TrackIdentifier:
         picture = _masked(*_cut(observation.image, box))
 
         def take_over() -> None:
-            _, before = leaving[1].alike(self.register.alike)
-            alike = float((np.stack(before) @ self.register.alike([picture])[0]).mean())
+            _, before = leaving[1].same(self.register.same)
+            alike = float((before @ self.register.same([picture])[0]).max())
             with self._lock:
                 given = old.given
                 # Only while the lost one is still lost and followed, and
                 # nobody named the new one meanwhile.
                 same = (
-                    alike >= rules.contact_same_min
+                    alike >= rules.same_min
                     and given is not None
                     and old.leaving is leaving
                     and old.last == last

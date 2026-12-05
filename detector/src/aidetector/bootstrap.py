@@ -253,6 +253,7 @@ def _identifier(
     followers: dict[str, TrackIdentifier],
     followed: frozenset[str],
     places: Callable[[str], list[ProviderPlace]],
+    resources: ExitStack,
 ) -> TrackIdentifier | InsideIdentifier | None:
     """Who names a detector's events: the detector itself when it follows
     individuals, and otherwise one that follows them on a source they share,
@@ -272,6 +273,8 @@ def _identifier(
         )
         for source in sources:
             followers.setdefault(source, follower)
+        # After the register's own closing was registered, so before it runs.
+        resources.callback(follower.close)
         return follower
     if followed.intersection(settings.detection.source):
         return InsideIdentifier(followers)
@@ -452,7 +455,13 @@ def run_application(
 
                 validator = VlmValidator(settings.active_vlm, media)
             identifier = _identifier(
-                register, settings, source.sources, followers, followed, places
+                register,
+                settings,
+                source.sources,
+                followers,
+                followed,
+                places,
+                resources,
             )
             cooldown = Cooldown(
                 settings.yolo.cooldown if settings.yolo is not None else 0,

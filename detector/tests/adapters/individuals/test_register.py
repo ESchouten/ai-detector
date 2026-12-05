@@ -1263,6 +1263,23 @@ def test_a_followed_track_that_stands_still_is_followed_on(tmp_path):
     assert record.crops == 2
 
 
+def test_the_pictures_of_a_track_still_followed_are_kept_when_the_detector_stops(
+    tmp_path,
+):
+    register = register_of(tmp_path)
+    identifier = at_robot(register, "412")
+    # She left the robot four seconds ago and is still in view.
+    for second in range(9):
+        place = PLACES[0] if second < 5 else PLACES[1]
+        identifier.observe(SOURCE, observation(1, second, [(1, "412", place)]))
+
+    identifier.close()
+    register.close()
+
+    [record] = records(register)
+    assert record.crops == 1
+
+
 def test_a_new_track_where_a_followed_one_was_lost_goes_on_under_its_name(
     tmp_path, monkeypatch
 ):

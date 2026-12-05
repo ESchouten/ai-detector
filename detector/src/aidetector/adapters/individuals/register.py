@@ -1961,6 +1961,14 @@ class TrackIdentifier:
             self._keep_up(source, tracks, now)
         self.register.regroup_soon()
 
+    def close(self) -> None:
+        """Save the pictures of the individuals still followed: the detector
+        stops before their visits end."""
+        with self._lock:
+            for source, tracks in self._tracks.items():
+                for track_id, track in tracks.items():
+                    self._follow(source, track_id, track)
+
     def _keep_up(self, source: str, tracks: dict[int, _Track], now: datetime) -> None:
         """Save what is left of the tracks that have gone, forget those long
         gone, and keep the others' later pictures now and then."""

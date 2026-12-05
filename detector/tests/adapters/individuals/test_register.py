@@ -39,6 +39,9 @@ COATS = {"412": (0, 0, 255), "233": (0, 255, 0), "87": (255, 0, 0), "15": (0, 25
 # 412 from her other side: the test model finds it like her, and unlike enough
 # to be new.
 TURNED = (0, 128, 255)
+# A look the test model finds like her on her own track, and not like enough
+# for a new track to be her.
+FADED = (0, 210, 255)
 PLACES = [
     (20, 40, 80, 100),
     (100, 40, 160, 100),
@@ -1265,7 +1268,7 @@ def test_a_new_track_where_a_followed_one_was_lost_goes_on_under_its_name(
 ):
     monkeypatch.setattr(register_module, "LOOKING", 0)
     register = register_of(tmp_path)
-    identifier = at_robot(register, "412", "233", "87", "15")
+    identifier = at_robot(register, "412", "233", "87", "15", "16", "17")
     x1, y1, x2, y2 = PLACES[1]
 
     def lost(day, track, new, coat, last=PLACES[1], place=PLACES[1]):
@@ -1300,6 +1303,12 @@ def test_a_new_track_where_a_followed_one_was_lost_goes_on_under_its_name(
     # and one in the robot, where the next cow stands, however near.
     beside, inside = (x1 - 30, y1, x2 - 30, y2), (x1 - 60, y1, x2 - 60, y2)
     assert lost(4, 4, 14, TURNED, last=beside, place=inside)[0] is None
+    # A new track has to look more like her than her own track has to: a
+    # look that is only somewhat like her is another cow on a new track,
+    assert lost(5, 5, 15, FADED)[0] is None
+    # and still her on her own, where it is kept as a new look.
+    leave(identifier, 6, 6, ["412"] * 3 + [FADED] * 3, walking(*[0] * 6))
+    assert records(register)[-1].crops == 2
 
 
 def test_a_named_track_is_followed_through_a_touch_while_it_still_looks_like_it(

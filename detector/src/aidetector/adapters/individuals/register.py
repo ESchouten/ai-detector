@@ -1786,7 +1786,7 @@ class TrackIdentifier:
                 # Only while the lost one is still lost and followed, and
                 # nobody named the new one meanwhile.
                 same = (
-                    alike >= rules.same_min
+                    alike >= rules.lost_same_min
                     and given is not None
                     and old.leaving is leaving
                     and old.last == last

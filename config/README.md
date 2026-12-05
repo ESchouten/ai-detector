@@ -96,12 +96,13 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
       "visit": {
         "time_max": 120,
         "interval": 1,
-        "same_min": 0.4,
+        "same_min": 0.3,
         "area_min": 0.004,
         "edge_area_min": 0.03,
         "covered_max": 0.25,
         "contact_min": 0.5,
         "lost_max": 4,
+        "lost_same_min": 0.55,
         "lost_distance_max": 0.15,
         "end_away": 10
       },

@@ -604,8 +604,13 @@ class VisitConfig(_ConfigModel):
     lost_max: Duration = Field(
         description="Seconds after a followed track was last seen in which a "
         "new track can go on under its name and with its pictures: a tracker "
-        "may give an individual a new number. The new one has to look as "
-        "like one of its pictures as its own pictures have to.",
+        "may give an individual a new number.",
+    )
+    lost_same_min: Probability = Field(
+        description="How like one of that track's pictures the new track's "
+        "first picture has to be for it, as cosine likeness. It asks more "
+        "than `same_min`: a track says by itself that it is still the same "
+        "individual, and a new one beside it does not.",
     )
     lost_distance_max: Probability = Field(
         description="How far from where the track was last seen such a new "

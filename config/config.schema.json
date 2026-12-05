@@ -1131,9 +1131,16 @@
           "type": "number"
         },
         "lost_max": {
-          "description": "Seconds after a followed track was last seen in which a new track can go on under its name and with its pictures: a tracker may give an individual a new number. The new one has to look as like one of its pictures as its own pictures have to.",
+          "description": "Seconds after a followed track was last seen in which a new track can go on under its name and with its pictures: a tracker may give an individual a new number.",
           "minimum": 0,
           "title": "Lost Max",
+          "type": "number"
+        },
+        "lost_same_min": {
+          "description": "How like one of that track's pictures the new track's first picture has to be for it, as cosine likeness. It asks more than `same_min`: a track says by itself that it is still the same individual, and a new one beside it does not.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Lost Same Min",
           "type": "number"
         },
         "lost_distance_max": {
@@ -1159,6 +1166,7 @@
         "covered_max",
         "contact_min",
         "lost_max",
+        "lost_same_min",
         "lost_distance_max",
         "end_away"
       ],

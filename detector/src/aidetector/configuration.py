@@ -543,6 +543,14 @@ class FindingConfig(_ConfigModel):
         description="And individuals are first seen there at least this many "
         "times as often in those times as in the rest of the time."
     )
+    found_min: PositiveInt = Field(
+        description="How many times in a row, each after the place let "
+        "another one out, the exit must be found before it counts."
+    )
+    moved_max: Probability = Field(
+        description="And it lies at most this far from where it was found the "
+        "time before, as a fraction of the picture's width and height."
+    )
 
 
 class AgrigateConfig(_ConfigModel):

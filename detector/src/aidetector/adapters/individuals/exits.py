@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 from collections import deque
 from datetime import datetime, timedelta
-from math import ceil
+from math import ceil, hypot
 from typing import Protocol
 
 from aidetector.adapters.individuals.records import Finding
@@ -134,9 +134,26 @@ class ExitFinder:
                 counts.hits[cell] += 1
         if not over:
             return None
-        counts.exit = _exit(counts, self.rules)
+        self._confirm(_exit(counts, self.rules))
         self.finding = counts.model_copy(deep=True)
         return counts.exit
+
+    def _confirm(self, point: Point | None) -> None:
+        """The exit, once it is found about where it was the time before,
+        often enough in a row: where tracks happen to be first seen in the
+        times a place lets one out that the camera does not see, a point shows
+        once and is gone or elsewhere the next time."""
+        counts, rules = self._counts, self.rules
+        steady = (
+            point is not None
+            and counts.seen is not None
+            and hypot(point[0] - counts.seen[0], point[1] - counts.seen[1])
+            <= rules.moved_max
+        )
+        counts.times = 0 if point is None else counts.times + 1 if steady else 1
+        counts.seen = point
+        if point is not None and counts.times >= rules.found_min:
+            counts.exit = point
 
     def _count(self, horizon: datetime) -> None:
         """Count the pictures and the tracks first seen until `horizon`."""

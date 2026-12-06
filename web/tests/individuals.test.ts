@@ -489,6 +489,14 @@ test('where the detector found a place’s exit is read, and taken out to have i
 		version: 1,
 		exits: { 'rtsp://camera.local/barn': { 'Robot 2': counting } }
 	});
+
+	// It follows a camera to its new address.
+	await folder.moveExits('rtsp://camera.local/barn', 'rtsp://192.168.1.41/barn');
+	await folder.moveExits('rtsp://camera.local/other', 'rtsp://192.168.1.42/other');
+	assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), {
+		version: 1,
+		exits: { 'rtsp://192.168.1.41/barn': { 'Robot 2': counting } }
+	});
 });
 
 test('where an individual comes out is the point as marked, or the middle of an area an earlier version marked', () => {

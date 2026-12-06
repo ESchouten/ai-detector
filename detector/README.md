@@ -175,24 +175,26 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 | `inside_min`                | `2`   | Seconds its box centre must have been inside the place. For a place with an exit, seconds it must still be followed after its box came over the exit, where it has then come out                             |
 | `outside_min`               | `1`   | Seconds it must then have been outside, to have left; shorter is a box that flickers at the edge. Not for a place with an exit                                                                               |
 | `named_min`                 | `0.5` | Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in. Not for a place with an exit, where `early_max` says how much later it may speak |
-| `named_max`                 | `900` | Seconds before it was last inside, or before it came over the exit, from which the provider's word counts                                                                                                    |
+| `named_max`                 | `360` | Seconds before it was last inside, or before it came over the exit, from which the provider's word counts                                                                                                    |
 | `unseen_max`                | `1.5` | Seconds without its box after which another individual no longer counts as inside the place. Not for a place with an exit                                                                                    |
 | `appeared_max`              | `2`   | For a place with an exit: seconds after it was first seen within which one whose box comes over the exit counts as first seen there                                                                          |
 | `early_max`                 | `10`  | For a place with an exit: seconds one that came out waits for the place to say that it let it out                                                                                                            |
 
 `providers.finding` holds the numbers by which the point where an individual comes out of a provider's place is found by itself, on a camera where the place is not marked, all required:
 
-| `providers.finding` field | Cow   | Meaning                                                                                                                                   |
-| ------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `columns`                 | `32`  | The picture is laid out in this many columns of cells; an individual first seen counts in its cell and the eight around it                |
-| `rows`                    | `24`  | And in this many rows                                                                                                                     |
-| `before`                  | `5`   | Seconds before the place lets an individual out from which one first seen may be it; the camera may see it leave before the place says so |
-| `after`                   | `5`   | Seconds after the place identifies the next until which one first seen may be the one it let out                                          |
-| `waited_max`              | `600` | Seconds after it let one out until which that one may be first seen, where the place identifies no next one sooner                        |
-| `lived_min`               | `3`   | Seconds a track must be followed to count as an individual first seen                                                                     |
-| `let_out_min`             | `10`  | How many individuals the place must have let out before its exit is looked for                                                            |
-| `share_min`               | `0.5` | An exit's cell had an individual first seen in at least this share of the times the place let one out                                     |
-| `contrast_min`            | `5`   | And individuals are first seen there at least this many times as often in those times as in the rest of the time                          |
+| `providers.finding` field | Cow    | Meaning                                                                                                                                   |
+| ------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `columns`                 | `32`   | The picture is laid out in this many columns of cells; an individual first seen counts in its cell and the eight around it                |
+| `rows`                    | `24`   | And in this many rows                                                                                                                     |
+| `before`                  | `5`    | Seconds before the place lets an individual out from which one first seen may be it; the camera may see it leave before the place says so |
+| `after`                   | `5`    | Seconds after the place identifies the next until which one first seen may be the one it let out                                          |
+| `waited_max`              | `600`  | Seconds after it let one out until which that one may be first seen, where the place identifies no next one sooner                        |
+| `lived_min`               | `3`    | Seconds a track must be followed to count as an individual first seen                                                                     |
+| `let_out_min`             | `10`   | How many individuals the place must have let out before its exit is looked for                                                            |
+| `share_min`               | `0.5`  | An exit's cell had an individual first seen in at least this share of the times the place let one out                                     |
+| `contrast_min`            | `10`   | And individuals are first seen there at least this many times as often in those times as in the rest of the time                          |
+| `found_min`               | `2`    | How many times in a row, each after the place let another one out, the exit must be found before it counts                                |
+| `moved_max`               | `0.05` | And it lies at most this far from where it was found the time before, as a fraction of the picture's width and height                     |
 
 `providers.readers` holds the readers, each under a name of its own, such as `ear-tag`: lower-case letters, digits and hyphens. A reader names under that name and its files in a sighting start with it. No bundled preset has one. Each holds its three models, what counts as a name, and the numbers it works by, which are required; these are the values a reader of ear tags was tried with:
 

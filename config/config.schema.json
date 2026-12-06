@@ -434,6 +434,19 @@
           "exclusiveMinimum": 0,
           "title": "Contrast Min",
           "type": "number"
+        },
+        "found_min": {
+          "description": "How many times in a row, each after the place let another one out, the exit must be found before it counts.",
+          "exclusiveMinimum": 0,
+          "title": "Found Min",
+          "type": "integer"
+        },
+        "moved_max": {
+          "description": "And it lies at most this far from where it was found the time before, as a fraction of the picture's width and height.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Moved Max",
+          "type": "number"
         }
       },
       "required": [
@@ -445,7 +458,9 @@
         "lived_min",
         "let_out_min",
         "share_min",
-        "contrast_min"
+        "contrast_min",
+        "found_min",
+        "moved_max"
       ],
       "title": "FindingConfig",
       "type": "object"

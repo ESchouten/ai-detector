@@ -47,14 +47,15 @@ export function readTestPresets() {
 export async function settingsStore(
 	t: TestContext,
 	runtime?: StoreArguments[1],
-	language?: StoreArguments[2]
+	language?: StoreArguments[2],
+	moved?: StoreArguments[3]
 ) {
 	const directory = await temporaryDirectory(t, 'detector-settings-');
 	const files = {
 		config: path.join(directory, 'config.json'),
 		app: path.join(directory, 'app.json')
 	};
-	return { directory, files, store: new ConfigurationStore(files, runtime, language) };
+	return { directory, files, store: new ConfigurationStore(files, runtime, language, moved) };
 }
 
 /** A detector runtime that notes each step the store asks of it; tests replace what they check. */

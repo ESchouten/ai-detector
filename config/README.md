@@ -112,7 +112,7 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
         "inside_min": 2,
         "outside_min": 1,
         "named_min": 0.5,
-        "named_max": 900,
+        "named_max": 360,
         "unseen_max": 1.5,
         "appeared_max": 2,
         "early_max": 10
@@ -126,7 +126,9 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
         "lived_min": 3,
         "let_out_min": 10,
         "share_min": 0.5,
-        "contrast_min": 5
+        "contrast_min": 10,
+        "found_min": 2,
+        "moved_max": 0.05
       }
     }
   },

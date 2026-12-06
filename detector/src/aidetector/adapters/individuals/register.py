@@ -205,25 +205,38 @@ def _ranked(
     return [(gallery.names[i], float(scores[i])) for i in order[:CANDIDATES]]
 
 
-def _covered(
-    box: BoundingBox, others: Sequence[BoundingBox], share: float = COVERED
-) -> bool:
+def _covered(box: BoundingBox, others: Sequence[BoundingBox]) -> bool:
     area = (box.x2 - box.x1) * (box.y2 - box.y1)
     for other in others:
         if other is box:
             continue
         width = min(box.x2, other.x2) - max(box.x1, other.x1)
         height = min(box.y2, other.y2) - max(box.y1, other.y1)
-        if width > 0 and height > 0 and width * height > share * area:
+        if width > 0 and height > 0 and width * height > COVERED * area:
             return True
     return False
 
 
-def _touches(box: BoundingBox, others: Sequence[BoundingBox], share: float) -> bool:
-    """Whether another box covers this share of the box, or the box of it."""
-    return _covered(box, others, share) or any(
-        _covered(other, [box], share) for other in others if other is not box
-    )
+def _under(box: BoundingBox, others: Sequence[BoundingBox]) -> float:
+    """The share of the box that lies inside the others' outlines: what of
+    the picture another fills. One without an outline counts with its box.
+    Boxes lie over each other long before the individuals in them do."""
+    under = np.zeros((box.y2 - box.y1, box.x2 - box.x1), np.uint8)
+    for other in others:
+        if other is box:
+            continue
+        if other.outline:
+            points = np.asarray(other.outline, np.int32) - (box.x1, box.y1)
+            cv2.drawContours(under, [points], -1, 1, cv2.FILLED)
+        else:
+            cv2.rectangle(
+                under,
+                (other.x1 - box.x1, other.y1 - box.y1),
+                (other.x2 - box.x1, other.y2 - box.y1),
+                1,
+                cv2.FILLED,
+            )
+    return float(under.mean())
 
 
 def _cut(image: Image, box: BoundingBox) -> tuple[Image, Outline]:
@@ -507,12 +520,11 @@ class _Visit:
         if hidden is not None:
             self.missed[hidden] += 1
             return
-        if _touches(box, observation.boxes, rules.contact_min):
-            crowded = "touched by another"
-        elif _covered(box, observation.boxes, rules.covered_max):
-            crowded = "partly under another"
-        else:
-            crowded = None
+        crowded = (
+            "partly under another"
+            if _under(box, observation.boxes) > rules.covered_max
+            else None
+        )
         last = self._clear
         if crowded is not None:
             self.missed[crowded] += 1

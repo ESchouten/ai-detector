@@ -1117,17 +1117,10 @@
           "type": "number"
         },
         "covered_max": {
-          "description": "Share of its box that may lie under another box on a picture that is kept.",
+          "description": "Share of its box that may lie inside the outlines of others on a picture that is kept; one without an outline counts with its box. A picture with more of it under another is taken and not kept: it only says whether the track still shows the same individual.",
           "maximum": 1,
           "minimum": 0,
           "title": "Covered Max",
-          "type": "number"
-        },
-        "contact_min": {
-          "description": "Share of its box under another box, or of the other box under its, from which the two touch. A picture taken meanwhile, or with more of its box under another than may be, is not kept: it only says whether the track still shows the same individual.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Contact Min",
           "type": "number"
         },
         "lost_max": {
@@ -1164,7 +1157,6 @@
         "area_min",
         "edge_area_min",
         "covered_max",
-        "contact_min",
         "lost_max",
         "lost_same_min",
         "lost_distance_max",

@@ -592,14 +592,10 @@ class VisitConfig(_ConfigModel):
         "picture; one that touches two is never kept.",
     )
     covered_max: Probability = Field(
-        description="Share of its box that may lie under another box on a "
-        "picture that is kept."
-    )
-    contact_min: Probability = Field(
-        description="Share of its box under another box, or of the other box "
-        "under its, from which the two touch. A picture taken meanwhile, or "
-        "with more of its box under another than may be, is not kept: it only "
-        "says whether the track still shows the same individual.",
+        description="Share of its box that may lie inside the outlines of "
+        "others on a picture that is kept; one without an outline counts with "
+        "its box. A picture with more of it under another is taken and not "
+        "kept: it only says whether the track still shows the same individual.",
     )
     lost_max: Duration = Field(
         description="Seconds after a followed track was last seen in which a "

@@ -1365,7 +1365,7 @@ def test_a_named_track_is_followed_through_a_touch_while_it_still_looks_like_it(
     # The log says what was kept of her and what kept pictures away.
     assert (
         "Keeping 2 of 5 picture(s) of 412; observations without one: "
-        "2 touched by another"
+        "2 partly under another"
     ) in caplog.text
     # One that looks like nothing she showed before, also against the
     # neighbour, may be the neighbour: her pictures end there.
@@ -1377,12 +1377,35 @@ def test_a_named_track_is_followed_through_a_touch_while_it_still_looks_like_it(
     assert kept() == [2, 1]
     assert (
         "Keeping 0 of 0 picture(s) of 87; observations without one: "
-        "7 touched by another"
+        "7 partly under another"
     ) in caplog.text
     # One touched as she got her name is followed on like any other.
     left(4, 4, ["412"] * 4 + [TURNED] * 5, touched=range(5, 9))
     assert kept() == [2, 1, 1]
     assert "Keeping 1 of 5 picture(s) of 15" in caplog.text
+
+
+def test_a_neighbour_keeps_a_picture_away_by_its_outline_and_not_by_its_box(tmp_path):
+    register = register_of(tmp_path)
+    identifier = at_robot(register, "412")
+    x1, y1, x2, y2 = PLACES[1]
+    # A neighbour stands below her from the moment she leaves the robot. Its
+    # box lies over a third of hers; its outline, the left half of its box,
+    # over a sixth.
+    neighbour = (9, "87", (x1, y1 + 40, x2, y2 + 40))
+    for second in range(21):
+        cows = (
+            [(1, "412", PLACES[0])]
+            if second < 5
+            else [neighbour, (1, "412", PLACES[1])]
+            if second < 9
+            else []
+        )
+        identifier.observe(SOURCE, observation(1, second, cows, half=True))
+    register.flush()
+
+    [record] = records(register)
+    assert record.crops == 1
 
 
 def test_the_model_that_recognises_says_whether_a_track_still_shows_the_same_one(

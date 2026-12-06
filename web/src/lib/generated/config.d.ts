@@ -263,13 +263,9 @@ export type AreaMin = number;
  */
 export type EdgeAreaMin = number;
 /**
- * Share of its box that may lie under another box on a picture that is kept.
+ * Share of its box that may lie inside the outlines of others on a picture that is kept; one without an outline counts with its box. A picture with more of it under another is taken and not kept: it only says whether the track still shows the same individual.
  */
 export type CoveredMax = number;
-/**
- * Share of its box under another box, or of the other box under its, from which the two touch. A picture taken meanwhile, or with more of its box under another than may be, is not kept: it only says whether the track still shows the same individual.
- */
-export type ContactMin = number;
 /**
  * Seconds after a followed track was last seen in which a new track can go on under its name and with its pictures: a tracker may give an individual a new number.
  */
@@ -562,7 +558,6 @@ export interface VisitConfig {
 	area_min: AreaMin;
 	edge_area_min: EdgeAreaMin;
 	covered_max: CoveredMax;
-	contact_min: ContactMin;
 	lost_max: LostMax;
 	lost_same_min: LostSameMin;
 	lost_distance_max: LostDistanceMax;

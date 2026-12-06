@@ -101,7 +101,7 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
         "edge_area_min": 0.03,
         "covered_max": 0.2,
         "lost_max": 4,
-        "lost_same_min": 0.55,
+        "lost_same_min": 0.6,
         "lost_distance_max": 0.15,
         "end_away": 10
       },

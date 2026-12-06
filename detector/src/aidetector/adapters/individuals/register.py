@@ -1789,7 +1789,7 @@ class TrackIdentifier:
         height, width = observation.image.shape[:2]
         x, y = (box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2
         if any(
-            inside(place.area, x / width, y / height)
+            place.area is not None and inside(place.area, x / width, y / height)
             for place in self._places.get(source, ())
         ):
             return

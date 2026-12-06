@@ -241,8 +241,14 @@ def _open_places(
     rules = config.providers.departure
     places, exits = settings.places, settings.exits
     return lambda source: [
-        ProviderPlace(name, area, provider, rules, exits.get(source, {}).get(name))
-        for name, area in places.get(source, {}).items()
+        ProviderPlace(
+            name,
+            places.get(source, {}).get(name),
+            provider,
+            rules,
+            exits.get(source, {}).get(name),
+        )
+        for name in places.get(source, {}) | exits.get(source, {})
     ]
 
 

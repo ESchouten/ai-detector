@@ -135,6 +135,16 @@ def test_with_an_exit_the_track_that_comes_out_there_is_who_the_provider_named()
     assert walk(place, steps, start=21) == {4: (29, "87")}
 
 
+def test_with_only_an_exit_the_track_first_seen_there_is_who_the_provider_named():
+    robot = Robot(named=[(0, "73"), (10, "412")])
+    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    assert walk(place, [{1: COMING}] * 4, start=3) == {1: (5, "73")}
+    # Nothing says that one seen elsewhere before came out of the place, also
+    # where the place's own area would have been.
+    steps = [{2: INSIDE}] * 2 + [{2: COMING}] * 4 + [{2: COMING, 3: COMING}] * 3
+    assert walk(place, steps, start=11) == {3: (19, "412")}
+
+
 def test_who_is_named_after_a_track_came_out_is_the_next_one_coming_in():
     robot = Robot(named=[(0, "73"), (4, "412")])
     place = ProviderPlace("Robot 1", AREA, robot, RULES, EXIT)

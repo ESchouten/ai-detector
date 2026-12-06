@@ -326,8 +326,12 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
                             "places": {
                                 str(source): {"Robot 1": [[0, 0], [1, 0], [1, 1]]}
                             },
+                            # Robot 2 is marked by its exit alone.
                             "exits": {
-                                str(source): {"Robot 1": [[0, 0], [0, 1], [1, 1]]}
+                                str(source): {
+                                    name: [[0, 0], [0, 1], [1, 1]]
+                                    for name in ("Robot 1", "Robot 2")
+                                }
                             },
                         },
                     },
@@ -381,7 +385,7 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
     assert "Comparing coat details too" in logs
     assert "Reading names too, on the processor, with ear-tag" in logs
     assert "Asking Agrigate who is at which place" in logs
-    assert "Naming the individuals that leave Robot 1 on camera" in logs
+    assert "Naming the individuals that leave Robot 1, Robot 2 on camera" in logs
 
 
 def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(

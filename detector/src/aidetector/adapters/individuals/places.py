@@ -4,8 +4,8 @@ A place is a part of a camera's picture, such as a milking robot's box, where
 something other than the camera knows which individual is: it read a
 responder there. The provider names one individual at a time, so the track
 that stood in the place and then leaves it is that individual. Where the
-camera hardly sees who stands in the place, its exit is marked as well: the
-track that comes out there is that individual.
+camera hardly sees who stands in the place, its exit is marked, with the place
+or alone: the track that comes out there is that individual.
 """
 
 from __future__ import annotations
@@ -55,12 +55,13 @@ class _Stay:
 
 
 class ProviderPlace:
-    """One place in one camera's picture, and the tracks in and around it."""
+    """One place in one camera's picture, and the tracks in and around it:
+    marked by its own area, by its exit, or by both."""
 
     def __init__(
         self,
         name: str,
-        area: Area,
+        area: Area | None,
         provider: Provider,
         rules: DepartureConfig,
         exit: Area | None = None,
@@ -88,7 +89,7 @@ class ProviderPlace:
             # A track that was away for a while was not inside all that time.
             step = min(1.0, (now - stay.seen).total_seconds())
             stay.seen = now
-            if inside(self.area, *centre):
+            if self.area is not None and inside(self.area, *centre):
                 stay.inside += step
                 stay.last, stay.outside = now, None
                 stay.near, stay.came = True, None
@@ -131,7 +132,8 @@ class ProviderPlace:
         enough ago, wherever it is now: one may cross the exit in less. Not
         one that cannot have come out of the place: it was never in the place
         nor first seen in the exit, or the place was busy with its visitor,
-        who is still inside."""
+        who is still inside. Where only the exit is marked, that leaves the
+        ones first seen in it."""
         if (
             stay.left
             or not stay.near

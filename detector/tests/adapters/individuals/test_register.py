@@ -1102,6 +1102,17 @@ def provided(register, by="robot"):
     }
 
 
+def test_how_a_places_naming_goes_is_written_before_anything_else_is_kept(tmp_path):
+    register = register_of(tmp_path)
+    identifier = at_robot(register)
+    identifier.observe(SOURCE, observation(1, 0, []))
+    register.flush()
+
+    assert json.loads((register.directory / "places.json").read_text())["places"] == {
+        SOURCE: {"Robot 1": {"left": 0, "named": 0}}
+    }
+
+
 def test_a_track_that_leaves_a_providers_place_is_kept_under_the_providers_name(
     tmp_path, monkeypatch
 ):

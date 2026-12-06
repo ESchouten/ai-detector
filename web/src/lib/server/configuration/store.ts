@@ -88,15 +88,19 @@ export class ConfigurationStore {
 	private readonly files: SettingsFiles;
 	private runtime: () => Runtime | null;
 	private language?: LanguageSource;
+	private moved?: (from: string, to: string) => Promise<void>;
 
+	/** `moved` is told of a camera's old and new address before a change of it is saved. */
 	constructor(
 		files: SettingsPaths,
 		runtime: () => Runtime | null = () => null,
-		language?: LanguageSource
+		language?: LanguageSource,
+		moved?: (from: string, to: string) => Promise<void>
 	) {
 		this.files = new SettingsFiles(files);
 		this.runtime = runtime;
 		this.language = language;
+		this.moved = moved;
 	}
 
 	private async load(): Promise<LoadedConfiguration> {
@@ -216,7 +220,12 @@ export class ConfigurationStore {
 	): Promise<T> {
 		return this.enqueue(async () => {
 			const document = await this.load();
+			const sources = new Map(document.app.streams.map(({ id, source }) => [id, source]));
 			const result = await change(document);
+			for (const { id, source } of document.app.streams) {
+				const from = sources.get(id);
+				if (from !== undefined && from !== source) await this.moved?.(from, source);
+			}
 			await this.persist(document, restart);
 			return result;
 		});

@@ -135,6 +135,19 @@ export class IndividualsFolder {
 	}
 
 	/**
+	 * What the detector kept of finding exits on a camera follows the camera to its new address,
+	 * before the detector starts again there.
+	 */
+	async moveExits(from: string, to: string): Promise<void> {
+		const file = path.join(this.directory, 'exits.json');
+		const kept = await readJson<ExitsFile>(file);
+		if (!kept?.exits[from]) return;
+		kept.exits[to] = kept.exits[from];
+		delete kept.exits[from];
+		await writeJson(file, kept);
+	}
+
+	/**
 	 * The names people gave, those sightings came with that no person took off, and the sightings
 	 * a person threw away.
 	 */

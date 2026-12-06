@@ -185,10 +185,14 @@ class ProviderPlace:
         """How many individuals the provider says the place let out since it
         is watched here, as far back as the provider remembers, and for how
         many of them a track got the name. Far fewer names than individuals
-        says that the place is marked at the wrong spot."""
+        says that the place is marked at the wrong spot. The one it let out
+        last is counted once she has her name or the place lets out the next:
+        she may stand in it for minutes yet."""
         if self._since is None:
             return 0, 0
         left = self.provider.left(self.name, self._since)
+        if left and not (self._named and self._named[-1] >= left[-1]):
+            left = left[:-1]
         self._named = [at for at in self._named if left and at >= left[0]]
         return len(left), min(len(left), len(self._named))
 

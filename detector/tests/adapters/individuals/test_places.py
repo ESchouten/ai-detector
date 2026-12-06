@@ -150,15 +150,22 @@ def test_with_only_an_exit_the_track_first_seen_there_is_who_the_provider_named(
 
 
 def test_a_place_tells_how_many_it_let_out_and_how_many_of_them_got_the_name():
-    robot = Robot(named=[(4, "73"), (20, "412")], out=[2, 5])
+    robot = Robot(named=[(4, "73")], out=[2, 5])
     place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
     assert place.tally() == (0, 0)
-    # Whoever the place let out before it was watched here is not counted.
-    assert walk(place, [{}] * 3 + [{1: COMING}] * 4, start=3) == {1: (8, "73")}
+    # Whoever the place let out before it was watched here is not counted,
+    # and 73 not while she may still stand in it.
+    assert walk(place, [{}] * 3, start=3) == {}
+    assert place.tally() == (0, 0)
+    assert walk(place, [{1: COMING}] * 4, start=6) == {1: (8, "73")}
     assert place.tally() == (1, 1)
-    # 412 is let out as well, and the camera first sees her elsewhere.
+    # 412 is let out as well, and the camera first sees her elsewhere: she
+    # counts once the place lets out the next.
+    robot.said.append((at(20), "412"))
     robot.out.append(at(25))
     assert walk(place, [{2: OUTSIDE}] * 5, start=26) == {}
+    assert place.tally() == (1, 1)
+    robot.out.append(at(40))
     assert place.tally() == (2, 1)
     # What the provider no longer remembers is not counted either.
     robot.out = robot.out[2:]

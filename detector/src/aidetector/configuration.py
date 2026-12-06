@@ -469,8 +469,9 @@ class DepartureConfig(_ConfigModel):
     who is, and whether the provider's word is about it."""
 
     inside_min: PositiveDuration = Field(
-        description="Seconds its box centre must have been inside the place, "
-        "or inside the exit of a place that has one, where it has then come out."
+        description="Seconds its box centre must have been inside the place. "
+        "For a place with an exit, seconds it must still be followed after it "
+        "came into the exit, where it has then come out."
     )
     outside_min: Duration = Field(
         description="Seconds it must then have been outside the place, to have "
@@ -592,23 +593,21 @@ class VisitConfig(_ConfigModel):
         "picture; one that touches two is never kept.",
     )
     covered_max: Probability = Field(
-        description="Share of its box that may lie under another box on a "
-        "picture that is kept."
-    )
-    contact_min: Probability = Field(
-        description="Share of its box under another box, or of the other box "
-        "under its, from which the two touch. A picture taken meanwhile, or "
-        "with more of its box under another than may be, is not kept: it only "
-        "says whether the track still shows the same individual.",
+        description="Share of its box that may lie inside the outlines of "
+        "others on a picture that is kept; one without an outline counts with "
+        "its box. A picture with more of it under another is taken and not "
+        "kept: it only says whether the track still shows the same individual.",
     )
     lost_max: Duration = Field(
         description="Seconds after a followed track was last seen in which a "
         "new track can go on under its name and with its pictures: a tracker "
-        "may give an individual a new number.",
+        "may give an individual a new number. Only with a model that "
+        "recognises; without one a new track is never taken for a lost one.",
     )
     lost_same_min: Probability = Field(
         description="How like one of that track's pictures the new track's "
-        "first picture has to be for it, as cosine likeness. It asks more "
+        "first picture has to be for it, as the model that recognises sees "
+        "them, as cosine likeness. It asks more "
         "than `same_min`: a track says by itself that it is still the same "
         "individual, and a new one beside it does not.",
     )

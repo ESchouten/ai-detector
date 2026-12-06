@@ -21,8 +21,9 @@ from aidetector.domain.models import Area, inside
 
 logger = logging.getLogger(__name__)
 # Seconds without its box after which a track in a place is forgotten. How
-# long it must have been inside and then outside to have left, or in the exit
-# to have come out, and which word of the provider is about it, are
+# long it must have been inside and then outside to have left, or followed
+# since it came into the exit to have come out, and which word of the provider
+# is about it, are
 # `providers.departure` in the configuration.
 FORGOTTEN = 30.0
 
@@ -47,11 +48,10 @@ class _Stay:
     last: datetime | None = None
     outside: datetime | None = None
     left: bool = False
-    # With an exit: whether it may come from the place, and since it was
-    # last in the place when it came into the exit and for how many seconds.
+    # With an exit: whether it may come from the place, and when it came into
+    # the exit since it was last in the place.
     near: bool = False
     came: datetime | None = None
-    out: float = 0.0
 
 
 class ProviderPlace:
@@ -91,13 +91,12 @@ class ProviderPlace:
             if inside(self.area, *centre):
                 stay.inside += step
                 stay.last, stay.outside = now, None
-                stay.near, stay.came, stay.out = True, None, 0.0
+                stay.near, stay.came = True, None
                 continue
             if stay.outside is None:
                 stay.outside = now
             if self.exit is not None and inside(self.exit, *centre):
                 stay.came = stay.came or now
-                stay.out += step
 
     def _name(self, now: datetime, track_id: int, stay: _Stay) -> str | None:
         """Who the provider says the track that left is, unless it only stood
@@ -128,15 +127,16 @@ class ProviderPlace:
         return None
 
     def _come_out(self, now: datetime, track_id: int, stay: _Stay) -> str | None:
-        """Who the provider says the track is that has been in the exit for
-        long enough, unless it cannot have come out of the place: it was
-        never in the place nor first seen in the exit, or the place was busy
-        with its visitor, who is still inside."""
+        """Who the provider says the track is that came into the exit long
+        enough ago, wherever it is now: one may cross the exit in less. Not
+        one that cannot have come out of the place: it was never in the place
+        nor first seen in the exit, or the place was busy with its visitor,
+        who is still inside."""
         if (
             stay.left
             or not stay.near
             or stay.came is None
-            or stay.out < self.rules.inside_min
+            or (now - stay.came).total_seconds() < self.rules.inside_min
         ):
             return None
         if self.provider.serving(self.name, stay.came):

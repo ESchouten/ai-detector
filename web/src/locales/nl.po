@@ -3755,6 +3755,7 @@ msgid "A picture to name no longer exists. Reload the page."
 msgstr "Een foto die je wilt benoemen bestaat niet meer. Laad de pagina opnieuw."
 
 #: src/routes/(admin)/identities/+page.server.ts
+#: src/routes/(admin)/identities/+page.server.ts
 msgid "Reload the page and try again."
 msgstr "Laad de pagina opnieuw en probeer het nog eens."
 
@@ -4540,3 +4541,7 @@ msgstr "Waar het staat"
 #: src/lib/components/detection-area.svelte
 msgid "Where it comes out"
 msgstr "Waar het uitkomt"
+
+#: src/routes/(admin)/identities/sighting-group.svelte
+msgid "Discard"
+msgstr "Weggooien"

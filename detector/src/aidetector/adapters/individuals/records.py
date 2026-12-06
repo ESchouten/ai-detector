@@ -2,7 +2,7 @@
 
 ```text
 individuals/
-├── names.json                 written by people: sighting ID -> name, and which were a Yes
+├── names.json                 written by people: sighting ID -> name, which were a Yes, and which to remove
 ├── provided.json              written by the detector: sighting ID -> the name its track had, and who gave it
 ├── sharing.json               written by the web application: this farm's code and key in exports
 ├── groups.json                written by the detector: unnamed look-alikes
@@ -101,6 +101,9 @@ class NamesFile(BaseModel):
     confirmed: list[SightingId] = []
     # Sightings a person took a provider's name off.
     unnamed: list[SightingId] = []
+    # Sightings without a name that a person threw away; the detector removes
+    # them.
+    discarded: list[SightingId] = []
 
 
 class Given(BaseModel):

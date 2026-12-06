@@ -3768,6 +3768,7 @@ msgid "A picture to name no longer exists. Reload the page."
 msgstr "Una foto para nombrar ya no existe. Recargue la página."
 
 #: src/routes/(admin)/identities/+page.server.ts
+#: src/routes/(admin)/identities/+page.server.ts
 msgid "Reload the page and try again."
 msgstr "Recargue la página e inténtelo de nuevo."
 
@@ -4559,3 +4560,7 @@ msgstr "Dónde está"
 #: src/lib/components/detection-area.svelte
 msgid "Where it comes out"
 msgstr "Por dónde sale"
+
+#: src/routes/(admin)/identities/sighting-group.svelte
+msgid "Discard"
+msgstr "Descartar"

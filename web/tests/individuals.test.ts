@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { unzipSync } from 'fflate';
@@ -151,7 +151,8 @@ test('naming writes the whole names file the detector reads, and a name can be t
 		version: 1,
 		names: { [id('1')]: '412', [id('2')]: '412', [id('3')]: '87' },
 		confirmed: [],
-		unnamed: []
+		unnamed: [],
+		discarded: []
 	});
 	const overview = await folder.overview();
 	assert.deepEqual(
@@ -237,6 +238,44 @@ test('a sighting has the name an identity provider gave it, until a person names
 	assert.deepEqual(await unnamed(), [id('1'), id('2')]);
 	await folder.name([id('1')], '412');
 	assert.deepEqual(await unnamed(), [id('2')]);
+});
+
+test('a sighting thrown away is listed no more, and is left for the detector to remove while it has no name', async (t) => {
+	const directory = await temporaryDirectory(t, 'individuals-');
+	const folder = new IndividualsFolder(directory);
+	for (const digit of ['1', '2', '3', '4'])
+		await sighting(directory, id(digit), `2026-10-0${digit}T12:00:00`);
+	await writeFile(
+		path.join(directory, 'provided.json'),
+		JSON.stringify({ version: 1, names: { [id('4')]: { name: '87', by: 'agrigate' } } })
+	);
+	await groups(directory, [[id('1'), id('2')], []]);
+	const discarded = async () =>
+		JSON.parse(await readFile(path.join(directory, 'names.json'), 'utf8')).discarded;
+
+	// Only one without a name is thrown away: not a provider's either.
+	await folder.name([id('3')], '412');
+	await folder.discard([id('1'), id('3'), id('4')]);
+	assert.deepEqual(await discarded(), [id('1')]);
+	const overview = await folder.overview();
+	assert.deepEqual(
+		overview.groups.map((group) => group.ids),
+		[[id('2')]]
+	);
+	assert.equal(overview.unnamed, 1);
+	assert.deepEqual(
+		overview.named.map((identity) => identity.name),
+		['87', '412']
+	);
+
+	// Named after all, it stays; one the detector removed is listed no longer.
+	await folder.name([id('1')], '233');
+	assert.deepEqual(await discarded(), []);
+	await folder.discard([id('2')]);
+	assert.deepEqual(await discarded(), [id('2')]);
+	await rm(path.join(directory, 'sightings', id('2')), { recursive: true });
+	await folder.unname([id('3')]);
+	assert.deepEqual(await discarded(), []);
 });
 
 test('only existing sightings can be named and only their pictures are served', async (t) => {

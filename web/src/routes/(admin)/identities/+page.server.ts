@@ -23,6 +23,13 @@ export const load: PageServerLoad = async () => {
 	return { overview: await individuals.overview(), cameras };
 };
 
+/** The sightings a form lists, or null when they are not sighting IDs. */
+async function listed(request: Request): Promise<string[] | null> {
+	const form = await request.formData();
+	const parsed = v.safeParse(v.array(sightingIdInput), form.getAll('sighting'));
+	return parsed.success ? parsed.output : null;
+}
+
 export const actions: Actions = {
 	name: async ({ request }) => {
 		const form = await request.formData();
@@ -43,9 +50,13 @@ export const actions: Actions = {
 		return { named: parsed.output.name };
 	},
 	unname: async ({ request }) => {
-		const form = await request.formData();
-		const parsed = v.safeParse(v.array(sightingIdInput), form.getAll('sighting'));
-		if (!parsed.success) return fail(400, { message: 'Reload the page and try again.' });
-		await individuals.unname(parsed.output);
+		const sightings = await listed(request);
+		if (!sightings) return fail(400, { message: 'Reload the page and try again.' });
+		await individuals.unname(sightings);
+	},
+	discard: async ({ request }) => {
+		const sightings = await listed(request);
+		if (!sightings) return fail(400, { message: 'Reload the page and try again.' });
+		await individuals.discard(sightings);
 	}
 };

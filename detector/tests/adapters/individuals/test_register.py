@@ -558,6 +558,32 @@ def test_only_the_latest_unnamed_sightings_are_kept(tmp_path, monkeypatch):
     assert older.sighting not in {s for g in groups(register) for s in g.sightings}
 
 
+def test_a_sighting_a_person_threw_away_is_removed_unless_it_has_a_name(tmp_path):
+    register = register_of(tmp_path)
+    identifier = TrackIdentifier(register)
+    named, thrown, waiting = (
+        identifier.identify(event(day, [(day, "412", PLACES[0])]), "e" * 32)[0]
+        for day in (1, 2, 3)
+    )
+    groups(register)
+    (register.directory / "names.json").write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "names": {named.sighting: "412"},
+                "discarded": [named.sighting, thrown.sighting],
+            }
+        ),
+        encoding="utf-8",
+    )
+    # Heard when the names are next read, with no new sighting to group.
+    register.known()
+    assert {s for g in groups(register) for s in g.sightings} == {waiting.sighting}
+    assert sorted(path.name for path in register.sightings.iterdir()) == sorted(
+        [".pending", named.sighting, waiting.sighting]
+    )
+
+
 def watch_waiting(identifier, seconds, cows, start=0):
     """Observe cows once a second, letting the model finish in between."""
     for second in range(start, start + seconds):

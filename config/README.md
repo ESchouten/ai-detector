@@ -116,6 +116,17 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
         "unseen_max": 1.5,
         "appeared_max": 2,
         "early_max": 10
+      },
+      "finding": {
+        "columns": 32,
+        "rows": 24,
+        "before": 5,
+        "after": 5,
+        "waited_max": 600,
+        "lived_min": 3,
+        "let_out_min": 10,
+        "share_min": 0.5,
+        "contrast_min": 5
       }
     }
   },

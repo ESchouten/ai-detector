@@ -2267,6 +2267,7 @@ msgstr "Подождите…"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
@@ -4193,6 +4194,7 @@ msgid "Undo corner"
 msgstr "Отменить угол"
 
 #: src/lib/components/detection-area.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
 msgid "Clear"
 msgstr "Очистить"
 
@@ -4267,7 +4269,7 @@ msgstr "Нет"
 msgid "This picture was named {0} before."
 msgstr "Это фото раньше получило имя {0}."
 
-#: src/lib/components/detection-area.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
 msgid "Not in this picture"
 msgstr "Нет на этом изображении"
 
@@ -4332,11 +4334,6 @@ msgstr[3] "Выбрано # снимка."
 #: src/lib/server/configuration/store.ts
 msgid "Turn on identities before connecting an identity provider."
 msgstr "Сначала включите особей, а затем подключайте источник имён."
-
-#. 0: place
-#: src/lib/components/detection-area.svelte
-msgid "Tap the corners of the spot where an individual stands while {0} reads who it is. One that stood there and walks away gets that name."
-msgstr "Коснитесь углов места, где стоит особь, пока {0} считывает, кто это. Особь, которая стояла там и уходит, получает это имя."
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Identity providers"
@@ -4563,23 +4560,27 @@ msgstr "Прочитано с самого робота."
 msgid "Read from {0}."
 msgstr "Прочитано из {0}."
 
-#. 0: place
-#: src/lib/components/detection-area.svelte
-msgid "Does the camera hardly see who stands there, as in a dark milking box? Then also tap the corners of where an individual comes out of {0}. One that comes out there gets that name instead."
-msgstr "Камера почти не видит, кто там стоит, например в тёмном доильном боксе? Тогда коснитесь также углов места, где особь выходит из {0}. Это имя тогда получает особь, которая там выходит."
-
-#: src/lib/components/detection-area.svelte
-msgid "What to mark"
-msgstr "Что отметить"
-
-#: src/lib/components/detection-area.svelte
-msgid "Where it stands"
-msgstr "Где стоит"
-
-#: src/lib/components/detection-area.svelte
-msgid "Where it comes out"
-msgstr "Где выходит"
-
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Discard"
 msgstr "Удалить"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "The dashed lines show how it was marked before. Your tap replaces them."
+msgstr "Пунктирные линии показывают, как это было отмечено раньше. Касание заменит их."
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Put the box here"
+msgstr "Поставить рамку сюда"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Smaller"
+msgstr "Меньше"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Larger"
+msgstr "Больше"
+
+#. 0: place.name; 1: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Tap where an individual comes out of {0}, just outside its gate, and make the box about its size. The one the camera first sees in the box gets the name {1} gave. <0/>"
+msgstr "Коснитесь места, где особь выходит из {0}, сразу за воротами, и сделайте рамку примерно её размера. Особь, которую камера впервые увидит в рамке, получает имя от {1}. <0/>"

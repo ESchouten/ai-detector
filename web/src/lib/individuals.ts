@@ -90,10 +90,10 @@ export interface ProviderPlace {
 	connected: boolean;
 	/** Who the place identified last, and when, in milliseconds since 1970; null before anyone. */
 	last: { name: string; at: number } | null;
-	/** Where it is marked in camera pictures, as fractions of each picture, by camera ID. */
-	areas: Record<string, [number, number][]>;
-	/** Where an individual comes out of it, for the cameras on which that is marked too. */
+	/** Where an individual comes out of it in camera pictures, as fractions of each picture, by camera ID. */
 	exits: Record<string, [number, number][]>;
+	/** Where it stands itself, on the cameras where an earlier version marked that too. */
+	areas: Record<string, [number, number][]>;
 }
 
 /** Why the provider's places are not listed: no answer that is understood, or a refused token. */
@@ -119,15 +119,78 @@ const fraction = v.pipe(v.number(), v.minValue(0), v.maxValue(1));
 const areaInput = v.array(v.tuple([fraction, fraction]));
 
 /**
- * A place's area in a camera's picture, and where an individual comes out of it; fewer than three
- * corners take the place off the camera, or leave it without an exit.
+ * Where an individual comes out of a place, in a camera's picture; fewer than three corners take
+ * the place off the camera.
  */
 export const placeInput = v.object({
 	camera: v.string(),
 	place: v.pipe(v.string(), v.trim(), v.minLength(1)),
-	area: areaInput,
-	exit: v.optional(areaInput, [])
+	exit: areaInput
 });
+
+/** A box in a picture by its middle and its size, as fractions of the picture. */
+export interface PictureBox {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+
+/** The corners of a box, moved to lie inside the picture where it reached over the edge. */
+export function boxCorners({ x, y, width, height }: PictureBox): [number, number][] {
+	const start = (middle: number, length: number) =>
+		Math.max(0, Math.min(1 - length, middle - length / 2));
+	const [left, top] = [start(x, width), start(y, height)];
+	const [right, bottom] = [Math.min(1, left + width), Math.min(1, top + height)];
+	return [
+		[left, top],
+		[right, top],
+		[right, bottom],
+		[left, bottom]
+	];
+}
+
+/** The box around an area's corners. */
+export function boxAround(area: [number, number][]): PictureBox | undefined {
+	if (!area.length) return undefined;
+	const [xs, ys] = [area.map(([x]) => x), area.map(([, y]) => y)];
+	const [left, right, top, bottom] = [
+		Math.min(...xs),
+		Math.max(...xs),
+		Math.min(...ys),
+		Math.max(...ys)
+	];
+	return {
+		x: (left + right) / 2,
+		y: (top + bottom) / 2,
+		width: right - left,
+		height: bottom - top
+	};
+}
+
+// How far from a spot a box still tells how large an individual is there, and the size taken
+// before any box was seen, as fractions of the picture.
+const NEAR = 0.08;
+const UNSEEN = { width: 0.2, height: 0.25 };
+
+/**
+ * How large an individual is at a spot in the picture: the middle size of the boxes seen close
+ * to it, which holds the camera's distance and lens, or of all boxes where none was close.
+ */
+export function sizeAt(
+	seen: PictureBox[],
+	x: number,
+	y: number
+): { width: number; height: number } {
+	const near = seen.filter((box) => Math.hypot(box.x - x, box.y - y) <= NEAR);
+	const boxes = near.length ? near : seen;
+	if (!boxes.length) return UNSEEN;
+	const middle = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1];
+	return {
+		width: middle(boxes.map((box) => box.width)),
+		height: middle(boxes.map((box) => box.height))
+	};
+}
 
 /**
  * The identity preset to turn on, in one of its modes, the cameras its detector watches, and the

@@ -325,18 +325,19 @@ export class ConfigurationStore {
 	}
 
 	/**
-	 * Mark a place of the identity provider in a camera's picture, with where an individual comes
-	 * out of it when that is marked too, or take it off that camera.
+	 * Mark where an individual comes out of a place of the identity provider in a camera's picture,
+	 * or take the place off that camera. The place's own area, which an earlier version marked as
+	 * well, goes: it would still decide who gets the name.
 	 */
-	savePlace({ camera, place, area, exit = [] }: v.InferInput<typeof placeInput>): Promise<void> {
+	savePlace({ camera, place, exit }: v.InferInput<typeof placeInput>): Promise<void> {
 		return this.update(({ config, app }) => {
 			const agrigate = config.individuals?.providers?.agrigate;
 			const source = app.streams.find((stream) => stream.id === camera)?.source;
 			if (!agrigate || !source) throw new ConfigurationError('This camera no longer exists.');
-			const marked = area.length >= 3;
-			agrigate.places = markedAreas(agrigate.places, source, place, area);
-			agrigate.exits = markedAreas(agrigate.exits, source, place, marked ? exit : []);
+			agrigate.exits = markedAreas(agrigate.exits, source, place, exit);
+			agrigate.places = markedAreas(agrigate.places, source, place, []);
 			if (!Object.keys(agrigate.exits).length) delete agrigate.exits;
+			if (!Object.keys(agrigate.places).length) delete agrigate.places;
 		});
 	}
 

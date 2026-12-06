@@ -6,7 +6,6 @@
 	import { Input } from '$lib/components/ui/input';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Field from '$lib/components/ui/field';
-	import DetectionArea from '$lib/components/detection-area.svelte';
 	import SecretInput from '$lib/components/secret-input.svelte';
 	import { recentMoment } from '$lib/format';
 	import { AGRIGATE_ADDRESS, providerInput, type ProviderPlace } from '$lib/individuals';
@@ -16,6 +15,7 @@
 		saveIdentityProvider,
 		savePlace
 	} from '$lib/remote/identities.remote';
+	import PlaceExit from './place-exit.svelte';
 
 	// An identity provider knows who is at a place, as a milking robot knows who it milks. Agrigate's
 	// farm service is one, and a place marked in a camera's picture ties what it says to the
@@ -164,7 +164,9 @@
 			{#if saved?.places.length}
 				<ul class="flex flex-col divide-y border-t">
 					{#each saved.places as place (place.name)}
-						{@const marked = cameras.filter((camera) => place.areas[camera.id])}
+						{@const marked = cameras.filter(
+							(camera) => place.exits[camera.id] ?? place.areas[camera.id]
+						)}
 						<li
 							class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3 pb-3 last:pb-0"
 						>
@@ -207,7 +209,7 @@
 							<div class="flex flex-wrap gap-2">
 								{#each cameras as camera (camera.id)}
 									<Button
-										variant={place.areas[camera.id] ? 'secondary' : 'outline'}
+										variant={marked.includes(camera) ? 'secondary' : 'outline'}
 										size="sm"
 										disabled={pending}
 										onclick={() => (marking = { place, camera })}
@@ -239,13 +241,10 @@
 	<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
 		{#if marking}
 			{@const { place, camera } = marking}
-			<DetectionArea
+			<PlaceExit
 				{camera}
-				place={place.name}
-				area={place.areas[camera.id] ?? []}
-				exit={place.exits[camera.id] ?? []}
-				onDone={(area, exit) =>
-					change(() => savePlace({ camera: camera.id, place: place.name, area, exit }))}
+				{place}
+				onDone={(exit) => change(() => savePlace({ camera: camera.id, place: place.name, exit }))}
 			/>
 		{/if}
 	</Dialog.Content>

@@ -81,8 +81,11 @@ def test_a_place_is_busy_from_the_start_of_a_visit_until_its_end(farm):
         assert agrigate.named("Robot 1", LONG_AGO, at(420)) == "73"
         assert agrigate.named("Robot 1", LONG_AGO, at(499)) == "412"
         # It let out the one it served and the one it refused.
-        assert agrigate.left("Robot 1", LONG_AGO) == [at(400), at(431)]
-        assert agrigate.left("Robot 1", at(400)) == [at(431)]
+        assert agrigate.left("Robot 1", LONG_AGO) == [
+            (at(400), "73"),
+            (at(431), "412"),
+        ]
+        assert agrigate.left("Robot 1", at(400)) == [(at(431), "412")]
 
 
 def test_the_token_is_sent_and_a_refusal_is_told_once_without_it(caplog, monkeypatch):

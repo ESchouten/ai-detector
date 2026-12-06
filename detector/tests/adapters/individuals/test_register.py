@@ -1066,7 +1066,7 @@ class Robot:
 
     def left(self, place, after):
         # It lets one out four seconds into every day's visit.
-        return [after.replace(second=4)] if after.second < 4 else []
+        return [(after.replace(second=4), "")] if after.second < 4 else []
 
 
 DEPARTURE = DepartureConfig(**cow()["providers"]["departure"])

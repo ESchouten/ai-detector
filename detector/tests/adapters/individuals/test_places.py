@@ -16,12 +16,13 @@ def at(second):
 
 
 class Robot:
-    """A provider that names whoever it was told, at the seconds it was told."""
+    """A provider that names whoever it was told, at the seconds it was told,
+    and lets out whoever it was told then."""
 
     def __init__(self, named=(), visits=(), out=()):
         self.said = [(at(second), name) for second, name in named]
         self.visits = [(at(start), at(end)) for start, end in visits]
-        self.out = [at(second) for second in out]
+        self.out = [(at(second), name) for second, name in out]
 
     def named(self, place, after, until):
         assert place == "Robot 1"
@@ -32,7 +33,7 @@ class Robot:
         return any(start <= at < end for start, end in self.visits)
 
     def left(self, place, after):
-        return [moment for moment in self.out if moment > after]
+        return [(moment, name) for moment, name in self.out if moment > after]
 
 
 def walk(place, steps, start=0):
@@ -120,8 +121,8 @@ EXIT = ((0.5, 0), (1, 0), (1, 0.4), (0.5, 0.4))
 COMING = (0.75, 0.2)
 
 
-def test_with_an_exit_the_track_that_comes_out_there_is_who_the_provider_named():
-    robot = Robot(named=[(0, "73"), (10, "412"), (20, "87")])
+def test_with_an_exit_the_track_that_comes_out_there_is_who_the_place_let_out():
+    robot = Robot(out=[(0, "73"), (10, "412"), (20, "87")])
     place = ProviderPlace("Robot 1", AREA, robot, RULES, EXIT)
     # The camera never saw her in the place: she is first seen in its exit,
     # and has her name once she has been there for two seconds.
@@ -131,26 +132,59 @@ def test_with_an_exit_the_track_that_comes_out_there_is_who_the_provider_named()
     steps = [{1: COMING, 2: INSIDE}] * 3 + [{1: COMING, 2: COMING}] * 3
     assert walk(place, steps, start=11) == {2: (16, "412")}
     # One that crosses the exit in less has it as soon, wherever she is then.
-    robot.said.append((at(16), "15"))
+    robot.out.append((at(16), "15"))
     assert walk(place, [{5: COMING}] + [{5: OUTSIDE}] * 3, start=17) == {5: (19, "15")}
     # One that comes into the exit from elsewhere did not come out of the
     # place, and the name is still there for the one that does.
-    steps = [{3: OUTSIDE}] * 2 + [{3: COMING}] * 4 + [{3: COMING, 4: COMING}] * 3
-    assert walk(place, steps, start=21) == {4: (29, "87")}
+    steps = [{3: OUTSIDE}] * 4 + [{3: COMING}] * 4 + [{3: COMING, 4: COMING}] * 3
+    assert walk(place, steps, start=21) == {4: (31, "87")}
 
 
-def test_with_only_an_exit_the_track_first_seen_there_is_who_the_provider_named():
-    robot = Robot(named=[(0, "73"), (10, "412")])
+def test_with_only_an_exit_the_track_first_seen_there_is_who_the_place_let_out():
+    robot = Robot(out=[(0, "73"), (10, "412")])
     place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
     assert walk(place, [{1: COMING}] * 4, start=3) == {1: (5, "73")}
     # Nothing says that one seen elsewhere before came out of the place, also
     # where the place's own area would have been.
-    steps = [{2: INSIDE}] * 2 + [{2: COMING}] * 4 + [{2: COMING, 3: COMING}] * 3
-    assert walk(place, steps, start=11) == {3: (19, "412")}
+    steps = [{2: INSIDE}] * 4 + [{2: COMING}] * 4 + [{2: COMING, 3: COMING}] * 3
+    assert walk(place, steps, start=11) == {3: (21, "412")}
+
+
+def test_a_track_first_seen_just_beside_the_exit_a_moment_before_came_out_too():
+    robot = Robot(out=[(0, "73")])
+    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    # Her first box lies beside the exit; two seconds later she is in it.
+    steps = [{1: INSIDE}] * 2 + [{1: COMING}] * 3
+    assert walk(place, steps, start=3) == {1: (7, "73")}
+
+
+def test_a_track_that_comes_out_before_the_place_says_so_waits_for_its_word():
+    robot = Robot(named=[(0, "73")])
+    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    # The place has read 73 and has not let her out yet: that names nobody.
+    assert walk(place, [{1: COMING}] * 5, start=3) == {}
+    robot.out.append((at(8), "73"))
+    assert walk(place, [{1: COMING}] * 3, start=8) == {1: (8, "73")}
+    # One that came out longer before the place lets the next out is not her.
+    robot.said.append((at(20), "412"))
+    assert walk(place, [{2: COMING}] * 13, start=21) == {}
+    robot.out.append((at(34), "412"))
+    assert walk(place, [{2: COMING}] * 3, start=34) == {}
+    assert walk(place, [{3: COMING}] * 3, start=37) == {3: (39, "412")}
+
+
+def test_whom_a_place_let_out_is_not_who_comes_out_once_it_has_named_the_next():
+    robot = Robot(named=[(4, "412")], out=[(0, "73")])
+    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    # 73 was never seen coming out; the place has read 412 since.
+    assert walk(place, [{1: COMING}] * 13, start=5) == {}
+    # 412 is refused and comes out as the place says so.
+    robot.out.append((at(19), "412"))
+    assert walk(place, [{2: COMING}] * 4, start=18) == {2: (20, "412")}
 
 
 def test_a_place_tells_how_many_it_let_out_and_how_many_of_them_got_the_name():
-    robot = Robot(named=[(4, "73")], out=[2, 5])
+    robot = Robot(out=[(2, "15"), (5, "73")])
     place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
     assert place.tally() == (0, 0)
     # Whoever the place let out before it was watched here is not counted,
@@ -161,28 +195,27 @@ def test_a_place_tells_how_many_it_let_out_and_how_many_of_them_got_the_name():
     assert place.tally() == (1, 1)
     # 412 is let out as well, and the camera first sees her elsewhere: she
     # counts once the place lets out the next.
-    robot.said.append((at(20), "412"))
-    robot.out.append(at(25))
+    robot.out.append((at(25), "412"))
     assert walk(place, [{2: OUTSIDE}] * 5, start=26) == {}
     assert place.tally() == (1, 1)
-    robot.out.append(at(40))
+    robot.out.append((at(40), "87"))
     assert place.tally() == (2, 1)
     # What the provider no longer remembers is not counted either.
     robot.out = robot.out[2:]
     assert place.tally() == (1, 0)
 
 
-def test_who_is_named_after_a_track_came_out_is_the_next_one_coming_in():
-    robot = Robot(named=[(0, "73"), (4, "412")])
+def test_each_one_a_place_lets_out_names_one_track_that_comes_out():
+    robot = Robot(out=[(0, "73"), (4, "412")])
     place = ProviderPlace("Robot 1", AREA, robot, RULES, EXIT)
     assert walk(place, [{1: COMING}] * 4, start=3) == {1: (5, "73")}
-    # Each word names one track: nobody was named since 412, who came out.
+    # 412 was let out since 73 came out, and nobody after her.
     assert walk(place, [{2: COMING}] * 4, start=7) == {2: (9, "412")}
-    assert walk(place, [{3: COMING}] * 4, start=11) == {}
+    assert walk(place, [{3: COMING}] * 13, start=11) == {}
 
 
 def test_a_track_in_the_exit_while_the_place_is_busy_did_not_come_out_of_it():
-    robot = Robot(named=[(0, "73")], visits=[(1, 30)])
+    robot = Robot(named=[(0, "73")], visits=[(1, 30)], out=[(30, "73")])
     place = ProviderPlace("Robot 1", AREA, robot, RULES, EXIT)
     assert walk(place, [{2: COMING}] * 4, start=5) == {}
     # It is not who comes out after the visit either, however long it stays;
@@ -190,6 +223,6 @@ def test_a_track_in_the_exit_while_the_place_is_busy_did_not_come_out_of_it():
     steps = [{2: COMING}] * 2 + [{1: COMING, 2: COMING}] * 4
     assert walk(place, steps, start=29) == {1: (33, "73")}
     # Seen in the place again, it can come out of it like any other.
-    robot.said.append((at(40), "412"))
+    robot.out.append((at(40), "412"))
     steps = [{2: INSIDE}] * 2 + [{2: COMING}] * 3
     assert walk(place, steps, start=41) == {2: (45, "412")}

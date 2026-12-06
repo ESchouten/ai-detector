@@ -481,8 +481,8 @@ class DepartureConfig(_ConfigModel):
     named_min: Duration = Field(
         description="Seconds before it was last inside by which the provider "
         "must have spoken; who is named just then is the next one coming in. "
-        "Not for a place with an exit, where the provider must have spoken "
-        "before it came into the exit."
+        "Not for a place with an exit, where `early_max` says how much later "
+        "the provider may speak."
     )
     named_max: PositiveDuration = Field(
         description="Seconds before it was last inside, or before it came "
@@ -491,6 +491,16 @@ class DepartureConfig(_ConfigModel):
     unseen_max: PositiveDuration = Field(
         description="Seconds without its box after which another individual no "
         "longer counts as inside the place. Not for a place with an exit."
+    )
+    appeared_max: Duration = Field(
+        description="For a place with an exit: seconds after it was first seen "
+        "within which one that comes into the exit counts as first seen there; "
+        "an individual that steps out is often first seen just beside it."
+    )
+    early_max: Duration = Field(
+        description="For a place with an exit: seconds one that came out waits "
+        "for the place to say that it let it out; the camera may see it "
+        "leave before the place says so."
     )
 
 

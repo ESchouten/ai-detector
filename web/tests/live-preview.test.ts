@@ -229,13 +229,13 @@ test('a box shows the name it is recognised by, and only suggests one when unsur
 	);
 });
 
-test('a pill shows who a box is once it resembles someone, and while naming even before', () => {
+test('a pill shows who a box is once it has a name or resembles someone', () => {
 	const unnamed = { sighting: 'a'.repeat(32), name: null, candidates: [] };
 	const resembles = { ...unnamed, candidates: [{ name: '412', score: 0.4 }] };
-	assert.equal(showsPill(box, true), false);
-	assert.equal(showsPill({ ...box, identity: unnamed }, false), false);
-	assert.equal(showsPill({ ...box, identity: unnamed }, true), true);
-	assert.equal(showsPill({ ...box, identity: resembles }, false), true);
+	assert.equal(showsPill(box), false);
+	assert.equal(showsPill({ ...box, identity: unnamed }), false);
+	assert.equal(showsPill({ ...box, identity: resembles }), true);
+	assert.equal(showsPill({ ...box, identity: { ...unnamed, name: '412' } }), true);
 });
 
 test('a pill points at the top of the outline nearest its middle', () => {

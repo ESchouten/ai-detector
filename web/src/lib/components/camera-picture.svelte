@@ -34,7 +34,7 @@
 		selected?: string;
 		/** Drawn over the picture, given its size in pixels. */
 		overlay?: Snippet<[{ width: number; height: number }]>;
-		/** Gives the box the picture's own shape, so a picture to draw on is as large as fits. */
+		/** Gives the box the picture's own shape, so a picture to draw or tap on is as large as fits. */
 		ownShape?: boolean;
 	} = $props();
 	let size = $state<{ width: number; height: number }>();

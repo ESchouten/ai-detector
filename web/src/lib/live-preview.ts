@@ -75,17 +75,10 @@ export function identityLabel(identity: DetectionBox['identity']): string | null
 	return guess === undefined ? null : `${guess}?`;
 }
 
-/** Recognised or given a name, only guessed from a likeness, or not named at all. */
-export type IdentityState = 'recognised' | 'resembles' | 'unnamed';
-
-export function identityState(identity: Identity): IdentityState {
-	if (identity.name !== null) return 'recognised';
-	return identityGuess(identity) === undefined ? 'unnamed' : 'resembles';
-}
-
-/** A box shows who it is as a pill once it resembles someone, and while naming always. */
-export function showsPill(box: DetectionBox, naming: boolean): boolean {
-	return box.identity !== null && (naming || identityState(box.identity) !== 'unnamed');
+/** A box shows who it is as a pill once it has a name or resembles someone. One without
+ * either has only its outline, so nothing stands in front of the others. */
+export function showsPill(box: DetectionBox): boolean {
+	return identityLabel(box.identity) !== null;
 }
 
 /** Where a box's pill points: the top of its outline nearest the middle, so an

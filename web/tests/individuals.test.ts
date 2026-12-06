@@ -400,6 +400,15 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 	assert.deepEqual((await store.read()).config.individuals?.providers, { departure, readers });
 });
 
+test('how the naming at a place goes is read as the detector wrote it, and nothing before it did', async (t) => {
+	const directory = await temporaryDirectory(t, 'individuals-');
+	const folder = new IndividualsFolder(directory);
+	assert.deepEqual(await folder.tallies(), {});
+	const places = { 'rtsp://camera.local/barn': { 'Robot 1': { left: 8, named: 6 } } };
+	await writeJson(path.join(directory, 'places.json'), { version: 1, places });
+	assert.deepEqual(await folder.tallies(), places);
+});
+
 test('the box where an individual comes out is as large as the boxes seen near the tap, and stays in the picture', () => {
 	const seen = [
 		{ x: 0.5, y: 0.4, width: 0.2, height: 0.3 },

@@ -195,6 +195,15 @@
 										Choose a camera to mark it in the picture.
 									{/if}
 								</p>
+								<!-- Far fewer names than individuals says the place is marked at the wrong spot. -->
+								{#each marked as camera (camera.id)}
+									{@const tally = place.named[camera.id]}
+									{#if tally?.left}
+										<p class="text-sm text-muted-foreground">
+											Named on {camera.label}: {tally.named} of the last {tally.left} that left.
+										</p>
+									{/if}
+								{/each}
 								<!-- What the place last said, so a person sees that it speaks. -->
 								{#if place.kind && !place.connected}
 									<p class="text-sm text-danger-foreground">Agrigate does not hear from it now.</p>

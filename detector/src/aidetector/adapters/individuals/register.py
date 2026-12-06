@@ -33,6 +33,7 @@ from aidetector.adapters.individuals.records import (
     Given,
     GroupsFile,
     NamesFile,
+    PlacesFile,
     ProvidedFile,
     ReadCrop,
     ReadRecord,
@@ -40,6 +41,7 @@ from aidetector.adapters.individuals.records import (
     SightingGroup,
     SightingRecord,
     Suggestion,
+    Tally,
 )
 from aidetector.adapters.individuals.scoring import (
     Decision,
@@ -822,6 +824,8 @@ class Register:
         # The names tracks had when their pictures were kept, oldest first;
         # read from provided.json once.
         self._provided: dict[str, Given] | None = None
+        # Per source and place, how the naming at an identity provider's place goes.
+        self._tallies: dict[str, dict[str, Tally]] = {}
         self._work = ThreadPoolExecutor(1, thread_name_prefix="individuals")
         # Pictures that can be skipped: a track's later ones, on the register's
         # thread, and those the readers read, on their own.
@@ -1144,6 +1148,26 @@ class Register:
             ProvidedFile(names=dict(provided)).model_dump_json(), encoding="utf-8"
         )
         pending.replace(path)
+
+    def keep_tallies(self, source: str, tallies: Mapping[str, tuple[int, int]]) -> None:
+        """Write for the web application how many individuals each place on a
+        camera let out and how many of them got the name, so a person sees
+        whether the place is marked at the right spot."""
+        self._tallies[source] = {
+            place: Tally(left=left, named=named)
+            for place, (left, named) in tallies.items()
+        }
+        path = self.directory / "places.json"
+        pending = path.with_suffix(f".{uuid4().hex}.tmp")
+        try:
+            pending.write_text(
+                PlacesFile(places=self._tallies).model_dump_json(), encoding="utf-8"
+            )
+            pending.replace(path)
+        except OSError as error:
+            raise IdentificationUnavailable(
+                f"Cannot keep how a place's naming goes: {error}"
+            ) from error
 
     def alike(self, pictures: Sequence[Image]) -> NDArray[np.float32]:
         """How the likeness model sees pictures that are grey outside their
@@ -1561,6 +1585,8 @@ class TrackIdentifier:
                 camera_id(source),
             )
         self._tracks: dict[str, dict[int, _Track]] = {}
+        # Per source, what was last written of how its places' naming goes.
+        self._tallies: dict[str, dict[str, tuple[int, int]]] = {}
         # Per source, how often its tracks have to be decided again: one was
         # first seen beside another, or came by another name.
         self._together: dict[str, int] = {}
@@ -1687,6 +1713,12 @@ class TrackIdentifier:
             for track_id, name in departures.items():
                 given = Given(name=name, by=place.provider.name)
                 self._name(source, tracks[track_id], given, observation.date)
+        tallies = {place.name: place.tally() for place in places}
+        if tallies != self._tallies.get(source):
+            self._tallies[source] = tallies
+            self.register.submit(
+                lambda: self.register.keep_tallies(source, tallies)
+            ).add_done_callback(_report_failure)
 
     def _name(
         self,

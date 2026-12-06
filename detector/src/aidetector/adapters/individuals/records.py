@@ -6,6 +6,7 @@ individuals/
 ├── provided.json              written by the detector: sighting ID -> the name its track had, and who gave it
 ├── sharing.json               written by the web application: this farm's code and key in exports
 ├── groups.json                written by the detector: unnamed look-alikes
+├── places.json                written by the detector: per camera and place, how many left it and got a name
 └── sightings/<sighting ID>/
     ├── sighting.json          written once by the detector
     ├── crop-1.jpg, ...        the track's best pictures, whole
@@ -125,6 +126,26 @@ class ProvidedFile(BaseModel):
 
     version: Literal[1] = 1
     names: dict[SightingId, Given] = {}
+
+
+class Tally(BaseModel):
+    """How many individuals an identity provider says a place let out while a
+    detector watched it on a camera, as far back as the provider remembers,
+    and for how many of them a track got the name."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    left: int
+    named: int
+
+
+class PlacesFile(BaseModel):
+    """Per camera source and place, how its naming goes now."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: Literal[1] = 1
+    places: dict[str, dict[str, Tally]] = {}
 
 
 class Suggestion(BaseModel):

@@ -4526,3 +4526,8 @@ msgstr "放大"
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Tap where an individual comes out of {0}, just outside its gate, and make the box about its size. The one the camera first sees in the box gets the name {1} gave. <0/>"
 msgstr "点按个体从 {0} 出来的位置，就在门外，并把方框调到大约一个个体的大小。摄像头在方框中首次看到的个体会得到 {1} 给出的名字。<0/>"
+
+#. 0: camera.label; 1: tally.named; 2: tally.left
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Named on {0}: {1} of the last {2} that left."
+msgstr "在 {0} 上已命名：最近离开的 {2} 个中的 {1} 个。"

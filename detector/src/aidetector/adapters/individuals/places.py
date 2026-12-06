@@ -39,6 +39,8 @@ class Provider(Protocol):
 
     def serving(self, place: str, at: datetime) -> bool: ...
 
+    def left(self, place: str, after: datetime) -> list[datetime]: ...
+
 
 @dataclass
 class _Stay:
@@ -74,6 +76,9 @@ class ProviderPlace:
         self._stays: dict[int, _Stay] = {}
         # What the provider said until here has named a track.
         self._named_until = datetime.min
+        # Since when the place is watched, and when it named a track.
+        self._since: datetime | None = None
+        self._named: list[datetime] = []
 
     def _watch(self, now: datetime, centres: Mapping[int, tuple[float, float]]) -> None:
         for track_id, stay in list(self._stays.items()):
@@ -170,7 +175,26 @@ class ProviderPlace:
         come out there, with the name the provider gave in the place.
         `centres` are the box centres of the tracks in the picture taken at
         `now`, as fractions of its width and height."""
+        self._since = self._since or now
         self._watch(now, centres)
+        named = self._departed(now, centres)
+        self._named += [now] * len(named)
+        return named
+
+    def tally(self) -> tuple[int, int]:
+        """How many individuals the provider says the place let out since it
+        is watched here, as far back as the provider remembers, and for how
+        many of them a track got the name. Far fewer names than individuals
+        says that the place is marked at the wrong spot."""
+        if self._since is None:
+            return 0, 0
+        left = self.provider.left(self.name, self._since)
+        self._named = [at for at in self._named if left and at >= left[0]]
+        return len(left), min(len(left), len(self._named))
+
+    def _departed(
+        self, now: datetime, centres: Mapping[int, tuple[float, float]]
+    ) -> dict[int, str]:
         named = {}
         if self.exit is not None:
             for track_id in centres:

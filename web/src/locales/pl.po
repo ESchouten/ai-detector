@@ -4584,3 +4584,8 @@ msgstr "Większa"
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Tap where an individual comes out of {0}, just outside its gate, and make the box about its size. The one the camera first sees in the box gets the name {1} gave. <0/>"
 msgstr "Dotknij miejsca, w którym osobnik wychodzi z: {0}, tuż za bramką, i nadaj ramce mniej więcej jego rozmiar. Osobnik, którego kamera po raz pierwszy zobaczy w ramce, dostaje nazwę podaną przez: {1}. <0/>"
+
+#. 0: camera.label; 1: tally.named; 2: tally.left
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Named on {0}: {1} of the last {2} that left."
+msgstr "Nazwano na: {0}: {1} z ostatnich {2}, które wyszły."

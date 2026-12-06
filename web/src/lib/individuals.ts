@@ -94,6 +94,17 @@ export interface ProviderPlace {
 	exits: Record<string, [number, number][]>;
 	/** Where it stands itself, on the cameras where an earlier version marked that too. */
 	areas: Record<string, [number, number][]>;
+	/** How its naming goes on the cameras where it is marked, once the detector has watched it. */
+	named: Record<string, PlaceTally>;
+}
+
+/**
+ * How many individuals a place let out while the detector watched it on a camera, as far back as
+ * the provider remembers, and how many of them got its name there.
+ */
+export interface PlaceTally {
+	left: number;
+	named: number;
 }
 
 /** Why the provider's places are not listed: no answer that is understood, or a refused token. */

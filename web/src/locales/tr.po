@@ -3755,6 +3755,7 @@ msgid "A picture to name no longer exists. Reload the page."
 msgstr "Adlandırılacak bir fotoğraf artık yok. Sayfayı yeniden yükleyin."
 
 #: src/routes/(admin)/identities/+page.server.ts
+#: src/routes/(admin)/identities/+page.server.ts
 msgid "Reload the page and try again."
 msgstr "Sayfayı yeniden yükleyip tekrar deneyin."
 
@@ -4540,3 +4541,7 @@ msgstr "Durduğu yer"
 #: src/lib/components/detection-area.svelte
 msgid "Where it comes out"
 msgstr "Çıktığı yer"
+
+#: src/routes/(admin)/identities/sighting-group.svelte
+msgid "Discard"
+msgstr "Sil"

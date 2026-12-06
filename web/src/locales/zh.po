@@ -3741,6 +3741,7 @@ msgid "A picture to name no longer exists. Reload the page."
 msgstr "一张待命名的图片已不存在。请重新加载页面。"
 
 #: src/routes/(admin)/identities/+page.server.ts
+#: src/routes/(admin)/identities/+page.server.ts
 msgid "Reload the page and try again."
 msgstr "请重新加载页面后重试。"
 
@@ -4520,3 +4521,7 @@ msgstr "它站立的位置"
 #: src/lib/components/detection-area.svelte
 msgid "Where it comes out"
 msgstr "它出来的位置"
+
+#: src/routes/(admin)/identities/sighting-group.svelte
+msgid "Discard"
+msgstr "丢弃"

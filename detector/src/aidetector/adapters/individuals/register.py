@@ -180,6 +180,8 @@ class Known:
     coat_threshold: float | None = None
     # The sightings among `names` whose name an identity provider gave.
     provided: frozenset[str] = frozenset()
+    # The sightings without a name that a person threw away.
+    discarded: frozenset[str] = frozenset()
 
 
 _NOTHING_KNOWN = Known(None, {}, Gallery.of(()), None)
@@ -897,10 +899,20 @@ class Register:
             if sighting not in file.names and sighting not in file.unnamed
         }
         names = provided | file.names
+        discarded = frozenset(file.discarded) - names.keys()
+        if discarded - self._known.discarded:
+            # Removed with the old ones, when sightings are next grouped.
+            with self._grouping:
+                self._ungrouped = True
         model = self.model
         if model is None:
             return Known(
-                signature, names, Gallery.of(()), None, provided=frozenset(provided)
+                signature,
+                names,
+                Gallery.of(()),
+                None,
+                provided=frozenset(provided),
+                discarded=discarded,
             )
         confirmed = set(file.confirmed)
         self._later = {
@@ -957,6 +969,7 @@ class Register:
             threshold,
             None if threshold is None else self._known.coat_threshold,
             frozenset(provided),
+            discarded,
         )
         if self.coat is not None:
             self._coats.submit(
@@ -1060,7 +1073,7 @@ class Register:
 
     def regroup(self) -> None:
         """Write groups.json from the latest unnamed sightings; remove the oldest
-        unnamed ones beyond those kept."""
+        unnamed ones beyond those kept, and the ones a person threw away."""
         with self._lock:
             known = self._refresh()
             try:
@@ -1070,16 +1083,25 @@ class Register:
                         (seen, sighting)
                         for sighting, (seen, _) in index.items()
                         if sighting not in known.names
+                        and sighting not in known.discarded
                     ),
                     reverse=True,
                 )
-                unnamed, removed = unnamed[:KEPT_MAX], unnamed[KEPT_MAX:]
-                for _, sighting in removed:
-                    del index[sighting]
+                removed = [sighting for _, sighting in unnamed[KEPT_MAX:]]
+                unnamed = unnamed[:KEPT_MAX]
+                # A sighting thrown away may be one of another model, which the
+                # index leaves out, and stays listed after it is gone.
+                removed += [
+                    sighting
+                    for sighting in known.discarded
+                    if (self.sightings / sighting).is_dir()
+                ]
+                for sighting in removed:
+                    index.pop(sighting, None)
                     self._remove(sighting)
                 # A person may have taken a provider's name off one of them.
                 provided = self._provided_names()
-                gone = [sighting for _, sighting in removed if sighting in provided]
+                gone = [sighting for sighting in removed if sighting in provided]
                 for sighting in gone:
                     del provided[sighting]
                 if gone:

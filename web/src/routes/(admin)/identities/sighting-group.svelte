@@ -147,5 +147,17 @@
 				</div>
 			{/if}
 		{/if}
+		<!-- Without the name field's check: a sighting thrown away needs no name. -->
+		<Button
+			type="submit"
+			formaction="?/discard"
+			formnovalidate
+			variant="ghost"
+			size="sm"
+			class="-ml-2.5 self-start text-danger-foreground hover:text-danger-foreground"
+			disabled={saving || !kept.length}
+		>
+			Discard
+		</Button>
 	</form>
 </article>

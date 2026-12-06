@@ -1759,7 +1759,10 @@ class TrackIdentifier:
         followed one that was lost near it moments before, when it looks like
         one of that one's pictures: a tracker gave the individual a new
         number. Not inside a place where a provider says who is, where the
-        next one stands."""
+        next one stands, and only with a model that recognises: the likeness
+        model finds different individuals alike."""
+        if self.register.model is None:
+            return
         rules = self.register.rules.visit
         height, width = observation.image.shape[:2]
         x, y = (box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2

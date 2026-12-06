@@ -1280,6 +1280,28 @@ def test_the_pictures_of_a_track_still_followed_are_kept_when_the_detector_stops
     assert record.crops == 1
 
 
+def lost(identifier, day, track, new, coat, last=PLACES[1], place=PLACES[1]):
+    """A red cow stands in the robot for five seconds and is four seconds in
+    view as `track`, at last at `last`. Then the tracker follows `new`, with
+    `coat`, at `place`, for eight seconds; then nobody is seen for a while."""
+    register = identifier.register
+    for second in range(5):
+        cows = [(track, "412", PLACES[0])]
+        identifier.observe(SOURCE, observation(day, second, cows))
+    for second in range(5, 9):
+        cows = [(track, "412", last if second == 8 else PLACES[1])]
+        identifier.observe(SOURCE, observation(day, second, cows))
+    for second in range(9, 17):
+        identifier.observe(SOURCE, observation(day, second, [(new, coat, place)]))
+        register.flush()
+    for second in range(17, 29):
+        identifier.observe(SOURCE, observation(day, second, []))
+    register.flush()
+    live = identifier.identity(SOURCE, new)
+    assert live is not None
+    return live.name, [(record.track, record.crops) for record in records(register)]
+
+
 def test_a_new_track_where_a_followed_one_was_lost_goes_on_under_its_name(
     tmp_path, monkeypatch
 ):
@@ -1288,44 +1310,35 @@ def test_a_new_track_where_a_followed_one_was_lost_goes_on_under_its_name(
     identifier = at_robot(register, "412", "233", "87", "15", "16", "17")
     x1, y1, x2, y2 = PLACES[1]
 
-    def lost(day, track, new, coat, last=PLACES[1], place=PLACES[1]):
-        """A red cow stands in the robot for five seconds and is four seconds
-        in view as `track`, at last at `last`. Then the tracker follows
-        `new`, with `coat`, at `place`, for eight seconds; then nobody is
-        seen for a while."""
-        for second in range(5):
-            cows = [(track, "412", PLACES[0])]
-            identifier.observe(SOURCE, observation(day, second, cows))
-        for second in range(5, 9):
-            cows = [(track, "412", last if second == 8 else PLACES[1])]
-            identifier.observe(SOURCE, observation(day, second, cows))
-        for second in range(9, 17):
-            identifier.observe(SOURCE, observation(day, second, [(new, coat, place)]))
-            register.flush()
-        for second in range(17, 29):
-            identifier.observe(SOURCE, observation(day, second, []))
-        register.flush()
-        live = identifier.identity(SOURCE, new)
-        assert live is not None
-        return live.name, [(record.track, record.crops) for record in records(register)]
-
     # The tracker gives her a new number where she stands. She shows her other
     # side, which is like her: the new track has her name and her visit goes
     # on with it, so that side is kept with the first.
-    assert lost(1, 1, 11, TURNED) == ("412", [(11, 2)])
+    assert lost(identifier, 1, 1, 11, TURNED) == ("412", [(11, 2)])
     # A new track there that does not look like her is another cow.
-    assert lost(2, 2, 12, "233") == (None, [(11, 2), (2, 1)])
+    assert lost(identifier, 2, 2, 12, "233") == (None, [(11, 2), (2, 1)])
     # So is one that looks like her further away,
-    assert lost(3, 3, 13, TURNED, place=PLACES[3])[0] is None
+    assert lost(identifier, 3, 3, 13, TURNED, place=PLACES[3])[0] is None
     # and one in the robot, where the next cow stands, however near.
     beside, inside = (x1 - 30, y1, x2 - 30, y2), (x1 - 60, y1, x2 - 60, y2)
-    assert lost(4, 4, 14, TURNED, last=beside, place=inside)[0] is None
+    assert lost(identifier, 4, 4, 14, TURNED, last=beside, place=inside)[0] is None
     # A new track has to look more like her than her own track has to: a
     # look that is only somewhat like her is another cow on a new track,
-    assert lost(5, 5, 15, FADED)[0] is None
+    assert lost(identifier, 5, 5, 15, FADED)[0] is None
     # and still her on her own, where it is kept as a new look.
     leave(identifier, 6, 6, ["412"] * 3 + [FADED] * 3, walking(*[0] * 6))
     assert records(register)[-1].crops == 2
+
+
+def test_without_a_model_that_recognises_a_new_track_is_not_taken_for_a_lost_one(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(register_module, "LOOKING", 0)
+    register = register_of(tmp_path, recognising=False)
+    identifier = at_robot(register, "412")
+
+    # The likeness model finds the new track like her, as it finds others:
+    # her visit ends where her track was lost.
+    assert lost(identifier, 1, 1, 11, TURNED) == (None, [(1, 1)])
 
 
 def test_a_named_track_is_followed_through_a_touch_while_it_still_looks_like_it(

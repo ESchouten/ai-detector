@@ -267,11 +267,11 @@ export type EdgeAreaMin = number;
  */
 export type CoveredMax = number;
 /**
- * Seconds after a followed track was last seen in which a new track can go on under its name and with its pictures: a tracker may give an individual a new number.
+ * Seconds after a followed track was last seen in which a new track can go on under its name and with its pictures: a tracker may give an individual a new number. Only with a model that recognises; without one a new track is never taken for a lost one.
  */
 export type LostMax = number;
 /**
- * How like one of that track's pictures the new track's first picture has to be for it, as cosine likeness. It asks more than `same_min`: a track says by itself that it is still the same individual, and a new one beside it does not.
+ * How like one of that track's pictures the new track's first picture has to be for it, as the model that recognises sees them, as cosine likeness. It asks more than `same_min`: a track says by itself that it is still the same individual, and a new one beside it does not.
  */
 export type LostSameMin = number;
 /**

@@ -18,7 +18,8 @@
 		onselect,
 		onpill,
 		selected,
-		overlay
+		overlay,
+		ownShape = false
 	}: {
 		id: string;
 		label: string;
@@ -33,6 +34,8 @@
 		selected?: string;
 		/** Drawn over the picture, given its size in pixels. */
 		overlay?: Snippet<[{ width: number; height: number }]>;
+		/** Gives the box the picture's own shape, so a picture to draw on is as large as fits. */
+		ownShape?: boolean;
 	} = $props();
 	let size = $state<{ width: number; height: number }>();
 	let failed = $state(false);
@@ -82,6 +85,7 @@
 <div
 	bind:this={container}
 	class="relative aspect-video overflow-hidden rounded-xl bg-media text-media-foreground"
+	style:aspect-ratio={ownShape && size ? `${size.width} / ${size.height}` : undefined}
 >
 	{#if active && picture && !failed}
 		<img

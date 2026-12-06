@@ -77,7 +77,7 @@
 		onChange={(value) => (drawing = value)}
 	/>
 {/if}
-<CameraPicture id={camera.id} label={camera.label}>
+<CameraPicture id={camera.id} label={camera.label} ownShape>
 	{#snippet overlay(size)}
 		{#if other.length}<AreaOutline area={other} {size} dashed />{/if}
 		{#if area.length}<AreaOutline {area} {size} corners />{/if}

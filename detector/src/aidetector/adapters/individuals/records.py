@@ -148,6 +148,36 @@ class PlacesFile(BaseModel):
     places: dict[str, dict[str, Tally]] = {}
 
 
+class Finding(BaseModel):
+    """What a detector has counted to find where a place lets its individuals
+    out on a camera, and the point it found."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # The point, as fractions of the picture's width and height.
+    exit: tuple[float, float] | None = None
+    # How many individuals the place let out while the camera was watched.
+    windows: int = 0
+    # Per cell of the picture, row after row: in how many of those times an
+    # individual was first seen there, and how many were first seen there in
+    # those times and in the rest of the time.
+    hits: list[int] = []
+    inside: list[int] = []
+    outside: list[int] = []
+    # How long those times lasted together, and the rest of the time.
+    seconds_inside: float = 0.0
+    seconds_outside: float = 0.0
+
+
+class ExitsFile(BaseModel):
+    """Per camera source and place, how far finding its exit is."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: Literal[1] = 1
+    exits: dict[str, dict[str, Finding]] = {}
+
+
 class Suggestion(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

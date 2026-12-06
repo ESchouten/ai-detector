@@ -18,7 +18,7 @@ from aidetector.adapters.individuals.embedding import (
     input_size,
     model_key,
 )
-from aidetector.adapters.individuals.places import ProviderPlace
+from aidetector.adapters.individuals.places import Places, ProviderPlace
 from aidetector.adapters.individuals.readers import Reader, TextReader
 from aidetector.adapters.individuals.register import (
     SIGHTING_CROPS,
@@ -44,11 +44,13 @@ from aidetector.application.ports import (
     ignore_status,
 )
 from aidetector.configuration import (
+    Area,
     Config,
     DetectorConfig,
     ExportersConfig,
     IndividualsConfig,
     OnnxConfig,
+    Point,
     SourceConfig,
     source_kind,
 )
@@ -229,27 +231,48 @@ def _open_register(
 
 
 def _open_places(
-    config: IndividualsConfig | None, resources: ExitStack
-) -> Callable[[str], list[ProviderPlace]]:
+    config: IndividualsConfig | None, register: Register | None, resources: ExitStack
+) -> Callable[[str, str], Places | None]:
     """The places in a source's picture where an identity provider says who
-    is, watched anew for every detector that follows the source's tracks."""
+    is, watched anew for every detector that follows the source's tracks: the
+    ones marked on the source as it is configured, and the others by the exit
+    that was or will be found for them on the source as it is watched."""
     settings = None if config is None else config.providers.agrigate
-    if config is None or settings is None:
-        return lambda source: []
+    if config is None or register is None or settings is None:
+        return lambda configured, source: None
     provider = Agrigate(settings)
     resources.enter_context(provider.following())
     rules = config.providers.departure
     places, exits = settings.places, settings.exits
-    return lambda source: [
-        ProviderPlace(
-            name,
-            places.get(source, {}).get(name),
-            provider,
-            rules,
-            exits.get(source, {}).get(name),
-        )
-        for name in places.get(source, {}) | exits.get(source, {})
+    kept = register.findings()
+    return lambda configured, source: Places(
+        [
+            ProviderPlace(
+                name,
+                places.get(configured, {}).get(name),
+                provider,
+                rules,
+                _exit(exits.get(configured, {}).get(name)),
+            )
+            for name in places.get(configured, {}) | exits.get(configured, {})
+        ],
+        provider,
+        rules,
+        config.providers.finding,
+        kept.get(source, {}),
+    )
+
+
+def _exit(marked: Point | Area | None) -> tuple[float, float] | None:
+    """The point where an individual comes out of a place: as marked, or the
+    middle of the area an earlier version marked."""
+    if marked is None:
+        return None
+    corners = [corner for corner in marked if isinstance(corner, tuple)] or [
+        tuple(number for number in marked if not isinstance(number, tuple))
     ]
+    xs, ys = zip(*corners, strict=True)
+    return sum(xs) / len(xs), sum(ys) / len(ys)
 
 
 def _identifier(
@@ -258,7 +281,7 @@ def _identifier(
     sources: Sequence[str],
     followers: dict[str, TrackIdentifier],
     followed: frozenset[str],
-    places: Callable[[str], list[ProviderPlace]],
+    places: Callable[[str, str], Places | None],
     resources: ExitStack,
 ) -> TrackIdentifier | InsideIdentifier | None:
     """Who names a detector's events: the detector itself when it follows
@@ -274,7 +297,7 @@ def _identifier(
                 for configured, resolved in zip(
                     settings.detection.source, sources, strict=True
                 )
-                if (marked := places(configured))
+                if (marked := places(configured, resolved)) is not None
             },
         )
         for source in sources:
@@ -381,7 +404,7 @@ def run_application(
             data_directory,
             resources,
         )
-        places = _open_places(config.individuals, resources)
+        places = _open_places(config.individuals, register, resources)
         followed = frozenset(
             configured
             for rule in config.detectors

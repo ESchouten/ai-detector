@@ -59,24 +59,38 @@
           "type": "object"
         },
         "exits": {
-          "description": "Per camera source, the area in its picture where an individual comes out of such a place, for a place where the camera hardly sees who stands in it. The individual that comes out there gets the place's name for her, instead of the one that leaves the place's own area, which then need not be marked: without it, only an individual the camera first sees in the exit has come out there.",
+          "description": "Per camera source, the point in its picture where an individual comes out of such a place, as x, y fractions of the picture's width and height, for a place where the camera hardly sees who stands in it. The individual whose box comes over that point gets the place's name for her, instead of the one that leaves the place's own area, which then need not be marked: without it, only an individual the camera first sees there has come out. An area, as an earlier version marked, counts as its middle. On a camera where neither is marked for a place, the point is found by itself (`providers.finding`).",
           "patternProperties": {
             "\\S": {
               "patternProperties": {
                 "\\S": {
-                  "description": "Polygon corners as x, y fractions of the picture's width and height.",
-                  "items": {
-                    "items": {
-                      "maximum": 1,
-                      "minimum": 0,
-                      "type": "number"
+                  "anyOf": [
+                    {
+                      "items": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array"
                     },
-                    "maxItems": 2,
-                    "minItems": 2,
-                    "type": "array"
-                  },
-                  "minItems": 3,
-                  "type": "array"
+                    {
+                      "description": "Polygon corners as x, y fractions of the picture's width and height.",
+                      "items": {
+                        "items": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "maxItems": 2,
+                        "minItems": 2,
+                        "type": "array"
+                      },
+                      "minItems": 3,
+                      "type": "array"
+                    }
+                  ]
                 }
               },
               "propertyNames": {
@@ -126,7 +140,7 @@
       "description": "When an individual has left a place where an identity provider says\nwho is, and whether the provider's word is about it.",
       "properties": {
         "inside_min": {
-          "description": "Seconds its box centre must have been inside the place. For a place with an exit, seconds it must still be followed after it came into the exit, where it has then come out.",
+          "description": "Seconds its box centre must have been inside the place. For a place with an exit, seconds it must still be followed after its box came over the exit, where it has then come out.",
           "exclusiveMinimum": 0,
           "title": "Inside Min",
           "type": "number"
@@ -144,7 +158,7 @@
           "type": "number"
         },
         "named_max": {
-          "description": "Seconds before it was last inside, or before it came into the exit, from which the provider's word counts.",
+          "description": "Seconds before it was last inside, or before it came over the exit, from which the provider's word counts.",
           "exclusiveMinimum": 0,
           "title": "Named Max",
           "type": "number"
@@ -156,7 +170,7 @@
           "type": "number"
         },
         "appeared_max": {
-          "description": "For a place with an exit: seconds after it was first seen within which one that comes into the exit counts as first seen there; an individual that steps out is often first seen just beside it.",
+          "description": "For a place with an exit: seconds after it was first seen within which one whose box comes over the exit counts as first seen there; an individual that steps out is often first seen just beside it.",
           "minimum": 0,
           "title": "Appeared Max",
           "type": "number"
@@ -360,6 +374,80 @@
         }
       },
       "title": "ExportersConfig",
+      "type": "object"
+    },
+    "FindingConfig": {
+      "additionalProperties": false,
+      "description": "How the point where an individual comes out of a place is found, on a\ncamera where nobody marked it: there the individuals a place lets out are\nfirst seen, time and again, and seldom anyone else.",
+      "properties": {
+        "columns": {
+          "description": "The picture is laid out in this many columns of cells; an individual first seen counts in its cell and the eight around it.",
+          "exclusiveMinimum": 0,
+          "title": "Columns",
+          "type": "integer"
+        },
+        "rows": {
+          "description": "And in this many rows.",
+          "exclusiveMinimum": 0,
+          "title": "Rows",
+          "type": "integer"
+        },
+        "before": {
+          "description": "Seconds before the place lets an individual out from which one first seen may be it; the camera may see it leave before the place says so.",
+          "minimum": 0,
+          "title": "Before",
+          "type": "number"
+        },
+        "after": {
+          "description": "Seconds after the place identifies the next until which one first seen may be the one it let out.",
+          "minimum": 0,
+          "title": "After",
+          "type": "number"
+        },
+        "waited_max": {
+          "description": "Seconds after it let one out until which that one may be first seen, where the place identifies no next one sooner.",
+          "exclusiveMinimum": 0,
+          "title": "Waited Max",
+          "type": "number"
+        },
+        "lived_min": {
+          "description": "Seconds a track must be followed to count as an individual first seen.",
+          "minimum": 0,
+          "title": "Lived Min",
+          "type": "number"
+        },
+        "let_out_min": {
+          "description": "How many individuals the place must have let out before its exit is looked for.",
+          "exclusiveMinimum": 0,
+          "title": "Let Out Min",
+          "type": "integer"
+        },
+        "share_min": {
+          "description": "An exit's cell had an individual first seen in at least this share of the times the place let one out.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Share Min",
+          "type": "number"
+        },
+        "contrast_min": {
+          "description": "And individuals are first seen there at least this many times as often in those times as in the rest of the time.",
+          "exclusiveMinimum": 0,
+          "title": "Contrast Min",
+          "type": "number"
+        }
+      },
+      "required": [
+        "columns",
+        "rows",
+        "before",
+        "after",
+        "waited_max",
+        "lived_min",
+        "let_out_min",
+        "share_min",
+        "contrast_min"
+      ],
+      "title": "FindingConfig",
       "type": "object"
     },
     "HealthcheckConfig": {
@@ -610,10 +698,15 @@
         "departure": {
           "$ref": "#/$defs/DepartureConfig",
           "description": "When an individual has left a provider's place and gets the name the provider gave there."
+        },
+        "finding": {
+          "$ref": "#/$defs/FindingConfig",
+          "description": "How the point where an individual comes out of a provider's place is found on a camera where it is not marked."
         }
       },
       "required": [
-        "departure"
+        "departure",
+        "finding"
       ],
       "title": "ProvidersConfig",
       "type": "object"

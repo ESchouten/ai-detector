@@ -4251,10 +4251,6 @@ msgstr "Non"
 msgid "This picture was named {0} before."
 msgstr "Cette photo a déjà été nommée {0}."
 
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Not in this picture"
-msgstr "Pas sur cette image"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate address"
 msgstr "Adresse d’Agrigate"
@@ -4290,10 +4286,6 @@ msgid "Marked on {0}"
 msgstr "Indiqué sur {0}"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Choose a camera to mark it in the picture."
-msgstr "Choisissez une caméra pour l’indiquer sur l’image."
-
-#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate answers."
 msgstr "Agrigate répond."
 
@@ -4319,10 +4311,6 @@ msgstr "Activez d’abord les identités avant de connecter un fournisseur d’i
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Identity providers"
 msgstr "Fournisseurs d’identité"
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one and mark its places in a camera’s picture. An individual that leaves a place then gets the name the place gave it, and pictures of it are saved under that name."
-msgstr "Un fournisseur d’identité sait qui se trouve à un endroit, comme un robot de traite ou une station d’alimentation. Connectez-en un et indiquez ses endroits sur l’image d’une caméra. Un individu qui quitte un endroit reçoit alors le nom que l’endroit lui a donné, et ses photos sont enregistrées sous ce nom."
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate"
@@ -4395,11 +4383,6 @@ msgstr "Personne n’a encore de nom. Connectez un fournisseur d’identité ci-
 #: src/routes/(admin)/identities/+page.svelte
 msgid "The identity provider does not answer, so its places name nobody."
 msgstr "Le fournisseur d’identité ne répond pas, ses endroits ne nomment donc personne."
-
-#. 0: place.name
-#: src/routes/(admin)/identities/+page.svelte
-msgid "{0} is not marked in a camera’s picture yet."
-msgstr "{0} n’est encore indiqué sur l’image d’aucune caméra."
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Still to do"
@@ -4549,24 +4532,89 @@ msgstr "Supprimer"
 msgid "The dashed lines show how it was marked before. Your tap replaces them."
 msgstr "Les lignes en pointillés montrent comment il était indiqué auparavant. Un toucher les remplace."
 
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Put the box here"
-msgstr "Placer le cadre ici"
-
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Smaller"
-msgstr "Plus petit"
-
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Larger"
-msgstr "Plus grand"
-
-#. 0: place.name; 1: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Tap where an individual comes out of {0}, just outside its gate, and make the box about its size. The one the camera first sees in the box gets the name {1} gave. <0/>"
-msgstr "Touchez l’endroit où un individu sort de {0}, juste devant sa porte, et donnez au cadre à peu près sa taille. L’individu que la caméra voit d’abord dans ce cadre reçoit le nom donné par {1}. <0/>"
-
 #. 0: camera.label; 1: tally.named; 2: tally.left
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Named on {0}: {1} of the last {2} that left."
 msgstr "Nommés sur {0} : {1} des {2} derniers sortis."
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Mark this point"
+msgstr "Marquer ce point"
+
+#. 0: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "This point was found by itself, from where the individuals {0} let out were first seen."
+msgstr "Ce point a été trouvé automatiquement, là où les individus que {0} a laissés sortir ont été vus pour la première fois."
+
+#. 0: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Without a point it is found by itself, once {0} has let out enough individuals."
+msgstr "Sans point, il est trouvé automatiquement, dès que {0} a laissé sortir assez d’individus."
+
+#. 0: place.name; 1: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/> <1/> <2/>"
+msgstr "Touchez l’endroit où un individu sort de {0}, juste devant sa porte. L’individu que la caméra voit d’abord à cet endroit reçoit le nom donné par {1}. <0/> <1/> <2/>"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Find it by itself"
+msgstr "Le trouver automatiquement"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one. Where an individual comes out of each place is found in the cameras’ pictures by itself, or you mark it. An individual that leaves a place then gets the name the place gave it, and pictures of it are saved under that name."
+msgstr "Un fournisseur d’identité sait qui se trouve à un endroit, comme un robot de traite ou une station d’alimentation. Connectez-en un. Le point où un individu sort de chaque endroit est trouvé automatiquement sur les images des caméras, ou vous l’indiquez vous-même. Un individu qui quitte un endroit reçoit alors le nom que l’endroit lui a donné, et ses photos sont enregistrées sous ce nom."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Where an individual comes out of it is found by itself, once it has let out enough. Choose a camera to mark it yourself."
+msgstr "Le point où un individu en sort est trouvé automatiquement, dès qu’il en a laissé sortir assez. Choisissez une caméra pour l’indiquer vous-même."
+
+#. 0: found.map((camera) => camera.label).join(', ')
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Found by itself on {0}"
+msgstr "Trouvé automatiquement sur {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Try again."
+msgstr "Réessayez."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Could not delete"
+msgstr "Suppression impossible"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete…"
+msgstr "Supprimer…"
+
+#. 0: identity.name
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete {0}?"
+msgstr "Supprimer {0} ?"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Its name and all its pictures are deleted for good. When it is named again, by you or an identity provider, it starts anew."
+msgstr "Son nom et toutes ses images sont supprimés définitivement. S’il est nommé à nouveau, par vous ou par un fournisseur d’identité, il repart de zéro."
+
+#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Keep"
+msgstr "Conserver"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete"
+msgstr "Supprimer"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete all identities…"
+msgstr "Supprimer toutes les identités…"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete all identities?"
+msgstr "Supprimer toutes les identités ?"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Every name and all pictures kept under the names are deleted for good. Whoever is named again, by you or an identity provider, starts anew."
+msgstr "Chaque nom et toutes les images conservées sous ces noms sont supprimés définitivement. Celui qui est nommé à nouveau, par vous ou par un fournisseur d’identité, repart de zéro."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete all"
+msgstr "Tout supprimer"

@@ -1706,12 +1706,12 @@ class TrackIdentifier:
         if not places:
             return
         height, width = observation.image.shape[:2]
-        centres = {
-            track_id: ((box.x1 + box.x2) / 2 / width, (box.y1 + box.y2) / 2 / height)
+        boxes = {
+            track_id: (box.x1 / width, box.y1 / height, box.x2 / width, box.y2 / height)
             for track_id, _, box in _tracked(observation, self.register.labels)
         }
         for place in places:
-            departures = place.departures(observation.date, centres)
+            departures = place.departures(observation.date, boxes)
             for track_id, name in departures.items():
                 given = Given(name=name, by=place.provider.name)
                 self._name(source, tracks[track_id], given, observation.date)

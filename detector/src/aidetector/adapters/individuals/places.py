@@ -5,8 +5,8 @@ something other than the camera knows which individual is: it read a
 responder there. The provider names one individual at a time, so the track
 that stood in the place and then leaves it is that individual. Where the
 camera hardly sees who stands in the place, its exit is marked, with the place
-or alone: the track that comes out there is the individual the place says it
-let out.
+or alone, as one point where an individual comes out: the track whose box
+comes over that point is the individual the place says it let out.
 """
 
 from __future__ import annotations
@@ -19,6 +19,11 @@ from typing import Protocol
 
 from aidetector.configuration import DepartureConfig
 from aidetector.domain.models import Area, inside
+
+# A point, and a box by its corners, as fractions of the picture's width and
+# height.
+Point = tuple[float, float]
+Box = tuple[float, float, float, float]
 
 logger = logging.getLogger(__name__)
 # Seconds without its box after which a track in a place is forgotten. How
@@ -52,7 +57,7 @@ class _Stay:
     last: datetime | None = None
     outside: datetime | None = None
     left: bool = False
-    # With an exit: whether it may come from the place, and when it came into
+    # With an exit: whether it may come from the place, and when it came over
     # the exit since it was last in the place.
     near: bool = False
     came: datetime | None = None
@@ -60,7 +65,7 @@ class _Stay:
 
 class ProviderPlace:
     """One place in one camera's picture, and the tracks in and around it:
-    marked by its own area, by its exit, or by both."""
+    marked by its own area, by the point of its exit, or by both."""
 
     def __init__(
         self,
@@ -68,7 +73,7 @@ class ProviderPlace:
         area: Area | None,
         provider: Provider,
         rules: DepartureConfig,
-        exit: Area | None = None,
+        exit: Point | None = None,
     ):
         self.name = name
         self.area = area
@@ -82,17 +87,18 @@ class ProviderPlace:
         self._since: datetime | None = None
         self._named: list[datetime] = []
 
-    def _watch(self, now: datetime, centres: Mapping[int, tuple[float, float]]) -> None:
+    def _watch(self, now: datetime, boxes: Mapping[int, Box]) -> None:
         for track_id, stay in list(self._stays.items()):
             if (now - stay.seen).total_seconds() >= FORGOTTEN:
                 del self._stays[track_id]
-        for track_id, centre in centres.items():
+        for track_id, (left, top, right, bottom) in boxes.items():
             stay = self._stays.get(track_id)
             if stay is None:
                 stay = self._stays[track_id] = _Stay(now, now)
             # A track that was away for a while was not inside all that time.
             step = min(1.0, (now - stay.seen).total_seconds())
             stay.seen = now
+            centre = (left + right) / 2, (top + bottom) / 2
             if self.area is not None and inside(self.area, *centre):
                 stay.inside += step
                 stay.last, stay.outside = now, None
@@ -103,10 +109,11 @@ class ProviderPlace:
             if (
                 stay.came is None
                 and self.exit is not None
-                and inside(self.exit, *centre)
+                and left <= self.exit[0] <= right
+                and top <= self.exit[1] <= bottom
             ):
                 stay.came = now
-                # One first seen in the exit, or just beside it a moment
+                # One first seen over the exit, or just beside it a moment
                 # before, may have come from the place unseen.
                 appeared = (now - stay.first).total_seconds()
                 stay.near = stay.near or appeared <= self.rules.appeared_max
@@ -140,10 +147,10 @@ class ProviderPlace:
         return None
 
     def _come_out(self, now: datetime, track_id: int, stay: _Stay) -> str | None:
-        """Who the place let out, for the track that came into the exit long
+        """Who the place let out, for the track that came over the exit long
         enough ago, wherever it is now: one may cross the exit in less. Not
         one that cannot have come out of the place: it was never in the place
-        nor first seen in or just beside the exit, or the place was busy with
+        nor first seen over or just beside the exit, or the place was busy with
         its visitor, who is still inside. Where only the exit is marked, that
         leaves the ones first seen there. It is whom the place had let out
         last when the track came out, unless the place had named the next by
@@ -188,16 +195,13 @@ class ProviderPlace:
             return before[-1]
         return next((out for out in outs if came < out[0] <= late), None)
 
-    def departures(
-        self, now: datetime, centres: Mapping[int, tuple[float, float]]
-    ) -> dict[int, str]:
+    def departures(self, now: datetime, boxes: Mapping[int, Box]) -> dict[int, str]:
         """The tracks that have just left the place, or with an exit have just
-        come out there, with the name the provider gave in the place.
-        `centres` are the box centres of the tracks in the picture taken at
-        `now`, as fractions of its width and height."""
+        come out there, with the name the provider gave in the place. `boxes`
+        are the boxes of the tracks in the picture taken at `now`."""
         self._since = self._since or now
-        self._watch(now, centres)
-        named = self._departed(now, centres)
+        self._watch(now, boxes)
+        named = self._departed(now, boxes)
         self._named += [now] * len(named)
         return named
 
@@ -216,17 +220,15 @@ class ProviderPlace:
         self._named = [at for at in self._named if left and at >= left[0]]
         return len(left), min(len(left), len(self._named))
 
-    def _departed(
-        self, now: datetime, centres: Mapping[int, tuple[float, float]]
-    ) -> dict[int, str]:
+    def _departed(self, now: datetime, boxes: Mapping[int, Box]) -> dict[int, str]:
         named = {}
         if self.exit is not None:
-            for track_id in centres:
+            for track_id in boxes:
                 name = self._come_out(now, track_id, self._stays[track_id])
                 if name is not None:
                     named[track_id] = name
             return named
-        for track_id in centres:
+        for track_id in boxes:
             stay = self._stays[track_id]
             if (
                 stay.left

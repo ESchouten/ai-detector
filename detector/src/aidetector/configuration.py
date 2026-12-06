@@ -470,8 +470,8 @@ class DepartureConfig(_ConfigModel):
 
     inside_min: PositiveDuration = Field(
         description="Seconds its box centre must have been inside the place. "
-        "For a place with an exit, seconds it must still be followed after it "
-        "came into the exit, where it has then come out."
+        "For a place with an exit, seconds it must still be followed after its "
+        "box came over the exit, where it has then come out."
     )
     outside_min: Duration = Field(
         description="Seconds it must then have been outside the place, to have "
@@ -486,7 +486,7 @@ class DepartureConfig(_ConfigModel):
     )
     named_max: PositiveDuration = Field(
         description="Seconds before it was last inside, or before it came "
-        "into the exit, from which the provider's word counts."
+        "over the exit, from which the provider's word counts."
     )
     unseen_max: PositiveDuration = Field(
         description="Seconds without its box after which another individual no "
@@ -494,8 +494,8 @@ class DepartureConfig(_ConfigModel):
     )
     appeared_max: Duration = Field(
         description="For a place with an exit: seconds after it was first seen "
-        "within which one that comes into the exit counts as first seen there; "
-        "an individual that steps out is often first seen just beside it."
+        "within which one whose box comes over the exit counts as first seen "
+        "there; an individual that steps out is often first seen just beside it."
     )
     early_max: Duration = Field(
         description="For a place with an exit: seconds one that came out waits "
@@ -526,15 +526,17 @@ class AgrigateConfig(_ConfigModel):
         "name or ID the service gives the place. An individual that a detector "
         "tracks and outlines there gets the place's name for her as she leaves.",
     )
-    exits: dict[NonEmptyString, dict[NonEmptyString, Area]] = Field(
+    exits: dict[NonEmptyString, dict[NonEmptyString, Point | Area]] = Field(
         default_factory=dict,
         repr=False,
-        description="Per camera source, the area in its picture where an "
-        "individual comes out of such a place, for a place where the camera "
-        "hardly sees who stands in it. The individual that comes out there "
+        description="Per camera source, the point in its picture where an "
+        "individual comes out of such a place, as x, y fractions of the "
+        "picture's width and height, for a place where the camera hardly sees "
+        "who stands in it. The individual whose box comes over that point "
         "gets the place's name for her, instead of the one that leaves the "
         "place's own area, which then need not be marked: without it, only an "
-        "individual the camera first sees in the exit has come out there.",
+        "individual the camera first sees there has come out. An area, as an "
+        "earlier version marked, counts as its middle.",
     )
 
     @field_validator("url")

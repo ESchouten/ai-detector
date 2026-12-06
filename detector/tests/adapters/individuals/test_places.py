@@ -7,7 +7,14 @@ from tests.support.individuals import cow
 START = datetime(2026, 10, 1, 12, 0, 0)
 # The left half of the picture is the place.
 AREA = ((0, 0), (0.5, 0), (0.5, 1), (0, 1))
-INSIDE, OUTSIDE = (0.25, 0.5), (0.75, 0.5)
+
+
+def box(x, y, size=0.2):
+    """A track's box around a point, by its corners."""
+    return (x - size / 2, y - size / 2, x + size / 2, y + size / 2)
+
+
+INSIDE, OUTSIDE = box(0.25, 0.5), box(0.75, 0.5)
 RULES = DepartureConfig(**cow()["providers"]["departure"])
 
 
@@ -37,10 +44,10 @@ class Robot:
 
 
 def walk(place, steps, start=0):
-    """Show one picture a second, each with tracks' centres; what left when."""
+    """Show one picture a second, each with tracks' boxes; what left when."""
     left = {}
-    for second, centres in enumerate(steps, start):
-        for track, name in place.departures(at(second), centres).items():
+    for second, boxes in enumerate(steps, start):
+        for track, name in place.departures(at(second), boxes).items():
             left[track] = (second, name)
     return left
 
@@ -115,10 +122,10 @@ def test_a_track_that_leaves_while_the_place_is_busy_only_walked_past():
     }
 
 
-# The top of the right half is the place's exit, where COMING is; OUTSIDE is
-# further on.
-EXIT = ((0.5, 0), (1, 0), (1, 0.4), (0.5, 0.4))
-COMING = (0.75, 0.2)
+# The place's exit is a point at the top of the right half, which the box of
+# COMING is over; OUTSIDE is further on.
+EXIT = (0.75, 0.2)
+COMING = box(0.7, 0.25)
 
 
 def test_with_an_exit_the_track_that_comes_out_there_is_who_the_place_let_out():
@@ -153,9 +160,19 @@ def test_with_only_an_exit_the_track_first_seen_there_is_who_the_place_let_out()
 def test_a_track_first_seen_just_beside_the_exit_a_moment_before_came_out_too():
     robot = Robot(out=[(0, "73")])
     place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
-    # Her first box lies beside the exit; two seconds later she is in it.
+    # Her first box lies beside the exit; two seconds later it is over it.
     steps = [{1: INSIDE}] * 2 + [{1: COMING}] * 3
     assert walk(place, steps, start=3) == {1: (7, "73")}
+
+
+def test_it_is_a_tracks_box_that_comes_over_the_exit_wherever_its_middle_is():
+    robot = Robot(out=[(0, "73"), (10, "412")])
+    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    # A large individual whose middle lies well beside the exit.
+    large = box(0.55, 0.45, size=0.6)
+    assert walk(place, [{1: large}] * 4, start=3) == {1: (5, "73")}
+    # A box that only comes close to the exit is not over it.
+    assert walk(place, [{2: box(0.75, 0.35)}] * 13, start=11) == {}
 
 
 def test_a_track_that_comes_out_before_the_place_says_so_waits_for_its_word():

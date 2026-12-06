@@ -326,11 +326,12 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
                             "places": {
                                 str(source): {"Robot 1": [[0, 0], [1, 0], [1, 1]]}
                             },
-                            # Robot 2 is marked by its exit alone.
+                            # Robot 1's exit is an area, as an earlier version
+                            # marked it; Robot 2 is marked by its exit alone.
                             "exits": {
                                 str(source): {
-                                    name: [[0, 0], [0, 1], [1, 1]]
-                                    for name in ("Robot 1", "Robot 2")
+                                    "Robot 1": [[0, 0], [0, 1], [1, 1]],
+                                    "Robot 2": [0.5, 0.5],
                                 }
                             },
                         },

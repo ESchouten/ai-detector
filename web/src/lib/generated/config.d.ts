@@ -215,7 +215,7 @@ export type ReadsMin = number;
  */
 export type KeptMax = number;
 /**
- * Seconds its box centre must have been inside the place. For a place with an exit, seconds it must still be followed after it came into the exit, where it has then come out.
+ * Seconds its box centre must have been inside the place. For a place with an exit, seconds it must still be followed after its box came over the exit, where it has then come out.
  */
 export type InsideMin = number;
 /**
@@ -227,7 +227,7 @@ export type OutsideMin = number;
  */
 export type NamedMin = number;
 /**
- * Seconds before it was last inside, or before it came into the exit, from which the provider's word counts.
+ * Seconds before it was last inside, or before it came over the exit, from which the provider's word counts.
  */
 export type NamedMax = number;
 /**
@@ -235,7 +235,7 @@ export type NamedMax = number;
  */
 export type UnseenMax = number;
 /**
- * For a place with an exit: seconds after it was first seen within which one that comes into the exit counts as first seen there; an individual that steps out is often first seen just beside it.
+ * For a place with an exit: seconds after it was first seen within which one whose box comes over the exit counts as first seen there; an individual that steps out is often first seen just beside it.
  */
 export type AppearedMax = number;
 /**
@@ -488,7 +488,7 @@ export interface Places {
 	};
 }
 /**
- * Per camera source, the area in its picture where an individual comes out of such a place, for a place where the camera hardly sees who stands in it. The individual that comes out there gets the place's name for her, instead of the one that leaves the place's own area, which then need not be marked: without it, only an individual the camera first sees in the exit has come out there.
+ * Per camera source, the point in its picture where an individual comes out of such a place, as x, y fractions of the picture's width and height, for a place where the camera hardly sees who stands in it. The individual whose box comes over that point gets the place's name for her, instead of the one that leaves the place's own area, which then need not be marked: without it, only an individual the camera first sees there has come out. An area, as an earlier version marked, counts as its middle.
  */
 export interface Exits {
 	/**
@@ -497,14 +497,12 @@ export interface Exits {
 	 */
 	[k: string]: {
 		/**
-		 * Polygon corners as x, y fractions of the picture's width and height.
-		 *
-		 * @minItems 3
-		 *
 		 * This interface was referenced by `undefined`'s JSON-Schema definition
 		 * via the `patternProperty` "\S".
 		 */
-		[k: string]: [[number, number], [number, number], [number, number], ...[number, number][]];
+		[k: string]:
+			| [number, number]
+			| [[number, number], [number, number], [number, number], ...[number, number][]];
 	};
 }
 /**

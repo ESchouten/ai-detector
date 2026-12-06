@@ -44,11 +44,13 @@ from aidetector.application.ports import (
     ignore_status,
 )
 from aidetector.configuration import (
+    Area,
     Config,
     DetectorConfig,
     ExportersConfig,
     IndividualsConfig,
     OnnxConfig,
+    Point,
     SourceConfig,
     source_kind,
 )
@@ -246,10 +248,22 @@ def _open_places(
             places.get(source, {}).get(name),
             provider,
             rules,
-            exits.get(source, {}).get(name),
+            _exit(exits.get(source, {}).get(name)),
         )
         for name in places.get(source, {}) | exits.get(source, {})
     ]
+
+
+def _exit(marked: Point | Area | None) -> tuple[float, float] | None:
+    """The point where an individual comes out of a place: as marked, or the
+    middle of the area an earlier version marked."""
+    if marked is None:
+        return None
+    corners = [corner for corner in marked if isinstance(corner, tuple)] or [
+        tuple(number for number in marked if not isinstance(number, tuple))
+    ]
+    xs, ys = zip(*corners, strict=True)
+    return sum(xs) / len(xs), sum(ys) / len(ys)
 
 
 def _identifier(

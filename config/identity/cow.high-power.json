@@ -33,7 +33,7 @@
             "model": "yolo26x-seg.pt",
             "task": "segment",
             "tracking": true,
-            "confidence": 0.5
+            "confidence": 0.3
         }
     }
 }

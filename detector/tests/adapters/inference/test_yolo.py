@@ -11,6 +11,8 @@ import onnxruntime as ort
 import pytest
 from ultralytics import YOLO
 from ultralytics.engine.results import Results
+from ultralytics.utils import YAML
+from ultralytics.utils.checks import check_yaml
 
 from aidetector.adapters.inference import yolo
 from aidetector.adapters.inference.onnx import (
@@ -21,6 +23,7 @@ from aidetector.adapters.inference.onnx import (
 from aidetector.adapters.inference.yolo import (
     InMemoryStreamBatch,
     YoloDetector,
+    fixed_camera_tracker,
     map_observations,
     open_detector,
     resolve_classes,
@@ -76,6 +79,39 @@ def test_tracker_ids_are_preserved_without_changing_context_frame_scores():
     assert observations[1].confidence == {"cow": pytest.approx(0.8)}
     assert observations[0].boxes == observations[1].boxes
     assert observations[1].boxes[0].track_id == 7
+
+
+def test_tracked_boxes_of_outlined_classes_carry_their_segmentation_outline():
+    import torch
+
+    masks = torch.zeros((3, 64, 64))
+    masks[0, 22:38, 12:28] = 1
+    masks[1, 22:38, 36:48] = 1
+    masks[2, 22:38, 12:28] = 1
+    segmented = Results(
+        orig_img=np.zeros((64, 64, 3), dtype=np.uint8),
+        path="frame.jpg",
+        names={0: "cow", 1: "horse"},
+        boxes=np.asarray(
+            [
+                [10, 20, 30, 40, 7, 0.8, 0],
+                [35, 20, 50, 40, 8, 0.8, 1],
+                [10, 20, 30, 40, 9, 0.8, 0],
+            ],
+            dtype=np.float32,
+        ),
+        masks=masks,
+    )
+    classes = {0: ("cow", 0.5), 1: ("horse", 0.5)}
+
+    [cow, horse, _] = map_observations(
+        segmented, (frame(),), classes, outlined=frozenset({"cow"})
+    )[0].boxes
+    xs, ys = zip(*cow.outline, strict=True)
+    assert (min(xs), min(ys), max(xs), max(ys)) == (12, 22, 27, 37)
+    assert horse.outline == ()
+    unrequested = map_observations(segmented, (frame(),), classes)[0].boxes
+    assert all(box.outline == () for box in unrequested)
 
 
 def test_no_boxes_still_produce_unscored_observations_for_trailing_footage():
@@ -175,6 +211,18 @@ def test_tracking_preserves_source_slots_when_camera_is_temporarily_absent():
     assert second_batch.images[0] is first_frame.image
     assert second_batch.images[1] is second_frame.image
     assert all(call["persist"] and call["batch"] == 2 for call in model.calls)
+
+
+def test_the_tracker_for_a_fixed_camera_is_the_sdks_own_without_motion_correction(
+    tmp_path,
+):
+    own = YAML.load(check_yaml("tracktrack.yaml"))
+    assert own["tracker_type"] == "tracktrack"
+    assert own["gmc_method"] != "none"
+
+    settings = YAML.load(fixed_camera_tracker(tmp_path))
+
+    assert settings == own | {"gmc_method": "none"}
 
 
 def test_unknown_model_class_fails_with_available_names():
@@ -287,6 +335,12 @@ def test_real_onnx_yolo_batching_tracking_and_session_lifetime(
             assert second["1"][0].date == later.date
             assert second["1"][0].boxes[0].x1 == 10
             assert (second["1"][0].boxes[0].track_id is not None) is tracking
+            # Tracking follows the settings for a fixed camera, and naming them
+            # builds no second backend.
+            assert (
+                detector.model.predictor.args.tracker
+                == str(tmp_path / "tracktrack.yaml")
+            ) is tracking
             assert len(sessions) == 1
             assert "ONNX model providers: ['CPUExecutionProvider']" in caplog.text
             assert "image tensor processing: cpu; I/O binding: False" in caplog.text

@@ -6,12 +6,13 @@ import { test, type TestContext } from 'node:test';
 import { ConfigurationError } from '../src/lib/configuration.ts';
 import {
 	bundledPresets,
+	identityFromFile,
 	loadPresets,
 	presetFile,
 	readPresetChoices
 } from '../src/lib/server/configuration/preset-files.ts';
 import type { DetectorConfig } from '../src/lib/schema.ts';
-import { readTestPresets } from './support/configuration.ts';
+import { cowIndividuals, readerRules, readTestPresets } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
 
 const fixture = (t: TestContext) => temporaryDirectory(t, 'detector-presets-');
@@ -189,6 +190,67 @@ test('bundled presets are named after their files, in file order, and leave the 
 		]
 	);
 	assert.deepEqual(bundled, before);
+});
+
+test('the bundled identities bring a detector that follows and outlines cows, and their modes another model only', async () => {
+	const directory = fileURLToPath(new URL('../../config/identity/', import.meta.url));
+	const presets = await loadPresets(directory, identityFromFile);
+	assert.deepEqual(
+		presets.map(({ id, name, individuals, detector }) => [
+			id,
+			name,
+			individuals.labels,
+			detector?.yolo?.model
+		]),
+		[
+			['cow.high-power', 'Cow High Power', ['cow'], 'yolo26x-seg.pt'],
+			['cow', 'Cow', ['cow'], 'yolo26l-seg.pt'],
+			['cow.low-power', 'Cow Low Power', ['cow'], 'yolo26s-seg.pt']
+		]
+	);
+	// A mode differs from its preset only in the model its detector follows them with.
+	const [, cow] = presets;
+	const settings = ({ individuals, detector }: (typeof presets)[number]) => ({
+		individuals,
+		detector: { ...detector, yolo: { ...detector?.yolo, model: '' } }
+	});
+	for (const mode of presets) assert.deepEqual(settings(mode), settings(cow));
+});
+
+test('an identity preset is named after its file and says what individuals are recognised with, without Agrigate', async (t) => {
+	const directory = await fixture(t);
+	const tag = { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx', ...readerRules };
+	const cow = cowIndividuals({ model: 'herd.onnx', providers: { readers: { 'ear-tag': tag } } });
+	const file = { individuals: cow };
+	await writeFile(path.join(directory, 'dairy-cow.json'), JSON.stringify(file));
+	const presets = [{ id: 'dairy-cow', name: 'Dairy Cow', individuals: cow }];
+	assert.deepEqual(await loadPresets(directory, identityFromFile), presets);
+	assert.deepEqual(
+		bundledPresets({ 'config/identity/dairy-cow.json': file }, identityFromFile),
+		presets
+	);
+	// Without a model, individuals are followed and named, and not recognised.
+	const unrecognised = { individuals: cowIndividuals() };
+	assert.deepEqual(identityFromFile('cow.json', unrecognised).individuals, cowIndividuals());
+	// One can bring the detector that follows them, as a detector preset holds one.
+	const follows = { yolo: { model: 'yolo26m-seg.pt', task: 'segment', tracking: true } };
+	const brought = identityFromFile('cow.json', { ...unrecognised, detector: follows });
+	assert.deepEqual(brought.individuals, cowIndividuals());
+	assert.deepEqual(brought.detector?.detection.source, []);
+	assert.equal(brought.detector?.yolo?.model, 'yolo26m-seg.pt');
+	// Agrigate's address, token and places are each installation's own.
+	const agrigate = { url: 'http://farm.local:8099' };
+	for (const [invalid, message] of [
+		// It states its numbers itself: which pictures are kept, and when a place's name is taken.
+		[{ individuals: { labels: 'cow' } }, /Invalid preset "dairy-cow.json"/],
+		[{ individuals: { ...cow, pictures: undefined } }, /Invalid preset "dairy-cow.json"/],
+		// Its settings are under `individuals`, and nothing else is beside them and `detector`.
+		[cow, /holds "individuals"/],
+		[{ ...file, yolo: { model: 'custom.pt' } }, /holds "individuals"/],
+		[{ individuals: cowIndividuals({ providers: { agrigate } }) }, /leaves out Agrigate/],
+		[{ ...unrecognised, detector: { yolo: { model: 'yolo26m.pt' } } }, /follows and outlines/]
+	] as const)
+		assert.throws(() => identityFromFile('dairy-cow.json', invalid), message);
 });
 
 test('a missing preset folder, or a file in its place, is a configuration error', async (t) => {

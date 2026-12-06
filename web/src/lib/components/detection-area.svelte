@@ -3,7 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import type { Area } from '$lib/detector-editor';
-	import AreaOutline from './area-outline.svelte';
+	import AreaOutline, { tappedPoint } from './area-outline.svelte';
 	import CameraPicture from './camera-picture.svelte';
 	let {
 		camera,
@@ -15,19 +15,7 @@
 		/** Called with the chosen area, empty for the whole picture. */
 		onDone: (area: Area) => void;
 	} = $props();
-	let area = $state<Area>(untrack(() => $state.snapshot(saved)));
-
-	/** The tapped point as fractions of the picture, which `object-contain` centres in the box. */
-	function addCorner(event: MouseEvent, size: { width: number; height: number }) {
-		const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
-		const scale = Math.min(box.width / size.width, box.height / size.height);
-		const fraction = (offset: number, length: number, shown: number) =>
-			Math.min(1, Math.max(0, (offset - (length - shown) / 2) / shown));
-		area.push([
-			fraction(event.clientX - box.left, box.width, size.width * scale),
-			fraction(event.clientY - box.top, box.height, size.height * scale)
-		]);
-	}
+	let area = $state(untrack(() => $state.snapshot(saved)));
 </script>
 
 <Dialog.Header>
@@ -37,14 +25,14 @@
 		it.
 	</Dialog.Description>
 </Dialog.Header>
-<CameraPicture id={camera.id} label={camera.label}>
+<CameraPicture id={camera.id} label={camera.label} ownShape>
 	{#snippet overlay(size)}
 		{#if area.length}<AreaOutline {area} {size} corners />{/if}
 		<button
 			type="button"
 			class="absolute inset-0 z-10 cursor-crosshair"
 			aria-label="Add a corner here"
-			onclick={(event) => addCorner(event, size)}
+			onclick={(event) => area.push(tappedPoint(event, size))}
 		></button>
 	{/snippet}
 </CameraPicture>

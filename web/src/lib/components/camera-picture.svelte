@@ -8,21 +8,34 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import CameraDetections from './camera-detections.svelte';
+	import type { DetectionBox } from '$lib/live-preview';
 	import { cameraPreviewSlots } from '$lib/preview-slots';
 	let {
 		id,
 		label,
 		monitored = false,
 		caption,
-		overlay
+		onselect,
+		onpill,
+		selected,
+		overlay,
+		ownShape = false
 	}: {
 		id: string;
 		label: string;
 		monitored?: boolean;
 		/** Replaces the camera name along the bottom of the picture. */
 		caption?: Snippet;
+		/** Makes detection boxes with an identity buttons, for naming who they are. */
+		onselect?: (box: DetectionBox) => void;
+		/** Makes only the name pills buttons, where a tap on the picture itself does something else. */
+		onpill?: (box: DetectionBox) => void;
+		/** The sighting being named; its outline stands out. */
+		selected?: string;
 		/** Drawn over the picture, given its size in pixels. */
 		overlay?: Snippet<[{ width: number; height: number }]>;
+		/** Gives the box the picture's own shape, so a picture to draw or tap on is as large as fits. */
+		ownShape?: boolean;
 	} = $props();
 	let size = $state<{ width: number; height: number }>();
 	let failed = $state(false);
@@ -72,6 +85,7 @@
 <div
 	bind:this={container}
 	class="relative aspect-video overflow-hidden rounded-xl bg-media text-media-foreground"
+	style:aspect-ratio={ownShape && size ? `${size.width} / ${size.height}` : undefined}
 >
 	{#if active && picture && !failed}
 		<img
@@ -85,7 +99,13 @@
 		/>
 		{#if overlay && size}{@render overlay(size)}{/if}
 	{/if}
-	{#if active && !failed && monitored}<CameraDetections {id} {label} />{/if}
+	{#if active && !failed && monitored}<CameraDetections
+			{id}
+			{label}
+			{onselect}
+			{onpill}
+			{selected}
+		/>{/if}
 	{#if active && !failed && !picture}
 		<p
 			role="status"

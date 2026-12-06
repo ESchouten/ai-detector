@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { ConfigurationError } from '../../configuration.ts';
-import type { DetectorConfig, DetectorPreset } from '../../schema.ts';
+import type { DetectorConfig, DetectorPreset, IdentityPreset } from '../../schema.ts';
 import { webLog } from '../web-log.ts';
 import { presetFromFile } from './preset-files.ts';
 
@@ -61,11 +61,37 @@ export function withPublished(
  * a model that cannot be fetched would stop their monitoring. A model named without an address
  * is fetched by the detector's own library and is not checked.
  */
-export async function modelAvailable(
-	detector: DetectorConfig,
+export function modelAvailable(detector: DetectorConfig, signal: AbortSignal): Promise<boolean> {
+	return downloadable(detector.yolo?.model, signal);
+}
+
+/** Whether every model an identity preset names can be downloaded now, its detector's too. */
+export async function identityAvailable(
+	{
+		individuals: { model, coat, providers },
+		detector
+	}: Pick<IdentityPreset, 'individuals' | 'detector'>,
 	signal: AbortSignal
 ): Promise<boolean> {
-	const model = detector.yolo?.model;
+	const models = [
+		model,
+		coat?.keypoints,
+		coat?.matcher,
+		...Object.values(providers.readers ?? {}).flatMap(({ finder, lines, reader }) => [
+			finder,
+			lines,
+			reader
+		]),
+		detector?.yolo?.model
+	];
+	return (await Promise.all(models.map((item) => downloadable(item, signal)))).every(Boolean);
+}
+
+/** Whether a model can be downloaded now; one that is a file, or none, always can. */
+export async function downloadable(
+	model: string | null | undefined,
+	signal: AbortSignal
+): Promise<boolean> {
 	if (!model || !/^https?:\/\//i.test(model)) return true;
 	try {
 		const response = await fetch(model, { signal, headers: { Range: 'bytes=0-0' } });

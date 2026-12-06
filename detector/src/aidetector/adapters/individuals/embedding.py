@@ -1,0 +1,132 @@
+"""Run an ONNX embedding model on pictures of individuals.
+
+The model takes float32 RGB pictures as N×3×H×W and returns one embedding per
+picture as N×D, or one per token as N×T×D, of which the first is the
+picture's. A model that takes pictures of any size is given square ones of the
+size it is opened with. Its metadata may set `mean` and `std`, three
+comma-separated values each on the 0 to 1 scale, for the normalisation it was
+trained with; ImageNet's are used otherwise.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import cv2
+import numpy as np
+from numpy.typing import NDArray
+
+IMAGENET_MEAN = (0.485, 0.456, 0.406)
+IMAGENET_STD = (0.229, 0.224, 0.225)
+
+
+def input_size(path: str) -> int:
+    """The larger side of the model's input, for preparing execution providers."""
+    import onnx
+
+    model = onnx.load(path, load_external_data=False)
+    dimensions = model.graph.input[0].type.tensor_type.shape.dim
+    sizes = [dimension.dim_value for dimension in dimensions[2:]]
+    if len(dimensions) != 4 or not all(sizes):
+        raise ValueError(
+            "The individuals model needs an N×3×H×W input with a fixed height and width"
+        )
+    return max(sizes)
+
+
+def model_key(path: str) -> str:
+    """Name embeddings by the model file that made them."""
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as file:
+        while chunk := file.read(2**20):
+            digest.update(chunk)
+    return digest.hexdigest()[:16]
+
+
+def _triple(metadata: dict[str, str], key: str, default: tuple[float, ...]):
+    if key not in metadata:
+        return np.asarray(default, np.float32)
+    values = [float(value) for value in metadata[key].split(",")]
+    if len(values) != 3:
+        raise ValueError(f"The individuals model's {key} needs three values")
+    return np.asarray(values, np.float32)
+
+
+def processor_session(path: str) -> Any:
+    """An ONNX Runtime session on the processor."""
+    import onnxruntime as ort
+
+    options = ort.SessionOptions()
+    # Camera capture and the detectors need the processor between runs.
+    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    options.add_session_config_entry("session.inter_op.allow_spinning", "0")
+    return ort.InferenceSession(
+        path, sess_options=options, providers=["CPUExecutionProvider"]
+    )
+
+
+class EmbeddingModel:
+    """One ONNX Runtime session, shared by the delivery workers.
+
+    Create it inside the inference runtime's scope, which supplies execution
+    providers, or with `processor` anywhere, to run on the processor. ONNX
+    Runtime allows concurrent runs on one session. `size` is the side of the
+    pictures given to a model that takes any size; their embeddings are kept
+    apart from another size's.
+    """
+
+    def __init__(
+        self, path: str, key: str, size: int | None = None, processor: bool = False
+    ):
+        import onnxruntime as ort
+
+        self._session: Any = (
+            processor_session(path) if processor else ort.InferenceSession(path)
+        )
+        self.providers: tuple[str, ...] = tuple(self._session.get_providers())
+        model_input = self._session.get_inputs()[0]
+        self._input = model_input.name
+        batch, _, height, width = model_input.shape
+        if isinstance(height, int) and isinstance(width, int):
+            self.key = key
+            self._size = (width, height)
+        elif size is None:
+            raise ValueError(
+                "The model takes pictures of any size and needs to be told which"
+            )
+        else:
+            self.key = f"{key}-{size}"
+            self._size = (size, size)
+        # A fixed batch of one takes its pictures one at a time.
+        self._batch = 1 if batch == 1 else None
+        metadata = self._session.get_modelmeta().custom_metadata_map
+        self._mean = _triple(metadata, "mean", IMAGENET_MEAN)
+        self._std = _triple(metadata, "std", IMAGENET_STD)
+
+    def _pixels(self, image: NDArray[np.uint8]) -> NDArray[np.float32]:
+        height, width = image.shape[:2]
+        shrinking = width > self._size[0] or height > self._size[1]
+        resized = cv2.resize(
+            image,
+            self._size,
+            interpolation=cv2.INTER_AREA if shrinking else cv2.INTER_CUBIC,
+        )
+        rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB).astype(np.float32) / 255
+        return ((rgb - self._mean) / self._std).transpose(2, 0, 1)
+
+    def embed(self, images: Sequence[NDArray[np.uint8]]) -> NDArray[np.float32]:
+        """L2-normalised embeddings of BGR pictures, one row each."""
+        pixels = np.stack([self._pixels(image) for image in images])
+        size = self._batch or len(pixels)
+        vectors = np.concatenate(
+            [
+                self._session.run(None, {self._input: pixels[start : start + size]})[0]
+                for start in range(0, len(pixels), size)
+            ]
+        ).astype(np.float32)
+        if vectors.ndim == 3:
+            vectors = vectors[:, 0]
+        return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)

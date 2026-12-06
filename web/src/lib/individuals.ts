@@ -1,0 +1,230 @@
+import * as v from 'valibot';
+
+/** One track's pictures from one event, as the detector saved them. */
+export interface Sighting {
+	id: string;
+	/** The source time of the event, in the detector computer's local time. */
+	seen: string;
+	/** How many pictures it has: crop-1.jpg and onwards. */
+	crops: number;
+	/** Each picture's outline as [x, y] points in its pixels; none without segmentation. */
+	outlines: [number, number][][];
+	/**
+	 * The names the detector's readers read on it, such as the number on the tag it wears, each of
+	 * which names its track: read from read-<reader>-found.jpg, which is the part `box` (x1, y1, x2,
+	 * y2) of read-<reader>-picture.jpg.
+	 */
+	reads: SightingRead[];
+}
+
+export interface SightingRead {
+	/** The reader's name in the configuration, such as `ear-tag`. */
+	reader: string;
+	name: string;
+	box: [number, number, number, number];
+}
+
+/** Unnamed sightings that look alike, to name at once. */
+export interface SightingGroup {
+	/** Every sighting of the group; only the first few are in `shown`. */
+	ids: string[];
+	shown: Sighting[];
+	/** Named individuals the group resembles most, best first. */
+	suggestions: string[];
+	/** The latest named sighting of the first suggestion, to compare the group with. */
+	reference: Sighting | null;
+}
+
+export interface NamedIndividual {
+	name: string;
+	/** Its latest sightings first; only the first few are in `shown`. */
+	ids: string[];
+	shown: Sighting[];
+	/** On how many days its named sightings were seen. */
+	days: number;
+}
+
+/**
+ * From how many days an individual needs named sightings. With fewer it is recognised less often,
+ * and with one or two named sightings it is given the name of one that looks like it.
+ */
+export const DAYS_WANTED = 3;
+
+export interface IndividualsOverview {
+	groups: SightingGroup[];
+	/** Groups after the ones listed. */
+	moreGroups: number;
+	unnamed: number;
+	named: NamedIndividual[];
+	/** On how many days the named sightings were seen; recognition needs two. */
+	namedDays: number;
+}
+
+export const sightingIdInput = v.pipe(v.string(), v.regex(/^[a-f0-9]{32}$/));
+
+export const individualNameInput = v.pipe(
+	v.string(),
+	v.trim(),
+	v.minLength(1, () => 'Enter a name or number.'),
+	v.maxLength(40, () => 'Use at most 40 characters.')
+);
+
+export const nameSightingsInput = v.object({
+	sightings: v.pipe(
+		v.array(sightingIdInput),
+		v.minLength(1, () => 'Keep at least one picture to name.')
+	),
+	name: individualNameInput,
+	/** Whether the name was a Yes to the detector's guess. */
+	confirmed: v.boolean()
+});
+
+/** A place where an identity provider says who is, such as a milking robot or a feeding station. */
+export interface ProviderPlace {
+	name: string;
+	/** What the provider says the place is, such as `milkingRobot`; null for one it no longer knows, which can still be marked. */
+	kind: string | null;
+	/** What the provider reads the place through, such as Agrigate's driver `astronaut` for a robot's own messages; null when it does not say. */
+	driver: string | null;
+	/** Whether the provider hears from the place now. */
+	connected: boolean;
+	/** Who the place identified last, and when, in milliseconds since 1970; null before anyone. */
+	last: { name: string; at: number } | null;
+	/** Where an individual comes out of it in camera pictures, as fractions of each picture, by camera ID. */
+	exits: Record<string, [number, number][]>;
+	/** Where it stands itself, on the cameras where an earlier version marked that too. */
+	areas: Record<string, [number, number][]>;
+	/** How its naming goes on the cameras where it is marked, once the detector has watched it. */
+	named: Record<string, PlaceTally>;
+}
+
+/**
+ * How many individuals a place let out while the detector watched it on a camera, as far back as
+ * the provider remembers, and how many of them got its name there.
+ */
+export interface PlaceTally {
+	left: number;
+	named: number;
+}
+
+/** Why the provider's places are not listed: no answer that is understood, or a refused token. */
+export type ProviderProblem = 'unreachable' | 'token';
+
+/** Where Agrigate's farm service answers when it runs on this computer. */
+export const AGRIGATE_ADDRESS = 'http://localhost:8099';
+
+/** Agrigate's farm service: where it answers, and its token when it asks for one. */
+export const providerInput = v.nullable(
+	v.object({
+		url: v.pipe(
+			v.string(),
+			v.trim(),
+			v.url(() => 'Use an address that starts with http:// or https://.'),
+			v.regex(/^https?:\/\//i, () => 'Use an address that starts with http:// or https://.')
+		),
+		token: v.pipe(v.string(), v.trim())
+	})
+);
+
+const fraction = v.pipe(v.number(), v.minValue(0), v.maxValue(1));
+const areaInput = v.array(v.tuple([fraction, fraction]));
+
+/**
+ * Where an individual comes out of a place, in a camera's picture; fewer than three corners take
+ * the place off the camera.
+ */
+export const placeInput = v.object({
+	camera: v.string(),
+	place: v.pipe(v.string(), v.trim(), v.minLength(1)),
+	exit: areaInput
+});
+
+/** A box in a picture by its middle and its size, as fractions of the picture. */
+export interface PictureBox {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+
+/** The corners of a box, moved to lie inside the picture where it reached over the edge. */
+export function boxCorners({ x, y, width, height }: PictureBox): [number, number][] {
+	const start = (middle: number, length: number) =>
+		Math.max(0, Math.min(1 - length, middle - length / 2));
+	const [left, top] = [start(x, width), start(y, height)];
+	const [right, bottom] = [Math.min(1, left + width), Math.min(1, top + height)];
+	return [
+		[left, top],
+		[right, top],
+		[right, bottom],
+		[left, bottom]
+	];
+}
+
+/** The box around an area's corners. */
+export function boxAround(area: [number, number][]): PictureBox | undefined {
+	if (!area.length) return undefined;
+	const [xs, ys] = [area.map(([x]) => x), area.map(([, y]) => y)];
+	const [left, right, top, bottom] = [
+		Math.min(...xs),
+		Math.max(...xs),
+		Math.min(...ys),
+		Math.max(...ys)
+	];
+	return {
+		x: (left + right) / 2,
+		y: (top + bottom) / 2,
+		width: right - left,
+		height: bottom - top
+	};
+}
+
+// How far from a spot a box still tells how large an individual is there, and the size taken
+// before any box was seen, as fractions of the picture.
+const NEAR = 0.08;
+const UNSEEN = { width: 0.2, height: 0.25 };
+
+/**
+ * How large an individual is at a spot in the picture: the middle size of the boxes seen close
+ * to it, which holds the camera's distance and lens, or of all boxes where none was close.
+ */
+export function sizeAt(
+	seen: PictureBox[],
+	x: number,
+	y: number
+): { width: number; height: number } {
+	const near = seen.filter((box) => Math.hypot(box.x - x, box.y - y) <= NEAR);
+	const boxes = near.length ? near : seen;
+	if (!boxes.length) return UNSEEN;
+	const middle = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1];
+	return {
+		width: middle(boxes.map((box) => box.width)),
+		height: middle(boxes.map((box) => box.height))
+	};
+}
+
+/**
+ * The identity preset to turn on, in one of its modes, the cameras its detector watches, and the
+ * link to the installation's own model that recognises, empty for none.
+ */
+export const identityInput = v.object({
+	id: v.nullable(v.string()),
+	mode: v.optional(v.string(), ''),
+	autoUpdate: v.optional(v.boolean(), true),
+	model: v.optional(
+		v.pipe(
+			v.string(),
+			v.trim(),
+			v.regex(
+				/^(https?:\/\/\S+\.onnx)?$/i,
+				() => 'Use a link that starts with http:// or https:// and ends in .onnx.'
+			)
+		)
+	),
+	watched: v.optional(
+		v.object({
+			source: v.array(v.string()),
+			areas: v.optional(v.record(v.string(), v.pipe(areaInput, v.minLength(3))))
+		})
+	)
+});

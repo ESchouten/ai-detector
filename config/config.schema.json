@@ -1,5 +1,185 @@
 {
   "$defs": {
+    "AgrigateConfig": {
+      "additionalProperties": false,
+      "description": "Agrigate's farm service, which reads who is at a place from the farm's\nown systems, such as its milking robots.",
+      "properties": {
+        "url": {
+          "default": "http://localhost:8099",
+          "description": "Where the farm service answers.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Url",
+          "type": "string"
+        },
+        "token": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The farm service's token, when it asks for one.",
+          "title": "Token"
+        },
+        "places": {
+          "description": "Per camera source, the area in its picture of each place where the farm service says who is, such as a milking robot, by the name or ID the service gives the place. An individual that a detector tracks and outlines there gets the place's name for her as she leaves.",
+          "patternProperties": {
+            "\\S": {
+              "patternProperties": {
+                "\\S": {
+                  "description": "Polygon corners as x, y fractions of the picture's width and height.",
+                  "items": {
+                    "items": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Places",
+          "type": "object"
+        },
+        "exits": {
+          "description": "Per camera source, the area in its picture where an individual comes out of such a place, for a place where the camera hardly sees who stands in it. The individual that comes out there gets the place's name for her, instead of the one that leaves the place's own area, which then need not be marked: without it, only an individual the camera first sees in the exit has come out there.",
+          "patternProperties": {
+            "\\S": {
+              "patternProperties": {
+                "\\S": {
+                  "description": "Polygon corners as x, y fractions of the picture's width and height.",
+                  "items": {
+                    "items": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Exits",
+          "type": "object"
+        }
+      },
+      "title": "AgrigateConfig",
+      "type": "object"
+    },
+    "CoatConfig": {
+      "additionalProperties": false,
+      "description": "Compare the coat details of a track and the individuals it resembles most.",
+      "properties": {
+        "keypoints": {
+          "description": "ONNX model that finds a picture's keypoints, as a path or an http(s) URL ending in .onnx.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Keypoints",
+          "type": "string"
+        },
+        "matcher": {
+          "description": "ONNX model that matches two pictures' keypoints, as a path or an http(s) URL ending in .onnx.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Matcher",
+          "type": "string"
+        }
+      },
+      "required": [
+        "keypoints",
+        "matcher"
+      ],
+      "title": "CoatConfig",
+      "type": "object"
+    },
+    "DepartureConfig": {
+      "additionalProperties": false,
+      "description": "When an individual has left a place where an identity provider says\nwho is, and whether the provider's word is about it.",
+      "properties": {
+        "inside_min": {
+          "description": "Seconds its box centre must have been inside the place. For a place with an exit, seconds it must still be followed after it came into the exit, where it has then come out.",
+          "exclusiveMinimum": 0,
+          "title": "Inside Min",
+          "type": "number"
+        },
+        "outside_min": {
+          "description": "Seconds it must then have been outside the place, to have left it; shorter is a box that flickers at the edge. Not for a place with an exit.",
+          "minimum": 0,
+          "title": "Outside Min",
+          "type": "number"
+        },
+        "named_min": {
+          "description": "Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in. Not for a place with an exit, where `early_max` says how much later the provider may speak.",
+          "minimum": 0,
+          "title": "Named Min",
+          "type": "number"
+        },
+        "named_max": {
+          "description": "Seconds before it was last inside, or before it came into the exit, from which the provider's word counts.",
+          "exclusiveMinimum": 0,
+          "title": "Named Max",
+          "type": "number"
+        },
+        "unseen_max": {
+          "description": "Seconds without its box after which another individual no longer counts as inside the place. Not for a place with an exit.",
+          "exclusiveMinimum": 0,
+          "title": "Unseen Max",
+          "type": "number"
+        },
+        "appeared_max": {
+          "description": "For a place with an exit: seconds after it was first seen within which one that comes into the exit counts as first seen there; an individual that steps out is often first seen just beside it.",
+          "minimum": 0,
+          "title": "Appeared Max",
+          "type": "number"
+        },
+        "early_max": {
+          "description": "For a place with an exit: seconds one that came out waits for the place to say that it let it out; the camera may see it leave before the place says so.",
+          "minimum": 0,
+          "title": "Early Max",
+          "type": "number"
+        }
+      },
+      "required": [
+        "inside_min",
+        "outside_min",
+        "named_min",
+        "named_max",
+        "unseen_max",
+        "appeared_max",
+        "early_max"
+      ],
+      "title": "DepartureConfig",
+      "type": "object"
+    },
     "DetectorConfig": {
       "additionalProperties": false,
       "properties": {
@@ -250,6 +430,81 @@
       "title": "HealthcheckConfig",
       "type": "object"
     },
+    "IndividualsConfig": {
+      "additionalProperties": false,
+      "description": "Follow individuals of tracked classes and say who each is, in every detector.",
+      "properties": {
+        "model": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ONNX embedding model that recognises individuals, as a path or an http(s) URL ending in .onnx. Without one, an individual has the name a person or a provider gave it for as long as it is tracked.",
+          "title": "Model"
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "description": "Detection classes whose tracked objects are individuals.",
+          "title": "Labels"
+        },
+        "precision": {
+          "default": 0.99,
+          "description": "Share of names that must be right when the installation sets its naming threshold from its own named sightings.",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Precision",
+          "type": "number"
+        },
+        "coat": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CoatConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Also compare coat details; needs pictures of individuals a few hundred pixels across."
+        },
+        "providers": {
+          "$ref": "#/$defs/ProvidersConfig",
+          "description": "What else says who an individual is: a place that knows who is there, or the name it carries on itself."
+        },
+        "pictures": {
+          "$ref": "#/$defs/PicturesConfig",
+          "description": "Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are."
+        }
+      },
+      "required": [
+        "labels",
+        "providers",
+        "pictures"
+      ],
+      "title": "IndividualsConfig",
+      "type": "object"
+    },
     "OnnxConfig": {
       "additionalProperties": false,
       "properties": {
@@ -282,6 +537,87 @@
       "title": "OnnxConfig",
       "type": "object"
     },
+    "PicturesConfig": {
+      "additionalProperties": false,
+      "description": "Which pictures are kept of an individual that came by a name, as a\nmodel sees them that says how alike two pictures are.",
+      "properties": {
+        "model": {
+          "description": "ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It runs on the processor and need not know the individuals; the numbers below belong to it.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model",
+          "type": "string"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Side, in pixels, of the square pictures the model is given, for a model that takes pictures of any size.",
+          "title": "Size"
+        },
+        "visit": {
+          "$ref": "#/$defs/VisitConfig"
+        },
+        "alike_max": {
+          "description": "A picture is kept when it is less like every picture kept under its name than this, as cosine likeness, so the pictures of a name differ.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Alike Max",
+          "type": "number"
+        }
+      },
+      "required": [
+        "model",
+        "visit",
+        "alike_max"
+      ],
+      "title": "PicturesConfig",
+      "type": "object"
+    },
+    "ProvidersConfig": {
+      "additionalProperties": false,
+      "description": "What else says who an individual is, besides its looks: identity\nproviders.",
+      "properties": {
+        "agrigate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgrigateConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Name the individuals that leave a place where Agrigate's farm service says who is."
+        },
+        "readers": {
+          "description": "Read the name each individual carries on itself, such as the number on its tag, and name it so; each reader by a name of its own, such as ear-tag, under which it names.",
+          "patternProperties": {
+            "^[a-z][a-z0-9-]*$": {
+              "$ref": "#/$defs/ReaderConfig"
+            }
+          },
+          "title": "Readers",
+          "type": "object"
+        },
+        "departure": {
+          "$ref": "#/$defs/DepartureConfig",
+          "description": "When an individual has left a provider's place and gets the name the provider gave there."
+        }
+      },
+      "required": [
+        "departure"
+      ],
+      "title": "ProvidersConfig",
+      "type": "object"
+    },
     "QuietHours": {
       "additionalProperties": false,
       "description": "A daily period, in this computer's local time; it may run past midnight.",
@@ -302,6 +638,138 @@
         "end"
       ],
       "title": "QuietHours",
+      "type": "object"
+    },
+    "ReaderConfig": {
+      "additionalProperties": false,
+      "description": "Read the name an individual carries on itself in characters, such as\nthe number on the tag it wears, which is then its name.",
+      "properties": {
+        "finder": {
+          "description": "ONNX model that finds, in a picture of an individual, what carries its name, such as a tag, as a path or an http(s) URL ending in .onnx.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Finder",
+          "type": "string"
+        },
+        "lines": {
+          "description": "ONNX model that finds the lines of text on what was found, as a path or an http(s) URL ending in .onnx.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Lines",
+          "type": "string"
+        },
+        "reader": {
+          "description": "ONNX model that reads a line of text, as a path or an http(s) URL ending in .onnx.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reader",
+          "type": "string"
+        },
+        "characters": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The characters the reader may read, such as 0123456789, of those its model knows; all of them unless given.",
+          "title": "Characters"
+        },
+        "pattern": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Regular expression that the whole of a read has to match to count; its first group, when it has one, is the name, so (\\d{4})\\d? takes four digits and leaves out a check digit after them. Every read counts unless given.",
+          "title": "Pattern"
+        },
+        "interval": {
+          "description": "Seconds between two looks at a track's picture.",
+          "minimum": 0,
+          "title": "Interval",
+          "type": "number"
+        },
+        "height_min": {
+          "description": "Pixels high what the finder found has to be; smaller characters read as noise.",
+          "exclusiveMinimum": 0,
+          "title": "Height Min",
+          "type": "integer"
+        },
+        "finder_confidence": {
+          "description": "How sure the finder must be of what it found.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Finder Confidence",
+          "type": "number"
+        },
+        "lines_confidence": {
+          "description": "How sure the lines model must be of a line of text.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Lines Confidence",
+          "type": "number"
+        },
+        "margin": {
+          "description": "Share of its size kept around an individual's box and around what the finder found, so what sticks out of a box, such as an ear, and what hangs tilted are whole.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Margin",
+          "type": "number"
+        },
+        "line_margin": {
+          "description": "Share of its size kept around a line of text.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Line Margin",
+          "type": "number"
+        },
+        "confidence": {
+          "description": "How sure the reader must be of the character of a name it is least sure of, for the read to count.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "reads_min": {
+          "description": "Pictures a name must be read on so, to be the individual's name.",
+          "exclusiveMinimum": 0,
+          "title": "Reads Min",
+          "type": "integer"
+        },
+        "kept_max": {
+          "description": "The tallest finds of a track that are kept as pictures, to train a reader with.",
+          "exclusiveMinimum": 0,
+          "title": "Kept Max",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "finder",
+        "lines",
+        "reader",
+        "interval",
+        "height_min",
+        "finder_confidence",
+        "lines_confidence",
+        "margin",
+        "line_margin",
+        "confidence",
+        "reads_min",
+        "kept_max"
+      ],
+      "title": "ReaderConfig",
       "type": "object"
     },
     "SourceConfig": {
@@ -625,6 +1093,92 @@
       "title": "VLMConfig",
       "type": "object"
     },
+    "VisitConfig": {
+      "additionalProperties": false,
+      "description": "Which pictures are taken of an individual while it is followed, after\nit came by a name.",
+      "properties": {
+        "time_max": {
+          "description": "Seconds it is followed after it came by a name.",
+          "exclusiveMinimum": 0,
+          "title": "Time Max",
+          "type": "number"
+        },
+        "interval": {
+          "description": "Seconds between two pictures.",
+          "minimum": 0,
+          "title": "Interval",
+          "type": "number"
+        },
+        "same_min": {
+          "description": "A picture that is less like every picture taken before it than this, as cosine likeness, is taken to show another individual, which the tracker went on with: it and those after it are not kept. The model that recognises says how alike they are, and without one the pictures' model.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Same Min",
+          "type": "number"
+        },
+        "area_min": {
+          "description": "Share of the camera's picture that its box has to cover.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Area Min",
+          "type": "number"
+        },
+        "edge_area_min": {
+          "description": "That share for a box that touches an edge of the camera's picture; one that touches two is never kept.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Edge Area Min",
+          "type": "number"
+        },
+        "covered_max": {
+          "description": "Share of its box that may lie inside the outlines of others on a picture that is kept; one without an outline counts with its box. A picture with more of it under another is taken and not kept: it only says whether the track still shows the same individual.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Covered Max",
+          "type": "number"
+        },
+        "lost_max": {
+          "description": "Seconds after a followed track was last seen in which a new track can go on under its name and with its pictures: a tracker may give an individual a new number. Only with a model that recognises; without one a new track is never taken for a lost one.",
+          "minimum": 0,
+          "title": "Lost Max",
+          "type": "number"
+        },
+        "lost_same_min": {
+          "description": "How like one of that track's pictures the new track's first picture has to be for it, as the model that recognises sees them, as cosine likeness. It asks more than `same_min`: a track says by itself that it is still the same individual, and a new one beside it does not.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Lost Same Min",
+          "type": "number"
+        },
+        "lost_distance_max": {
+          "description": "How far from where the track was last seen such a new track may appear, between their boxes' centres, as a share of the picture's diagonal.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Lost Distance Max",
+          "type": "number"
+        },
+        "end_away": {
+          "description": "Seconds out of sight after which the following ends.",
+          "exclusiveMinimum": 0,
+          "title": "End Away",
+          "type": "number"
+        }
+      },
+      "required": [
+        "time_max",
+        "interval",
+        "same_min",
+        "area_min",
+        "edge_area_min",
+        "covered_max",
+        "lost_max",
+        "lost_same_min",
+        "lost_distance_max",
+        "end_away"
+      ],
+      "title": "VisitConfig",
+      "type": "object"
+    },
     "WebhookConfig": {
       "additionalProperties": false,
       "properties": {
@@ -941,6 +1495,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/HealthcheckConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "individuals": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/IndividualsConfig"
         },
         {
           "type": "null"

@@ -130,12 +130,177 @@ export type Headers2 = {
 } | null;
 export type Body1 = string | null;
 export type Interval1 = number;
+/**
+ * ONNX embedding model that recognises individuals, as a path or an http(s) URL ending in .onnx. Without one, an individual has the name a person or a provider gave it for as long as it is tracked.
+ */
+export type Model2 = string | null;
+/**
+ * Detection classes whose tracked objects are individuals.
+ */
+export type Labels = string | string[];
+/**
+ * Share of names that must be right when the installation sets its naming threshold from its own named sightings.
+ */
+export type Precision = number;
+/**
+ * ONNX model that finds a picture's keypoints, as a path or an http(s) URL ending in .onnx.
+ */
+export type Keypoints = string;
+/**
+ * ONNX model that matches two pictures' keypoints, as a path or an http(s) URL ending in .onnx.
+ */
+export type Matcher = string;
+/**
+ * Where the farm service answers.
+ */
+export type Url3 = string;
+/**
+ * The farm service's token, when it asks for one.
+ */
+export type Token2 = string | null;
+/**
+ * ONNX model that finds, in a picture of an individual, what carries its name, such as a tag, as a path or an http(s) URL ending in .onnx.
+ */
+export type Finder = string;
+/**
+ * ONNX model that finds the lines of text on what was found, as a path or an http(s) URL ending in .onnx.
+ */
+export type Lines = string;
+/**
+ * ONNX model that reads a line of text, as a path or an http(s) URL ending in .onnx.
+ */
+export type Reader = string;
+/**
+ * The characters the reader may read, such as 0123456789, of those its model knows; all of them unless given.
+ */
+export type Characters = string | null;
+/**
+ * Regular expression that the whole of a read has to match to count; its first group, when it has one, is the name, so (\d{4})\d? takes four digits and leaves out a check digit after them. Every read counts unless given.
+ */
+export type Pattern = string | null;
+/**
+ * Seconds between two looks at a track's picture.
+ */
+export type Interval2 = number;
+/**
+ * Pixels high what the finder found has to be; smaller characters read as noise.
+ */
+export type HeightMin = number;
+/**
+ * How sure the finder must be of what it found.
+ */
+export type FinderConfidence = number;
+/**
+ * How sure the lines model must be of a line of text.
+ */
+export type LinesConfidence = number;
+/**
+ * Share of its size kept around an individual's box and around what the finder found, so what sticks out of a box, such as an ear, and what hangs tilted are whole.
+ */
+export type Margin = number;
+/**
+ * Share of its size kept around a line of text.
+ */
+export type LineMargin = number;
+/**
+ * How sure the reader must be of the character of a name it is least sure of, for the read to count.
+ */
+export type Confidence4 = number;
+/**
+ * Pictures a name must be read on so, to be the individual's name.
+ */
+export type ReadsMin = number;
+/**
+ * The tallest finds of a track that are kept as pictures, to train a reader with.
+ */
+export type KeptMax = number;
+/**
+ * Seconds its box centre must have been inside the place. For a place with an exit, seconds it must still be followed after it came into the exit, where it has then come out.
+ */
+export type InsideMin = number;
+/**
+ * Seconds it must then have been outside the place, to have left it; shorter is a box that flickers at the edge. Not for a place with an exit.
+ */
+export type OutsideMin = number;
+/**
+ * Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in. Not for a place with an exit, where `early_max` says how much later the provider may speak.
+ */
+export type NamedMin = number;
+/**
+ * Seconds before it was last inside, or before it came into the exit, from which the provider's word counts.
+ */
+export type NamedMax = number;
+/**
+ * Seconds without its box after which another individual no longer counts as inside the place. Not for a place with an exit.
+ */
+export type UnseenMax = number;
+/**
+ * For a place with an exit: seconds after it was first seen within which one that comes into the exit counts as first seen there; an individual that steps out is often first seen just beside it.
+ */
+export type AppearedMax = number;
+/**
+ * For a place with an exit: seconds one that came out waits for the place to say that it let it out; the camera may see it leave before the place says so.
+ */
+export type EarlyMax = number;
+/**
+ * ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It runs on the processor and need not know the individuals; the numbers below belong to it.
+ */
+export type Model3 = string;
+/**
+ * Side, in pixels, of the square pictures the model is given, for a model that takes pictures of any size.
+ */
+export type Size = number | null;
+/**
+ * Seconds it is followed after it came by a name.
+ */
+export type TimeMax1 = number;
+/**
+ * Seconds between two pictures.
+ */
+export type Interval3 = number;
+/**
+ * A picture that is less like every picture taken before it than this, as cosine likeness, is taken to show another individual, which the tracker went on with: it and those after it are not kept. The model that recognises says how alike they are, and without one the pictures' model.
+ */
+export type SameMin = number;
+/**
+ * Share of the camera's picture that its box has to cover.
+ */
+export type AreaMin = number;
+/**
+ * That share for a box that touches an edge of the camera's picture; one that touches two is never kept.
+ */
+export type EdgeAreaMin = number;
+/**
+ * Share of its box that may lie inside the outlines of others on a picture that is kept; one without an outline counts with its box. A picture with more of it under another is taken and not kept: it only says whether the track still shows the same individual.
+ */
+export type CoveredMax = number;
+/**
+ * Seconds after a followed track was last seen in which a new track can go on under its name and with its pictures: a tracker may give an individual a new number. Only with a model that recognises; without one a new track is never taken for a lost one.
+ */
+export type LostMax = number;
+/**
+ * How like one of that track's pictures the new track's first picture has to be for it, as the model that recognises sees them, as cosine likeness. It asks more than `same_min`: a track says by itself that it is still the same individual, and a new one beside it does not.
+ */
+export type LostSameMin = number;
+/**
+ * How far from where the track was last seen such a new track may appear, between their boxes' centres, as a share of the picture's diagonal.
+ */
+export type LostDistanceMax = number;
+/**
+ * Seconds out of sight after which the following ends.
+ */
+export type EndAway = number;
+/**
+ * A picture is kept when it is less like every picture kept under its name than this, as cosine likeness, so the pictures of a name differ.
+ */
+export type AlikeMax = number;
 
 export interface Config {
 	$schema?: $Schema;
 	detectors: Detectors;
 	onnx?: OnnxConfig;
 	health?: HealthcheckConfig | null;
+	individuals?: IndividualsConfig | null;
 }
 export interface DetectorConfig {
 	detection: SourceConfig;
@@ -259,4 +424,152 @@ export interface HealthcheckConfig {
 	headers?: Headers2;
 	body?: Body1;
 	interval?: Interval1;
+}
+/**
+ * Follow individuals of tracked classes and say who each is, in every detector.
+ */
+export interface IndividualsConfig {
+	model?: Model2;
+	labels: Labels;
+	precision?: Precision;
+	/**
+	 * Also compare coat details; needs pictures of individuals a few hundred pixels across.
+	 */
+	coat?: CoatConfig | null;
+	providers: ProvidersConfig;
+	pictures: PicturesConfig;
+}
+/**
+ * Compare the coat details of a track and the individuals it resembles most.
+ */
+export interface CoatConfig {
+	keypoints: Keypoints;
+	matcher: Matcher;
+}
+/**
+ * What else says who an individual is: a place that knows who is there, or the name it carries on itself.
+ */
+export interface ProvidersConfig {
+	/**
+	 * Name the individuals that leave a place where Agrigate's farm service says who is.
+	 */
+	agrigate?: AgrigateConfig | null;
+	readers?: Readers;
+	departure: DepartureConfig;
+}
+/**
+ * Agrigate's farm service, which reads who is at a place from the farm's
+ * own systems, such as its milking robots.
+ */
+export interface AgrigateConfig {
+	url?: Url3;
+	token?: Token2;
+	places?: Places;
+	exits?: Exits;
+}
+/**
+ * Per camera source, the area in its picture of each place where the farm service says who is, such as a milking robot, by the name or ID the service gives the place. An individual that a detector tracks and outlines there gets the place's name for her as she leaves.
+ */
+export interface Places {
+	/**
+	 * This interface was referenced by `Places`'s JSON-Schema definition
+	 * via the `patternProperty` "\S".
+	 */
+	[k: string]: {
+		/**
+		 * Polygon corners as x, y fractions of the picture's width and height.
+		 *
+		 * @minItems 3
+		 *
+		 * This interface was referenced by `undefined`'s JSON-Schema definition
+		 * via the `patternProperty` "\S".
+		 */
+		[k: string]: [[number, number], [number, number], [number, number], ...[number, number][]];
+	};
+}
+/**
+ * Per camera source, the area in its picture where an individual comes out of such a place, for a place where the camera hardly sees who stands in it. The individual that comes out there gets the place's name for her, instead of the one that leaves the place's own area, which then need not be marked: without it, only an individual the camera first sees in the exit has come out there.
+ */
+export interface Exits {
+	/**
+	 * This interface was referenced by `Exits`'s JSON-Schema definition
+	 * via the `patternProperty` "\S".
+	 */
+	[k: string]: {
+		/**
+		 * Polygon corners as x, y fractions of the picture's width and height.
+		 *
+		 * @minItems 3
+		 *
+		 * This interface was referenced by `undefined`'s JSON-Schema definition
+		 * via the `patternProperty` "\S".
+		 */
+		[k: string]: [[number, number], [number, number], [number, number], ...[number, number][]];
+	};
+}
+/**
+ * Read the name each individual carries on itself, such as the number on its tag, and name it so; each reader by a name of its own, such as ear-tag, under which it names.
+ */
+export interface Readers {
+	[k: string]: ReaderConfig;
+}
+/**
+ * Read the name an individual carries on itself in characters, such as
+ * the number on the tag it wears, which is then its name.
+ *
+ * This interface was referenced by `Readers`'s JSON-Schema definition
+ * via the `patternProperty` "^[a-z][a-z0-9-]*$".
+ */
+export interface ReaderConfig {
+	finder: Finder;
+	lines: Lines;
+	reader: Reader;
+	characters?: Characters;
+	pattern?: Pattern;
+	interval: Interval2;
+	height_min: HeightMin;
+	finder_confidence: FinderConfidence;
+	lines_confidence: LinesConfidence;
+	margin: Margin;
+	line_margin: LineMargin;
+	confidence: Confidence4;
+	reads_min: ReadsMin;
+	kept_max: KeptMax;
+}
+/**
+ * When an individual has left a provider's place and gets the name the provider gave there.
+ */
+export interface DepartureConfig {
+	inside_min: InsideMin;
+	outside_min: OutsideMin;
+	named_min: NamedMin;
+	named_max: NamedMax;
+	unseen_max: UnseenMax;
+	appeared_max: AppearedMax;
+	early_max: EarlyMax;
+}
+/**
+ * Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are.
+ */
+export interface PicturesConfig {
+	model: Model3;
+	size?: Size;
+	visit: VisitConfig;
+	alike_max: AlikeMax;
+}
+/**
+ * Which pictures are taken of an individual while it is followed, after
+ * it came by a name.
+ */
+export interface VisitConfig {
+	time_max: TimeMax1;
+	interval: Interval3;
+	same_min: SameMin;
+	area_min: AreaMin;
+	edge_area_min: EdgeAreaMin;
+	covered_max: CoveredMax;
+	lost_max: LostMax;
+	lost_same_min: LostSameMin;
+	lost_distance_max: LostDistanceMax;
+	end_away: EndAway;
 }

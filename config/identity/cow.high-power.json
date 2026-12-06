@@ -1,0 +1,41 @@
+{
+    "individuals": {
+        "labels": ["cow"],
+        "pictures": {
+            "model": "https://huggingface.co/onnx-community/dinov2-small/resolve/ef1fb1005bfd7768839d18080f7038b403506f87/onnx/model.onnx",
+            "size": 224,
+            "visit": {
+                "time_max": 120,
+                "interval": 1,
+                "same_min": 0.3,
+                "area_min": 0.004,
+                "edge_area_min": 0.03,
+                "covered_max": 0.2,
+                "lost_max": 4,
+                "lost_same_min": 0.6,
+                "lost_distance_max": 0.15,
+                "end_away": 10
+            },
+            "alike_max": 0.8
+        },
+        "providers": {
+            "departure": {
+                "inside_min": 2,
+                "outside_min": 1,
+                "named_min": 0.5,
+                "named_max": 900,
+                "unseen_max": 1.5,
+                "appeared_max": 2,
+                "early_max": 10
+            }
+        }
+    },
+    "detector": {
+        "yolo": {
+            "model": "yolo26x-seg.pt",
+            "task": "segment",
+            "tracking": true,
+            "confidence": 0.3
+        }
+    }
+}

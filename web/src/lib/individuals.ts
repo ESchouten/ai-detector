@@ -92,6 +92,8 @@ export interface ProviderPlace {
 	last: { name: string; at: number } | null;
 	/** The point where an individual comes out of it in camera pictures, by camera ID. */
 	exits: Record<string, PicturePoint>;
+	/** Where the detector found that by itself, on the cameras where nobody marked the place. */
+	found: Record<string, PicturePoint>;
 	/** Where it stands itself, on the cameras where an earlier version marked that too. */
 	areas: Record<string, [number, number][]>;
 	/** How its naming goes on the cameras where it is marked, once the detector has watched it. */
@@ -133,6 +135,7 @@ const areaInput = v.array(v.tuple([fraction, fraction]));
 export const placeInput = v.object({
 	camera: v.string(),
 	place: v.pipe(v.string(), v.trim(), v.minLength(1)),
+	/** The point a person marked, or `null` to have it found by itself again. */
 	exit: v.nullable(v.tuple([fraction, fraction]))
 });
 

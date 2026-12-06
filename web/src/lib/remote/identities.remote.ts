@@ -128,7 +128,28 @@ function* marked<Kept>(
 			yield [name, camera.id, value] as const;
 }
 
-/** The identity provider as it is set, with its places and where each is marked on a camera. */
+/** Add what the detector found and counted of the places it watches. */
+async function addDetectorsWord(
+	places: Map<string, ProviderPlace>,
+	streams: { id: string; source: string }[]
+) {
+	// What the detector found counts on a camera where the place is not marked, as for the detector.
+	for (const [name, camera, exit] of marked(streams, await individuals.foundExits())) {
+		const known = places.get(name);
+		if (known && !known.exits[camera] && !known.areas[camera]) known.found[camera] = exit;
+	}
+	// The detector tells of every place on every camera: the page shows what it tells only for the
+	// cameras a place is marked or found on.
+	for (const [name, camera, tally] of marked(streams, await individuals.tallies())) {
+		const known = places.get(name);
+		if (known) known.named[camera] = tally;
+	}
+}
+
+/**
+ * The identity provider as it is set, with its places and where each is marked or found on a
+ * camera.
+ */
 export const getIdentityProvider = query(async () => {
 	const { app, config } = await configuration.read();
 	const agrigate = config.individuals?.providers?.agrigate;
@@ -146,6 +167,7 @@ export const getIdentityProvider = query(async () => {
 				last: null,
 				areas: {},
 				exits: {},
+				found: {},
 				named: {}
 			})
 			.get(name)!;
@@ -154,12 +176,7 @@ export const getIdentityProvider = query(async () => {
 		place(name).areas[camera] = area;
 	for (const [name, camera, exit] of marked(app.streams, agrigate.exits))
 		place(name).exits[camera] = exitPoint(exit);
-	// The detector may still tell of a place that is marked no more: the page shows what it tells
-	// only for the cameras a place is marked on.
-	for (const [name, camera, tally] of marked(app.streams, await individuals.tallies())) {
-		const known = places.get(name);
-		if (known) known.named[camera] = tally;
-	}
+	await addDetectorsWord(places, app.streams);
 	return {
 		url: agrigate.url ?? AGRIGATE_ADDRESS,
 		token: agrigate.token ?? '',
@@ -173,5 +190,13 @@ export const saveIdentityProvider = command(providerInput, (input) =>
 );
 
 export const savePlace = command(placeInput, (input) =>
-	configurationAction(() => configuration.savePlace(input))
+	configurationAction(async () => {
+		// Clearing also takes out what the detector found or counted, so it starts anew.
+		if (!input.exit) {
+			const { app } = await configuration.read();
+			const source = app.streams.find((stream) => stream.id === input.camera)?.source;
+			if (source) await individuals.forgetExit(source, input.place);
+		}
+		await configuration.savePlace(input);
+	})
 );

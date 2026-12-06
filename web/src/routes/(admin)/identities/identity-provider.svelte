@@ -87,8 +87,9 @@
 		<h2 id="identity-providers" class="text-base font-semibold">Identity providers</h2>
 		<p class="text-sm leading-relaxed text-muted-foreground">
 			An identity provider knows who is at a place, such as a milking robot or a feeding station.
-			Connect one and mark its places in a camera’s picture. An individual that leaves a place then
-			gets the name the place gave it, and pictures of it are saved under that name.
+			Connect one. Where an individual comes out of each place is found in the cameras’ pictures by
+			itself, or you mark it. An individual that leaves a place then gets the name the place gave
+			it, and pictures of it are saved under that name.
 		</p>
 	</div>
 	<div class="panel flex flex-col gap-4 p-4">
@@ -167,6 +168,7 @@
 						{@const marked = cameras.filter(
 							(camera) => place.exits[camera.id] ?? place.areas[camera.id]
 						)}
+						{@const found = cameras.filter((camera) => place.found[camera.id])}
 						<li
 							class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3 pb-3 last:pb-0"
 						>
@@ -191,12 +193,18 @@
 										Agrigate no longer knows this place.
 									{:else if marked.length}
 										Marked on {marked.map((camera) => camera.label).join(', ')}
-									{:else}
-										Choose a camera to mark it in the picture.
+									{:else if !found.length}
+										Where an individual comes out of it is found by itself, once it has let out
+										enough. Choose a camera to mark it yourself.
 									{/if}
 								</p>
+								{#if found.length}
+									<p class="text-sm text-muted-foreground">
+										Found by itself on {found.map((camera) => camera.label).join(', ')}
+									</p>
+								{/if}
 								<!-- Far fewer names than individuals says the place is marked at the wrong spot. -->
-								{#each marked as camera (camera.id)}
+								{#each [...marked, ...found] as camera (camera.id)}
 									{@const tally = place.named[camera.id]}
 									{#if tally?.left}
 										<p class="text-sm text-muted-foreground">
@@ -218,7 +226,9 @@
 							<div class="flex flex-wrap gap-2">
 								{#each cameras as camera (camera.id)}
 									<Button
-										variant={marked.includes(camera) ? 'secondary' : 'outline'}
+										variant={marked.includes(camera) || found.includes(camera)
+											? 'secondary'
+											: 'outline'}
 										size="sm"
 										disabled={pending}
 										onclick={() => (marking = { place, camera })}

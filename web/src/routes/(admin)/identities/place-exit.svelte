@@ -6,7 +6,7 @@
 	import CameraPicture from '$lib/components/camera-picture.svelte';
 	import type { PicturePoint, ProviderPlace } from '$lib/individuals';
 
-	// Where an individual comes out of a place is one point, set by a tap.
+	// Where an individual comes out of a place is one point: found by the detector, or set by a tap.
 	let {
 		camera,
 		place,
@@ -14,13 +14,14 @@
 	}: {
 		camera: { id: string; label: string };
 		place: ProviderPlace;
-		/** Called with the point, `null` for a place that is not in this picture. */
+		/** Called with the point, `null` to have it found by itself again. */
 		onDone: (exit: PicturePoint | null) => void;
 	} = $props();
 	// Where the place stands, as an earlier version marked it as well. It decides together with the
 	// point, so a tap replaces it.
 	const before = untrack(() => place.areas[camera.id]);
-	let point = $state<PicturePoint | undefined>(untrack(() => place.exits[camera.id]));
+	const found = untrack(() => place.found[camera.id]);
+	let point = $state<PicturePoint | undefined>(untrack(() => place.exits[camera.id] ?? found));
 	let changed = $state(false);
 </script>
 
@@ -29,8 +30,14 @@
 	<Dialog.Description>
 		Tap where an individual comes out of {place.name}, just outside its gate. The one the camera
 		first sees there gets the name {place.name} gave.
+		{#if found && !changed}
+			This point was found by itself, from where the individuals {place.name} let out were first seen.
+		{/if}
 		{#if before && !changed}
 			The dashed lines show how it was marked before. Your tap replaces them.
+		{/if}
+		{#if !point}
+			Without a point it is found by itself, once {place.name} has let out enough individuals.
 		{/if}
 	</Dialog.Description>
 </Dialog.Header>
@@ -84,6 +91,6 @@
 		}}>Clear</Button
 	>
 	<Button disabled={!changed} onclick={() => onDone(point ?? null)}
-		>{point || !changed ? 'Save' : 'Not in this picture'}</Button
+		>{point || !changed ? 'Save' : 'Find it by itself'}</Button
 	>
 </Dialog.Footer>

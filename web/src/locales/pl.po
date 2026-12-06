@@ -4269,10 +4269,6 @@ msgstr "Nie"
 msgid "This picture was named {0} before."
 msgstr "To zdjęcie dostało wcześniej nazwę {0}."
 
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Not in this picture"
-msgstr "Nie ma na tym obrazie"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate address"
 msgstr "Adres Agrigate"
@@ -4308,10 +4304,6 @@ msgid "Marked on {0}"
 msgstr "Zaznaczono na: {0}"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Choose a camera to mark it in the picture."
-msgstr "Wybierz kamerę, aby zaznaczyć go na obrazie."
-
-#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate answers."
 msgstr "Agrigate odpowiada."
 
@@ -4338,10 +4330,6 @@ msgstr "Najpierw włącz osobniki, a potem podłącz źródło nazw."
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Identity providers"
 msgstr "Źródła nazw"
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one and mark its places in a camera’s picture. An individual that leaves a place then gets the name the place gave it, and pictures of it are saved under that name."
-msgstr "Źródło nazw wie, kto stoi w danym miejscu, takim jak robot udojowy lub stacja paszowa. Podłącz je i zaznacz jego miejsca na obrazie z kamery. Osobnik, który opuszcza miejsce, dostaje wtedy nazwę, którą nadało mu to miejsce, a jego zdjęcia są zapisywane pod tą nazwą."
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate"
@@ -4414,11 +4402,6 @@ msgstr "Nikt nie ma jeszcze nazwy. Połącz poniżej źródło nazw albo dotknij
 #: src/routes/(admin)/identities/+page.svelte
 msgid "The identity provider does not answer, so its places name nobody."
 msgstr "Źródło nazw nie odpowiada, więc jego miejsca nikomu nie nadają nazwy."
-
-#. 0: place.name
-#: src/routes/(admin)/identities/+page.svelte
-msgid "{0} is not marked in a camera’s picture yet."
-msgstr "{0} nie jest jeszcze zaznaczone na obrazie żadnej kamery."
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Still to do"
@@ -4573,11 +4556,38 @@ msgstr "Linie przerywane pokazują, jak było to zaznaczone wcześniej. Dotknię
 msgid "Named on {0}: {1} of the last {2} that left."
 msgstr "Nazwano na: {0}: {1} z ostatnich {2}, które wyszły."
 
-#. 0: place.name; 1: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
-msgstr "Dotknij miejsca, w którym osobnik wychodzi z: {0}, tuż za bramką. Osobnik, którego kamera po raz pierwszy zobaczy w tym miejscu, dostaje nazwę podaną przez: {1}. <0/>"
-
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Mark this point"
 msgstr "Zaznacz ten punkt"
+
+#. 0: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "This point was found by itself, from where the individuals {0} let out were first seen."
+msgstr "Ten punkt został znaleziony samoczynnie, tam gdzie po raz pierwszy widziano osobniki wypuszczone przez {0}."
+
+#. 0: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Without a point it is found by itself, once {0} has let out enough individuals."
+msgstr "Bez punktu zostanie on znaleziony samoczynnie, gdy tylko {0} wypuści wystarczająco dużo osobników."
+
+#. 0: place.name; 1: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/> <1/> <2/>"
+msgstr "Dotknij miejsca, w którym osobnik wychodzi z: {0}, tuż za bramką. Osobnik, którego kamera po raz pierwszy zobaczy w tym miejscu, dostaje nazwę podaną przez: {1}. <0/> <1/> <2/>"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Find it by itself"
+msgstr "Znajdź samoczynnie"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one. Where an individual comes out of each place is found in the cameras’ pictures by itself, or you mark it. An individual that leaves a place then gets the name the place gave it, and pictures of it are saved under that name."
+msgstr "Źródło nazw wie, kto stoi w danym miejscu, takim jak robot udojowy lub stacja paszowa. Podłącz je. Punkt, w którym osobnik wychodzi z każdego miejsca, jest znajdowany samoczynnie na obrazach z kamer, albo zaznaczasz go samodzielnie. Osobnik, który opuszcza miejsce, dostaje wtedy nazwę, którą nadało mu to miejsce, a jego zdjęcia są zapisywane pod tą nazwą."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Where an individual comes out of it is found by itself, once it has let out enough. Choose a camera to mark it yourself."
+msgstr "Punkt, w którym osobnik z niego wychodzi, zostanie znaleziony samoczynnie, gdy tylko wypuści ono wystarczająco dużo osobników. Wybierz kamerę, aby zaznaczyć go samodzielnie."
+
+#. 0: found.map((camera) => camera.label).join(', ')
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Found by itself on {0}"
+msgstr "Znaleziono samoczynnie na: {0}"

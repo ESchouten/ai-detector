@@ -60,12 +60,6 @@
 	const followed = $derived(choice.presets.find(({ id }) => id === choice.followed?.id));
 	const followedMode = $derived(followed?.modes?.find(({ id }) => id === choice.followed?.mode));
 	const watching = $derived(choice.cameras.filter(({ source }) => choice.source.includes(source)));
-	// Places the provider names at that no camera's picture shows yet: they name nobody.
-	const unmarked = $derived(
-		provider?.places.filter(
-			(place) => place.kind && !Object.keys({ ...place.areas, ...place.exits }).length
-		) ?? []
-	);
 	const unnamed = $derived(!provider && !overview.named.length);
 </script>
 
@@ -140,7 +134,7 @@
 		</Empty.Root>
 	{/if}
 
-	{#if on && (!data.cameras.length || unnamed || provider?.problem || unmarked.length)}
+	{#if on && (!data.cameras.length || unnamed || provider?.problem)}
 		<Alert.Root>
 			<Alert.Title>Still to do</Alert.Title>
 			<Alert.Description>
@@ -156,9 +150,6 @@
 					{:else if provider?.problem}
 						<li>The identity provider does not answer, so its places name nobody.</li>
 					{/if}
-					{#each unmarked as place (place.name)}
-						<li>{place.name} is not marked in a camera’s picture yet.</li>
-					{/each}
 				</ul>
 			</Alert.Description>
 		</Alert.Root>

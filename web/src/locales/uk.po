@@ -4269,10 +4269,6 @@ msgstr "Ні"
 msgid "This picture was named {0} before."
 msgstr "Це фото раніше отримало ім’я {0}."
 
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Not in this picture"
-msgstr "Немає на цьому зображенні"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate address"
 msgstr "Адреса Agrigate"
@@ -4308,10 +4304,6 @@ msgid "Marked on {0}"
 msgstr "Позначено на: {0}"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Choose a camera to mark it in the picture."
-msgstr "Виберіть камеру, щоб позначити його на зображенні."
-
-#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate answers."
 msgstr "Agrigate відповідає."
 
@@ -4338,10 +4330,6 @@ msgstr "Спочатку ввімкніть особин, а потім підк
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Identity providers"
 msgstr "Джерела імен"
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one and mark its places in a camera’s picture. An individual that leaves a place then gets the name the place gave it, and pictures of it are saved under that name."
-msgstr "Джерело імен знає, хто перебуває в певному місці, наприклад у доїльному роботі чи на кормовій станції. Підключіть його та позначте його місця на зображенні з камери. Особина, яка залишає місце, отримує ім’я, яке дало їй це місце, а її знімки зберігаються під цим ім’ям."
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate"
@@ -4414,11 +4402,6 @@ msgstr "Поки що ні в кого немає імені. Підключіт
 #: src/routes/(admin)/identities/+page.svelte
 msgid "The identity provider does not answer, so its places name nobody."
 msgstr "Джерело імен не відповідає, тому його місця нікому не дають імен."
-
-#. 0: place.name
-#: src/routes/(admin)/identities/+page.svelte
-msgid "{0} is not marked in a camera’s picture yet."
-msgstr "{0} ще не позначено на зображенні жодної камери."
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Still to do"
@@ -4573,11 +4556,38 @@ msgstr "Пунктирні лінії показують, як це було п�
 msgid "Named on {0}: {1} of the last {2} that left."
 msgstr "Названо на {0}: {1} з останніх {2}, що вийшли."
 
-#. 0: place.name; 1: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
-msgstr "Торкніться місця, де особина виходить із {0}, одразу за воротами. Особина, яку камера вперше побачить там, отримує ім’я від {1}. <0/>"
-
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Mark this point"
 msgstr "Позначити цю точку"
+
+#. 0: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "This point was found by itself, from where the individuals {0} let out were first seen."
+msgstr "Цю точку знайдено автоматично: там, де вперше було помічено особин, яких випустив {0}."
+
+#. 0: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Without a point it is found by itself, once {0} has let out enough individuals."
+msgstr "Без точки її буде знайдено автоматично, щойно {0} випустить достатньо особин."
+
+#. 0: place.name; 1: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/> <1/> <2/>"
+msgstr "Торкніться місця, де особина виходить із {0}, одразу за воротами. Особина, яку камера вперше побачить там, отримує ім’я від {1}. <0/> <1/> <2/>"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Find it by itself"
+msgstr "Знайти автоматично"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one. Where an individual comes out of each place is found in the cameras’ pictures by itself, or you mark it. An individual that leaves a place then gets the name the place gave it, and pictures of it are saved under that name."
+msgstr "Джерело імен знає, хто перебуває в певному місці, наприклад у доїльному роботі чи на кормовій станції. Підключіть його. Точка, де особина виходить із кожного місця, визначається автоматично на зображеннях із камер, або ви позначаєте її самі. Особина, яка залишає місце, отримує ім’я, яке дало їй це місце, а її знімки зберігаються під цим ім’ям."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Where an individual comes out of it is found by itself, once it has let out enough. Choose a camera to mark it yourself."
+msgstr "Точку, де особина виходить із нього, буде знайдено автоматично, щойно воно випустить достатньо особин. Виберіть камеру, щоб позначити її самостійно."
+
+#. 0: found.map((camera) => camera.label).join(', ')
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Found by itself on {0}"
+msgstr "Знайдено автоматично на: {0}"

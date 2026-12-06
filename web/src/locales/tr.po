@@ -4233,10 +4233,6 @@ msgstr "Hayır"
 msgid "This picture was named {0} before."
 msgstr "Bu fotoğrafa daha önce şu ad verildi: {0}."
 
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Not in this picture"
-msgstr "Bu görüntüde yok"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate address"
 msgstr "Agrigate adresi"
@@ -4272,10 +4268,6 @@ msgid "Marked on {0}"
 msgstr "İşaretlendiği kamera: {0}"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Choose a camera to mark it in the picture."
-msgstr "Görüntüde işaretlemek için bir kamera seçin."
-
-#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate answers."
 msgstr "Agrigate yanıt veriyor."
 
@@ -4300,10 +4292,6 @@ msgstr "Bir kimlik sağlayıcısı bağlamadan önce kimlikleri açın."
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Identity providers"
 msgstr "Kimlik sağlayıcıları"
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one and mark its places in a camera’s picture. An individual that leaves a place then gets the name the place gave it, and pictures of it are saved under that name."
-msgstr "Bir kimlik sağlayıcısı, sağım robotu veya yemleme istasyonu gibi bir yerde kimin durduğunu bilir. Birini bağlayın ve yerlerini bir kameranın görüntüsünde işaretleyin. Bir yerden ayrılan birey, o yerin ona verdiği adı alır ve fotoğrafları bu adla kaydedilir."
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate"
@@ -4376,11 +4364,6 @@ msgstr "Henüz kimsenin adı yok. Aşağıdan bir kimlik sağlayıcısı bağlay
 #: src/routes/(admin)/identities/+page.svelte
 msgid "The identity provider does not answer, so its places name nobody."
 msgstr "Kimlik sağlayıcısı yanıt vermiyor, bu yüzden yerleri kimseye ad vermiyor."
-
-#. 0: place.name
-#: src/routes/(admin)/identities/+page.svelte
-msgid "{0} is not marked in a camera’s picture yet."
-msgstr "{0} henüz hiçbir kameranın görüntüsünde işaretlenmedi."
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Still to do"
@@ -4535,11 +4518,38 @@ msgstr "Kesikli çizgiler daha önce nasıl işaretlendiğini gösterir. Dokundu
 msgid "Named on {0}: {1} of the last {2} that left."
 msgstr "{0} üzerinde adlandırılan: çıkan son {2} bireyden {1}."
 
-#. 0: place.name; 1: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
-msgstr "Bir bireyin {0} adlı yerden çıktığı noktaya, kapısının hemen dışına dokunun. Kameranın orada ilk kez gördüğü birey, {1} tarafından verilen adı alır. <0/>"
-
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Mark this point"
 msgstr "Bu noktayı işaretle"
+
+#. 0: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "This point was found by itself, from where the individuals {0} let out were first seen."
+msgstr "Bu nokta kendiliğinden bulundu: {0} tarafından dışarı bırakılan bireylerin ilk görüldüğü yerden."
+
+#. 0: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Without a point it is found by itself, once {0} has let out enough individuals."
+msgstr "Nokta olmadan, {0} yeterince birey dışarı bıraktığında kendiliğinden bulunur."
+
+#. 0: place.name; 1: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/> <1/> <2/>"
+msgstr "Bir bireyin {0} adlı yerden çıktığı noktaya, kapısının hemen dışına dokunun. Kameranın orada ilk kez gördüğü birey, {1} tarafından verilen adı alır. <0/> <1/> <2/>"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Find it by itself"
+msgstr "Kendiliğinden bulunsun"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one. Where an individual comes out of each place is found in the cameras’ pictures by itself, or you mark it. An individual that leaves a place then gets the name the place gave it, and pictures of it are saved under that name."
+msgstr "Bir kimlik sağlayıcısı, sağım robotu veya yemleme istasyonu gibi bir yerde kimin durduğunu bilir. Birini bağlayın. Bir bireyin her yerden çıktığı nokta kameraların görüntülerinde kendiliğinden bulunur veya siz işaretlersiniz. Bir yerden ayrılan birey, o yerin ona verdiği adı alır ve fotoğrafları bu adla kaydedilir."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Where an individual comes out of it is found by itself, once it has let out enough. Choose a camera to mark it yourself."
+msgstr "Bir bireyin buradan çıktığı nokta, yeterince birey dışarı bırakıldığında kendiliğinden bulunur. Kendiniz işaretlemek için bir kamera seçin."
+
+#. 0: found.map((camera) => camera.label).join(', ')
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Found by itself on {0}"
+msgstr "Kendiliğinden bulunduğu kamera: {0}"

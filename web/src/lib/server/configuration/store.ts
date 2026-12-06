@@ -183,7 +183,8 @@ export class ConfigurationStore {
 		});
 	}
 
-	private async persist(input: Configuration): Promise<void> {
+	/** With `restart` the detector starts again even when its settings stayed as they were. */
+	private async persist(input: Configuration, restart = false): Promise<void> {
 		const { config, app } = identifyCameras(normalizeConfiguration(input.config, input.app));
 		this.keepLanguage(app);
 		const previous = await this.files.savedConfig();
@@ -193,7 +194,7 @@ export class ConfigurationStore {
 		if (configChanged && config.detectors.length) await runtime?.validate(config);
 		await this.save({ config, app }, configChanged);
 		await this.files.remember({ config, app });
-		if (configChanged) await this.applySaved(config);
+		if (configChanged || restart) await this.applySaved(config);
 	}
 
 	private async applySaved(config: Config): Promise<void> {
@@ -209,11 +210,14 @@ export class ConfigurationStore {
 		}
 	}
 
-	private update<T>(change: (document: LoadedConfiguration) => T | Promise<T>): Promise<T> {
+	private update<T>(
+		change: (document: LoadedConfiguration) => T | Promise<T>,
+		restart = false
+	): Promise<T> {
 		return this.enqueue(async () => {
 			const document = await this.load();
 			const result = await change(document);
-			await this.persist(document);
+			await this.persist(document, restart);
 			return result;
 		});
 	}
@@ -323,8 +327,9 @@ export class ConfigurationStore {
 
 	/**
 	 * Mark where an individual comes out of a place of the identity provider in a camera's picture,
-	 * or take the place off that camera. The place's own area, which an earlier version marked as
-	 * well, goes: it would still decide who gets the name.
+	 * or with `null` take the mark off, for the detector to find it by itself: the detector then
+	 * starts again, because it reads what it found only as it starts. The place's own area, which an
+	 * earlier version marked as well, goes: it would still decide who gets the name.
 	 */
 	savePlace({ camera, place, exit }: v.InferInput<typeof placeInput>): Promise<void> {
 		return this.update(({ config, app }) => {
@@ -335,7 +340,7 @@ export class ConfigurationStore {
 			agrigate.places = markedPlaces(agrigate.places, source, place, null);
 			if (!Object.keys(agrigate.exits).length) delete agrigate.exits;
 			if (!Object.keys(agrigate.places).length) delete agrigate.places;
-		});
+		}, exit === null);
 	}
 
 	/** `presets` give the Telegram settings of a detector that follows one. */

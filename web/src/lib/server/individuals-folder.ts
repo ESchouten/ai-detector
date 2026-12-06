@@ -48,6 +48,12 @@ interface PlacesFile {
 	places: Record<string, Record<string, PlaceTally>>;
 }
 
+/** What the detector counts to find a place's exit on a camera, and the exit once found. */
+interface ExitsFile {
+	version: 1;
+	exits: Record<string, Record<string, { exit: [number, number] | null }>>;
+}
+
 interface GroupsFile {
 	version: 1;
 	model: string;
@@ -101,6 +107,31 @@ export class IndividualsFolder {
 	async tallies(): Promise<PlacesFile['places']> {
 		const file = await readJson<PlacesFile>(path.join(this.directory, 'places.json'));
 		return file?.places ?? {};
+	}
+
+	/** Where the detector found that a place lets its individuals out, per camera address. */
+	async foundExits(): Promise<Record<string, Record<string, [number, number]>>> {
+		const file = await readJson<ExitsFile>(path.join(this.directory, 'exits.json'));
+		return Object.fromEntries(
+			Object.entries(file?.exits ?? {}).map(([source, places]) => [
+				source,
+				Object.fromEntries(
+					Object.entries(places).flatMap(([place, { exit }]) => (exit ? [[place, exit]] : []))
+				)
+			])
+		);
+	}
+
+	/**
+	 * Take out what the detector kept of finding a place's exit on a camera, so that the detector,
+	 * started again, finds it anew.
+	 */
+	async forgetExit(source: string, place: string): Promise<void> {
+		const file = path.join(this.directory, 'exits.json');
+		const kept = await readJson<ExitsFile>(file);
+		if (!kept?.exits[source]?.[place]) return;
+		delete kept.exits[source][place];
+		await writeJson(file, kept);
 	}
 
 	/**

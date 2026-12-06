@@ -15,7 +15,12 @@ import { identityFromFile } from '../src/lib/server/configuration/preset-files.t
 import { exportIdentities } from '../src/lib/server/identities-export.ts';
 import { IndividualsFolder, SightingMissingError } from '../src/lib/server/individuals-folder.ts';
 import { writeJson } from '../src/lib/server/json-file.ts';
-import { cowIndividuals, readerRules, settingsStore } from './support/configuration.ts';
+import {
+	cowIndividuals,
+	fakeRuntime,
+	readerRules,
+	settingsStore
+} from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
 
 const id = (digit: string) => digit.repeat(32);
@@ -331,11 +336,12 @@ test('a sighting carries the name a reader read on it once the detector is sure 
 	assert.deepEqual(group.shown[0].reads, [read]);
 });
 
-const { departure } = cowIndividuals().providers;
+const { departure, finding } = cowIndividuals().providers;
 
 test('a milking robot is connected and marked in the picture of a camera, which it follows', async (t) => {
 	const source = 'rtsp://camera.local/barn';
-	const { files, store } = await settingsStore(t);
+	const { calls, runtime } = fakeRuntime();
+	const { files, store } = await settingsStore(t, runtime);
 	const detector = {
 		detection: { source: [source] },
 		yolo: { model: 'cows-seg.onnx', task: 'segment', tracking: true }
@@ -396,9 +402,19 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 	await store.savePlace({ camera: camera.id, place: 'Robot 1', exit: null });
 	assert.deepEqual(await agrigate(), { url: connection.url, token: 'farm-secret' });
 
+	// Clearing where nothing is marked changes no setting and still starts the detector again: it
+	// reads what it found by itself only as it starts.
+	calls.length = 0;
+	await store.savePlace({ camera: camera.id, place: 'Robot 1', exit: null });
+	assert.deepEqual(calls, ['apply']);
+
 	await store.saveIdentityProvider(null);
 	assert.equal(await agrigate(), undefined);
-	assert.deepEqual((await store.read()).config.individuals?.providers, { departure, readers });
+	assert.deepEqual((await store.read()).config.individuals?.providers, {
+		departure,
+		finding,
+		readers
+	});
 });
 
 test('how the naming at a place goes is read as the detector wrote it, and nothing before it did', async (t) => {
@@ -408,6 +424,32 @@ test('how the naming at a place goes is read as the detector wrote it, and nothi
 	const places = { 'rtsp://camera.local/barn': { 'Robot 1': { left: 8, named: 6 } } };
 	await writeJson(path.join(directory, 'places.json'), { version: 1, places });
 	assert.deepEqual(await folder.tallies(), places);
+});
+
+test('where the detector found a place’s exit is read, and taken out to have it found again', async (t) => {
+	const directory = await temporaryDirectory(t, 'individuals-');
+	const folder = new IndividualsFolder(directory);
+	assert.deepEqual(await folder.foundExits(), {});
+	await folder.forgetExit('rtsp://camera.local/barn', 'Robot 1');
+	const counting = { exit: null, windows: 4, hits: [0, 4] };
+	const exits = {
+		'rtsp://camera.local/barn': {
+			'Robot 1': { exit: [0.45, 0.4], windows: 12 },
+			'Robot 2': counting
+		}
+	};
+	const file = path.join(directory, 'exits.json');
+	await writeJson(file, { version: 1, exits });
+	// One that is still being counted is not found yet.
+	assert.deepEqual(await folder.foundExits(), {
+		'rtsp://camera.local/barn': { 'Robot 1': [0.45, 0.4] }
+	});
+	await folder.forgetExit('rtsp://camera.local/barn', 'Robot 1');
+	await folder.forgetExit('rtsp://camera.local/other', 'Robot 1');
+	assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), {
+		version: 1,
+		exits: { 'rtsp://camera.local/barn': { 'Robot 2': counting } }
+	});
 });
 
 test('where an individual comes out is the point as marked, or the middle of an area an earlier version marked', () => {
@@ -452,7 +494,7 @@ test('identities are turned on from a preset and follow it, while Agrigate stays
 	saved = await store.read();
 	assert.deepEqual(saved.config.individuals, {
 		...newer.individuals,
-		providers: { departure, readers, agrigate }
+		providers: { departure, finding, readers, agrigate }
 	});
 	assert.equal(saved.app.identity?.presetVersion, identityVersion(newer.individuals));
 	assert.equal(await store.followIdentity(newer), false);

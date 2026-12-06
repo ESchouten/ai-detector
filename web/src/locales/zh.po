@@ -4214,10 +4214,6 @@ msgstr "否"
 msgid "This picture was named {0} before."
 msgstr "这张图片之前被命名为 {0}。"
 
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Not in this picture"
-msgstr "不在这个画面中"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate address"
 msgstr "Agrigate 地址"
@@ -4253,10 +4249,6 @@ msgid "Marked on {0}"
 msgstr "已在 {0} 上标出"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Choose a camera to mark it in the picture."
-msgstr "选择一个摄像头，在画面中标出它。"
-
-#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate answers."
 msgstr "Agrigate 有响应。"
 
@@ -4280,10 +4272,6 @@ msgstr "请先开启身份功能，再连接身份提供方。"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Identity providers"
 msgstr "身份提供方"
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one and mark its places in a camera’s picture. An individual that leaves a place then gets the name the place gave it, and pictures of it are saved under that name."
-msgstr "身份提供方知道谁在某个地点，例如挤奶机器人或饲喂站。连接一个身份提供方，并在摄像头画面中标出它的地点。离开某个地点的个体会得到该地点给它的名字，它的照片也会保存在这个名字下。"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate"
@@ -4356,11 +4344,6 @@ msgstr "还没有个体有名称。请在下方连接身份提供方，或在实
 #: src/routes/(admin)/identities/+page.svelte
 msgid "The identity provider does not answer, so its places name nobody."
 msgstr "身份提供方没有响应，因此它的地点不会为任何个体命名。"
-
-#. 0: place.name
-#: src/routes/(admin)/identities/+page.svelte
-msgid "{0} is not marked in a camera’s picture yet."
-msgstr "{0} 尚未在任何摄像头的画面中标出。"
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Still to do"
@@ -4515,11 +4498,38 @@ msgstr "虚线显示之前的标记方式。点按后会替换它们。"
 msgid "Named on {0}: {1} of the last {2} that left."
 msgstr "在 {0} 上已命名：最近离开的 {2} 个中的 {1} 个。"
 
-#. 0: place.name; 1: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
-msgstr "点按个体从 {0} 出来的位置，就在门外。摄像头在那里首次看到的个体会得到 {1} 给出的名字。<0/>"
-
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Mark this point"
 msgstr "标记这个点"
+
+#. 0: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "This point was found by itself, from where the individuals {0} let out were first seen."
+msgstr "这个点是自动找到的：根据 {0} 放出的个体最初被看到的位置。"
+
+#. 0: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Without a point it is found by itself, once {0} has let out enough individuals."
+msgstr "没有点时，只要 {0} 放出足够多的个体，就会自动找到。"
+
+#. 0: place.name; 1: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/> <1/> <2/>"
+msgstr "点按个体从 {0} 出来的位置，就在门外。摄像头在那里首次看到的个体会得到 {1} 给出的名字。<0/> <1/> <2/>"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Find it by itself"
+msgstr "自动查找"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one. Where an individual comes out of each place is found in the cameras’ pictures by itself, or you mark it. An individual that leaves a place then gets the name the place gave it, and pictures of it are saved under that name."
+msgstr "身份提供方知道谁在某个地点，例如挤奶机器人或饲喂站。连接一个身份提供方。个体从每个地点出来的位置会在摄像头画面中自动找到，您也可以自己标出。离开某个地点的个体会得到该地点给它的名字，它的照片也会保存在这个名字下。"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Where an individual comes out of it is found by itself, once it has let out enough. Choose a camera to mark it yourself."
+msgstr "只要它放出足够多的个体，个体从这里出来的位置就会自动找到。选择一个摄像头可自行标出。"
+
+#. 0: found.map((camera) => camera.label).join(', ')
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Found by itself on {0}"
+msgstr "已在 {0} 上自动找到"

@@ -1160,6 +1160,8 @@ class Register:
         path = self.directory / "places.json"
         pending = path.with_suffix(f".{uuid4().hex}.tmp")
         try:
+            # The first tally comes before the first sighting makes the folder.
+            self.directory.mkdir(parents=True, exist_ok=True)
             pending.write_text(
                 PlacesFile(places=self._tallies).model_dump_json(), encoding="utf-8"
             )

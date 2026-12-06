@@ -1,13 +1,11 @@
 <script lang="ts">
-	import { Check, Plus } from '@lucide/svelte';
+	import { Check } from '@lucide/svelte';
 	import {
 		detectionBoxLabel,
 		identityLabel,
-		identityState,
 		pillAnchor,
 		showsPill,
 		type DetectionBox,
-		type IdentityState,
 		type LivePreviewFrame
 	} from '$lib/live-preview';
 	let {
@@ -24,7 +22,7 @@
 		height: number;
 		/** Makes the pills buttons, for naming who they are. */
 		onselect?: (box: DetectionBox) => void;
-		/** While naming, the outlines are buttons too and those without a name get a pill. */
+		/** While naming, the outlines are buttons too. */
 		naming: boolean;
 		/** The sighting being named; its pill stands out. */
 		selected?: string;
@@ -36,30 +34,22 @@
 	// Nearer individuals are lower in the picture; their pills go on top.
 	const pills = $derived(
 		frame.boxes
-			.filter((box) => showsPill(box, naming))
+			.filter(showsPill)
 			.map((box) => ({ box, anchor: pillAnchor(box) }))
 			.sort((a, b) => a.anchor[1] - b.anchor[1])
 	);
-	const caps: Record<IdentityState, string> = {
-		recognised: 'bg-blue-600 text-white',
-		resembles: 'bg-amber-400 text-neutral-900',
-		unnamed: 'bg-neutral-600 text-white'
-	};
-	const tails: Record<IdentityState, string> = {
-		recognised: 'fill-blue-600',
-		resembles: 'fill-amber-400',
-		unnamed: 'fill-neutral-600'
-	};
 </script>
 
-{#snippet pill(box: DetectionBox, state: IdentityState, flipped: boolean, chosen: boolean)}
+{#snippet pill(box: DetectionBox, flipped: boolean, chosen: boolean)}
+	<!-- Recognised or given a name, or only guessed from a likeness. -->
+	{@const recognised = box.identity !== null && box.identity.name !== null}
 	<svg
 		viewBox="0 0 20 10"
 		class={[
 			'absolute bottom-0',
 			small ? 'h-2 w-4' : 'h-2.5 w-5',
 			flipped ? 'right-0 -scale-x-100' : 'left-0',
-			flipped || state === 'unnamed' ? tails[state] : 'fill-white'
+			!flipped ? 'fill-white' : recognised ? 'fill-blue-600' : 'fill-amber-400'
 		]}
 		aria-hidden="true"
 	>
@@ -73,27 +63,23 @@
 			chosen && 'ring-2 ring-white'
 		]}
 	>
-		{#if state !== 'unnamed'}
-			<span
-				class={[
-					'flex items-center bg-white text-neutral-800 tabular-nums',
-					small ? 'px-1.5' : 'px-2.5'
-				]}>{identityLabel(box.identity)?.replace(/\?$/, '')}</span
-			>
-		{/if}
+		<span
+			class={[
+				'flex items-center bg-white text-neutral-800 tabular-nums',
+				small ? 'px-1.5' : 'px-2.5'
+			]}>{identityLabel(box.identity)?.replace(/\?$/, '')}</span
+		>
 		<span
 			class={[
 				'flex items-center justify-center',
 				small ? 'min-w-5 px-1' : 'min-w-7 px-1.5',
-				caps[state]
+				recognised ? 'bg-blue-600 text-white' : 'bg-amber-400 text-neutral-900'
 			]}
 		>
-			{#if state === 'recognised'}
+			{#if recognised}
 				<Check class={small ? 'size-3' : 'size-4'} strokeWidth={3} />
-			{:else if state === 'resembles'}
-				<span class="font-bold">?</span>
 			{:else}
-				<Plus class={small ? 'size-3' : 'size-4'} strokeWidth={3} />
+				<span class="font-bold">?</span>
 			{/if}
 		</span>
 	</span>
@@ -101,7 +87,6 @@
 
 {#each pills as { box, anchor: [x, y] }, index (index)}
 	{#if box.identity}
-		{@const state = identityState(box.identity)}
 		{@const flipped = x > frame.image.width * 0.75}
 		{@const chosen = box.identity.sighting === selected}
 		{@const place = [
@@ -121,7 +106,7 @@
 				style:top="max({top + y * scale}px, {small ? 1.75 : 2.5}rem)"
 				onclick={() => onselect(box)}
 			>
-				{@render pill(box, state, flipped, chosen)}
+				{@render pill(box, flipped, chosen)}
 			</button>
 		{:else}
 			<div
@@ -130,7 +115,7 @@
 				style:top="max({top + y * scale}px, {small ? 1.75 : 2.5}rem)"
 				title={detectionBoxLabel(box)}
 			>
-				{@render pill(box, state, flipped, chosen)}
+				{@render pill(box, flipped, chosen)}
 			</div>
 		{/if}
 	{/if}

@@ -222,6 +222,7 @@
 					id={camera.id}
 					label={camera.label}
 					monitored
+					ownShape
 					onselect={(box) => (naming = box.identity)}
 					selected={naming?.sighting}
 				/>

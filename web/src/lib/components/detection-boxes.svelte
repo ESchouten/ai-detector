@@ -58,8 +58,8 @@
 			vector-effect="non-scaling-stroke"
 		/>
 	{/if}
-	<!-- While naming, an outline waits for its pill without a label. -->
-	{#if !onselect && !showsPill(box, false)}
+	<!-- While naming, an outline is tapped for its name and has no label. -->
+	{#if !onselect && !showsPill(box)}
 		<text
 			x={box.x1 + 4}
 			y={Math.max(fontSize + 3, box.y1 - 5)}

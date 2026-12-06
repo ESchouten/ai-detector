@@ -61,6 +61,8 @@ class Agrigate:
         )
         # Per place, by its name and by its ID in lower case, oldest first.
         self._said: dict[str, list[_Said]] = {}
+        # The name of each place it heard from, by its ID.
+        self._names: dict[str, str] = {}
         self._lock = Lock()
         self._stop = Event()
         self._after = 0
@@ -72,6 +74,7 @@ class Agrigate:
                 place, animal = event["place"], event.get("animal") or {}
                 said = self._said.setdefault(place["id"].lower(), [])
                 self._said[place["name"].lower()] = said
+                self._names[place["id"]] = place["name"]
                 said.append(
                     _Said(
                         datetime.fromtimestamp(event["time"] / 1000),
@@ -175,3 +178,20 @@ class Agrigate:
                 for one in self._said.get(place.lower(), ())
                 if one.kind in _ENDS and one.name and one.at > after
             ]
+
+    def identified(self, place: str, after: datetime) -> datetime | None:
+        """When the place first identified an animal later than `after`."""
+        with self._lock:
+            return next(
+                (
+                    one.at
+                    for one in self._said.get(place.lower(), ())
+                    if one.kind == "identified" and one.name and one.at > after
+                ),
+                None,
+            )
+
+    def places(self) -> list[tuple[str, ...]]:
+        """The places it heard from, each by its name and then its ID."""
+        with self._lock:
+            return [(name, place) for place, name in self._names.items()]

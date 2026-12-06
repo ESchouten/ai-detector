@@ -1,0 +1,171 @@
+from datetime import datetime, timedelta
+
+from aidetector.adapters.individuals.places import Places, ProviderPlace
+from aidetector.adapters.individuals.records import Finding
+from aidetector.configuration import DepartureConfig, FindingConfig
+from tests.support.individuals import cow
+
+START = datetime(2026, 10, 1, 12, 0, 0)
+DEPARTURE = DepartureConfig(**cow()["providers"]["departure"])
+FINDING = FindingConfig(**cow()["providers"]["finding"])
+# Where the robot's gate is in the picture, and a walkway far from it.
+GATE, WALKWAY = (0.45, 0.4), (0.8, 0.8)
+
+
+def at(second):
+    return START + timedelta(seconds=second)
+
+
+def box(point, size=0.2):
+    x, y = point
+    return (x - size / 2, y - size / 2, x + size / 2, y + size / 2)
+
+
+class Robot:
+    """A provider whose one place lets a cow out half a minute into every
+    minute and identifies the next twenty seconds later."""
+
+    name = "robot"
+
+    def __init__(self, names=(("Robot 1", "10.4.1.101"),)):
+        self.names = list(names)
+
+    def named(self, place, after, until):
+        return None
+
+    def serving(self, place, at):
+        return False
+
+    def left(self, place, after):
+        minute = int((after - START).total_seconds() // 60)
+        outs = [(at(60 * visit + 30), str(visit)) for visit in range(minute - 1, 60)]
+        return [out for out in outs if out[0] > after and out[0] > START]
+
+    def identified(self, place, after):
+        return next(
+            moment for visit in range(60) if (moment := at(60 * visit + 50)) > after
+        )
+
+    def places(self):
+        return self.names
+
+
+def minute(visit, out=GATE, other=None):
+    """The boxes in each second of a minute: the cow the robot lets out is
+    first seen at `out` a second later and followed for six seconds, and
+    another walks past at `other` ten seconds before the robot lets her out."""
+    boxes = [{} for _ in range(60)]
+    for second in range(31, 37):
+        if out is not None:
+            boxes[second][visit] = box(out)
+    for second in range(20, 26):
+        if other is not None:
+            boxes[second][1000 + visit] = box(other)
+    return boxes
+
+
+def watch(places, minutes, start=0):
+    """Show the places a picture a second; who was named when, by track."""
+    named = {}
+    for visit, boxes in enumerate(minutes, start):
+        for second, shown in enumerate(boxes):
+            now = at(60 * visit + second)
+            for place in places:
+                for track, name in place.departures(now, shown).items():
+                    named[track] = (60 * visit + second, name)
+    return named
+
+
+def unmarked(robot=None, kept=None):
+    return Places([], robot or Robot(), DEPARTURE, FINDING, kept or {})
+
+
+def test_a_place_nobody_marked_finds_where_its_cows_come_out_and_names_them():
+    places = unmarked()
+    # Ten cows are let out and first seen at the gate, unnamed: the exit is
+    # found once the place cannot say any more about the tenth. The next cow
+    # it lets out, first seen there, is the one.
+    assert watch(places, [minute(visit) for visit in range(11)]) == {
+        10: (60 * 10 + 33, "10")
+    }
+    [place] = places
+    assert place.name == "Robot 1"
+    # The middle of the cells around the gate.
+    assert place.exit == (14.5 / 32, 9.5 / 24)
+    assert place.finding.exit == place.exit
+
+
+def test_no_exit_is_found_before_a_place_has_let_out_enough():
+    places = unmarked()
+    watch(places, [minute(visit) for visit in range(10)])
+    [place] = places
+    assert place.exit is None and place.finding.windows == 9
+
+
+def test_no_exit_is_found_where_cows_are_first_seen_as_often_at_other_times():
+    places = unmarked()
+    watch(places, [minute(visit, other=GATE) for visit in range(12)])
+    [place] = places
+    assert place.exit is None and place.finding.windows == 11
+
+
+def test_no_exit_is_found_where_fewer_than_half_of_the_cows_are_first_seen():
+    places = unmarked()
+    spots = [GATE if visit % 3 == 0 else None for visit in range(24)]
+    watch(places, [minute(visit, out) for visit, out in enumerate(spots)])
+    [place] = places
+    assert place.exit is None and place.finding.windows == 23
+
+
+def test_a_walkway_where_cows_pass_all_the_time_is_not_the_exit():
+    places = unmarked()
+    watch(places, [minute(visit, other=WALKWAY) for visit in range(11)])
+    [place] = places
+    assert place.exit == (14.5 / 32, 9.5 / 24)
+
+
+def test_the_cows_in_view_as_the_pictures_start_are_not_first_seen_there():
+    places = unmarked()
+    standing = {900: box(WALKWAY)}
+    minutes = [
+        [{**shown, **standing} for shown in minute(visit)] for visit in range(11)
+    ]
+    watch(places, minutes)
+    [place] = places
+    cell = 19 * 32 + 25
+    assert place.finding.inside[cell] == place.finding.outside[cell] == 0
+
+
+def test_what_was_counted_goes_on_in_the_next_run_and_a_found_exit_is_kept():
+    first = unmarked()
+    watch(first, [minute(visit) for visit in range(6)])
+    [place] = first
+    kept = place.finding
+    assert kept.windows == 5 and kept.exit is None
+
+    second = unmarked(kept={"Robot 1": kept})
+    watch(second, [minute(visit) for visit in range(6, 13)], start=6)
+    [place] = second
+    assert place.exit == (14.5 / 32, 9.5 / 24)
+
+    third = unmarked(kept={"Robot 1": place.finding})
+    [place] = third
+    assert place.exit == (14.5 / 32, 9.5 / 24)
+    assert watch(third, [minute(13)], start=13) == {13: (60 * 13 + 33, "13")}
+
+
+def test_what_was_counted_on_another_grid_is_counted_anew():
+    places = unmarked(kept={"Robot 1": Finding(windows=40, hits=[40] * 12)})
+    [place] = places
+    assert place.finding.windows == 0
+
+
+def test_a_place_marked_by_its_name_or_its_id_is_not_found_again():
+    robot = Robot([("Robot 1", "10.4.1.101"), ("Robot 2", "10.4.1.102")])
+    marked = ProviderPlace("10.4.1.101", None, robot, DEPARTURE, (0.5, 0.5))
+    places = Places([marked], robot, DEPARTURE, FINDING, {})
+    assert [place.name for place in places] == ["10.4.1.101", "Robot 2"]
+    # A place the provider tells of later is watched from then on.
+    robot.names.append(("Robot 3", "10.4.1.103"))
+    assert [place.name for place in places][2:] == ["Robot 3"]
+    assert [place.finding is None for place in places] == [True, False, False]

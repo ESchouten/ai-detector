@@ -6,23 +6,25 @@ responder there. The provider names one individual at a time, so the track
 that stood in the place and then leaves it is that individual. Where the
 camera hardly sees who stands in the place, its exit is marked, with the place
 or alone, as one point where an individual comes out: the track whose box
-comes over that point is the individual the place says it let out.
+comes over that point is the individual the place says it let out. On a
+camera where a place is not marked at all, that point is found by itself
+(`exits.py`).
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol
 
-from aidetector.configuration import DepartureConfig
+from aidetector.adapters.individuals.exits import ExitFinder, Point
+from aidetector.adapters.individuals.records import Finding
+from aidetector.configuration import DepartureConfig, FindingConfig
 from aidetector.domain.models import Area, inside
 
-# A point, and a box by its corners, as fractions of the picture's width and
-# height.
-Point = tuple[float, float]
+# A box by its corners, as fractions of the picture's width and height.
 Box = tuple[float, float, float, float]
 
 logger = logging.getLogger(__name__)
@@ -47,6 +49,10 @@ class Provider(Protocol):
 
     def left(self, place: str, after: datetime) -> list[tuple[datetime, str]]: ...
 
+    def identified(self, place: str, after: datetime) -> datetime | None: ...
+
+    def places(self) -> list[tuple[str, ...]]: ...
+
 
 @dataclass
 class _Stay:
@@ -61,11 +67,14 @@ class _Stay:
     # the exit since it was last in the place.
     near: bool = False
     came: datetime | None = None
+    # Where it was first seen, until that is counted to find the exit.
+    born: Point | None = None
 
 
 class ProviderPlace:
     """One place in one camera's picture, and the tracks in and around it:
-    marked by its own area, by the point of its exit, or by both."""
+    marked by its own area, by the point of its exit, or by both. One that
+    is not marked names nobody until its `finder` has found its exit."""
 
     def __init__(
         self,
@@ -74,10 +83,14 @@ class ProviderPlace:
         provider: Provider,
         rules: DepartureConfig,
         exit: Point | None = None,
+        finder: ExitFinder | None = None,
     ):
         self.name = name
         self.area = area
         self.exit = exit
+        self._finder = finder
+        # What is counted to find the exit, to keep whenever it is another.
+        self.finding = None if finder is None else finder.finding
         self.provider = provider
         self.rules = rules
         self._stays: dict[int, _Stay] = {}
@@ -93,12 +106,20 @@ class ProviderPlace:
                 del self._stays[track_id]
         for track_id, (left, top, right, bottom) in boxes.items():
             stay = self._stays.get(track_id)
+            centre = (left + right) / 2, (top + bottom) / 2
             if stay is None:
                 stay = self._stays[track_id] = _Stay(now, now)
+                stay.born = None if self._finder is None else centre
             # A track that was away for a while was not inside all that time.
             step = min(1.0, (now - stay.seen).total_seconds())
             stay.seen = now
-            centre = (left + right) / 2, (top + bottom) / 2
+            if (
+                self._finder is not None
+                and stay.born is not None
+                and (now - stay.first).total_seconds() >= self._finder.rules.lived_min
+            ):
+                self._finder.born(stay.first, stay.born)
+                stay.born = None
             if self.area is not None and inside(self.area, *centre):
                 stay.inside += step
                 stay.last, stay.outside = now, None
@@ -200,6 +221,16 @@ class ProviderPlace:
         come out there, with the name the provider gave in the place. `boxes`
         are the boxes of the tracks in the picture taken at `now`."""
         self._since = self._since or now
+        if self._finder is not None:
+            self.exit = self._finder.watch(now)
+            self.finding = self._finder.finding
+            if self.exit is not None:
+                logger.info(
+                    "Found where an individual comes out of %s: %.2f, %.2f",
+                    self.name,
+                    *self.exit,
+                )
+                self._finder = None
         self._watch(now, boxes)
         named = self._departed(now, boxes)
         self._named += [now] * len(named)
@@ -242,3 +273,41 @@ class ProviderPlace:
             if name is not None:
                 named[track_id] = name
         return named
+
+
+class Places:
+    """The places in one camera's picture: the ones marked there, and every
+    other place the provider tells of, whose exit is found by itself and kept
+    from one run to the next."""
+
+    def __init__(
+        self,
+        marked: Sequence[ProviderPlace],
+        provider: Provider,
+        departure: DepartureConfig,
+        finding: FindingConfig,
+        kept: Mapping[str, Finding],
+    ):
+        self._places = list(marked)
+        self._known = {place.name.lower() for place in marked}
+        self._provider = provider
+        self._departure = departure
+        self._finding = finding
+        self._kept = kept
+
+    def __iter__(self) -> Iterator[ProviderPlace]:
+        for names in self._provider.places():
+            # A place is marked by any of the names the provider gives it.
+            if self._known.isdisjoint(name.lower() for name in names):
+                self._known.add(names[0].lower())
+                self._places.append(self._unmarked(names[0]))
+        return iter(self._places)
+
+    def _unmarked(self, name: str) -> ProviderPlace:
+        kept = self._kept.get(name)
+        if kept is not None and kept.exit is not None:
+            return ProviderPlace(name, None, self._provider, self._departure, kept.exit)
+        finder = ExitFinder(
+            name, self._provider, self._finding, self._departure.early_max, kept
+        )
+        return ProviderPlace(name, None, self._provider, self._departure, None, finder)

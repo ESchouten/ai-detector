@@ -1,6 +1,6 @@
 import json
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from threading import Event
 
@@ -11,9 +11,10 @@ import pytest
 from aidetector.adapters.individuals import register as register_module
 from aidetector.adapters.individuals.coat import CoatModel
 from aidetector.adapters.individuals.embedding import EmbeddingModel, model_key
-from aidetector.adapters.individuals.places import ProviderPlace
+from aidetector.adapters.individuals.places import Places, ProviderPlace
 from aidetector.adapters.individuals.readers import TextReader
 from aidetector.adapters.individuals.records import (
+    Finding,
     GroupsFile,
     ReadsRecord,
     SightingRecord,
@@ -24,7 +25,11 @@ from aidetector.adapters.individuals.register import (
     TrackIdentifier,
 )
 from aidetector.application.ports import IdentificationUnavailable, camera_id
-from aidetector.configuration import DepartureConfig, IndividualsConfig
+from aidetector.configuration import (
+    DepartureConfig,
+    FindingConfig,
+    IndividualsConfig,
+)
 from aidetector.domain.models import BoundingBox, DetectionEvent, Observation
 from tests.support.individuals import READER_RULES, cow
 from tests.support.onnx_model import (
@@ -1111,6 +1116,58 @@ def test_how_a_places_naming_goes_is_written_before_anything_else_is_kept(tmp_pa
     assert json.loads((register.directory / "places.json").read_text())["places"] == {
         SOURCE: {"Robot 1": {"left": 0, "named": 0}}
     }
+
+
+class Gate(Robot):
+    """A provider whose Robot 1 lets 412 out ten seconds into the first day
+    and identifies the next two seconds later."""
+
+    out = datetime(2026, 10, 1, 12, 0, 10)
+
+    def left(self, place, after):
+        return [(self.out, "412")] if after < self.out else []
+
+    def identified(self, place, after):
+        following = self.out + timedelta(seconds=2)
+        return following if after < following else None
+
+    def places(self):
+        return [("Robot 1", "10.4.1.101")]
+
+
+def test_what_a_place_counts_to_find_its_exit_is_kept_for_the_next_run(tmp_path):
+    register = register_of(tmp_path)
+    assert register.findings() == {}
+    finding = FindingConfig(**cow()["providers"]["finding"])
+    places = Places([], Gate(), DEPARTURE, finding, {})
+    identifier = TrackIdentifier(register, {SOURCE: places})
+    # She is first seen a second after the place let her out. What the place
+    # counted is kept once it cannot say any more about her.
+    for second in range(40):
+        cows = [(1, "412", PLACES[1])] if second > 10 else []
+        identifier.observe(SOURCE, observation(1, second, cows))
+    register.flush()
+    kept = register.findings()[SOURCE]["Robot 1"]
+    # The cell she was first seen in and the eight around it.
+    assert (kept.windows, sum(kept.hits), kept.exit) == (1, 9, None)
+
+    # Only that place's is written, over the file as it is: a person may
+    # have had another place's taken out to have it found again.
+    register.keep_finding(SOURCE, "Robot 2", Finding(exit=(0.5, 0.4)))
+    path = register.directory / "exits.json"
+    file = json.loads(path.read_text())
+    del file["exits"][SOURCE]["Robot 1"]
+    path.write_text(json.dumps(file))
+    register.keep_finding("rtsp://other.invalid/stream", "Robot 1", kept)
+    assert {source: list(places) for source, places in register.findings().items()} == {
+        SOURCE: ["Robot 2"],
+        "rtsp://other.invalid/stream": ["Robot 1"],
+    }
+    assert register.findings()[SOURCE]["Robot 2"].exit == (0.5, 0.4)
+
+    # A file that is not understood is counted anew.
+    path.write_text("{")
+    assert register.findings() == {}
 
 
 def test_a_track_that_leaves_a_providers_place_is_kept_under_the_providers_name(

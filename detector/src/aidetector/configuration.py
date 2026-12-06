@@ -504,6 +504,47 @@ class DepartureConfig(_ConfigModel):
     )
 
 
+class FindingConfig(_ConfigModel):
+    """How the point where an individual comes out of a place is found, on a
+    camera where nobody marked it: there the individuals a place lets out are
+    first seen, time and again, and seldom anyone else."""
+
+    columns: PositiveInt = Field(
+        description="The picture is laid out in this many columns of cells; "
+        "an individual first seen counts in its cell and the eight around it."
+    )
+    rows: PositiveInt = Field(description="And in this many rows.")
+    before: Duration = Field(
+        description="Seconds before the place lets an individual out from "
+        "which one first seen may be it; the camera may see it leave before "
+        "the place says so."
+    )
+    after: Duration = Field(
+        description="Seconds after the place identifies the next until which "
+        "one first seen may be the one it let out."
+    )
+    waited_max: PositiveDuration = Field(
+        description="Seconds after it let one out until which that one may "
+        "be first seen, where the place identifies no next one sooner."
+    )
+    lived_min: Duration = Field(
+        description="Seconds a track must be followed to count as an "
+        "individual first seen."
+    )
+    let_out_min: PositiveInt = Field(
+        description="How many individuals the place must have let out before "
+        "its exit is looked for."
+    )
+    share_min: Probability = Field(
+        description="An exit's cell had an individual first seen in at least "
+        "this share of the times the place let one out."
+    )
+    contrast_min: Annotated[float, Field(gt=0)] = Field(
+        description="And individuals are first seen there at least this many "
+        "times as often in those times as in the rest of the time."
+    )
+
+
 class AgrigateConfig(_ConfigModel):
     """Agrigate's farm service, which reads who is at a place from the farm's
     own systems, such as its milking robots."""
@@ -536,7 +577,9 @@ class AgrigateConfig(_ConfigModel):
         "gets the place's name for her, instead of the one that leaves the "
         "place's own area, which then need not be marked: without it, only an "
         "individual the camera first sees there has come out. An area, as an "
-        "earlier version marked, counts as its middle.",
+        "earlier version marked, counts as its middle. On a camera where "
+        "neither is marked for a place, the point is found by itself "
+        "(`providers.finding`).",
     )
 
     @field_validator("url")
@@ -563,6 +606,10 @@ class ProvidersConfig(_ConfigModel):
     departure: DepartureConfig = Field(
         description="When an individual has left a provider's place and gets "
         "the name the provider gave there."
+    )
+    finding: FindingConfig = Field(
+        description="How the point where an individual comes out of a "
+        "provider's place is found on a camera where it is not marked."
     )
 
     @field_validator("readers")

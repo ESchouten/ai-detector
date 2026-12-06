@@ -8,10 +8,11 @@ import shutil
 import tempfile
 from bisect import bisect_left
 from collections import Counter, OrderedDict, deque
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import partial
 from math import hypot
 from pathlib import Path
 from threading import Event, Lock
@@ -30,6 +31,8 @@ from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.readers import Reader, Reading, around
 from aidetector.adapters.individuals.records import (
     CoatRecord,
+    ExitsFile,
+    Finding,
     Given,
     GroupsFile,
     NamesFile,
@@ -1149,6 +1152,41 @@ class Register:
         )
         pending.replace(path)
 
+    def findings(self) -> dict[str, dict[str, Finding]]:
+        """Per camera source and place, what was kept of finding its exit."""
+        try:
+            content = (self.directory / "exits.json").read_bytes()
+        except FileNotFoundError:
+            return {}
+        try:
+            return ExitsFile.model_validate_json(content).exits
+        except ValidationError:
+            logger.warning(
+                "What was kept of where places let their individuals out is "
+                "not understood; finding it again"
+            )
+            return {}
+
+    def keep_finding(self, source: str, place: str, finding: Finding) -> None:
+        """Keep what is counted to find a place's exit on a camera, and the
+        exit once found: for the next run, and for the web application to
+        show. Only this place's is written, over the file as it is now: a
+        person may have had another's taken out to have it found again."""
+        path = self.directory / "exits.json"
+        pending = path.with_suffix(f".{uuid4().hex}.tmp")
+        try:
+            exits = self.findings()
+            exits.setdefault(source, {})[place] = finding
+            self.directory.mkdir(parents=True, exist_ok=True)
+            pending.write_text(
+                ExitsFile(exits=exits).model_dump_json(), encoding="utf-8"
+            )
+            pending.replace(path)
+        except OSError as error:
+            raise IdentificationUnavailable(
+                f"Cannot keep where a place lets its individuals out: {error}"
+            ) from error
+
     def keep_tallies(self, source: str, tallies: Mapping[str, tuple[int, int]]) -> None:
         """Write for the web application how many individuals each place on a
         camera let out and how many of them got the name, so a person sees
@@ -1576,16 +1614,19 @@ class TrackIdentifier:
     def __init__(
         self,
         register: Register,
-        places: Mapping[str, Sequence[ProviderPlace]] | None = None,
+        places: Mapping[str, Iterable[ProviderPlace]] | None = None,
     ):
         self.register = register
         self._places = places or {}
         for source, marked in self._places.items():
-            logger.info(
-                "Naming the individuals that leave %s on camera %s",
-                ", ".join(place.name for place in marked),
-                camera_id(source),
-            )
+            if names := [place.name for place in marked]:
+                logger.info(
+                    "Naming the individuals that leave %s on camera %s",
+                    ", ".join(names),
+                    camera_id(source),
+                )
+        # Per source and place, what was last kept of finding its exit.
+        self._findings: dict[tuple[str, str], Finding] = {}
         self._tracks: dict[str, dict[int, _Track]] = {}
         # Per source, what was last written of how its places' naming goes.
         self._tallies: dict[str, dict[str, tuple[int, int]]] = {}
@@ -1702,7 +1743,7 @@ class TrackIdentifier:
     ) -> None:
         """Give each track that has just left a place the name an identity
         provider gave there, and start following it."""
-        places = self._places.get(source)
+        places = list(self._places.get(source, ()))
         if not places:
             return
         height, width = observation.image.shape[:2]
@@ -1715,6 +1756,16 @@ class TrackIdentifier:
             for track_id, name in departures.items():
                 given = Given(name=name, by=place.provider.name)
                 self._name(source, tracks[track_id], given, observation.date)
+            finding = place.finding
+            if (
+                finding is not None
+                and self._findings.setdefault((source, place.name), finding)
+                is not finding
+            ):
+                self._findings[source, place.name] = finding
+                self.register.submit(
+                    partial(self.register.keep_finding, source, place.name, finding)
+                ).add_done_callback(_report_failure)
         tallies = {place.name: place.tally() for place in places}
         if tallies != self._tallies.get(source):
             self._tallies[source] = tallies

@@ -243,6 +243,42 @@ export type AppearedMax = number;
  */
 export type EarlyMax = number;
 /**
+ * The picture is laid out in this many columns of cells; an individual first seen counts in its cell and the eight around it.
+ */
+export type Columns = number;
+/**
+ * And in this many rows.
+ */
+export type Rows = number;
+/**
+ * Seconds before the place lets an individual out from which one first seen may be it; the camera may see it leave before the place says so.
+ */
+export type Before = number;
+/**
+ * Seconds after the place identifies the next until which one first seen may be the one it let out.
+ */
+export type After = number;
+/**
+ * Seconds after it let one out until which that one may be first seen, where the place identifies no next one sooner.
+ */
+export type WaitedMax = number;
+/**
+ * Seconds a track must be followed to count as an individual first seen.
+ */
+export type LivedMin = number;
+/**
+ * How many individuals the place must have let out before its exit is looked for.
+ */
+export type LetOutMin = number;
+/**
+ * An exit's cell had an individual first seen in at least this share of the times the place let one out.
+ */
+export type ShareMin = number;
+/**
+ * And individuals are first seen there at least this many times as often in those times as in the rest of the time.
+ */
+export type ContrastMin = number;
+/**
  * ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It runs on the processor and need not know the individuals; the numbers below belong to it.
  */
 export type Model3 = string;
@@ -456,6 +492,7 @@ export interface ProvidersConfig {
 	agrigate?: AgrigateConfig | null;
 	readers?: Readers;
 	departure: DepartureConfig;
+	finding: FindingConfig;
 }
 /**
  * Agrigate's farm service, which reads who is at a place from the farm's
@@ -488,7 +525,7 @@ export interface Places {
 	};
 }
 /**
- * Per camera source, the point in its picture where an individual comes out of such a place, as x, y fractions of the picture's width and height, for a place where the camera hardly sees who stands in it. The individual whose box comes over that point gets the place's name for her, instead of the one that leaves the place's own area, which then need not be marked: without it, only an individual the camera first sees there has come out. An area, as an earlier version marked, counts as its middle.
+ * Per camera source, the point in its picture where an individual comes out of such a place, as x, y fractions of the picture's width and height, for a place where the camera hardly sees who stands in it. The individual whose box comes over that point gets the place's name for her, instead of the one that leaves the place's own area, which then need not be marked: without it, only an individual the camera first sees there has come out. An area, as an earlier version marked, counts as its middle. On a camera where neither is marked for a place, the point is found by itself (`providers.finding`).
  */
 export interface Exits {
 	/**
@@ -545,6 +582,20 @@ export interface DepartureConfig {
 	unseen_max: UnseenMax;
 	appeared_max: AppearedMax;
 	early_max: EarlyMax;
+}
+/**
+ * How the point where an individual comes out of a provider's place is found on a camera where it is not marked.
+ */
+export interface FindingConfig {
+	columns: Columns;
+	rows: Rows;
+	before: Before;
+	after: After;
+	waited_max: WaitedMax;
+	lived_min: LivedMin;
+	let_out_min: LetOutMin;
+	share_min: ShareMin;
+	contrast_min: ContrastMin;
 }
 /**
  * Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are.

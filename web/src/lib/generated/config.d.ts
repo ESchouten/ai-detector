@@ -223,7 +223,7 @@ export type InsideMin = number;
  */
 export type OutsideMin = number;
 /**
- * Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in. Not for a place with an exit, where the provider must have spoken before it came into the exit.
+ * Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in. Not for a place with an exit, where `early_max` says how much later the provider may speak.
  */
 export type NamedMin = number;
 /**
@@ -234,6 +234,14 @@ export type NamedMax = number;
  * Seconds without its box after which another individual no longer counts as inside the place. Not for a place with an exit.
  */
 export type UnseenMax = number;
+/**
+ * For a place with an exit: seconds after it was first seen within which one that comes into the exit counts as first seen there; an individual that steps out is often first seen just beside it.
+ */
+export type AppearedMax = number;
+/**
+ * For a place with an exit: seconds one that came out waits for the place to say that it let it out; the camera may see it leave before the place says so.
+ */
+export type EarlyMax = number;
 /**
  * ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It runs on the processor and need not know the individuals; the numbers below belong to it.
  */
@@ -537,6 +545,8 @@ export interface DepartureConfig {
 	named_min: NamedMin;
 	named_max: NamedMax;
 	unseen_max: UnseenMax;
+	appeared_max: AppearedMax;
+	early_max: EarlyMax;
 }
 /**
  * Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are.

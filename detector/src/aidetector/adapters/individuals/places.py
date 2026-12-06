@@ -5,7 +5,8 @@ something other than the camera knows which individual is: it read a
 responder there. The provider names one individual at a time, so the track
 that stood in the place and then leaves it is that individual. Where the
 camera hardly sees who stands in the place, its exit is marked, with the place
-or alone: the track that comes out there is that individual.
+or alone: the track that comes out there is the individual the place says it
+let out.
 """
 
 from __future__ import annotations
@@ -39,11 +40,12 @@ class Provider(Protocol):
 
     def serving(self, place: str, at: datetime) -> bool: ...
 
-    def left(self, place: str, after: datetime) -> list[datetime]: ...
+    def left(self, place: str, after: datetime) -> list[tuple[datetime, str]]: ...
 
 
 @dataclass
 class _Stay:
+    first: datetime
     seen: datetime
     # Seconds inside so far, when it was last inside and since when outside.
     inside: float = 0.0
@@ -87,10 +89,7 @@ class ProviderPlace:
         for track_id, centre in centres.items():
             stay = self._stays.get(track_id)
             if stay is None:
-                # One first seen in the exit may have come from the place
-                # unseen.
-                near = self.exit is not None and inside(self.exit, *centre)
-                stay = self._stays[track_id] = _Stay(now, near=near)
+                stay = self._stays[track_id] = _Stay(now, now)
             # A track that was away for a while was not inside all that time.
             step = min(1.0, (now - stay.seen).total_seconds())
             stay.seen = now
@@ -101,8 +100,16 @@ class ProviderPlace:
                 continue
             if stay.outside is None:
                 stay.outside = now
-            if self.exit is not None and inside(self.exit, *centre):
-                stay.came = stay.came or now
+            if (
+                stay.came is None
+                and self.exit is not None
+                and inside(self.exit, *centre)
+            ):
+                stay.came = now
+                # One first seen in the exit, or just beside it a moment
+                # before, may have come from the place unseen.
+                appeared = (now - stay.first).total_seconds()
+                stay.near = stay.near or appeared <= self.rules.appeared_max
 
     def _name(self, now: datetime, track_id: int, stay: _Stay) -> str | None:
         """Who the provider says the track that left is, unless it only stood
@@ -133,12 +140,16 @@ class ProviderPlace:
         return None
 
     def _come_out(self, now: datetime, track_id: int, stay: _Stay) -> str | None:
-        """Who the provider says the track is that came into the exit long
+        """Who the place let out, for the track that came into the exit long
         enough ago, wherever it is now: one may cross the exit in less. Not
         one that cannot have come out of the place: it was never in the place
-        nor first seen in the exit, or the place was busy with its visitor,
-        who is still inside. Where only the exit is marked, that leaves the
-        ones first seen in it."""
+        nor first seen in or just beside the exit, or the place was busy with
+        its visitor, who is still inside. Where only the exit is marked, that
+        leaves the ones first seen there. It is whom the place had let out
+        last when the track came out, unless the place had named the next by
+        then, or else whom it lets out first shortly after: the place may say
+        so a little later than the camera sees it. Each one the place lets out
+        names one track."""
         if (
             stay.left
             or not stay.near
@@ -151,22 +162,31 @@ class ProviderPlace:
             stay.near = False
             reason = "the place was busy with its visitor"
         else:
+            late = stay.came + timedelta(seconds=self.rules.early_max)
+            out = self._let_out(stay.came, late)
+            if out is None and now < late:
+                # The place may yet say that it let it out.
+                return None
             stay.left = True
-            name = self.provider.named(
-                self.name,
-                max(
-                    self._named_until,
-                    stay.came - timedelta(seconds=self.rules.named_max),
-                ),
-                stay.came,
-            )
-            if name is not None:
-                self._named_until = stay.came
+            if out is not None:
+                self._named_until, name = out
                 logger.info("Track %d came out of %s: %s", track_id, self.name, name)
                 return name
-            reason = "nobody was named there"
+            reason = "the place let nobody out"
         logger.info("Track %d came out of %s unnamed: %s", track_id, self.name, reason)
         return None
+
+    def _let_out(self, came: datetime, late: datetime) -> tuple[datetime, str] | None:
+        """When the place let out the one that came out at `came`, and who:
+        nobody that already named a track, or from too long before."""
+        outs = self.provider.left(
+            self.name,
+            max(self._named_until, came - timedelta(seconds=self.rules.named_max)),
+        )
+        before = [out for out in outs if out[0] <= came]
+        if before and self.provider.named(self.name, before[-1][0], came) is None:
+            return before[-1]
+        return next((out for out in outs if came < out[0] <= late), None)
 
     def departures(
         self, now: datetime, centres: Mapping[int, tuple[float, float]]
@@ -190,7 +210,7 @@ class ProviderPlace:
         she may stand in it for minutes yet."""
         if self._since is None:
             return 0, 0
-        left = self.provider.left(self.name, self._since)
+        left = [at for at, _ in self.provider.left(self.name, self._since)]
         if left and not (self._named and self._named[-1] >= left[-1]):
             left = left[:-1]
         self._named = [at for at in self._named if left and at >= left[0]]

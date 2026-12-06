@@ -138,7 +138,7 @@
           "type": "number"
         },
         "named_min": {
-          "description": "Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in. Not for a place with an exit, where the provider must have spoken before it came into the exit.",
+          "description": "Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in. Not for a place with an exit, where `early_max` says how much later the provider may speak.",
           "minimum": 0,
           "title": "Named Min",
           "type": "number"
@@ -154,6 +154,18 @@
           "exclusiveMinimum": 0,
           "title": "Unseen Max",
           "type": "number"
+        },
+        "appeared_max": {
+          "description": "For a place with an exit: seconds after it was first seen within which one that comes into the exit counts as first seen there; an individual that steps out is often first seen just beside it.",
+          "minimum": 0,
+          "title": "Appeared Max",
+          "type": "number"
+        },
+        "early_max": {
+          "description": "For a place with an exit: seconds one that came out waits for the place to say that it let it out; the camera may see it leave before the place says so.",
+          "minimum": 0,
+          "title": "Early Max",
+          "type": "number"
         }
       },
       "required": [
@@ -161,7 +173,9 @@
         "outside_min",
         "named_min",
         "named_max",
-        "unseen_max"
+        "unseen_max",
+        "appeared_max",
+        "early_max"
       ],
       "title": "DepartureConfig",
       "type": "object"

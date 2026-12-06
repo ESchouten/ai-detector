@@ -4591,3 +4591,49 @@ msgstr "Точку, де особина виходить із нього, буд
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Found by itself on {0}"
 msgstr "Знайдено автоматично на: {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Try again."
+msgstr "Спробуйте ще раз."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Could not delete"
+msgstr "Не вдалося видалити"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete…"
+msgstr "Видалити…"
+
+#. 0: identity.name
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete {0}?"
+msgstr "Видалити {0}?"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Its name and all its pictures are deleted for good. When it is named again, by you or an identity provider, it starts anew."
+msgstr "Ім’я та всі знімки цієї особини видаляються назавжди. Якщо вона знову отримає ім’я, від вас або від джерела імен, усе почнеться заново."
+
+#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Keep"
+msgstr "Залишити"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete"
+msgstr "Видалити"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete all identities…"
+msgstr "Видалити всіх особин…"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete all identities?"
+msgstr "Видалити всіх особин?"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Every name and all pictures kept under the names are deleted for good. Whoever is named again, by you or an identity provider, starts anew."
+msgstr "Усі імена та всі знімки, збережені під ними, видаляються назавжди. Хто знову отримає ім’я, від вас або від джерела імен, почне заново."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete all"
+msgstr "Видалити все"

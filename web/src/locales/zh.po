@@ -4533,3 +4533,49 @@ msgstr "只要它放出足够多的个体，个体从这里出来的位置就会
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Found by itself on {0}"
 msgstr "已在 {0} 上自动找到"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Try again."
+msgstr "请重试。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Could not delete"
+msgstr "无法删除"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete…"
+msgstr "删除…"
+
+#. 0: identity.name
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete {0}?"
+msgstr "删除 {0}？"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Its name and all its pictures are deleted for good. When it is named again, by you or an identity provider, it starts anew."
+msgstr "它的名称和所有图片将被永久删除。当您或身份提供方再次为它命名时，会重新开始。"
+
+#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Keep"
+msgstr "保留"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete"
+msgstr "删除"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete all identities…"
+msgstr "删除所有身份…"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete all identities?"
+msgstr "删除所有身份？"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Every name and all pictures kept under the names are deleted for good. Whoever is named again, by you or an identity provider, starts anew."
+msgstr "所有名称及其下保存的所有图片将被永久删除。当您或身份提供方再次命名时，会重新开始。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete all"
+msgstr "全部删除"

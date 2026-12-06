@@ -4572,3 +4572,49 @@ msgstr "Il punto in cui un individuo ne esce viene trovato da solo, non appena n
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Found by itself on {0}"
 msgstr "Trovato da solo su {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Try again."
+msgstr "Riprova."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Could not delete"
+msgstr "Impossibile eliminare"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete…"
+msgstr "Elimina…"
+
+#. 0: identity.name
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete {0}?"
+msgstr "Eliminare {0}?"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Its name and all its pictures are deleted for good. When it is named again, by you or an identity provider, it starts anew."
+msgstr "Il nome e tutte le sue immagini vengono eliminati definitivamente. Se riceve di nuovo un nome, da te o da un fornitore di identità, ricomincia da capo."
+
+#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Keep"
+msgstr "Mantieni"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete"
+msgstr "Elimina"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete all identities…"
+msgstr "Elimina tutte le identità…"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete all identities?"
+msgstr "Eliminare tutte le identità?"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Every name and all pictures kept under the names are deleted for good. Whoever is named again, by you or an identity provider, starts anew."
+msgstr "Ogni nome e tutte le immagini conservate sotto i nomi vengono eliminati definitivamente. Chi riceve di nuovo un nome, da te o da un fornitore di identità, ricomincia da capo."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete all"
+msgstr "Elimina tutto"

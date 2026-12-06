@@ -8,17 +8,20 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Empty from '$lib/components/ui/empty';
 	import CameraPicture from '$lib/components/camera-picture.svelte';
+	import ConfirmRemove from '$lib/components/confirm-remove.svelte';
 	import FilterChips from '$lib/components/filter-chips.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
 	import { plural } from '$lib/format';
 	import { DAYS_WANTED } from '$lib/individuals';
+	import { errorMessage } from '$lib/remote-calls';
 	import type { Identity } from '$lib/live-preview';
 	import LiveNaming from '$lib/components/live-naming.svelte';
 	import {
 		getIdentitiesFollowed,
 		getIdentitiesRecognised,
 		getIdentityPresets,
-		getIdentityProvider
+		getIdentityProvider,
+		removeIdentity
 	} from '$lib/remote/identities.remote';
 	import IdentityProvider from './identity-provider.svelte';
 	import SightingGroup from './sighting-group.svelte';
@@ -61,6 +64,21 @@
 	const followedMode = $derived(followed?.modes?.find(({ id }) => id === choice.followed?.mode));
 	const watching = $derived(choice.cameras.filter(({ source }) => choice.source.includes(source)));
 	const unnamed = $derived(!provider && !overview.named.length);
+	let removing = $state(false);
+	let failure = $state('');
+
+	async function remove(name: string | null) {
+		removing = true;
+		failure = '';
+		try {
+			await removeIdentity(name);
+			await invalidateAll();
+		} catch (cause) {
+			failure = errorMessage(cause, 'Try again.');
+		} finally {
+			removing = false;
+		}
+	}
 </script>
 
 <section class="page-narrow">
@@ -159,6 +177,12 @@
 		<Alert.Root variant="destructive">
 			<Alert.Title>Could not save the name</Alert.Title>
 			<Alert.Description>{form.message}</Alert.Description>
+		</Alert.Root>
+	{/if}
+	{#if failure}
+		<Alert.Root variant="destructive">
+			<Alert.Title>Could not delete</Alert.Title>
+			<Alert.Description>{failure}</Alert.Description>
 		</Alert.Root>
 	{/if}
 	{#if recognised && overview.named.length && overview.namedDays < 2}
@@ -285,10 +309,30 @@
 										</li>
 									{/each}
 								</ul>
+								<div class="px-4 pb-4">
+									<ConfirmRemove
+										trigger="Delete…"
+										title={`Delete ${identity.name}?`}
+										description="Its name and all its pictures are deleted for good. When it is named again, by you or an identity provider, it starts anew."
+										keep="Keep"
+										confirm="Delete"
+										disabled={removing}
+										onConfirm={() => remove(identity.name)}
+									/>
+								</div>
 							</details>
 						</li>
 					{/each}
 				</ul>
+				<ConfirmRemove
+					trigger="Delete all identities…"
+					title="Delete all identities?"
+					description="Every name and all pictures kept under the names are deleted for good. Whoever is named again, by you or an identity provider, starts anew."
+					keep="Keep"
+					confirm="Delete all"
+					disabled={removing}
+					onConfirm={() => remove(null)}
+				/>
 			{:else}
 				<p class="text-sm text-muted-foreground">No identities named yet.</p>
 			{/if}

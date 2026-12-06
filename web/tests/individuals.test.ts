@@ -284,6 +284,45 @@ test('a sighting thrown away is listed no more, and is left for the detector to 
 	assert.deepEqual(await discarded(), []);
 });
 
+test("a deleted identity is gone with every sighting under its name, a provider's too", async (t) => {
+	const directory = await temporaryDirectory(t, 'individuals-');
+	const folder = new IndividualsFolder(directory);
+	for (const digit of ['1', '2', '3', '4'])
+		await sighting(directory, id(digit), `2026-10-0${digit}T12:00:00`);
+	await writeFile(
+		path.join(directory, 'provided.json'),
+		JSON.stringify({
+			version: 1,
+			names: {
+				[id('2')]: { name: '412', by: 'agrigate' },
+				[id('4')]: { name: '87', by: 'agrigate' }
+			}
+		})
+	);
+	await folder.name([id('1')], '412', true);
+	await folder.name([id('3')], '87');
+
+	await folder.remove('412');
+
+	const overview = await folder.overview();
+	assert.deepEqual(
+		overview.named.map((identity) => [identity.name, identity.ids]),
+		[['87', [id('4'), id('3')]]]
+	);
+	// Not to name again either: the detector removes them.
+	assert.equal(overview.unnamed, 0);
+	assert.deepEqual(JSON.parse(await readFile(path.join(directory, 'names.json'), 'utf8')), {
+		version: 1,
+		names: { [id('3')]: '87' },
+		confirmed: [],
+		unnamed: [id('2')],
+		discarded: [id('2'), id('1')]
+	});
+
+	await folder.remove(null);
+	assert.deepEqual((await folder.overview()).named, []);
+});
+
 test('only existing sightings can be named and only their pictures are served', async (t) => {
 	const directory = await temporaryDirectory(t, 'individuals-');
 	const folder = new IndividualsFolder(directory);

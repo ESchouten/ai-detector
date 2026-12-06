@@ -15,6 +15,7 @@ from aidetector.adapters.individuals.places import Places, ProviderPlace
 from aidetector.adapters.individuals.readers import TextReader
 from aidetector.adapters.individuals.records import (
     Finding,
+    Given,
     GroupsFile,
     ReadsRecord,
     SightingRecord,
@@ -566,17 +567,20 @@ def test_only_the_latest_unnamed_sightings_are_kept(tmp_path, monkeypatch):
 def test_a_sighting_a_person_threw_away_is_removed_unless_it_has_a_name(tmp_path):
     register = register_of(tmp_path)
     identifier = TrackIdentifier(register)
-    named, thrown, waiting = (
+    named, thrown, waiting, deleted = (
         identifier.identify(event(day, [(day, "412", PLACES[0])]), "e" * 32)[0]
-        for day in (1, 2, 3)
+        for day in (1, 2, 3, 4)
     )
+    register.provide(deleted.sighting, Given(name="87", by="robot"))
     groups(register)
+    # A person who deletes an individual takes a provider's name off too.
     (register.directory / "names.json").write_text(
         json.dumps(
             {
                 "version": 1,
                 "names": {named.sighting: "412"},
-                "discarded": [named.sighting, thrown.sighting],
+                "unnamed": [deleted.sighting],
+                "discarded": [named.sighting, thrown.sighting, deleted.sighting],
             }
         ),
         encoding="utf-8",
@@ -587,6 +591,7 @@ def test_a_sighting_a_person_threw_away_is_removed_unless_it_has_a_name(tmp_path
     assert sorted(path.name for path in register.sightings.iterdir()) == sorted(
         [".pending", named.sighting, waiting.sighting]
     )
+    assert provided(register) == {}
 
 
 def watch_waiting(identifier, seconds, cows, start=0):

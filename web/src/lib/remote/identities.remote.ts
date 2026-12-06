@@ -118,6 +118,11 @@ export const nameSighting = command(
 	}
 );
 
+/** Deletes a named identity with its pictures, or all of them with `null`. */
+export const removeIdentity = command(v.nullable(individualNameInput), (name) =>
+	individuals.remove(name)
+);
+
 /** What is marked per camera address and place, by place and camera ID. */
 function* marked<Kept>(
 	streams: { id: string; source: string }[],

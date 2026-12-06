@@ -351,6 +351,22 @@ export class IndividualsFolder {
 		});
 	}
 
+	/**
+	 * Deletes a named individual, or all of them with `null`: every sighting under the name loses it
+	 * and is thrown away, so the detector removes its pictures.
+	 */
+	remove(name: string | null): Promise<void> {
+		return this.#change(async (names, yeses, unnamed, discarded) => {
+			const { names: given } = await this.#readNames();
+			for (const id of Object.keys(given).filter((id) => name === null || given[id] === name)) {
+				delete names[id];
+				yeses.delete(id);
+				unnamed.add(id);
+				discarded.add(id);
+			}
+		});
+	}
+
 	/** Where a sighting's picture is, for a picture name such as crop-1.jpg or read-ear-tag-found.jpg. */
 	picture(sighting: string, picture: string): string | null {
 		return SIGHTING_ID.test(sighting) && PICTURE.test(picture)

@@ -4553,3 +4553,49 @@ msgstr "Bir bireyin buradan çıktığı nokta, yeterince birey dışarı bırak
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Found by itself on {0}"
 msgstr "Kendiliğinden bulunduğu kamera: {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Try again."
+msgstr "Tekrar deneyin."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Could not delete"
+msgstr "Silinemedi"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete…"
+msgstr "Sil…"
+
+#. 0: identity.name
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete {0}?"
+msgstr "{0} silinsin mi?"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Its name and all its pictures are deleted for good. When it is named again, by you or an identity provider, it starts anew."
+msgstr "Adı ve tüm resimleri kalıcı olarak silinir. Sizden veya bir kimlik sağlayıcısından yeniden ad alırsa baştan başlar."
+
+#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Keep"
+msgstr "Sakla"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete"
+msgstr "Sil"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete all identities…"
+msgstr "Tüm kimlikleri sil…"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete all identities?"
+msgstr "Tüm kimlikler silinsin mi?"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Every name and all pictures kept under the names are deleted for good. Whoever is named again, by you or an identity provider, starts anew."
+msgstr "Her ad ve adların altında saklanan tüm resimler kalıcı olarak silinir. Sizden veya bir kimlik sağlayıcısından yeniden ad alan baştan başlar."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Delete all"
+msgstr "Tümünü sil"

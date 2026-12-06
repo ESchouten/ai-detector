@@ -4530,24 +4530,16 @@ msgstr "Sil"
 msgid "The dashed lines show how it was marked before. Your tap replaces them."
 msgstr "Kesikli çizgiler daha önce nasıl işaretlendiğini gösterir. Dokunduğunuzda bunların yerini alır."
 
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Put the box here"
-msgstr "Kutuyu buraya koy"
-
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Smaller"
-msgstr "Küçült"
-
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Larger"
-msgstr "Büyüt"
-
-#. 0: place.name; 1: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Tap where an individual comes out of {0}, just outside its gate, and make the box about its size. The one the camera first sees in the box gets the name {1} gave. <0/>"
-msgstr "Bir bireyin {0} adlı yerden çıktığı noktaya, kapısının hemen dışına dokunun ve kutuyu yaklaşık onun boyutuna getirin. Kameranın kutuda ilk kez gördüğü birey, {1} tarafından verilen adı alır. <0/>"
-
 #. 0: camera.label; 1: tally.named; 2: tally.left
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Named on {0}: {1} of the last {2} that left."
 msgstr "{0} üzerinde adlandırılan: çıkan son {2} bireyden {1}."
+
+#. 0: place.name; 1: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
+msgstr "Bir bireyin {0} adlı yerden çıktığı noktaya, kapısının hemen dışına dokunun. Kameranın orada ilk kez gördüğü birey, {1} tarafından verilen adı alır. <0/>"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Mark this point"
+msgstr "Bu noktayı işaretle"

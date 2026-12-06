@@ -4530,24 +4530,16 @@ msgstr "Verwerfen"
 msgid "The dashed lines show how it was marked before. Your tap replaces them."
 msgstr "Die gestrichelten Linien zeigen, wie es bisher markiert war. Ein Tippen ersetzt sie."
 
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Put the box here"
-msgstr "Rahmen hierhin setzen"
-
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Smaller"
-msgstr "Kleiner"
-
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Larger"
-msgstr "Größer"
-
-#. 0: place.name; 1: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Tap where an individual comes out of {0}, just outside its gate, and make the box about its size. The one the camera first sees in the box gets the name {1} gave. <0/>"
-msgstr "Tippen Sie dorthin, wo ein Individuum aus {0} herauskommt, direkt vor dem Tor, und machen Sie den Rahmen etwa so groß wie das Individuum. Das Individuum, das die Kamera zuerst in diesem Rahmen sieht, bekommt den Namen, den {1} vergeben hat. <0/>"
-
 #. 0: camera.label; 1: tally.named; 2: tally.left
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Named on {0}: {1} of the last {2} that left."
 msgstr "Auf {0} benannt: {1} der letzten {2}, die gegangen sind."
+
+#. 0: place.name; 1: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
+msgstr "Tippen Sie dorthin, wo ein Individuum aus {0} herauskommt, direkt vor dem Tor. Das Individuum, das die Kamera dort zuerst sieht, bekommt den Namen, den {1} vergeben hat. <0/>"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Mark this point"
+msgstr "Diesen Punkt markieren"

@@ -4,7 +4,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { unzipSync } from 'fflate';
-import { boxAround, boxCorners, sizeAt } from '../src/lib/individuals.ts';
+import { exitPoint } from '../src/lib/individuals.ts';
 import { agrigatePlaces } from '../src/lib/server/agrigate.ts';
 import {
 	identityVersion,
@@ -358,15 +358,11 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 	assert.deepEqual(await agrigate(), { url: connection.url, token: null });
 
 	const [camera] = (await store.read()).app.streams;
-	const area: [number, number][] = [
-		[0.1, 0.2],
-		[0.4, 0.2],
-		[0.4, 0.9]
-	];
-	await store.savePlace({ camera: camera.id, place: 'Robot 1', exit: area });
-	await store.savePlace({ camera: camera.id, place: 'Robot 2', exit: area });
+	const exit: [number, number] = [0.45, 0.4];
+	await store.savePlace({ camera: camera.id, place: 'Robot 1', exit });
+	await store.savePlace({ camera: camera.id, place: 'Robot 2', exit });
 	await assert.rejects(
-		store.savePlace({ camera: 'removed', place: 'Robot 1', exit: area }),
+		store.savePlace({ camera: 'removed', place: 'Robot 1', exit }),
 		/no longer exists/
 	);
 	// Changing the connection keeps what is marked.
@@ -374,25 +370,30 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 	assert.deepEqual(await agrigate(), {
 		url: connection.url,
 		token: 'farm-secret',
-		exits: { [source]: { 'Robot 1': area, 'Robot 2': area } }
+		exits: { [source]: { 'Robot 1': exit, 'Robot 2': exit } }
 	});
 
 	const moved = 'rtsp://camera.local/moved';
 	await store.saveCamera({ id: camera.id, source: moved, label: 'Barn' });
-	assert.deepEqual((await agrigate())?.exits, { [moved]: { 'Robot 1': area, 'Robot 2': area } });
-	await store.savePlace({ camera: camera.id, place: 'Robot 2', exit: [] });
-	assert.deepEqual((await agrigate())?.exits, { [moved]: { 'Robot 1': area } });
+	assert.deepEqual((await agrigate())?.exits, { [moved]: { 'Robot 1': exit, 'Robot 2': exit } });
+	await store.savePlace({ camera: camera.id, place: 'Robot 2', exit: null });
+	assert.deepEqual((await agrigate())?.exits, { [moved]: { 'Robot 1': exit } });
 
 	// A place that an earlier version marked by where it stands as well loses that area.
+	const area = [
+		[0.1, 0.2],
+		[0.4, 0.2],
+		[0.4, 0.9]
+	];
 	const marked = (await store.read()).config;
 	Object.assign(marked.individuals!.providers!.agrigate!, {
 		places: { [moved]: { 'Robot 1': area, Gate: area } }
 	});
 	await writeJson(files.config, marked);
-	await store.savePlace({ camera: camera.id, place: 'Robot 1', exit: area });
+	await store.savePlace({ camera: camera.id, place: 'Robot 1', exit });
 	assert.deepEqual((await agrigate())?.places, { [moved]: { Gate: area } });
-	await store.savePlace({ camera: camera.id, place: 'Gate', exit: [] });
-	await store.savePlace({ camera: camera.id, place: 'Robot 1', exit: [] });
+	await store.savePlace({ camera: camera.id, place: 'Gate', exit: null });
+	await store.savePlace({ camera: camera.id, place: 'Robot 1', exit: null });
 	assert.deepEqual(await agrigate(), { url: connection.url, token: 'farm-secret' });
 
 	await store.saveIdentityProvider(null);
@@ -409,28 +410,15 @@ test('how the naming at a place goes is read as the detector wrote it, and nothi
 	assert.deepEqual(await folder.tallies(), places);
 });
 
-test('the box where an individual comes out is as large as the boxes seen near the tap, and stays in the picture', () => {
-	const seen = [
-		{ x: 0.5, y: 0.4, width: 0.2, height: 0.3 },
-		{ x: 0.52, y: 0.42, width: 0.24, height: 0.26 },
-		{ x: 0.55, y: 0.38, width: 0.22, height: 0.28 },
-		{ x: 0.9, y: 0.1, width: 0.05, height: 0.06 },
-		{ x: 0.8, y: 0.1, width: 0.04, height: 0.05 }
-	];
-	assert.deepEqual(sizeAt(seen, 0.51, 0.4), { width: 0.22, height: 0.28 });
-	// Far from every box they all say how large an individual is, and before any box nothing does.
-	assert.deepEqual(sizeAt(seen, 0.1, 0.9), { width: 0.2, height: 0.26 });
-	assert.deepEqual(sizeAt([], 0.5, 0.5), { width: 0.2, height: 0.25 });
-
-	const corners = boxCorners({ x: 0.95, y: 0.5, width: 0.25, height: 0.5 });
-	assert.deepEqual(corners, [
+test('where an individual comes out is the point as marked, or the middle of an area an earlier version marked', () => {
+	assert.deepEqual(exitPoint([0.45, 0.4]), [0.45, 0.4]);
+	const box: [number, number][] = [
+		[0.25, 0.25],
 		[0.75, 0.25],
-		[1, 0.25],
-		[1, 0.75],
-		[0.75, 0.75]
-	]);
-	assert.deepEqual(boxAround(corners), { x: 0.875, y: 0.5, width: 0.25, height: 0.5 });
-	assert.equal(boxAround([]), undefined);
+		[0.75, 0.75],
+		[0.25, 0.75]
+	];
+	assert.deepEqual(exitPoint(box), [0.5, 0.5]);
 });
 
 test('identities are turned on from a preset and follow it, while Agrigate stays the installation’s own', async (t) => {
@@ -559,13 +547,9 @@ test('an identity that brings its detector is turned on for the cameras a person
 	assert.equal(newerIdentity(saved, [cow]), undefined);
 
 	const connection = { url: 'http://192.168.1.20:8099', token: '' };
-	const area: [number, number][] = [
-		[0.1, 0.2],
-		[0.4, 0.2],
-		[0.4, 0.9]
-	];
+	const exit: [number, number] = [0.45, 0.4];
 	await store.saveIdentityProvider(connection);
-	await store.savePlace({ camera: barn.id, place: 'Robot 1', exit: area });
+	await store.savePlace({ camera: barn.id, place: 'Robot 1', exit });
 
 	// Another camera, and then another preset with a lighter model: the detector stays where it is.
 	await store.saveIdentity(cow, { source: [...both, 'rtsp://unknown'] });
@@ -593,7 +577,13 @@ test('an identity that brings its detector is turned on for the cameras a person
 	);
 	const moved = 'rtsp://camera.local/moved';
 	await store.saveCamera({ id: barn.id, source: moved, label: 'Barn' });
-	const areas: Watched['areas'] = { [moved]: [area[0], area[1], area[2]] };
+	const areas: Watched['areas'] = {
+		[moved]: [
+			[0.1, 0.2],
+			[0.4, 0.2],
+			[0.4, 0.9]
+		]
+	};
 	await store.saveIdentity(cow, { source: [moved], areas });
 	saved = await store.read();
 	assert.deepEqual(saved.config.detectors[0].detection, {
@@ -603,7 +593,7 @@ test('an identity that brings its detector is turned on for the cameras a person
 	assert.deepEqual(saved.config.individuals?.providers?.agrigate, {
 		url: connection.url,
 		token: null,
-		exits: { [moved]: { 'Robot 1': area } }
+		exits: { [moved]: { 'Robot 1': exit } }
 	});
 	assert.equal(saved.app.agrigate, undefined);
 	assert.deepEqual(await detectors(), [['Cow', 'yolo26m-seg.pt', [moved]]]);
@@ -628,14 +618,9 @@ test('identities that follow a preset take its settings again when this version 
 		detector: { yolo: { model: 'yolo26m-seg.pt', task: 'segment', tracking: true } }
 	});
 	const own = 'https://example.com/herd.onnx';
-	const area: [number, number][] = [
-		[0.1, 0.2],
-		[0.4, 0.2],
-		[0.4, 0.9]
-	];
 	await store.saveIdentity(cow, { source: [source] }, true, own);
 	await store.saveIdentityProvider({ url: 'http://192.168.1.20:8099', token: '' });
-	await store.savePlace({ camera: barn.id, place: 'Robot 1', exit: area });
+	await store.savePlace({ camera: barn.id, place: 'Robot 1', exit: [0.45, 0.4] });
 	const fitting = await store.read();
 	assert.equal(await store.refitIdentity(async () => [cow]), false);
 

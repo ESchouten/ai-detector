@@ -4568,24 +4568,16 @@ msgstr "Видалити"
 msgid "The dashed lines show how it was marked before. Your tap replaces them."
 msgstr "Пунктирні лінії показують, як це було позначено раніше. Дотик замінить їх."
 
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Put the box here"
-msgstr "Поставити рамку сюди"
-
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Smaller"
-msgstr "Менше"
-
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Larger"
-msgstr "Більше"
-
-#. 0: place.name; 1: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Tap where an individual comes out of {0}, just outside its gate, and make the box about its size. The one the camera first sees in the box gets the name {1} gave. <0/>"
-msgstr "Торкніться місця, де особина виходить із {0}, одразу за воротами, і зробіть рамку приблизно її розміру. Особина, яку камера вперше побачить у рамці, отримує ім’я від {1}. <0/>"
-
 #. 0: camera.label; 1: tally.named; 2: tally.left
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Named on {0}: {1} of the last {2} that left."
 msgstr "Названо на {0}: {1} з останніх {2}, що вийшли."
+
+#. 0: place.name; 1: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
+msgstr "Торкніться місця, де особина виходить із {0}, одразу за воротами. Особина, яку камера вперше побачить там, отримує ім’я від {1}. <0/>"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Mark this point"
+msgstr "Позначити цю точку"

@@ -90,8 +90,8 @@ export interface ProviderPlace {
 	connected: boolean;
 	/** Who the place identified last, and when, in milliseconds since 1970; null before anyone. */
 	last: { name: string; at: number } | null;
-	/** Where an individual comes out of it in camera pictures, as fractions of each picture, by camera ID. */
-	exits: Record<string, [number, number][]>;
+	/** The point where an individual comes out of it in camera pictures, by camera ID. */
+	exits: Record<string, PicturePoint>;
 	/** Where it stands itself, on the cameras where an earlier version marked that too. */
 	areas: Record<string, [number, number][]>;
 	/** How its naming goes on the cameras where it is marked, once the detector has watched it. */
@@ -129,78 +129,25 @@ export const providerInput = v.nullable(
 const fraction = v.pipe(v.number(), v.minValue(0), v.maxValue(1));
 const areaInput = v.array(v.tuple([fraction, fraction]));
 
-/**
- * Where an individual comes out of a place, in a camera's picture; fewer than three corners take
- * the place off the camera.
- */
+/** Where an individual comes out of a place, in a camera's picture; `null` takes the place off the camera. */
 export const placeInput = v.object({
 	camera: v.string(),
 	place: v.pipe(v.string(), v.trim(), v.minLength(1)),
-	exit: areaInput
+	exit: v.nullable(v.tuple([fraction, fraction]))
 });
 
-/** A box in a picture by its middle and its size, as fractions of the picture. */
-export interface PictureBox {
-	x: number;
-	y: number;
-	width: number;
-	height: number;
-}
-
-/** The corners of a box, moved to lie inside the picture where it reached over the edge. */
-export function boxCorners({ x, y, width, height }: PictureBox): [number, number][] {
-	const start = (middle: number, length: number) =>
-		Math.max(0, Math.min(1 - length, middle - length / 2));
-	const [left, top] = [start(x, width), start(y, height)];
-	const [right, bottom] = [Math.min(1, left + width), Math.min(1, top + height)];
-	return [
-		[left, top],
-		[right, top],
-		[right, bottom],
-		[left, bottom]
-	];
-}
-
-/** The box around an area's corners. */
-export function boxAround(area: [number, number][]): PictureBox | undefined {
-	if (!area.length) return undefined;
-	const [xs, ys] = [area.map(([x]) => x), area.map(([, y]) => y)];
-	const [left, right, top, bottom] = [
-		Math.min(...xs),
-		Math.max(...xs),
-		Math.min(...ys),
-		Math.max(...ys)
-	];
-	return {
-		x: (left + right) / 2,
-		y: (top + bottom) / 2,
-		width: right - left,
-		height: bottom - top
-	};
-}
-
-// How far from a spot a box still tells how large an individual is there, and the size taken
-// before any box was seen, as fractions of the picture.
-const NEAR = 0.08;
-const UNSEEN = { width: 0.2, height: 0.25 };
+/** A point in a picture, as fractions of its width and height. */
+export type PicturePoint = [number, number];
 
 /**
- * How large an individual is at a spot in the picture: the middle size of the boxes seen close
- * to it, which holds the camera's distance and lens, or of all boxes where none was close.
+ * Where an individual comes out of a place: the point as marked, or the middle of the area an
+ * earlier version marked, which is how the detector reads it.
  */
-export function sizeAt(
-	seen: PictureBox[],
-	x: number,
-	y: number
-): { width: number; height: number } {
-	const near = seen.filter((box) => Math.hypot(box.x - x, box.y - y) <= NEAR);
-	const boxes = near.length ? near : seen;
-	if (!boxes.length) return UNSEEN;
-	const middle = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1];
-	return {
-		width: middle(boxes.map((box) => box.width)),
-		height: middle(boxes.map((box) => box.height))
-	};
+export function exitPoint(marked: PicturePoint | PicturePoint[]): PicturePoint {
+	const corners = (typeof marked[0] === 'number' ? [marked] : marked) as PicturePoint[];
+	const middle = (axis: 0 | 1) =>
+		corners.reduce((sum, corner) => sum + corner[axis], 0) / corners.length;
+	return [middle(0), middle(1)];
 }
 
 /**

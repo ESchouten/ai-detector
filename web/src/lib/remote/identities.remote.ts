@@ -3,6 +3,7 @@ import { command, query } from '$app/server';
 import * as v from 'valibot';
 import {
 	AGRIGATE_ADDRESS,
+	exitPoint,
 	identityInput,
 	individualNameInput,
 	placeInput,
@@ -152,7 +153,7 @@ export const getIdentityProvider = query(async () => {
 	for (const [name, camera, area] of marked(app.streams, agrigate.places))
 		place(name).areas[camera] = area;
 	for (const [name, camera, exit] of marked(app.streams, agrigate.exits))
-		place(name).exits[camera] = exit;
+		place(name).exits[camera] = exitPoint(exit);
 	// The detector may still tell of a place that is marked no more: the page shows what it tells
 	// only for the cameras a place is marked on.
 	for (const [name, camera, tally] of marked(app.streams, await individuals.tallies())) {

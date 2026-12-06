@@ -64,22 +64,19 @@ interface LanguageSource {
 	saved(language: Locale | undefined): void;
 }
 
-/**
- * The areas marked per camera and place, with this place's on this camera, or without it when
- * it has fewer than three corners.
- */
-function markedAreas<Areas extends Record<string, Record<string, unknown>>>(
-	kept: Areas | undefined,
+/** What is marked per camera and place, with this place's mark on this camera, or without it for `null`. */
+function markedPlaces<Marks extends Record<string, Record<string, unknown>>>(
+	kept: Marks | undefined,
 	source: string,
 	place: string,
-	corners: unknown[]
-): Areas {
-	const areas = { ...kept?.[source] };
-	delete areas[place];
-	if (corners.length >= 3) areas[place] = corners;
-	const marked: Record<string, Record<string, unknown>> = { ...kept, [source]: areas };
-	if (!Object.keys(areas).length) delete marked[source];
-	return marked as Areas;
+	mark: unknown
+): Marks {
+	const marks = { ...kept?.[source] };
+	delete marks[place];
+	if (mark !== null) marks[place] = mark;
+	const marked: Record<string, Record<string, unknown>> = { ...kept, [source]: marks };
+	if (!Object.keys(marks).length) delete marked[source];
+	return marked as Marks;
 }
 
 /**
@@ -334,8 +331,8 @@ export class ConfigurationStore {
 			const agrigate = config.individuals?.providers?.agrigate;
 			const source = app.streams.find((stream) => stream.id === camera)?.source;
 			if (!agrigate || !source) throw new ConfigurationError('This camera no longer exists.');
-			agrigate.exits = markedAreas(agrigate.exits, source, place, exit);
-			agrigate.places = markedAreas(agrigate.places, source, place, []);
+			agrigate.exits = markedPlaces(agrigate.exits, source, place, exit);
+			agrigate.places = markedPlaces(agrigate.places, source, place, null);
 			if (!Object.keys(agrigate.exits).length) delete agrigate.exits;
 			if (!Object.keys(agrigate.places).length) delete agrigate.places;
 		});

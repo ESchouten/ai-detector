@@ -1,7 +1,8 @@
 <script lang="ts" module>
 	import { resolve } from '$app/paths';
 	import { CameraOverlays } from '$lib/camera-pictures';
-	const overlays = new CameraOverlays(() => resolve('/cameras/live'));
+	/** The boxes the detector draws now, for every component that shows a camera. */
+	export const overlays = new CameraOverlays(() => resolve('/cameras/live'));
 </script>
 
 <script lang="ts">

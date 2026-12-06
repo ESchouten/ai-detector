@@ -2267,6 +2267,7 @@ msgstr "Lütfen bekleyin…"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
@@ -4161,6 +4162,7 @@ msgid "Undo corner"
 msgstr "Köşeyi geri al"
 
 #: src/lib/components/detection-area.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
 msgid "Clear"
 msgstr "Temizle"
 
@@ -4231,7 +4233,7 @@ msgstr "Hayır"
 msgid "This picture was named {0} before."
 msgstr "Bu fotoğrafa daha önce şu ad verildi: {0}."
 
-#: src/lib/components/detection-area.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
 msgid "Not in this picture"
 msgstr "Bu görüntüde yok"
 
@@ -4294,11 +4296,6 @@ msgstr[1] "# fotoğraf seçildi."
 #: src/lib/server/configuration/store.ts
 msgid "Turn on identities before connecting an identity provider."
 msgstr "Bir kimlik sağlayıcısı bağlamadan önce kimlikleri açın."
-
-#. 0: place
-#: src/lib/components/detection-area.svelte
-msgid "Tap the corners of the spot where an individual stands while {0} reads who it is. One that stood there and walks away gets that name."
-msgstr "{0} kim olduğunu okurken bir bireyin durduğu yerin köşelerine dokunun. Orada durup uzaklaşan birey bu adı alır."
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Identity providers"
@@ -4525,23 +4522,32 @@ msgstr "Robotun kendisinden okundu."
 msgid "Read from {0}."
 msgstr "{0} üzerinden okundu."
 
-#. 0: place
-#: src/lib/components/detection-area.svelte
-msgid "Does the camera hardly see who stands there, as in a dark milking box? Then also tap the corners of where an individual comes out of {0}. One that comes out there gets that name instead."
-msgstr "Kamera orada kimin durduğunu zor mu görüyor, örneğin karanlık bir sağım bölmesinde? O zaman bir bireyin {0} adlı yerden çıktığı noktanın köşelerine de dokunun. Bu adı o zaman oradan çıkan birey alır."
-
-#: src/lib/components/detection-area.svelte
-msgid "What to mark"
-msgstr "İşaretlenecek yer"
-
-#: src/lib/components/detection-area.svelte
-msgid "Where it stands"
-msgstr "Durduğu yer"
-
-#: src/lib/components/detection-area.svelte
-msgid "Where it comes out"
-msgstr "Çıktığı yer"
-
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Discard"
 msgstr "Sil"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "The dashed lines show how it was marked before. Your tap replaces them."
+msgstr "Kesikli çizgiler daha önce nasıl işaretlendiğini gösterir. Dokunduğunuzda bunların yerini alır."
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Put the box here"
+msgstr "Kutuyu buraya koy"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Smaller"
+msgstr "Küçült"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Larger"
+msgstr "Büyüt"
+
+#. 0: place.name; 1: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Tap where an individual comes out of {0}, just outside its gate, and make the box about its size. The one the camera first sees in the box gets the name {1} gave. <0/>"
+msgstr "Bir bireyin {0} adlı yerden çıktığı noktaya, kapısının hemen dışına dokunun ve kutuyu yaklaşık onun boyutuna getirin. Kameranın kutuda ilk kez gördüğü birey, {1} tarafından verilen adı alır. <0/>"
+
+#. 0: camera.label; 1: tally.named; 2: tally.left
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Named on {0}: {1} of the last {2} that left."
+msgstr "{0} üzerinde adlandırılan: çıkan son {2} bireyden {1}."

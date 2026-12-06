@@ -62,7 +62,9 @@
 	const watching = $derived(choice.cameras.filter(({ source }) => choice.source.includes(source)));
 	// Places the provider names at that no camera's picture shows yet: they name nobody.
 	const unmarked = $derived(
-		provider?.places.filter((place) => place.kind && !Object.keys(place.areas).length) ?? []
+		provider?.places.filter(
+			(place) => place.kind && !Object.keys({ ...place.areas, ...place.exits }).length
+		) ?? []
 	);
 	const unnamed = $derived(!provider && !overview.named.length);
 </script>

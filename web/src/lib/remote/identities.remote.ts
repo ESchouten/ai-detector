@@ -118,13 +118,13 @@ export const nameSighting = command(
 );
 
 /** What is marked per camera address and place, by place and camera ID. */
-function* marked(
+function* marked<Kept>(
 	streams: { id: string; source: string }[],
-	kept: Record<string, Record<string, unknown>> | undefined
+	kept: Record<string, Record<string, Kept>> | undefined
 ) {
 	for (const camera of streams)
-		for (const [name, area] of Object.entries(kept?.[camera.source] ?? {}))
-			yield [name, camera.id, area as [number, number][]] as const;
+		for (const [name, value] of Object.entries(kept?.[camera.source] ?? {}))
+			yield [name, camera.id, value] as const;
 }
 
 /** The identity provider as it is set, with its places and where each is marked on a camera. */
@@ -144,7 +144,8 @@ export const getIdentityProvider = query(async () => {
 				connected: false,
 				last: null,
 				areas: {},
-				exits: {}
+				exits: {},
+				named: {}
 			})
 			.get(name)!;
 	if (Array.isArray(known)) for (const told of known) Object.assign(place(told.name), told);
@@ -152,6 +153,12 @@ export const getIdentityProvider = query(async () => {
 		place(name).areas[camera] = area;
 	for (const [name, camera, exit] of marked(app.streams, agrigate.exits))
 		place(name).exits[camera] = exit;
+	// The detector may still tell of a place that is marked no more: the page shows what it tells
+	// only for the cameras a place is marked on.
+	for (const [name, camera, tally] of marked(app.streams, await individuals.tallies())) {
+		const known = places.get(name);
+		if (known) known.named[camera] = tally;
+	}
 	return {
 		url: agrigate.url ?? AGRIGATE_ADDRESS,
 		token: agrigate.token ?? '',

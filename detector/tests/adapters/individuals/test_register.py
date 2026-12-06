@@ -1064,6 +1064,10 @@ class Robot:
     def serving(self, place, at):
         return False
 
+    def left(self, place, after):
+        # It lets one out four seconds into every day's visit.
+        return [after.replace(second=4)] if after.second < 4 else []
+
 
 DEPARTURE = DepartureConfig(**cow()["providers"]["departure"])
 
@@ -1116,6 +1120,10 @@ def test_a_track_that_leaves_a_providers_place_is_kept_under_the_providers_name(
     assert (record.seen, record.track, record.crops) == ("2026-10-01T12:00:06", 1, 1)
     assert not (register.directory / "names.json").exists()
     assert register.known().names == {sighting: "412"}
+    # The web application reads that the one the place let out got her name.
+    assert json.loads((register.directory / "places.json").read_text())["places"] == {
+        SOURCE: {"Robot 1": {"left": 1, "named": 1}}
+    }
 
     # The track she left as shows the name at once, also in its events.
     live = identifier.identity(SOURCE, 1)

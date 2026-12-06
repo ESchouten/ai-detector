@@ -523,23 +523,14 @@ class AgrigateConfig(_ConfigModel):
         "individual comes out of such a place, for a place where the camera "
         "hardly sees who stands in it. The individual that comes out there "
         "gets the place's name for her, instead of the one that leaves the "
-        "place's own area.",
+        "place's own area, which then need not be marked: without it, only an "
+        "individual the camera first sees in the exit has come out there.",
     )
 
     @field_validator("url")
     @classmethod
     def http_url(cls, value: str) -> str:
         return _http_url(value, "The farm service's URL is invalid")
-
-    @model_validator(mode="after")
-    def exits_of_places(self) -> AgrigateConfig:
-        for source, exits in self.exits.items():
-            if unmarked := exits.keys() - self.places.get(source, {}).keys():
-                raise ValueError(
-                    f"The exit of {min(unmarked)} is marked on a camera where "
-                    "the place itself is not"
-                )
-        return self
 
 
 class ProvidersConfig(_ConfigModel):

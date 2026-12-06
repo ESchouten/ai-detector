@@ -4,6 +4,7 @@ import {
 	DAYS_WANTED,
 	type IndividualsOverview,
 	type NamedIndividual,
+	type PlaceTally,
 	type Sighting,
 	type SightingGroup
 } from '../individuals.ts';
@@ -40,6 +41,11 @@ interface ProvidedFile {
 /** What the detector's readers keep in a sighting, by reader; only a name one is sure of is shown. */
 interface ReadsFile {
 	readers: Record<string, { name: string | null; box: [number, number, number, number] | null }>;
+}
+
+/** How the naming at an identity provider's places goes, per camera address and place. */
+interface PlacesFile {
+	places: Record<string, Record<string, PlaceTally>>;
 }
 
 interface GroupsFile {
@@ -89,6 +95,12 @@ export class IndividualsFolder {
 	async #provided(): Promise<Record<string, Given>> {
 		const file = await readJson<ProvidedFile>(path.join(this.directory, 'provided.json'));
 		return file?.names ?? {};
+	}
+
+	/** What the detector last wrote of how the naming at each place goes, per camera address. */
+	async tallies(): Promise<PlacesFile['places']> {
+		const file = await readJson<PlacesFile>(path.join(this.directory, 'places.json'));
+		return file?.places ?? {};
 	}
 
 	/**

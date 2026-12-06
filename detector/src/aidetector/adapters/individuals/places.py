@@ -4,8 +4,8 @@ A place is a part of a camera's picture, such as a milking robot's box, where
 something other than the camera knows which individual is: it read a
 responder there. The provider names one individual at a time, so the track
 that stood in the place and then leaves it is that individual. Where the
-camera hardly sees who stands in the place, its exit is marked as well: the
-track that comes out there is that individual.
+camera hardly sees who stands in the place, its exit is marked, with the place
+or alone: the track that comes out there is that individual.
 """
 
 from __future__ import annotations
@@ -39,6 +39,8 @@ class Provider(Protocol):
 
     def serving(self, place: str, at: datetime) -> bool: ...
 
+    def left(self, place: str, after: datetime) -> list[datetime]: ...
+
 
 @dataclass
 class _Stay:
@@ -55,12 +57,13 @@ class _Stay:
 
 
 class ProviderPlace:
-    """One place in one camera's picture, and the tracks in and around it."""
+    """One place in one camera's picture, and the tracks in and around it:
+    marked by its own area, by its exit, or by both."""
 
     def __init__(
         self,
         name: str,
-        area: Area,
+        area: Area | None,
         provider: Provider,
         rules: DepartureConfig,
         exit: Area | None = None,
@@ -73,6 +76,9 @@ class ProviderPlace:
         self._stays: dict[int, _Stay] = {}
         # What the provider said until here has named a track.
         self._named_until = datetime.min
+        # Since when the place is watched, and when it named a track.
+        self._since: datetime | None = None
+        self._named: list[datetime] = []
 
     def _watch(self, now: datetime, centres: Mapping[int, tuple[float, float]]) -> None:
         for track_id, stay in list(self._stays.items()):
@@ -88,7 +94,7 @@ class ProviderPlace:
             # A track that was away for a while was not inside all that time.
             step = min(1.0, (now - stay.seen).total_seconds())
             stay.seen = now
-            if inside(self.area, *centre):
+            if self.area is not None and inside(self.area, *centre):
                 stay.inside += step
                 stay.last, stay.outside = now, None
                 stay.near, stay.came = True, None
@@ -131,7 +137,8 @@ class ProviderPlace:
         enough ago, wherever it is now: one may cross the exit in less. Not
         one that cannot have come out of the place: it was never in the place
         nor first seen in the exit, or the place was busy with its visitor,
-        who is still inside."""
+        who is still inside. Where only the exit is marked, that leaves the
+        ones first seen in it."""
         if (
             stay.left
             or not stay.near
@@ -168,7 +175,30 @@ class ProviderPlace:
         come out there, with the name the provider gave in the place.
         `centres` are the box centres of the tracks in the picture taken at
         `now`, as fractions of its width and height."""
+        self._since = self._since or now
         self._watch(now, centres)
+        named = self._departed(now, centres)
+        self._named += [now] * len(named)
+        return named
+
+    def tally(self) -> tuple[int, int]:
+        """How many individuals the provider says the place let out since it
+        is watched here, as far back as the provider remembers, and for how
+        many of them a track got the name. Far fewer names than individuals
+        says that the place is marked at the wrong spot. The one it let out
+        last is counted once she has her name or the place lets out the next:
+        she may stand in it for minutes yet."""
+        if self._since is None:
+            return 0, 0
+        left = self.provider.left(self.name, self._since)
+        if left and not (self._named and self._named[-1] >= left[-1]):
+            left = left[:-1]
+        self._named = [at for at in self._named if left and at >= left[0]]
+        return len(left), min(len(left), len(self._named))
+
+    def _departed(
+        self, now: datetime, centres: Mapping[int, tuple[float, float]]
+    ) -> dict[int, str]:
         named = {}
         if self.exit is not None:
             for track_id in centres:

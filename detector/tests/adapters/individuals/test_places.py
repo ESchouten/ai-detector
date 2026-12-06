@@ -18,9 +18,10 @@ def at(second):
 class Robot:
     """A provider that names whoever it was told, at the seconds it was told."""
 
-    def __init__(self, named=(), visits=()):
+    def __init__(self, named=(), visits=(), out=()):
         self.said = [(at(second), name) for second, name in named]
         self.visits = [(at(start), at(end)) for start, end in visits]
+        self.out = [at(second) for second in out]
 
     def named(self, place, after, until):
         assert place == "Robot 1"
@@ -29,6 +30,9 @@ class Robot:
 
     def serving(self, place, at):
         return any(start <= at < end for start, end in self.visits)
+
+    def left(self, place, after):
+        return [moment for moment in self.out if moment > after]
 
 
 def walk(place, steps, start=0):
@@ -133,6 +137,39 @@ def test_with_an_exit_the_track_that_comes_out_there_is_who_the_provider_named()
     # place, and the name is still there for the one that does.
     steps = [{3: OUTSIDE}] * 2 + [{3: COMING}] * 4 + [{3: COMING, 4: COMING}] * 3
     assert walk(place, steps, start=21) == {4: (29, "87")}
+
+
+def test_with_only_an_exit_the_track_first_seen_there_is_who_the_provider_named():
+    robot = Robot(named=[(0, "73"), (10, "412")])
+    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    assert walk(place, [{1: COMING}] * 4, start=3) == {1: (5, "73")}
+    # Nothing says that one seen elsewhere before came out of the place, also
+    # where the place's own area would have been.
+    steps = [{2: INSIDE}] * 2 + [{2: COMING}] * 4 + [{2: COMING, 3: COMING}] * 3
+    assert walk(place, steps, start=11) == {3: (19, "412")}
+
+
+def test_a_place_tells_how_many_it_let_out_and_how_many_of_them_got_the_name():
+    robot = Robot(named=[(4, "73")], out=[2, 5])
+    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    assert place.tally() == (0, 0)
+    # Whoever the place let out before it was watched here is not counted,
+    # and 73 not while she may still stand in it.
+    assert walk(place, [{}] * 3, start=3) == {}
+    assert place.tally() == (0, 0)
+    assert walk(place, [{1: COMING}] * 4, start=6) == {1: (8, "73")}
+    assert place.tally() == (1, 1)
+    # 412 is let out as well, and the camera first sees her elsewhere: she
+    # counts once the place lets out the next.
+    robot.said.append((at(20), "412"))
+    robot.out.append(at(25))
+    assert walk(place, [{2: OUTSIDE}] * 5, start=26) == {}
+    assert place.tally() == (1, 1)
+    robot.out.append(at(40))
+    assert place.tally() == (2, 1)
+    # What the provider no longer remembers is not counted either.
+    robot.out = robot.out[2:]
+    assert place.tally() == (1, 0)
 
 
 def test_who_is_named_after_a_track_came_out_is_the_next_one_coming_in():

@@ -2267,6 +2267,7 @@ msgstr "Aguarde…"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
@@ -4177,6 +4178,7 @@ msgid "Undo corner"
 msgstr "Desfazer canto"
 
 #: src/lib/components/detection-area.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
 msgid "Clear"
 msgstr "Limpar"
 
@@ -4249,7 +4251,7 @@ msgstr "Não"
 msgid "This picture was named {0} before."
 msgstr "Esta foto já recebeu o nome {0}."
 
-#: src/lib/components/detection-area.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
 msgid "Not in this picture"
 msgstr "Não está nesta imagem"
 
@@ -4313,11 +4315,6 @@ msgstr[2] "# fotos selecionadas."
 #: src/lib/server/configuration/store.ts
 msgid "Turn on identities before connecting an identity provider."
 msgstr "Ative primeiro as identidades antes de conectar um provedor de identidade."
-
-#. 0: place
-#: src/lib/components/detection-area.svelte
-msgid "Tap the corners of the spot where an individual stands while {0} reads who it is. One that stood there and walks away gets that name."
-msgstr "Toque nos cantos do local onde um indivíduo fica enquanto {0} lê quem ele é. Um indivíduo que esteve ali e vai embora recebe esse nome."
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Identity providers"
@@ -4544,23 +4541,32 @@ msgstr "Lido do próprio robô."
 msgid "Read from {0}."
 msgstr "Lido de {0}."
 
-#. 0: place
-#: src/lib/components/detection-area.svelte
-msgid "Does the camera hardly see who stands there, as in a dark milking box? Then also tap the corners of where an individual comes out of {0}. One that comes out there gets that name instead."
-msgstr "A câmera mal vê quem fica ali, como em um box de ordenha escuro? Então toque também nos cantos do local por onde um indivíduo sai de {0}. O indivíduo que sai por ali é quem recebe esse nome."
-
-#: src/lib/components/detection-area.svelte
-msgid "What to mark"
-msgstr "O que marcar"
-
-#: src/lib/components/detection-area.svelte
-msgid "Where it stands"
-msgstr "Onde fica"
-
-#: src/lib/components/detection-area.svelte
-msgid "Where it comes out"
-msgstr "Por onde sai"
-
 #: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Discard"
 msgstr "Descartar"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "The dashed lines show how it was marked before. Your tap replaces them."
+msgstr "As linhas tracejadas mostram como estava marcado antes. Um toque as substitui."
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Put the box here"
+msgstr "Colocar a caixa aqui"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Smaller"
+msgstr "Menor"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Larger"
+msgstr "Maior"
+
+#. 0: place.name; 1: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Tap where an individual comes out of {0}, just outside its gate, and make the box about its size. The one the camera first sees in the box gets the name {1} gave. <0/>"
+msgstr "Toque onde um indivíduo sai de {0}, logo depois do portão, e deixe a caixa mais ou menos do tamanho dele. O indivíduo que a câmera vê primeiro dentro da caixa recebe o nome dado por {1}. <0/>"
+
+#. 0: camera.label; 1: tally.named; 2: tally.left
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Named on {0}: {1} of the last {2} that left."
+msgstr "Nomeados em {0}: {1} dos últimos {2} que saíram."

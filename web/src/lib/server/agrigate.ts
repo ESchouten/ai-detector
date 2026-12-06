@@ -16,7 +16,7 @@ interface Place {
 export async function agrigatePlaces(settings: {
 	url?: string;
 	token?: string | null;
-}): Promise<Omit<ProviderPlace, 'areas' | 'exits'>[] | ProviderProblem> {
+}): Promise<Omit<ProviderPlace, 'areas' | 'exits' | 'named'>[] | ProviderProblem> {
 	const address = (settings.url ?? AGRIGATE_ADDRESS).replace(/\/+$/, '');
 	try {
 		const response = await fetch(`${address}/api/identity/places`, {

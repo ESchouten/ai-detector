@@ -11,6 +11,8 @@ import onnxruntime as ort
 import pytest
 from ultralytics import YOLO
 from ultralytics.engine.results import Results
+from ultralytics.utils import YAML
+from ultralytics.utils.checks import check_yaml
 
 from aidetector.adapters.inference import yolo
 from aidetector.adapters.inference.onnx import (
@@ -21,6 +23,7 @@ from aidetector.adapters.inference.onnx import (
 from aidetector.adapters.inference.yolo import (
     InMemoryStreamBatch,
     YoloDetector,
+    fixed_camera_tracker,
     map_observations,
     open_detector,
     resolve_classes,
@@ -208,7 +211,18 @@ def test_tracking_preserves_source_slots_when_camera_is_temporarily_absent():
     assert second_batch.images[0] is first_frame.image
     assert second_batch.images[1] is second_frame.image
     assert all(call["persist"] and call["batch"] == 2 for call in model.calls)
-    assert all(call["tracker"] == "tracktrack.yaml" for call in model.calls)
+
+
+def test_the_tracker_for_a_fixed_camera_is_the_sdks_own_without_motion_correction(
+    tmp_path,
+):
+    own = YAML.load(check_yaml("tracktrack.yaml"))
+    assert own["tracker_type"] == "tracktrack"
+    assert own["gmc_method"] != "none"
+
+    settings = YAML.load(fixed_camera_tracker(tmp_path))
+
+    assert settings == own | {"gmc_method": "none"}
 
 
 def test_unknown_model_class_fails_with_available_names():
@@ -321,6 +335,12 @@ def test_real_onnx_yolo_batching_tracking_and_session_lifetime(
             assert second["1"][0].date == later.date
             assert second["1"][0].boxes[0].x1 == 10
             assert (second["1"][0].boxes[0].track_id is not None) is tracking
+            # Tracking follows the settings for a fixed camera, and naming them
+            # builds no second backend.
+            assert (
+                detector.model.predictor.args.tracker
+                == str(tmp_path / "tracktrack.yaml")
+            ) is tracking
             assert len(sessions) == 1
             assert "ONNX model providers: ['CPUExecutionProvider']" in caplog.text
             assert "image tensor processing: cpu; I/O binding: False" in caplog.text

@@ -279,6 +279,14 @@ export type ShareMin = number;
  */
 export type ContrastMin = number;
 /**
+ * How many times in a row, each after the place let another one out, the exit must be found before it counts.
+ */
+export type FoundMin = number;
+/**
+ * And it lies at most this far from where it was found the time before, as a fraction of the picture's width and height.
+ */
+export type MovedMax = number;
+/**
  * ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It runs on the processor and need not know the individuals; the numbers below belong to it.
  */
 export type Model3 = string;
@@ -596,6 +604,8 @@ export interface FindingConfig {
 	let_out_min: LetOutMin;
 	share_min: ShareMin;
 	contrast_min: ContrastMin;
+	found_min: FoundMin;
+	moved_max: MovedMax;
 }
 /**
  * Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are.

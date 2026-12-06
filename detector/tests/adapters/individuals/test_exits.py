@@ -82,11 +82,13 @@ def unmarked(robot=None, kept=None):
 
 def test_a_place_nobody_marked_finds_where_its_cows_come_out_and_names_them():
     places = unmarked()
-    # Ten cows are let out and first seen at the gate, unnamed: the exit is
-    # found once the place cannot say any more about the tenth. The next cow
-    # it lets out, first seen there, is the one.
-    assert watch(places, [minute(visit) for visit in range(11)]) == {
-        10: (60 * 10 + 33, "10")
+    # Twelve cows are let out and first seen at the gate, unnamed: the exit
+    # is found once they are first seen there often enough against the rest
+    # of the time, after the eleventh, and counts once it is found there
+    # again after the twelfth. The next cow the place lets out, first seen
+    # there, is the one.
+    assert watch(places, [minute(visit) for visit in range(13)]) == {
+        12: (60 * 12 + 33, "12")
     }
     [place] = places
     assert place.name == "Robot 1"
@@ -100,6 +102,29 @@ def test_no_exit_is_found_before_a_place_has_let_out_enough():
     watch(places, [minute(visit) for visit in range(10)])
     [place] = places
     assert place.exit is None and place.finding.windows == 9
+    assert place.finding.seen is None
+
+
+def test_an_exit_found_once_does_not_count_until_it_is_found_there_again():
+    places = unmarked()
+    watch(places, [minute(visit) for visit in range(12)])
+    [place] = places
+    assert place.exit is None
+    assert (place.finding.seen, place.finding.times) == ((14.5 / 32, 9.5 / 24), 1)
+    watch(places, [minute(12)], start=12)
+    assert place.exit == (14.5 / 32, 9.5 / 24)
+
+
+def test_an_exit_found_elsewhere_than_the_time_before_starts_again_from_there():
+    places = unmarked()
+    watch(places, [minute(visit) for visit in range(12)])
+    [place] = places
+    elsewhere = place.finding.model_copy(update={"seen": (0.8, 0.8)})
+    places = unmarked(kept={"Robot 1": elsewhere})
+    watch(places, [minute(12), minute(13)], start=12)
+    [place] = places
+    assert place.exit is None
+    assert (place.finding.seen, place.finding.times) == ((14.5 / 32, 9.5 / 24), 1)
 
 
 def test_no_exit_is_found_where_cows_are_first_seen_as_often_at_other_times():
@@ -119,7 +144,7 @@ def test_no_exit_is_found_where_fewer_than_half_of_the_cows_are_first_seen():
 
 def test_a_walkway_where_cows_pass_all_the_time_is_not_the_exit():
     places = unmarked()
-    watch(places, [minute(visit, other=WALKWAY) for visit in range(11)])
+    watch(places, [minute(visit, other=WALKWAY) for visit in range(13)])
     [place] = places
     assert place.exit == (14.5 / 32, 9.5 / 24)
 
@@ -144,14 +169,14 @@ def test_what_was_counted_goes_on_in_the_next_run_and_a_found_exit_is_kept():
     assert kept.windows == 5 and kept.exit is None
 
     second = unmarked(kept={"Robot 1": kept})
-    watch(second, [minute(visit) for visit in range(6, 13)], start=6)
+    watch(second, [minute(visit) for visit in range(6, 16)], start=6)
     [place] = second
     assert place.exit == (14.5 / 32, 9.5 / 24)
 
     third = unmarked(kept={"Robot 1": place.finding})
     [place] = third
     assert place.exit == (14.5 / 32, 9.5 / 24)
-    assert watch(third, [minute(13)], start=13) == {13: (60 * 13 + 33, "13")}
+    assert watch(third, [minute(16)], start=16) == {16: (60 * 16 + 33, "16")}
 
 
 def test_what_was_counted_on_another_grid_is_counted_anew():

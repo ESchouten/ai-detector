@@ -156,6 +156,11 @@ class Finding(BaseModel):
 
     # The point, as fractions of the picture's width and height.
     exit: tuple[float, float] | None = None
+    # Where it was found when the place last let one out, and how many times
+    # in a row it has been found about there: it counts only when found often
+    # enough.
+    seen: tuple[float, float] | None = None
+    times: int = 0
     # How many individuals the place let out while the camera was watched.
     windows: int = 0
     # Per cell of the picture, row after row: in how many of those times an

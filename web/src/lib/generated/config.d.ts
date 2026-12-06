@@ -215,7 +215,7 @@ export type ReadsMin = number;
  */
 export type KeptMax = number;
 /**
- * Seconds its box centre must have been inside the place, or inside the exit of a place that has one, where it has then come out.
+ * Seconds its box centre must have been inside the place. For a place with an exit, seconds it must still be followed after it came into the exit, where it has then come out.
  */
 export type InsideMin = number;
 /**

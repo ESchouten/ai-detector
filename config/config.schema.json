@@ -126,7 +126,7 @@
       "description": "When an individual has left a place where an identity provider says\nwho is, and whether the provider's word is about it.",
       "properties": {
         "inside_min": {
-          "description": "Seconds its box centre must have been inside the place, or inside the exit of a place that has one, where it has then come out.",
+          "description": "Seconds its box centre must have been inside the place. For a place with an exit, seconds it must still be followed after it came into the exit, where it has then come out.",
           "exclusiveMinimum": 0,
           "title": "Inside Min",
           "type": "number"

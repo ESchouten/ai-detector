@@ -469,8 +469,9 @@ class DepartureConfig(_ConfigModel):
     who is, and whether the provider's word is about it."""
 
     inside_min: PositiveDuration = Field(
-        description="Seconds its box centre must have been inside the place, "
-        "or inside the exit of a place that has one, where it has then come out."
+        description="Seconds its box centre must have been inside the place. "
+        "For a place with an exit, seconds it must still be followed after it "
+        "came into the exit, where it has then come out."
     )
     outside_min: Duration = Field(
         description="Seconds it must then have been outside the place, to have "

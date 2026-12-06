@@ -125,7 +125,10 @@ def test_with_an_exit_the_track_that_comes_out_there_is_who_the_provider_named()
     # One that was seen in the place has it so after coming out, and does not
     # have to leave the exit for it.
     steps = [{1: COMING, 2: INSIDE}] * 3 + [{1: COMING, 2: COMING}] * 3
-    assert walk(place, steps, start=11) == {2: (15, "412")}
+    assert walk(place, steps, start=11) == {2: (16, "412")}
+    # One that crosses the exit in less has it as soon, wherever she is then.
+    robot.said.append((at(16), "15"))
+    assert walk(place, [{5: COMING}] + [{5: OUTSIDE}] * 3, start=17) == {5: (19, "15")}
     # One that comes into the exit from elsewhere did not come out of the
     # place, and the name is still there for the one that does.
     steps = [{3: OUTSIDE}] * 2 + [{3: COMING}] * 4 + [{3: COMING, 4: COMING}] * 3
@@ -152,4 +155,4 @@ def test_a_track_in_the_exit_while_the_place_is_busy_did_not_come_out_of_it():
     # Seen in the place again, it can come out of it like any other.
     robot.said.append((at(40), "412"))
     steps = [{2: INSIDE}] * 2 + [{2: COMING}] * 3
-    assert walk(place, steps, start=41) == {2: (44, "412")}
+    assert walk(place, steps, start=41) == {2: (45, "412")}

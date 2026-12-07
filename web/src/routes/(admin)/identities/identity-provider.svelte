@@ -263,6 +263,7 @@
 			<PlaceExit
 				{camera}
 				{place}
+				saving={pending}
 				onDone={(exit) => change(() => savePlace({ camera: camera.id, place: place.name, exit }))}
 			/>
 		{/if}

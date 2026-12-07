@@ -10,10 +10,13 @@
 	let {
 		camera,
 		place,
+		saving = false,
 		onDone
 	}: {
 		camera: { id: string; label: string };
 		place: ProviderPlace;
+		/** While the point is saved, which takes as long as the detector needs to start again. */
+		saving?: boolean;
 		/** Called with the point, `null` to have it found by itself again. */
 		onDone: (exit: PicturePoint | null) => void;
 	} = $props();
@@ -74,6 +77,7 @@
 			type="button"
 			class="absolute inset-0 z-10 cursor-crosshair"
 			aria-label="Mark this point"
+			disabled={saving}
 			onclick={(event) => {
 				point = tappedPoint(event, size);
 				changed = true;
@@ -84,13 +88,13 @@
 <Dialog.Footer class="gap-2 sm:justify-between">
 	<Button
 		variant="outline"
-		disabled={!point && (changed || !before)}
+		disabled={saving || (!point && (changed || !before))}
 		onclick={() => {
 			point = undefined;
 			changed = true;
 		}}>Clear</Button
 	>
-	<Button disabled={!changed} onclick={() => onDone(point ?? null)}
-		>{point || !changed ? 'Save' : 'Find it by itself'}</Button
+	<Button disabled={!changed || saving} onclick={() => onDone(point ?? null)}
+		>{saving ? 'Saving…' : point || !changed ? 'Save' : 'Find it by itself'}</Button
 	>
 </Dialog.Footer>

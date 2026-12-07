@@ -283,6 +283,32 @@ def test_skipped_samples_do_not_resize_and_same_width_resizes_only_once(monkeypa
     assert len(sizes) == 2
 
 
+def test_one_camera_does_not_wait_while_another_camera_is_shrunk(monkeypatch):
+    resize = cv2.resize
+    shrinking, shrunk = Event(), Event()
+
+    def slow_resize(image, size, **kwargs):
+        shrinking.set()
+        assert shrunk.wait(10)
+        return resize(image, size, **kwargs)
+
+    monkeypatch.setattr(cv2, "resize", slow_resize)
+    source = StreamSource(("large", "small"), width=32, retention=15, interval=0)
+    large = CapturedFrame(Frame(datetime.now(), np.zeros((64, 64, 3), dtype=np.uint8)))
+    small = CapturedFrame(Frame(datetime.now(), np.ones((32, 32, 3), dtype=np.uint8)))
+    batches = source.batches()
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        slow = workers.submit(source.publish, "large", large, 1)
+        assert shrinking.wait(10)
+        try:
+            workers.submit(source.publish, "small", small, 1).result(timeout=10)
+            assert set(next(batches).frames) == {"small"}
+        finally:
+            shrunk.set()
+        slow.result(timeout=10)
+    assert set(next(batches).frames) == {"large"}
+
+
 def test_shared_capture_failure_reaches_every_subscriber(cameras):
     streams = StreamPool()
     first = streams.subscribe(("0",), width=1280, retention=15, interval=0)

@@ -206,11 +206,11 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 | `stepped_min`             | `0.04` | How far a track must have gone on to have taken a step, as a fraction of the picture's width and height                                                                                   |
 | `apart_max`               | `1`    | Seconds apart within which a step on one camera and a step on the other were taken together                                                                                               |
 | `otherwise`               | `10`   | Seconds apart around which two steps are counted as not taken together, to compare with: individuals that only walk at the same times of the day step as often this far apart as together |
-| `steps_min`               | `12`   | How many steps must have been taken into a cell before it can lie on the floor both cameras see                                                                                           |
+| `steps_min`               | `8`    | How many steps must have been taken into a cell before it can lie on the floor both cameras see                                                                                           |
 | `share_min`               | `0.5`  | A cell of one camera and a cell of the other lie on the same floor when at least this share of the steps into each was taken together with a step into the other or a cell beside it      |
 | `contrast_min`            | `3`    | And at least this many times as many as were taken that while apart                                                                                                                       |
 | `cells_min`               | `8`    | Two cameras see the same floor once this many cells of one lie on it                                                                                                                      |
-| `together_min`            | `3`    | A track without a name takes the name of a track on the other camera once each has taken this many steps together with the other on that floor, with nobody else of either camera there   |
+| `together_min`            | `2`    | A track without a name takes the name of a track on the other camera once each has taken this many steps together with the other on that floor, with nobody else of either camera there   |
 
 `providers.readers` holds the readers, each under a name of its own, such as `ear-tag`: lower-case letters, digits and hyphens. A reader names under that name and its files in a sighting start with it. No bundled preset has one. Each holds its three models, what counts as a name, and the numbers it works by, which are required; these are the values a reader of ear tags was tried with:
 

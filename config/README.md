@@ -136,11 +136,11 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
         "stepped_min": 0.04,
         "apart_max": 1,
         "otherwise": 10,
-        "steps_min": 12,
+        "steps_min": 8,
         "share_min": 0.5,
         "contrast_min": 3,
         "cells_min": 8,
-        "together_min": 3
+        "together_min": 2
       }
     }
   },

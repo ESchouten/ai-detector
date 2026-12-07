@@ -1310,6 +1310,7 @@ msgstr "保留当前连接"
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte
 #: src/routes/(admin)/identities/sighting-group.svelte

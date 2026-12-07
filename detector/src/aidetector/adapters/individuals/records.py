@@ -7,6 +7,8 @@ individuals/
 ├── sharing.json               written by the web application: this farm's code and key in exports
 ├── groups.json                written by the detector: unnamed look-alikes
 ├── places.json                written by the detector: per camera and place, how many left it and got a name
+├── exits.json                 written by the detector: per camera and place, how far finding its exit is
+├── floors.json                written by the detector: per two cameras, how far finding the floor they share is
 └── sightings/<sighting ID>/
     ├── sighting.json          written once by the detector
     ├── crop-1.jpg, ...        the track's best pictures, whole
@@ -181,6 +183,33 @@ class ExitsFile(BaseModel):
 
     version: Literal[1] = 1
     exits: dict[str, dict[str, Finding]] = {}
+
+
+class Floor(BaseModel):
+    """What a detector has counted to find the floor that two cameras both
+    see: each time a track went on a step on one of them, and which steps on
+    the two were taken together."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # Per cell of each camera's picture, row after row: how many steps were
+    # taken into it while the other camera was watched.
+    first: list[int] = []
+    second: list[int] = []
+    # Per cell of the first camera and cell of the second with it, how many
+    # steps into the two were taken together, and how many a while apart.
+    together: list[tuple[int, int, int]] = []
+    apart: list[tuple[int, int, int]] = []
+
+
+class FloorsFile(BaseModel):
+    """Per camera source and a second camera source after it in order, how
+    far finding the floor they share is."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: Literal[1] = 1
+    floors: dict[str, dict[str, Floor]] = {}
 
 
 class Suggestion(BaseModel):

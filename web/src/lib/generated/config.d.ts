@@ -287,6 +287,46 @@ export type FoundMin = number;
  */
 export type MovedMax = number;
 /**
+ * Each picture is laid out in this many columns of cells; an individual stands in the cell under the middle of its box's lower edge.
+ */
+export type Columns1 = number;
+/**
+ * And in this many rows.
+ */
+export type Rows1 = number;
+/**
+ * How far a track must have gone on to have taken a step, as a fraction of the picture's width and height.
+ */
+export type SteppedMin = number;
+/**
+ * Seconds apart within which a step on one camera and a step on the other were taken together.
+ */
+export type ApartMax = number;
+/**
+ * Seconds apart around which two steps are counted as not taken together, to compare with: individuals that only walk at the same times of the day step as often this far apart as together.
+ */
+export type Otherwise = number;
+/**
+ * How many steps must have been taken into a cell before it can lie on the floor both cameras see.
+ */
+export type StepsMin = number;
+/**
+ * A cell of one camera and a cell of the other lie on the same floor when at least this share of the steps into each was taken together with a step into the other or a cell beside it.
+ */
+export type ShareMin1 = number;
+/**
+ * And at least this many times as many as were taken that while apart.
+ */
+export type ContrastMin1 = number;
+/**
+ * Two cameras see the same floor once this many cells of one lie on it.
+ */
+export type CellsMin = number;
+/**
+ * A track without a name takes the name of a track on the other camera once the two have taken this many steps together on the floor both see, with nobody else of either camera there.
+ */
+export type TogetherMin = number;
+/**
  * ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It runs on the processor and need not know the individuals; the numbers below belong to it.
  */
 export type Model3 = string;
@@ -501,6 +541,10 @@ export interface ProvidersConfig {
 	readers?: Readers;
 	departure: DepartureConfig;
 	finding: FindingConfig;
+	/**
+	 * Give an individual the name it has on another camera of the same detector, where the two see the same floor; which floor that is, is found by itself.
+	 */
+	cameras?: CamerasConfig | null;
 }
 /**
  * Agrigate's farm service, which reads who is at a place from the farm's
@@ -606,6 +650,23 @@ export interface FindingConfig {
 	contrast_min: ContrastMin;
 	found_min: FoundMin;
 	moved_max: MovedMax;
+}
+/**
+ * How an individual comes by the name it has on another camera of the
+ * same detector: two cameras that see the same floor see the same
+ * individuals walk there, step for step.
+ */
+export interface CamerasConfig {
+	columns: Columns1;
+	rows: Rows1;
+	stepped_min: SteppedMin;
+	apart_max: ApartMax;
+	otherwise: Otherwise;
+	steps_min: StepsMin;
+	share_min: ShareMin1;
+	contrast_min: ContrastMin1;
+	cells_min: CellsMin;
+	together_min: TogetherMin;
 }
 /**
  * Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are.

@@ -11,10 +11,12 @@ import pytest
 from aidetector.adapters.individuals import register as register_module
 from aidetector.adapters.individuals.coat import CoatModel
 from aidetector.adapters.individuals.embedding import EmbeddingModel, model_key
+from aidetector.adapters.individuals.floors import Floors
 from aidetector.adapters.individuals.places import Places, ProviderPlace
 from aidetector.adapters.individuals.readers import TextReader
 from aidetector.adapters.individuals.records import (
     Finding,
+    Floor,
     Given,
     GroupsFile,
     ReadsRecord,
@@ -27,6 +29,7 @@ from aidetector.adapters.individuals.register import (
 )
 from aidetector.application.ports import IdentificationUnavailable, camera_id
 from aidetector.configuration import (
+    CamerasConfig,
     DepartureConfig,
     FindingConfig,
     IndividualsConfig,
@@ -1173,6 +1176,79 @@ def test_what_a_place_counts_to_find_its_exit_is_kept_for_the_next_run(tmp_path)
     # A file that is not understood is counted anew.
     path.write_text("{")
     assert register.findings() == {}
+
+
+OTHER = "rtsp://other.invalid/stream"
+
+
+def test_a_track_takes_the_name_its_individual_has_on_another_camera(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(register_module, "LOOKING", 0)
+    register = register_of(tmp_path)
+    assert register.floors() == {}
+    rules = CamerasConfig(**cow()["providers"]["cameras"])
+    # What two cameras that see the same walkway alike had counted before:
+    # along the row of cells where the cows' feet are, the steps into each
+    # cell of the one were taken together with the steps into that cell of
+    # the other.
+    cells = [10 * rules.columns + column for column in range(3, 28)]
+    steps = [20 if cell in cells else 0 for cell in range(rules.columns * rules.rows)]
+    floor = Floor(
+        first=steps, second=steps, together=[(cell, cell, 20) for cell in cells]
+    )
+    identifier = TrackIdentifier(
+        register,
+        {SOURCE: [ProviderPlace("Robot 1", ROBOT, Robot("412"), DEPARTURE)]},
+        Floors(rules, {SOURCE: {OTHER: floor}}),
+    )
+    # She stands in the robot for five seconds and walks away from it along
+    # the walkway, where the other camera sees her too, from her other side,
+    # as its track 9.
+    for second in range(5):
+        identifier.observe(SOURCE, observation(1, second, [(1, "412", PLACES[0])]))
+        identifier.observe(OTHER, observation(1, second, []))
+    for second in range(5, 15):
+        box = (100 + 16 * (second - 5), 40, 160 + 16 * (second - 5), 100)
+        identifier.observe(SOURCE, observation(1, second, [(1, "412", box)]))
+        identifier.observe(OTHER, observation(1, second, [(9, TURNED, box)]))
+    for second in range(15, 27):
+        identifier.observe(SOURCE, observation(1, second, []))
+        identifier.observe(OTHER, observation(1, second, []))
+    register.flush()
+
+    # Her track on the other camera shows the robot's name for her, and her
+    # pictures from both cameras are kept under it, as the robot's.
+    live = identifier.identity(OTHER, 9)
+    assert live is not None and (live.name, live.recognised) == ("412", True)
+    kept = provided(register)
+    assert set(kept.values()) == {"412"}
+    cameras = {
+        SightingRecord.model_validate_json(
+            (register.sightings / sighting / "sighting.json").read_text()
+        ).camera
+        for sighting in kept
+    }
+    assert cameras == {camera_id(SOURCE), camera_id(OTHER)}
+
+    # What is counted of the floor is kept now and then, for the next run:
+    # her steps are in it.
+    later = replace(observation(1, 0, []), date=datetime(2026, 10, 1, 12, 2))
+    identifier.observe(SOURCE, later)
+    register.flush()
+    counted = register.floors()[SOURCE][OTHER]
+    assert sum(counted.first) > sum(floor.first)
+    assert sum(count for _, _, count in counted.together) > 20 * len(cells)
+
+    # Only those two cameras' is written, over the file as it is, and a file
+    # that is not understood is counted anew.
+    register.keep_floor(OTHER, "rtsp://third.invalid/stream", floor)
+    assert {first: list(second) for first, second in register.floors().items()} == {
+        SOURCE: [OTHER],
+        OTHER: ["rtsp://third.invalid/stream"],
+    }
+    (register.directory / "floors.json").write_text("{")
+    assert register.floors() == {}
 
 
 def test_a_track_that_leaves_a_providers_place_is_kept_under_the_providers_name(

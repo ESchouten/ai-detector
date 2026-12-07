@@ -129,6 +129,18 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
         "contrast_min": 10,
         "found_min": 2,
         "moved_max": 0.05
+      },
+      "cameras": {
+        "columns": 32,
+        "rows": 24,
+        "stepped_min": 0.04,
+        "apart_max": 1,
+        "otherwise": 10,
+        "steps_min": 12,
+        "share_min": 0.5,
+        "contrast_min": 3,
+        "cells_min": 8,
+        "together_min": 3
       }
     }
   },

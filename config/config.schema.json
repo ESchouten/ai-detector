@@ -158,7 +158,7 @@
           "type": "number"
         },
         "named_max": {
-          "description": "Seconds before it was last inside from which the provider's word counts. Not for a place with an exit, where `late_max` says how much earlier the provider may speak.",
+          "description": "Seconds before it was last inside, or before it came over the exit, from which the provider's word counts.",
           "exclusiveMinimum": 0,
           "title": "Named Max",
           "type": "number"
@@ -180,12 +180,6 @@
           "minimum": 0,
           "title": "Early Max",
           "type": "number"
-        },
-        "late_max": {
-          "description": "For a place with an exit: seconds before one came out within which the place must have let it out; one that comes out later is another, which came through after the one let out went unseen.",
-          "exclusiveMinimum": 0,
-          "title": "Late Max",
-          "type": "number"
         }
       },
       "required": [
@@ -195,8 +189,7 @@
         "named_max",
         "unseen_max",
         "appeared_max",
-        "early_max",
-        "late_max"
+        "early_max"
       ],
       "title": "DepartureConfig",
       "type": "object"

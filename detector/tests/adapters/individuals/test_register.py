@@ -1076,7 +1076,7 @@ class Robot:
 
     def left(self, place, after):
         # It lets one out four seconds into every day's visit.
-        return [(after.replace(second=4), "")] if after.second < 4 else []
+        return [(after.replace(second=4), "", "visitEnded")] if after.second < 4 else []
 
 
 DEPARTURE = DepartureConfig(**cow()["providers"]["departure"])
@@ -1130,7 +1130,7 @@ class Gate(Robot):
     out = datetime(2026, 10, 1, 12, 0, 10)
 
     def left(self, place, after):
-        return [(self.out, "412")] if after < self.out else []
+        return [(self.out, "412", "visitEnded")] if after < self.out else []
 
     def identified(self, place, after):
         following = self.out + timedelta(seconds=2)
@@ -1203,7 +1203,7 @@ def test_a_track_that_leaves_a_providers_place_is_kept_under_the_providers_name(
     assert live is not None and live.sighting != sighting
     assert (live.name, live.recognised) == ("412", True)
 
-    # Another day she is suggested: a provider's names set no threshold.
+    # Another day she is suggested: one named individual sets no threshold yet.
     watch(identifier, 6, [(7, "412", PLACES[2])])
     register.flush()
     later = identifier.identity(SOURCE, 7)
@@ -1684,3 +1684,308 @@ def test_a_persons_word_stands_above_a_providers_and_the_last_provider_above_the
     assert shown().name == "233"
     register.flush()
     assert provided(register, "person") == {}
+
+
+def test_provider_named_sightings_set_a_threshold_and_recognise_across_the_barn(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(register_module, "LOOKING", 0)
+    register = register_of(tmp_path)
+    for day in (1, 2):
+        saved = TrackIdentifier(register).identify(
+            event(day, whole_register()), f"{day}" * 32
+        )
+        for ind, cow_name in zip(saved, COATS, strict=True):
+            register.provide(ind.sighting, Given(name=cow_name, by="agrigate"))
+    assert register.known().threshold is not None
+    seen = TrackIdentifier(register).identify(
+        event(3, [(9, "412", PLACES[3])]), "c" * 32
+    )
+    assert seen[0].name == "412" and seen[0].recognised
+
+
+def test_day_one_hourly_sessions_set_threshold_after_three_distinct_hours(tmp_path):
+    register = register_of(tmp_path)
+
+    def at_hour(hour, cows):
+        frames = tuple(
+            Observation(
+                datetime(2026, 10, 1, hour, 0, s),
+                observation(1, s, cows).image,
+                {"cow": 0.9},
+                observation(1, s, cows).boxes,
+            )
+            for s in range(3)
+        )
+        return DetectionEvent(SOURCE, frames)
+
+    herd = whole_register()
+    for hour in (8, 9):
+        saved = TrackIdentifier(register).identify(
+            at_hour(hour, herd), f"{hour:02d}" * 16
+        )
+        for ind, cow_name in zip(saved, COATS, strict=True):
+            register.provide(ind.sighting, Given(name=cow_name, by="agrigate"))
+    # Two hours on day one are not enough yet.
+    assert register.known().threshold is None
+
+    saved = TrackIdentifier(register).identify(at_hour(10, herd), "10" * 16)
+    for ind, cow_name in zip(saved, COATS, strict=True):
+        register.provide(ind.sighting, Given(name=cow_name, by="agrigate"))
+    assert register.known().threshold is not None
+
+    seen = TrackIdentifier(register).identify(
+        at_hour(11, [(9, "233", PLACES[3])]), "11" * 16
+    )
+    assert seen[0].name == "233" and seen[0].recognised
+
+
+def test_live_track_uses_later_pictures_when_cow_turns(tmp_path, monkeypatch):
+    monkeypatch.setattr(register_module, "LOOKING", 0)
+    register = register_of(tmp_path)
+    day1 = [(1, "412", PLACES[0]), (2, "233", PLACES[1]), (3, "87", PLACES[2])]
+    day2 = [
+        (1, (0, 90, 255), PLACES[0]),
+        (2, (90, 255, 0), PLACES[1]),
+        (3, (255, 90, 0), PLACES[2]),
+    ]
+    for day, cows in ((1, day1), (2, day2)):
+        saved = TrackIdentifier(register).identify(event(day, cows), f"{day}" * 32)
+        for ind, cow_name in zip(saved, ("412", "233", "87"), strict=True):
+            register.provide(ind.sighting, Given(name=cow_name, by="agrigate"))
+    assert register.known().threshold is not None
+    identifier = TrackIdentifier(register)
+
+    # Track starts near the neutral centre of all three cows: not recognised yet.
+    for second in range(6):
+        identifier.observe(
+            SOURCE, observation(3, second, [(50, (200, 220, 240), PLACES[0])])
+        )
+    register.flush()
+    before = identifier.identity(SOURCE, 50)
+    assert before is not None and before.name is None
+    before_score = next((c.score for c in before.candidates if c.name == "412"), -1.0)
+
+    # As she walks and turns to show 412's true side, later vectors embed it
+    # and lift her similarity so the live track becomes recognised as 412.
+    for start in range(6, 46, 8):
+        for second in range(start, start + 8):
+            identifier.observe(SOURCE, observation(3, second, [(50, "412", PLACES[0])]))
+        register.flush()
+    after = identifier.identity(SOURCE, 50)
+    assert after is not None and after.name == "412" and after.recognised
+    assert after.candidates[0].score > before_score
+
+
+def test_infrared_monochrome_track_uses_gain_and_grayscale_gallery(tmp_path):
+    class PatchModel:
+        key = "patch-v1"
+        providers = ("CPUExecutionProvider",)
+
+        def embed(self, images):
+            rows = []
+            for img in images:
+                h, w = img.shape[:2]
+                b, g, r = img[:, :, 0].mean(), img[:, :, 1].mean(), img[:, :, 2].mean()
+                q = [
+                    img[: h // 2, : w // 2].mean(),
+                    img[: h // 2, w // 2 :].mean(),
+                    img[h // 2 :, : w // 2].mean(),
+                    img[h // 2 :, w // 2 :].mean(),
+                    # Strong colour bias that breaks RGB-vs-gray matching unless
+                    # the gallery is embedded in greyscale.
+                    (r - b) * 4.0,
+                    (g - b) * 4.0,
+                ]
+                vec = np.asarray(q, np.float32)
+                rows.append(vec / max(float(np.linalg.norm(vec)), 1e-6))
+            return np.stack(rows)
+
+    def patterned(quads, tint=(0, 0, 0)):
+        img = np.full((240, 320, 3), BARN if any(tint) else (15, 15, 15), np.uint8)
+        x1, y1, x2, y2 = PLACES[0]
+        mx, my = (x1 + x2) // 2, (y1 + y2) // 2
+        boxes_q = [
+            (y1, my, x1, mx),
+            (y1, my, mx, x2),
+            (my, y2, x1, mx),
+            (my, y2, mx, x2),
+        ]
+        for (a, b, c, d), val in zip(boxes_q, quads, strict=True):
+            color = tuple(int(np.clip(val + t, 0, 255)) for t in tint)
+            img[a:b, c:d] = color
+        return img
+
+    likeness = str(tmp_path / "likeness.onnx")
+    write_embedding_model(likeness, size=None)
+    individuals = cow(model=None)
+    individuals["pictures"]["model"] = likeness
+    cfg = IndividualsConfig(**individuals)
+    register = Register(
+        tmp_path / "individuals",
+        PatchModel(),
+        EmbeddingModel(
+            likeness, model_key(likeness), cfg.pictures.size, processor=True
+        ),
+        cfg,
+    )
+    identifier = TrackIdentifier(register)
+    # Three cows with distinct bright-patch layouts and strong daytime tint.
+    patterns = {
+        "412": (210, 10, 10, 10),
+        "233": (10, 210, 10, 10),
+        "87": (10, 10, 210, 10),
+    }
+    box = BoundingBox(*PLACES[0], "cow", 0.9, 1)
+    for day in (1, 2):
+        for offset, (cow_name, pat) in enumerate(patterns.items()):
+            b = BoundingBox(*PLACES[0], "cow", 0.9, day * 10 + offset)
+            img = patterned(pat, tint=(0, 20, 45))
+            ev = DetectionEvent(
+                SOURCE,
+                (
+                    Observation(
+                        datetime(2026, 10, day, 12, offset, 0), img, {"cow": 0.9}, (b,)
+                    ),
+                    Observation(
+                        datetime(2026, 10, day, 12, offset, 1), img, {"cow": 0.9}, (b,)
+                    ),
+                ),
+            )
+            [saved] = identifier.identify(ev, f"{day}{offset}" * 16)
+            register.provide(saved.sighting, Given(name=cow_name, by="agrigate"))
+    # No gray-*.npy exists while only colour tracks have been seen.
+    assert not list(register.sightings.glob("*/gray-*.npy"))
+
+    # Dark monochrome IR frame (white patch is only 60/255, black stays 0).
+    dark_ir = patterned((60, 0, 0, 0), tint=(0, 0, 0))
+    ev_night = DetectionEvent(
+        SOURCE,
+        (
+            Observation(datetime(2026, 10, 3, 2, 0, 0), dark_ir, {"cow": 0.9}, (box,)),
+            Observation(datetime(2026, 10, 3, 2, 0, 1), dark_ir, {"cow": 0.9}, (box,)),
+        ),
+    )
+    [found] = identifier.identify(ev_night, "f" * 32)
+    assert found.name == "412" and found.recognised
+    assert list(register.sightings.glob("*/gray-patch-v1.npy"))
+
+
+def test_repeated_refusal_cancels_unsaved_and_saved_bar_stub_but_keeps_person_name(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(register_module, "LOOKING", 0)
+
+    class RefusalRobot:
+        name = "agrigate"
+
+        def __init__(self):
+            self.outs = [(datetime(2026, 10, 1, 12, 0, 10), "61", "refused")]
+
+        def named(self, place, after, until):
+            return None
+
+        def serving(self, place, at):
+            return False
+
+        def left(self, place, after):
+            return [o for o in self.outs if o[0] > after]
+
+    exit_dot = (0.16, 0.29)  # inside PLACES[0] = (20, 40, 80, 100) on 320x240
+    robot = RefusalRobot()
+    register = register_of(tmp_path)
+    place = ProviderPlace("Robot 1", None, robot, DEPARTURE, exit_dot)
+    identifier = TrackIdentifier(register, {SOURCE: [place]})
+
+    # Track 1 comes out on first refusal and ends so its stub sighting is saved.
+    for s in range(11, 17):
+        identifier.observe(SOURCE, observation(1, s, [(1, "412", PLACES[0])]))
+    for s in range(17, 30):
+        identifier.observe(SOURCE, observation(1, s, []))
+    register.flush()
+    [stub_id] = provided(register, "agrigate")
+    assert (register.sightings / stub_id).is_dir()
+
+    # Same cow refused again 30 s later -> stub sighting is deleted.
+    robot.outs.append((datetime(2026, 10, 1, 12, 0, 40), "61", "refused"))
+    identifier.observe(SOURCE, observation(1, 41, [(2, "412", PLACES[0])]))
+    register.flush()
+    assert provided(register, "agrigate") == {}
+    assert not (register.sightings / stub_id).exists()
+
+    # Track 2 gets named by the second refusal; a person confirms its saved
+    # sighting; a third refusal must NOT remove the person-named sighting.
+    for s in range(42, 46):
+        identifier.observe(SOURCE, observation(1, s, [(2, "412", PLACES[0])]))
+    for s in range(46, 59):
+        identifier.observe(SOURCE, observation(1, s, []))
+    register.flush()
+    [kept_id] = provided(register, "agrigate")
+    name(register, {kept_id: "61"})
+    robot.outs.append((datetime(2026, 10, 1, 12, 1, 10), "61", "refused"))
+    identifier.observe(
+        SOURCE,
+        Observation(
+            datetime(2026, 10, 1, 12, 1, 11),
+            observation(1, 0, []).image,
+            {},
+            (),
+        ),
+    )
+    register.flush()
+    assert (register.sightings / kept_id).is_dir()
+
+
+def test_seen_json_tracks_recognised_cows_last_seen_and_prunes_removed_names(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(register_module, "LOOKING", 0)
+    register = register_of(tmp_path)
+    for day in (1, 2):
+        saved = TrackIdentifier(register).identify(
+            event(day, whole_register()), f"{day}" * 32
+        )
+        for ind, cow_name in zip(saved, COATS, strict=True):
+            register.provide(ind.sighting, Given(name=cow_name, by="agrigate"))
+    identifier = TrackIdentifier(register)
+
+    # Observe two recognised cows (87 and 15) and one ambiguous unnamed track.
+    for s in range(6):
+        identifier.observe(
+            SOURCE,
+            observation(
+                3,
+                s,
+                [
+                    (1, "87", PLACES[0]),
+                    (2, "15", PLACES[1]),
+                    (3, FADED, PLACES[2]),
+                ],
+            ),
+        )
+    register.flush()
+    cam = camera_id(SOURCE)
+    seen = json.loads((register.directory / "seen.json").read_text())
+    assert seen["version"] == 1
+    assert seen["threshold"] is not None
+    # Natural numeric order: 15 before 87.
+    assert [ind["name"] for ind in seen["cameras"][cam]["individuals"]] == ["15", "87"]
+    assert seen["cameras"][cam]["unnamed"] == 1
+    assert set(seen["last"]) == {"15", "87"}
+    assert seen["last"]["15"]["camera"] == cam
+
+    # Once tracks disappear past GONE, live list clears while last-seen remains.
+    identifier.observe(SOURCE, observation(3, 20, []))
+    register.flush()
+    seen = json.loads((register.directory / "seen.json").read_text())
+    assert seen["cameras"][cam]["individuals"] == []
+    assert seen["cameras"][cam]["unnamed"] == 0
+    assert set(seen["last"]) == {"15", "87"}
+
+    # Unnaming cow 87's sightings prunes 87 from seen.json last-seen on refresh.
+    to_drop = [sid for sid, cname in register.known().names.items() if cname == "87"]
+    register.unname(to_drop)
+    identifier.observe(SOURCE, observation(3, 55, []))
+    register.flush()
+    seen = json.loads((register.directory / "seen.json").read_text())
+    assert set(seen["last"]) == {"15"}

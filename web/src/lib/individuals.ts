@@ -50,6 +50,53 @@ export interface NamedIndividual {
  */
 export const DAYS_WANTED = 3;
 
+export interface SeenIndividual {
+	name: string;
+	sighting: string;
+	since: string;
+	seen: string;
+}
+
+export interface CameraSeen {
+	updated: string;
+	individuals: SeenIndividual[];
+	unnamed: number;
+}
+
+export interface LastSeen {
+	/** Camera's 12-character source key. */
+	camera: string;
+	seen: string;
+	sighting: string;
+}
+
+export interface SeenSnapshot {
+	threshold: number | null;
+	cameras: Record<string, CameraSeen>;
+	last: Record<string, LastSeen>;
+}
+
+export interface BarnCameraSeen {
+	id: string;
+	label: string;
+	updated: string | null;
+	individuals: SeenIndividual[];
+	unnamed: number;
+}
+
+export interface BarnLastSeen {
+	camera: string;
+	cameraLabel: string;
+	seen: string;
+	sighting: string;
+}
+
+export interface BarnSeen {
+	threshold: number | null;
+	cameras: BarnCameraSeen[];
+	last: Record<string, BarnLastSeen>;
+}
+
 export interface IndividualsOverview {
 	groups: SightingGroup[];
 	/** Groups after the ones listed. */
@@ -94,6 +141,8 @@ export interface ProviderPlace {
 	exits: Record<string, PicturePoint>;
 	/** Where the detector found that by itself, on the cameras where nobody marked the place. */
 	found: Record<string, PicturePoint>;
+	/** How many let-outs the detector has counted so far while finding the exit, per camera ID. */
+	finding: Record<string, number>;
 	/** Where it stands itself, on the cameras where an earlier version marked that too. */
 	areas: Record<string, [number, number][]>;
 	/** How its naming goes on the cameras where it is marked, once the detector has watched it. */
@@ -166,8 +215,8 @@ export const identityInput = v.object({
 			v.string(),
 			v.trim(),
 			v.regex(
-				/^(https?:\/\/\S+\.onnx)?$/i,
-				() => 'Use a link that starts with http:// or https:// and ends in .onnx.'
+				/^(https?:\/\/\S+\.onnx|(?:[a-zA-Z]:[\\/])?(?:[^<>:"|?*\r\n]*[\\/])?[^<>:"|?*\r\n/\\]+\.onnx)?$/i,
+				() => 'Use an http:// or https:// link or a local file path ending in .onnx.'
 			)
 		)
 	),

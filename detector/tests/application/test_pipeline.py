@@ -107,3 +107,21 @@ def test_snapshot_pipeline_publishes_without_fabricating_detections():
     assert result.image is frame.image
     assert result.confidence == {}
     assert result.boxes == ()
+
+
+def test_pipeline_without_event_assembly_publishes_observations_without_retaining_events():
+    published = []
+    pipeline = DetectionPipeline(
+        ScoringDetector(),
+        EventPolicy(min_frames=1),
+        publish_observation=lambda source, result: published.append((source, result)),
+        assemble_events=False,
+    )
+    frame = Frame(datetime(2026, 1, 1), np.zeros((8, 8, 3), dtype=np.uint8))
+
+    assert pipeline.process(SourceBatch({"camera": (frame,)})) == []
+    assert pipeline.process(SourceBatch({}, frame.date + timedelta(seconds=10))) == []
+    assert pipeline.process(SourceBatch({}, finished_sources=("camera",))) == []
+    assert pipeline.finish() == []
+    assert len(published) == 1
+    assert published[0][0] == "camera"

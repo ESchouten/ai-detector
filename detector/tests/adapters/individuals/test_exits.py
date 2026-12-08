@@ -38,7 +38,10 @@ class Robot:
 
     def left(self, place, after):
         minute = int((after - START).total_seconds() // 60)
-        outs = [(at(60 * visit + 30), str(visit)) for visit in range(minute - 1, 90)]
+        outs = [
+            (at(60 * visit + 30), str(visit), "visitEnded")
+            for visit in range(minute - 1, 90)
+        ]
         return [out for out in outs if out[0] > after and out[0] > START]
 
     def identified(self, place, after):
@@ -248,3 +251,15 @@ def test_a_place_marked_by_its_name_or_its_id_is_not_found_again():
     robot.names.append(("Robot 3", "10.4.1.103"))
     assert [place.name for place in places][2:] == ["Robot 3"]
     assert [place.finding is None for place in places] == [True, False, False]
+
+
+def test_exit_finder_logs_slow_down_when_nothing_shows(caplog):
+    caplog.set_level("INFO")
+    watch(unmarked(), [minute(visit, out=None) for visit in range(70)])
+    looking = [m for m in caplog.messages if m.startswith("Looking for where")]
+    # Logs each of the first let_out_min (10), then every 10 up to recent_max
+    # (60), then every 60 — far fewer than one line per let-out.
+    assert len(looking) == 15
+    assert "it let out 10," in looking[9]
+    assert "it let out 20," in looking[10]
+    assert "it let out 60," in looking[14]

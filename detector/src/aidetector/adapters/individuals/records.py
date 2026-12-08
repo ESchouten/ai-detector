@@ -7,10 +7,12 @@ individuals/
 ├── sharing.json               written by the web application: this farm's code and key in exports
 ├── groups.json                written by the detector: unnamed look-alikes
 ├── places.json                written by the detector: per camera and place, how many left it and got a name
+├── seen.json                  written by the detector: recognised individuals per camera now, and where each was last seen
 └── sightings/<sighting ID>/
     ├── sighting.json          written once by the detector
     ├── crop-1.jpg, ...        the track's best pictures, whole
     ├── vectors-<model>.npy    their embeddings, per model file
+    ├── gray-<model>.npy       grayscale embeddings of colour sightings, for infrared matching
     ├── later-<model>.npy      embeddings of the track's later pictures
     ├── coat-<models>.json     coat details shared with named pictures
     └── reads.json, read-*.jpg what the readers read on the track's pictures
@@ -229,3 +231,47 @@ class GroupsFile(BaseModel):
     # The model file whose embeddings were grouped.
     model: str
     groups: list[SightingGroup]
+
+
+class SeenIndividual(BaseModel):
+    """One recognised or given individual currently visible on a camera."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    sighting: SightingId
+    since: str
+    seen: str
+
+
+class CameraSeen(BaseModel):
+    """Individuals currently tracked on one camera."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    updated: str
+    individuals: list[SeenIndividual] = []
+    unnamed: int = 0
+
+
+class LastSeen(BaseModel):
+    """Where a named individual was last seen recognised."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    camera: str = Field(pattern=r"^[a-f0-9]{12}$")
+    seen: str
+    sighting: SightingId
+
+
+class SeenFile(BaseModel):
+    """Live snapshot of recognised individuals across cameras, and where each
+    named individual was last seen. Cameras are named by their 12-character ID,
+    never their address."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: Literal[1] = 1
+    threshold: float | None = None
+    cameras: dict[str, CameraSeen] = {}
+    last: dict[str, LastSeen] = {}

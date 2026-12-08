@@ -196,6 +196,9 @@ msgstr "Чтобы импортировать файлы, откройте па�
 #: src/lib/remote/camera.remote.ts
 #: src/lib/remote/camera.remote.ts
 #: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
 #: src/lib/server/cameras/relocation.ts
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/installation-import/metadata.ts
@@ -3878,10 +3881,6 @@ msgstr "Нажмите на фото другой особи, чтобы иск�
 msgid "Each group holds sightings that look alike. Give it a name or number once; alerts then name the identities they recognise."
 msgstr "Каждая группа объединяет похожие наблюдения. Дайте ей имя или номер один раз; после этого уведомления называют распознанных особей."
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Alerts only suggest names until named sightings come from at least two days. From then on they name the identities they are sure of."
-msgstr "Пока наблюдения с именами не охватывают хотя бы два дня, уведомления только предлагают имена. После этого они называют особей, в которых уверены."
-
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
 #: src/routes/(admin)/detections/named-identities.svelte
@@ -4511,10 +4510,6 @@ msgstr "Когда у этого шаблона появляются более 
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Включено. Новые настройки этого шаблона не применяются."
 
-#: src/lib/individuals.ts
-msgid "Use a link that starts with http:// or https:// and ends in .onnx."
-msgstr "Используйте ссылку, которая начинается с http:// или https:// и заканчивается на .onnx."
-
 #: src/lib/remote/identities.remote.ts
 msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
 msgstr "Сейчас не удаётся скачать вашу модель по этой ссылке. Проверьте ссылку или повторите попытку позже."
@@ -4522,10 +4517,6 @@ msgstr "Сейчас не удаётся скачать вашу модель п
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Your own model"
 msgstr "Ваша собственная модель"
-
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-msgstr "Ссылка на модель ONNX, которая их распознаёт, если она у вас есть. Без модели за ними следят и дают им имена, а их снимки сохраняются."
 
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
@@ -4638,3 +4629,53 @@ msgstr "Все имена и все снимки, сохранённые под 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Delete all"
 msgstr "Удалить всё"
+
+#: src/lib/individuals.ts
+msgid "Use an http:// or https:// link or a local file path ending in .onnx."
+msgstr "Укажите ссылку http:// или https:// либо локальный путь к файлу с расширением .onnx."
+
+#: src/lib/remote/identities.remote.ts
+msgid "This model file was not found on this computer. Check the path and try again."
+msgstr "Этот файл модели не найден на этом компьютере. Проверьте путь и попробуйте снова."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
+msgstr "Уведомления лишь предлагают имена, пока названные наблюдения не охватят минимум три часа в первый день или два дня. После этого указываются уверенно распознанные животные."
+
+#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/streams/+page.svelte
+msgid "# unnamed"
+msgid_plural "# unnamed"
+msgstr[0] "# без имени"
+msgstr[1] "# без имени"
+msgstr[2] "# без имени"
+msgstr[3] "# без имени"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "None seen"
+msgstr "Никого не видно"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Waiting for pictures"
+msgstr "Ожидание изображений"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Across the barn"
+msgstr "По всему коровнику"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "# let-out"
+msgid_plural "# let-outs"
+msgstr[0] "# выход"
+msgstr[1] "# выхода"
+msgstr[2] "# выходов"
+msgstr[3] "# выхода"
+
+#. 0: camera.label; 1: plural(counted, ['# let-out', '# let-outs'])
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Looking on {0}: {1} so far."
+msgstr "Поиск на {0}: пока {1}."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
+msgstr "Ссылка или локальный путь на этом компьютере к модели ONNX, которая их распознаёт, если она у вас есть. Без модели они отслеживаются и получают имена, а их снимки сохраняются."

@@ -180,6 +180,12 @@
           "minimum": 0,
           "title": "Early Max",
           "type": "number"
+        },
+        "repeat_max": {
+          "description": "For a place with an exit: seconds within which another refusal of the same individual cancels the previous refused track's naming and pictures, since it never left the place.",
+          "minimum": 0,
+          "title": "Repeat Max",
+          "type": "number"
         }
       },
       "required": [
@@ -189,7 +195,8 @@
         "named_max",
         "unseen_max",
         "appeared_max",
-        "early_max"
+        "early_max",
+        "repeat_max"
       ],
       "title": "DepartureConfig",
       "type": "object"

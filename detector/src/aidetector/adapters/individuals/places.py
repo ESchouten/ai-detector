@@ -47,7 +47,7 @@ class Provider(Protocol):
 
     def serving(self, place: str, at: datetime) -> bool: ...
 
-    def left(self, place: str, after: datetime) -> list[tuple[datetime, str]]: ...
+    def left(self, place: str, after: datetime) -> list[tuple[datetime, str, str]]: ...
 
     def identified(self, place: str, after: datetime) -> datetime | None: ...
 
@@ -99,6 +99,10 @@ class ProviderPlace:
         # Since when the place is watched, and when it named a track.
         self._since: datetime | None = None
         self._named: list[datetime] = []
+        # The last track named by a refusal at an exit: cancelled if the same
+        # individual is refused again within `repeat_max`.
+        self._last_refusal: tuple[datetime, str, int] | None = None
+        self._cancelled: list[int] = []
 
     def _watch(self, now: datetime, boxes: Mapping[int, Box]) -> None:
         for track_id, stay in list(self._stays.items()):
@@ -197,16 +201,30 @@ class ProviderPlace:
                 return None
             stay.left = True
             if out is not None:
-                self._named_until, name = out
-                logger.info("Track %d came out of %s: %s", track_id, self.name, name)
+                out_at, name, kind = out
+                self._named_until = out_at
+                self._last_refusal = (
+                    (out_at, name, track_id) if kind == "refused" else None
+                )
+                logger.info(
+                    "Track %d came out of %s: %s (%s, %+.1fs)",
+                    track_id,
+                    self.name,
+                    name,
+                    kind,
+                    (stay.came - out_at).total_seconds(),
+                )
                 return name
             reason = "the place let nobody out"
         logger.info("Track %d came out of %s unnamed: %s", track_id, self.name, reason)
         return None
 
-    def _let_out(self, came: datetime, late: datetime) -> tuple[datetime, str] | None:
-        """When the place let out the one that came out at `came`, and who:
-        nobody that already named a track, or from too long before."""
+    def _let_out(
+        self, came: datetime, late: datetime
+    ) -> tuple[datetime, str, str] | None:
+        """When the place let out the one that came out at `came`, who, and
+        the event kind: nobody that already named a track, or from too long
+        before."""
         outs = self.provider.left(
             self.name,
             max(self._named_until, came - timedelta(seconds=self.rules.named_max)),
@@ -215,6 +233,53 @@ class ProviderPlace:
         if before and self.provider.named(self.name, before[-1][0], came) is None:
             return before[-1]
         return next((out for out in outs if came < out[0] <= late), None)
+
+    def _check_repeated_refusal(self, now: datetime, boxes: Mapping[int, Box]) -> None:
+        """Cancel the previous refused track's naming when the place refuses
+        the same individual again within `repeat_max`: it stayed inside the
+        place and that short track only showed it behind the gate."""
+        if self._last_refusal is None or self.exit is None:
+            return
+        last_at, last_name, last_track = self._last_refusal
+        later = self.provider.left(self.name, last_at)
+        if not later:
+            if (now - last_at).total_seconds() > self.rules.repeat_max:
+                self._last_refusal = None
+            return
+        next_at, next_name, next_kind = later[0]
+        gap = (next_at - last_at).total_seconds()
+        self._last_refusal = None
+        if (
+            next_kind == "refused"
+            and next_name == last_name
+            and gap <= self.rules.repeat_max
+        ):
+            self._cancelled.append(last_track)
+            if self._named:
+                self._named.pop()
+            # If the same track is still standing over the exit, let the newer
+            # refusal name it once it actually leaves.
+            if (
+                (box := boxes.get(last_track)) is not None
+                and (stay := self._stays.get(last_track)) is not None
+                and box[0] <= self.exit[0] <= box[2]
+                and box[1] <= self.exit[1] <= box[3]
+            ):
+                stay.left = False
+                stay.came = now
+            logger.info(
+                "Cancelled repeated refusal naming of track %d at %s "
+                "(%s refused again after %.0fs)",
+                last_track,
+                self.name,
+                last_name,
+                gap,
+            )
+
+    def take_cancelled(self) -> list[int]:
+        """Track IDs whose refusal namings were cancelled since the last call."""
+        cancelled, self._cancelled = self._cancelled, []
+        return cancelled
 
     def departures(self, now: datetime, boxes: Mapping[int, Box]) -> dict[int, str]:
         """The tracks that have just left the place, or with an exit have just
@@ -232,6 +297,7 @@ class ProviderPlace:
                 )
                 self._finder = None
         self._watch(now, boxes)
+        self._check_repeated_refusal(now, boxes)
         named = self._departed(now, boxes)
         self._named += [now] * len(named)
         return named
@@ -245,7 +311,7 @@ class ProviderPlace:
         she may stand in it for minutes yet."""
         if self._since is None:
             return 0, 0
-        left = [at for at, _ in self.provider.left(self.name, self._since)]
+        left = [at for at, *_ in self.provider.left(self.name, self._since)]
         if left and not (self._named and self._named[-1] >= left[-1]):
             left = left[:-1]
         self._named = [at for at in self._named if left and at >= left[0]]
@@ -254,7 +320,17 @@ class ProviderPlace:
     def _departed(self, now: datetime, boxes: Mapping[int, Box]) -> dict[int, str]:
         named = {}
         if self.exit is not None:
-            for track_id in boxes:
+            # Among tracks waiting over the exit, the one that came latest is
+            # closest to a newly arrived let-out and claims it first.
+            ordered = sorted(
+                boxes,
+                key=lambda track_id: (
+                    self._stays[track_id].came is not None,
+                    self._stays[track_id].came or now,
+                ),
+                reverse=True,
+            )
+            for track_id in ordered:
                 name = self._come_out(now, track_id, self._stays[track_id])
                 if name is not None:
                     named[track_id] = name

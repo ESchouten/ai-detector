@@ -28,6 +28,10 @@ MARGIN = 0.75
 # the adapted gallery named unknown individuals two to three times as often.
 STRANGERS = 0.4
 FOLDS = 5
+# Upper bounds on sessions and asking sightings evaluated in `self_set_threshold`,
+# keeping recalculation fast once providers have collected thousands of visits.
+SESSIONS_MAX = 12
+ASKED_MAX = 240
 # How far the adaptation damps the directions an individual varies in; lower
 # damps harder. The enrolment study found 0.3 halved wrong names on a walkway.
 DAMPING = 0.3
@@ -103,16 +107,32 @@ class Adaptation:
         if not parts:
             return None
         deviations = np.concatenate(parts)
-        _, values, axes = np.linalg.svd(deviations, full_matrices=False)
-        variance = values**2 / len(deviations)
-        kept = variance > variance.max() * 1e-10
-        if not kept.any():
-            return None
-        floor = DAMPING * variance[kept].mean()
+        rows_count, dims = deviations.shape
+        if rows_count >= dims:
+            values, axes = np.linalg.eigh(deviations.T @ deviations)
+            top = float(values[-1]) if values.size else 0.0
+            if top <= 0.0:
+                return None
+            kept = values > top * 1e-10
+            if not kept.any():
+                return None
+            variance = values[kept] / rows_count
+            directions = axes[:, kept]
+        else:
+            values, left = np.linalg.eigh(deviations @ deviations.T)
+            top = float(values[-1]) if values.size else 0.0
+            if top <= 0.0:
+                return None
+            kept = values > top * 1e-10
+            if not kept.any():
+                return None
+            variance = values[kept] / rows_count
+            directions = (deviations.T @ left[:, kept]) / np.sqrt(values[kept])
+        floor = DAMPING * variance.mean()
         return cls(
             np.asarray(centre, np.float64),
-            axes[kept].T,
-            np.sqrt(floor / (variance[kept] + floor)) - 1,
+            directions,
+            np.sqrt(floor / (variance + floor)) - 1,
         )
 
     def __call__(self, vectors: Vectors) -> Vectors:
@@ -303,6 +323,13 @@ def by_embedding(sighting: NamedSighting, known: Gallery) -> NDArray[np.float32]
     return known.similarities(sighting.vectors)
 
 
+def _sample[T](items: Sequence[T], limit: int) -> list[T]:
+    if len(items) <= limit:
+        return list(items)
+    picks = np.linspace(0, len(items) - 1, limit).round().astype(int)
+    return [items[int(index)] for index in np.unique(picks)]
+
+
 def self_set_threshold(
     sightings: Sequence[NamedSighting],
     precision: float,
@@ -311,33 +338,45 @@ def self_set_threshold(
 ) -> float | None:
     """The threshold an installation sets from its own named sightings.
 
-    Every day's sightings are asked in turn against those of the other days,
-    each time with a share of the individuals withheld as strangers, and one
-    threshold is set on all answers pooled. Each such gallery adapts the
-    embedding from its own names, around the mean of all named sightings;
+    Every session's sightings are asked in turn against those of the other
+    sessions, each time with a share of the individuals withheld as strangers,
+    and one threshold is set on all answers pooled. Each such gallery adapts
+    the embedding from its own names, around the mean of all named sightings;
     centring on the unnamed ones too let the check set the threshold too low
     on a small herd. `compare` gives a sighting's similarity to each name, as
     new tracks are compared. Sightings named by a Yes to the detector's guess
     are only asked against: asking with them, its easy cases, set the threshold
-    too low. None until two days have names, or when no threshold reaches the
-    precision.
+    too low. None until at least two sessions and two individuals have names,
+    or when no threshold reaches the precision.
     """
     sessions = sorted({sighting.session for sighting in sightings})
     if len(sessions) < 2:
         return None
+    asking_sessions = [
+        session
+        for session in sessions
+        if any(sighting.session == session and sighting.asks for sighting in sightings)
+    ]
+    if not asking_sessions:
+        return None
+    evaluated = _sample(asking_sessions, SESSIONS_MAX)
+    per_session = max(1, ASKED_MAX // len(evaluated))
     centre = _centre(sightings)
     rng = np.random.default_rng(seed)
     best: list[float] = []
     correct: list[bool] = []
-    for session in sessions:
-        queries = [
-            sighting
-            for sighting in sightings
-            if sighting.session == session and sighting.asks
-        ]
-        if not queries:
-            continue
+    for session in evaluated:
+        queries = _sample(
+            [
+                sighting
+                for sighting in sightings
+                if sighting.session == session and sighting.asks
+            ],
+            per_session,
+        )
         gallery = [sighting for sighting in sightings if sighting.session != session]
+        if len({known.name for known in gallery}) < 2:
+            continue
         candidates = sorted(
             {query.name for query in queries} & {known.name for known in gallery}
         )
@@ -359,11 +398,15 @@ def self_set_threshold(
                 [sighting for sighting in gallery if sighting.name not in strangers],
                 centre,
             )
+            if not known.names:
+                continue
             for query in queries:
                 scores = runner_up_margin(compare(query, known))
                 top = int(scores.argmax())
                 best.append(float(scores[top]))
                 correct.append(known.names[top] == query.name)
+    if not best:
+        return None
     return threshold_for(
         np.asarray(best, np.float32), np.asarray(correct, np.bool_), precision
     )

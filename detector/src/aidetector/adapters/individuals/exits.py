@@ -144,6 +144,18 @@ class ExitFinder:
         if counts.exit is not None:
             counts.recent = []
         self.finding = counts.model_copy(deep=True)
+        if counts.exit is None:
+            # How far it is, for whoever reads the log of a place whose exit
+            # does not get found.
+            logger.info(
+                "Looking for where an individual comes out of %s: it let out "
+                "%d, at most %d of them were first seen at one spot, and a "
+                "point showed %d time(s) in a row",
+                self.place,
+                counts.windows,
+                max(counts.hits),
+                counts.times,
+            )
         return counts.exit
 
     def _confirm(self, point: Point | None) -> None:

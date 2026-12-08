@@ -107,6 +107,22 @@ def test_no_exit_is_found_before_a_place_has_let_out_enough():
     assert place.finding.seen is None
 
 
+def test_the_log_says_how_far_finding_an_exit_is(caplog):
+    caplog.set_level("INFO")
+    watch(unmarked(), [minute(visit) for visit in range(12)])
+    # Each time the place has let one out, until its exit counts.
+    assert caplog.messages[1] == (
+        "Looking for where an individual comes out of Robot 1: it let out 2, "
+        "at most 2 of them were first seen at one spot, and a point showed "
+        "0 time(s) in a row"
+    )
+    assert caplog.messages[-1] == (
+        "Looking for where an individual comes out of Robot 1: it let out 11, "
+        "at most 11 of them were first seen at one spot, and a point showed "
+        "1 time(s) in a row"
+    )
+
+
 def test_an_exit_found_once_does_not_count_until_it_is_found_there_again():
     places = unmarked()
     watch(places, [minute(visit) for visit in range(12)])

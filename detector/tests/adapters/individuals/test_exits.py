@@ -38,12 +38,12 @@ class Robot:
 
     def left(self, place, after):
         minute = int((after - START).total_seconds() // 60)
-        outs = [(at(60 * visit + 30), str(visit)) for visit in range(minute - 1, 60)]
+        outs = [(at(60 * visit + 30), str(visit)) for visit in range(minute - 1, 90)]
         return [out for out in outs if out[0] > after and out[0] > START]
 
     def identified(self, place, after):
         return next(
-            moment for visit in range(60) if (moment := at(60 * visit + 50)) > after
+            moment for visit in range(90) if (moment := at(60 * visit + 50)) > after
         )
 
     def places(self):
@@ -95,6 +95,8 @@ def test_a_place_nobody_marked_finds_where_its_cows_come_out_and_names_them():
     # The middle of the cells around the gate.
     assert place.exit == (14.5 / 32, 9.5 / 24)
     assert place.finding.exit == place.exit
+    # What each let-out counted is kept no longer.
+    assert place.finding.recent == []
 
 
 def test_no_exit_is_found_before_a_place_has_let_out_enough():
@@ -159,6 +161,42 @@ def test_the_cows_in_view_as_the_pictures_start_are_not_first_seen_there():
     [place] = places
     cell = 19 * 32 + 25
     assert place.finding.inside[cell] == place.finding.outside[cell] == 0
+
+
+def test_an_exit_shows_in_the_last_cows_let_out_after_a_night_that_showed_none():
+    places = unmarked()
+    # Thirty cows are let out that the camera does not see come out, as in
+    # the dark, and then cows it sees. Of all that was counted fewer than
+    # half were first seen at the gate until thirty more are; of the last
+    # twenty-two, half are after eleven, and again after the next.
+    night = [minute(visit, out=None) for visit in range(30)]
+    day = [minute(visit) for visit in range(30, 43)]
+    assert watch(places, night + day) == {42: (60 * 42 + 33, "42")}
+    [place] = places
+    assert place.exit == (14.5 / 32, 9.5 / 24)
+
+
+def test_no_exit_shows_in_fewer_of_the_last_cows_let_out_than_asked():
+    places = unmarked()
+    # Cows are first seen at the gate at other times too while twelve are
+    # let out, and only as they are let out for the next twelve: those
+    # twelve alone would show an exit, but twenty are asked.
+    busy = [minute(visit, other=GATE) for visit in range(12)]
+    watch(places, busy + [minute(visit) for visit in range(12, 24)])
+    [place] = places
+    assert place.exit is None and place.finding.seen is None
+
+
+def test_what_each_let_out_counted_is_kept_for_the_last_of_them():
+    places = unmarked()
+    watch(places, [minute(visit, out=None) for visit in range(70)])
+    [place] = places
+    assert place.finding.windows == 69
+    assert [counted.windows for counted in place.finding.recent] == [1] * 60
+    watch(places, [minute(70), minute(71)], start=70)
+    around = {row * 32 + column: 1 for row in (8, 9, 10) for column in (13, 14, 15)}
+    assert place.finding.recent[-1].hits == around
+    assert place.finding.recent[-1].inside == around
 
 
 def test_what_was_counted_goes_on_in_the_next_run_and_a_found_exit_is_kept():

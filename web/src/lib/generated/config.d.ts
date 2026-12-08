@@ -279,6 +279,14 @@ export type ShareMin = number;
  */
 export type ContrastMin = number;
 /**
+ * The exit is also looked for among the last individuals the place let out alone, from this many on: a camera that saw none of them come out for a night finds it the next day all the same.
+ */
+export type RecentMin = number;
+/**
+ * And among at most this many of them.
+ */
+export type RecentMax = number;
+/**
  * How many times in a row, each after the place let another one out, the exit must be found before it counts.
  */
 export type FoundMin = number;
@@ -604,6 +612,8 @@ export interface FindingConfig {
 	let_out_min: LetOutMin;
 	share_min: ShareMin;
 	contrast_min: ContrastMin;
+	recent_min: RecentMin;
+	recent_max: RecentMax;
 	found_min: FoundMin;
 	moved_max: MovedMax;
 }

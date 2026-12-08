@@ -127,6 +127,8 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
         "let_out_min": 10,
         "share_min": 0.5,
         "contrast_min": 10,
+        "recent_min": 20,
+        "recent_max": 60,
         "found_min": 2,
         "moved_max": 0.05
       }

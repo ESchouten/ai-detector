@@ -162,3 +162,17 @@ def test_it_tells_which_places_it_heard_from_and_when_one_identified_the_next(fa
         assert agrigate.identified("Robot 1", at(1)) == at(60)
         assert agrigate.identified("robot 1", LONG_AGO) == at(0)
         assert agrigate.identified("Robot 1", at(60)) is None
+
+
+def test_out_of_order_events_are_kept_oldest_first(farm):
+    farm.happen("visitEnded", "412", at(120))
+    farm.happen("refused", "73", at(60))
+    farm.happen("identified", "15", at(30))
+    agrigate = Agrigate(AgrigateConfig(url=farm.url))
+    with agrigate.following():
+        wait_for(lambda: len(agrigate.left("Robot 1", LONG_AGO)) == 2)
+        assert agrigate.left("Robot 1", LONG_AGO) == [
+            (at(60), "73", "refused"),
+            (at(120), "412", "visitEnded"),
+        ]
+        assert agrigate.identified("Robot 1", LONG_AGO) == at(30)

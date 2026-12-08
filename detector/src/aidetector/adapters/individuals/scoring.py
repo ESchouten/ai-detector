@@ -14,7 +14,7 @@ the details its pictures share with her saved pictures, counted by the caller.
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
@@ -42,6 +42,16 @@ SHORTLIST = 3
 COAT_PICTURES = 3
 COAT_FULL = 100
 COAT_WEIGHT = 0.2
+# Maximum float32 elements per batched similarity matmul (~64 MB), keeping peak
+# memory bounded on large multi-month galleries.
+BATCH_ELEMENTS_MAX = 16_000_000
+# Mean-centered leave-one-sighting-out outlier quarantine rules for
+# provider-named sightings (never applied to person-named sightings).
+OUTLIER_OWN_MIN = 3
+OUTLIER_OTHER_MIN = 2
+OUTLIER_DIFF_MAX = -0.25
+OUTLIER_OTHER_MIN_SIM = 0.45
+OUTLIER_GAP_MIN = 0.20
 # A saved picture: its sighting's ID and its place among the sighting's pictures.
 Picture = tuple[str, int]
 
@@ -154,6 +164,9 @@ class Gallery:
     pictures: tuple[Picture, ...] = ()
     saved: NDArray[np.intp] = field(default_factory=lambda: np.empty(0, np.intp))
     adaptation: Adaptation | None = None
+    # Half-open row slices [offsets[o], offsets[o + 1]) in `vectors` per owner
+    # when rows are sorted contiguously by owner (always true via `of()`).
+    offsets: NDArray[np.intp] = field(default_factory=lambda: np.empty(0, np.intp))
 
     @classmethod
     def of(
@@ -166,33 +179,45 @@ class Gallery:
         names = tuple(sorted({sighting.name for sighting in sightings}))
         index = {name: position for position, name in enumerate(names)}
         if not sightings:
-            return cls(names, np.empty((0, 0), np.float32), np.empty(0, np.intp))
-        starts = np.cumsum([0, *(len(sighting.known) for sighting in sightings)])
-        vectors = np.concatenate([sighting.known for sighting in sightings])
+            return cls(
+                names,
+                np.empty((0, 0), np.float32),
+                np.empty(0, np.intp),
+                offsets=np.zeros(1, np.intp),
+            )
         if centre is None:
             centre = _centre(sightings)
         adaptation = Adaptation.of(sightings, centre)
+        ordered = sorted(sightings, key=lambda sighting: index[sighting.name])
+        lengths = [len(sighting.known) for sighting in ordered]
+        starts = np.cumsum([0, *lengths])
+        counts = np.zeros(len(names), np.intp)
+        for sighting, length in zip(ordered, lengths, strict=True):
+            counts[index[sighting.name]] += length
+        offsets = np.concatenate([np.zeros(1, np.intp), np.cumsum(counts)])
+        vectors = np.concatenate([sighting.known for sighting in ordered])
         return cls(
             names,
             vectors if adaptation is None else adaptation(vectors),
             np.concatenate(
                 [
-                    np.full(len(sighting.known), index[sighting.name], np.intp)
-                    for sighting in sightings
+                    np.full(length, index[sighting.name], np.intp)
+                    for sighting, length in zip(ordered, lengths, strict=True)
                 ]
             ),
             tuple(
                 (sighting.id, place)
-                for sighting in sightings
+                for sighting in ordered
                 for place in range(len(sighting.vectors))
             ),
             np.concatenate(
                 [
                     start + np.arange(len(sighting.vectors))
-                    for start, sighting in zip(starts, sightings, strict=False)
+                    for start, sighting in zip(starts, ordered, strict=False)
                 ]
             ),
             adaptation,
+            offsets,
         )
 
     def _adapted(self, vectors: Vectors) -> Vectors:
@@ -204,17 +229,58 @@ class Gallery:
 
     def similarities(self, vectors: Vectors) -> NDArray[np.float32]:
         """One sighting's score per name before the runner-up's share is taken off."""
+        if not self.names:
+            return np.empty(0, np.float32)
         similarity = self._adapted(vectors) @ self.vectors.T
-        scores = np.empty(len(self.names), np.float32)
-        for owner in range(len(self.names)):
-            own = similarity[:, self.owners == owner]
-            nearest = min(NEAREST, own.shape[1])
-            scores[owner] = (
-                np.partition(own, own.shape[1] - nearest, axis=1)[:, -nearest:]
-                .mean(axis=1)
-                .mean()
+        return _pool_similarity(similarity, self.offsets, self.owners, len(self.names))
+
+    def similarities_batch(
+        self, queries: Sequence[Vectors]
+    ) -> list[NDArray[np.float32]]:
+        """`similarities` for many sightings in chunked batched GEMMs."""
+        count = len(self.names)
+        if not queries:
+            return []
+        if not count:
+            return [np.empty(0, np.float32) for _ in queries]
+        cols = max(1, len(self.vectors))
+        row_limit = max(1, BATCH_ELEMENTS_MAX // cols)
+        results: list[NDArray[np.float32]] = []
+        chunk: list[Vectors] = []
+        rows = 0
+        for query in queries:
+            if chunk and rows + len(query) > row_limit:
+                results.extend(self._run_batch(chunk))
+                chunk, rows = [], 0
+            chunk.append(query)
+            rows += len(query)
+        if chunk:
+            results.extend(self._run_batch(chunk))
+        return results
+
+    def _run_batch(self, chunk: Sequence[Vectors]) -> list[NDArray[np.float32]]:
+        cuts = np.cumsum([0, *(len(query) for query in chunk)])
+        similarity = self._adapted(np.concatenate(chunk)) @ self.vectors.T
+        count = len(self.names)
+        if len(self.offsets) != count + 1:
+            return [
+                _pool_similarity(
+                    similarity[cuts[i] : cuts[i + 1]], self.offsets, self.owners, count
+                )
+                for i in range(len(chunk))
+            ]
+        per_row = np.empty((similarity.shape[0], count), np.float32)
+        for owner in range(count):
+            own = similarity[:, self.offsets[owner] : self.offsets[owner + 1]]
+            cols = own.shape[1]
+            per_row[:, owner] = (
+                own.mean(axis=1)
+                if cols <= NEAREST
+                else np.partition(own, cols - NEAREST, axis=1)[:, -NEAREST:].mean(
+                    axis=1
+                )
             )
-        return scores
+        return [per_row[cuts[i] : cuts[i + 1]].mean(axis=0) for i in range(len(chunk))]
 
     def shortlist(
         self, vectors: Vectors, similarities: NDArray[np.float32]
@@ -228,6 +294,271 @@ class Gallery:
             nearest = own[np.argsort(-likeness[own], kind="stable")[:COAT_PICTURES]]
             chosen[int(owner)] = [self.pictures[place] for place in nearest]
         return chosen
+
+
+def _top_mean(own: NDArray[np.float32]) -> float:
+    cols = own.shape[1]
+    if cols <= NEAREST:
+        return float(own.mean(axis=1).mean())
+    return float(
+        np.partition(own, cols - NEAREST, axis=1)[:, -NEAREST:].mean(axis=1).mean()
+    )
+
+
+def _pool_similarity(
+    similarity: NDArray[np.float32],
+    offsets: NDArray[np.intp],
+    owners: NDArray[np.intp],
+    count: int,
+) -> NDArray[np.float32]:
+    scores = np.empty(count, np.float32)
+    contiguous = len(offsets) == count + 1
+    for owner in range(count):
+        own = (
+            similarity[:, offsets[owner] : offsets[owner + 1]]
+            if contiguous
+            else similarity[:, owners == owner]
+        )
+        scores[owner] = _top_mean(own)
+    return scores
+
+
+def _l2(vectors: NDArray[np.floating]) -> Vectors:
+    norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+    return (vectors / np.maximum(norms, 1e-12)).astype(np.float32)
+
+
+@dataclass(frozen=True)
+class Outlier:
+    """A provider-named sighting whose pictures closely match another
+    individual while disagreeing with its given name's other sightings."""
+
+    id: str
+    given: str
+    suggested: str
+    own: float
+    other: float
+    second_other: float
+
+
+@dataclass(frozen=True)
+class Suspect:
+    """A provider-named sighting surfaced for a person to check."""
+
+    id: str
+    given: str
+    suggested: str
+    quarantined: bool
+    strength: float
+
+
+def _check_outlier(
+    sighting: NamedSighting,
+    own_idx: int,
+    start: int,
+    end: int,
+    sub: NDArray[np.float32],
+    names: tuple[str, ...],
+    offsets: NDArray[np.intp],
+    counts: Counter[str],
+) -> Outlier | None:
+    own_a, own_b = int(offsets[own_idx]), int(offsets[own_idx + 1])
+    own_cols = np.concatenate([sub[:, own_a:start], sub[:, end:own_b]], axis=1)
+    if own_cols.shape[1] == 0:
+        return None
+    own_sim = _top_mean(own_cols)
+    best_sim, second_sim, best_name = -9.0, -9.0, ""
+    for other_idx, other_name in enumerate(names):
+        if other_idx == own_idx:
+            continue
+        score = _top_mean(sub[:, int(offsets[other_idx]) : int(offsets[other_idx + 1])])
+        if score > best_sim:
+            second_sim, best_sim, best_name = best_sim, score, other_name
+        elif score > second_sim:
+            second_sim = score
+    if (
+        counts[best_name] >= OUTLIER_OTHER_MIN
+        and own_sim - best_sim < OUTLIER_DIFF_MAX
+        and best_sim >= OUTLIER_OTHER_MIN_SIM
+        and best_sim - second_sim >= OUTLIER_GAP_MIN
+    ):
+        return Outlier(
+            sighting.id, sighting.name, best_name, own_sim, best_sim, second_sim
+        )
+    return None
+
+
+def find_outliers(
+    sightings: Sequence[NamedSighting], candidates: Collection[str]
+) -> list[Outlier]:
+    """Flag clearly mislabelled provider-named sightings on mean-centered
+    embeddings, leaving each sighting out of its own name.
+
+    Deliberately avoids within-individual whitening (`Adaptation`), because an
+    adaptation fitted on the poisoned sightings damps out the exact direction
+    that separates the wrong name from the true one. Only sightings whose ID is
+    in `candidates` are flagged; person-named sightings are never passed here.
+    """
+    if not candidates:
+        return []
+    counts = Counter(sighting.name for sighting in sightings)
+    names = tuple(sorted(counts))
+    if len(names) < 3:
+        return []
+    index = {name: position for position, name in enumerate(names)}
+    ordered = sorted(sightings, key=lambda sighting: index[sighting.name])
+    centre = _centre(ordered).astype(np.float64)
+    centred = [
+        _l2(sighting.vectors.astype(np.float64) - centre) for sighting in ordered
+    ]
+    lengths = [len(vectors) for vectors in centred]
+    starts = np.cumsum([0, *lengths])
+    owner_counts = np.zeros(len(names), np.intp)
+    for sighting, length in zip(ordered, lengths, strict=True):
+        owner_counts[index[sighting.name]] += length
+    offsets = np.concatenate([np.zeros(1, np.intp), np.cumsum(owner_counts)])
+    all_vectors = np.concatenate(centred)
+    row_limit = max(1, BATCH_ELEMENTS_MAX // max(1, len(all_vectors)))
+    checks = [
+        pos
+        for pos, sighting in enumerate(ordered)
+        if sighting.id in candidates and counts[sighting.name] >= OUTLIER_OWN_MIN
+    ]
+    outliers: list[Outlier] = []
+    batch_pos = 0
+    while batch_pos < len(checks):
+        group_ids: list[int] = []
+        rows = 0
+        while batch_pos < len(checks):
+            pos = checks[batch_pos]
+            span = lengths[pos]
+            if group_ids and rows + span > row_limit:
+                break
+            group_ids.append(pos)
+            rows += span
+            batch_pos += 1
+        query = np.concatenate([centred[pos] for pos in group_ids])
+        sim = query @ all_vectors.T
+        cursor = 0
+        for pos in group_ids:
+            span = lengths[pos]
+            found = _check_outlier(
+                ordered[pos],
+                index[ordered[pos].name],
+                int(starts[pos]),
+                int(starts[pos + 1]),
+                sim[cursor : cursor + span],
+                names,
+                offsets,
+                counts,
+            )
+            if found is not None:
+                outliers.append(found)
+            cursor += span
+    return sorted(outliers, key=lambda item: item.own - item.other)
+
+
+def _suspect_score(
+    sighting: NamedSighting,
+    own_idx: int,
+    span: tuple[int, int],
+    sub: NDArray[np.float32],
+    gallery: Gallery,
+) -> tuple[str, float] | None:
+    count = len(gallery.names)
+    row = _pool_similarity(sub, gallery.offsets, gallery.owners, count)
+    own_a, own_b = int(gallery.offsets[own_idx]), int(gallery.offsets[own_idx + 1])
+    start, end = span
+    if start == own_a and end == own_b:
+        if count < 3:
+            return None
+        mask = np.ones(count, bool)
+        mask[own_idx] = False
+        margins = np.full(count, -np.inf, np.float32)
+        margins[mask] = runner_up_margin(row[mask])
+    else:
+        own_cols = np.concatenate([sub[:, own_a:start], sub[:, end:own_b]], axis=1)
+        row[own_idx] = _top_mean(own_cols)
+        margins = runner_up_margin(row)
+    top = int(margins.argmax())
+    return gallery.names[top], float(margins[top])
+
+
+def find_suspects(
+    sightings: Sequence[NamedSighting],
+    candidates: Collection[str],
+    gallery: Gallery,
+    threshold: float | None,
+    outliers: Sequence[Outlier],
+    limit: int = 24,
+) -> list[Suspect]:
+    """Combine auto-quarantined outliers with advisory calibrated suspects
+    among `sightings` (the exact sequence used to build `gallery`).
+
+    Advisory suspects include single- or two-sighting individuals whose
+    leave-one-sighting-out calibrated margin against the rest of the gallery
+    meets `threshold` for a different individual.
+    """
+    quarantined = [
+        Suspect(item.id, item.given, item.suggested, True, item.other - item.own)
+        for item in outliers
+    ]
+    if (
+        threshold is None
+        or not candidates
+        or len(gallery.names) < 2
+        or len(quarantined) >= limit
+    ):
+        return quarantined[:limit]
+    index = {name: position for position, name in enumerate(gallery.names)}
+    ordered = sorted(sightings, key=lambda sighting: index[sighting.name])
+    starts = np.cumsum([0, *(len(sighting.known) for sighting in ordered)])
+    quarantined_ids = {item.id for item in outliers}
+    checks = [
+        pos
+        for pos, sighting in enumerate(ordered)
+        if sighting.id in candidates and sighting.id not in quarantined_ids
+    ]
+    advisory: list[Suspect] = []
+    if not checks or len(gallery.offsets) != len(gallery.names) + 1:
+        return quarantined[:limit]
+    row_limit = max(1, BATCH_ELEMENTS_MAX // max(1, len(gallery.vectors)))
+    batch_pos = 0
+    while batch_pos < len(checks):
+        group_ids: list[int] = []
+        rows = 0
+        while batch_pos < len(checks):
+            pos = checks[batch_pos]
+            span = len(ordered[pos].vectors)
+            if group_ids and rows + span > row_limit:
+                break
+            group_ids.append(pos)
+            rows += span
+            batch_pos += 1
+        stacked = np.concatenate([ordered[pos].vectors for pos in group_ids])
+        sim = gallery._adapted(stacked) @ gallery.vectors.T
+        cursor = 0
+        for pos in group_ids:
+            sighting = ordered[pos]
+            span = len(sighting.vectors)
+            result = _suspect_score(
+                sighting,
+                index[sighting.name],
+                (int(starts[pos]), int(starts[pos + 1])),
+                sim[cursor : cursor + span],
+                gallery,
+            )
+            if (
+                result is not None
+                and result[0] != sighting.name
+                and result[1] >= threshold
+            ):
+                advisory.append(
+                    Suspect(sighting.id, sighting.name, result[0], False, result[1])
+                )
+            cursor += span
+    advisory.sort(key=lambda item: -item.strength)
+    return [*quarantined, *advisory][:limit]
 
 
 def _centre(sightings: Sequence[NamedSighting]) -> NDArray[np.floating]:
@@ -400,8 +731,13 @@ def self_set_threshold(
             )
             if not known.names:
                 continue
-            for query in queries:
-                scores = runner_up_margin(compare(query, known))
+            rows = (
+                known.similarities_batch([query.vectors for query in queries])
+                if compare is by_embedding
+                else [compare(query, known) for query in queries]
+            )
+            for query, similarities in zip(queries, rows, strict=True):
+                scores = runner_up_margin(similarities)
                 top = int(scores.argmax())
                 best.append(float(scores[top]))
                 correct.append(known.names[top] == query.name)

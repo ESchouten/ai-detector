@@ -82,12 +82,14 @@ class Agrigate:
                         (animal.get("number") or animal.get("name") or "").strip(),
                     )
                 )
+                if len(said) > 1 and said[-1].at < said[-2].at:
+                    said.sort(key=lambda one: one.at)
                 oldest = said[-1].at - KEPT
                 said[:] = [one for one in said if one.at >= oldest]
 
-    def _ask(self) -> None:
+    def _ask(self, session: requests.Session) -> None:
         try:
-            response = requests.get(
+            response = session.get(
                 self._url,
                 params={"after": self._after, "wait": WAIT},
                 headers=self._headers,
@@ -115,23 +117,24 @@ class Agrigate:
 
     def _follow(self) -> None:
         try:
-            while not self._stop.is_set():
-                try:
-                    self._ask()
-                except _Unanswered as error:
-                    if str(error) != self._failure:
-                        logger.warning(
-                            "Agrigate does not say who is where (%s); trying again "
-                            "every %.0fs",
-                            error,
-                            RETRY,
-                        )
-                        self._failure = str(error)
-                    self._stop.wait(RETRY)
-                else:
-                    if self._failure is not None:
-                        logger.info("Agrigate answers again")
-                    self._failure = None
+            with requests.Session() as session:
+                while not self._stop.is_set():
+                    try:
+                        self._ask(session)
+                    except _Unanswered as error:
+                        if str(error) != self._failure:
+                            logger.warning(
+                                "Agrigate does not say who is where (%s); trying again "
+                                "every %.0fs",
+                                error,
+                                RETRY,
+                            )
+                            self._failure = str(error)
+                        self._stop.wait(RETRY)
+                    else:
+                        if self._failure is not None:
+                            logger.info("Agrigate answers again")
+                        self._failure = None
         except Exception:
             logger.exception("Following Agrigate failed")
             raise

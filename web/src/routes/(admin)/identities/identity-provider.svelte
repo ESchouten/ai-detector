@@ -218,6 +218,34 @@
 										<p class="text-sm text-muted-foreground">
 											Named on {camera.label}: {tally.named} of the last {tally.left} that left.
 										</p>
+										{#if tally.left >= 10 && tally.named / tally.left < 0.3}
+											<p
+												class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-danger-foreground"
+											>
+												<span>
+													Few names on {camera.label}. The camera or exit point may have moved.
+												</span>
+												<Button
+													variant="outline"
+													size="sm"
+													disabled={pending}
+													onclick={() =>
+														change(() =>
+															savePlace({ camera: camera.id, place: place.name, exit: null })
+														)}
+												>
+													Find again
+												</Button>
+											</p>
+										{/if}
+										{#if tally.clock_offset != null && Math.abs(tally.clock_offset) >= 8}
+											<p class="text-sm text-danger-foreground">
+												Clock differs by about {plural(Math.round(Math.abs(tally.clock_offset)), [
+													'# second',
+													'# seconds'
+												])} on {camera.label}. Check the clocks on this computer and Agrigate.
+											</p>
+										{/if}
 									{/if}
 								{/each}
 								<!-- What the place last said, so a person sees that it speaks. -->

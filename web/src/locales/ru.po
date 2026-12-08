@@ -4679,3 +4679,75 @@ msgstr "Поиск на {0}: пока {1}."
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
 msgstr "Ссылка или локальный путь на этом компьютере к модели ONNX, которая их распознаёт, если она у вас есть. Без модели они отслеживаются и получают имена, а их снимки сохраняются."
+
+#. 0: recentMoment(entry.updated)
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Last updated {0}"
+msgstr "Обновлено {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Check these names"
+msgstr "Проверьте эти имена"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "These automatic names look like another individual."
+msgstr "Эти автоматические имена похожи на другое животное."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "· Held out of matching until checked."
+msgstr "· Не используется для распознавания до проверки."
+
+#. 0: suspect.given; 1: suspect.suggested
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Named {0} automatically, looks like {1}."
+msgstr "Автоматически названо {0}, похоже на {1}."
+
+#. 0: suspect.suggested
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Change to {0}"
+msgstr "Изменить на {0}"
+
+#. 0: suspect.given
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Keep as {0}"
+msgstr "Оставить {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Remove name"
+msgstr "Убрать имя"
+
+#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Find by name or number"
+msgstr "Найти по имени или номеру"
+
+#. 0: activeCamera
+#: src/routes/(admin)/identities/+page.svelte
+msgid "On {0} now"
+msgstr "Сейчас на {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "No matching identities."
+msgstr "Подходящих записей нет."
+
+#. 0: camera.label
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Few names on {0}. The camera or exit point may have moved."
+msgstr "Мало имён на {0}. Возможно, сдвинулась камера или точка выхода."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Find again"
+msgstr "Найти снова"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "# second"
+msgid_plural "# seconds"
+msgstr[0] "# секунда"
+msgstr[1] "# секунды"
+msgstr[2] "# секунд"
+msgstr[3] "# секунды"
+
+#. 0: plural(Math.round(Math.abs(tally.clock_offset)), [ '# second', '# seconds' ]); 1: camera.label
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Clock differs by about {0} on {1}. Check the clocks on this computer and Agrigate."
+msgstr "Часы расходятся примерно на {0} на {1}. Проверьте время на этом компьютере и в Agrigate."

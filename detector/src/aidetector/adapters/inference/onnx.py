@@ -456,6 +456,10 @@ def _install_sessions(
             **kwargs,
         )
 
+    # Expose the unwrapped factory so callers that explicitly require CPU
+    # execution (such as processor fallback) are not redirected back.
+    wrapped: Any = session
+    wrapped.__wrapped__ = original_session
     resources.callback(setattr, ort, "InferenceSession", original_session)
     ort.InferenceSession = session
 

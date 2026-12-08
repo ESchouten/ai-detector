@@ -302,3 +302,119 @@ def test_threshold_check_caps_sessions_and_asked_sightings_deterministically():
     assert first is not None and first == second
     assert len(asked_sessions) == SESSIONS_MAX
     assert len(asked_ids) <= ASKED_MAX
+
+
+def test_similarities_batch_matches_single_queries_including_chunked(monkeypatch):
+    from aidetector.adapters.individuals import scoring as scoring_module
+
+    rng = np.random.default_rng(7)
+    sightings = [
+        NamedSighting(
+            f"{cow}-{rep}",
+            str(cow),
+            f"2026-10-{rep + 1:02d}",
+            np.stack([unit(*rng.standard_normal(16)) for _ in range(3)]),
+        )
+        for rep in range(3)
+        for cow in (30, 10, 20, 40)
+    ]
+    gallery = Gallery.of(sightings)
+    queries = [
+        np.stack([unit(*rng.standard_normal(16)) for _ in range(count)])
+        for count in (1, 4, 2, 5, 3)
+    ]
+    expected = [gallery.similarities(q) for q in queries]
+    batched = gallery.similarities_batch(queries)
+    for got, want in zip(batched, expected, strict=True):
+        np.testing.assert_allclose(got, want, atol=1e-6)
+
+    # Force multi-chunk execution.
+    monkeypatch.setattr(scoring_module, "BATCH_ELEMENTS_MAX", 80)
+    chunked = gallery.similarities_batch(queries)
+    for got, want in zip(chunked, expected, strict=True):
+        np.testing.assert_allclose(got, want, atol=1e-6)
+
+    # Manually constructed Gallery without `offsets` still matches.
+    manual = Gallery(
+        gallery.names, gallery.vectors, gallery.owners, adaptation=gallery.adaptation
+    )
+    np.testing.assert_allclose(manual.similarities(queries[1]), expected[1], atol=1e-6)
+
+
+def test_find_outliers_flags_only_poisoned_candidates():
+    from aidetector.adapters.individuals.scoring import find_outliers
+
+    rng = np.random.default_rng(3)
+    common = np.full(16, 2.0)
+    axes = np.eye(16)
+    items = []
+    for c, name in enumerate(("10", "20", "30", "40")):
+        for rep in range(3):
+            v = np.stack(
+                [
+                    unit(*(common + axes[c] + 0.02 * rng.standard_normal(16)))
+                    for _ in range(3)
+                ]
+            )
+            items.append(NamedSighting(f"{name}-{rep}", name, f"d{rep}", v))
+    # Clean herd has zero outliers.
+    assert find_outliers(items, {s.id for s in items}) == []
+
+    # Poisoned sighting labelled "10" that actually looks like "20".
+    poison = NamedSighting(
+        "poison-1",
+        "10",
+        "d3",
+        np.stack(
+            [
+                unit(*(common + axes[1] + 0.02 * rng.standard_normal(16)))
+                for _ in range(3)
+            ]
+        ),
+    )
+    with_poison = [*items, poison]
+    found = find_outliers(with_poison, {s.id for s in with_poison})
+    assert [(o.id, o.given, o.suggested) for o in found] == [("poison-1", "10", "20")]
+
+    # Person-named (not in `candidates`) is never quarantined.
+    assert find_outliers(with_poison, {s.id for s in items}) == []
+
+    # Fewer than 3 distinct names never quarantines.
+    two = [s for s in with_poison if s.name in ("10", "20")]
+    assert find_outliers(two, {s.id for s in two}) == []
+
+
+def test_find_suspects_flags_single_sighting_mislabel_without_quarantining():
+    from aidetector.adapters.individuals.scoring import find_outliers, find_suspects
+
+    rng = np.random.default_rng(5)
+    axes = np.eye(12)
+    items = []
+    for c, name in enumerate(("10", "20", "30", "40")):
+        for rep in range(3):
+            v = np.stack(
+                [unit(*(axes[c] + 0.02 * rng.standard_normal(12))) for _ in range(3)]
+            )
+            items.append(NamedSighting(f"{name}-{rep}", name, f"d{rep}", v))
+    # Single sighting labelled "99" that is actually cow "20".
+    mislabel = NamedSighting(
+        "bad-99",
+        "99",
+        "d4",
+        np.stack([unit(*(axes[1] + 0.01 * rng.standard_normal(12))) for _ in range(3)]),
+    )
+    # Genuine single-sighting stranger cow "88" on its own axis.
+    stranger = NamedSighting(
+        "real-88",
+        "88",
+        "d4",
+        np.stack([unit(*(axes[7] + 0.01 * rng.standard_normal(12))) for _ in range(3)]),
+    )
+    all_items = [*items, mislabel, stranger]
+    cands = {s.id for s in all_items}
+    assert find_outliers(all_items, cands) == []
+    gallery = Gallery.of(all_items)
+    suspects = find_suspects(all_items, cands, gallery, 0.35, [])
+    assert [(s.id, s.given, s.suggested, s.quarantined) for s in suspects] == [
+        ("bad-99", "99", "20", False)
+    ]

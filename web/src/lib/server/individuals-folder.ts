@@ -2,12 +2,14 @@ import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import {
 	DAYS_WANTED,
+	type BarnSuspect,
 	type IndividualsOverview,
 	type NamedIndividual,
 	type PlaceTally,
 	type SeenSnapshot,
 	type Sighting,
-	type SightingGroup
+	type SightingGroup,
+	type SuspectSighting
 } from '../individuals.ts';
 import { isMissingFile, readJson, writeJson } from './json-file.ts';
 
@@ -155,8 +157,64 @@ export class IndividualsFolder {
 		return {
 			threshold: file?.threshold ?? null,
 			cameras: file?.cameras ?? {},
-			last: file?.last ?? {}
+			last: file?.last ?? {},
+			suspects: file?.suspects ?? []
 		};
+	}
+
+	async #latestForNames(
+		wanted: Set<string>,
+		own: Record<string, string>,
+		provided: Record<string, Given>,
+		discarded: Set<string>
+	): Promise<Map<string, Sighting>> {
+		const entries: [string, string][] = [
+			...Object.entries(provided)
+				.filter(([id, given]) => !(id in own) && !discarded.has(id) && wanted.has(given.name))
+				.map(([id, given]): [string, string] => [id, given.name]),
+			...Object.entries(own).filter(([, name]) => wanted.has(name))
+		];
+		const records = await Promise.all(entries.map(([id]) => this.#record(id)));
+		const latest = new Map<string, Sighting>();
+		records.forEach((record, index) => {
+			if (!record) return;
+			const name = entries[index][1];
+			const current = latest.get(name);
+			if (!current || record.seen > current.seen) latest.set(name, record);
+		});
+		return latest;
+	}
+
+	/**
+	 * Suspect provider-named sightings still awaiting review, skipping any already named,
+	 * unnamed, or discarded by a person, each paired with a reference sighting of the suggested
+	 * individual when one exists.
+	 */
+	async pendingSuspects(suspects: SuspectSighting[]): Promise<BarnSuspect[]> {
+		if (!suspects.length) return [];
+		const { own, provided, discarded } = await this.#given();
+		const active = suspects.filter(
+			(item) => !(item.id in own) && item.id in provided && !discarded.has(item.id)
+		);
+		if (!active.length) return [];
+		const wanted = new Set(active.map((item) => item.suggested));
+		const [records, latest] = await Promise.all([
+			Promise.all(active.map((item) => this.#record(item.id))),
+			this.#latestForNames(wanted, own, provided, discarded)
+		]);
+		return active.flatMap((item, index) => {
+			const record = records[index];
+			if (!record) return [];
+			return [
+				{
+					sighting: record,
+					reference: latest.get(item.suggested) ?? null,
+					given: item.given,
+					suggested: item.suggested,
+					quarantined: item.quarantined
+				}
+			];
+		});
 	}
 
 	/**

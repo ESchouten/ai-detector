@@ -315,3 +315,54 @@ def test_different_cow_served_visit_or_late_refusal_does_not_cancel():
     robot.out.append((at(75), "61", "refused"))
     place.departures(at(76), {})
     assert place.take_cancelled() == []
+
+
+def test_alternating_refusals_cancel_each_individuals_earlier_stub():
+    robot = Robot(out=[(10, "5", "refused")])
+    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    assert walk(place, [{1: COMING}] * 4, start=11) == {1: (13, "5")}
+    # Cow 12 is refused in between: must not clear cow 5's pending refusal.
+    robot.out.append((at(25), "12", "refused"))
+    assert walk(place, [{2: COMING}] * 4, start=26) == {2: (28, "12")}
+    assert place.take_cancelled() == []
+    # Cow 5 is refused again within repeat_max -> cancels track 1, keeps track 2.
+    robot.out.append((at(45), "5", "refused"))
+    place.departures(at(46), {})
+    assert place.take_cancelled() == [1]
+    # Cow 12 is refused again within repeat_max -> cancels track 2 too.
+    robot.out.append((at(60), "12", "refused"))
+    place.departures(at(61), {})
+    assert place.take_cancelled() == [2]
+
+
+def test_serving_waits_for_early_max_before_discarding_exit_track():
+    # Visit is still reported as open when track 1 appears at t=20; the end
+    # event arrives at t=26 with timestamp t=20, clearing serving(20).
+    robot = Robot(visits=[(0, 100)])
+    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    assert walk(place, [{1: COMING}] * 6, start=20) == {}
+    robot.visits = [(at(0), at(20))]
+    robot.out.append((at(20), "12", "visitEnded"))
+    assert walk(place, [{1: COMING}] * 2, start=26) == {1: (26, "12")}
+
+    # If the visit stays active past early_max, the track is permanently dropped.
+    busy = Robot(visits=[(0, 200)])
+    place_busy = ProviderPlace("Robot 1", None, busy, RULES, EXIT)
+    assert walk(place_busy, [{2: COMING}] * 18, start=20) == {}
+    busy.visits = [(at(0), at(40))]
+    busy.out.append((at(40), "73", "visitEnded"))
+    assert walk(place_busy, [{2: COMING}] * 3, start=40) == {}
+
+
+def test_clock_offset_reports_median_of_prompt_exits_after_five():
+    robot = Robot()
+    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    # Prompt deltas: +2, +4, +6, +8, +10 (plus one lingering +45 s ignored).
+    deltas = [2, 4, 6, 8, 45, 10]
+    for idx, delta in enumerate(deltas, start=1):
+        out_s = idx * 100
+        robot.out.append((at(out_s), str(idx), "visitEnded"))
+        walk(place, [{idx: COMING}] * 4, start=out_s + delta)
+        if idx < 6:
+            assert place.clock_offset() is None
+    assert place.clock_offset() == 6.0

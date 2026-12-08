@@ -51,3 +51,42 @@ def test_a_model_trained_on_letterboxed_pictures_sees_them_whole_on_its_grey(
     model = EmbeddingModel(stretched, "key")
     assert np.allclose(letterboxed, model.embed([square]), atol=0.02)
     assert not np.allclose(letterboxed, model.embed([RED]), atol=0.1)
+
+
+def test_accelerator_failure_falls_back_to_unwrapped_processor_session(
+    tmp_path, monkeypatch, caplog
+):
+    import logging
+
+    import onnxruntime as ort
+
+    fixed = str(tmp_path / "fixed.onnx")
+    write_embedding_model(fixed)
+    original = ort.InferenceSession
+    calls = []
+
+    def broken_wrapper(path, sess_options=None, providers=None, **kwargs):
+        calls.append(("wrapper", providers))
+        raise RuntimeError("CoreML unsupported op")
+
+    broken_wrapper.__wrapped__ = lambda path, **kwargs: (
+        calls.append(("unwrapped", kwargs.get("providers"))),
+        original(path, **kwargs),
+    )[1]
+    monkeypatch.setattr(ort, "InferenceSession", broken_wrapper)
+
+    caplog.set_level(logging.WARNING)
+    model = EmbeddingModel(fixed, "abc123")
+    assert model.providers == ("CPUExecutionProvider",)
+    assert calls == [
+        ("wrapper", None),
+        ("unwrapped", ["CPUExecutionProvider"]),
+    ]
+    assert "falling back to the processor" in caplog.text
+
+    # A missing model fails immediately without logging a fallback warning.
+    caplog.clear()
+    monkeypatch.setattr(ort, "InferenceSession", original)
+    with pytest.raises(Exception, match="NoSuchFile|doesn't exist|does not exist"):
+        EmbeddingModel(str(tmp_path / "missing.onnx"), "missing")
+    assert "falling back" not in caplog.text

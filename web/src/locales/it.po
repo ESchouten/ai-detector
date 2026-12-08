@@ -4658,3 +4658,74 @@ msgstr "Ricerca su {0}: {1} finora."
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
 msgstr "Un link o un percorso locale su questo computer a un modello ONNX che li riconosce, se ne hai uno. Senza modello vengono seguiti e chiamati per nome, e le loro foto vengono conservate."
+
+#. 0: recentMoment(entry.updated)
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Last updated {0}"
+msgstr "Ultimo aggiornamento {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Check these names"
+msgstr "Controlla questi nomi"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "These automatic names look like another individual."
+msgstr "Questi nomi automatici assomigliano a un altro animale."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "· Held out of matching until checked."
+msgstr "· Escluso dal riconoscimento fino al controllo."
+
+#. 0: suspect.given; 1: suspect.suggested
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Named {0} automatically, looks like {1}."
+msgstr "Chiamato {0} automaticamente, assomiglia a {1}."
+
+#. 0: suspect.suggested
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Change to {0}"
+msgstr "Cambia in {0}"
+
+#. 0: suspect.given
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Keep as {0}"
+msgstr "Mantieni {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Remove name"
+msgstr "Rimuovi nome"
+
+#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Find by name or number"
+msgstr "Cerca per nome o numero"
+
+#. 0: activeCamera
+#: src/routes/(admin)/identities/+page.svelte
+msgid "On {0} now"
+msgstr "Su {0} ora"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "No matching identities."
+msgstr "Nessuna identità corrispondente."
+
+#. 0: camera.label
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Few names on {0}. The camera or exit point may have moved."
+msgstr "Pochi nomi su {0}. La telecamera o il punto di uscita potrebbe essersi spostato."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Find again"
+msgstr "Cerca di nuovo"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "# second"
+msgid_plural "# seconds"
+msgstr[0] "# secondo"
+msgstr[1] "# secondi"
+msgstr[2] "# secondi"
+
+#. 0: plural(Math.round(Math.abs(tally.clock_offset)), [ '# second', '# seconds' ]); 1: camera.label
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Clock differs by about {0} on {1}. Check the clocks on this computer and Agrigate."
+msgstr "L’orologio differisce di circa {0} su {1}. Controlla l’ora su questo computer e su Agrigate."

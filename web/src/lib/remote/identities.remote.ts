@@ -145,7 +145,8 @@ export const getBarnSeen = query(async (): Promise<BarnSeen> => {
 			sighting: entry.sighting
 		};
 	}
-	return { threshold: snapshot.threshold, cameras, last };
+	const suspects = await individuals.pendingSuspects(snapshot.suspects);
+	return { threshold: snapshot.threshold, cameras, last, suspects };
 });
 
 /** How many pictures an export of the named identities holds. */

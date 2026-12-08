@@ -868,7 +868,12 @@ test('the named sightings are exported with a code for each individual, not its 
 test('seen snapshot and exit-finder progress default empty and read detector files', async (t) => {
 	const directory = await temporaryDirectory(t, 'individuals-');
 	const folder = new IndividualsFolder(directory);
-	assert.deepEqual(await folder.seen(), { threshold: null, cameras: {}, last: {} });
+	assert.deepEqual(await folder.seen(), {
+		threshold: null,
+		cameras: {},
+		last: {},
+		suspects: []
+	});
 	assert.deepEqual(await folder.findingProgress(), {});
 
 	const snapshot = {
@@ -896,7 +901,8 @@ test('seen snapshot and exit-finder progress default empty and read detector fil
 	assert.deepEqual(await folder.seen(), {
 		threshold: 0.24,
 		cameras: snapshot.cameras,
-		last: snapshot.last
+		last: snapshot.last,
+		suspects: []
 	});
 
 	await writeJson(path.join(directory, 'exits.json'), {
@@ -937,4 +943,41 @@ test('identityInput accepts empty, http(s) URLs, and local .onnx paths', () => {
 		const parsed = v.safeParse(identityInput, { id: 'cow', model: invalid });
 		assert.equal(parsed.success, false, `expected invalid: ${invalid}`);
 	}
+});
+
+test('pendingSuspects enriches unresolved provider suspects and filters resolved ones', async (t) => {
+	const { isSeenFresh } = await import('../src/lib/individuals.ts');
+	const directory = await temporaryDirectory(t, 'individuals-');
+	const folder = new IndividualsFolder(directory);
+	await sighting(directory, id('1'), '2026-12-06T08:00:00');
+	await sighting(directory, id('2'), '2026-12-06T09:00:00');
+	await sighting(directory, id('3'), '2026-12-06T10:00:00');
+	await writeJson(path.join(directory, 'provided.json'), {
+		version: 1,
+		names: {
+			[id('1')]: { name: '45', by: 'agrigate' },
+			[id('2')]: { name: '89', by: 'agrigate' },
+			[id('3')]: { name: '89', by: 'agrigate' }
+		}
+	});
+	const raw = [
+		{ id: id('1'), given: '45', suggested: '89', quarantined: true },
+		{ id: id('9'), given: '12', suggested: '89', quarantined: false }
+	];
+	const pending = await folder.pendingSuspects(raw);
+	assert.equal(pending.length, 1);
+	assert.equal(pending[0].sighting.id, id('1'));
+	assert.equal(pending[0].reference?.id, id('3'));
+	assert.equal(pending[0].quarantined, true);
+
+	// Confirming or unnaming immediately removes it before the detector rewrites seen.json.
+	await folder.name([id('1')], '89');
+	assert.deepEqual(await folder.pendingSuspects(raw), []);
+
+	// Freshness window is 2 minutes.
+	const base = Date.parse('2026-12-06T10:00:00Z');
+	assert.equal(isSeenFresh(null, base), false);
+	assert.equal(isSeenFresh('not-a-date', base), false);
+	assert.equal(isSeenFresh('2026-12-06T09:58:01Z', base), true);
+	assert.equal(isSeenFresh('2026-12-06T09:57:59Z', base), false);
 });

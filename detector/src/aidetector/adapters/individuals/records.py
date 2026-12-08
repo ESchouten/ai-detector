@@ -139,6 +139,9 @@ class Tally(BaseModel):
 
     left: int
     named: int
+    # Median (camera exit time - provider event time) in seconds over recent
+    # prompt exits, once enough exist; omitted until then.
+    clock_offset: float | None = None
 
 
 class PlacesFile(BaseModel):
@@ -264,6 +267,19 @@ class LastSeen(BaseModel):
     sighting: SightingId
 
 
+class SuspectSighting(BaseModel):
+    """A provider-named sighting that strongly resembles another individual."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: SightingId
+    given: str
+    suggested: str
+    # True when clearly contradicted and held out of matching and threshold
+    # setting until a person confirms, changes, or removes the name.
+    quarantined: bool = False
+
+
 class SeenFile(BaseModel):
     """Live snapshot of recognised individuals across cameras, and where each
     named individual was last seen. Cameras are named by their 12-character ID,
@@ -275,3 +291,4 @@ class SeenFile(BaseModel):
     threshold: float | None = None
     cameras: dict[str, CameraSeen] = {}
     last: dict[str, LastSeen] = {}
+    suspects: list[SuspectSighting] = []

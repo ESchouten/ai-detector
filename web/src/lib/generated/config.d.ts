@@ -243,6 +243,10 @@ export type AppearedMax = number;
  */
 export type EarlyMax = number;
 /**
+ * For a place with an exit: seconds within which another refusal of the same individual cancels the previous refused track's naming and pictures, since it never left the place.
+ */
+export type RepeatMax = number;
+/**
  * The picture is laid out in this many columns of cells; an individual first seen counts in its cell and the eight around it.
  */
 export type Columns = number;
@@ -598,6 +602,7 @@ export interface DepartureConfig {
 	unseen_max: UnseenMax;
 	appeared_max: AppearedMax;
 	early_max: EarlyMax;
+	repeat_max: RepeatMax;
 }
 /**
  * How the point where an individual comes out of a provider's place is found on a camera where it is not marked.

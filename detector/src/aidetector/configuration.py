@@ -502,6 +502,11 @@ class DepartureConfig(_ConfigModel):
         "for the place to say that it let it out; the camera may see it "
         "leave before the place says so."
     )
+    repeat_max: Duration = Field(
+        description="For a place with an exit: seconds within which another "
+        "refusal of the same individual cancels the previous refused track's "
+        "naming and pictures, since it never left the place."
+    )
 
 
 class FindingConfig(_ConfigModel):

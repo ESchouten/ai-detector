@@ -9,11 +9,14 @@ import {
 	placeInput,
 	providerInput,
 	sightingIdInput,
+	type BarnSeen,
 	type ProviderPlace
 } from '$lib/individuals';
 import { ConfigurationError } from '$lib/configuration';
 import { agrigatePlaces } from '$lib/server/agrigate';
+import { DATA_DIRECTORY } from '$lib/server/application-paths';
 import { configuration } from '$lib/server/configuration';
+import { sourceKey } from '$lib/server/source-key';
 import {
 	identityDetector,
 	ownModel,
@@ -24,7 +27,7 @@ import { readIdentities } from '$lib/server/configuration/presets';
 import { downloadable, identityAvailable } from '$lib/server/configuration/published-presets';
 import { configurationAction } from '$lib/server/configuration/request';
 import { individuals } from '$lib/server/individuals';
-import { SightingMissingError } from '$lib/server/individuals-folder';
+import { localModelExists, SightingMissingError } from '$lib/server/individuals-folder';
 
 export const getSighting = query(sightingIdInput, (id) => individuals.sighting(id));
 
@@ -90,6 +93,12 @@ export const saveIdentity = command(identityInput, ({ id, mode, watched, autoUpd
 			throw new ConfigurationError(
 				'The models of this preset cannot be downloaded now. Try again later.'
 			);
+		if (preset && model && !/^https?:\/\//i.test(model)) {
+			if (!(await localModelExists(model, DATA_DIRECTORY)))
+				throw new ConfigurationError(
+					'This model file was not found on this computer. Check the path and try again.'
+				);
+		}
 		if (preset && !(await downloadable(model, AbortSignal.timeout(10_000))))
 			throw new ConfigurationError(
 				'Your model cannot be downloaded from this link now. Check the link or try again later.'
@@ -99,6 +108,45 @@ export const saveIdentity = command(identityInput, ({ id, mode, watched, autoUpd
 );
 
 export const getNamedIdentities = query(async () => (await individuals.overview()).named);
+
+/** Recognised individuals currently tracked per camera, and where each named individual was last seen. */
+export const getBarnSeen = query(async (): Promise<BarnSeen> => {
+	const [{ app, config }, snapshot] = await Promise.all([configuration.read(), individuals.seen()]);
+	const byKey = new Map<string, { id: string; label: string }>();
+	const watched = app.streams.filter((camera) => {
+		const label = camera.label ?? 'Camera';
+		const key = sourceKey(camera.source, DATA_DIRECTORY).slice(0, 12);
+		byKey.set(key, { id: camera.id, label });
+		return config.detectors.some(
+			(rule) =>
+				rule.yolo?.tracking &&
+				rule.yolo.task === 'segment' &&
+				rule.detection.source.includes(camera.source)
+		);
+	});
+	const cameras = watched.map((camera) => {
+		const key = sourceKey(camera.source, DATA_DIRECTORY).slice(0, 12);
+		const entry = snapshot.cameras[key];
+		return {
+			id: camera.id,
+			label: camera.label ?? 'Camera',
+			updated: entry?.updated ?? null,
+			individuals: entry?.individuals ?? [],
+			unnamed: entry?.unnamed ?? 0
+		};
+	});
+	const last: BarnSeen['last'] = {};
+	for (const [name, entry] of Object.entries(snapshot.last)) {
+		const cam = byKey.get(entry.camera);
+		last[name] = {
+			camera: cam?.id ?? entry.camera,
+			cameraLabel: cam?.label ?? 'Camera',
+			seen: entry.seen,
+			sighting: entry.sighting
+		};
+	}
+	return { threshold: snapshot.threshold, cameras, last };
+});
 
 /** How many pictures an export of the named identities holds. */
 export const getIdentityExportCount = query(async () =>
@@ -139,13 +187,23 @@ async function addDetectorsWord(
 	streams: { id: string; source: string }[]
 ) {
 	// What the detector found counts on a camera where the place is not marked, as for the detector.
-	for (const [name, camera, exit] of marked(streams, await individuals.foundExits())) {
+	const [foundExits, finding, tallies] = await Promise.all([
+		individuals.foundExits(),
+		individuals.findingProgress(),
+		individuals.tallies()
+	]);
+	for (const [name, camera, exit] of marked(streams, foundExits)) {
 		const known = places.get(name);
 		if (known && !known.exits[camera] && !known.areas[camera]) known.found[camera] = exit;
 	}
+	for (const [name, camera, windows] of marked(streams, finding)) {
+		const known = places.get(name);
+		if (known && !known.exits[camera] && !known.areas[camera] && !known.found[camera])
+			known.finding[camera] = windows;
+	}
 	// The detector tells of every place on every camera: the page shows what it tells only for the
 	// cameras a place is marked or found on.
-	for (const [name, camera, tally] of marked(streams, await individuals.tallies())) {
+	for (const [name, camera, tally] of marked(streams, tallies)) {
 		const known = places.get(name);
 		if (known) known.named[camera] = tally;
 	}
@@ -173,6 +231,7 @@ export const getIdentityProvider = query(async () => {
 				areas: {},
 				exits: {},
 				found: {},
+				finding: {},
 				named: {}
 			})
 			.get(name)!;

@@ -23,11 +23,13 @@ class DetectionPipeline:
         policy: EventPolicy = _DEFAULT_POLICY,
         report_status: ReportStatus = ignore_status,
         publish_observation: PublishObservation = ignore_observation,
+        assemble_events: bool = True,
     ):
         self.detector = detector
         self.events = EventAssembler(policy)
         self.report_status = report_status
         self.publish_observation = publish_observation
+        self.assemble_events = assemble_events
 
     def process(self, batch: SourceBatch) -> list[DetectionEvent]:
         if self.detector is None:
@@ -46,7 +48,10 @@ class DetectionPipeline:
             for source, observations in self.detector.detect(batch.frames).items():
                 self.publish_observation(source, observations[-1])
                 self.report_status(StatusEvent("inference", source))
-                completed.extend(self.events.observe(source, observations))
+                if self.assemble_events:
+                    completed.extend(self.events.observe(source, observations))
+        if not self.assemble_events:
+            return completed
         if batch.advance_to is not None:
             completed.extend(self.events.advance(batch.advance_to))
         for source in batch.finished_sources:

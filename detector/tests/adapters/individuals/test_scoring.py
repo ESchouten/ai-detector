@@ -223,3 +223,82 @@ def test_the_threshold_is_set_on_sightings_compared_as_new_tracks_are():
     assert self_set_threshold(herd([1, 2]), 0.99, compare=compare) == pytest.approx(
         plain + 0.2, abs=1e-6
     )
+
+
+def test_single_named_individual_sets_no_threshold():
+    one_cow = [
+        sighting("412", 1, unit(1, 0, 0)),
+        sighting("412", 2, unit(0.95, 0.05, 0)),
+    ]
+    assert self_set_threshold(one_cow, 0.99) is None
+
+
+def test_adaptation_matches_svd_for_wide_tall_and_degenerate_galleries():
+    from aidetector.adapters.individuals.scoring import DAMPING, Adaptation
+
+    rng = np.random.default_rng(7)
+    for n, d in ((6, 16), (24, 8)):
+        items = []
+        raw = []
+        for idx in range(n):
+            vec = rng.standard_normal(d).astype(np.float32)
+            vec /= np.linalg.norm(vec)
+            raw.append(vec)
+            items.append(
+                NamedSighting(f"s{idx}", str(idx % 3), "2026-10-01", vec[None])
+            )
+        mat = np.stack(raw)
+        centre = mat.mean(axis=0, dtype=np.float64)
+        adapted = Adaptation.of(items, centre)
+        assert adapted is not None
+        means = mat.astype(np.float64)
+        devs = np.concatenate(
+            [means[c::3] - means[c::3].mean(axis=0) for c in range(3)]
+        )
+        _, singular, basis = np.linalg.svd(devs, full_matrices=False)
+        kept = singular > singular[0] * 1e-5
+        var = singular[kept] ** 2 / len(devs)
+        floor = DAMPING * var.mean()
+        factors = np.sqrt(floor / (var + floor)) - 1
+        moved = means - centre
+        moved += ((moved @ basis[kept].T) * factors) @ basis[kept]
+        expected = (moved / np.linalg.norm(moved, axis=1, keepdims=True)).astype(
+            np.float32
+        )
+        np.testing.assert_allclose(adapted(mat), expected, atol=1e-6)
+
+    same = [sighting("412", d, unit(1, 0, 0)) for d in (1, 2)]
+    assert Adaptation.of(same, unit(1, 0, 0)) is None
+
+
+def test_threshold_check_caps_sessions_and_asked_sightings_deterministically():
+    from aidetector.adapters.individuals.scoring import ASKED_MAX, SESSIONS_MAX
+
+    rng = np.random.default_rng(11)
+    bases = {str(i): unit(*rng.standard_normal(12)) for i in range(6)}
+    many = []
+    for day in range(1, 20):
+        for cow_name, base in bases.items():
+            for rep in range(3):
+                vec = unit(*(base + 0.05 * rng.standard_normal(12)))
+                many.append(
+                    NamedSighting(
+                        f"{cow_name}-{day}-{rep}",
+                        cow_name,
+                        f"2026-10-{day:02d}",
+                        vec[None],
+                    )
+                )
+    asked_sessions = set()
+    asked_ids = set()
+
+    def compare(s, known):
+        asked_sessions.add(s.session)
+        asked_ids.add(s.id)
+        return known.similarities(s.vectors)
+
+    first = self_set_threshold(many, 0.99, compare=compare)
+    second = self_set_threshold(many, 0.99)
+    assert first is not None and first == second
+    assert len(asked_sessions) == SESSIONS_MAX
+    assert len(asked_ids) <= ASKED_MAX

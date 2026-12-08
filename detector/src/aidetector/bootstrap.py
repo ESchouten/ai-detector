@@ -492,20 +492,32 @@ def run_application(
                 places,
                 resources,
             )
-            cooldown = Cooldown(
-                settings.yolo.cooldown if settings.yolo is not None else 0,
-                min_frames=event_policy.min_frames,
+            destinations = build_destinations(settings.exporters, data_directory, media)
+            # A live detector without destinations or validation (such as the
+            # identities follower) has nothing to deliver, so do not retain full
+            # frames in event windows for `yolo.time_max`.
+            pipeline = DetectionPipeline(
+                detector,
+                event_policy,
+                rule_status,
+                _publisher(
+                    preview,
+                    f"detector-{index}",
+                    source.sources,
+                    identifier if isinstance(identifier, TrackIdentifier) else None,
+                ),
+                assemble_events=bool(
+                    destinations
+                    or validator is not None
+                    or source_kind(settings.detection.source[0]) != "stream"
+                ),
             )
-            publish = _publisher(
-                preview,
-                f"detector-{index}",
-                source.sources,
-                identifier if isinstance(identifier, TrackIdentifier) else None,
-            )
-            pipeline = DetectionPipeline(detector, event_policy, rule_status, publish)
             delivery = EventDelivery(
-                build_destinations(settings.exporters, data_directory, media),
-                cooldown,
+                destinations,
+                Cooldown(
+                    settings.yolo.cooldown if settings.yolo is not None else 0,
+                    min_frames=event_policy.min_frames,
+                ),
                 validator,
                 rule_status,
                 identifier,

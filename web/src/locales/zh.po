@@ -196,6 +196,9 @@ msgstr "请在运行 AI Detector 的电脑上打开 localhost 控制面板来导
 #: src/lib/remote/camera.remote.ts
 #: src/lib/remote/camera.remote.ts
 #: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
 #: src/lib/server/cameras/relocation.ts
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/installation-import/metadata.ts
@@ -3829,10 +3832,6 @@ msgstr "点按另一个个体的图片即可将其排除。"
 msgid "Each group holds sightings that look alike. Give it a name or number once; alerts then name the identities they recognise."
 msgstr "每组包含外观相似的记录。只需为它命名或编号一次；之后通知会说出它们识别出的身份。"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Alerts only suggest names until named sightings come from at least two days. From then on they name the identities they are sure of."
-msgstr "在已命名的记录覆盖至少两天之前，通知只会建议名称。此后，通知会说出有把握的身份。"
-
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
 #: src/routes/(admin)/detections/named-identities.svelte
@@ -4453,10 +4452,6 @@ msgstr "当此预设有更新的设置（例如新模型）时，身份功能会
 msgid "On. Newer settings of this preset are not taken."
 msgstr "已开启。不会采用此预设的更新设置。"
 
-#: src/lib/individuals.ts
-msgid "Use a link that starts with http:// or https:// and ends in .onnx."
-msgstr "请使用以 http:// 或 https:// 开头并以 .onnx 结尾的链接。"
-
 #: src/lib/remote/identities.remote.ts
 msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
 msgstr "目前无法从此链接下载您的模型。请检查链接或稍后重试。"
@@ -4464,10 +4459,6 @@ msgstr "目前无法从此链接下载您的模型。请检查链接或稍后重
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Your own model"
 msgstr "您自己的模型"
-
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-msgstr "识别它们的 ONNX 模型的链接（如果您有的话）。没有模型时，仍会跟踪并命名它们，并保存它们的图片。"
 
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
@@ -4580,3 +4571,47 @@ msgstr "所有名称及其下保存的所有图片将被永久删除。当您或
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Delete all"
 msgstr "全部删除"
+
+#: src/lib/individuals.ts
+msgid "Use an http:// or https:// link or a local file path ending in .onnx."
+msgstr "请使用 http:// 或 https:// 链接，或以 .onnx 结尾的本地文件路径。"
+
+#: src/lib/remote/identities.remote.ts
+msgid "This model file was not found on this computer. Check the path and try again."
+msgstr "在此电脑上未找到该模型文件。请检查路径后重试。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
+msgstr "在已命名的记录覆盖首日至少三小时或两天之前，通知只会建议名称。此后会直接标出确认的身份。"
+
+#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/streams/+page.svelte
+msgid "# unnamed"
+msgid_plural "# unnamed"
+msgstr[0] "# 个未命名"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "None seen"
+msgstr "未见到"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Waiting for pictures"
+msgstr "等待画面"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Across the barn"
+msgstr "整个牛舍"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "# let-out"
+msgid_plural "# let-outs"
+msgstr[0] "# 次放出"
+
+#. 0: camera.label; 1: plural(counted, ['# let-out', '# let-outs'])
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Looking on {0}: {1} so far."
+msgstr "正在 {0} 上查找：目前已计 {1}。"
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
+msgstr "如果你有可识别它们的 ONNX 模型，请填写其链接或此电脑上的本地路径。没有模型时仍会跟踪、命名并保留照片。"

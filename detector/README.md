@@ -178,7 +178,8 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 | `named_max`                 | `360` | Seconds before it was last inside, or before it came over the exit, from which the provider's word counts                                                                                                    |
 | `unseen_max`                | `1.5` | Seconds without its box after which another individual no longer counts as inside the place. Not for a place with an exit                                                                                    |
 | `appeared_max`              | `2`   | For a place with an exit: seconds after it was first seen within which one whose box comes over the exit counts as first seen there                                                                          |
-| `early_max`                 | `10`  | For a place with an exit: seconds one that came out waits for the place to say that it let it out                                                                                                            |
+| `early_max`                 | `15`  | For a place with an exit: seconds one that came out waits for the place to say that it let it out                                                                                                            |
+| `repeat_max`                | `60`  | For a place with an exit: seconds within which a repeated refusal of the same individual cancels the earlier refused track's naming and removes its stub sighting                                            |
 
 `providers.finding` holds the numbers by which the point where an individual comes out of a provider's place is found by itself, on a camera where the place is not marked, all required:
 

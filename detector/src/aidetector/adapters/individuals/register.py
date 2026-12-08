@@ -30,17 +30,21 @@ from aidetector.adapters.individuals.grouping import group
 from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.readers import Reader, Reading, around
 from aidetector.adapters.individuals.records import (
+    CameraSeen,
     CoatRecord,
     ExitsFile,
     Finding,
     Given,
     GroupsFile,
+    LastSeen,
     NamesFile,
     PlacesFile,
     ProvidedFile,
     ReadCrop,
     ReadRecord,
     ReadsRecord,
+    SeenFile,
+    SeenIndividual,
     SightingGroup,
     SightingRecord,
     Suggestion,
@@ -89,6 +93,24 @@ COVERED = 0.25
 # Outside an outline is painted this grey for the model, as in the pictures the
 # models were tested on; people see the pictures whole, with the outline drawn.
 BACKGROUND = 127
+# Monochrome infrared frames carry zero colour (allowing small JPEG rounding).
+# Dark infrared foregrounds are brightened by multiplicative gain so black coats
+# stay black while dim white coats separate from the grey background.
+MONOCHROME_DIFF = 2
+IR_PERCENTILE = 95
+IR_DARK_MAX = 180.0
+IR_TARGET = 210.0
+IR_FLOOR = 30.0
+IR_GAIN_MAX = 3.0
+# On the first day, once named sightings span this many distinct hours, group
+# them by hour so the threshold sets before a second calendar day arrives.
+DAY_ONE_HOURS = 3
+# Above this many named sightings, recompute the naming threshold off the lock.
+SYNC_THRESHOLD_MAX = 120
+# Source-time interval between live barn-wide seen.json snapshots when active
+# tracks have not otherwise changed, and when a camera stays empty.
+SEEN_INTERVAL = 5.0
+SEEN_IDLE = 30.0
 # Pictures the likeness model is given at once.
 BATCH = 16
 # Pixels a saved outline may stray from the segmentation's.
@@ -125,8 +147,10 @@ OFTEN = 3
 # other sides. One picture is embedded every LATER seconds of source time, as
 # long as fewer than WAITING_MAX wait for the model, and LATER_MAX at most are
 # kept, thinned so they stay spread over the track's life. They are written to
-# its sighting every KEEPING seconds. Once the sighting has a name they are
-# compared against like its pictures; nothing is asked with them.
+# its sighting every KEEPING seconds. While the track is live they are also
+# compared with the named individuals as more sides appear; once the sighting
+# has a name they are compared against like its pictures, though threshold
+# cross-validation still asks only with each sighting's own pictures.
 LATER = 2.0
 LATER_MAX = 128
 WAITING_MAX = 4
@@ -185,6 +209,8 @@ class Known:
     coat_threshold: float | None = None
     # The sightings among `names` whose name an identity provider gave.
     provided: frozenset[str] = frozenset()
+    # The sightings among `names` named by answering Yes to a guess.
+    confirmed: frozenset[str] = frozenset()
     # The sightings without a name that a person threw away.
     discarded: frozenset[str] = frozenset()
 
@@ -266,16 +292,83 @@ def _cut(image: Image, box: BoundingBox) -> tuple[Image, Outline]:
     return crop, tuple((int(x), int(y)) for x, y in simple)
 
 
+def _is_monochrome(picture: Image) -> bool:
+    """Whether a BGR picture carries no colour, such as night infrared."""
+    if picture.size == 0 or picture.ndim != 3:
+        return True
+    b, g, r = cv2.split(picture)
+    return (
+        int(cv2.absdiff(b, g).max()) <= MONOCHROME_DIFF
+        and int(cv2.absdiff(g, r).max()) <= MONOCHROME_DIFF
+    )
+
+
+def _to_gray(picture: Image) -> Image:
+    """A 3-channel greyscale copy of a BGR picture, preserving grey background."""
+    gray = cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
+    return np.asarray(cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR), np.uint8)
+
+
+def _ir_gain(picture: Image, mask: Image | None) -> Image:
+    """Brighten a dark monochrome infrared crop inside `mask` with a
+    multiplicative gain so black coats remain dark while dim white coats lift
+    above the grey mask background."""
+    gray = cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
+    pixels = gray if mask is None else gray[mask > 0]
+    if pixels.size == 0:
+        return picture
+    p95 = float(np.percentile(pixels, IR_PERCENTILE))
+    if p95 >= IR_DARK_MAX:
+        return picture
+    gain = min(IR_GAIN_MAX, IR_TARGET / max(p95, IR_FLOOR))
+    lifted = np.clip(gray.astype(np.float32) * gain, 0, 255).astype(np.uint8)
+    return np.asarray(cv2.cvtColor(lifted, cv2.COLOR_GRAY2BGR), np.uint8)
+
+
 def _masked(picture: Image, outline: Sequence[Sequence[int]]) -> Image:
     """What the model sees: everything outside the outline grey, so neighbours
-    in the box do not count towards this individual."""
-    if not outline:
+    in the box do not count towards this individual, and dark monochrome
+    infrared foregrounds brightened by multiplicative gain."""
+    inside: Image | None = None
+    if outline:
+        inside = np.zeros(picture.shape[:2], np.uint8)
+        cv2.drawContours(inside, [np.asarray(outline, np.int32)], -1, 255, cv2.FILLED)
+    if _is_monochrome(picture):
+        picture = _ir_gain(picture, inside)
+    if inside is None:
         return picture
-    inside = np.zeros(picture.shape[:2], np.uint8)
-    cv2.drawContours(inside, [np.asarray(outline, np.int32)], -1, 255, cv2.FILLED)
     masked = picture.copy()
     masked[inside == 0] = BACKGROUND
     return masked
+
+
+def _session_length(records: Iterable[SightingRecord]) -> int:
+    """Group sightings by calendar day once they span two days; on day one,
+    group by hour once they span DAY_ONE_HOURS distinct hours."""
+    days: set[str] = set()
+    hours: set[str] = set()
+    for record in records:
+        days.add(record.seen[:10])
+        if len(days) >= 2:
+            return 10
+        hours.add(record.seen[:13])
+    return 13 if len(hours) >= DAY_ONE_HOURS else 10
+
+
+def _name_key(name: str) -> tuple[int, int, str]:
+    """Order numeric cow numbers numerically, then other names alphabetically."""
+    return (0, int(name), name) if name.isdigit() else (1, 0, name.lower())
+
+
+def _save_npy(stored: Path, array: NDArray[np.floating]) -> None:
+    pending = stored.with_suffix(f".{uuid4().hex}.tmp")
+    try:
+        with pending.open("wb") as file:
+            np.save(file, array)
+        pending.replace(stored)
+    except OSError:
+        pending.unlink(missing_ok=True)
+        raise
 
 
 def _padded(picture: Image) -> Image:
@@ -289,16 +382,21 @@ def _padded(picture: Image) -> Image:
     return padded
 
 
+def _raw_pictures(folder: Path, record: SightingRecord) -> list[Image]:
+    images: list[Image] = []
+    for index in range(1, record.crops + 1):
+        image = cv2.imread(str(folder / f"crop-{index}.jpg"))
+        if image is None:
+            raise IdentificationUnavailable(
+                f"Pictures of sighting {record.id} cannot be read"
+            )
+        images.append(np.asarray(image, np.uint8))
+    return images
+
+
 def _model_pictures(folder: Path, record: SightingRecord) -> list[Image]:
     """A saved sighting's pictures as the models see them."""
-    images = [
-        cv2.imread(str(folder / f"crop-{index}.jpg"))
-        for index in range(1, record.crops + 1)
-    ]
-    if any(image is None for image in images):
-        raise IdentificationUnavailable(
-            f"Pictures of sighting {record.id} cannot be read"
-        )
+    images = _raw_pictures(folder, record)
     outlines = record.outlines or [[]] * record.crops
     return [
         _masked(image, outline) for image, outline in zip(images, outlines, strict=True)
@@ -578,26 +676,28 @@ def _tracked(
 class _Sighting:
     id: str
     vectors: NDArray[np.float32]
+    monochrome: bool = False
 
 
 class _Later:
     """Embeddings of a track's pictures after its sighting, spread over its life.
 
-    Filled on the register's thread; `spacing` and `unkept` are also read while
-    observing.
+    Filled on the register's thread; `spacing`, `unkept` and `revision` are
+    also read while observing or scoring.
     """
 
     def __init__(self) -> None:
         self.vectors: list[NDArray[np.float32]] = []
         self.spacing = LATER
         self.unkept = False
+        self.revision = 0
 
     def add(
         self,
         vector: NDArray[np.float32],
         sighting: _Sighting,
         beside: Sequence[NDArray[np.float32]],
-    ) -> None:
+    ) -> bool:
         """Keep a picture, unless it looks more like a sighting seen beside this
         track: a tracker's number can jump to a neighbour, whose pictures must
         not count for this one. Her own other sides do count, however little
@@ -607,12 +707,14 @@ class _Later:
         )
         own = float((known @ vector).max())
         if any(float((other @ vector).max()) > own for other in beside):
-            return
+            return False
         self.vectors.append(vector)
         self.unkept = True
         if len(self.vectors) > LATER_MAX:
             del self.vectors[1::2]
             self.spacing *= 2
+        self.revision += 1
+        return True
 
 
 @dataclass(frozen=True)
@@ -835,9 +937,25 @@ class Register:
         self.sides = _Spare(self._work, _report_failure)
         self._reading = ThreadPoolExecutor(1, thread_name_prefix="individuals-read")
         self.reading = _Spare(self._reading, _report_reading_failure)
-        # The later pictures of named sightings.
+        # The later pictures of named sightings, and parsed records/embeddings
+        # cached in memory so periodic reloads avoid reading every file again.
         self._later: dict[str, NDArray[np.float32]] = {}
+        self._records: dict[str, SightingRecord] = {}
+        self._cached_vectors: dict[str, NDArray[np.float32]] = {}
+        self._cached_gray: dict[str, tuple[NDArray[np.float32], bool]] = {}
         self._richer = 0
+        # Background threshold recomputation (for large galleries) and lazy
+        # greyscale gallery builds for monochrome infrared matching.
+        self._thresholds = ThreadPoolExecutor(
+            1, thread_name_prefix="individuals-threshold"
+        )
+        self._gray_lock = Lock()
+        self._gray_cache: (
+            tuple[tuple[int, int, int] | None, Gallery, float | None] | None
+        ) = None
+        self._gray_pending: tuple[int, int, int] | None = None
+        # Live snapshot persisted to seen.json; read lazily once on first write.
+        self._seen: SeenFile | None = None
         # The coat details each named sighting shares with the others' pictures.
         self._shared: dict[str, dict[Picture, int]] = {}
         self._coats = ThreadPoolExecutor(1, thread_name_prefix="individuals-coat")
@@ -849,15 +967,153 @@ class Register:
     def sightings(self) -> Path:
         return self.directory / "sightings"
 
+    def _record(self, sighting_id: str) -> SightingRecord | None:
+        cached = self._records.get(sighting_id)
+        if cached is not None:
+            return cached
+        try:
+            record = SightingRecord.model_validate_json(
+                (self.sightings / sighting_id / "sighting.json").read_bytes()
+            )
+        except FileNotFoundError:
+            return None
+        self._records[sighting_id] = record
+        return record
+
     def _vectors(
         self, model: EmbeddingModel, sighting: Path, record: SightingRecord
     ) -> NDArray[np.float32]:
+        cached = self._cached_vectors.get(record.id)
+        if cached is not None:
+            return cached
         stored = sighting / f"vectors-{model.key}.npy"
         if stored.exists():
-            return np.load(stored)
-        vectors = model.embed(_model_pictures(sighting, record))
-        np.save(stored, vectors)
+            vectors = np.load(stored)
+        else:
+            vectors = model.embed(_model_pictures(sighting, record))
+            _save_npy(stored, vectors)
+        self._cached_vectors[record.id] = vectors
         return vectors
+
+    def _gray_vectors(
+        self, model: EmbeddingModel, record: SightingRecord
+    ) -> tuple[NDArray[np.float32], bool]:
+        """Greyscale embeddings of a named sighting and whether its saved crops
+        are natively monochrome (so its later vectors are already greyscale)."""
+        with self._lock:
+            cached = self._cached_gray.get(record.id)
+        if cached is not None:
+            return cached
+        folder = self.sightings / record.id
+        stored = folder / f"gray-{model.key}.npy"
+        if stored.exists():
+            result = (np.load(stored), False)
+        else:
+            images = _raw_pictures(folder, record)
+            if all(_is_monochrome(image) for image in images):
+                with self._lock:
+                    vectors = self._vectors(model, folder, record)
+                result = (vectors, True)
+            else:
+                outlines = record.outlines or [[]] * record.crops
+                grays = [
+                    _to_gray(_masked(image, outline))
+                    for image, outline in zip(images, outlines, strict=True)
+                ]
+                vectors = np.concatenate(
+                    [
+                        model.embed(grays[start : start + BATCH])
+                        for start in range(0, len(grays), BATCH)
+                    ]
+                )
+                _save_npy(stored, vectors)
+                result = (vectors, False)
+        with self._lock:
+            self._cached_gray[record.id] = result
+        return result
+
+    def _build_gray(self, known: Known) -> tuple[Gallery, float | None]:
+        """Build the greyscale gallery and threshold for `known`, caller holding
+        `self._gray_lock` (and never `self._lock`)."""
+        model = self.model
+        assert model is not None
+        rows: list[tuple[str, str, SightingRecord]] = []
+        with self._lock:
+            for sighting_id, name in known.names.items():
+                record = self._record(sighting_id)
+                if record is not None:
+                    rows.append((sighting_id, name, record))
+        session_len = _session_length(
+            record for sid, _, record in rows if sid not in known.confirmed
+        )
+        named: list[NamedSighting] = []
+        means: list[NDArray[np.float32]] = []
+        for sighting_id, name, record in rows:
+            try:
+                vectors, monochrome = self._gray_vectors(model, record)
+            except FileNotFoundError:
+                continue
+            with self._lock:
+                later = (
+                    self._later_vectors(model.key, sighting_id) if monochrome else None
+                )
+            named.append(
+                NamedSighting(
+                    sighting_id,
+                    name,
+                    record.seen[:session_len],
+                    vectors,
+                    later,
+                    sighting_id not in known.confirmed,
+                )
+            )
+            means.append(_mean(vectors))
+        centre = np.mean(means, axis=0) if means else None
+        gallery = Gallery.of(named, centre)
+        threshold = self_set_threshold(named, self.precision)
+        self._gray_cache = (known.signature, gallery, threshold)
+        logger.info(
+            "Infrared greyscale gallery: %d individual(s) from %d sighting(s); "
+            "naming threshold %s",
+            len(gallery.names),
+            len(named),
+            "not set yet" if threshold is None else f"{threshold:.3f}",
+        )
+        return gallery, threshold
+
+    def _refresh_gray(self, known: Known) -> None:
+        with self._gray_lock:
+            try:
+                if self._known.signature != known.signature or (
+                    self._gray_cache is not None
+                    and self._gray_cache[0] == known.signature
+                ):
+                    return
+                self._build_gray(known)
+            finally:
+                if self._gray_pending == known.signature:
+                    self._gray_pending = None
+
+    def gray(
+        self, known: Known, *, wait: bool = True
+    ) -> tuple[Gallery, float | None] | None:
+        """Greyscale gallery and threshold for matching monochrome infrared
+        tracks against colour and infrared sightings alike. Built lazily on
+        first infrared query; for large galleries with `wait=False`, built in
+        the background while callers fall back to the colour gallery."""
+        if self.model is None or not known.names:
+            return None
+        with self._gray_lock:
+            if self._gray_cache is not None and self._gray_cache[0] == known.signature:
+                return self._gray_cache[1], self._gray_cache[2]
+            if not wait and len(known.names) > SYNC_THRESHOLD_MAX:
+                if self._gray_pending != known.signature:
+                    self._gray_pending = known.signature
+                    self._thresholds.submit(
+                        self._refresh_gray, known
+                    ).add_done_callback(_report_threshold_failure)
+                return None
+            return self._build_gray(known)
 
     def _later_vectors(self, model: str, sighting: str) -> NDArray[np.float32] | None:
         """A named sighting's later pictures as embeddings, read once."""
@@ -921,43 +1177,62 @@ class Register:
                 provided=frozenset(provided),
                 discarded=discarded,
             )
-        confirmed = set(file.confirmed)
+        confirmed = frozenset(file.confirmed) & names.keys()
         self._later = {
             sighting: vectors
             for sighting, vectors in self._later.items()
             if sighting in names
         }
-        named: list[NamedSighting] = []
+        self._records = {
+            sighting: record
+            for sighting, record in self._records.items()
+            if sighting in names
+        }
+        self._cached_vectors = {
+            sighting: vectors
+            for sighting, vectors in self._cached_vectors.items()
+            if sighting in names
+        }
+        self._cached_gray = {
+            sighting: cached
+            for sighting, cached in self._cached_gray.items()
+            if sighting in names
+        }
         means = {
             sighting: mean for sighting, (_, mean) in self._sighting_index().items()
         }
+        rows: list[tuple[str, str, SightingRecord, NDArray[np.float32]]] = []
         for sighting_id, name in names.items():
-            sighting = self.sightings / sighting_id
-            try:
-                record = SightingRecord.model_validate_json(
-                    (sighting / "sighting.json").read_bytes()
-                )
-            except FileNotFoundError:
+            record = self._record(sighting_id)
+            if record is None:
                 logger.warning("Named sighting %s no longer exists", sighting_id)
                 continue
-            vectors = self._vectors(model, sighting, record)
-            named.append(
-                NamedSighting(
-                    sighting_id,
-                    name,
-                    record.seen[:10],
-                    vectors,
-                    self._later_vectors(model.key, sighting_id),
-                    # Nor with a provider's: every visit brings more of them,
-                    # and asking with them all takes too long.
-                    sighting_id not in confirmed and sighting_id not in provided,
-                )
-            )
+            vectors = self._vectors(model, self.sightings / sighting_id, record)
+            rows.append((sighting_id, name, record, vectors))
             means[sighting_id] = _mean(vectors)
+        session_len = _session_length(
+            record for sid, _, record, _ in rows if sid not in confirmed
+        )
+        named = [
+            NamedSighting(
+                sighting_id,
+                name,
+                record.seen[:session_len],
+                vectors,
+                self._later_vectors(model.key, sighting_id),
+                sighting_id not in confirmed,
+            )
+            for sighting_id, name, record, vectors in rows
+        ]
         # The embedding adapts around every sighting kept, named or not.
         centre = np.mean(list(means.values()), axis=0) if means else None
         gallery = Gallery.of(named, centre)
-        threshold = self_set_threshold(named, self.precision)
+        async_threshold = len(named) > SYNC_THRESHOLD_MAX
+        threshold = (
+            self._known.threshold
+            if async_threshold
+            else self_set_threshold(named, self.precision)
+        )
         logger.info(
             "Named individuals: %d from %d sighting(s) and %d later picture(s); "
             "naming threshold %s",
@@ -976,13 +1251,40 @@ class Register:
             threshold,
             None if threshold is None else self._known.coat_threshold,
             frozenset(provided),
+            confirmed,
             discarded,
         )
+        if async_threshold:
+            self._thresholds.submit(
+                self._set_threshold, known, named
+            ).add_done_callback(_report_threshold_failure)
         if self.coat is not None:
             self._coats.submit(
                 self._set_coat_threshold, self.coat, known, named
             ).add_done_callback(_report_coat_failure)
         return known
+
+    def _set_threshold(self, known: Known, named: Sequence[NamedSighting]) -> None:
+        """Recompute the embedding threshold off `self._lock` for large galleries."""
+        with self._lock:
+            if self._known.signature != known.signature:
+                return
+        threshold = self_set_threshold(named, self.precision)
+        with self._lock:
+            if self._known.signature != known.signature:
+                return
+            self._known = replace(
+                self._known,
+                threshold=threshold,
+                coat_threshold=None
+                if threshold is None
+                else self._known.coat_threshold,
+            )
+        logger.info(
+            "Naming threshold updated to %s (%d sighting(s))",
+            "not set yet" if threshold is None else f"{threshold:.3f}",
+            len(named),
+        )
 
     def _set_coat_threshold(
         self, coat: CoatCheck, known: Known, named: Sequence[NamedSighting]
@@ -992,7 +1294,7 @@ class Register:
         time; until then the threshold of the names before stands. The counts
         are kept as they are made, so a restart goes on where this one stopped."""
         with self._lock:
-            if self._known is not known:
+            if self._known.signature != known.signature:
                 # The names changed again; their own threshold follows.
                 return
         self._shared = {
@@ -1020,7 +1322,8 @@ class Register:
         except _Stopping:
             return
         with self._lock:
-            self._known = replace(self._known, coat_threshold=threshold)
+            if self._known.signature == known.signature:
+                self._known = replace(self._known, coat_threshold=threshold)
         logger.info(
             "Naming threshold with the coat check %s, after %.0fs",
             "not set yet" if threshold is None else f"{threshold:.3f}",
@@ -1072,6 +1375,10 @@ class Register:
 
     def _remove(self, sighting: str) -> None:
         """Take a sighting's folder away whole, so readers never see it half gone."""
+        self._records.pop(sighting, None)
+        self._cached_vectors.pop(sighting, None)
+        self._cached_gray.pop(sighting, None)
+        self._later.pop(sighting, None)
         staging = self.sightings / ".pending"
         staging.mkdir(parents=True, exist_ok=True)
         removed = staging / f"removed-{sighting}"
@@ -1276,6 +1583,87 @@ class Register:
                 ) from error
             self._richer += 1
 
+    def keep_seen(
+        self,
+        cam: str,
+        threshold: float | None,
+        camera_seen: CameraSeen,
+        known_names: Collection[str],
+    ) -> None:
+        """Write for the web application which recognised individuals are on
+        each camera now and where each named individual was last seen."""
+        path = self.directory / "seen.json"
+        if self._seen is None:
+            try:
+                self._seen = SeenFile.model_validate_json(path.read_bytes())
+            except (FileNotFoundError, OSError, ValidationError):
+                self._seen = SeenFile()
+        self._seen.threshold = threshold
+        self._seen.cameras[cam] = camera_seen
+        for ind in camera_seen.individuals:
+            previous = self._seen.last.get(ind.name)
+            if previous is None or ind.seen >= previous.seen:
+                self._seen.last[ind.name] = LastSeen(
+                    camera=cam, seen=ind.seen, sighting=ind.sighting
+                )
+        active = {
+            ind.name
+            for snapshot in self._seen.cameras.values()
+            for ind in snapshot.individuals
+        }
+        valid = set(known_names) | active
+        self._seen.last = {
+            name: entry for name, entry in self._seen.last.items() if name in valid
+        }
+        pending = path.with_suffix(f".{uuid4().hex}.tmp")
+        try:
+            self.directory.mkdir(parents=True, exist_ok=True)
+            pending.write_text(self._seen.model_dump_json(), encoding="utf-8")
+            pending.replace(path)
+        except OSError as error:
+            pending.unlink(missing_ok=True)
+            raise IdentificationUnavailable(
+                f"Cannot keep which individuals are seen: {error}"
+            ) from error
+
+    def _person_names(self) -> set[str]:
+        try:
+            content = (self.directory / "names.json").read_bytes()
+        except FileNotFoundError:
+            return set()
+        return set(NamesFile.model_validate_json(content).names)
+
+    def discard_provided(self, sightings: Collection[str]) -> None:
+        """Remove cancelled provider-named sightings (such as repeated refusal
+        stubs) unless a person has since named them."""
+        if not sightings:
+            return
+        with self._lock:
+            try:
+                person = self._person_names()
+                provided = self._provided_names()
+                drop = [
+                    sighting
+                    for sighting in sightings
+                    if sighting in provided and sighting not in person
+                ]
+                if not drop:
+                    return
+                for sighting in drop:
+                    del provided[sighting]
+                    if self._index is not None:
+                        self._index.pop(sighting, None)
+                    if (self.sightings / sighting).is_dir():
+                        self._remove(sighting)
+                self._keep_provided(provided)
+            except (OSError, ValidationError) as error:
+                raise IdentificationUnavailable(
+                    f"Cannot remove cancelled sightings: {error}"
+                ) from error
+            self._richer += 1
+        with self._grouping:
+            self._ungrouped = True
+
     def unname(self, sightings: Collection[str]) -> None:
         """Take off the names these sightings were kept under; they wait to
         be named like any other."""
@@ -1415,9 +1803,13 @@ class Register:
         self._work.submit(self._regroup_in_background)
 
     def flush(self) -> None:
-        """Wait for the sightings being saved, the coats being compared and
-        the names being read, then group any new ones."""
+        """Wait for the sightings being saved, the thresholds, the coats being
+        compared and the names being read, then group any new ones."""
+        # Wait twice so any coalesced seen.json refresh re-submitted during the
+        # first pass completes before flush returns.
         self._work.submit(lambda: None).result()
+        self._work.submit(lambda: None).result()
+        self._thresholds.submit(lambda: None).result()
         self._coats.submit(lambda: None).result()
         self._reading.submit(lambda: None).result()
         with self._grouping:
@@ -1425,6 +1817,7 @@ class Register:
             self._regrouped = monotonic()
         if ungrouped:
             self.regroup()
+            self._thresholds.submit(lambda: None).result()
 
     def close(self) -> None:
         if self.coat is not None:
@@ -1435,6 +1828,7 @@ class Register:
             logger.error("Grouping sightings for naming failed: %s", error)
         finally:
             self._work.shutdown()
+            self._thresholds.shutdown()
             self._coats.shutdown()
             self._reading.shutdown()
 
@@ -1468,9 +1862,9 @@ class _Track:
         # is followed, and the sightings kept of it so, on the register's thread.
         self.leaving: tuple[datetime, _Visit] | None = None
         self.named: list[str] = []
-        # The sighting's similarity to each named individual, with the names it
-        # was compared against.
-        self.compared: tuple[Known, NDArray[np.float32]] | None = None
+        # The sighting's similarity to each named individual, with the gallery
+        # and later-vector revision it was computed against.
+        self.compared: tuple[Gallery, int, NDArray[np.float32]] | None = None
         # The same with the coat check, by one thread at a time: the names
         # live pictures last asked it for, its last answer, and the coat
         # details the sighting shares with every picture it was compared with.
@@ -1479,10 +1873,27 @@ class _Track:
         self.checked: tuple[Known, NDArray[np.float32]] | None = None
         self.shared: dict[Picture, int] = {}
 
-    def similarities(self, known: Known, sighting: _Sighting) -> NDArray[np.float32]:
-        if self.compared is None or self.compared[0] is not known:
-            self.compared = (known, known.gallery.similarities(sighting.vectors))
-        return self.compared[1]
+    def similarities(
+        self,
+        known: Known,
+        sighting: _Sighting,
+        gallery: Gallery | None = None,
+    ) -> NDArray[np.float32]:
+        target = known.gallery if gallery is None else gallery
+        revision = self.later.revision
+        if (
+            self.compared is None
+            or self.compared[0] is not target
+            or self.compared[1] != revision
+        ):
+            later = list(self.later.vectors)
+            vectors = (
+                np.concatenate([sighting.vectors, np.stack(later)])
+                if later
+                else sighting.vectors
+            )
+            self.compared = (target, revision, target.similarities(vectors))
+        return self.compared[2]
 
     @property
     def given(self) -> Given | None:
@@ -1505,8 +1916,9 @@ def _decide(
     known: Known,
     similarities: Callable[[_Track, _Sighting], NDArray[np.float32]],
     threshold: float | None,
+    gallery: Gallery | None = None,
 ) -> dict[int, Individual]:
-    names = known.gallery.names
+    names = (known.gallery if gallery is None else gallery).names
     if not names:
         return {
             track_id: _called(Individual(track_id, track.label, sighting.id), track)
@@ -1558,6 +1970,7 @@ class _Naming:
     together: int
     saved: frozenset[int]
     checked: int
+    gray: Gallery | None
     individuals: dict[int, Individual]
 
 
@@ -1636,6 +2049,11 @@ class TrackIdentifier:
         self._named: dict[str, _Naming] = {}
         # Per source, the names its tracks last heard what people said from.
         self._heard: dict[str, Known] = {}
+        # Per source, coalesced state for barn-wide seen.json snapshots.
+        self._seen_state: dict[str, tuple[frozenset[int], frozenset[int], int]] = {}
+        self._seen_at: dict[str, datetime] = {}
+        self._seen_pending: set[str] = set()
+        self._seen_dirty: set[str] = set()
         # How many coat checks are done.
         self._checked = 0
         self._lock = Lock()
@@ -1678,7 +2096,8 @@ class TrackIdentifier:
             outlines=[list(seen.outline) for seen in pictures],
         )
         self.register.save(record, [seen.picture for seen in pictures], vectors, given)
-        return _Sighting(record.id, vectors)
+        monochrome = all(_is_monochrome(seen.picture) for seen in pictures)
+        return _Sighting(record.id, vectors, monochrome)
 
     def _unlike(self, name: str, visit: _Visit) -> Sequence[_Seen]:
         """A visit's pictures to keep that are unlike every picture kept under
@@ -1753,6 +2172,8 @@ class TrackIdentifier:
         }
         for place in places:
             departures = place.departures(observation.date, boxes)
+            for track_id in place.take_cancelled():
+                self._cancel_provided(source, tracks.get(track_id), place.provider.name)
             for track_id, name in departures.items():
                 given = Given(name=name, by=place.provider.name)
                 self._name(source, tracks[track_id], given, observation.date)
@@ -1772,6 +2193,24 @@ class TrackIdentifier:
             self.register.submit(
                 lambda: self.register.keep_tallies(source, tallies)
             ).add_done_callback(_report_failure)
+
+    def _cancel_provided(self, source: str, track: _Track | None, by: str) -> None:
+        """Undo a repeated-refusal provider naming on `track`, dropping any
+        unsaved visit and removing already-saved bar-stub sightings unless a
+        person has named the track or sighting."""
+        if track is None or track.provided is None or track.provided.by != by:
+            return
+        track.provided = None
+        if track.person is not None:
+            return
+        self._together[source] = self._together.get(source, 0) + 1
+        track.leaving = None
+
+        def discard() -> None:
+            named, track.named = track.named, []
+            self.register.discard_provided(named)
+
+        self.register.submit(discard).add_done_callback(_report_failure)
 
     def _name(
         self,
@@ -1932,6 +2371,7 @@ class TrackIdentifier:
 
     def _look_later(
         self,
+        source: str,
         tracks: dict[int, _Track],
         track: _Track,
         observation: Observation,
@@ -1952,11 +2392,15 @@ class TrackIdentifier:
         def embed() -> None:
             if (sighting := track.saved) is None:
                 return
+            if _is_monochrome(picture) != sighting.monochrome:
+                return
             vector = model.embed([_masked(picture, outline)])[0]
             beside = [
                 saved.vectors for other in others if (saved := other.saved) is not None
             ]
-            track.later.add(vector, sighting, beside)
+            if track.later.add(vector, sighting, beside):
+                with self._lock:
+                    self._together[source] = self._together.get(source, 0) + 1
 
         self.register.sides.submit(embed)
 
@@ -2027,7 +2471,7 @@ class TrackIdentifier:
         at the name it carries."""
         now = observation.date
         if (now - track.asked).total_seconds() >= track.later.spacing:
-            self._look_later(tracks, track, observation, box)
+            self._look_later(source, tracks, track, observation, box)
         for name, reader in self.register.readers.items():
             looked = track.looked.get(name, track.first)
             if (now - looked).total_seconds() >= reader.rules.interval:
@@ -2081,7 +2525,98 @@ class TrackIdentifier:
             self._seen_together(source, tracks, seen)
             self._name_departures(source, tracks, observation)
             self._keep_up(source, tracks, now)
+            self._seen_soon(source, tracks, now)
         self.register.regroup_soon()
+
+    def _seen_soon(
+        self, source: str, tracks: Mapping[int, _Track], now: datetime
+    ) -> None:
+        """Schedule a coalesced seen.json update for `source`, holding `_lock`."""
+        active = frozenset(
+            track_id
+            for track_id, track in tracks.items()
+            if (now - track.last).total_seconds() < GONE
+        )
+        submitted = frozenset(
+            track_id for track_id in active if tracks[track_id].sighting is not None
+        )
+        state = (active, submitted, self._together.get(source, 0))
+        prev = self._seen_state.get(source)
+        last_at = self._seen_at.get(source)
+        elapsed = None if last_at is None else (now - last_at).total_seconds()
+        interval = SEEN_INTERVAL if active else SEEN_IDLE
+        if state == prev and elapsed is not None and elapsed < interval:
+            return
+        self._seen_state[source] = state
+        self._seen_at[source] = now
+        if source in self._seen_pending:
+            self._seen_dirty.add(source)
+            return
+        self._seen_pending.add(source)
+        self.register.submit(partial(self._update_seen, source)).add_done_callback(
+            _report_seen_failure
+        )
+
+    def _update_seen(self, source: str) -> None:
+        resubmitted = False
+        try:
+            with self._lock:
+                now = self._seen_at.get(source)
+                if now is None:
+                    self._seen_dirty.discard(source)
+                    return
+                self._seen_dirty.discard(source)
+                tracks = dict(self._tracks.get(source, {}))
+            known = self.register.known()
+            decided = self._decided(source, known, wait_gray=False)
+            by_name: dict[str, SeenIndividual] = {}
+            unnamed = 0
+            for track_id, track in tracks.items():
+                if (now - track.last).total_seconds() >= GONE:
+                    continue
+                individual = decided.get(track_id)
+                if individual is None or individual.name is None:
+                    unnamed += 1
+                    continue
+                since = track.first.isoformat()
+                seen = track.last.isoformat()
+                existing = by_name.get(individual.name)
+                if existing is None:
+                    by_name[individual.name] = SeenIndividual(
+                        name=individual.name,
+                        sighting=individual.sighting,
+                        since=since,
+                        seen=seen,
+                    )
+                else:
+                    by_name[individual.name] = SeenIndividual(
+                        name=individual.name,
+                        sighting=(
+                            individual.sighting
+                            if seen >= existing.seen
+                            else existing.sighting
+                        ),
+                        since=min(existing.since, since),
+                        seen=max(existing.seen, seen),
+                    )
+            individuals = sorted(by_name.values(), key=lambda ind: _name_key(ind.name))
+            snapshot = CameraSeen(
+                updated=now.isoformat(), individuals=individuals, unnamed=unnamed
+            )
+            self.register.keep_seen(
+                camera_id(source), known.threshold, snapshot, known.names.values()
+            )
+            with self._lock:
+                if source in self._seen_dirty:
+                    self._seen_dirty.discard(source)
+                    resubmitted = True
+                    self.register.submit(
+                        partial(self._update_seen, source)
+                    ).add_done_callback(_report_seen_failure)
+        finally:
+            if not resubmitted:
+                with self._lock:
+                    self._seen_pending.discard(source)
 
     def close(self) -> None:
         """Save the pictures of the individuals still followed: the detector
@@ -2139,7 +2674,12 @@ class TrackIdentifier:
         """Have the coat of a track on live pictures compared, unless that was
         asked for these names before."""
         coat = self.register.coat
-        if coat is None or known.coat_threshold is None or track.check is known:
+        if (
+            coat is None
+            or known.coat_threshold is None
+            or sighting.monochrome
+            or track.check is known
+        ):
             return
         track.check = known
 
@@ -2165,7 +2705,9 @@ class TrackIdentifier:
             return checked[1]
         return track.similarities(known, sighting)
 
-    def _decided(self, source: str, known: Known) -> dict[int, Individual]:
+    def _decided(
+        self, source: str, known: Known, *, wait_gray: bool = False
+    ) -> dict[int, Individual]:
         """A source's saved tracks, compared with the named individuals and
         decided together; decided again only after something changed. What
         people said of their sightings since is heard first, from the names
@@ -2191,6 +2733,9 @@ class TrackIdentifier:
             for track_id, track in tracks.items()
             if (sighting := track.saved) is not None
         }
+        mono = {k: v for k, v in saved.items() if v[1].monochrome}
+        gray = self.register.gray(known, wait=wait_gray) if mono else None
+        gray_gallery = None if gray is None else gray[0]
         naming = self._named.get(source)
         if (
             naming is not None
@@ -2198,16 +2743,39 @@ class TrackIdentifier:
             and naming.together == together
             and naming.saved == frozenset(saved)
             and naming.checked == checked
+            and naming.gray is gray_gallery
         ):
             return naming.individuals
-        individuals = _decide(
-            saved,
-            known,
-            lambda track, sighting: self._similarities(track, known, sighting),
-            known.threshold if known.coat_threshold is None else known.coat_threshold,
+        rgb_threshold = (
+            known.threshold if known.coat_threshold is None else known.coat_threshold
         )
+        if gray is None:
+            individuals = _decide(
+                saved,
+                known,
+                lambda track, sighting: self._similarities(track, known, sighting),
+                rgb_threshold,
+            )
+        else:
+            g_gallery, g_threshold = gray
+            color = {k: v for k, v in saved.items() if not v[1].monochrome}
+            individuals = {}
+            if color:
+                individuals |= _decide(
+                    color,
+                    known,
+                    lambda track, sighting: self._similarities(track, known, sighting),
+                    rgb_threshold,
+                )
+            individuals |= _decide(
+                mono,
+                known,
+                lambda track, sighting: track.similarities(known, sighting, g_gallery),
+                g_threshold,
+                gallery=g_gallery,
+            )
         self._named[source] = _Naming(
-            known, together, frozenset(saved), checked, individuals
+            known, together, frozenset(saved), checked, gray_gallery, individuals
         )
         return individuals
 
@@ -2337,8 +2905,9 @@ class TrackIdentifier:
             coat := self.register.coat
         ) is not None and known.coat_threshold is not None:
             for track_id, sighting in saved.items():
-                self._check(coat, tracks[track_id], known, sighting)
-        decided = self._decided(source, known)
+                if not sighting.monochrome:
+                    self._check(coat, tracks[track_id], known, sighting)
+        decided = self._decided(source, known, wait_gray=True)
         individuals = tuple(decided[track_id] for track_id in saved)
         logger.info(
             "Compared %d track(s) with the named individuals in %.0fms",
@@ -2375,3 +2944,5 @@ def _reporting(what: str) -> Callable[[Future], None]:
 _report_failure = _reporting("Saving a sighting")
 _report_coat_failure = _reporting("Comparing coat details")
 _report_reading_failure = _reporting("Reading a name")
+_report_threshold_failure = _reporting("Setting the naming threshold")
+_report_seen_failure = _reporting("Updating seen individuals")

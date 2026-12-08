@@ -11,12 +11,14 @@
 	import ConfirmRemove from '$lib/components/confirm-remove.svelte';
 	import FilterChips from '$lib/components/filter-chips.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
-	import { plural } from '$lib/format';
+	import Pill from '$lib/components/pill.svelte';
+	import { plural, recentMoment } from '$lib/format';
 	import { DAYS_WANTED } from '$lib/individuals';
 	import { errorMessage } from '$lib/remote-calls';
 	import type { Identity } from '$lib/live-preview';
 	import LiveNaming from '$lib/components/live-naming.svelte';
 	import {
+		getBarnSeen,
 		getIdentitiesFollowed,
 		getIdentitiesRecognised,
 		getIdentityPresets,
@@ -42,21 +44,32 @@
 	// Sightings and names come while the page shows, so they are read again every so often; not
 	// while someone names one, whose field would move or go.
 	const REFRESH = 15_000;
+	const SEEN_REFRESH = 5_000;
 	onMount(() => {
 		const timer = setInterval(() => {
 			const typing = document.activeElement instanceof HTMLInputElement;
 			if (naming || typing || document.hidden) return;
 			void invalidateAll().catch(() => undefined);
 		}, REFRESH);
-		return () => clearInterval(timer);
+		const seenTimer = setInterval(() => {
+			if (document.hidden) return;
+			void getBarnSeen()
+				.refresh()
+				.catch(() => undefined);
+		}, SEEN_REFRESH);
+		return () => {
+			clearInterval(timer);
+			clearInterval(seenTimer);
+		};
 	});
 	// Naming on more days helps a model recognise; without one the page does not ask for it.
-	const [on, recognised, provider, choice] = $derived(
+	const [on, recognised, provider, choice, barnSeen] = $derived(
 		await Promise.all([
 			getIdentitiesFollowed(),
 			getIdentitiesRecognised(),
 			getIdentityProvider(),
-			getIdentityPresets()
+			getIdentityPresets(),
+			getBarnSeen()
 		])
 	);
 	const setup = resolve('/identities/setup');
@@ -185,12 +198,12 @@
 			<Alert.Description>{failure}</Alert.Description>
 		</Alert.Root>
 	{/if}
-	{#if recognised && overview.named.length && overview.namedDays < 2}
+	{#if recognised && overview.named.length && overview.namedDays < 2 && barnSeen.threshold === null}
 		<Alert.Root>
 			<Alert.Title>Name sightings from one more day</Alert.Title>
 			<Alert.Description>
-				Alerts only suggest names until named sightings come from at least two days. From then on
-				they name the identities they are sure of.
+				Alerts only suggest names until named sightings span at least three hours on the first day
+				or two days. From then on they name the identities they are sure of.
 			</Alert.Description>
 		</Alert.Root>
 	{:else if recognised && few.length}
@@ -216,6 +229,42 @@
 			<option value={identity.name}></option>
 		{/each}
 	</datalist>
+
+	{#if on && barnSeen.cameras.length}
+		<section class="flex flex-col gap-3" aria-labelledby="identities-across">
+			<h2 id="identities-across" class="text-base font-semibold">Across the barn</h2>
+			<ul class="panel divide-y">
+				{#each barnSeen.cameras as entry (entry.id)}
+					<li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+						<button
+							type="button"
+							class="text-left text-sm font-medium hover:underline"
+							onclick={() => (cameraId = entry.id)}
+						>
+							{entry.label}
+						</button>
+						<div class="flex flex-wrap items-center justify-end gap-1.5">
+							{#each entry.individuals as individual (individual.name)}
+								<Pill tone="neutral">{individual.name}</Pill>
+							{/each}
+							{#if entry.unnamed > 0}
+								<span class="text-xs text-muted-foreground">
+									{entry.individuals.length ? '+' : ''}{plural(entry.unnamed, [
+										'# unnamed',
+										'# unnamed'
+									])}
+								</span>
+							{:else if !entry.individuals.length}
+								<span class="text-sm text-muted-foreground">
+									{entry.updated ? 'None seen' : 'Waiting for pictures'}
+								</span>
+							{/if}
+						</div>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	{#if camera}
 		<section class="flex flex-col gap-3" aria-labelledby="identities-live">
@@ -275,6 +324,7 @@
 			{#if overview.named.length}
 				<ul class="panel divide-y">
 					{#each overview.named as identity (identity.name)}
+						{@const last = barnSeen.last[identity.name]}
 						<li>
 							<details class="group">
 								<summary
@@ -282,6 +332,10 @@
 								>
 									<span class="text-sm font-medium">{identity.name}</span>
 									<span class="flex flex-wrap justify-end gap-x-1 text-sm text-muted-foreground">
+										{#if last}
+											<span>{last.cameraLabel}, {recentMoment(last.seen)}</span>
+											<span>·</span>
+										{/if}
 										<span>{plural(identity.ids.length, ['# sighting', '# sightings'])}</span>
 										<span>·</span>
 										<span>{plural(identity.days, ['# day', '# days'])}</span>

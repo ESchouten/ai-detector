@@ -1,10 +1,11 @@
-import { readdir } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import {
 	DAYS_WANTED,
 	type IndividualsOverview,
 	type NamedIndividual,
 	type PlaceTally,
+	type SeenSnapshot,
 	type Sighting,
 	type SightingGroup
 } from '../individuals.ts';
@@ -51,7 +52,11 @@ interface PlacesFile {
 /** What the detector counts to find a place's exit on a camera, and the exit once found. */
 interface ExitsFile {
 	version: 1;
-	exits: Record<string, Record<string, { exit: [number, number] | null }>>;
+	exits: Record<string, Record<string, { exit: [number, number] | null; windows?: number }>>;
+}
+
+interface SeenFile extends SeenSnapshot {
+	version: 1;
 }
 
 interface GroupsFile {
@@ -76,6 +81,13 @@ export interface NamedSighting extends Pick<Sighting, 'id' | 'seen' | 'crops' | 
 }
 
 const day = (sighting: Sighting) => sighting.seen.slice(0, 10);
+
+/** Whether a local ONNX model file exists (resolved against `directory` when relative). */
+export async function localModelExists(model: string, directory: string): Promise<boolean> {
+	return stat(path.resolve(directory, model))
+		.then((info) => info.isFile())
+		.catch(() => false);
+}
 
 /**
  * The detector's individuals folder (see the detector's architecture). The detector writes
@@ -120,6 +132,31 @@ export class IndividualsFolder {
 				)
 			])
 		);
+	}
+
+	/** How many let-outs the detector has counted so far on cameras whose exit is not found yet. */
+	async findingProgress(): Promise<Record<string, Record<string, number>>> {
+		const file = await readJson<ExitsFile>(path.join(this.directory, 'exits.json'));
+		return Object.fromEntries(
+			Object.entries(file?.exits ?? {}).map(([source, places]) => [
+				source,
+				Object.fromEntries(
+					Object.entries(places).flatMap(([place, { exit, windows }]) =>
+						!exit && windows && windows > 0 ? [[place, windows]] : []
+					)
+				)
+			])
+		);
+	}
+
+	/** Live snapshot of recognised individuals per camera key, and where each was last seen. */
+	async seen(): Promise<SeenSnapshot> {
+		const file = await readJson<SeenFile>(path.join(this.directory, 'seen.json'));
+		return {
+			threshold: file?.threshold ?? null,
+			cameras: file?.cameras ?? {},
+			last: file?.last ?? {}
+		};
 	}
 
 	/**

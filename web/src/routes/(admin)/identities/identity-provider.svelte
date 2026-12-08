@@ -7,7 +7,7 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Field from '$lib/components/ui/field';
 	import SecretInput from '$lib/components/secret-input.svelte';
-	import { recentMoment } from '$lib/format';
+	import { plural, recentMoment } from '$lib/format';
 	import { AGRIGATE_ADDRESS, providerInput, type ProviderPlace } from '$lib/individuals';
 	import { errorMessage, refresh } from '$lib/remote-calls';
 	import {
@@ -203,6 +203,14 @@
 										Found by itself on {found.map((camera) => camera.label).join(', ')}
 									</p>
 								{/if}
+								{#each cameras as camera (camera.id)}
+									{@const counted = place.finding[camera.id]}
+									{#if counted}
+										<p class="text-sm text-muted-foreground">
+											Looking on {camera.label}: {plural(counted, ['# let-out', '# let-outs'])} so far.
+										</p>
+									{/if}
+								{/each}
 								<!-- Far fewer names than individuals says the place is marked at the wrong spot. -->
 								{#each [...marked, ...found] as camera (camera.id)}
 									{@const tally = place.named[camera.id]}

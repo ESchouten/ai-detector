@@ -169,12 +169,12 @@ class Agrigate:
             ]
         return bool(visits) and max(visits, key=lambda one: one.at).kind not in _ENDS
 
-    def left(self, place: str, after: datetime) -> list[tuple[datetime, str]]:
+    def left(self, place: str, after: datetime) -> list[tuple[datetime, str, str]]:
         """When the place let an animal out, served or refused, later than
-        `after`, and which, oldest first."""
+        `after`, which animal, and the event kind, oldest first."""
         with self._lock:
             return [
-                (one.at, one.name)
+                (one.at, one.name, one.kind)
                 for one in self._said.get(place.lower(), ())
                 if one.kind in _ENDS and one.name and one.at > after
             ]

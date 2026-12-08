@@ -4,7 +4,8 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { unzipSync } from 'fflate';
-import { exitPoint } from '../src/lib/individuals.ts';
+import * as v from 'valibot';
+import { exitPoint, identityInput } from '../src/lib/individuals.ts';
 import { agrigatePlaces } from '../src/lib/server/agrigate.ts';
 import {
 	identityVersion,
@@ -862,4 +863,78 @@ test('the named sightings are exported with a code for each individual, not its 
 
 	// The same individual keeps its code in the next export.
 	assert.deepEqual((await exported()).manifest.cows, manifest.cows);
+});
+
+test('seen snapshot and exit-finder progress default empty and read detector files', async (t) => {
+	const directory = await temporaryDirectory(t, 'individuals-');
+	const folder = new IndividualsFolder(directory);
+	assert.deepEqual(await folder.seen(), { threshold: null, cameras: {}, last: {} });
+	assert.deepEqual(await folder.findingProgress(), {});
+
+	const snapshot = {
+		version: 1,
+		threshold: 0.24,
+		cameras: {
+			aaaaaaaaaaaa: {
+				updated: '2026-12-06T09:30:00',
+				individuals: [
+					{
+						name: '15',
+						sighting: id('1'),
+						since: '2026-12-06T09:29:00',
+						seen: '2026-12-06T09:30:00'
+					}
+				],
+				unnamed: 2
+			}
+		},
+		last: {
+			'15': { camera: 'aaaaaaaaaaaa', seen: '2026-12-06T09:30:00', sighting: id('1') }
+		}
+	};
+	await writeJson(path.join(directory, 'seen.json'), snapshot);
+	assert.deepEqual(await folder.seen(), {
+		threshold: 0.24,
+		cameras: snapshot.cameras,
+		last: snapshot.last
+	});
+
+	await writeJson(path.join(directory, 'exits.json'), {
+		version: 1,
+		exits: {
+			'rtsp://cam1/stream': {
+				'Robot 1': { exit: null, windows: 7 },
+				'Robot 2': { exit: [0.5, 0.4], windows: 12 },
+				'Robot 3': { exit: null, windows: 0 }
+			}
+		}
+	});
+	assert.deepEqual(await folder.findingProgress(), {
+		'rtsp://cam1/stream': { 'Robot 1': 7 }
+	});
+});
+
+test('identityInput accepts empty, http(s) URLs, and local .onnx paths', () => {
+	for (const valid of [
+		'',
+		'https://example.com/models/cow.onnx',
+		'http://localhost:8000/cow.onnx',
+		'/opt/models/cow.onnx',
+		'/Users/farm/My Models/cow.onnx',
+		'models/cow.onnx',
+		'C:\\models\\cow.onnx'
+	]) {
+		const parsed = v.safeParse(identityInput, { id: 'cow', model: valid });
+		assert.equal(parsed.success, true, `expected valid: ${valid}`);
+	}
+	for (const invalid of [
+		'https://example.com/models/cow.pt',
+		'ftp://example.com/models/cow.onnx',
+		'https://bad url/cow.onnx',
+		'.onnx',
+		'/tmp/.onnx'
+	]) {
+		const parsed = v.safeParse(identityInput, { id: 'cow', model: invalid });
+		assert.equal(parsed.success, false, `expected invalid: ${invalid}`);
+	}
 });

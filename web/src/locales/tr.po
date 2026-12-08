@@ -196,6 +196,9 @@ msgstr "Dosyaları içe aktarmak için AI Detector’ın çalıştığı bilgisa
 #: src/lib/remote/camera.remote.ts
 #: src/lib/remote/camera.remote.ts
 #: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
 #: src/lib/server/cameras/relocation.ts
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/installation-import/metadata.ts
@@ -3846,10 +3849,6 @@ msgstr "Dışarıda bırakmak için başka bir bireyin fotoğrafına dokunun."
 msgid "Each group holds sightings that look alike. Give it a name or number once; alerts then name the identities they recognise."
 msgstr "Her grup birbirine benzeyen gözlemleri içerir. Gruba bir kez ad veya numara verin; bildirimler daha sonra tanıdıkları kimlikleri adıyla belirtir."
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Alerts only suggest names until named sightings come from at least two days. From then on they name the identities they are sure of."
-msgstr "Adlandırılmış gözlemler en az iki günden gelene kadar bildirimler yalnızca ad önerir. Ondan sonra emin oldukları kimlikleri adıyla belirtir."
-
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
 #: src/routes/(admin)/detections/named-identities.svelte
@@ -4473,10 +4472,6 @@ msgstr "Bu hazır ayar daha yeni bir model gibi yeni ayarlar aldığında kimlik
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Açık. Bu hazır ayarın yeni ayarları alınmaz."
 
-#: src/lib/individuals.ts
-msgid "Use a link that starts with http:// or https:// and ends in .onnx."
-msgstr "http:// veya https:// ile başlayan ve .onnx ile biten bir bağlantı kullanın."
-
 #: src/lib/remote/identities.remote.ts
 msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
 msgstr "Modeliniz şu anda bu bağlantıdan indirilemiyor. Bağlantıyı kontrol edin veya daha sonra yeniden deneyin."
@@ -4484,10 +4479,6 @@ msgstr "Modeliniz şu anda bu bağlantıdan indirilemiyor. Bağlantıyı kontrol
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Your own model"
 msgstr "Kendi modeliniz"
-
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-msgstr "Varsa, onları tanıyan bir ONNX modelinin bağlantısı. Model olmadan izlenir ve adlandırılırlar, görüntüleri de saklanır."
 
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
@@ -4600,3 +4591,49 @@ msgstr "Her ad ve adların altında saklanan tüm resimler kalıcı olarak silin
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Delete all"
 msgstr "Tümünü sil"
+
+#: src/lib/individuals.ts
+msgid "Use an http:// or https:// link or a local file path ending in .onnx."
+msgstr "http:// veya https:// bağlantısı ya da .onnx ile biten yerel bir dosya yolu kullanın."
+
+#: src/lib/remote/identities.remote.ts
+msgid "This model file was not found on this computer. Check the path and try again."
+msgstr "Bu model dosyası bu bilgisayarda bulunamadı. Yolu kontrol edip tekrar deneyin."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
+msgstr "Adlandırılmış gözlemler ilk gün en az üç saati veya iki günü kapsayana kadar bildirimler yalnızca ad önerir. Ondan sonra emin olunan kimlikleri yazar."
+
+#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/streams/+page.svelte
+msgid "# unnamed"
+msgid_plural "# unnamed"
+msgstr[0] "# adsız"
+msgstr[1] "# adsız"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "None seen"
+msgstr "Görülen yok"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Waiting for pictures"
+msgstr "Görüntü bekleniyor"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Across the barn"
+msgstr "Ahır genelinde"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "# let-out"
+msgid_plural "# let-outs"
+msgstr[0] "# çıkış"
+msgstr[1] "# çıkış"
+
+#. 0: camera.label; 1: plural(counted, ['# let-out', '# let-outs'])
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Looking on {0}: {1} so far."
+msgstr "{0} üzerinde aranıyor: şimdiye kadar {1}."
+
+#: src/routes/(admin)/identities/setup/+page.svelte
+msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
+msgstr "Varsa onları tanıyan bir ONNX modelinin bağlantısı veya bu bilgisayardaki yerel yolu. Model olmadan da takip edilip adlandırılır ve fotoğrafları saklanır."

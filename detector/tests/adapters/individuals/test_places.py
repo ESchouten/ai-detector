@@ -29,7 +29,10 @@ class Robot:
     def __init__(self, named=(), visits=(), out=()):
         self.said = [(at(second), name) for second, name in named]
         self.visits = [(at(start), at(end)) for start, end in visits]
-        self.out = [(at(second), name) for second, name in out]
+        self.out = [
+            (at(entry[0]), entry[1], entry[2] if len(entry) == 3 else "visitEnded")
+            for entry in out
+        ]
 
     def named(self, place, after, until):
         assert place == "Robot 1"
@@ -40,7 +43,9 @@ class Robot:
         return any(start <= at < end for start, end in self.visits)
 
     def left(self, place, after):
-        return [(moment, name) for moment, name in self.out if moment > after]
+        return [
+            (moment, name, kind) for moment, name, kind in self.out if moment > after
+        ]
 
 
 def walk(place, steps, start=0):
@@ -139,7 +144,7 @@ def test_with_an_exit_the_track_that_comes_out_there_is_who_the_place_let_out():
     steps = [{1: COMING, 2: INSIDE}] * 3 + [{1: COMING, 2: COMING}] * 3
     assert walk(place, steps, start=11) == {2: (16, "412")}
     # One that crosses the exit in less has it as soon, wherever she is then.
-    robot.out.append((at(16), "15"))
+    robot.out.append((at(16), "15", "visitEnded"))
     assert walk(place, [{5: COMING}] + [{5: OUTSIDE}] * 3, start=17) == {5: (19, "15")}
     # One that comes into the exit from elsewhere did not come out of the
     # place, and the name is still there for the one that does.
@@ -180,24 +185,29 @@ def test_a_track_that_comes_out_before_the_place_says_so_waits_for_its_word():
     place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
     # The place has read 73 and has not let her out yet: that names nobody.
     assert walk(place, [{1: COMING}] * 5, start=3) == {}
-    robot.out.append((at(8), "73"))
+    robot.out.append((at(8), "73", "visitEnded"))
     assert walk(place, [{1: COMING}] * 3, start=8) == {1: (8, "73")}
+    # One that came out within early_max (15 s) before the let-out still gets it.
+    robot.said.append((at(15), "15"))
+    assert walk(place, [{4: COMING}] * 13, start=16) == {}
+    robot.out.append((at(29), "15", "visitEnded"))
+    assert walk(place, [{4: COMING}] * 2, start=29) == {4: (29, "15")}
     # One that came out longer before the place lets the next out is not her.
-    robot.said.append((at(20), "412"))
-    assert walk(place, [{2: COMING}] * 13, start=21) == {}
-    robot.out.append((at(34), "412"))
-    assert walk(place, [{2: COMING}] * 3, start=34) == {}
-    assert walk(place, [{3: COMING}] * 3, start=37) == {3: (39, "412")}
+    robot.said.append((at(40), "412"))
+    assert walk(place, [{2: COMING}] * 17, start=41) == {}
+    robot.out.append((at(58), "412", "visitEnded"))
+    assert walk(place, [{2: COMING}] * 3, start=58) == {}
+    assert walk(place, [{3: COMING}] * 3, start=61) == {3: (63, "412")}
 
 
 def test_whom_a_place_let_out_is_not_who_comes_out_once_it_has_named_the_next():
     robot = Robot(named=[(4, "412")], out=[(0, "73")])
     place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
     # 73 was never seen coming out; the place has read 412 since.
-    assert walk(place, [{1: COMING}] * 13, start=5) == {}
+    assert walk(place, [{1: COMING}] * 17, start=5) == {}
     # 412 is refused and comes out as the place says so.
-    robot.out.append((at(19), "412"))
-    assert walk(place, [{2: COMING}] * 4, start=18) == {2: (20, "412")}
+    robot.out.append((at(23), "412", "refused"))
+    assert walk(place, [{2: COMING}] * 4, start=22) == {2: (24, "412")}
 
 
 def test_a_place_tells_how_many_it_let_out_and_how_many_of_them_got_the_name():
@@ -212,10 +222,10 @@ def test_a_place_tells_how_many_it_let_out_and_how_many_of_them_got_the_name():
     assert place.tally() == (1, 1)
     # 412 is let out as well, and the camera first sees her elsewhere: she
     # counts once the place lets out the next.
-    robot.out.append((at(25), "412"))
+    robot.out.append((at(25), "412", "visitEnded"))
     assert walk(place, [{2: OUTSIDE}] * 5, start=26) == {}
     assert place.tally() == (1, 1)
-    robot.out.append((at(40), "87"))
+    robot.out.append((at(40), "87", "visitEnded"))
     assert place.tally() == (2, 1)
     # What the provider no longer remembers is not counted either.
     robot.out = robot.out[2:]
@@ -240,6 +250,68 @@ def test_a_track_in_the_exit_while_the_place_is_busy_did_not_come_out_of_it():
     steps = [{2: COMING}] * 2 + [{1: COMING, 2: COMING}] * 4
     assert walk(place, steps, start=29) == {1: (33, "73")}
     # Seen in the place again, it can come out of it like any other.
-    robot.out.append((at(40), "412"))
+    robot.out.append((at(40), "412", "visitEnded"))
     steps = [{2: INSIDE}] * 2 + [{2: COMING}] * 3
     assert walk(place, steps, start=41) == {2: (45, "412")}
+
+
+def test_latest_waiting_track_over_the_exit_claims_a_new_let_out_first():
+    robot = Robot()
+    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    # Track 1 appeared 12 s before the let-out, track 2 appeared 4 s before.
+    assert walk(place, [{1: COMING}] * 8, start=3) == {}
+    assert walk(place, [{1: COMING, 2: COMING}] * 4, start=11) == {}
+    robot.out.append((at(15), "45", "visitEnded"))
+    assert walk(place, [{1: COMING, 2: COMING}] * 2, start=15) == {2: (15, "45")}
+
+
+def test_repeated_refusal_within_repeat_max_cancels_the_earlier_track():
+    robot = Robot(out=[(10, "61", "refused")])
+    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    place.departures(at(9), {})
+    assert walk(place, [{1: COMING}] * 4, start=11) == {1: (13, "61")}
+    assert place.tally() == (1, 1)
+    # Same cow refused again 30 s later while still behind the gate: track 1 is
+    # cancelled and track 2 gets the real exit.
+    robot.out.append((at(40), "61", "refused"))
+    assert place.departures(at(41), {2: COMING}) == {}
+    assert place.take_cancelled() == [1]
+    assert place.take_cancelled() == []
+    assert walk(place, [{2: COMING}] * 3, start=42) == {2: (43, "61")}
+    assert place.tally() == (2, 1)
+
+
+def test_repeated_refusal_resets_same_track_when_still_over_exit():
+    robot = Robot(out=[(10, "61", "refused")])
+    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    assert walk(place, [{1: COMING}] * 4, start=11) == {1: (13, "61")}
+    robot.out.append((at(35), "61", "refused"))
+    assert place.departures(at(36), {1: COMING}) == {}
+    assert place.take_cancelled() == [1]
+    assert walk(place, [{1: COMING}] * 3, start=37) == {1: (38, "61")}
+
+
+def test_different_cow_served_visit_or_late_refusal_does_not_cancel():
+    # Different cow refused shortly after.
+    robot = Robot(out=[(10, "61", "refused")])
+    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    walk(place, [{1: COMING}] * 4, start=11)
+    robot.out.append((at(30), "73", "refused"))
+    place.departures(at(31), {})
+    assert place.take_cancelled() == []
+
+    # Same cow served (visitEnded) rather than refused again.
+    robot = Robot(out=[(10, "61", "refused")])
+    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    walk(place, [{1: COMING}] * 4, start=11)
+    robot.out.append((at(30), "61", "visitEnded"))
+    place.departures(at(31), {})
+    assert place.take_cancelled() == []
+
+    # Same cow refused again after repeat_max (60 s).
+    robot = Robot(out=[(10, "61", "refused")])
+    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    walk(place, [{1: COMING}] * 4, start=11)
+    robot.out.append((at(75), "61", "refused"))
+    place.departures(at(76), {})
+    assert place.take_cancelled() == []

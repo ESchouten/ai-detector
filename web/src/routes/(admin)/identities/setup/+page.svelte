@@ -157,14 +157,14 @@
 					<Field.Label for="identity-model">Your own model</Field.Label>
 					<Input
 						id="identity-model"
-						type="url"
+						type="text"
 						bind:value={model}
-						placeholder="https://…/model.onnx"
+						placeholder="https://…/model.onnx or /path/to/model.onnx"
 						disabled={pending}
 					/>
 					<Field.Description>
-						The link to an ONNX model that recognises them, if you have one. Without a model they
-						are followed and named, and their pictures are kept.
+						A link or local path on this computer to an ONNX model that recognises them, if you have
+						one. Without a model they are followed and named, and their pictures are kept.
 					</Field.Description>
 				</Field.Field>
 			{/if}

@@ -33,3 +33,21 @@ def test_a_model_that_takes_any_size_has_to_be_told_which(tmp_path):
 
     with pytest.raises(ValueError, match="any size"):
         EmbeddingModel(free, "key", processor=True)
+
+
+def test_a_model_trained_on_letterboxed_pictures_sees_them_whole_on_its_grey(
+    tmp_path,
+):
+    stretched = str(tmp_path / "stretched.onnx")
+    boxed = str(tmp_path / "boxed.onnx")
+    plain = {"mean": "0,0,0", "std": "1,1,1"}
+    write_embedding_model(stretched, metadata=plain)
+    write_embedding_model(boxed, metadata=plain | {"letterbox": "114"})
+
+    # Stretched, a red picture is all red; letterboxed, a third is grey.
+    square = np.full((60, 60, 3), 114, np.uint8)
+    square[10:50] = RED
+    letterboxed = EmbeddingModel(boxed, "key").embed([RED])
+    model = EmbeddingModel(stretched, "key")
+    assert np.allclose(letterboxed, model.embed([square]), atol=0.02)
+    assert not np.allclose(letterboxed, model.embed([RED]), atol=0.1)

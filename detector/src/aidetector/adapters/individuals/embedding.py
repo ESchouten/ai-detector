@@ -5,7 +5,9 @@ picture as N×D, or one per token as N×T×D, of which the first is the
 picture's. A model that takes pictures of any size is given square ones of the
 size it is opened with. Its metadata may set `mean` and `std`, three
 comma-separated values each on the 0 to 1 scale, for the normalisation it was
-trained with; ImageNet's are used otherwise.
+trained with; ImageNet's are used otherwise. A picture is stretched to the
+model's size, unless the metadata sets `letterbox`, a grey from 0 to 255: then
+it keeps its proportions, centred on that grey, as the model was trained.
 """
 
 from __future__ import annotations
@@ -105,15 +107,26 @@ class EmbeddingModel:
         metadata = self._session.get_modelmeta().custom_metadata_map
         self._mean = _triple(metadata, "mean", IMAGENET_MEAN)
         self._std = _triple(metadata, "std", IMAGENET_STD)
+        letterbox = metadata.get("letterbox")
+        self._letterbox = None if letterbox is None else int(letterbox)
 
     def _pixels(self, image: NDArray[np.uint8]) -> NDArray[np.float32]:
         height, width = image.shape[:2]
-        shrinking = width > self._size[0] or height > self._size[1]
+        size = self._size
+        if self._letterbox is not None:
+            scale = min(size[0] / width, size[1] / height)
+            size = (max(1, round(width * scale)), max(1, round(height * scale)))
+        shrinking = width > size[0] or height > size[1]
         resized = cv2.resize(
             image,
-            self._size,
+            size,
             interpolation=cv2.INTER_AREA if shrinking else cv2.INTER_CUBIC,
         )
+        if self._letterbox is not None:
+            boxed = np.full((*self._size[::-1], 3), self._letterbox, np.uint8)
+            left, top = (self._size[0] - size[0]) // 2, (self._size[1] - size[1]) // 2
+            boxed[top : top + size[1], left : left + size[0]] = resized
+            resized = boxed
         rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB).astype(np.float32) / 255
         return ((rgb - self._mean) / self._std).transpose(2, 0, 1)
 

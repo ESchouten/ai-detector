@@ -559,6 +559,60 @@ class FindingConfig(_ConfigModel):
     )
 
 
+class CamerasConfig(_ConfigModel):
+    """How an individual comes by the name it has on another camera of the
+    same detector: two cameras that see the same floor see the same
+    individuals walk there, step for step."""
+
+    columns: PositiveInt = Field(
+        description="Each picture is laid out in this many columns of cells; "
+        "an individual stands in the cell under the middle of its box's "
+        "lower edge."
+    )
+    rows: PositiveInt = Field(description="And in this many rows.")
+    stepped_min: Probability = Field(
+        description="How far a track must have gone on to have taken a step, "
+        "as a fraction of the picture's width and height."
+    )
+    apart_max: PositiveDuration = Field(
+        description="Seconds apart within which a step on one camera and a "
+        "step on the other were taken together."
+    )
+    otherwise: PositiveDuration = Field(
+        description="Seconds apart around which two steps are counted as not "
+        "taken together, to compare with: individuals that only walk at the "
+        "same times of the day step as often this far apart as together."
+    )
+    steps_min: PositiveInt = Field(
+        description="How many steps must have been taken into a cell before "
+        "it can lie on the floor both cameras see."
+    )
+    share_min: Probability = Field(
+        description="A cell of one camera and a cell of the other lie on the "
+        "same floor when at least this share of the steps into each was taken "
+        "together with a step into the other or a cell beside it."
+    )
+    contrast_min: Annotated[float, Field(gt=0)] = Field(
+        description="And at least this many times as many as were taken that "
+        "while apart."
+    )
+    cells_min: PositiveInt = Field(
+        description="Two cameras see the same floor once this many cells of "
+        "one lie on it."
+    )
+    together_min: PositiveInt = Field(
+        description="A track without a name takes the name of a track on the "
+        "other camera once the two have taken this many steps together on "
+        "the floor both see, with nobody else of either camera there."
+    )
+
+    @model_validator(mode="after")
+    def apart_is_not_together(self) -> CamerasConfig:
+        if self.otherwise <= 2 * self.apart_max:
+            raise ValueError("otherwise must be more than twice apart_max")
+        return self
+
+
 class AgrigateConfig(_ConfigModel):
     """Agrigate's farm service, which reads who is at a place from the farm's
     own systems, such as its milking robots."""
@@ -624,6 +678,12 @@ class ProvidersConfig(_ConfigModel):
     finding: FindingConfig = Field(
         description="How the point where an individual comes out of a "
         "provider's place is found on a camera where it is not marked."
+    )
+    cameras: CamerasConfig | None = Field(
+        default=None,
+        description="Give an individual the name it has on another camera of "
+        "the same detector, where the two see the same floor; which floor "
+        "that is, is found by itself.",
     )
 
     @field_validator("readers")

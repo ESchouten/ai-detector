@@ -109,6 +109,88 @@
       "title": "AgrigateConfig",
       "type": "object"
     },
+    "CamerasConfig": {
+      "additionalProperties": false,
+      "description": "How an individual comes by the name it has on another camera of the\nsame detector: two cameras that see the same floor see the same\nindividuals walk there, step for step.",
+      "properties": {
+        "columns": {
+          "description": "Each picture is laid out in this many columns of cells; an individual stands in the cell under the middle of its box's lower edge.",
+          "exclusiveMinimum": 0,
+          "title": "Columns",
+          "type": "integer"
+        },
+        "rows": {
+          "description": "And in this many rows.",
+          "exclusiveMinimum": 0,
+          "title": "Rows",
+          "type": "integer"
+        },
+        "stepped_min": {
+          "description": "How far a track must have gone on to have taken a step, as a fraction of the picture's width and height.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Stepped Min",
+          "type": "number"
+        },
+        "apart_max": {
+          "description": "Seconds apart within which a step on one camera and a step on the other were taken together.",
+          "exclusiveMinimum": 0,
+          "title": "Apart Max",
+          "type": "number"
+        },
+        "otherwise": {
+          "description": "Seconds apart around which two steps are counted as not taken together, to compare with: individuals that only walk at the same times of the day step as often this far apart as together.",
+          "exclusiveMinimum": 0,
+          "title": "Otherwise",
+          "type": "number"
+        },
+        "steps_min": {
+          "description": "How many steps must have been taken into a cell before it can lie on the floor both cameras see.",
+          "exclusiveMinimum": 0,
+          "title": "Steps Min",
+          "type": "integer"
+        },
+        "share_min": {
+          "description": "A cell of one camera and a cell of the other lie on the same floor when at least this share of the steps into each was taken together with a step into the other or a cell beside it.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Share Min",
+          "type": "number"
+        },
+        "contrast_min": {
+          "description": "And at least this many times as many as were taken that while apart.",
+          "exclusiveMinimum": 0,
+          "title": "Contrast Min",
+          "type": "number"
+        },
+        "cells_min": {
+          "description": "Two cameras see the same floor once this many cells of one lie on it.",
+          "exclusiveMinimum": 0,
+          "title": "Cells Min",
+          "type": "integer"
+        },
+        "together_min": {
+          "description": "A track without a name takes the name of a track on the other camera once the two have taken this many steps together on the floor both see, with nobody else of either camera there.",
+          "exclusiveMinimum": 0,
+          "title": "Together Min",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "rows",
+        "stepped_min",
+        "apart_max",
+        "otherwise",
+        "steps_min",
+        "share_min",
+        "contrast_min",
+        "cells_min",
+        "together_min"
+      ],
+      "title": "CamerasConfig",
+      "type": "object"
+    },
     "CoatConfig": {
       "additionalProperties": false,
       "description": "Compare the coat details of a track and the individuals it resembles most.",
@@ -731,6 +813,18 @@
         "finding": {
           "$ref": "#/$defs/FindingConfig",
           "description": "How the point where an individual comes out of a provider's place is found on a camera where it is not marked."
+        },
+        "cameras": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CamerasConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Give an individual the name it has on another camera of the same detector, where the two see the same floor; which floor that is, is found by itself."
         }
       },
       "required": [

@@ -375,7 +375,7 @@ test('a sighting carries the name a reader read on it once the detector is sure 
 	assert.deepEqual(group.shown[0].reads, [read]);
 });
 
-const { departure, finding } = cowIndividuals().providers;
+const { departure, finding, cameras } = cowIndividuals().providers;
 
 test('a milking robot is connected and marked in the picture of a camera, which it follows', async (t) => {
 	const source = 'rtsp://camera.local/barn';
@@ -452,6 +452,7 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 	assert.deepEqual((await store.read()).config.individuals?.providers, {
 		departure,
 		finding,
+		cameras,
 		readers
 	});
 });
@@ -541,7 +542,7 @@ test('identities are turned on from a preset and follow it, while Agrigate stays
 	saved = await store.read();
 	assert.deepEqual(saved.config.individuals, {
 		...newer.individuals,
-		providers: { departure, finding, readers, agrigate }
+		providers: { departure, finding, cameras, readers, agrigate }
 	});
 	assert.equal(saved.app.identity?.presetVersion, identityVersion(newer.individuals));
 	assert.equal(await store.followIdentity(newer), false);

@@ -26,6 +26,7 @@ from pydantic import ValidationError
 
 from aidetector.adapters.individuals.coat import CoatModel, Described
 from aidetector.adapters.individuals.embedding import EmbeddingModel
+from aidetector.adapters.individuals.floors import Floors
 from aidetector.adapters.individuals.grouping import group
 from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.readers import Reader, Reading, around
@@ -33,6 +34,8 @@ from aidetector.adapters.individuals.records import (
     CoatRecord,
     ExitsFile,
     Finding,
+    Floor,
+    FloorsFile,
     Given,
     GroupsFile,
     NamesFile,
@@ -1187,6 +1190,40 @@ class Register:
                 f"Cannot keep where a place lets its individuals out: {error}"
             ) from error
 
+    def floors(self) -> dict[str, dict[str, Floor]]:
+        """Per two camera sources, what was kept of finding the floor they
+        share."""
+        try:
+            content = (self.directory / "floors.json").read_bytes()
+        except FileNotFoundError:
+            return {}
+        try:
+            return FloorsFile.model_validate_json(content).floors
+        except ValidationError:
+            logger.warning(
+                "What was kept of the floor cameras share is not understood; "
+                "finding it again"
+            )
+            return {}
+
+    def keep_floor(self, first: str, second: str, floor: Floor) -> None:
+        """Keep what is counted to find the floor two cameras share, for the
+        next run. Only theirs is written, over the file as it is now."""
+        path = self.directory / "floors.json"
+        pending = path.with_suffix(f".{uuid4().hex}.tmp")
+        try:
+            floors = self.floors()
+            floors.setdefault(first, {})[second] = floor
+            self.directory.mkdir(parents=True, exist_ok=True)
+            pending.write_text(
+                FloorsFile(floors=floors).model_dump_json(), encoding="utf-8"
+            )
+            pending.replace(path)
+        except OSError as error:
+            raise IdentificationUnavailable(
+                f"Cannot keep the floor cameras share: {error}"
+            ) from error
+
     def keep_tallies(self, source: str, tallies: Mapping[str, tuple[int, int]]) -> None:
         """Write for the web application how many individuals each place on a
         camera let out and how many of them got the name, so a person sees
@@ -1606,7 +1643,9 @@ class TrackIdentifier:
     follows no individuals itself gets the tracks that were inside its boxes.
     A track comes by a name in one way, `_name`, whoever says it: an identity
     provider for the track that leaves one of a source's `places`, a reader
-    of the name it carries, or a person who names its sighting. Its pictures
+    of the name it carries, a person who names its sighting, or another of
+    the detector's cameras, on whose picture it walks in step with a named
+    track over the floor both see (`floors`). Its pictures
     from then on that differ from those kept under the name are saved as a
     sighting with that name.
     """
@@ -1615,9 +1654,11 @@ class TrackIdentifier:
         self,
         register: Register,
         places: Mapping[str, Iterable[ProviderPlace]] | None = None,
+        floors: Floors | None = None,
     ):
         self.register = register
         self._places = places or {}
+        self._floors = floors
         for source, marked in self._places.items():
             if names := [place.name for place in marked]:
                 logger.info(
@@ -1771,6 +1812,31 @@ class TrackIdentifier:
             self._tallies[source] = tallies
             self.register.submit(
                 lambda: self.register.keep_tallies(source, tallies)
+            ).add_done_callback(_report_failure)
+
+    def _carry(self, source: str, observation: Observation) -> None:
+        """Give each track that walks in step with a named track of another
+        camera, over the floor both see, the name that one was given and by
+        whom, and start following it."""
+        if self._floors is None:
+            return
+        height, width = observation.image.shape[:2]
+        tracks = self._tracks[source]
+        standing = {
+            track_id: (
+                ((box.x1 + box.x2) / 2 / width, box.y2 / height),
+                tracks[track_id].given,
+            )
+            for track_id, _, box in _tracked(observation, self.register.labels)
+        }
+        walking = self._floors.watch(source, observation.date, standing)
+        for (camera, track_id), given in walking.items():
+            track = self._tracks.get(camera, {}).get(track_id)
+            if track is not None:
+                self._name(camera, track, given, observation.date)
+        for first, second, floor in self._floors.kept(observation.date):
+            self.register.submit(
+                partial(self.register.keep_floor, first, second, floor)
             ).add_done_callback(_report_failure)
 
     def _name(
@@ -2080,6 +2146,7 @@ class TrackIdentifier:
                 self._follow(source, track_id, track, observation, box)
             self._seen_together(source, tracks, seen)
             self._name_departures(source, tracks, observation)
+            self._carry(source, observation)
             self._keep_up(source, tracks, now)
         self.register.regroup_soon()
 

@@ -18,6 +18,7 @@ from aidetector.adapters.individuals.embedding import (
     input_size,
     model_key,
 )
+from aidetector.adapters.individuals.floors import Floors
 from aidetector.adapters.individuals.places import Places, ProviderPlace
 from aidetector.adapters.individuals.readers import Reader, TextReader
 from aidetector.adapters.individuals.register import (
@@ -45,6 +46,7 @@ from aidetector.application.ports import (
 )
 from aidetector.configuration import (
     Area,
+    CamerasConfig,
     Config,
     DetectorConfig,
     ExportersConfig,
@@ -282,6 +284,7 @@ def _identifier(
     followers: dict[str, TrackIdentifier],
     followed: frozenset[str],
     places: Callable[[str, str], Places | None],
+    cameras: CamerasConfig | None,
     resources: ExitStack,
 ) -> TrackIdentifier | InsideIdentifier | None:
     """Who names a detector's events: the detector itself when it follows
@@ -299,6 +302,9 @@ def _identifier(
                 )
                 if (marked := places(configured, resolved)) is not None
             },
+            None
+            if cameras is None or len(sources) < 2
+            else Floors(cameras, register.floors()),
         )
         for source in sources:
             followers.setdefault(source, follower)
@@ -490,6 +496,9 @@ def run_application(
                 followers,
                 followed,
                 places,
+                None
+                if config.individuals is None
+                else config.individuals.providers.cameras,
                 resources,
             )
             cooldown = Cooldown(

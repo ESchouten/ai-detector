@@ -332,6 +332,19 @@ def test_individuals_are_followed_without_a_model_but_a_coat_check_needs_one():
         IndividualsConfig(**cow(coat=coat))
 
 
+def test_names_go_from_camera_to_camera_only_with_the_numbers_for_it():
+    cameras = cow()["providers"]["cameras"]
+    assert IndividualsConfig(**cow()).providers.cameras is not None
+    assert (
+        IndividualsConfig(**cow(providers={"cameras": None})).providers.cameras is None
+    )
+    # Steps a while apart are compared with steps taken together, so that
+    # while must not reach into what counts as together.
+    close = cameras | {"otherwise": 2 * cameras["apart_max"]}
+    with pytest.raises(ValidationError, match="otherwise must be more than twice"):
+        IndividualsConfig(**cow(providers={"cameras": close}))
+
+
 @pytest.mark.parametrize(
     "model, valid",
     [

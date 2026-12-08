@@ -316,9 +316,11 @@ export class ManagedDetector {
 		disable = true,
 		reason = disable ? 'Monitoring disabled' : 'Application shutdown'
 	): Promise<void> {
-		// A stop cancels both the active check and starts already waiting in the queue.
+		// A stop cancels both the active check and starts already waiting in the queue. After a pause
+		// monitoring can be started again; once the application shuts down nothing starts it any more,
+		// also not a change of settings that was still waiting.
 		this.startup.abort();
-		this.startup = new AbortController();
+		if (disable) this.startup = new AbortController();
 		return this.enqueue(async () => {
 			this.log.append(`${new Date().toISOString()} Stop requested: ${reason}\n`);
 			if (disable) this.enabled = false;

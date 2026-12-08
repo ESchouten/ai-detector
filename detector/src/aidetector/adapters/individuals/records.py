@@ -150,6 +150,21 @@ class PlacesFile(BaseModel):
     places: dict[str, dict[str, Tally]] = {}
 
 
+class Counted(BaseModel):
+    """What a detector counted from one time a place had let an individual
+    out until the next: the same counts as a `Finding` holds in all, with
+    only the cells that counted."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    windows: int
+    hits: dict[int, int] = {}
+    inside: dict[int, int] = {}
+    outside: dict[int, int] = {}
+    seconds_inside: float = 0.0
+    seconds_outside: float = 0.0
+
+
 class Finding(BaseModel):
     """What a detector has counted to find where a place lets its individuals
     out on a camera, and the point it found."""
@@ -174,6 +189,9 @@ class Finding(BaseModel):
     # How long those times lasted together, and the rest of the time.
     seconds_inside: float = 0.0
     seconds_outside: float = 0.0
+    # The same per time the place let one out, for the last of those times,
+    # oldest first: the exit also shows in the last of them alone.
+    recent: list[Counted] = []
 
 
 class ExitsFile(BaseModel):

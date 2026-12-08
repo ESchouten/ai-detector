@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from math import ceil, hypot
 from typing import Protocol
 
-from aidetector.adapters.individuals.records import Finding
+from aidetector.adapters.individuals.records import Counted, Finding
 from aidetector.configuration import FindingConfig
 
 Point = tuple[float, float]
@@ -134,8 +134,28 @@ class ExitFinder:
                 counts.hits[cell] += 1
         if not over:
             return None
-        self._confirm(_exit(counts, self.rules))
+        counts.recent.append(_since(self.finding, counts))
+        while (
+            sum(counted.windows for counted in counts.recent[1:])
+            >= self.rules.recent_max
+        ):
+            del counts.recent[0]
+        self._confirm(_exit(counts, self.rules) or _recent_exit(counts, self.rules))
+        if counts.exit is not None:
+            counts.recent = []
         self.finding = counts.model_copy(deep=True)
+        if counts.exit is None:
+            # How far it is, for whoever reads the log of a place whose exit
+            # does not get found.
+            logger.info(
+                "Looking for where an individual comes out of %s: it let out "
+                "%d, at most %d of them were first seen at one spot, and a "
+                "point showed %d time(s) in a row",
+                self.place,
+                counts.windows,
+                max(counts.hits),
+                counts.times,
+            )
         return counts.exit
 
     def _confirm(self, point: Point | None) -> None:
@@ -171,6 +191,49 @@ class ExitFinder:
                 (counts.inside if outs else counts.outside)[cell] += 1
             for out in outs:
                 self._seen.setdefault(out, set()).update(cells)
+
+
+def _since(then: Finding, now: Finding) -> Counted:
+    """What was counted between two records of the same counts."""
+
+    def more(before: list[int], after: list[int]) -> dict[int, int]:
+        return {
+            cell: count - before[cell]
+            for cell, count in enumerate(after)
+            if count > before[cell]
+        }
+
+    return Counted(
+        windows=now.windows - then.windows,
+        hits=more(then.hits, now.hits),
+        inside=more(then.inside, now.inside),
+        outside=more(then.outside, now.outside),
+        seconds_inside=now.seconds_inside - then.seconds_inside,
+        seconds_outside=now.seconds_outside - then.seconds_outside,
+    )
+
+
+def _recent_exit(counts: Finding, rules: FindingConfig) -> Point | None:
+    """The exit as the last times the place let one out show it alone, the
+    fewest of them that do: what was counted while a camera could not see who
+    came out, as in the dark, would otherwise hide for days an exit that
+    shows as soon as it can."""
+    cells = len(counts.hits)
+    last = Finding(hits=[0] * cells, inside=[0] * cells, outside=[0] * cells)
+    for counted in reversed(counts.recent):
+        last.windows += counted.windows
+        last.seconds_inside += counted.seconds_inside
+        last.seconds_outside += counted.seconds_outside
+        for total, more in (
+            (last.hits, counted.hits),
+            (last.inside, counted.inside),
+            (last.outside, counted.outside),
+        ):
+            for cell, count in more.items():
+                total[cell] += count
+        if last.windows >= rules.recent_min and (point := _exit(last, rules)):
+            return point
+    return None
 
 
 def _exit(counts: Finding, rules: FindingConfig) -> Point | None:

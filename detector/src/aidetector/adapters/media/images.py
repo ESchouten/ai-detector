@@ -25,8 +25,16 @@ def shrink_image(image: Image, width_max: int) -> Image:
     width_max = even_width(width_max)
     if width <= width_max:
         return image
-    height_max = even_width(round(height * width_max / width))
-    return cv2.resize(image, (width_max, height_max), interpolation=cv2.INTER_AREA)
+    size = (width_max, even_width(round(height * width_max / width)))
+    # Halving averages each four pixels and takes a fraction of the time of
+    # averaging at any other ratio, which a camera cannot spare for every
+    # picture; what is left to shrink after it is less than half.
+    while width >= 2 * width_max and width % 2 == 0 and height % 2 == 0:
+        width, height = width // 2, height // 2
+        image = cv2.resize(image, (width, height), interpolation=cv2.INTER_AREA)
+    if (width, height) == size:
+        return image
+    return cv2.resize(image, size, interpolation=cv2.INTER_LINEAR)
 
 
 def encode_jpeg(image: Image, quality: int = 95) -> bytes:

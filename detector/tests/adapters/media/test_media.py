@@ -168,6 +168,20 @@ def test_shrink_does_not_upscale_and_uses_even_dimensions():
     assert shrink_image(shrunk, 400) is shrunk
 
 
+def test_shrinking_to_half_averages_each_four_pixels_and_any_size_is_reached():
+    image = np.random.default_rng(7).integers(0, 256, (96, 128, 3), dtype=np.uint8)
+    halved = image.reshape(48, 2, 64, 2, 3).mean(axis=(1, 3))
+    assert np.abs(shrink_image(image, 64) - halved).max() <= 0.5
+    quartered = image.reshape(24, 4, 32, 4, 3).mean(axis=(1, 3))
+    assert np.abs(shrink_image(image, 32) - quartered).max() <= 1
+    # Neither a whole number of times smaller, nor less than twice.
+    for width, shape in ((70, (52, 70, 3)), (50, (38, 50, 3))):
+        shrunk = shrink_image(image, width)
+        assert shrunk.shape == shape
+        # A flat picture stays flat however it is shrunk.
+        assert np.all(shrink_image(np.full_like(image, 90), width) == 90)
+
+
 def test_video_with_identical_timestamps_is_encodable(tmp_path):
     encoded = encode_video(
         (observation(), observation()), width=None, crf=28, padding=0.1

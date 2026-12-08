@@ -194,6 +194,8 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 | `let_out_min`             | `10`   | How many individuals the place must have let out before its exit is looked for                                                            |
 | `share_min`               | `0.5`  | An exit's cell had an individual first seen in at least this share of the times the place let one out                                     |
 | `contrast_min`            | `10`   | And individuals are first seen there at least this many times as often in those times as in the rest of the time                          |
+| `recent_min`              | `20`   | The exit is also looked for among the last individuals the place let out alone, from this many on: a camera that saw none of them come out for a night finds it the next day all the same |
+| `recent_max`              | `60`   | And among at most this many of them |
 | `found_min`               | `2`    | How many times in a row, each after the place let another one out, the exit must be found before it counts                                |
 | `moved_max`               | `0.05` | And it lies at most this far from where it was found the time before, as a fraction of the picture's width and height                     |
 

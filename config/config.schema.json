@@ -517,6 +517,18 @@
           "title": "Contrast Min",
           "type": "number"
         },
+        "recent_min": {
+          "description": "The exit is also looked for among the last individuals the place let out alone, from this many on: a camera that saw none of them come out for a night finds it the next day all the same.",
+          "exclusiveMinimum": 0,
+          "title": "Recent Min",
+          "type": "integer"
+        },
+        "recent_max": {
+          "description": "And among at most this many of them.",
+          "exclusiveMinimum": 0,
+          "title": "Recent Max",
+          "type": "integer"
+        },
         "found_min": {
           "description": "How many times in a row, each after the place let another one out, the exit must be found before it counts.",
           "exclusiveMinimum": 0,
@@ -541,6 +553,8 @@
         "let_out_min",
         "share_min",
         "contrast_min",
+        "recent_min",
+        "recent_max",
         "found_min",
         "moved_max"
       ],

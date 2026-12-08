@@ -72,8 +72,11 @@ class StreamSource:
             # Frames between samples are kept, evenly spread up to the retention,
             # so an event video stays smooth when an interval is set.
             self._next_keep[source] = sampled_at + self.interval / self.retention
+        # Shrunk outside the lock: the detector's other cameras do not wait for it.
+        kept = frame.at_width(self.width)
+        with self._condition:
             between = self._between.setdefault(source, deque(maxlen=self.retention))
-            between.append(frame.at_width(self.width))
+            between.append(kept)
             if sampled_at < self._next_sample[source]:
                 return
             self._next_sample[source] = sampled_at + self.interval

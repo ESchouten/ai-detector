@@ -485,8 +485,9 @@ class DepartureConfig(_ConfigModel):
         "the provider may speak."
     )
     named_max: PositiveDuration = Field(
-        description="Seconds before it was last inside, or before it came "
-        "over the exit, from which the provider's word counts."
+        description="Seconds before it was last inside from which the "
+        "provider's word counts. Not for a place with an exit, where "
+        "`late_max` says how much earlier the provider may speak."
     )
     unseen_max: PositiveDuration = Field(
         description="Seconds without its box after which another individual no "
@@ -501,6 +502,12 @@ class DepartureConfig(_ConfigModel):
         description="For a place with an exit: seconds one that came out waits "
         "for the place to say that it let it out; the camera may see it "
         "leave before the place says so."
+    )
+    late_max: PositiveDuration = Field(
+        description="For a place with an exit: seconds before one came out "
+        "within which the place must have let it out; one that comes out "
+        "later is another, which came through after the one let out went "
+        "unseen."
     )
 
 

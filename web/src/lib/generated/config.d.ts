@@ -227,7 +227,7 @@ export type OutsideMin = number;
  */
 export type NamedMin = number;
 /**
- * Seconds before it was last inside, or before it came over the exit, from which the provider's word counts.
+ * Seconds before it was last inside from which the provider's word counts. Not for a place with an exit, where `late_max` says how much earlier the provider may speak.
  */
 export type NamedMax = number;
 /**
@@ -242,6 +242,10 @@ export type AppearedMax = number;
  * For a place with an exit: seconds one that came out waits for the place to say that it let it out; the camera may see it leave before the place says so.
  */
 export type EarlyMax = number;
+/**
+ * For a place with an exit: seconds before one came out within which the place must have let it out; one that comes out later is another, which came through after the one let out went unseen.
+ */
+export type LateMax = number;
 /**
  * The picture is laid out in this many columns of cells; an individual first seen counts in its cell and the eight around it.
  */
@@ -598,6 +602,7 @@ export interface DepartureConfig {
 	unseen_max: UnseenMax;
 	appeared_max: AppearedMax;
 	early_max: EarlyMax;
+	late_max: LateMax;
 }
 /**
  * How the point where an individual comes out of a provider's place is found on a camera where it is not marked.

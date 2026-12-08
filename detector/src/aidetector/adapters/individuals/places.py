@@ -206,11 +206,10 @@ class ProviderPlace:
 
     def _let_out(self, came: datetime, late: datetime) -> tuple[datetime, str] | None:
         """When the place let out the one that came out at `came`, and who:
-        nobody that already named a track, or from more than `late_max`
-        before."""
+        nobody that already named a track, or from too long before."""
         outs = self.provider.left(
             self.name,
-            max(self._named_until, came - timedelta(seconds=self.rules.late_max)),
+            max(self._named_until, came - timedelta(seconds=self.rules.named_max)),
         )
         before = [out for out in outs if out[0] <= came]
         if before and self.provider.named(self.name, before[-1][0], came) is None:

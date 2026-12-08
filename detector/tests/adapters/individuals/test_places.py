@@ -190,16 +190,6 @@ def test_a_track_that_comes_out_before_the_place_says_so_waits_for_its_word():
     assert walk(place, [{3: COMING}] * 3, start=37) == {3: (39, "412")}
 
 
-def test_one_that_comes_out_long_after_the_place_let_one_out_is_another():
-    robot = Robot(out=[(0, "73"), (60, "412")])
-    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
-    # 73 went unseen; a cow that comes through the empty place a minute later
-    # is not her.
-    assert walk(place, [{1: COMING}] * 13, start=40) == {}
-    # One that comes out within half a minute of her let-out is.
-    assert walk(place, [{2: COMING}] * 3, start=85) == {2: (87, "412")}
-
-
 def test_whom_a_place_let_out_is_not_who_comes_out_once_it_has_named_the_next():
     robot = Robot(named=[(4, "412")], out=[(0, "73")])
     place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)

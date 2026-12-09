@@ -92,6 +92,39 @@ def test_accelerator_failure_falls_back_to_unwrapped_processor_session(
     assert "falling back" not in caplog.text
 
 
+def test_a_model_with_an_open_batch_runs_on_core_ml_one_picture_at_a_time(
+    tmp_path, monkeypatch, caplog
+):
+    import logging
+
+    import onnxruntime as ort
+
+    path = str(tmp_path / "model.onnx")
+    write_embedding_model(path)
+    expected = EmbeddingModel(path, "key", processor=True).embed([RED, GREEN, RED])
+    original = ort.InferenceSession
+
+    # Like Core ML, which cannot build a model whose batch is left open.
+    def core_ml(path, sess_options=None, **kwargs):
+        session = original(
+            path, sess_options=sess_options, providers=["CPUExecutionProvider"]
+        )
+        if not isinstance(session.get_inputs()[0].shape[0], int):
+            raise RuntimeError("Failed to create MLModel")
+        return session
+
+    monkeypatch.setattr(ort, "InferenceSession", core_ml)
+    monkeypatch.setattr(
+        ort,
+        "get_available_providers",
+        lambda: ["CoreMLExecutionProvider", "CPUExecutionProvider"],
+    )
+    caplog.set_level(logging.WARNING)
+    vectors = EmbeddingModel(path, "key").embed([RED, GREEN, RED])
+    assert "falling back" not in caplog.text
+    assert np.allclose(vectors, expected, atol=1e-6)
+
+
 def test_a_picture_the_model_gives_no_direction_is_like_nothing(tmp_path, caplog):
     path = str(tmp_path / "model.onnx")
     write_embedding_model(path, metadata={"mean": "0,0,0", "std": "1,1,1"})

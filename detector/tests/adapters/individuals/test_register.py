@@ -2387,3 +2387,29 @@ def test_truncated_zero_byte_npy_files_are_rebuilt_or_skipped(tmp_path):
     rebuilt_alike = register.alike_of(sid)
     assert rebuilt_alike is not None and len(rebuilt_alike) == 1
     register.close()
+
+
+def test_build_gray_excludes_colour_quarantined_without_sticking(tmp_path):
+    register = register_of(tmp_path)
+    img = np.full((32, 32, 3), 90, np.uint8)
+    vec = np.array([[1.0, 0.0, 0.0]], np.float32)
+    sid_keep = "5" * 32
+    sid_drop = "6" * 32
+    for sid, name in ((sid_keep, "10"), (sid_drop, "45")):
+        rec = SightingRecord(
+            id=sid,
+            camera="a" * 12,
+            label="cow",
+            track=1,
+            seen="2026-10-01T12:00:00",
+            crops=1,
+            monochrome=True,
+        )
+        register.save(rec, [img], vec, Given(name=name, by="agrigate"))
+    known = replace(register.known(), colour_quarantined=frozenset({sid_drop}))
+    with register._gray_lock:
+        gallery, _ = register._build_gray(known)
+    assert gallery.names == ("10",)
+    # Propagated colour exclusions must not leak into greyscale's own outlier set.
+    assert sid_drop not in register._gray_outliers
+    register.close()

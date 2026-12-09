@@ -52,6 +52,13 @@ OUTLIER_OTHER_MIN = 2
 OUTLIER_DIFF_MAX = -0.25
 OUTLIER_OTHER_MIN_SIM = 0.45
 OUTLIER_GAP_MIN = 0.20
+# Stricter duplicate-alias quarantine for provider-named individuals with fewer
+# than OUTLIER_OWN_MIN distinct sessions. Reuses OUTLIER_OWN_MIN as the matched
+# individual's sighting floor and OUTLIER_DIFF_MAX when a cross-session peer
+# sighting exists for the given name.
+OUTLIER_DUP_MIN_NAMES = 6
+OUTLIER_DUP_OTHER_MIN_SIM = 0.70
+OUTLIER_DUP_GAP_MIN = 0.30
 # A saved picture: its sighting's ID and its place among the sighting's pictures.
 Picture = tuple[str, int]
 
@@ -385,21 +392,12 @@ class Suspect:
     strength: float
 
 
-def _check_outlier(
-    sighting: NamedSighting,
-    own_idx: int,
-    start: int,
-    end: int,
+def _best_other(
     sub: NDArray[np.float32],
+    own_idx: int,
     names: tuple[str, ...],
     offsets: NDArray[np.intp],
-    counts: Counter[str],
-) -> Outlier | None:
-    own_a, own_b = int(offsets[own_idx]), int(offsets[own_idx + 1])
-    own_cols = np.concatenate([sub[:, own_a:start], sub[:, end:own_b]], axis=1)
-    if own_cols.shape[1] == 0:
-        return None
-    own_sim = _top_mean(own_cols)
+) -> tuple[float, float, str]:
     best_sim, second_sim, best_name = -9.0, -9.0, ""
     for other_idx, other_name in enumerate(names):
         if other_idx == own_idx:
@@ -409,11 +407,78 @@ def _check_outlier(
             second_sim, best_sim, best_name = best_sim, score, other_name
         elif score > second_sim:
             second_sim = score
+    return best_sim, second_sim, best_name
+
+
+def _cross_session_peers(
+    pos: int,
+    ordered: Sequence[NamedSighting],
+    starts: NDArray[np.intp],
+    sub: NDArray[np.float32],
+) -> NDArray[np.float32] | None:
+    target = ordered[pos]
+    parts = [
+        sub[:, int(starts[other]) : int(starts[other + 1])]
+        for other, candidate in enumerate(ordered)
+        if other != pos
+        and candidate.name == target.name
+        and candidate.session != target.session
+    ]
+    return np.concatenate(parts, axis=1) if parts else None
+
+
+def _check_outlier(
+    pos: int,
+    ordered: Sequence[NamedSighting],
+    own_idx: int,
+    starts: NDArray[np.intp],
+    sub: NDArray[np.float32],
+    names: tuple[str, ...],
+    offsets: NDArray[np.intp],
+    counts: Counter[str],
+    session_counts: Mapping[str, int],
+) -> Outlier | None:
+    sighting = ordered[pos]
+    best_sim, second_sim, best_name = _best_other(sub, own_idx, names, offsets)
+    if counts[sighting.name] >= OUTLIER_OWN_MIN:
+        own_a, own_b = int(offsets[own_idx]), int(offsets[own_idx + 1])
+        own_cols = np.concatenate(
+            [sub[:, own_a : int(starts[pos])], sub[:, int(starts[pos + 1]) : own_b]],
+            axis=1,
+        )
+        if own_cols.shape[1] > 0:
+            own_sim = _top_mean(own_cols)
+            if (
+                counts[best_name] >= OUTLIER_OTHER_MIN
+                and own_sim - best_sim < OUTLIER_DIFF_MAX
+                and best_sim >= OUTLIER_OTHER_MIN_SIM
+                and best_sim - second_sim >= OUTLIER_GAP_MIN
+            ):
+                return Outlier(
+                    sighting.id, sighting.name, best_name, own_sim, best_sim, second_sim
+                )
     if (
-        counts[best_name] >= OUTLIER_OTHER_MIN
-        and own_sim - best_sim < OUTLIER_DIFF_MAX
-        and best_sim >= OUTLIER_OTHER_MIN_SIM
-        and best_sim - second_sim >= OUTLIER_GAP_MIN
+        session_counts[sighting.name] >= OUTLIER_OWN_MIN
+        or len(names) < OUTLIER_DUP_MIN_NAMES
+    ):
+        return None
+    peer_cols = _cross_session_peers(pos, ordered, starts, sub)
+    # Use 0.0 when no independent cross-session peer exists so sort keys and
+    # Suspect.strength remain finite (same-session track splits cannot release
+    # each other).
+    own_sim = (
+        0.0 if peer_cols is None or not peer_cols.shape[1] else _top_mean(peer_cols)
+    )
+    peer_disagrees = (
+        peer_cols is None
+        or not peer_cols.shape[1]
+        or own_sim - best_sim < OUTLIER_DIFF_MAX
+    )
+    if (
+        peer_disagrees
+        and counts[best_name] >= OUTLIER_OWN_MIN
+        and best_sim >= OUTLIER_DUP_OTHER_MIN_SIM
+        and best_sim - second_sim >= OUTLIER_DUP_GAP_MIN
     ):
         return Outlier(
             sighting.id, sighting.name, best_name, own_sim, best_sim, second_sim
@@ -435,6 +500,10 @@ def find_outliers(
     if not candidates:
         return []
     counts = Counter(sighting.name for sighting in sightings)
+    sessions_by_name: dict[str, set[str]] = {name: set() for name in counts}
+    for sighting in sightings:
+        sessions_by_name[sighting.name].add(sighting.session)
+    session_counts = {name: len(seen) for name, seen in sessions_by_name.items()}
     names = tuple(sorted(counts))
     if len(names) < 3:
         return []
@@ -453,7 +522,11 @@ def find_outliers(
     checks = [
         pos
         for pos, sighting in enumerate(ordered)
-        if sighting.id in candidates and counts[sighting.name] >= OUTLIER_OWN_MIN
+        if sighting.id in candidates
+        and (
+            counts[sighting.name] >= OUTLIER_OWN_MIN
+            or len(names) >= OUTLIER_DUP_MIN_NAMES
+        )
     ]
     outliers: list[Outlier] = []
     batch_pos = 0
@@ -474,14 +547,15 @@ def find_outliers(
         for pos in group_ids:
             span = lengths[pos]
             found = _check_outlier(
-                ordered[pos],
+                pos,
+                ordered,
                 index[ordered[pos].name],
-                int(starts[pos]),
-                int(starts[pos + 1]),
+                starts,
                 sim[cursor : cursor + span],
                 names,
                 offsets,
                 counts,
+                session_counts,
             )
             if found is not None:
                 outliers.append(found)

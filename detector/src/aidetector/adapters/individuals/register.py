@@ -181,17 +181,13 @@ LOOKING = 1.0
 # A track that came by a name is followed for a time, or until it has gone. A
 # picture of it is taken every so often. The box has to cover a share of the
 # frame, a larger one when it touches one edge, and never two, with little of
-# it under another box. A picture that is less like those taken before it than
-# `same_min`, on average, shows another individual, which the tracker went on
-# with: the pictures end before it. While another box covers a share of it, or
-# it of the other, no picture is taken, since a tracker may then go on with
-# the other one; the first picture after has to be as like those before as
-# `contact_same_min`, which asks more; with none before, the model that
-# recognises says whether it is the same one when it is sure, and otherwise
-# the picture has to be as like the pictures saved of the track before it had
-# the name. A tracker may also lose a track and go on with it under a new number:
+# it under another box. A picture whose highest similarity to those taken before
+# it is below `same_min` shows another individual, which the tracker went on
+# with: the pictures end before it. While another individual covers more than
+# `covered_max` of it, the picture is still checked for track continuity but not
+# kept. A tracker may also lose a track and go on with it under a new number:
 # a new track near where a followed one was lost moments before goes on under
-# its name and with its pictures when it is as like them as after a touch. Of
+# its name and with its pictures when its similarity meets `lost_same_min`. Of
 # the pictures the ones are kept that are less like every picture kept under
 # the name than `alike_max`, and they are saved as a sighting with the name:
 # what differs teaches a model most, be it another side, another light or
@@ -229,6 +225,10 @@ class Known:
     suspects: tuple[SuspectSighting, ...] = ()
     # Uncapped IDs of auto-quarantined provider-named sightings (colour and grey).
     quarantined: frozenset[str] = frozenset()
+    # Colour-gallery auto-quarantined IDs only, propagated one-way into the
+    # greyscale gallery so colour evidence holds without making greyscale flags
+    # sticky across rebuilds.
+    colour_quarantined: frozenset[str] = frozenset()
 
 
 _NOTHING_KNOWN = Known(None, {}, Gallery.of(()), None)
@@ -1168,6 +1168,8 @@ class Register:
         rows: list[tuple[str, str, SightingRecord]] = []
         with self._lock:
             for sighting_id, name in known.names.items():
+                if sighting_id in known.colour_quarantined:
+                    continue
                 record = self._record(sighting_id)
                 if record is not None:
                     rows.append((sighting_id, name, record))
@@ -1429,9 +1431,8 @@ class Register:
             item for item in self._gray_suspects if item.id in provided_ids
         )
         suspects = _merge_suspects(suspects, gray_suspects)
-        quarantined = frozenset(item.id for item in outliers) | (
-            self._gray_outliers & provided_ids
-        )
+        colour_quarantined = frozenset(item.id for item in outliers)
+        quarantined = colour_quarantined | (self._gray_outliers & provided_ids)
         known = Known(
             signature,
             names,
@@ -1443,6 +1444,7 @@ class Register:
             discarded,
             suspects,
             quarantined,
+            colour_quarantined,
         )
         if async_threshold:
             self._thresholds.submit(

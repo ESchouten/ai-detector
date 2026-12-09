@@ -62,6 +62,7 @@ from aidetector.adapters.individuals.scoring import (
     find_outliers,
     find_suspects,
     self_set_threshold,
+    usable_rows,
     with_coat,
 )
 from aidetector.adapters.media import MediaError
@@ -235,17 +236,12 @@ _NOTHING_KNOWN = Known(None, {}, Gallery.of(()), None)
 _NO_VECTORS = np.empty((0, 0), np.float32)
 
 
-def _usable_rows(vectors: NDArray[np.floating]) -> NDArray[np.bool_]:
-    norms = np.linalg.norm(vectors, axis=1)
-    return np.isfinite(norms) & (norms > 0)
-
-
 def _is_usable_vector(vector: NDArray[np.floating]) -> bool:
     return bool(np.isfinite(vector).all() and float(np.linalg.norm(vector)) > 0.0)
 
 
 def _mean(vectors: NDArray[np.float32]) -> NDArray[np.float32]:
-    mean = vectors[_usable_rows(vectors)].mean(axis=0)
+    mean = vectors[usable_rows(vectors)].mean(axis=0)
     return mean / np.linalg.norm(mean)
 
 
@@ -254,7 +250,7 @@ def _comparable(vectors: NDArray[np.floating]) -> bool:
     broken would spoil the adaptation and every score."""
     if vectors.ndim != 2 or not len(vectors) or not np.isfinite(vectors).all():
         return False
-    usable = _usable_rows(vectors)
+    usable = usable_rows(vectors)
     return bool(usable.any() and np.linalg.norm(vectors[usable].mean(axis=0)) > 0)
 
 
@@ -1064,6 +1060,10 @@ class Register:
             tuple[tuple[int, int, int] | None, Gallery, float | None] | None
         ) = None
         self._gray_pending: tuple[int, int, int] | None = None
+        # Latest greyscale-gallery flags (guarded by `self._lock`) so daytime
+        # reloads caused by new colour namings do not drop them from seen.json.
+        self._gray_outliers: frozenset[str] = frozenset()
+        self._gray_suspects: tuple[SuspectSighting, ...] = ()
         # Live snapshot persisted to seen.json; read lazily once on first write.
         self._seen: SeenFile | None = None
         # The coat details each named sighting shares with the others' pictures.
@@ -1100,9 +1100,15 @@ class Register:
         if cached is not None:
             return cached
         stored = sighting / f"vectors-{model.key}.npy"
+        vectors: NDArray[np.float32] | None = None
         if stored.exists():
-            vectors = np.load(stored)
-        else:
+            try:
+                vectors = np.load(stored).astype(np.float32)
+            except (OSError, ValueError, EOFError):
+                logger.warning(
+                    "Rebuilding unreadable embeddings of sighting %s", record.id
+                )
+        if vectors is None:
             vectors = model.embed(_model_pictures(sighting, record))
             _save_npy(stored, vectors)
         self._cached_vectors[record.id] = vectors
@@ -1123,7 +1129,7 @@ class Register:
         if stored.exists():
             try:
                 loaded = np.load(stored).astype(np.float32)
-            except (OSError, ValueError):
+            except (OSError, ValueError, EOFError):
                 logger.warning(
                     "Rebuilding unreadable greyscale embeddings of sighting %s",
                     record.id,
@@ -1208,14 +1214,17 @@ class Register:
             )
         )
         gray_quarantined = frozenset(item.id for item in outliers)
-        if gray_suspects or gray_quarantined:
-            with self._lock:
-                if self._known.signature == known.signature:
-                    self._known = replace(
-                        self._known,
-                        suspects=_merge_suspects(self._known.suspects, gray_suspects),
-                        quarantined=self._known.quarantined | gray_quarantined,
-                    )
+        with self._lock:
+            self._gray_outliers = gray_quarantined
+            self._gray_suspects = gray_suspects
+            if self._known.signature == known.signature and (
+                gray_suspects or gray_quarantined
+            ):
+                self._known = replace(
+                    self._known,
+                    suspects=_merge_suspects(self._known.suspects, gray_suspects),
+                    quarantined=self._known.quarantined | gray_quarantined,
+                )
         self._gray_cache = (known.signature, gallery, threshold)
         logger.info(
             "Infrared greyscale gallery: %d individual(s) from %d sighting(s); "
@@ -1250,6 +1259,9 @@ class Register:
         if self.model is None or not known.names:
             with self._gray_lock:
                 self._gray_cache = None
+            with self._lock:
+                self._gray_outliers = frozenset()
+                self._gray_suspects = ()
             return None
         with self._gray_lock:
             if self._gray_cache is not None and self._gray_cache[0] == known.signature:
@@ -1273,16 +1285,16 @@ class Register:
                 return None
             try:
                 vectors = np.load(stored).astype(np.float32)
-            except (OSError, ValueError):
+            except (OSError, ValueError, EOFError):
                 logger.warning(
                     "Skipping unreadable later pictures of sighting %s", sighting
                 )
                 return None
             if vectors.ndim != 2 or not len(vectors):
                 return None
-            norms = np.linalg.norm(vectors, axis=1, keepdims=True)
-            usable = np.isfinite(norms[:, 0]) & (norms[:, 0] > 0)
-            self._later[sighting] = vectors[usable] / norms[usable]
+            usable = usable_rows(vectors)
+            norms = np.linalg.norm(vectors[usable], axis=1, keepdims=True)
+            self._later[sighting] = vectors[usable] / norms
         return self._later[sighting]
 
     def _provided_names(self) -> dict[str, Given]:
@@ -1413,6 +1425,13 @@ class Register:
             ),
             "not set yet" if threshold is None else f"{threshold:.3f}",
         )
+        gray_suspects = tuple(
+            item for item in self._gray_suspects if item.id in provided_ids
+        )
+        suspects = _merge_suspects(suspects, gray_suspects)
+        quarantined = frozenset(item.id for item in outliers) | (
+            self._gray_outliers & provided_ids
+        )
         known = Known(
             signature,
             names,
@@ -1423,7 +1442,7 @@ class Register:
             confirmed,
             discarded,
             suspects,
-            frozenset(item.id for item in outliers),
+            quarantined,
         )
         if async_threshold:
             self._thresholds.submit(
@@ -1576,7 +1595,13 @@ class Register:
                     record = SightingRecord.model_validate_json(
                         (folder / "sighting.json").read_bytes()
                     )
-                except (FileNotFoundError, ValidationError, ValueError):
+                except (
+                    EOFError,
+                    FileNotFoundError,
+                    OSError,
+                    ValidationError,
+                    ValueError,
+                ):
                     logger.warning("Skipping unreadable sighting %s", folder.name)
                     continue
                 self._index[record.id] = (record.seen, mean)
@@ -1763,18 +1788,20 @@ class Register:
         except FileNotFoundError:
             return None
         stored = folder / f"likeness-{self.likeness.key}.npy"
-        if not stored.exists():
-            _save_npy(stored, self.alike(_model_pictures(folder, record)))
-        try:
-            vectors = np.load(stored).astype(np.float32)
-        except (OSError, ValueError):
-            logger.warning(
-                "Skipping unreadable likeness pictures of sighting %s", sighting
-            )
-            return None
+        vectors: NDArray[np.float32] | None = None
+        if stored.exists():
+            try:
+                vectors = np.load(stored).astype(np.float32)
+            except (OSError, ValueError, EOFError):
+                logger.warning(
+                    "Rebuilding unreadable likeness pictures of sighting %s", sighting
+                )
+        if vectors is None:
+            vectors = self.alike(_model_pictures(folder, record)).astype(np.float32)
+            _save_npy(stored, vectors)
         if vectors.ndim != 2 or not len(vectors):
             return None
-        usable = _usable_rows(vectors)
+        usable = usable_rows(vectors)
         if not usable.all():
             logger.warning(
                 "Ignoring %d unusable likeness embedding(s) of sighting %s",
@@ -2346,7 +2373,7 @@ class TrackIdentifier:
         if not visit.pictures:
             return []
         pictures, same = visit.same(self.register.same)
-        same_ok = _usable_rows(same)
+        same_ok = usable_rows(same)
         clear = [
             index
             for index, seen in enumerate(pictures)
@@ -2839,11 +2866,15 @@ class TrackIdentifier:
             decided = self._decided(source, known, wait_gray=False)
             by_name: dict[str, SeenIndividual] = {}
             unnamed = 0
+            known_name_set = set(known.names.values())
             for track_id, track in tracks.items():
                 if (now - track.last).total_seconds() >= GONE:
                     continue
                 individual = decided.get(track_id)
                 if individual is None or individual.name is None:
+                    unnamed += 1
+                    continue
+                if track.given is None and individual.name not in known_name_set:
                     unnamed += 1
                     continue
                 since = track.first.isoformat()

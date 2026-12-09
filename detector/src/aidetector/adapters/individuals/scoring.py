@@ -79,14 +79,14 @@ class NamedSighting:
         return np.concatenate([self.vectors, self.later])
 
 
-def _usable_mask(vectors: NDArray[np.floating]) -> NDArray[np.bool_]:
+def usable_rows(vectors: NDArray[np.floating]) -> NDArray[np.bool_]:
     """Rows that are finite and have positive norm (excludes broken zero rows)."""
     norms = np.linalg.norm(vectors, axis=1)
     return np.isfinite(norms) & (norms > 0)
 
 
 def _sighting_mean(vectors: NDArray[np.floating]) -> NDArray[np.float64] | None:
-    usable = _usable_mask(vectors)
+    usable = usable_rows(vectors)
     if not usable.any():
         return None
     return vectors[usable].mean(axis=0, dtype=np.float64)
@@ -95,7 +95,7 @@ def _sighting_mean(vectors: NDArray[np.floating]) -> NDArray[np.float64] | None:
 def _centred_l2(vectors: Vectors, centre: NDArray[np.float64]) -> Vectors:
     """Centre and L2-normalise usable rows while keeping broken rows at zero."""
     out = np.zeros(vectors.shape, np.float32)
-    usable = _usable_mask(vectors)
+    usable = usable_rows(vectors)
     if usable.any():
         out[usable] = _l2(vectors[usable].astype(np.float64) - centre)
     return out
@@ -174,7 +174,7 @@ class Adaptation:
 
     def __call__(self, vectors: Vectors) -> Vectors:
         adapted = np.zeros(vectors.shape, np.float32)
-        usable = _usable_mask(vectors)
+        usable = usable_rows(vectors)
         if not usable.any():
             return adapted
         moved = vectors[usable].astype(np.float64) - self.centre

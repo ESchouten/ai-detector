@@ -2314,3 +2314,76 @@ def test_keep_records_monochrome_flag_on_sighting(tmp_path):
     )
     assert record.monochrome is True
     register.close()
+
+
+def test_gray_quarantine_survives_subsequent_provide_until_person_reviews(tmp_path):
+    register = register_of(tmp_path)
+    img = np.full((32, 32, 3), 90, np.uint8)
+    vec = np.array([[1.0, 0.0, 0.0]], np.float32)
+    sid_gray = "1" * 32
+    sid_new = "2" * 32
+    for sid, name in ((sid_gray, "45"), (sid_new, "10")):
+        rec = SightingRecord(
+            id=sid,
+            camera="a" * 12,
+            label="cow",
+            track=1,
+            seen="2026-10-01T12:00:00",
+            crops=1,
+        )
+        register.save(rec, [img], vec, Given(name=name, by="agrigate"))
+    with register._lock:
+        register._gray_outliers = frozenset({sid_gray})
+    sid_extra = "3" * 32
+    rec_extra = SightingRecord(
+        id=sid_extra,
+        camera="a" * 12,
+        label="cow",
+        track=2,
+        seen="2026-10-01T13:00:00",
+        crops=1,
+    )
+    register.save(rec_extra, [img], vec, Given(name="10", by="agrigate"))
+    # Reload triggered by a new provider sighting retains the greyscale flag.
+    assert sid_gray in register.known().quarantined
+    # Naming the sighting manually releases it on the next reload.
+    (register.directory / "names.json").write_text(
+        json.dumps({"version": 1, "names": {sid_gray: "89"}}), encoding="utf-8"
+    )
+    assert sid_gray not in register.known().quarantined
+    register.close()
+
+
+def test_truncated_zero_byte_npy_files_are_rebuilt_or_skipped(tmp_path):
+    register = register_of(tmp_path)
+    assert register.model is not None
+    img = np.full((32, 32, 3), (40, 80, 140), np.uint8)
+    vec = np.array([[1.0, 0.0, 0.0]], np.float32)
+    sid = "4" * 32
+    rec = SightingRecord(
+        id=sid,
+        camera="a" * 12,
+        label="cow",
+        track=1,
+        seen="2026-10-01T12:00:00",
+        crops=1,
+    )
+    register.save(rec, [img], vec, Given(name="10", by="agrigate"))
+    folder = register.sightings / sid
+    (folder / f"vectors-{register.model.key}.npy").write_bytes(b"")
+    (folder / f"gray-{register.model.key}.npy").write_bytes(b"")
+    (folder / f"later-{register.model.key}.npy").write_bytes(b"")
+    (folder / f"likeness-{register.likeness.key}.npy").write_bytes(b"")
+    register._cached_vectors.clear()
+    register._cached_gray.clear()
+    register._later.clear()
+    register._index = None
+    assert register._sighting_index() == {}
+    rebuilt_vec = register._vectors(register.model, folder, rec)
+    assert len(rebuilt_vec) == 1
+    rebuilt_gray, mono = register._gray_vectors(register.model, rec)
+    assert len(rebuilt_gray) == 1 and not mono
+    assert register._later_vectors(register.model.key, sid) is None
+    rebuilt_alike = register.alike_of(sid)
+    assert rebuilt_alike is not None and len(rebuilt_alike) == 1
+    register.close()

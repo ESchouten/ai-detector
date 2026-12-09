@@ -14,7 +14,7 @@ camera where a place is not marked at all, that point is found by itself
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol
@@ -84,6 +84,7 @@ class ProviderPlace:
         rules: DepartureConfig,
         exit: Point | None = None,
         finder: ExitFinder | None = None,
+        peers: Collection[str] = (),
     ):
         self.name = name
         self.area = area
@@ -93,6 +94,8 @@ class ProviderPlace:
         self.finding = None if finder is None else finder.finding
         self.provider = provider
         self.rules = rules
+        self._peers: tuple[str, ...] = ()
+        self.watch_peers(peers)
         self._stays: dict[int, _Stay] = {}
         # What the provider said until here has named a track.
         self._named_until = datetime.min
@@ -103,6 +106,36 @@ class ProviderPlace:
         # individual is refused again within `repeat_max`.
         self._last_refusal: tuple[datetime, str, int] | None = None
         self._cancelled: list[int] = []
+
+    @property
+    def peers(self) -> tuple[str, ...]:
+        """Other watched place names checked when filtering delayed let-outs."""
+        return self._peers
+
+    def watch_peers(self, peers: Collection[str]) -> None:
+        """Remember the other watched places on the same provider so delayed
+        let-outs can be dropped once the individual appeared elsewhere. Ignores
+        this place's own name (case-insensitively) when two cameras watch it."""
+        seen = {self.name.casefold()}
+        unique: list[str] = []
+        for peer in peers:
+            key = peer.casefold()
+            if key not in seen:
+                seen.add(key)
+                unique.append(peer)
+        self._peers = tuple(unique)
+
+    def _seen_elsewhere(self, after: datetime, until: datetime, name: str) -> bool:
+        """Whether `name` was named or let out at another watched place strictly
+        after `after` and no later than `until`."""
+        return any(
+            self.provider.named(peer, after, until) == name
+            or any(
+                who == name and event_at <= until
+                for event_at, who, _ in self.provider.left(peer, after)
+            )
+            for peer in self._peers
+        )
 
     def _watch(self, now: datetime, boxes: Mapping[int, Box]) -> None:
         for track_id, stay in list(self._stays.items()):
@@ -231,7 +264,17 @@ class ProviderPlace:
         )
         before = [out for out in outs if out[0] <= came]
         if before and self.provider.named(self.name, before[-1][0], came) is None:
-            return before[-1]
+            out_at, name, kind = before[-1]
+            if not self._seen_elsewhere(out_at, came, name):
+                return before[-1]
+            self._named_until = out_at
+            logger.info(
+                "Ignoring stale let-out of %s from %s (%s): seen at another watched "
+                "place before track arrived",
+                name,
+                self.name,
+                kind,
+            )
         return next((out for out in outs if came < out[0] <= late), None)
 
     def _check_repeated_refusal(self, now: datetime, boxes: Mapping[int, Box]) -> None:
@@ -364,12 +407,19 @@ class Places:
         finding: FindingConfig,
         kept: Mapping[str, Finding],
     ):
+        self._marked = tuple(marked)
         self._places = list(marked)
         self._known = {place.name.lower() for place in marked}
         self._provider = provider
         self._departure = departure
         self._finding = finding
         self._kept = kept
+
+    @property
+    def watched(self) -> tuple[ProviderPlace, ...]:
+        """Configured marked places passed at construction, excluding
+        unmarked or auto-discovered provider entries."""
+        return self._marked
 
     def __iter__(self) -> Iterator[ProviderPlace]:
         for names in self._provider.places():

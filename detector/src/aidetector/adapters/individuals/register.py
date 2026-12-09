@@ -27,7 +27,7 @@ from pydantic import ValidationError
 from aidetector.adapters.individuals.coat import CoatModel, Described
 from aidetector.adapters.individuals.embedding import EmbeddingModel
 from aidetector.adapters.individuals.grouping import group
-from aidetector.adapters.individuals.places import ProviderPlace
+from aidetector.adapters.individuals.places import Places, ProviderPlace
 from aidetector.adapters.individuals.readers import Reader, Reading, around
 from aidetector.adapters.individuals.records import (
     CameraSeen,
@@ -2351,6 +2351,26 @@ class TrackIdentifier:
         places = list(self._places.get(source, ()))
         if not places:
             return
+        watched = [
+            entry
+            for group in self._places.values()
+            for entry in (
+                group.watched
+                if isinstance(group, Places)
+                else (p for p in group if p.area is not None or p.exit is not None)
+            )
+        ]
+        for place in places:
+            place.watch_peers(
+                (
+                    *place.peers,
+                    *(
+                        other.name
+                        for other in watched
+                        if other.provider is place.provider
+                    ),
+                )
+            )
         height, width = observation.image.shape[:2]
         boxes = {
             track_id: (box.x1 / width, box.y1 / height, box.x2 / width, box.y2 / height)

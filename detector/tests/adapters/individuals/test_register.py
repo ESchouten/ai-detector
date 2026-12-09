@@ -2159,3 +2159,74 @@ def test_refusal_cancellation_follows_take_over_handoff(tmp_path, monkeypatch):
     register.flush()
     assert provided(register, "agrigate") == {}
     assert not (register.sightings / stub_id).exists()
+
+
+def test_track_identifier_keeps_places_lazy_and_excludes_unmarked_twin_peers(tmp_path):
+    class DynamicProvider:
+        name = "agrigate"
+
+        def __init__(self):
+            self.discovered: list[tuple[str, ...]] = [
+                ("Robot 1",),
+                ("Melkrobot 1 (Master)",),
+                ("Robot 2",),
+            ]
+            self.outs: dict[str, list[tuple[datetime, str, str]]] = {
+                "robot 1": [(datetime(2026, 10, 1, 12, 0, 10), "80", "visitEnded")],
+                "melkrobot 1 (master)": [
+                    (datetime(2026, 10, 1, 12, 0, 14), "80", "visitEnded")
+                ],
+                "robot 2": [],
+            }
+
+        def places(self):
+            return list(self.discovered)
+
+        def named(self, place, after, until):
+            hits = [
+                who
+                for moment, who, _ in self.outs.get(place.lower(), ())
+                if after < moment <= until
+            ]
+            return hits[-1] if hits else None
+
+        def serving(self, place, when):
+            return False
+
+        def left(self, place, after):
+            return [e for e in self.outs.get(place.lower(), ()) if e[0] > after]
+
+        def identified(self, place, after):
+            return None
+
+    provider = DynamicProvider()
+    register = register_of(tmp_path)
+    finding = FindingConfig(**cow()["providers"]["finding"])
+    exit_dot = (0.16, 0.29)
+    cam2 = "rtsp://camera.invalid/stream2"
+    r1 = ProviderPlace("Robot 1", None, provider, DEPARTURE, exit_dot)
+    r2 = ProviderPlace("Robot 2", None, provider, DEPARTURE, exit_dot)
+    p1 = Places([r1], provider, DEPARTURE, finding, {})
+    p2 = Places([r2], provider, DEPARTURE, finding, {})
+    identifier = TrackIdentifier(register, {SOURCE: p1, cam2: p2})
+
+    # A place reported only after startup must still be picked up lazily.
+    provider.discovered.append(("Robot 3",))
+    for s in range(20, 24):
+        identifier.observe(SOURCE, observation(1, s, [(1, "412", PLACES[0])]))
+    assert "Robot 3" in {p.name for p in p1}
+    # Only marked Robot 2 becomes a peer — never the unmarked Melkrobot twin.
+    assert r1.peers == ("Robot 2",)
+    assert identifier._tracks[SOURCE][1].given is not None
+    assert identifier._tracks[SOURCE][1].given.name == "80"
+
+    # When cow 73 appears at watched Robot 2 before the track arrives, drop it.
+    provider.outs["robot 1"].append(
+        (datetime(2026, 10, 1, 12, 1, 0), "73", "visitEnded")
+    )
+    provider.outs["robot 2"].append((datetime(2026, 10, 1, 12, 1, 10), "73", "refused"))
+    for s in range(20, 38):
+        obs = observation(1, s, [(2, "233", PLACES[0])])
+        identifier.observe(SOURCE, replace(obs, date=obs.date + timedelta(minutes=1)))
+    assert identifier._tracks[SOURCE][2].given is None
+    register.close()

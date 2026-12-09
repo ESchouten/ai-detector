@@ -43,6 +43,19 @@ def input_size(path: str) -> int:
     return max(sizes)
 
 
+def _open_batch(path: str) -> str | None:
+    """The name of the model's batch dimension when it is left open."""
+    import onnx
+
+    try:
+        model = onnx.load(path, load_external_data=False)
+    except OSError:
+        # ONNX Runtime says what is wrong with the file when it opens it.
+        return None
+    batch = model.graph.input[0].type.tensor_type.shape.dim[0]
+    return None if batch.HasField("dim_value") else batch.dim_param or None
+
+
 def model_key(path: str) -> str:
     """Name embeddings by the model file that made them."""
     digest = hashlib.sha256()
@@ -110,8 +123,16 @@ class EmbeddingModel:
         if processor:
             self._session: Any = processor_session(path)
         else:
+            options = ort.SessionOptions()
+            if "CoreMLExecutionProvider" in ort.get_available_providers() and (
+                open_batch := _open_batch(path)
+            ):
+                # Core ML cannot plan a model whose batch is left open, such as
+                # a vision transformer, whose reshapes depend on it; one
+                # picture at a time it runs the whole model.
+                options.add_free_dimension_override_by_name(open_batch, 1)
             try:
-                self._session = ort.InferenceSession(path)
+                self._session = ort.InferenceSession(path, sess_options=options)
             except _accelerator_errors() as error:
                 logger.warning(
                     "Could not open embedding model %s on the accelerator (%s); "

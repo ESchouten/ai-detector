@@ -1,6 +1,7 @@
 """Process-scoped inference setup and isolated third-party compatibility hooks."""
 
 import faulthandler
+import hashlib
 import json
 import logging
 import os
@@ -308,7 +309,7 @@ def inference_runtime(
             )
             resources.callback(compiled.close)
         _install_sessions(
-            profiles, scratch, resources, ort, providers, directml, compiled
+            profiles, scratch, resources, ort, providers, directml, compiled, cache
         )
         logger.info(
             "ONNX execution providers: %s; CPU worker spinning disabled",
@@ -411,6 +412,7 @@ def _install_sessions(
     selection: ProviderSelection,
     directml: ProviderSelection | None,
     compiled: CompiledModels | None,
+    cache: Path | None,
 ) -> None:
     # Ultralytics exposes neither session options nor Windows ML devices, so its
     # sessions are created through this factory until the runtime scope ends.
@@ -452,7 +454,10 @@ def _install_sessions(
         return original_session(
             path_or_bytes,
             sess_options=options,
-            providers=[(name, _provider_options(name)) for name in selection.names],
+            providers=[
+                (name, _provider_options(name, path_or_bytes, cache, ort))
+                for name in selection.names
+            ],
             **kwargs,
         )
 
@@ -495,12 +500,26 @@ def _device_options(
     return {}
 
 
-def _provider_options(name: str) -> dict[str, str]:
-    if name == "CoreMLExecutionProvider":
-        return {
-            "ModelFormat": "MLProgram",
-            "SpecializationStrategy": "FastPrediction",
-            "EnableOnSubgraphs": "1",
-            "AllowLowPrecisionAccumulationOnGPU": "1",
-        }
-    return {}
+def _provider_options(
+    name: str, model: Any, cache: Path | None, ort: Any
+) -> dict[str, str]:
+    if name != "CoreMLExecutionProvider":
+        return {}
+    options = {
+        "ModelFormat": "MLProgram",
+        "SpecializationStrategy": "FastPrediction",
+        "EnableOnSubgraphs": "1",
+        "AllowLowPrecisionAccumulationOnGPU": "1",
+    }
+    if cache is not None and not isinstance(model, bytes):
+        # Core ML compiles a model at every start, minutes for a large one,
+        # unless it may keep what it compiled. Kept per model file and runtime:
+        # Core ML would reuse it for another file at the same path.
+        with Path(model).open("rb") as file:
+            key = hashlib.file_digest(
+                file, lambda: hashlib.sha256(ort.__version__.encode())
+            )
+        directory = cache / "core-ml" / key.hexdigest()
+        directory.mkdir(parents=True, exist_ok=True)
+        options["ModelCacheDirectory"] = str(directory)
+    return options

@@ -688,6 +688,34 @@ def test_onnx_models_and_an_explicit_provider_stay_with_onnx_runtime(
     assert calls[0]["providers"] == [("CPUExecutionProvider", {})]
 
 
+def test_core_ml_keeps_what_it_compiled_for_each_model_file(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(
+        ort,
+        "get_available_providers",
+        lambda: ["CoreMLExecutionProvider", "CPUExecutionProvider"],
+    )
+    monkeypatch.setattr(
+        ort, "InferenceSession", lambda *args, **kwargs: calls.append(kwargs)
+    )
+    first, second = tmp_path / "first.onnx", tmp_path / "second.onnx"
+    first.write_bytes(b"one model")
+    second.write_bytes(b"another model")
+    models = (ModelRequirements(str(first), image_size=224, batch_size=1),)
+    with inference_runtime(OnnxConfig(), models, "default", cache=tmp_path / "cache"):
+        for path in (first, second, first):
+            ort.InferenceSession(str(path))
+
+    folders = [dict(call["providers"])["CoreMLExecutionProvider"] for call in calls]
+    kept = [Path(options["ModelCacheDirectory"]) for options in folders]
+    assert kept[0] == kept[2] != kept[1]
+    assert all(
+        folder.is_dir() and folder.parent.parent == tmp_path / "cache"
+        for folder in kept
+    )
+
+
 def test_unavailable_explicit_onnx_provider_is_not_replaced_by_core_ml(
     monkeypatch, cpu_provider_only
 ):

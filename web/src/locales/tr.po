@@ -4472,13 +4472,11 @@ msgstr "Bu hazır ayar daha yeni bir model gibi yeni ayarlar aldığında kimlik
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Açık. Bu hazır ayarın yeni ayarları alınmaz."
 
-#: src/lib/remote/identities.remote.ts
-msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
-msgstr "Modeliniz şu anda bu bağlantıdan indirilemiyor. Bağlantıyı kontrol edin veya daha sonra yeniden deneyin."
+#~ msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
+#~ msgstr "Modeliniz şu anda bu bağlantıdan indirilemiyor. Bağlantıyı kontrol edin veya daha sonra yeniden deneyin."
 
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "Your own model"
-msgstr "Kendi modeliniz"
+#~ msgid "Your own model"
+#~ msgstr "Kendi modeliniz"
 
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
@@ -4592,13 +4590,11 @@ msgstr "Her ad ve adların altında saklanan tüm resimler kalıcı olarak silin
 msgid "Delete all"
 msgstr "Tümünü sil"
 
-#: src/lib/individuals.ts
-msgid "Use an http:// or https:// link or a local file path ending in .onnx."
-msgstr "http:// veya https:// bağlantısı ya da .onnx ile biten yerel bir dosya yolu kullanın."
+#~ msgid "Use an http:// or https:// link or a local file path ending in .onnx."
+#~ msgstr "http:// veya https:// bağlantısı ya da .onnx ile biten yerel bir dosya yolu kullanın."
 
-#: src/lib/remote/identities.remote.ts
-msgid "This model file was not found on this computer. Check the path and try again."
-msgstr "Bu model dosyası bu bilgisayarda bulunamadı. Yolu kontrol edip tekrar deneyin."
+#~ msgid "This model file was not found on this computer. Check the path and try again."
+#~ msgstr "Bu model dosyası bu bilgisayarda bulunamadı. Yolu kontrol edip tekrar deneyin."
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
@@ -4634,9 +4630,8 @@ msgstr[1] "# çıkış"
 msgid "Looking on {0}: {1} so far."
 msgstr "{0} üzerinde aranıyor: şimdiye kadar {1}."
 
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-msgstr "Varsa onları tanıyan bir ONNX modelinin bağlantısı veya bu bilgisayardaki yerel yolu. Model olmadan da takip edilip adlandırılır ve fotoğrafları saklanır."
+#~ msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
+#~ msgstr "Varsa onları tanıyan bir ONNX modelinin bağlantısı veya bu bilgisayardaki yerel yolu. Model olmadan da takip edilip adlandırılır ve fotoğrafları saklanır."
 
 #. 0: recentMoment(entry.updated)
 #: src/routes/(admin)/identities/+page.svelte

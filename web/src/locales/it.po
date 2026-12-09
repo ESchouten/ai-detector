@@ -4491,13 +4491,11 @@ msgstr "Quando questa preimpostazione riceve impostazioni più recenti, come un 
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Attive. Le impostazioni più recenti di questa preimpostazione non vengono adottate."
 
-#: src/lib/remote/identities.remote.ts
-msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
-msgstr "Il tuo modello non può essere scaricato da questo link in questo momento. Controlla il link o riprova più tardi."
+#~ msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
+#~ msgstr "Il tuo modello non può essere scaricato da questo link in questo momento. Controlla il link o riprova più tardi."
 
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "Your own model"
-msgstr "Il tuo modello"
+#~ msgid "Your own model"
+#~ msgstr "Il tuo modello"
 
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
@@ -4611,13 +4609,11 @@ msgstr "Ogni nome e tutte le immagini conservate sotto i nomi vengono eliminati 
 msgid "Delete all"
 msgstr "Elimina tutto"
 
-#: src/lib/individuals.ts
-msgid "Use an http:// or https:// link or a local file path ending in .onnx."
-msgstr "Usa un link http:// o https:// oppure un percorso file locale che termini con .onnx."
+#~ msgid "Use an http:// or https:// link or a local file path ending in .onnx."
+#~ msgstr "Usa un link http:// o https:// oppure un percorso file locale che termini con .onnx."
 
-#: src/lib/remote/identities.remote.ts
-msgid "This model file was not found on this computer. Check the path and try again."
-msgstr "Questo file modello non è stato trovato su questo computer. Controlla il percorso e riprova."
+#~ msgid "This model file was not found on this computer. Check the path and try again."
+#~ msgstr "Questo file modello non è stato trovato su questo computer. Controlla il percorso e riprova."
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
@@ -4655,9 +4651,8 @@ msgstr[2] "# uscite"
 msgid "Looking on {0}: {1} so far."
 msgstr "Ricerca su {0}: {1} finora."
 
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-msgstr "Un link o un percorso locale su questo computer a un modello ONNX che li riconosce, se ne hai uno. Senza modello vengono seguiti e chiamati per nome, e le loro foto vengono conservate."
+#~ msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
+#~ msgstr "Un link o un percorso locale su questo computer a un modello ONNX che li riconosce, se ne hai uno. Senza modello vengono seguiti e chiamati per nome, e le loro foto vengono conservate."
 
 #. 0: recentMoment(entry.updated)
 #: src/routes/(admin)/identities/+page.svelte

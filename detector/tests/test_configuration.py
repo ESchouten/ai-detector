@@ -326,10 +326,14 @@ def test_an_identity_provider_has_an_address_and_places_in_camera_pictures():
 
 
 def test_individuals_are_followed_without_a_model_but_a_coat_check_needs_one():
-    assert IndividualsConfig(**cow()).model is None
+    assert IndividualsConfig(**cow(model=None)).model is None
+    assert IndividualsConfig(**cow()).model == (
+        "https://github.com/jh1410/koe-reid-model/releases/download/v3/"
+        "koe_reid_v3_b1_lb127.onnx"
+    )
     coat = {"keypoints": "keypoints.onnx", "matcher": "matcher.onnx"}
     with pytest.raises(ValidationError, match="coat check needs a model"):
-        IndividualsConfig(**cow(coat=coat))
+        IndividualsConfig(**cow(model=None, coat=coat))
 
 
 @pytest.mark.parametrize(

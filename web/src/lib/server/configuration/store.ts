@@ -380,20 +380,14 @@ export class ConfigurationStore {
 	 * `autoUpdate` identities that follow the preset already keep the settings they have, now and
 	 * when the preset gets newer ones.
 	 */
-	saveIdentity(
-		preset: IdentityPreset | null,
-		watched?: Watched,
-		autoUpdate = true,
-		model?: string
-	): Promise<void> {
+	saveIdentity(preset: IdentityPreset | null, watched?: Watched, autoUpdate = true): Promise<void> {
 		return this.update((document) => {
 			const known = (source: string) => document.app.streams.some((item) => item.source === source);
 			applyIdentity(
 				document,
 				preset && !autoUpdate ? followedIdentity(document, preset) : preset,
 				watched && { ...watched, source: watched.source.filter(known) },
-				autoUpdate,
-				model
+				autoUpdate
 			);
 		});
 	}

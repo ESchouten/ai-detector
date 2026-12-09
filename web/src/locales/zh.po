@@ -4452,13 +4452,11 @@ msgstr "当此预设有更新的设置（例如新模型）时，身份功能会
 msgid "On. Newer settings of this preset are not taken."
 msgstr "已开启。不会采用此预设的更新设置。"
 
-#: src/lib/remote/identities.remote.ts
-msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
-msgstr "目前无法从此链接下载您的模型。请检查链接或稍后重试。"
+#~ msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
+#~ msgstr "目前无法从此链接下载您的模型。请检查链接或稍后重试。"
 
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "Your own model"
-msgstr "您自己的模型"
+#~ msgid "Your own model"
+#~ msgstr "您自己的模型"
 
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
@@ -4572,13 +4570,11 @@ msgstr "所有名称及其下保存的所有图片将被永久删除。当您或
 msgid "Delete all"
 msgstr "全部删除"
 
-#: src/lib/individuals.ts
-msgid "Use an http:// or https:// link or a local file path ending in .onnx."
-msgstr "请使用 http:// 或 https:// 链接，或以 .onnx 结尾的本地文件路径。"
+#~ msgid "Use an http:// or https:// link or a local file path ending in .onnx."
+#~ msgstr "请使用 http:// 或 https:// 链接，或以 .onnx 结尾的本地文件路径。"
 
-#: src/lib/remote/identities.remote.ts
-msgid "This model file was not found on this computer. Check the path and try again."
-msgstr "在此电脑上未找到该模型文件。请检查路径后重试。"
+#~ msgid "This model file was not found on this computer. Check the path and try again."
+#~ msgstr "在此电脑上未找到该模型文件。请检查路径后重试。"
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
@@ -4612,9 +4608,8 @@ msgstr[0] "# 次放出"
 msgid "Looking on {0}: {1} so far."
 msgstr "正在 {0} 上查找：目前已计 {1}。"
 
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-msgstr "如果你有可识别它们的 ONNX 模型，请填写其链接或此电脑上的本地路径。没有模型时仍会跟踪、命名并保留照片。"
+#~ msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
+#~ msgstr "如果你有可识别它们的 ONNX 模型，请填写其链接或此电脑上的本地路径。没有模型时仍会跟踪、命名并保留照片。"
 
 #. 0: recentMoment(entry.updated)
 #: src/routes/(admin)/identities/+page.svelte

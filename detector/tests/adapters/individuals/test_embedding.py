@@ -51,3 +51,15 @@ def test_a_model_trained_on_letterboxed_pictures_sees_them_whole_on_its_grey(
     model = EmbeddingModel(stretched, "key")
     assert np.allclose(letterboxed, model.embed([square]), atol=0.02)
     assert not np.allclose(letterboxed, model.embed([RED]), atol=0.1)
+
+
+def test_a_picture_the_model_gives_no_direction_is_like_nothing(tmp_path, caplog):
+    path = str(tmp_path / "model.onnx")
+    write_embedding_model(path, metadata={"mean": "0,0,0", "std": "1,1,1"})
+
+    # All black, its colour means are nought: a vector without a direction.
+    black = np.zeros((40, 60, 3), np.uint8)
+    vectors = EmbeddingModel(path, "key").embed([RED, black])
+    assert np.allclose(vectors[0], [1, 0, 0], atol=1e-6)
+    assert (vectors[1] == 0).all()
+    assert "Model key gave no usable embedding for 1 of 2 picture(s)" in caplog.text

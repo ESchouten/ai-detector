@@ -247,6 +247,30 @@ def test_names_given_by_a_yes_are_compared_against_but_set_no_threshold(tmp_path
     assert recognised.name == "412"
 
 
+def test_a_named_sighting_with_broken_embeddings_is_left_out(tmp_path, caplog):
+    register = register_of(tmp_path)
+    named = {}
+    for day in (1, 2, 3):
+        individuals = TrackIdentifier(register).identify(
+            event(day, whole_register()), "e" * 32
+        )
+        named |= {i.sighting: list(COATS)[i.track_id - 1] for i in individuals}
+    name(register, named)
+    # A model that failed on one of its pictures left numbers that compare
+    # with nothing; the next start reads them from the folder.
+    broken = next(sighting for sighting, cow in named.items() if cow == "233")
+    stored = register.sightings / broken / f"vectors-{register.model.key}.npy"
+    vectors = np.load(stored)
+    vectors[0] = np.nan
+    np.save(stored, vectors)
+
+    [recognised] = TrackIdentifier(register_of(tmp_path)).identify(
+        event(4, [(9, "412", PLACES[0])]), "b" * 32
+    )
+    assert recognised.name == "412"
+    assert f"Leaving out named sighting {broken}" in caplog.text
+
+
 def groups(register):
     register.flush()
     return GroupsFile.model_validate_json(

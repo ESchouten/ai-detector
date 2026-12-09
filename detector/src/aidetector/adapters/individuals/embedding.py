@@ -13,6 +13,7 @@ it keeps its proportions, centred on that grey, as the model was trained.
 from __future__ import annotations
 
 import hashlib
+import logging
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,8 @@ from typing import Any
 import cv2
 import numpy as np
 from numpy.typing import NDArray
+
+logger = logging.getLogger(__name__)
 
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
@@ -142,4 +145,16 @@ class EmbeddingModel:
         ).astype(np.float32)
         if vectors.ndim == 3:
             vectors = vectors[:, 0]
-        return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
+        norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+        # A picture the model gives no direction for is like nothing, instead
+        # of numbers that spoil every comparison made with it.
+        broken = ~np.isfinite(norms[:, 0]) | (norms[:, 0] == 0)
+        if broken.any():
+            logger.warning(
+                "Model %s gave no usable embedding for %d of %d picture(s)",
+                self.key,
+                int(broken.sum()),
+                len(vectors),
+            )
+            vectors[broken], norms[broken] = 0, 1
+        return vectors / norms

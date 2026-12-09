@@ -350,3 +350,17 @@ def test_unavailable_identification_is_recorded_and_the_event_still_delivered(ca
     assert delivery.deliver(event()).failures == 0
     assert exporter.results[0].identification == Identification(error="disk full")
     assert "Recognising individuals failed: disk full" in caplog.text
+
+
+def test_a_fault_in_recognising_individuals_still_delivers_the_event(caplog):
+    exporter = RecordingExporter()
+    delivery = EventDelivery(
+        (Destination("telegram", exporter, ExportPolicy()),),
+        Cooldown(),
+        identifier=Identifier(error=ValueError("broken numbers")),
+    )
+    assert delivery.deliver(event()).failures == 0
+    assert exporter.results[0].identification == Identification(
+        error="Recognising individuals failed: broken numbers"
+    )
+    assert "Traceback" in caplog.text

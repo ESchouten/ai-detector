@@ -225,6 +225,15 @@ def _mean(vectors: NDArray[np.float32]) -> NDArray[np.float32]:
     return mean / np.linalg.norm(mean)
 
 
+def _comparable(vectors: NDArray[np.floating]) -> bool:
+    """Whether a sighting's embeddings can be compared: numbers a model left
+    broken would spoil the adaptation and every score."""
+    if not len(vectors):
+        return False
+    mean = vectors.mean(axis=0)
+    return bool(np.isfinite(mean).all() and np.linalg.norm(mean) > 0)
+
+
 def _ranked(
     gallery: Gallery, vectors: NDArray[np.float32], first: str | None = None
 ) -> list[tuple[str, float]]:
@@ -1053,6 +1062,8 @@ class Register:
                 vectors, monochrome = self._gray_vectors(model, record)
             except FileNotFoundError:
                 continue
+            if not _comparable(vectors):
+                continue
             with self._lock:
                 later = (
                     self._later_vectors(model.key, sighting_id) if monochrome else None
@@ -1122,9 +1133,9 @@ class Register:
             if not stored.exists():
                 return None
             vectors = np.load(stored).astype(np.float32)
-            self._later[sighting] = vectors / np.linalg.norm(
-                vectors, axis=1, keepdims=True
-            )
+            norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+            usable = np.isfinite(norms[:, 0]) & (norms[:, 0] > 0)
+            self._later[sighting] = vectors[usable] / norms[usable]
         return self._later[sighting]
 
     def _provided_names(self) -> dict[str, Given]:
@@ -1203,13 +1214,10 @@ class Register:
         }
         rows: list[tuple[str, str, SightingRecord, NDArray[np.float32]]] = []
         for sighting_id, name in names.items():
-            record = self._record(sighting_id)
-            if record is None:
-                logger.warning("Named sighting %s no longer exists", sighting_id)
-                continue
-            vectors = self._vectors(model, self.sightings / sighting_id, record)
-            rows.append((sighting_id, name, record, vectors))
-            means[sighting_id] = _mean(vectors)
+            row = self._named_row(model, sighting_id, name)
+            if row is not None:
+                rows.append(row)
+                means[sighting_id] = _mean(row[3])
         session_len = _session_length(
             record for sid, _, record, _ in rows if sid not in confirmed
         )
@@ -1263,6 +1271,24 @@ class Register:
                 self._set_coat_threshold, self.coat, known, named
             ).add_done_callback(_report_coat_failure)
         return known
+
+    def _named_row(
+        self, model: EmbeddingModel, sighting_id: str, name: str
+    ) -> tuple[str, str, SightingRecord, NDArray[np.float32]] | None:
+        """A named sighting with its embeddings, or None when it is gone or
+        its embeddings cannot be compared."""
+        record = self._record(sighting_id)
+        if record is None:
+            logger.warning("Named sighting %s no longer exists", sighting_id)
+            return None
+        vectors = self._vectors(model, self.sightings / sighting_id, record)
+        if not _comparable(vectors):
+            logger.warning(
+                "Leaving out named sighting %s: its embeddings cannot be compared",
+                sighting_id,
+            )
+            return None
+        return sighting_id, name, record, vectors
 
     def _set_threshold(self, known: Known, named: Sequence[NamedSighting]) -> None:
         """Recompute the embedding threshold off `self._lock` for large galleries."""
@@ -1364,7 +1390,10 @@ class Register:
                 if self.model is None:
                     mean = _NO_VECTORS
                 elif (stored := folder / f"vectors-{self.model.key}.npy").exists():
-                    mean = _mean(np.load(stored))
+                    vectors = np.load(stored)
+                    if not _comparable(vectors):
+                        continue
+                    mean = _mean(vectors)
                 else:
                     continue
                 record = SightingRecord.model_validate_json(
@@ -1720,7 +1749,7 @@ class Register:
         except (OSError, MediaError) as error:
             raise IdentificationUnavailable(f"Cannot save sighting: {error}") from error
         with self._lock:
-            if self._index is not None:
+            if self._index is not None and (model is None or _comparable(vectors)):
                 self._index[record.id] = (
                     record.seen,
                     vectors if model is None else _mean(vectors),

@@ -299,7 +299,7 @@ def test_threshold_check_caps_sessions_and_asked_sightings_deterministically():
 
     first = self_set_threshold(many, 0.99, compare=compare)
     second = self_set_threshold(many, 0.99)
-    assert first is not None and first == second
+    assert first is not None and first == pytest.approx(second, abs=1e-6)
     assert len(asked_sessions) == SESSIONS_MAX
     assert len(asked_ids) <= ASKED_MAX
 

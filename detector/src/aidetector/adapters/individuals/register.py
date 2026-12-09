@@ -48,14 +48,19 @@ from aidetector.adapters.individuals.records import (
     SightingGroup,
     SightingRecord,
     Suggestion,
+    SuspectSighting,
     Tally,
 )
 from aidetector.adapters.individuals.scoring import (
     Decision,
     Gallery,
     NamedSighting,
+    Outlier,
     Picture,
+    Suspect,
     decide_together,
+    find_outliers,
+    find_suspects,
     self_set_threshold,
     with_coat,
 )
@@ -117,6 +122,11 @@ BATCH = 16
 OUTLINE_TOLERANCE = 1.0
 # The latest unnamed sightings grouped for naming; grouping takes n² memory.
 GROUPED_MAX = 1000
+# Maximum `later` vectors kept in memory per named individual; older/excess rows
+# are thinned evenly on load without touching disk files.
+LATER_PER_NAME_MAX = 512
+# Maximum suspect provider-named sightings written to seen.json for review.
+SUSPECTS_MAX = 24
 # Older unnamed sightings are removed; named ones are kept.
 KEPT_MAX = 2 * GROUPED_MAX
 # Seconds to wait before putting a sighting's folder in place again: Windows
@@ -213,6 +223,9 @@ class Known:
     confirmed: frozenset[str] = frozenset()
     # The sightings without a name that a person threw away.
     discarded: frozenset[str] = frozenset()
+    # Provider-named sightings that strongly resemble another individual:
+    # quarantined ones are held out of matching; the rest are advisory only.
+    suspects: tuple[SuspectSighting, ...] = ()
 
 
 _NOTHING_KNOWN = Known(None, {}, Gallery.of(()), None)
@@ -367,6 +380,81 @@ def _session_length(records: Iterable[SightingRecord]) -> int:
 def _name_key(name: str) -> tuple[int, int, str]:
     """Order numeric cow numbers numerically, then other names alphabetically."""
     return (0, int(name), name) if name.isdigit() else (1, 0, name.lower())
+
+
+def _thin_later(sightings: Sequence[NamedSighting]) -> list[NamedSighting]:
+    """Cap in-memory `later` vectors per individual without altering disk files."""
+    by_name: dict[str, list[tuple[int, NDArray[np.float32]]]] = {}
+    for index, sighting in enumerate(sightings):
+        if sighting.later is not None and len(sighting.later):
+            by_name.setdefault(sighting.name, []).append((index, sighting.later))
+    result = list(sightings)
+    for entries in by_name.values():
+        total = sum(len(later) for _, later in entries)
+        if total <= LATER_PER_NAME_MAX:
+            continue
+        scale = LATER_PER_NAME_MAX / total
+        budget = LATER_PER_NAME_MAX
+        for pos, (index, later) in enumerate(entries):
+            count = len(later)
+            left = len(entries) - pos - 1
+            share = min(count, max(1, round(count * scale)))
+            if budget - share < 0:
+                share = max(0, budget)
+            elif left == 0:
+                share = min(count, budget)
+            budget -= share
+            if share == 0:
+                result[index] = replace(sightings[index], later=None)
+            elif share < count:
+                picks = np.linspace(0, count - 1, share).round().astype(int)
+                result[index] = replace(sightings[index], later=later[np.unique(picks)])
+    return result
+
+
+def _to_suspect_records(suspects: Sequence[Suspect]) -> tuple[SuspectSighting, ...]:
+    return tuple(
+        SuspectSighting(
+            id=item.id,
+            given=item.given,
+            suggested=item.suggested,
+            quarantined=item.quarantined,
+        )
+        for item in suspects[:SUSPECTS_MAX]
+    )
+
+
+def _merge_suspects(
+    primary: Sequence[SuspectSighting], extra: Sequence[SuspectSighting]
+) -> tuple[SuspectSighting, ...]:
+    merged: dict[str, SuspectSighting] = {}
+    for item in (*primary, *extra):
+        existing = merged.get(item.id)
+        if existing is None or (item.quarantined and not existing.quarantined):
+            merged[item.id] = item
+    ordered = sorted(merged.values(), key=lambda item: not item.quarantined)
+    return tuple(ordered[:SUSPECTS_MAX])
+
+
+def _quarantine(
+    raw: Sequence[NamedSighting], provided: Collection[str], kind: str = ""
+) -> tuple[list[NamedSighting], list[Outlier]]:
+    outliers = find_outliers(raw, provided)
+    if not outliers:
+        return list(raw), []
+    dropped = {item.id for item in outliers}
+    summary = ", ".join(
+        f"{item.id[:8]} ({item.given}->{item.suggested})" for item in outliers[:5]
+    )
+    suffix = f" (+{len(outliers) - 5} more)" if len(outliers) > 5 else ""
+    logger.info(
+        "Held %d contradicting provider-named %ssighting(s) out of matching: %s%s",
+        len(outliers),
+        kind,
+        summary,
+        suffix,
+    )
+    return [sighting for sighting in raw if sighting.id not in dropped], outliers
 
 
 def _save_npy(stored: Path, array: NDArray[np.floating]) -> None:
@@ -986,6 +1074,9 @@ class Register:
             )
         except FileNotFoundError:
             return None
+        except ValidationError:
+            logger.warning("Skipping invalid sighting %s", sighting_id)
+            return None
         self._records[sighting_id] = record
         return record
 
@@ -1079,15 +1170,34 @@ class Register:
                 )
             )
             means.append(_mean(vectors))
+        raw_named = _thin_later(named)
+        clean_named, outliers = _quarantine(raw_named, known.provided, "infrared ")
         centre = np.mean(means, axis=0) if means else None
-        gallery = Gallery.of(named, centre)
-        threshold = self_set_threshold(named, self.precision)
+        gallery = Gallery.of(clean_named, centre)
+        threshold = self_set_threshold(clean_named, self.precision)
+        gray_suspects = _to_suspect_records(
+            find_suspects(
+                clean_named,
+                known.provided,
+                gallery,
+                threshold,
+                outliers,
+                SUSPECTS_MAX,
+            )
+        )
+        if gray_suspects:
+            with self._lock:
+                if self._known.signature == known.signature:
+                    self._known = replace(
+                        self._known,
+                        suspects=_merge_suspects(self._known.suspects, gray_suspects),
+                    )
         self._gray_cache = (known.signature, gallery, threshold)
         logger.info(
             "Infrared greyscale gallery: %d individual(s) from %d sighting(s); "
             "naming threshold %s",
             len(gallery.names),
-            len(named),
+            len(clean_named),
             "not set yet" if threshold is None else f"{threshold:.3f}",
         )
         return gallery, threshold
@@ -1132,7 +1242,15 @@ class Register:
             stored = self.sightings / sighting / f"later-{model}.npy"
             if not stored.exists():
                 return None
-            vectors = np.load(stored).astype(np.float32)
+            try:
+                vectors = np.load(stored).astype(np.float32)
+            except (OSError, ValueError):
+                logger.warning(
+                    "Skipping unreadable later pictures of sighting %s", sighting
+                )
+                return None
+            if vectors.ndim != 2 or not len(vectors):
+                return None
             norms = np.linalg.norm(vectors, axis=1, keepdims=True)
             usable = np.isfinite(norms[:, 0]) & (norms[:, 0] > 0)
             self._later[sighting] = vectors[usable] / norms[usable]
@@ -1221,17 +1339,21 @@ class Register:
         session_len = _session_length(
             record for sid, _, record, _ in rows if sid not in confirmed
         )
-        named = [
-            NamedSighting(
-                sighting_id,
-                name,
-                record.seen[:session_len],
-                vectors,
-                self._later_vectors(model.key, sighting_id),
-                sighting_id not in confirmed,
-            )
-            for sighting_id, name, record, vectors in rows
-        ]
+        raw_named = _thin_later(
+            [
+                NamedSighting(
+                    sighting_id,
+                    name,
+                    record.seen[:session_len],
+                    vectors,
+                    self._later_vectors(model.key, sighting_id),
+                    sighting_id not in confirmed,
+                )
+                for sighting_id, name, record, vectors in rows
+            ]
+        )
+        provided_ids = frozenset(provided)
+        named, outliers = _quarantine(raw_named, provided_ids)
         # The embedding adapts around every sighting kept, named or not.
         centre = np.mean(list(means.values()), axis=0) if means else None
         gallery = Gallery.of(named, centre)
@@ -1240,6 +1362,16 @@ class Register:
             self._known.threshold
             if async_threshold
             else self_set_threshold(named, self.precision)
+        )
+        suspects = _to_suspect_records(
+            find_suspects(
+                named,
+                provided_ids,
+                gallery,
+                None if async_threshold else threshold,
+                outliers,
+                SUSPECTS_MAX,
+            )
         )
         logger.info(
             "Named individuals: %d from %d sighting(s) and %d later picture(s); "
@@ -1258,13 +1390,14 @@ class Register:
             gallery,
             threshold,
             None if threshold is None else self._known.coat_threshold,
-            frozenset(provided),
+            provided_ids,
             confirmed,
             discarded,
+            suspects,
         )
         if async_threshold:
             self._thresholds.submit(
-                self._set_threshold, known, named
+                self._set_threshold, known, named, outliers
             ).add_done_callback(_report_threshold_failure)
         if self.coat is not None:
             self._coats.submit(
@@ -1290,12 +1423,22 @@ class Register:
             return None
         return sighting_id, name, record, vectors
 
-    def _set_threshold(self, known: Known, named: Sequence[NamedSighting]) -> None:
+    def _set_threshold(
+        self,
+        known: Known,
+        named: Sequence[NamedSighting],
+        outliers: Sequence[Outlier],
+    ) -> None:
         """Recompute the embedding threshold off `self._lock` for large galleries."""
         with self._lock:
             if self._known.signature != known.signature:
                 return
         threshold = self_set_threshold(named, self.precision)
+        suspects = _to_suspect_records(
+            find_suspects(
+                named, known.provided, known.gallery, threshold, outliers, SUSPECTS_MAX
+            )
+        )
         with self._lock:
             if self._known.signature != known.signature:
                 return
@@ -1305,6 +1448,7 @@ class Register:
                 coat_threshold=None
                 if threshold is None
                 else self._known.coat_threshold,
+                suspects=_merge_suspects(suspects, self._known.suspects),
             )
         logger.info(
             "Naming threshold updated to %s (%d sighting(s))",
@@ -1387,18 +1531,22 @@ class Register:
             for folder in folders:
                 if folder.name.startswith("."):
                     continue
-                if self.model is None:
-                    mean = _NO_VECTORS
-                elif (stored := folder / f"vectors-{self.model.key}.npy").exists():
-                    vectors = np.load(stored)
-                    if not _comparable(vectors):
+                try:
+                    if self.model is None:
+                        mean = _NO_VECTORS
+                    elif (stored := folder / f"vectors-{self.model.key}.npy").exists():
+                        vectors = np.load(stored)
+                        if not _comparable(vectors):
+                            continue
+                        mean = _mean(vectors)
+                    else:
                         continue
-                    mean = _mean(vectors)
-                else:
+                    record = SightingRecord.model_validate_json(
+                        (folder / "sighting.json").read_bytes()
+                    )
+                except (FileNotFoundError, ValidationError, ValueError):
+                    logger.warning("Skipping unreadable sighting %s", folder.name)
                     continue
-                record = SightingRecord.model_validate_json(
-                    (folder / "sighting.json").read_bytes()
-                )
                 self._index[record.id] = (record.seen, mean)
         return self._index
 
@@ -1618,9 +1766,11 @@ class Register:
         threshold: float | None,
         camera_seen: CameraSeen,
         known_names: Collection[str],
+        suspects: Sequence[SuspectSighting] = (),
     ) -> None:
         """Write for the web application which recognised individuals are on
-        each camera now and where each named individual was last seen."""
+        each camera now, where each named individual was last seen, and any
+        suspect provider-named sightings awaiting review."""
         path = self.directory / "seen.json"
         if self._seen is None:
             try:
@@ -1629,6 +1779,7 @@ class Register:
                 self._seen = SeenFile()
         self._seen.threshold = threshold
         self._seen.cameras[cam] = camera_seen
+        self._seen.suspects = list(suspects)
         for ind in camera_seen.individuals:
             previous = self._seen.last.get(ind.name)
             if previous is None or ind.seen >= previous.seen:
@@ -2072,6 +2223,9 @@ class TrackIdentifier:
         self._tracks: dict[str, dict[int, _Track]] = {}
         # Per source, what was last written of how its places' naming goes.
         self._tallies: dict[str, dict[str, tuple[int, int]]] = {}
+        # Per source, old_track_id -> new_track_id after followed-track handover,
+        # so repeated-refusal cancellation follows tracker breaks.
+        self._handed_to: dict[str, dict[int, int]] = {}
         # Per source, how often its tracks have to be decided again: one was
         # first seen beside another, or came by another name.
         self._together: dict[str, int] = {}
@@ -2079,7 +2233,10 @@ class TrackIdentifier:
         # Per source, the names its tracks last heard what people said from.
         self._heard: dict[str, Known] = {}
         # Per source, coalesced state for barn-wide seen.json snapshots.
-        self._seen_state: dict[str, tuple[frozenset[int], frozenset[int], int]] = {}
+        self._seen_state: dict[
+            str,
+            tuple[frozenset[int], frozenset[int], int, tuple[int, int, int] | None],
+        ] = {}
         self._seen_at: dict[str, datetime] = {}
         self._seen_pending: set[str] = set()
         self._seen_dirty: set[str] = set()
@@ -2202,7 +2359,7 @@ class TrackIdentifier:
         for place in places:
             departures = place.departures(observation.date, boxes)
             for track_id in place.take_cancelled():
-                self._cancel_provided(source, tracks.get(track_id), place.provider.name)
+                self._cancel_provided(source, tracks, track_id, place.provider.name)
             for track_id, name in departures.items():
                 given = Given(name=name, by=place.provider.name)
                 self._name(source, tracks[track_id], given, observation.date)
@@ -2223,10 +2380,18 @@ class TrackIdentifier:
                 lambda: self.register.keep_tallies(source, tallies)
             ).add_done_callback(_report_failure)
 
-    def _cancel_provided(self, source: str, track: _Track | None, by: str) -> None:
-        """Undo a repeated-refusal provider naming on `track`, dropping any
-        unsaved visit and removing already-saved bar-stub sightings unless a
-        person has named the track or sighting."""
+    def _cancel_provided(
+        self, source: str, tracks: Mapping[int, _Track], track_id: int, by: str
+    ) -> None:
+        """Undo a repeated-refusal provider naming on `track_id` (following any
+        `_take_over` handoff chain), dropping any unsaved visit and removing
+        already-saved bar-stub sightings unless a person has named it."""
+        links = self._handed_to.get(source, {})
+        visited: set[int] = set()
+        while track_id in links and track_id not in visited:
+            visited.add(track_id)
+            track_id = links[track_id]
+        track = tracks.get(track_id)
         if track is None or track.provided is None or track.provided.by != by:
             return
         track.provided = None
@@ -2326,6 +2491,7 @@ class TrackIdentifier:
         source: str,
         tracks: dict[int, _Track],
         seen: set[int],
+        new_id: int,
         track: _Track,
         observation: Observation,
         box: BoundingBox,
@@ -2347,7 +2513,7 @@ class TrackIdentifier:
         ):
             return
         reach = rules.lost_distance_max * hypot(width, height)
-        nearest: tuple[float, _Track, tuple[datetime, _Visit]] | None = None
+        nearest: tuple[float, int, _Track, tuple[datetime, _Visit]] | None = None
         for track_id, old in tracks.items():
             if (
                 track_id in seen
@@ -2361,10 +2527,10 @@ class TrackIdentifier:
                 x - (old.box.x1 + old.box.x2) / 2, y - (old.box.y1 + old.box.y2) / 2
             )
             if distance <= reach and (nearest is None or distance < nearest[0]):
-                nearest = (distance, old, old.leaving)
+                nearest = (distance, track_id, old, old.leaving)
         if nearest is None:
             return
-        _, old, leaving = nearest
+        _, old_id, old, leaving = nearest
         last = old.last
         picture = _masked(*_cut(observation.image, box))
 
@@ -2387,6 +2553,7 @@ class TrackIdentifier:
                     track.leaving, track.named = leaving, old.named
                     old.person = old.provided = old.leaving = None
                     old.named = []
+                    self._handed_to.setdefault(source, {})[old_id] = new_id
                     self._together[source] = self._together.get(source, 0) + 1
             if given is not None:
                 logger.info(
@@ -2534,7 +2701,9 @@ class TrackIdentifier:
                 track = tracks.get(track_id)
                 if track is None:
                     track = tracks[track_id] = _Track(label, now)
-                    self._take_over(source, tracks, seen, track, observation, box)
+                    self._take_over(
+                        source, tracks, seen, track_id, track, observation, box
+                    )
                 track.last = now
                 track.box = box
                 if (
@@ -2569,7 +2738,12 @@ class TrackIdentifier:
         submitted = frozenset(
             track_id for track_id in active if tracks[track_id].sighting is not None
         )
-        state = (active, submitted, self._together.get(source, 0))
+        state = (
+            active,
+            submitted,
+            self._together.get(source, 0),
+            self.register.latest.signature,
+        )
         prev = self._seen_state.get(source)
         last_at = self._seen_at.get(source)
         elapsed = None if last_at is None else (now - last_at).total_seconds()
@@ -2633,7 +2807,11 @@ class TrackIdentifier:
                 updated=now.isoformat(), individuals=individuals, unnamed=unnamed
             )
             self.register.keep_seen(
-                camera_id(source), known.threshold, snapshot, known.names.values()
+                camera_id(source),
+                known.threshold,
+                snapshot,
+                known.names.values(),
+                known.suspects,
             )
             with self._lock:
                 if source in self._seen_dirty:
@@ -2658,17 +2836,23 @@ class TrackIdentifier:
     def _keep_up(self, source: str, tracks: dict[int, _Track], now: datetime) -> None:
         """Save what is left of the tracks that have gone, forget those long
         gone, and keep the others' later pictures now and then."""
+        forgot = False
         for track_id, track in list(tracks.items()):
             away = (now - track.last).total_seconds()
             if away >= self.register.rules.visit.end_away:
                 self._follow(source, track_id, track)
             if away >= FORGOTTEN:
                 del tracks[track_id]
+                forgot = True
             elif away >= GONE and track.sighting is None:
                 self._save(source, track_id, track)
             elif track.later.unkept and (now - track.kept).total_seconds() >= KEEPING:
                 track.kept = now
                 self._keep_later(track)
+        if forgot and (links := self._handed_to.get(source)):
+            self._handed_to[source] = {
+                src: dst for src, dst in links.items() if dst in tracks
+            }
 
     def _latest_known(self) -> Known:
         if monotonic() - self._looked >= LOOKING:

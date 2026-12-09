@@ -12,6 +12,7 @@
 	import Pill from '$lib/components/pill.svelte';
 	import StatusDot from '$lib/components/status-dot.svelte';
 	import { plural } from '$lib/format';
+	import { isSeenFresh } from '$lib/individuals';
 	import type { Identity } from '$lib/live-preview';
 	import { cameraStatusBadge } from '$lib/monitoring';
 	import { getCameras } from '$lib/remote/camera.remote';
@@ -30,9 +31,11 @@
 	let view = $state<'live' | 'history'>('live');
 	// The individual whose pill was tapped, to say who it is.
 	let naming = $state<Identity | null>(null);
+	let now = $state(Date.now());
 	const SEEN_REFRESH = 5_000;
 	onMount(() => {
 		const timer = setInterval(() => {
+			now = Date.now();
 			if (view !== 'live' || naming || document.hidden) return;
 			void getBarnSeen()
 				.refresh()
@@ -111,7 +114,7 @@
 							aria-label={`Open ${camera.label}`}
 						></a>
 					</div>
-					{#if camera.monitored && cameraSeen && (cameraSeen.individuals.length || cameraSeen.unnamed > 0)}
+					{#if camera.monitored && cameraSeen && isSeenFresh(cameraSeen.updated, now) && (cameraSeen.individuals.length || cameraSeen.unnamed > 0)}
 						<div class="flex flex-wrap items-center gap-1.5">
 							{#each cameraSeen.individuals as individual (individual.name)}
 								<Pill tone="neutral">{individual.name}</Pill>

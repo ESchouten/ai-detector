@@ -4637,3 +4637,62 @@ msgstr "Looking on {0}: {1} so far."
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
 msgstr "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
+
+#. 0: recentMoment(entry.updated)
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Last updated {0}"
+msgstr "Last updated {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Check these names"
+msgstr "Check these names"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "These automatic names look like another individual."
+msgstr "These automatic names look like another individual."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "· Held out of matching until checked."
+msgstr "· Held out of matching until checked."
+
+#. 0: suspect.given; 1: suspect.suggested
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Named {0} automatically, looks like {1}."
+msgstr "Named {0} automatically, looks like {1}."
+
+#. 0: suspect.suggested
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Change to {0}"
+msgstr "Change to {0}"
+
+#. 0: suspect.given
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Keep as {0}"
+msgstr "Keep as {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Remove name"
+msgstr "Remove name"
+
+#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Find by name or number"
+msgstr "Find by name or number"
+
+#. 0: activeCamera
+#: src/routes/(admin)/identities/+page.svelte
+msgid "On {0} now"
+msgstr "On {0} now"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "No matching identities."
+msgstr "No matching identities."
+
+#. 0: camera.label
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Few names on {0}. The camera or exit point may have moved."
+msgstr "Few names on {0}. The camera or exit point may have moved."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Find again"
+msgstr "Find again"

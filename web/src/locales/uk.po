@@ -4679,3 +4679,62 @@ msgstr "Пошук на {0}: поки {1}."
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
 msgstr "Посилання або локальний шлях на цьому комп’ютері до моделі ONNX, яка їх розпізнає, якщо вона у вас є. Без моделі їх відстежують і називають, а їхні фото зберігаються."
+
+#. 0: recentMoment(entry.updated)
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Last updated {0}"
+msgstr "Оновлено {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Check these names"
+msgstr "Перевірте ці імена"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "These automatic names look like another individual."
+msgstr "Ці автоматичні імена схожі на іншу тварину."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "· Held out of matching until checked."
+msgstr "· Не використовується для розпізнавання до перевірки."
+
+#. 0: suspect.given; 1: suspect.suggested
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Named {0} automatically, looks like {1}."
+msgstr "Автоматично названо {0}, схоже на {1}."
+
+#. 0: suspect.suggested
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Change to {0}"
+msgstr "Змінити на {0}"
+
+#. 0: suspect.given
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Keep as {0}"
+msgstr "Залишити {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Remove name"
+msgstr "Прибрати ім’я"
+
+#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Find by name or number"
+msgstr "Знайти за ім’ям або номером"
+
+#. 0: activeCamera
+#: src/routes/(admin)/identities/+page.svelte
+msgid "On {0} now"
+msgstr "Зараз на {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "No matching identities."
+msgstr "Відповідних записів немає."
+
+#. 0: camera.label
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Few names on {0}. The camera or exit point may have moved."
+msgstr "Мало імен на {0}. Можливо, змістилася камера або точка виходу."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Find again"
+msgstr "Знайти знову"

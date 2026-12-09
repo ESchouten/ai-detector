@@ -4615,3 +4615,62 @@ msgstr "正在 {0} 上查找：目前已计 {1}。"
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
 msgstr "如果你有可识别它们的 ONNX 模型，请填写其链接或此电脑上的本地路径。没有模型时仍会跟踪、命名并保留照片。"
+
+#. 0: recentMoment(entry.updated)
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Last updated {0}"
+msgstr "上次更新 {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Check these names"
+msgstr "核对这些名称"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "These automatic names look like another individual."
+msgstr "这些自动标注的名称看起来像另一头个体。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "· Held out of matching until checked."
+msgstr "· 核对前暂不参与识别。"
+
+#. 0: suspect.given; 1: suspect.suggested
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Named {0} automatically, looks like {1}."
+msgstr "自动标注为 {0}，看起来像 {1}。"
+
+#. 0: suspect.suggested
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Change to {0}"
+msgstr "改为 {0}"
+
+#. 0: suspect.given
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Keep as {0}"
+msgstr "保留为 {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Remove name"
+msgstr "移除名称"
+
+#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Find by name or number"
+msgstr "按名称或编号查找"
+
+#. 0: activeCamera
+#: src/routes/(admin)/identities/+page.svelte
+msgid "On {0} now"
+msgstr "当前在 {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "No matching identities."
+msgstr "没有匹配的个体。"
+
+#. 0: camera.label
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Few names on {0}. The camera or exit point may have moved."
+msgstr "摄像头 {0} 标注较少，摄像头或出口位置可能已移动。"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Find again"
+msgstr "重新查找"

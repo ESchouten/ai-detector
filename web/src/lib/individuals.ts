@@ -50,6 +50,31 @@ export interface NamedIndividual {
  */
 export const DAYS_WANTED = 3;
 
+/** After this long without an update, a camera's live seen.json snapshot is stale. */
+export const STALE_SEEN_MS = 120_000;
+
+/** Whether a camera's `seen.json` snapshot is recent enough to show as currently present. */
+export function isSeenFresh(updated: string | null, now = Date.now()): boolean {
+	if (!updated) return false;
+	const parsed = Date.parse(updated);
+	return Number.isFinite(parsed) && now - parsed <= STALE_SEEN_MS;
+}
+
+export interface SuspectSighting {
+	id: string;
+	given: string;
+	suggested: string;
+	quarantined: boolean;
+}
+
+export interface BarnSuspect {
+	sighting: Sighting;
+	reference: Sighting | null;
+	given: string;
+	suggested: string;
+	quarantined: boolean;
+}
+
 export interface SeenIndividual {
 	name: string;
 	sighting: string;
@@ -74,6 +99,7 @@ export interface SeenSnapshot {
 	threshold: number | null;
 	cameras: Record<string, CameraSeen>;
 	last: Record<string, LastSeen>;
+	suspects: SuspectSighting[];
 }
 
 export interface BarnCameraSeen {
@@ -95,6 +121,7 @@ export interface BarnSeen {
 	threshold: number | null;
 	cameras: BarnCameraSeen[];
 	last: Record<string, BarnLastSeen>;
+	suspects: BarnSuspect[];
 }
 
 export interface IndividualsOverview {

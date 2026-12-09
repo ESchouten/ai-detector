@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import logging
 from collections.abc import Sequence
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 
@@ -60,27 +61,45 @@ def _triple(metadata: dict[str, str], key: str, default: tuple[float, ...]):
     return np.asarray(values, np.float32)
 
 
+def _accelerator_errors() -> tuple[type[BaseException], ...]:
+    # ONNX Runtime's native errors do not inherit from RuntimeError. Leave
+    # NoSuchFile and InvalidProtobuf out so missing or corrupt model files fail
+    # immediately instead of retrying on the processor.
+    try:
+        state = import_module("onnxruntime.capi.onnxruntime_pybind11_state")
+    except ImportError:
+        return (RuntimeError,)
+    return (
+        RuntimeError,
+        state.Fail,
+        state.EPFail,
+        state.InvalidGraph,
+        state.RuntimeException,
+    )
+
+
 def processor_session(path: str) -> Any:
-    """An ONNX Runtime session on the processor."""
+    """An ONNX Runtime session on the processor, bypassing any active
+    accelerator wrapper installed on `ort.InferenceSession`."""
     import onnxruntime as ort
 
     options = ort.SessionOptions()
     # Camera capture and the detectors need the processor between runs.
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")
     options.add_session_config_entry("session.inter_op.allow_spinning", "0")
-    return ort.InferenceSession(
-        path, sess_options=options, providers=["CPUExecutionProvider"]
-    )
+    factory = getattr(ort.InferenceSession, "__wrapped__", ort.InferenceSession)
+    return factory(path, sess_options=options, providers=["CPUExecutionProvider"])
 
 
 class EmbeddingModel:
     """One ONNX Runtime session, shared by the delivery workers.
 
     Create it inside the inference runtime's scope, which supplies execution
-    providers, or with `processor` anywhere, to run on the processor. ONNX
-    Runtime allows concurrent runs on one session. `size` is the side of the
-    pictures given to a model that takes any size; their embeddings are kept
-    apart from another size's.
+    providers, or with `processor` anywhere, to run on the processor. When the
+    accelerator rejects the model, it falls back to the processor with a
+    warning. ONNX Runtime allows concurrent runs on one session. `size` is the
+    side of the pictures given to a model that takes any size; their embeddings
+    are kept apart from another size's.
     """
 
     def __init__(
@@ -88,9 +107,19 @@ class EmbeddingModel:
     ):
         import onnxruntime as ort
 
-        self._session: Any = (
-            processor_session(path) if processor else ort.InferenceSession(path)
-        )
+        if processor:
+            self._session: Any = processor_session(path)
+        else:
+            try:
+                self._session = ort.InferenceSession(path)
+            except _accelerator_errors() as error:
+                logger.warning(
+                    "Could not open embedding model %s on the accelerator (%s); "
+                    "falling back to the processor",
+                    key,
+                    error,
+                )
+                self._session = processor_session(path)
         self.providers: tuple[str, ...] = tuple(self._session.get_providers())
         model_input = self._session.get_inputs()[0]
         self._input = model_input.name

@@ -342,14 +342,14 @@
 					<li class="panel flex flex-col gap-3 p-4">
 						<div class="flex flex-wrap items-start gap-3">
 							<div class="flex flex-col gap-1">
-								<div class="size-24 overflow-hidden rounded-lg bg-media">
+								<div class="relative size-24 overflow-hidden rounded-lg bg-media">
 									<SightingPicture sighting={suspect.sighting} loading="lazy" />
 								</div>
 								<span class="text-xs text-muted-foreground">{suspect.given}</span>
 							</div>
 							{#if suspect.reference}
 								<div class="flex flex-col gap-1">
-									<div class="size-24 overflow-hidden rounded-lg bg-media">
+									<div class="relative size-24 overflow-hidden rounded-lg bg-media">
 										<SightingPicture sighting={suspect.reference} loading="lazy" />
 									</div>
 									<span class="text-xs text-muted-foreground">{suspect.suggested}</span>

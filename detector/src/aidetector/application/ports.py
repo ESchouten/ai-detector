@@ -140,7 +140,9 @@ class EventIdentifier(Protocol):
 
     Called for every verified or unverified event, never for a rejected one.
     Raise IdentificationUnavailable for expected failures; the event is still
-    delivered, with the error recorded instead of names.
+    delivered, with the error recorded instead of names. So is it on any other
+    failure, which is also logged with its traceback: recognising individuals
+    never stops a detector.
     """
 
     def identify(

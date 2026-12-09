@@ -121,6 +121,10 @@ class EventDelivery:
         except IdentificationUnavailable as error:
             logger.error("Recognising individuals failed: %s", error)
             return Identification(error=str(error))
+        except Exception as error:
+            # Names are extra: a fault in them must not stop the alerts.
+            logger.exception("Recognising individuals failed unexpectedly")
+            return Identification(error=f"Recognising individuals failed: {error}")
         logger.info(
             "Individuals: %s",
             ", ".join(

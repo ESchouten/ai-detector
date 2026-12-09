@@ -90,3 +90,15 @@ def test_accelerator_failure_falls_back_to_unwrapped_processor_session(
     with pytest.raises(Exception, match="NoSuchFile|doesn't exist|does not exist"):
         EmbeddingModel(str(tmp_path / "missing.onnx"), "missing")
     assert "falling back" not in caplog.text
+
+
+def test_a_picture_the_model_gives_no_direction_is_like_nothing(tmp_path, caplog):
+    path = str(tmp_path / "model.onnx")
+    write_embedding_model(path, metadata={"mean": "0,0,0", "std": "1,1,1"})
+
+    # All black, its colour means are nought: a vector without a direction.
+    black = np.zeros((40, 60, 3), np.uint8)
+    vectors = EmbeddingModel(path, "key").embed([RED, black])
+    assert np.allclose(vectors[0], [1, 0, 0], atol=1e-6)
+    assert (vectors[1] == 0).all()
+    assert "Model key gave no usable embedding for 1 of 2 picture(s)" in caplog.text

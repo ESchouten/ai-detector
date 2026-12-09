@@ -238,14 +238,6 @@
 												</Button>
 											</p>
 										{/if}
-										{#if tally.clock_offset != null && Math.abs(tally.clock_offset) >= 8}
-											<p class="text-sm text-danger-foreground">
-												Clock differs by about {plural(Math.round(Math.abs(tally.clock_offset)), [
-													'# second',
-													'# seconds'
-												])} on {camera.label}. Check the clocks on this computer and Agrigate.
-											</p>
-										{/if}
 									{/if}
 								{/each}
 								<!-- What the place last said, so a person sees that it speaks. -->

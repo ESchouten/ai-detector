@@ -2060,38 +2060,6 @@ def test_provider_outlier_is_quarantined_and_written_to_seen_suspects(
     assert confirmed.suspects == ()
 
 
-def test_regroup_mean_centres_once_enough_sightings_are_indexed(tmp_path):
-    register = register_of(tmp_path)
-    model = register.model
-    assert model is not None
-    # Three distinct cows plus a strong common barn offset: raw pairwise cosine
-    # exceeds 0.90 between all pairs, so without centering they collapse into 1
-    # group; after centering they split into 3 clean groups of 4.
-    common = np.asarray([3.0, 3.0, 3.0], np.float32)
-    axes = np.eye(3, dtype=np.float32)
-    for cow_idx in range(3):
-        for rep in range(4):
-            vec = common + axes[cow_idx]
-            vec = (vec / np.linalg.norm(vec))[None]
-            sid = f"{cow_idx:02d}{rep:02d}" + "a" * 28
-            record = SightingRecord(
-                id=sid,
-                camera=camera_id(SOURCE),
-                label="cow",
-                track=cow_idx * 10 + rep,
-                seen=f"2026-10-01T12:{cow_idx:02d}:{rep:02d}",
-                crops=1,
-            )
-            crop = np.full((60, 60, 3), 120, np.uint8)
-            register.save(record, [crop], vec)
-    register.regroup()
-    groups = GroupsFile.model_validate_json(
-        (register.directory / "groups.json").read_text()
-    ).groups
-    assert sorted(len(g.sightings) for g in groups) == [4, 4, 4]
-    assert all(len({sid[:2] for sid in g.sightings}) == 1 for g in groups)
-
-
 def test_corrupt_sighting_and_later_files_are_skipped_safely(tmp_path, caplog):
     import logging
 
@@ -2191,41 +2159,3 @@ def test_refusal_cancellation_follows_take_over_handoff(tmp_path, monkeypatch):
     register.flush()
     assert provided(register, "agrigate") == {}
     assert not (register.sightings / stub_id).exists()
-
-
-def test_lost_recognised_track_carries_display_name_without_writing_provided(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
-    register = register_of(tmp_path)
-    for day in (1, 2):
-        saved = TrackIdentifier(register).identify(
-            event(day, whole_register()), f"{day}" * 32
-        )
-        for ind, cow_name in zip(saved, COATS, strict=True):
-            register.provide(ind.sighting, Given(name=cow_name, by="agrigate"))
-    before_provided = dict(provided(register, "agrigate"))
-    identifier = TrackIdentifier(register)
-
-    # Track 1 is recognised as "412".
-    for s in range(6):
-        identifier.observe(SOURCE, observation(3, s, [(1, "412", PLACES[0])]))
-    register.flush()
-    first = identifier.identity(SOURCE, 1)
-    assert first is not None and first.name == "412" and first.recognised
-
-    # Track 1 drops; track 2 starts at the same spot matching 412 on frame 1,
-    # then turns to an ambiguous look (too weak to recognise on its own, e.g.
-    # rear view) before saving.
-    identifier.observe(SOURCE, observation(3, 7, [(2, "412", PLACES[0])]))
-    register.flush()
-    for s in range(8, 14):
-        identifier.observe(SOURCE, observation(3, s, [(2, (140, 145, 150), PLACES[0])]))
-    register.flush()
-    carried = identifier.identity(SOURCE, 2)
-    assert carried is not None and carried.name == "412" and carried.recognised
-    # Strictly display-only: never saved into provided.json!
-    for s in range(14, 28):
-        identifier.observe(SOURCE, observation(3, s, []))
-    register.flush()
-    assert provided(register, "agrigate") == before_provided

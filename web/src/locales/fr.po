@@ -4717,15 +4717,3 @@ msgstr "Peu de noms sur {0}. La caméra ou le point de sortie a peut-être boug�
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Find again"
 msgstr "Rechercher à nouveau"
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "# second"
-msgid_plural "# seconds"
-msgstr[0] "# seconde"
-msgstr[1] "# secondes"
-msgstr[2] "# secondes"
-
-#. 0: plural(Math.round(Math.abs(tally.clock_offset)), [ '# second', '# seconds' ]); 1: camera.label
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Clock differs by about {0} on {1}. Check the clocks on this computer and Agrigate."
-msgstr "L’horloge diffère d’environ {0} sur {1}. Vérifiez l’heure sur cet ordinateur et sur Agrigate."

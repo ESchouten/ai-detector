@@ -183,7 +183,6 @@ export interface ProviderPlace {
 export interface PlaceTally {
 	left: number;
 	named: number;
-	clock_offset?: number | null;
 }
 
 /** Why the provider's places are not listed: no answer that is understood, or a refused token. */

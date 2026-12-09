@@ -4738,16 +4738,3 @@ msgstr "Мало імен на {0}. Можливо, змістилася кам�
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Find again"
 msgstr "Знайти знову"
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "# second"
-msgid_plural "# seconds"
-msgstr[0] "# секунда"
-msgstr[1] "# секунди"
-msgstr[2] "# секунд"
-msgstr[3] "# секунди"
-
-#. 0: plural(Math.round(Math.abs(tally.clock_offset)), [ '# second', '# seconds' ]); 1: camera.label
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Clock differs by about {0} on {1}. Check the clocks on this computer and Agrigate."
-msgstr "Годинник розходиться приблизно на {0} на {1}. Перевірте час на цьому комп’ютері та в Agrigate."

@@ -139,9 +139,6 @@ class Tally(BaseModel):
 
     left: int
     named: int
-    # Median (camera exit time - provider event time) in seconds over recent
-    # prompt exits, once enough exist; omitted until then.
-    clock_offset: float | None = None
 
 
 class PlacesFile(BaseModel):

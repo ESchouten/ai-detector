@@ -14,11 +14,9 @@ camera where a place is not marked at all, that point is found by itself
 from __future__ import annotations
 
 import logging
-from collections import deque
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from statistics import median
 from typing import Protocol
 
 from aidetector.adapters.individuals.exits import ExitFinder, Point
@@ -36,11 +34,6 @@ logger = logging.getLogger(__name__)
 # is about it, are
 # `providers.departure` in the configuration.
 FORGOTTEN = 30.0
-# Rolling window of prompt exit timing deltas (camera exit - provider event)
-# used to report clock skew between the camera/computer and the farm service.
-OFFSET_WINDOW = 20
-OFFSET_MAX = 30.0
-OFFSET_MIN = 5
 
 
 class Provider(Protocol):
@@ -106,12 +99,10 @@ class ProviderPlace:
         # Since when the place is watched, and when it named a track.
         self._since: datetime | None = None
         self._named: list[datetime] = []
-        # Pending refusal namings per individual name at an exit: each is
-        # cancelled if the same individual is refused again within `repeat_max`,
-        # even when another individual is refused in between (A-B-A-B).
-        self._pending_refusals: dict[str, tuple[datetime, int]] = {}
+        # The last track named by a refusal at an exit: cancelled if the same
+        # individual is refused again within `repeat_max`.
+        self._last_refusal: tuple[datetime, str, int] | None = None
         self._cancelled: list[int] = []
-        self._offsets: deque[float] = deque(maxlen=OFFSET_WINDOW)
 
     def _watch(self, now: datetime, boxes: Mapping[int, Box]) -> None:
         for track_id, stay in list(self._stays.items()):
@@ -198,15 +189,12 @@ class ProviderPlace:
             or (now - stay.came).total_seconds() < self.rules.inside_min
         ):
             return None
-        late = stay.came + timedelta(seconds=self.rules.early_max)
         if self.provider.serving(self.name, stay.came):
-            if now < late:
-                # The visit's end may not have been reported yet.
-                return None
             # It may still go into the place and come out of it.
             stay.near = False
             reason = "the place was busy with its visitor"
         else:
+            late = stay.came + timedelta(seconds=self.rules.early_max)
             out = self._let_out(stay.came, late)
             if out is None and now < late:
                 # The place may yet say that it let it out.
@@ -214,21 +202,17 @@ class ProviderPlace:
             stay.left = True
             if out is not None:
                 out_at, name, kind = out
-                delta = (stay.came - out_at).total_seconds()
-                if abs(delta) <= OFFSET_MAX:
-                    self._offsets.append(delta)
                 self._named_until = out_at
-                if kind == "refused":
-                    self._pending_refusals[name] = (out_at, track_id)
-                else:
-                    self._pending_refusals.pop(name, None)
+                self._last_refusal = (
+                    (out_at, name, track_id) if kind == "refused" else None
+                )
                 logger.info(
                     "Track %d came out of %s: %s (%s, %+.1fs)",
                     track_id,
                     self.name,
                     name,
                     kind,
-                    delta,
+                    (stay.came - out_at).total_seconds(),
                 )
                 return name
             reason = "the place let nobody out"
@@ -250,67 +234,47 @@ class ProviderPlace:
             return before[-1]
         return next((out for out in outs if came < out[0] <= late), None)
 
-    def _cancel_refusal(
-        self,
-        now: datetime,
-        boxes: Mapping[int, Box],
-        name: str,
-        track_id: int,
-        gap: float,
-    ) -> None:
-        assert self.exit is not None
-        self._cancelled.append(track_id)
-        if self._named:
-            self._named.pop()
-        # If the same track is still standing over the exit, let the newer
-        # refusal name it once it actually leaves.
-        if (
-            (box := boxes.get(track_id)) is not None
-            and (stay := self._stays.get(track_id)) is not None
-            and box[0] <= self.exit[0] <= box[2]
-            and box[1] <= self.exit[1] <= box[3]
-        ):
-            stay.left = False
-            stay.came = now
-        logger.info(
-            "Cancelled repeated refusal naming of track %d at %s "
-            "(%s refused again after %.0fs)",
-            track_id,
-            self.name,
-            name,
-            gap,
-        )
-
     def _check_repeated_refusal(self, now: datetime, boxes: Mapping[int, Box]) -> None:
-        """Cancel a previous refused track's naming when the place refuses the
-        same individual again within `repeat_max`: it stayed inside the place
-        and that short track only showed it behind the gate. Tracked per
-        individual so alternating refusals (A-B-A-B) do not break the chain."""
-        if not self._pending_refusals or self.exit is None:
+        """Cancel the previous refused track's naming when the place refuses
+        the same individual again within `repeat_max`: it stayed inside the
+        place and that short track only showed it behind the gate."""
+        if self._last_refusal is None or self.exit is None:
             return
-        earliest = min(at for at, _ in self._pending_refusals.values())
-        later = self.provider.left(self.name, earliest)
-        for name, (last_at, last_track) in list(self._pending_refusals.items()):
-            followup = next(
-                (event for event in later if event[0] > last_at and event[1] == name),
-                None,
+        last_at, last_name, last_track = self._last_refusal
+        later = self.provider.left(self.name, last_at)
+        if not later:
+            if (now - last_at).total_seconds() > self.rules.repeat_max:
+                self._last_refusal = None
+            return
+        next_at, next_name, next_kind = later[0]
+        gap = (next_at - last_at).total_seconds()
+        self._last_refusal = None
+        if (
+            next_kind == "refused"
+            and next_name == last_name
+            and gap <= self.rules.repeat_max
+        ):
+            self._cancelled.append(last_track)
+            if self._named:
+                self._named.pop()
+            # If the same track is still standing over the exit, let the newer
+            # refusal name it once it actually leaves.
+            if (
+                (box := boxes.get(last_track)) is not None
+                and (stay := self._stays.get(last_track)) is not None
+                and box[0] <= self.exit[0] <= box[2]
+                and box[1] <= self.exit[1] <= box[3]
+            ):
+                stay.left = False
+                stay.came = now
+            logger.info(
+                "Cancelled repeated refusal naming of track %d at %s "
+                "(%s refused again after %.0fs)",
+                last_track,
+                self.name,
+                last_name,
+                gap,
             )
-            if followup is None:
-                if (now - last_at).total_seconds() > self.rules.repeat_max:
-                    del self._pending_refusals[name]
-                continue
-            next_at, _, next_kind = followup
-            gap = (next_at - last_at).total_seconds()
-            del self._pending_refusals[name]
-            if next_kind == "refused" and gap <= self.rules.repeat_max:
-                self._cancel_refusal(now, boxes, name, last_track, gap)
-
-    def clock_offset(self) -> float | None:
-        """Median (camera exit time - provider event time) in seconds across
-        recent prompt exits, or None until at least `OFFSET_MIN` exist."""
-        if len(self._offsets) < OFFSET_MIN:
-            return None
-        return round(float(median(self._offsets)), 1)
 
     def take_cancelled(self) -> list[int]:
         """Track IDs whose refusal namings were cancelled since the last call."""

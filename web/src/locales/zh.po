@@ -4674,13 +4674,3 @@ msgstr "摄像头 {0} 标注较少，摄像头或出口位置可能已移动。"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Find again"
 msgstr "重新查找"
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "# second"
-msgid_plural "# seconds"
-msgstr[0] "# 秒"
-
-#. 0: plural(Math.round(Math.abs(tally.clock_offset)), [ '# second', '# seconds' ]); 1: camera.label
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Clock differs by about {0} on {1}. Check the clocks on this computer and Agrigate."
-msgstr "摄像头 {1} 时钟偏差约 {0}。请检查本机与 Agrigate 的时间。"

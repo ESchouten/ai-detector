@@ -25,6 +25,7 @@ from aidetector.adapters.inference.export_settings import (
 from aidetector.adapters.inference.model_assets import (
     MODEL_DOWNLOAD_HELP,
     MODEL_DOWNLOADING,
+    ultralytics_path,
 )
 from aidetector.adapters.inference.onnx import InferenceOptions
 from aidetector.application.ports import ReportStatus, StatusEvent, ignore_status
@@ -107,7 +108,7 @@ def _prepare(
     if not Path(config.model).is_file():
         report_status(StatusEvent("preparing", message=MODEL_DOWNLOADING))
     try:
-        source = Path(attempt_download_asset(config.model))
+        source = Path(attempt_download_asset(ultralytics_path(config.model)))
     except ConnectionError:
         report_status(StatusEvent("preparation_failed", message=MODEL_DOWNLOAD_HELP))
         raise
@@ -129,7 +130,7 @@ def _prepare(
         pending = Path(directory)
         checkpoint = pending / "model.pt"
         shutil.copyfile(source, checkpoint)
-        model = YOLO(str(checkpoint), task=config.task)
+        model = YOLO(ultralytics_path(checkpoint), task=config.task)
         exported = Path(model.export(**arguments))
         # Validate before publication. A failed/interrupted export never becomes
         # a reusable cache hit.

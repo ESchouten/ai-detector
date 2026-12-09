@@ -21,6 +21,7 @@ from filelock import FileLock
 from ultralytics.utils.downloads import attempt_download_asset
 
 from aidetector.adapters.inference.export_settings import content_key, export_arguments
+from aidetector.adapters.inference.model_assets import ultralytics_path
 from aidetector.adapters.inference.onnx import InferenceOptions
 from aidetector.application.ports import ReportStatus, StatusEvent, ignore_status
 from aidetector.configuration import OnnxConfig, YoloConfig
@@ -149,7 +150,7 @@ def prepare_engine(
 ) -> Path | None:
     # Resolve stock weights through the SDK. Download/model failures are not
     # optimization failures and must remain visible to the caller.
-    source = Path(attempt_download_asset(config.model))
+    source = Path(attempt_download_asset(ultralytics_path(config.model)))
     arguments = export_arguments(config, onnx, batch, options, "engine")
     arguments["device"] = 0
     # The builder shares this GPU with monitoring. Limit its scratch workspace;
@@ -231,7 +232,11 @@ def _build_engine(source, task, arguments, engine, stop_requested):
         request = pending / "request.json"
         request.write_text(
             json.dumps(
-                {"checkpoint": str(checkpoint), "task": task, "export": arguments}
+                {
+                    "checkpoint": ultralytics_path(checkpoint),
+                    "task": task,
+                    "export": arguments,
+                }
             ),
             encoding="utf-8",
         )

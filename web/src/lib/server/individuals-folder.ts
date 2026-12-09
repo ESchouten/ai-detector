@@ -271,12 +271,17 @@ export class IndividualsFolder {
 
 	/**
 	 * Every named sighting as the detector saved it, with its name and who gave that: what a model
-	 * is trained with.
+	 * is trained with. Provider-named sightings currently quarantined in `seen.json` are left out
+	 * until a person confirms or changes their name.
 	 */
 	async named(): Promise<NamedSighting[]> {
-		const { own, provided } = await this.#given();
+		const [{ own, provided }, { suspects }] = await Promise.all([this.#given(), this.seen()]);
+		const quarantined = new Set(suspects.filter((item) => item.quarantined).map((item) => item.id));
+		const ids = Object.keys({ ...provided, ...own }).filter(
+			(id) => id in own || !quarantined.has(id)
+		);
 		const named = await Promise.all(
-			Object.keys({ ...provided, ...own }).map(async (id) => {
+			ids.map(async (id) => {
 				const record = await readJson<Omit<NamedSighting, 'name' | 'source'>>(
 					path.join(this.#sighting(id), 'sighting.json')
 				);

@@ -981,3 +981,39 @@ test('pendingSuspects enriches unresolved provider suspects and filters resolved
 	assert.equal(isSeenFresh('2026-12-06T09:58:01Z', base), true);
 	assert.equal(isSeenFresh('2026-12-06T09:57:59Z', base), false);
 });
+
+test('named excludes unresolved quarantined provider sightings but keeps advisory and person-named ones', async (t) => {
+	const directory = await temporaryDirectory(t, 'individuals-');
+	const folder = new IndividualsFolder(directory);
+	await sighting(directory, id('1'), '2026-12-06T08:00:00');
+	await sighting(directory, id('2'), '2026-12-06T09:00:00');
+	await sighting(directory, id('3'), '2026-12-06T10:00:00');
+	await writeJson(path.join(directory, 'provided.json'), {
+		version: 1,
+		names: {
+			[id('1')]: { name: '45', by: 'agrigate' },
+			[id('2')]: { name: '67', by: 'agrigate' },
+			[id('3')]: { name: '89', by: 'agrigate' }
+		}
+	});
+	await writeJson(path.join(directory, 'seen.json'), {
+		version: 1,
+		threshold: 0.35,
+		cameras: {},
+		last: {},
+		suspects: [
+			{ id: id('1'), given: '45', suggested: '89', quarantined: true },
+			{ id: id('2'), given: '67', suggested: '89', quarantined: false }
+		]
+	});
+
+	assert.deepEqual((await folder.named()).map((item) => item.id).sort(), [id('2'), id('3')]);
+
+	// Once a person confirms or changes the quarantined sighting, it is exported immediately.
+	await folder.name([id('1')], '89');
+	assert.deepEqual((await folder.named()).map((item) => [item.id, item.name, item.source]).sort(), [
+		[id('1'), '89', 'person'],
+		[id('2'), '67', 'agrigate'],
+		[id('3'), '89', 'agrigate']
+	]);
+});

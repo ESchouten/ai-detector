@@ -14,6 +14,7 @@ from aidetector.adapters.individuals.embedding import EmbeddingModel, model_key
 from aidetector.adapters.individuals.places import Places, ProviderPlace
 from aidetector.adapters.individuals.readers import TextReader
 from aidetector.adapters.individuals.records import (
+    CameraSeen,
     Finding,
     Given,
     GroupsFile,
@@ -25,6 +26,7 @@ from aidetector.adapters.individuals.register import (
     Register,
     TrackIdentifier,
 )
+from aidetector.adapters.individuals.scoring import Gallery
 from aidetector.application.ports import IdentificationUnavailable, camera_id
 from aidetector.configuration import (
     DepartureConfig,
@@ -2159,3 +2161,156 @@ def test_refusal_cancellation_follows_take_over_handoff(tmp_path, monkeypatch):
     register.flush()
     assert provided(register, "agrigate") == {}
     assert not (register.sightings / stub_id).exists()
+
+
+def test_later_unlike_and_alike_of_ignore_zero_and_non_finite_rows(tmp_path):
+    good_a = np.array([1.0, 0.0, 0.0, 0.0], np.float32)
+    good_b = np.array([0.95, 0.3122499, 0.0, 0.0], np.float32)
+    zero = np.zeros(4, np.float32)
+    sighting = register_module._Sighting("a" * 32, good_a[None], False)
+    later = register_module._Later()
+    assert not later.add(zero, sighting, [])
+    assert not later.add(np.array([np.nan, 0.0, 0.0, 0.0], np.float32), sighting, [])
+    assert later.add(good_b, sighting, [])
+
+    class ScriptedModel:
+        def __init__(self, key: str, rows: list[np.ndarray]):
+            self.key = key
+            self._rows = list(rows)
+
+        def embed(self, images):
+            return np.stack([self._rows.pop(0) for _ in images]).astype(np.float32)
+
+    same_model = ScriptedModel("same", [good_a, zero, good_b])
+    alike_model = ScriptedModel(
+        "alike",
+        [np.array([0.0, 1.0, 0.0, 0.0], np.float32), zero],
+    )
+    register = register_of(tmp_path)
+    register.model = same_model  # type: ignore[assignment]
+    register.likeness = alike_model  # type: ignore[assignment]
+    identifier = TrackIdentifier(register)
+    visit = register_module._Visit(register.rules)
+    img = np.full((32, 32, 3), 120, np.uint8)
+    for sec in range(3):
+        visit.pictures.append(
+            register_module._Seen(1024, datetime(2026, 10, 1, 12, 0, sec), img, ())
+        )
+    # Row 1 has a zero `same` vector: skipped without aborting row 2. Row 2 has
+    # a zero `alike` vector: skipped instead of being kept as "novel".
+    kept = identifier._unlike("412", visit)
+    assert len(kept) == 1
+    assert np.allclose(kept[0].vector, good_a)
+
+    # Legacy non-finite likeness file is ignored rather than poisoning checks.
+    sid = "b" * 32
+    folder = register.sightings / sid
+    folder.mkdir(parents=True)
+    record = SightingRecord(
+        id=sid,
+        camera="a" * 12,
+        label="cow",
+        track=1,
+        seen="2026-10-01T12:00:00",
+        crops=1,
+    )
+    (folder / "sighting.json").write_text(record.model_dump_json(), encoding="utf-8")
+    np.save(
+        folder / "likeness-alike.npy",
+        np.array([[np.nan, 0.0, 0.0, 0.0]], np.float32),
+    )
+    assert register.alike_of(sid) is None
+    register.close()
+
+
+def test_gray_wait_false_keeps_previous_gallery_and_avoids_colour_fallback(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(register_module, "SYNC_THRESHOLD_MAX", 1)
+
+    class ConstModel:
+        key = "const"
+
+        def embed(self, images):
+            return np.tile(
+                np.array([[1.0, 0.0, 0.0, 0.0]], np.float32), (len(images), 1)
+            )
+
+    register = register_of(tmp_path)
+    register.model = ConstModel()  # type: ignore[assignment]
+    img = np.full((32, 32, 3), 80, np.uint8)
+    ids = []
+    for i, name in enumerate(("10", "20")):
+        sid = f"{i:032x}"
+        rec = SightingRecord(
+            id=sid,
+            camera="a" * 12,
+            label="cow",
+            track=i + 1,
+            seen=f"2026-10-0{i + 1}T12:00:00",
+            crops=1,
+            monochrome=True,
+        )
+        register.save(
+            rec,
+            [img],
+            np.array([[1.0, 0.0, 0.0, 0.0]], np.float32),
+            Given(name=name, by="person"),
+        )
+        ids.append(sid)
+    known1 = register.known()
+    blocked = Event()
+    monkeypatch.setattr(register, "_build_gray", lambda _known: blocked.wait(2))
+    # First monochrome lookup before any grey gallery exists returns None and
+    # must not match against the colour gallery.
+    assert register.gray(known1, wait=False) is None
+    identifier = TrackIdentifier(register)
+    mono_sighting = register_module._Sighting(
+        "c" * 32, np.array([[1.0, 0.0, 0.0, 0.0]], np.float32), True
+    )
+    from concurrent.futures import Future, ThreadPoolExecutor
+
+    done: Future[register_module._Sighting | None] = Future()
+    done.set_result(mono_sighting)
+    track = register_module._Track("cow", datetime(2026, 10, 3, 12, 0, 0))
+    track.sighting = done
+    identifier._tracks[SOURCE] = {1: track}
+    decided = identifier._decided(
+        SOURCE, replace(known1, threshold=0.0), wait_gray=False
+    )
+    assert not decided[1].recognised
+    blocked.set()
+    register._thresholds.shutdown(wait=True)
+
+    # Once a grey gallery is cached, a new signature serves the previous grey
+    # gallery while refreshing in the background.
+    register._thresholds = ThreadPoolExecutor(max_workers=1)
+    cached_gallery = Gallery.of(())
+    register._gray_cache = ((0, 0, 0), cached_gallery, 0.42)
+    monkeypatch.setattr(register, "_refresh_gray", lambda _known: None)
+    assert register.gray(known1, wait=False) == (cached_gallery, 0.42)
+    register.close()
+
+
+def test_keep_seen_persists_uncapped_quarantined_ids(tmp_path):
+    register = register_of(tmp_path)
+    q_ids = [f"{i:032x}" for i in range(30)]
+    snap = CameraSeen(updated="2026-12-06T09:30:00", individuals=[], unnamed=0)
+    register.keep_seen("a" * 12, 0.33, snap, ["10"], suspects=[], quarantined=q_ids)
+    saved = json.loads((register.directory / "seen.json").read_text(encoding="utf-8"))
+    assert saved["quarantined"] == sorted(q_ids)
+    register.close()
+
+
+def test_keep_records_monochrome_flag_on_sighting(tmp_path):
+    register = register_of(tmp_path)
+    identifier = TrackIdentifier(register)
+    gray_img = np.full((32, 32, 3), 90, np.uint8)
+    seen = register_module._Seen(1024, datetime(2026, 10, 1, 12, 0, 0), gray_img, ())
+    saved = identifier._keep(SOURCE, 7, "cow", seen.moment, [seen], None)
+    assert saved is not None
+    record = SightingRecord.model_validate_json(
+        (register.sightings / saved.id / "sighting.json").read_bytes()
+    )
+    assert record.monochrome is True
+    register.close()

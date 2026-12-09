@@ -56,7 +56,10 @@ async function* identityFiles(
 				label: sighting.label,
 				t: new Date(sighting.seen).getTime() / 1000,
 				camera: sighting.camera,
+				track: sighting.track,
 				source: sighting.source,
+				confirmed: sighting.confirmed,
+				monochrome: sighting.monochrome,
 				visit: sighting.id,
 				file: name,
 				sha256,
@@ -78,6 +81,10 @@ async function* identityFiles(
 		label: 'the class the individual was tracked as; cow is the field for any class',
 		source:
 			'who gave the name: person, a reader by its name, such as ear-tag, or an identity provider, such as agrigate',
+		track: 'per-camera tracker ID for grouping sightings from the same track when splitting data',
+		confirmed: "true when a person answered Yes to the detector's own guess",
+		monochrome:
+			'true when every saved crop was monochrome (e.g. night infrared), or null if unrecorded',
 		outline: 'the individual in the picture, as x, y points in its pixels',
 		photos,
 		cows: [...new Set(photos.map((photo) => photo.cow))].sort()

@@ -226,6 +226,8 @@ class Known:
     # Provider-named sightings that strongly resemble another individual:
     # quarantined ones are held out of matching; the rest are advisory only.
     suspects: tuple[SuspectSighting, ...] = ()
+    # Uncapped IDs of auto-quarantined provider-named sightings (colour and grey).
+    quarantined: frozenset[str] = frozenset()
 
 
 _NOTHING_KNOWN = Known(None, {}, Gallery.of(()), None)
@@ -233,18 +235,27 @@ _NOTHING_KNOWN = Known(None, {}, Gallery.of(()), None)
 _NO_VECTORS = np.empty((0, 0), np.float32)
 
 
+def _usable_rows(vectors: NDArray[np.floating]) -> NDArray[np.bool_]:
+    norms = np.linalg.norm(vectors, axis=1)
+    return np.isfinite(norms) & (norms > 0)
+
+
+def _is_usable_vector(vector: NDArray[np.floating]) -> bool:
+    return bool(np.isfinite(vector).all() and float(np.linalg.norm(vector)) > 0.0)
+
+
 def _mean(vectors: NDArray[np.float32]) -> NDArray[np.float32]:
-    mean = vectors.mean(axis=0)
+    mean = vectors[_usable_rows(vectors)].mean(axis=0)
     return mean / np.linalg.norm(mean)
 
 
 def _comparable(vectors: NDArray[np.floating]) -> bool:
     """Whether a sighting's embeddings can be compared: numbers a model left
     broken would spoil the adaptation and every score."""
-    if not len(vectors):
+    if vectors.ndim != 2 or not len(vectors) or not np.isfinite(vectors).all():
         return False
-    mean = vectors.mean(axis=0)
-    return bool(np.isfinite(mean).all() and np.linalg.norm(mean) > 0)
+    usable = _usable_rows(vectors)
+    return bool(usable.any() and np.linalg.norm(vectors[usable].mean(axis=0)) > 0)
 
 
 def _ranked(
@@ -799,6 +810,8 @@ class _Later:
         track: a tracker's number can jump to a neighbour, whose pictures must
         not count for this one. Her own other sides do count, however little
         they look like her first pictures."""
+        if not _is_usable_vector(vector):
+            return False
         known = np.concatenate(
             [sighting.vectors, *(kept[None] for kept in self.vectors)]
         )
@@ -1106,8 +1119,17 @@ class Register:
             return cached
         folder = self.sightings / record.id
         stored = folder / f"gray-{model.key}.npy"
+        loaded: NDArray[np.float32] | None = None
         if stored.exists():
-            result = (np.load(stored), False)
+            try:
+                loaded = np.load(stored).astype(np.float32)
+            except (OSError, ValueError):
+                logger.warning(
+                    "Rebuilding unreadable greyscale embeddings of sighting %s",
+                    record.id,
+                )
+        if loaded is not None:
+            result = (loaded, False)
         else:
             images = _raw_pictures(folder, record)
             if all(_is_monochrome(image) for image in images):
@@ -1185,12 +1207,14 @@ class Register:
                 SUSPECTS_MAX,
             )
         )
-        if gray_suspects:
+        gray_quarantined = frozenset(item.id for item in outliers)
+        if gray_suspects or gray_quarantined:
             with self._lock:
                 if self._known.signature == known.signature:
                     self._known = replace(
                         self._known,
                         suspects=_merge_suspects(self._known.suspects, gray_suspects),
+                        quarantined=self._known.quarantined | gray_quarantined,
                     )
         self._gray_cache = (known.signature, gallery, threshold)
         logger.info(
@@ -1220,9 +1244,12 @@ class Register:
     ) -> tuple[Gallery, float | None] | None:
         """Greyscale gallery and threshold for matching monochrome infrared
         tracks against colour and infrared sightings alike. Built lazily on
-        first infrared query; for large galleries with `wait=False`, built in
-        the background while callers fall back to the colour gallery."""
+        first infrared query; for large galleries with `wait=False`, refreshed in
+        the background while returning the last greyscale gallery when one is
+        already cached (never falling back to the colour gallery)."""
         if self.model is None or not known.names:
+            with self._gray_lock:
+                self._gray_cache = None
             return None
         with self._gray_lock:
             if self._gray_cache is not None and self._gray_cache[0] == known.signature:
@@ -1233,6 +1260,8 @@ class Register:
                     self._thresholds.submit(
                         self._refresh_gray, known
                     ).add_done_callback(_report_threshold_failure)
+                if self._gray_cache is not None:
+                    return self._gray_cache[1], self._gray_cache[2]
                 return None
             return self._build_gray(known)
 
@@ -1394,6 +1423,7 @@ class Register:
             confirmed,
             discarded,
             suspects,
+            frozenset(item.id for item in outliers),
         )
         if async_threshold:
             self._thresholds.submit(
@@ -1449,6 +1479,8 @@ class Register:
                 if threshold is None
                 else self._known.coat_threshold,
                 suspects=_merge_suspects(suspects, self._known.suspects),
+                quarantined=self._known.quarantined
+                | frozenset(item.id for item in outliers),
             )
         logger.info(
             "Naming threshold updated to %s (%d sighting(s))",
@@ -1732,8 +1764,24 @@ class Register:
             return None
         stored = folder / f"likeness-{self.likeness.key}.npy"
         if not stored.exists():
-            np.save(stored, self.alike(_model_pictures(folder, record)))
-        return np.load(stored)
+            _save_npy(stored, self.alike(_model_pictures(folder, record)))
+        try:
+            vectors = np.load(stored).astype(np.float32)
+        except (OSError, ValueError):
+            logger.warning(
+                "Skipping unreadable likeness pictures of sighting %s", sighting
+            )
+            return None
+        if vectors.ndim != 2 or not len(vectors):
+            return None
+        usable = _usable_rows(vectors)
+        if not usable.all():
+            logger.warning(
+                "Ignoring %d unusable likeness embedding(s) of sighting %s",
+                int((~usable).sum()),
+                sighting,
+            )
+        return vectors[usable] if usable.any() else None
 
     def kept_of(self, name: str) -> list[NDArray[np.float32]]:
         """Every picture kept under a name as the likeness model sees it, per
@@ -1767,6 +1815,7 @@ class Register:
         camera_seen: CameraSeen,
         known_names: Collection[str],
         suspects: Sequence[SuspectSighting] = (),
+        quarantined: Collection[str] = (),
     ) -> None:
         """Write for the web application which recognised individuals are on
         each camera now, where each named individual was last seen, and any
@@ -1780,6 +1829,7 @@ class Register:
         self._seen.threshold = threshold
         self._seen.cameras[cam] = camera_seen
         self._seen.suspects = list(suspects)
+        self._seen.quarantined = sorted(set(quarantined))
         for ind in camera_seen.individuals:
             previous = self._seen.last.get(ind.name)
             if previous is None or ind.seen >= previous.seen:
@@ -2271,6 +2321,7 @@ class TrackIdentifier:
             vectors = model.embed(
                 [_masked(seen.picture, seen.outline) for seen in pictures]
             )
+        monochrome = all(_is_monochrome(seen.picture) for seen in pictures)
         record = SightingRecord(
             id=uuid4().hex,
             camera=camera_id(source),
@@ -2280,9 +2331,9 @@ class TrackIdentifier:
             event_id=event_id,
             crops=len(pictures),
             outlines=[list(seen.outline) for seen in pictures],
+            monochrome=monochrome,
         )
         self.register.save(record, [seen.picture for seen in pictures], vectors, given)
-        monochrome = all(_is_monochrome(seen.picture) for seen in pictures)
         return _Sighting(record.id, vectors, monochrome)
 
     def _unlike(self, name: str, visit: _Visit) -> Sequence[_Seen]:
@@ -2295,10 +2346,21 @@ class TrackIdentifier:
         if not visit.pictures:
             return []
         pictures, same = visit.same(self.register.same)
-        clear = [index for index, seen in enumerate(pictures) if seen.clear]
+        same_ok = _usable_rows(same)
+        clear = [
+            index
+            for index, seen in enumerate(pictures)
+            if seen.clear and same_ok[index]
+        ]
         rules = self.register.rules
+        prior = [0] if same_ok[0] else []
         for index in range(1, len(pictures)):
-            if float((same[:index] @ same[index]).max()) < rules.visit.same_min:
+            if not same_ok[index]:
+                continue
+            if (
+                prior
+                and float((same[prior] @ same[index]).max()) < rules.visit.same_min
+            ):
                 logger.info(
                     "The track of %s went on with another individual: %d of its "
                     "%d picture(s) are left out",
@@ -2308,6 +2370,7 @@ class TrackIdentifier:
                 )
                 clear = [earlier for earlier in clear if earlier < index]
                 break
+            prior.append(index)
         if not clear:
             return []
         recognising = self.register.model is not None
@@ -2321,6 +2384,8 @@ class TrackIdentifier:
         kept = self.register.kept_of(name)
         unlike: list[_Seen] = []
         for index, vector in zip(clear, alike, strict=True):
+            if not _is_usable_vector(vector):
+                continue
             if all(float((known @ vector).max()) < rules.alike_max for known in kept):
                 seen = pictures[index]
                 # What the model that recognises saw is what its sighting keeps.
@@ -2812,6 +2877,7 @@ class TrackIdentifier:
                 snapshot,
                 known.names.values(),
                 known.suspects,
+                known.quarantined,
             )
             with self._lock:
                 if source in self._seen_dirty:
@@ -2962,7 +3028,7 @@ class TrackIdentifier:
         rgb_threshold = (
             known.threshold if known.coat_threshold is None else known.coat_threshold
         )
-        if gray is None:
+        if not mono:
             individuals = _decide(
                 saved,
                 known,
@@ -2970,7 +3036,6 @@ class TrackIdentifier:
                 rgb_threshold,
             )
         else:
-            g_gallery, g_threshold = gray
             color = {k: v for k, v in saved.items() if not v[1].monochrome}
             individuals = {}
             if color:
@@ -2980,13 +3045,25 @@ class TrackIdentifier:
                     lambda track, sighting: self._similarities(track, known, sighting),
                     rgb_threshold,
                 )
-            individuals |= _decide(
-                mono,
-                known,
-                lambda track, sighting: track.similarities(known, sighting, g_gallery),
-                g_threshold,
-                gallery=g_gallery,
-            )
+            if gray is None:
+                individuals |= _decide(
+                    mono,
+                    known,
+                    lambda _track, _sighting: np.empty(0, np.float32),
+                    None,
+                    gallery=_NOTHING_KNOWN.gallery,
+                )
+            else:
+                g_gallery, g_threshold = gray
+                individuals |= _decide(
+                    mono,
+                    known,
+                    lambda track, sighting: track.similarities(
+                        known, sighting, g_gallery
+                    ),
+                    g_threshold,
+                    gallery=g_gallery,
+                )
         self._named[source] = _Naming(
             known, together, frozenset(saved), checked, gray_gallery, individuals
         )

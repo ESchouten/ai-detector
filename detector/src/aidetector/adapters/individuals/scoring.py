@@ -79,6 +79,28 @@ class NamedSighting:
         return np.concatenate([self.vectors, self.later])
 
 
+def _usable_mask(vectors: NDArray[np.floating]) -> NDArray[np.bool_]:
+    """Rows that are finite and have positive norm (excludes broken zero rows)."""
+    norms = np.linalg.norm(vectors, axis=1)
+    return np.isfinite(norms) & (norms > 0)
+
+
+def _sighting_mean(vectors: NDArray[np.floating]) -> NDArray[np.float64] | None:
+    usable = _usable_mask(vectors)
+    if not usable.any():
+        return None
+    return vectors[usable].mean(axis=0, dtype=np.float64)
+
+
+def _centred_l2(vectors: Vectors, centre: NDArray[np.float64]) -> Vectors:
+    """Centre and L2-normalise usable rows while keeping broken rows at zero."""
+    out = np.zeros(vectors.shape, np.float32)
+    usable = _usable_mask(vectors)
+    if usable.any():
+        out[usable] = _l2(vectors[usable].astype(np.float64) - centre)
+    return out
+
+
 @dataclass(frozen=True)
 class Adaptation:
     """The embedding adapted to one installation, learnt from its sightings.
@@ -103,12 +125,17 @@ class Adaptation:
         """Learnt from the named sightings around `centre`, the mean sighting.
         None until an individual is named on two occasions that differ, the
         least there is to learn from."""
-        means = np.stack(
-            [sighting.vectors.mean(axis=0, dtype=np.float64) for sighting in sightings]
-        )
+        mean_list: list[NDArray[np.float64]] = []
         rows: defaultdict[str, list[int]] = defaultdict(list)
-        for row, sighting in enumerate(sightings):
-            rows[sighting.name].append(row)
+        for sighting in sightings:
+            mean = _sighting_mean(sighting.vectors)
+            if mean is None:
+                continue
+            rows[sighting.name].append(len(mean_list))
+            mean_list.append(mean)
+        if not mean_list:
+            return None
+        means = np.stack(mean_list)
         parts = [
             means[own] - means[own].mean(axis=0)
             for own in rows.values()
@@ -146,9 +173,15 @@ class Adaptation:
         )
 
     def __call__(self, vectors: Vectors) -> Vectors:
-        moved = vectors - self.centre
+        adapted = np.zeros(vectors.shape, np.float32)
+        usable = _usable_mask(vectors)
+        if not usable.any():
+            return adapted
+        moved = vectors[usable].astype(np.float64) - self.centre
         moved += ((moved @ self.directions) * self.factors) @ self.directions.T
-        return (moved / np.linalg.norm(moved, axis=1, keepdims=True)).astype(np.float32)
+        norms = np.linalg.norm(moved, axis=1, keepdims=True)
+        adapted[usable] = (moved / np.maximum(norms, 1e-12)).astype(np.float32)
+        return adapted
 
 
 @dataclass(frozen=True)
@@ -408,9 +441,7 @@ def find_outliers(
     index = {name: position for position, name in enumerate(names)}
     ordered = sorted(sightings, key=lambda sighting: index[sighting.name])
     centre = _centre(ordered).astype(np.float64)
-    centred = [
-        _l2(sighting.vectors.astype(np.float64) - centre) for sighting in ordered
-    ]
+    centred = [_centred_l2(sighting.vectors, centre) for sighting in ordered]
     lengths = [len(vectors) for vectors in centred]
     starts = np.cumsum([0, *lengths])
     owner_counts = np.zeros(len(names), np.intp)
@@ -562,8 +593,16 @@ def find_suspects(
 
 
 def _centre(sightings: Sequence[NamedSighting]) -> NDArray[np.floating]:
-    """The mean sighting of the named ones."""
-    return np.mean([sighting.vectors.mean(axis=0) for sighting in sightings], axis=0)
+    """The mean sighting of the named ones, ignoring unusable zero rows."""
+    means = [
+        mean
+        for sighting in sightings
+        if (mean := _sighting_mean(sighting.vectors)) is not None
+    ]
+    if not means:
+        width = sightings[0].vectors.shape[1] if sightings else 0
+        return np.zeros(width, np.float32)
+    return np.mean(means, axis=0)
 
 
 def with_coat(

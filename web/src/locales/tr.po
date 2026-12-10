@@ -4472,12 +4472,6 @@ msgstr "Bu hazır ayar daha yeni bir model gibi yeni ayarlar aldığında kimlik
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Açık. Bu hazır ayarın yeni ayarları alınmaz."
 
-#~ msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
-#~ msgstr "Modeliniz şu anda bu bağlantıdan indirilemiyor. Bağlantıyı kontrol edin veya daha sonra yeniden deneyin."
-
-#~ msgid "Your own model"
-#~ msgstr "Kendi modeliniz"
-
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "Bir kimlik hazır ayarı \"individuals\" ve bir dedektör getiriyorsa \"detector\" içerir."
@@ -4590,12 +4584,6 @@ msgstr "Her ad ve adların altında saklanan tüm resimler kalıcı olarak silin
 msgid "Delete all"
 msgstr "Tümünü sil"
 
-#~ msgid "Use an http:// or https:// link or a local file path ending in .onnx."
-#~ msgstr "http:// veya https:// bağlantısı ya da .onnx ile biten yerel bir dosya yolu kullanın."
-
-#~ msgid "This model file was not found on this computer. Check the path and try again."
-#~ msgstr "Bu model dosyası bu bilgisayarda bulunamadı. Yolu kontrol edip tekrar deneyin."
-
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
 msgstr "Adlandırılmış gözlemler ilk gün en az üç saati veya iki günü kapsayana kadar bildirimler yalnızca ad önerir. Ondan sonra emin olunan kimlikleri yazar."
@@ -4629,9 +4617,6 @@ msgstr[1] "# çıkış"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Looking on {0}: {1} so far."
 msgstr "{0} üzerinde aranıyor: şimdiye kadar {1}."
-
-#~ msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-#~ msgstr "Varsa onları tanıyan bir ONNX modelinin bağlantısı veya bu bilgisayardaki yerel yolu. Model olmadan da takip edilip adlandırılır ve fotoğrafları saklanır."
 
 #. 0: recentMoment(entry.updated)
 #: src/routes/(admin)/identities/+page.svelte

@@ -4510,12 +4510,6 @@ msgstr "Когда у этого шаблона появляются более 
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Включено. Новые настройки этого шаблона не применяются."
 
-#~ msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
-#~ msgstr "Сейчас не удаётся скачать вашу модель по этой ссылке. Проверьте ссылку или повторите попытку позже."
-
-#~ msgid "Your own model"
-#~ msgstr "Ваша собственная модель"
-
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "Шаблон распознавания особей содержит \"individuals\" и, если приносит детектор, \"detector\"."
@@ -4628,12 +4622,6 @@ msgstr "Все имена и все снимки, сохранённые под 
 msgid "Delete all"
 msgstr "Удалить всё"
 
-#~ msgid "Use an http:// or https:// link or a local file path ending in .onnx."
-#~ msgstr "Укажите ссылку http:// или https:// либо локальный путь к файлу с расширением .onnx."
-
-#~ msgid "This model file was not found on this computer. Check the path and try again."
-#~ msgstr "Этот файл модели не найден на этом компьютере. Проверьте путь и попробуйте снова."
-
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
 msgstr "Уведомления лишь предлагают имена, пока названные наблюдения не охватят минимум три часа в первый день или два дня. После этого указываются уверенно распознанные животные."
@@ -4671,9 +4659,6 @@ msgstr[3] "# выхода"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Looking on {0}: {1} so far."
 msgstr "Поиск на {0}: пока {1}."
-
-#~ msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-#~ msgstr "Ссылка или локальный путь на этом компьютере к модели ONNX, которая их распознаёт, если она у вас есть. Без модели они отслеживаются и получают имена, а их снимки сохраняются."
 
 #. 0: recentMoment(entry.updated)
 #: src/routes/(admin)/identities/+page.svelte

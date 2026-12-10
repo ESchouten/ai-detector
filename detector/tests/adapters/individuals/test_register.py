@@ -2586,4 +2586,18 @@ def test_seen_soon_refreshes_when_async_threshold_updates_same_signature(tmp_pat
         identifier._seen_soon(SOURCE, {}, now + timedelta(seconds=1))
     register.flush()
     assert json.loads(seen_path.read_text())["threshold"] == 0.312
+    assert register.gray_seen() is None
+    assert json.loads(seen_path.read_text())["gray"] is None
+
+    register._gray_cache = (register._known.signature, Gallery.of(()), None)
+    with identifier._lock:
+        identifier._seen_soon(SOURCE, {}, now + timedelta(seconds=2))
+    register.flush()
+    assert json.loads(seen_path.read_text())["gray"] == {"threshold": None}
+
+    register._gray_cache = (register._known.signature, Gallery.of(()), 0.285)
+    with identifier._lock:
+        identifier._seen_soon(SOURCE, {}, now + timedelta(seconds=3))
+    register.flush()
+    assert json.loads(seen_path.read_text())["gray"] == {"threshold": 0.285}
     register.close()

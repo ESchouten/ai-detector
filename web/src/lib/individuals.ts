@@ -100,8 +100,13 @@ export interface LastSeen {
 	sighting: string;
 }
 
+export interface GraySeen {
+	threshold: number | null;
+}
+
 export interface SeenSnapshot {
 	threshold: number | null;
+	gray: GraySeen | null;
 	cameras: Record<string, CameraSeen>;
 	last: Record<string, LastSeen>;
 	suspects: SuspectSighting[];
@@ -125,6 +130,7 @@ export interface BarnLastSeen {
 
 export interface BarnSeen {
 	threshold: number | null;
+	gray: GraySeen | null;
 	cameras: BarnCameraSeen[];
 	last: Record<string, BarnLastSeen>;
 	suspects: BarnSuspect[];

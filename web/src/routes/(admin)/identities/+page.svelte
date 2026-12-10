@@ -267,12 +267,34 @@
 			<Alert.Description>{failure}</Alert.Description>
 		</Alert.Root>
 	{/if}
-	{#if recognised && overview.named.length && overview.namedDays < 2 && barnSeen.threshold === null}
+	{#if recognised && overview.named.length === 1 && barnSeen.threshold === null}
+		<Alert.Root>
+			<Alert.Title>Name a second identity</Alert.Title>
+			<Alert.Description>
+				Alerts only suggest names until at least two identities have names.
+			</Alert.Description>
+		</Alert.Root>
+	{:else if recognised && overview.named.length && overview.namedDays < 2 && barnSeen.threshold === null}
 		<Alert.Root>
 			<Alert.Title>Name sightings from one more day</Alert.Title>
 			<Alert.Description>
 				Alerts only suggest names until named sightings span at least three hours on the first day
 				or two days. From then on they name the identities they are sure of.
+			</Alert.Description>
+		</Alert.Root>
+	{:else if recognised && overview.named.length && barnSeen.threshold === null}
+		<Alert.Root>
+			<Alert.Title>Automatic naming is waiting</Alert.Title>
+			<Alert.Description>
+				Alerts only suggest names for now. The named pictures do not yet tell the identities apart
+				surely enough. Name more of them on other days.
+			</Alert.Description>
+		</Alert.Root>
+	{:else if recognised && barnSeen.threshold !== null && barnSeen.gray?.threshold === null}
+		<Alert.Root>
+			<Alert.Title>Night naming is waiting</Alert.Title>
+			<Alert.Description>
+				At night, alerts only suggest names for now. Naming some at night helps.
 			</Alert.Description>
 		</Alert.Root>
 	{:else if recognised && few.length}

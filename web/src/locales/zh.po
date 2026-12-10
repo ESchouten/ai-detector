@@ -4637,3 +4637,31 @@ msgstr "与 {0} 合并"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Rename"
 msgstr "重命名"
+
+#: src/lib/components/recording-viewer.svelte
+msgid "Names could not be given to this recording."
+msgstr "无法为此录像分配名称。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Name a second identity"
+msgstr "请命名第二个身份"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names until at least two identities have names."
+msgstr "在至少命名两个身份之前，警报只会提供名称建议。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Automatic naming is waiting"
+msgstr "自动命名正在等待中"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names for now. The named pictures do not yet tell the identities apart surely enough. Name more of them on other days."
+msgstr "警报目前仅提供名称建议。已命名的照片还不足以可靠地区分各个身份，请在其他日子继续命名更多照片。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Night naming is waiting"
+msgstr "夜间命名正在等待中"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "At night, alerts only suggest names for now. Naming some at night helps."
+msgstr "夜间警报目前仅提供名称建议，在夜间命名一些个体会有所帮助。"

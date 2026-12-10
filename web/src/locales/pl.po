@@ -4695,3 +4695,31 @@ msgstr "Połącz z {0}"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Rename"
 msgstr "Zmień nazwę"
+
+#: src/lib/components/recording-viewer.svelte
+msgid "Names could not be given to this recording."
+msgstr "Nie udało się nadać nazw temu nagraniu."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Name a second identity"
+msgstr "Nazwij drugiego osobnika"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names until at least two identities have names."
+msgstr "Powiadomienia tylko podpowiadają nazwy, dopóki co najmniej dwa osobniki nie zostaną nazwane."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Automatic naming is waiting"
+msgstr "Automatyczne nazywanie czeka"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names for now. The named pictures do not yet tell the identities apart surely enough. Name more of them on other days."
+msgstr "Na razie powiadomienia tylko podpowiadają nazwy. Nazwane zdjęcia nie odróżniają jeszcze osobników wystarczająco pewnie. Nazwij więcej z innych dni."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Night naming is waiting"
+msgstr "Nazywanie w nocy czeka"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "At night, alerts only suggest names for now. Naming some at night helps."
+msgstr "W nocy powiadomienia na razie tylko podpowiadają nazwy. Nazwanie kilku osobników w nocy pomaga."

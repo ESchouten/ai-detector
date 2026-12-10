@@ -4676,3 +4676,31 @@ msgstr "Combinar con {0}"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Rename"
 msgstr "Renombrar"
+
+#: src/lib/components/recording-viewer.svelte
+msgid "Names could not be given to this recording."
+msgstr "No se pudieron asignar nombres a esta grabación."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Name a second identity"
+msgstr "Nombre una segunda identidad"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names until at least two identities have names."
+msgstr "Las alertas solo sugieren nombres hasta que al menos dos identidades tengan nombre."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Automatic naming is waiting"
+msgstr "La asignación automática está en espera"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names for now. The named pictures do not yet tell the identities apart surely enough. Name more of them on other days."
+msgstr "Por ahora las alertas solo sugieren nombres. Las imágenes nombradas aún no distinguen las identidades con suficiente seguridad. Nombre más en otros días."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Night naming is waiting"
+msgstr "La asignación nocturna está en espera"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "At night, alerts only suggest names for now. Naming some at night helps."
+msgstr "Por la noche las alertas solo sugieren nombres por ahora. Nombrar algunas de noche ayuda."

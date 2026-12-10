@@ -4657,3 +4657,31 @@ msgstr "Samenvoegen met {0}"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Rename"
 msgstr "Hernoemen"
+
+#: src/lib/components/recording-viewer.svelte
+msgid "Names could not be given to this recording."
+msgstr "Er konden geen namen aan deze opname worden gegeven."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Name a second identity"
+msgstr "Benoem een tweede identiteit"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names until at least two identities have names."
+msgstr "Meldingen doen alleen naamsuggesties totdat minstens twee identiteiten een naam hebben."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Automatic naming is waiting"
+msgstr "Automatisch benoemen wacht nog"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names for now. The named pictures do not yet tell the identities apart surely enough. Name more of them on other days."
+msgstr "Meldingen doen voorlopig alleen suggesties. De benoemde foto’s onderscheiden de identiteiten nog niet zeker genoeg. Benoem er meer op andere dagen."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Night naming is waiting"
+msgstr "Benoemen in het donker wacht nog"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "At night, alerts only suggest names for now. Naming some at night helps."
+msgstr "’s Nachts doen meldingen voorlopig alleen suggesties. Enkele dieren ’s nachts benoemen helpt."

@@ -1197,14 +1197,6 @@ msgstr "Livebeeld van {0}"
 msgid "The live picture is unavailable."
 msgstr "Het livebeeld is niet beschikbaar."
 
-#: src/lib/components/camera-picture.svelte
-msgid "Preview paused"
-msgstr "Beeld gepauzeerd"
-
-#: src/lib/components/camera-picture.svelte
-msgid "Show live picture"
-msgstr "Livebeeld tonen"
-
 #: src/lib/components/detector-verification.svelte
 msgid "Custom settings from JSON"
 msgstr "Eigen instellingen uit JSON"

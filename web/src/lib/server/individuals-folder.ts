@@ -174,6 +174,7 @@ export class IndividualsFolder {
 		const file = await readJson<SeenFile>(path.join(this.directory, 'seen.json'));
 		return {
 			threshold: file?.threshold ?? null,
+			gray: file?.gray ?? null,
 			cameras: file?.cameras ?? {},
 			last: file?.last ?? {},
 			suspects: file?.suspects ?? [],

@@ -126,6 +126,12 @@
 					<source src={recordingMedia(entry, 'video.mp4')} type="video/mp4" />
 					Your browser cannot play this video.
 				</video>
+				{#if entry.individuals_error}
+					<div class="px-5 pt-4 text-sm text-muted-foreground">
+						<p>Names could not be given to this recording.</p>
+						<p class="mt-0.5 text-xs break-words">{entry.individuals_error}</p>
+					</div>
+				{/if}
 				{#if entry.individuals?.length}
 					<!-- The video does not wait for their pictures. -->
 					<svelte:boundary>

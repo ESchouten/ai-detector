@@ -4687,3 +4687,31 @@ msgstr "Об’єднати з {0}"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Rename"
 msgstr "Перейменувати"
+
+#: src/lib/components/recording-viewer.svelte
+msgid "Names could not be given to this recording."
+msgstr "Не вдалося визначити імена на цьому записі."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Name a second identity"
+msgstr "Назвіть другу особину"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names until at least two identities have names."
+msgstr "Сповіщення лише пропонують імена, доки не названо щонайменше дві особини."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Automatic naming is waiting"
+msgstr "Автоматичне називання очікує"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names for now. The named pictures do not yet tell the identities apart surely enough. Name more of them on other days."
+msgstr "Поки що сповіщення лише пропонують імена. Названі знімки ще недостатньо надійно розрізняють особин. Назвіть більше знімків в інші дні."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Night naming is waiting"
+msgstr "Нічне називання очікує"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "At night, alerts only suggest names for now. Naming some at night helps."
+msgstr "Уночі сповіщення поки що лише пропонують імена. Допоможе, якщо назвати кілька особин уночі."

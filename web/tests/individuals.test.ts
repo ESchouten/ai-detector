@@ -850,6 +850,7 @@ test('seen snapshot and exit-finder progress default empty and read detector fil
 	const folder = new IndividualsFolder(directory);
 	assert.deepEqual(await folder.seen(), {
 		threshold: null,
+		gray: null,
 		cameras: {},
 		last: {},
 		suspects: [],
@@ -881,11 +882,15 @@ test('seen snapshot and exit-finder progress default empty and read detector fil
 	await writeJson(path.join(directory, 'seen.json'), snapshot);
 	assert.deepEqual(await folder.seen(), {
 		threshold: 0.24,
+		gray: null,
 		cameras: snapshot.cameras,
 		last: snapshot.last,
 		suspects: [],
 		quarantined: []
 	});
+
+	await writeJson(path.join(directory, 'seen.json'), { ...snapshot, gray: { threshold: 0.28 } });
+	assert.deepEqual((await folder.seen()).gray, { threshold: 0.28 });
 
 	await writeJson(path.join(directory, 'exits.json'), {
 		version: 1,

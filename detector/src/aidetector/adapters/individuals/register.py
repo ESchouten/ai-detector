@@ -34,6 +34,7 @@ from aidetector.adapters.individuals.records import (
     ExitsFile,
     Finding,
     Given,
+    GraySeen,
     LastSeen,
     NamesFile,
     PlacesFile,
@@ -1266,6 +1267,12 @@ class Register:
                 return None
             return self._build_gray(known)
 
+    def gray_seen(self) -> GraySeen | None:
+        """Latest infrared greyscale threshold without blocking on `_gray_lock`;
+        None until a monochrome track has triggered building the gallery."""
+        cached = self._gray_cache
+        return None if cached is None else GraySeen(threshold=cached[2])
+
     def _later_vectors(self, model: str, sighting: str) -> NDArray[np.float32] | None:
         """A named sighting's later pictures as embeddings, read once."""
         if sighting not in self._later:
@@ -1792,6 +1799,7 @@ class Register:
         known_names: Collection[str],
         suspects: Sequence[SuspectSighting] = (),
         quarantined: Collection[str] = (),
+        gray: GraySeen | None = None,
     ) -> None:
         """Write for the web application which recognised individuals are on
         each camera now, where each named individual was last seen, and any
@@ -1803,6 +1811,7 @@ class Register:
             except (FileNotFoundError, OSError, ValidationError):
                 self._seen = SeenFile()
         self._seen.threshold = threshold
+        self._seen.gray = gray
         self._seen.cameras[cam] = camera_seen
         self._seen.suspects = list(suspects)
         self._seen.quarantined = sorted(set(quarantined))
@@ -2259,6 +2268,7 @@ class TrackIdentifier:
                 int,
                 tuple[int, int, int] | None,
                 float | None,
+                GraySeen | None,
                 tuple[SuspectSighting, ...],
                 frozenset[str],
             ],
@@ -2806,6 +2816,7 @@ class TrackIdentifier:
             self._together.get(source, 0),
             latest.signature,
             latest.threshold,
+            self.register.gray_seen(),
             latest.suspects,
             latest.quarantined,
         )
@@ -2882,6 +2893,7 @@ class TrackIdentifier:
                 known.names.values(),
                 known.suspects,
                 known.quarantined,
+                self.register.gray_seen(),
             )
             with self._lock:
                 if source in self._seen_dirty:

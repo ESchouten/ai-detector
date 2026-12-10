@@ -249,6 +249,14 @@ class SuspectSighting(BaseModel):
     quarantined: bool = False
 
 
+class GraySeen(BaseModel):
+    """Infrared greyscale matching threshold once a monochrome track has run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    threshold: float | None = None
+
+
 class SeenFile(BaseModel):
     """Live snapshot of recognised individuals across cameras, and where each
     named individual was last seen. Cameras are named by their 12-character ID,
@@ -258,6 +266,7 @@ class SeenFile(BaseModel):
 
     version: Literal[1] = 1
     threshold: float | None = None
+    gray: GraySeen | None = None
     cameras: dict[str, CameraSeen] = {}
     last: dict[str, LastSeen] = {}
     suspects: list[SuspectSighting] = []

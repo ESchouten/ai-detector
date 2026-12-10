@@ -4649,3 +4649,31 @@ msgstr "{0} ile birleştir"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Rename"
 msgstr "Yeniden adlandır"
+
+#: src/lib/components/recording-viewer.svelte
+msgid "Names could not be given to this recording."
+msgstr "Bu kayda ad verilemedi."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Name a second identity"
+msgstr "İkinci bir kimlik adlandırın"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names until at least two identities have names."
+msgstr "En az iki kimlik adlandırılana kadar uyarılar yalnızca ad önerir."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Automatic naming is waiting"
+msgstr "Otomatik adlandırma bekliyor"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names for now. The named pictures do not yet tell the identities apart surely enough. Name more of them on other days."
+msgstr "Uyarılar şimdilik yalnızca ad öneriyor. Adlandırılan fotoğraflar kimlikleri henüz yeterince güvenle ayıramıyor. Başka günlerde daha fazlasını adlandırın."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Night naming is waiting"
+msgstr "Gece adlandırma bekliyor"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "At night, alerts only suggest names for now. Naming some at night helps."
+msgstr "Geceleri uyarılar şimdilik yalnızca ad öneriyor. Gece birkaç tanesini adlandırmak yardımcı olur."

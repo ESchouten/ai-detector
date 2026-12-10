@@ -8,6 +8,7 @@ import {
 	individualNameInput,
 	placeInput,
 	providerInput,
+	renameIdentityInput,
 	sightingIdInput,
 	type BarnSeen,
 	type ProviderPlace
@@ -23,7 +24,7 @@ import { readIdentities } from '$lib/server/configuration/presets';
 import { identityAvailable } from '$lib/server/configuration/published-presets';
 import { configurationAction } from '$lib/server/configuration/request';
 import { individuals } from '$lib/server/individuals';
-import { SightingMissingError } from '$lib/server/individuals-folder';
+import { IdentityProtectedError, SightingMissingError } from '$lib/server/individuals-folder';
 
 export const getSighting = query(sightingIdInput, (id) => individuals.sighting(id));
 
@@ -93,6 +94,9 @@ export const saveIdentity = command(identityInput, ({ id, mode, watched, autoUpd
 
 export const getNamedIdentities = query(async () => (await individuals.overview()).named);
 
+/** Sorted distinct names currently assigned, for typing suggestions across naming dialogs. */
+export const getIdentityNames = query(() => individuals.nameList());
+
 /** Recognised individuals currently tracked per camera, and where each named individual was last seen. */
 export const getBarnSeen = query(async (): Promise<BarnSeen> => {
 	const [{ app, config }, snapshot] = await Promise.all([configuration.read(), individuals.seen()]);
@@ -143,13 +147,29 @@ export const nameSighting = command(
 	v.object({ sighting: sightingIdInput, name: individualNameInput, confirmed: v.boolean() }),
 	async ({ sighting, name, confirmed }) => {
 		try {
-			await individuals.name([sighting], name, confirmed);
+			return await individuals.name([sighting], name, confirmed);
 		} catch (failure) {
 			if (failure instanceof SightingMissingError) error(400, failure.message);
 			throw failure;
 		}
 	}
 );
+
+/** Takes the assigned name off a single sighting. */
+export const unnameSighting = command(sightingIdInput, (sighting) =>
+	individuals.unname([sighting])
+);
+
+/** Renames a manually named identity, or merges it into an existing one. */
+export const renameIdentity = command(renameIdentityInput, async ({ from, to }) => {
+	try {
+		return await individuals.rename(from, to);
+	} catch (failure) {
+		if (failure instanceof SightingMissingError || failure instanceof IdentityProtectedError)
+			error(400, failure.message);
+		throw failure;
+	}
+});
 
 /** Deletes a named identity with its pictures, or all of them with `null`. */
 export const removeIdentity = command(v.nullable(individualNameInput), (name) =>

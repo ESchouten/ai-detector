@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { unzipSync } from 'fflate';
@@ -14,7 +14,11 @@ import {
 } from '../src/lib/server/configuration/followed-presets.ts';
 import { identityFromFile } from '../src/lib/server/configuration/preset-files.ts';
 import { exportIdentities } from '../src/lib/server/identities-export.ts';
-import { IndividualsFolder, SightingMissingError } from '../src/lib/server/individuals-folder.ts';
+import {
+	IdentityProtectedError,
+	IndividualsFolder,
+	SightingMissingError
+} from '../src/lib/server/individuals-folder.ts';
 import { writeJson } from '../src/lib/server/json-file.ts';
 import {
 	cowIndividuals,
@@ -77,9 +81,106 @@ test('overview starts empty and lists named individuals newest sighting first', 
 			shown: [
 				{ id: id('3'), seen: '2026-10-02T08:00:00', crops: 1, outlines: [outline], reads: [] }
 			],
-			days: 1
+			days: 1,
+			provided: false
 		}
 	]);
+});
+
+test('naming reuses existing spelling ignoring case, keeping exact match when duplicates pre-exist', async (t) => {
+	const directory = await temporaryDirectory(t, 'individuals-');
+	const folder = new IndividualsFolder(directory);
+	for (const digit of ['1', '2', '3', '4'])
+		await sighting(directory, id(digit), `2026-10-0${digit}T12:00:00`);
+
+	assert.equal(await folder.name([id('1')], 'Bella'), 'Bella');
+	assert.equal(await folder.name([id('2')], 'bella'), 'Bella');
+	assert.deepEqual(await folder.nameList(), ['Bella']);
+	assert.deepEqual(await folder.sightingNames(), { [id('1')]: 'Bella', [id('2')]: 'Bella' });
+
+	// Pre-existing mixed casings keep an exact match when typed.
+	await writeJson(path.join(directory, 'names.json'), {
+		version: 1,
+		names: { [id('1')]: 'Bella', [id('2')]: 'bella' },
+		confirmed: [],
+		unnamed: [],
+		discarded: []
+	});
+	assert.equal(await folder.name([id('3')], 'bella'), 'bella');
+	assert.equal(await folder.name([id('4')], 'BELLA'), 'bella');
+});
+
+test('rename updates manual identities, fixes casing, merges into existing names and blocks provider names', async (t) => {
+	const directory = await temporaryDirectory(t, 'individuals-');
+	const folder = new IndividualsFolder(directory);
+	for (const digit of ['1', '2', '3', '4'])
+		await sighting(directory, id(digit), `2026-10-0${digit}T12:00:00`);
+	await writeJson(path.join(directory, 'provided.json'), {
+		version: 1,
+		names: {
+			[id('3')]: { name: '412', by: 'agrigate' },
+			[id('4')]: { name: '99', by: 'agrigate' }
+		}
+	});
+	await folder.name([id('1')], 'bella', true);
+	await folder.name([id('2')], 'rosie');
+	// Overriding a mislabelled provider sighting to a manual name does not lock that manual name.
+	await folder.name([id('4')], 'bella');
+
+	const before = new Map((await folder.overview()).named.map((item) => [item.name, item.provided]));
+	assert.deepEqual(
+		before,
+		new Map([
+			['412', true],
+			['bella', false],
+			['rosie', false]
+		])
+	);
+
+	// Recasing a lone manual identity is allowed.
+	assert.equal(await folder.rename('bella', 'Bella'), 'Bella');
+	const afterRecase = JSON.parse(await readFile(path.join(directory, 'names.json'), 'utf8'));
+	assert.deepEqual(afterRecase.confirmed, [id('1')]);
+	assert.equal(afterRecase.names[id('1')], 'Bella');
+	assert.equal(afterRecase.names[id('4')], 'Bella');
+
+	// Merging into another identity adopts its existing spelling, including provider names.
+	assert.equal(await folder.rename('Bella', 'ROSIE'), 'rosie');
+	assert.equal(await folder.rename('rosie', '412'), '412');
+	assert.deepEqual(await folder.nameList(), ['412']);
+
+	// Provider-named identities stay locked even after a person explicitly saves the same name.
+	await folder.name([id('3')], '412');
+	await assert.rejects(folder.rename('412', '500'), IdentityProtectedError);
+	await assert.rejects(folder.rename('missing', '500'), SightingMissingError);
+});
+
+test('overview caches immutable sighting summaries beyond the displayed pictures and evicts deleted folders', async (t) => {
+	const directory = await temporaryDirectory(t, 'individuals-');
+	const folder = new IndividualsFolder(directory);
+	const allIds = Array.from({ length: 14 }, (_, i) => i.toString(16).padStart(32, '0'));
+	for (const [index, sightingId] of allIds.entries()) {
+		const day = String(index + 1).padStart(2, '0');
+		await sighting(directory, sightingId, `2026-10-${day}T12:00:00`);
+	}
+	await folder.name(allIds, '412');
+
+	const first = await folder.overview();
+	assert.equal(first.named[0].ids.length, 14);
+	assert.equal(first.named[0].shown.length, 12);
+	assert.equal(first.named[0].days, 14);
+
+	// Overwriting an older (unshown) sighting.json is ignored because its summary stays cached.
+	await writeFile(path.join(directory, 'sightings', allIds[0], 'sighting.json'), '{corrupt');
+	const second = await folder.overview();
+	assert.equal(second.named[0].ids.length, 14);
+	assert.equal(second.named[0].days, 14);
+
+	// Removing that folder evicts its cached summary on the next overview().
+	await rm(path.join(directory, 'sightings', allIds[0]), { recursive: true });
+	const third = await folder.overview();
+	assert.equal(third.named[0].ids.length, 13);
+	assert.equal(third.named[0].days, 13);
 });
 
 test('naming writes the whole names file the detector reads, and a name can be taken off again', async (t) => {

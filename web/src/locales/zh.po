@@ -1312,6 +1312,7 @@ msgstr "保留当前连接"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
+#: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -3774,6 +3775,7 @@ msgid "Looks most like"
 msgstr "最像"
 
 #: src/lib/components/live-naming.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "Name or number"
 msgstr "名称或编号"
 
@@ -3785,10 +3787,6 @@ msgstr "名称或编号"
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Identities"
 msgstr "身份"
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Each group holds sightings that look alike. Give it a name or number once; alerts then name the identities they recognise."
-msgstr "每组包含外观相似的记录。只需为它命名或编号一次；之后通知会说出它们识别出的身份。"
 
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
@@ -3812,6 +3810,7 @@ msgstr "为 {0} 命名"
 msgid "On camera now"
 msgstr "当前在画面中"
 
+#: src/lib/components/live-naming.svelte
 #: src/lib/components/live-naming.svelte
 msgid "Could not save the name. Try again."
 msgstr "无法保存名称。请重试。"
@@ -4565,6 +4564,7 @@ msgstr "改为 {0}"
 msgid "Keep as {0}"
 msgstr "保留为 {0}"
 
+#: src/lib/components/live-naming.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Remove name"
 msgstr "移除名称"
@@ -4595,3 +4595,45 @@ msgstr "重新查找"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
 msgstr "只在不到三天里命名过的身份较少被认出，还可能被当成与它相像的另一个。请在实时画面或录像中点按它。"
+
+#: src/lib/server/individuals-folder.ts
+msgid "This identity no longer exists. Reload the page."
+msgstr "该身份已不存在。请刷新页面。"
+
+#: src/lib/server/individuals-folder.ts
+msgid "Names from an identity provider or reader cannot be renamed."
+msgstr "来自身份提供方或读取器的名称无法重命名。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Could not rename the identity. Try again."
+msgstr "无法重命名该身份。请重试。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise."
+msgstr "可在实时画面、录像中或通过身份提供方为个体命名或编号；之后警报会显示识别出的身份名称。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Rename…"
+msgstr "重命名…"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Both become one identity with all their pictures. Recordings made before keep the old name."
+msgstr "两者将合并为同一个身份并保留全部照片。此前的录像仍保留旧名称。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Recordings made before keep the old name."
+msgstr "此前的录像仍保留旧名称。"
+
+#. 0: renaming
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Rename {0}"
+msgstr "重命名 {0}"
+
+#. 0: mergeTarget
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Merge with {0}"
+msgstr "与 {0} 合并"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Rename"
+msgstr "重命名"

@@ -1312,6 +1312,7 @@ msgstr "Mantener conexión actual"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
+#: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -3803,6 +3804,7 @@ msgid "Looks most like"
 msgstr "Se parece más a"
 
 #: src/lib/components/live-naming.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "Name or number"
 msgstr "Nombre o número"
 
@@ -3814,10 +3816,6 @@ msgstr "Nombre o número"
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Identities"
 msgstr "Identidades"
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Each group holds sightings that look alike. Give it a name or number once; alerts then name the identities they recognise."
-msgstr "Cada grupo reúne avistamientos que se parecen. Póngale un nombre o número una sola vez; después, los avisos nombran las identidades que reconocen."
 
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
@@ -3841,6 +3839,7 @@ msgstr "Nombrar {0}"
 msgid "On camera now"
 msgstr "En cámara ahora"
 
+#: src/lib/components/live-naming.svelte
 #: src/lib/components/live-naming.svelte
 msgid "Could not save the name. Try again."
 msgstr "No se pudo guardar el nombre. Inténtelo de nuevo."
@@ -4604,6 +4603,7 @@ msgstr "Cambiar a {0}"
 msgid "Keep as {0}"
 msgstr "Mantener como {0}"
 
+#: src/lib/components/live-naming.svelte
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Remove name"
 msgstr "Quitar nombre"
@@ -4634,3 +4634,45 @@ msgstr "Buscar de nuevo"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
 msgstr "Una identidad con nombres de menos de tres días se reconoce menos veces y puede recibir el nombre de otra que se le parece. Tóquela en la imagen en directo o en una grabación."
+
+#: src/lib/server/individuals-folder.ts
+msgid "This identity no longer exists. Reload the page."
+msgstr "Esta identidad ya no existe. Recargue la página."
+
+#: src/lib/server/individuals-folder.ts
+msgid "Names from an identity provider or reader cannot be renamed."
+msgstr "Los nombres de un proveedor de identidad o lector no se pueden renombrar."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Could not rename the identity. Try again."
+msgstr "No se pudo renombrar la identidad. Inténtelo de nuevo."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise."
+msgstr "Dé un nombre o número a un individuo desde la imagen en directo, una grabación o un proveedor de identidad; las alertas nombrarán entonces las identidades que reconozcan."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Rename…"
+msgstr "Renombrar…"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Both become one identity with all their pictures. Recordings made before keep the old name."
+msgstr "Ambas pasan a ser una sola identidad con todas sus imágenes. Las grabaciones anteriores conservan el nombre antiguo."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Recordings made before keep the old name."
+msgstr "Las grabaciones anteriores conservan el nombre antiguo."
+
+#. 0: renaming
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Rename {0}"
+msgstr "Renombrar {0}"
+
+#. 0: mergeTarget
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Merge with {0}"
+msgstr "Combinar con {0}"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Rename"
+msgstr "Renombrar"

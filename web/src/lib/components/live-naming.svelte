@@ -7,21 +7,21 @@
 	import { errorMessage } from '$lib/remote-calls';
 	import {
 		getIdentitiesRecognised,
+		getIdentityNames,
 		getSighting,
-		nameSighting
+		nameSighting,
+		unnameSighting
 	} from '$lib/remote/identities.remote';
 	import ReadPictures from './read-pictures.svelte';
 	import SightingPicture from './sighting-picture.svelte';
 
 	let {
-		identity = $bindable(),
-		names
+		identity = $bindable()
 	}: {
 		/** Who to name, of a live box or a recording; the dialog is open while there is one. */
 		identity: Identity | null;
-		/** The id of the list of names already given, for suggestions while typing, where there is one. */
-		names?: string;
 	} = $props();
+	const listId = $props.id();
 	let name = $state('');
 	let saving = $state(false);
 	let message = $state('');
@@ -47,6 +47,26 @@
 		try {
 			await nameSighting({ sighting: identity.sighting, name: given, confirmed });
 			identity = null;
+			await getIdentityNames()
+				.refresh()
+				.catch(() => undefined);
+			await invalidateAll();
+		} catch (cause) {
+			message = errorMessage(cause, 'Could not save the name. Try again.');
+		} finally {
+			saving = false;
+		}
+	}
+	async function removeName() {
+		if (!identity) return;
+		saving = true;
+		message = '';
+		try {
+			await unnameSighting(identity.sighting);
+			identity = null;
+			await getIdentityNames()
+				.refresh()
+				.catch(() => undefined);
 			await invalidateAll();
 		} catch (cause) {
 			message = errorMessage(cause, 'Could not save the name. Try again.');
@@ -99,56 +119,68 @@
 						Its pictures were removed. Wait for the box to show it again.
 					</p>
 				{/if}
-			{/await}
-			{#if guess}
-				<div class="flex flex-col gap-2">
-					<div class="flex gap-2">
-						<Button disabled={saving} onclick={() => save(guess, true)}>
-							{saving ? 'Saving…' : 'Yes'}
-						</Button>
-						<Button variant="outline" disabled={saving} onclick={() => (declined = true)}>
-							No
-						</Button>
-					</div>
-					{#if message}<p role="alert" class="text-sm text-danger-foreground">{message}</p>{/if}
-				</div>
-			{:else}
-				<form
-					class="flex flex-col gap-2"
-					onsubmit={(event) => {
-						event.preventDefault();
-						void save(name, false);
-					}}
-				>
-					<label for="live-name" class="text-sm font-medium">Name or number</label>
-					<div class="flex gap-2">
-						<Input
-							id="live-name"
-							bind:value={name}
-							list={names}
-							maxlength={40}
-							autocomplete="off"
-							required
-							class="max-w-48"
-						/>
-						<Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
-					</div>
-					{#if others.length}
-						<div class="flex flex-wrap items-center gap-2">
-							<span class="text-xs text-muted-foreground">Looks most like</span>
-							{#each others as candidate (candidate.name)}
-								<Button
-									type="button"
-									size="sm"
-									variant="outline"
-									onclick={() => (name = candidate.name)}>{candidate.name}</Button
-								>
-							{/each}
+				{#if guess}
+					<div class="flex flex-col gap-2">
+						<div class="flex gap-2">
+							<Button disabled={saving} onclick={() => save(guess, true)}>
+								{saving ? 'Saving…' : 'Yes'}
+							</Button>
+							<Button variant="outline" disabled={saving} onclick={() => (declined = true)}>
+								No
+							</Button>
 						</div>
-					{/if}
-					{#if message}<p role="alert" class="text-sm text-danger-foreground">{message}</p>{/if}
-				</form>
-			{/if}
+						{#if message}<p role="alert" class="text-sm text-danger-foreground">{message}</p>{/if}
+					</div>
+				{:else}
+					{#await getIdentityNames() then existing}
+						<datalist id={listId}>
+							{#each existing as item (item)}
+								<option value={item}></option>
+							{/each}
+						</datalist>
+					{/await}
+					<form
+						class="flex flex-col gap-2"
+						onsubmit={(event) => {
+							event.preventDefault();
+							void save(name, false);
+						}}
+					>
+						<label for="live-name" class="text-sm font-medium">Name or number</label>
+						<div class="flex flex-wrap gap-2">
+							<Input
+								id="live-name"
+								bind:value={name}
+								list={listId}
+								maxlength={40}
+								autocomplete="off"
+								required
+								class="max-w-48"
+							/>
+							<Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+							{#if sighting?.name}
+								<Button type="button" variant="ghost" disabled={saving} onclick={removeName}>
+									Remove name
+								</Button>
+							{/if}
+						</div>
+						{#if others.length}
+							<div class="flex flex-wrap items-center gap-2">
+								<span class="text-xs text-muted-foreground">Looks most like</span>
+								{#each others as candidate (candidate.name)}
+									<Button
+										type="button"
+										size="sm"
+										variant="outline"
+										onclick={() => (name = candidate.name)}>{candidate.name}</Button
+									>
+								{/each}
+							</div>
+						{/if}
+						{#if message}<p role="alert" class="text-sm text-danger-foreground">{message}</p>{/if}
+					</form>
+				{/if}
+			{/await}
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>

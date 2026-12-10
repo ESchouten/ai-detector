@@ -2376,6 +2376,8 @@ msgstr "Kayıtlar yüklenemedi."
 
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
+#: src/routes/(admin)/detections/named-identities.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "Recordings"
 msgstr "Kayıtlar"
 
@@ -2406,10 +2408,6 @@ msgstr "Bu filtrelere uyan bir şey yok"
 #: src/routes/(admin)/detections/+page.svelte
 msgid "No recordings yet"
 msgstr "Henüz kayıt yok"
-
-#: src/routes/(admin)/detections/+page.svelte
-msgid "Try another category or result."
-msgstr "Başka bir kategori veya değerlendirme deneyin."
 
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Show everything"
@@ -3800,6 +3798,7 @@ msgstr "Ad veya numara"
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
+#: src/routes/(admin)/storage/+page.svelte
 msgid "Identities"
 msgstr "Kimlikler"
 
@@ -4523,6 +4522,7 @@ msgid "Alerts only suggest names until named sightings span at least three hours
 msgstr "Adlandırılmış gözlemler ilk gün en az üç saati veya iki günü kapsayana kadar bildirimler yalnızca ad önerir. Ondan sonra emin olunan kimlikleri yazar."
 
 #: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/storage/+page.svelte
 #: src/routes/(admin)/streams/+page.svelte
 msgid "# unnamed"
 msgid_plural "# unnamed"
@@ -4685,3 +4685,25 @@ msgstr "Gece adlandırma bekliyor"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "At night, alerts only suggest names for now. Naming some at night helps."
 msgstr "Geceleri uyarılar şimdilik yalnızca ad öneriyor. Gece birkaç tanesini adlandırmak yardımcı olur."
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "Individual"
+msgstr "Kimlik"
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "Try changing or clearing the filters."
+msgstr "Filtreleri değiştirmeyi veya temizlemeyi deneyin."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "# named sighting"
+msgid_plural "# named sightings"
+msgstr[0] "# adlandırılmış gözlem"
+msgstr[1] "# adlandırılmış gözlem"
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Named sightings stay until you delete them on <0>Identities</0>. Unnamed ones are kept only while live or used by a saved recording."
+msgstr "Adlandırılan gözlemler, siz onları <0>Kimlikler</0> sayfasından silene kadar saklanır. Adsız olanlar yalnızca canlıyken veya kayıtlı bir videoda kullanılıyorsa tutulur."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Checking identity storage…"
+msgstr "Kimlik depolama alanı kontrol ediliyor…"

@@ -515,6 +515,13 @@
 										{/each}
 									</ul>
 									<div class="flex flex-wrap gap-2 px-4 pb-4">
+										<Button
+											variant="outline"
+											size="sm"
+											href={resolve(`/detections?individual=${encodeURIComponent(identity.name)}`)}
+										>
+											Recordings
+										</Button>
 										{#if !identity.provided}
 											<Button
 												type="button"

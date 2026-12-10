@@ -25,6 +25,7 @@ import { identityAvailable } from '$lib/server/configuration/published-presets';
 import { configurationAction } from '$lib/server/configuration/request';
 import { individuals } from '$lib/server/individuals';
 import { IdentityProtectedError, SightingMissingError } from '$lib/server/individuals-folder';
+import { folderSize } from '$lib/server/storage';
 
 export const getSighting = query(sightingIdInput, (id) => individuals.sighting(id));
 
@@ -141,6 +142,15 @@ export const getBarnSeen = query(async (): Promise<BarnSeen> => {
 export const getIdentityExportCount = query(async () =>
 	(await individuals.named()).reduce((count, sighting) => count + sighting.crops, 0)
 );
+
+/** Disk space and sighting counts in the individuals folder, or null before it exists. */
+export const getIdentityStorage = query(async () => {
+	const [bytes, counts] = await Promise.all([
+		folderSize(individuals.directory),
+		individuals.sightingCounts()
+	]);
+	return bytes === null ? null : { bytes, ...counts };
+});
 
 /** Names the sighting a live box shows, as naming it on the Identities page does. */
 export const nameSighting = command(

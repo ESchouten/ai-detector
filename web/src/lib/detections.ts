@@ -1,6 +1,7 @@
 import type { Configuration, Metadata, Stage } from './schema.ts';
 import { STAGES } from './schema.ts';
 import * as v from 'valibot';
+import { individualNameInput } from './individuals.ts';
 
 /** How each outcome reads to the people reviewing recordings. */
 export function stageLabel(stage: Stage): string {
@@ -35,6 +36,7 @@ export const recordingExportInput = v.pipe(
 			)
 		),
 		stage: v.optional(v.picklist(STAGES)),
+		individual: v.optional(individualNameInput),
 		from: v.optional(calendarDateInput),
 		to: v.optional(calendarDateInput),
 		/** Only the picture without boxes and the event's details, to share for training a model. */
@@ -104,6 +106,7 @@ export interface DetectionPage {
 export const detectionFilterInput = v.object({
 	type: v.optional(v.pipe(v.string(), v.check(isArchiveSegment))),
 	stage: v.optional(v.picklist(STAGES)),
+	individual: v.optional(individualNameInput),
 	offset: v.pipe(v.number(), v.integer(), v.minValue(0)),
 	limit: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100))
 });

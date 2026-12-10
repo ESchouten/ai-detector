@@ -321,6 +321,14 @@ export class IndividualsFolder {
 		return [...new Set(Object.values(await this.sightingNames()))].sort(compareNames);
 	}
 
+	/** Counts of existing sighting folders: currently named versus unnamed (excluding pending). */
+	async sightingCounts(): Promise<{ named: number; other: number }> {
+		const [ids, { names }] = await Promise.all([this.#sightingIds(), this.#readNames()]);
+		let named = 0;
+		for (const id of ids) if (id in names) named++;
+		return { named, other: ids.length - named };
+	}
+
 	/**
 	 * Every named sighting as the detector saved it, with its name and who gave that: what a model
 	 * is trained with. Unresolved provider-named sightings listed as quarantined (uncapped) or

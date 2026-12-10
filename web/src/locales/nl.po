@@ -2376,6 +2376,8 @@ msgstr "De opnamen konden niet worden geladen."
 
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
+#: src/routes/(admin)/detections/named-identities.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "Recordings"
 msgstr "Opnamen"
 
@@ -2406,10 +2408,6 @@ msgstr "Niets voldoet aan deze filters"
 #: src/routes/(admin)/detections/+page.svelte
 msgid "No recordings yet"
 msgstr "Nog geen opnamen"
-
-#: src/routes/(admin)/detections/+page.svelte
-msgid "Try another category or result."
-msgstr "Probeer een andere categorie of beoordeling."
 
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Show everything"
@@ -3800,6 +3798,7 @@ msgstr "Naam of nummer"
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
+#: src/routes/(admin)/storage/+page.svelte
 msgid "Identities"
 msgstr "Identiteiten"
 
@@ -4523,6 +4522,7 @@ msgid "Alerts only suggest names until named sightings span at least three hours
 msgstr "Meldingen stellen alleen namen voor totdat benoemde waarnemingen op de eerste dag over minstens drie uur of over twee dagen verspreid zijn. Daarna noemen ze de identiteiten waarvan ze zeker zijn."
 
 #: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/storage/+page.svelte
 #: src/routes/(admin)/streams/+page.svelte
 msgid "# unnamed"
 msgid_plural "# unnamed"
@@ -4685,3 +4685,25 @@ msgstr "Benoemen in het donker wacht nog"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "At night, alerts only suggest names for now. Naming some at night helps."
 msgstr "’s Nachts doen meldingen voorlopig alleen suggesties. Enkele dieren ’s nachts benoemen helpt."
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "Individual"
+msgstr "Identiteit"
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "Try changing or clearing the filters."
+msgstr "Wijzig of wis de filters."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "# named sighting"
+msgid_plural "# named sightings"
+msgstr[0] "# benoemde waarneming"
+msgstr[1] "# benoemde waarnemingen"
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Named sightings stay until you delete them on <0>Identities</0>. Unnamed ones are kept only while live or used by a saved recording."
+msgstr "Benoemde waarnemingen blijven staan tot je ze verwijdert bij <0>Identiteiten</0>. Onbenoemde worden alleen bewaard zolang ze live zijn of bij een opgeslagen opname horen."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Checking identity storage…"
+msgstr "Opslag voor identiteiten controleren…"

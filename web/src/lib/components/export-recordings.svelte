@@ -13,19 +13,25 @@
 	import { getExportCount } from '$lib/remote/detections.remote';
 	import type { Stage } from '$lib/schema';
 
-	let { type, stage }: { type?: string; stage?: Stage } = $props();
+	let { type, stage, individual }: { type?: string; stage?: Stage; individual?: string } = $props();
 	let open = $state(false);
 	let from = $state('');
 	let to = $state('');
 	let photosOnly = $state(false);
 	const selection = $derived(
-		v.safeParse(recordingExportInput, { type, stage, from: from || undefined, to: to || undefined })
+		v.safeParse(recordingExportInput, {
+			type,
+			stage,
+			individual,
+			from: from || undefined,
+			to: to || undefined
+		})
 	);
 	const count = $derived(open && selection.success ? getExportCount(selection.output) : null);
 	const search = $derived.by(() => {
 		const params = new SvelteURLSearchParams();
 		const content = photosOnly ? 'photos' : '';
-		for (const [key, value] of Object.entries({ type, stage, from, to, content })) {
+		for (const [key, value] of Object.entries({ type, stage, individual, from, to, content })) {
 			if (value) params.set(key, value);
 		}
 		return params.toString();
@@ -45,6 +51,9 @@
 		</Dialog.Header>
 		<p class="text-sm">
 			{type ? categoryName(type) : 'All categories'} · {stage ? stageLabel(stage) : 'All results'}
+			{#if individual}
+				<span aria-hidden="true">·</span> {individual}
+			{/if}
 		</p>
 		<Field.Group>
 			<Field.Group class="sm:flex-row">

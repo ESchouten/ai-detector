@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readdir, rm, statfs } from 'node:fs/promises';
+import { lstat, readdir, rm, statfs } from 'node:fs/promises';
 import path from 'node:path';
 import type { Config } from '../schema.ts';
 import { archivePath, type DetectionArchive } from './archive.ts';
@@ -15,6 +15,37 @@ export async function diskSpace(directory: string) {
 	const available = bsize * bavail;
 	const total = bsize * blocks;
 	return { available, total, low: available < Math.max(2 * 1024 ** 3, total * 0.05) };
+}
+
+/** Total size in bytes of regular files under `directory`, skipping symbolic links, or null if absent. */
+export async function folderSize(directory: string): Promise<number | null> {
+	let entries;
+	try {
+		entries = await readdir(directory, { withFileTypes: true });
+	} catch (error) {
+		if (isMissingFile(error)) return null;
+		throw error;
+	}
+	let total = 0;
+	const stack = entries.map((entry) => ({ entry, full: path.join(directory, entry.name) }));
+	while (stack.length) {
+		const current = stack.pop()!;
+		if (current.entry.isSymbolicLink()) continue;
+		try {
+			if (current.entry.isDirectory()) {
+				const children = await readdir(current.full, { withFileTypes: true });
+				for (const child of children)
+					stack.push({ entry: child, full: path.join(current.full, child.name) });
+			} else if (current.entry.isFile()) {
+				const info = await lstat(current.full);
+				if (info.isFile()) total += info.size;
+			}
+		} catch (error) {
+			if (isMissingFile(error)) continue;
+			throw error;
+		}
+	}
+	return total;
 }
 
 export async function recordingCleanup(archive: DetectionArchive, before: string) {

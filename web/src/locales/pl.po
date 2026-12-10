@@ -2376,6 +2376,8 @@ msgstr "Nie udało się wczytać nagrań."
 
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
+#: src/routes/(admin)/detections/named-identities.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "Recordings"
 msgstr "Nagrania"
 
@@ -2406,10 +2408,6 @@ msgstr "Nic nie pasuje do tych filtrów"
 #: src/routes/(admin)/detections/+page.svelte
 msgid "No recordings yet"
 msgstr "Nie ma jeszcze nagrań"
-
-#: src/routes/(admin)/detections/+page.svelte
-msgid "Try another category or result."
-msgstr "Wypróbuj inną kategorię lub wynik."
 
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Show everything"
@@ -3828,6 +3826,7 @@ msgstr "Nazwa lub numer"
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
+#: src/routes/(admin)/storage/+page.svelte
 msgid "Identities"
 msgstr "Osobniki"
 
@@ -4557,6 +4556,7 @@ msgid "Alerts only suggest names until named sightings span at least three hours
 msgstr "Powiadomienia tylko podpowiadają nazwy, dopóki nazwane obserwacje nie obejmą co najmniej trzech godzin pierwszego dnia lub dwóch dni. Potem podają pewne tożsamości."
 
 #: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/storage/+page.svelte
 #: src/routes/(admin)/streams/+page.svelte
 msgid "# unnamed"
 msgid_plural "# unnamed"
@@ -4723,3 +4723,27 @@ msgstr "Nazywanie w nocy czeka"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "At night, alerts only suggest names for now. Naming some at night helps."
 msgstr "W nocy powiadomienia na razie tylko podpowiadają nazwy. Nazwanie kilku osobników w nocy pomaga."
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "Individual"
+msgstr "Osobnik"
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "Try changing or clearing the filters."
+msgstr "Spróbuj zmienić lub wyczyścić filtry."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "# named sighting"
+msgid_plural "# named sightings"
+msgstr[0] "# nazwana obserwacja"
+msgstr[1] "# nazwane obserwacje"
+msgstr[2] "# nazwanych obserwacji"
+msgstr[3] "# nazwanej obserwacji"
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Named sightings stay until you delete them on <0>Identities</0>. Unnamed ones are kept only while live or used by a saved recording."
+msgstr "Nazwane obserwacje zostają, dopóki nie usuniesz ich w zakładce <0>Osobniki</0>. Nienazwane są przechowywane tylko wtedy, gdy trwają na żywo lub należą do zapisanego nagrania."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Checking identity storage…"
+msgstr "Sprawdzanie miejsca zajmowanego przez osobniki…"

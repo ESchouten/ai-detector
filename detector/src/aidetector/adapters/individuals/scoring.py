@@ -52,6 +52,13 @@ OUTLIER_OTHER_MIN = 2
 OUTLIER_DIFF_MAX = -0.25
 OUTLIER_OTHER_MIN_SIM = 0.45
 OUTLIER_GAP_MIN = 0.20
+# Stricter duplicate-alias quarantine for provider-named individuals with fewer
+# than OUTLIER_OWN_MIN distinct sessions. Reuses OUTLIER_OWN_MIN as the matched
+# individual's sighting floor and OUTLIER_DIFF_MAX when a cross-session peer
+# sighting exists for the given name.
+OUTLIER_DUP_MIN_NAMES = 6
+OUTLIER_DUP_OTHER_MIN_SIM = 0.70
+OUTLIER_DUP_GAP_MIN = 0.30
 # A saved picture: its sighting's ID and its place among the sighting's pictures.
 Picture = tuple[str, int]
 
@@ -79,6 +86,28 @@ class NamedSighting:
         return np.concatenate([self.vectors, self.later])
 
 
+def usable_rows(vectors: NDArray[np.floating]) -> NDArray[np.bool_]:
+    """Rows that are finite and have positive norm (excludes broken zero rows)."""
+    norms = np.linalg.norm(vectors, axis=1)
+    return np.isfinite(norms) & (norms > 0)
+
+
+def _sighting_mean(vectors: NDArray[np.floating]) -> NDArray[np.float64] | None:
+    usable = usable_rows(vectors)
+    if not usable.any():
+        return None
+    return vectors[usable].mean(axis=0, dtype=np.float64)
+
+
+def _centred_l2(vectors: Vectors, centre: NDArray[np.float64]) -> Vectors:
+    """Centre and L2-normalise usable rows while keeping broken rows at zero."""
+    out = np.zeros(vectors.shape, np.float32)
+    usable = usable_rows(vectors)
+    if usable.any():
+        out[usable] = _l2(vectors[usable].astype(np.float64) - centre)
+    return out
+
+
 @dataclass(frozen=True)
 class Adaptation:
     """The embedding adapted to one installation, learnt from its sightings.
@@ -103,12 +132,17 @@ class Adaptation:
         """Learnt from the named sightings around `centre`, the mean sighting.
         None until an individual is named on two occasions that differ, the
         least there is to learn from."""
-        means = np.stack(
-            [sighting.vectors.mean(axis=0, dtype=np.float64) for sighting in sightings]
-        )
+        mean_list: list[NDArray[np.float64]] = []
         rows: defaultdict[str, list[int]] = defaultdict(list)
-        for row, sighting in enumerate(sightings):
-            rows[sighting.name].append(row)
+        for sighting in sightings:
+            mean = _sighting_mean(sighting.vectors)
+            if mean is None:
+                continue
+            rows[sighting.name].append(len(mean_list))
+            mean_list.append(mean)
+        if not mean_list:
+            return None
+        means = np.stack(mean_list)
         parts = [
             means[own] - means[own].mean(axis=0)
             for own in rows.values()
@@ -146,9 +180,15 @@ class Adaptation:
         )
 
     def __call__(self, vectors: Vectors) -> Vectors:
-        moved = vectors - self.centre
+        adapted = np.zeros(vectors.shape, np.float32)
+        usable = usable_rows(vectors)
+        if not usable.any():
+            return adapted
+        moved = vectors[usable].astype(np.float64) - self.centre
         moved += ((moved @ self.directions) * self.factors) @ self.directions.T
-        return (moved / np.linalg.norm(moved, axis=1, keepdims=True)).astype(np.float32)
+        norms = np.linalg.norm(moved, axis=1, keepdims=True)
+        adapted[usable] = (moved / np.maximum(norms, 1e-12)).astype(np.float32)
+        return adapted
 
 
 @dataclass(frozen=True)
@@ -352,21 +392,12 @@ class Suspect:
     strength: float
 
 
-def _check_outlier(
-    sighting: NamedSighting,
-    own_idx: int,
-    start: int,
-    end: int,
+def _best_other(
     sub: NDArray[np.float32],
+    own_idx: int,
     names: tuple[str, ...],
     offsets: NDArray[np.intp],
-    counts: Counter[str],
-) -> Outlier | None:
-    own_a, own_b = int(offsets[own_idx]), int(offsets[own_idx + 1])
-    own_cols = np.concatenate([sub[:, own_a:start], sub[:, end:own_b]], axis=1)
-    if own_cols.shape[1] == 0:
-        return None
-    own_sim = _top_mean(own_cols)
+) -> tuple[float, float, str]:
     best_sim, second_sim, best_name = -9.0, -9.0, ""
     for other_idx, other_name in enumerate(names):
         if other_idx == own_idx:
@@ -376,11 +407,78 @@ def _check_outlier(
             second_sim, best_sim, best_name = best_sim, score, other_name
         elif score > second_sim:
             second_sim = score
+    return best_sim, second_sim, best_name
+
+
+def _cross_session_peers(
+    pos: int,
+    ordered: Sequence[NamedSighting],
+    starts: NDArray[np.intp],
+    sub: NDArray[np.float32],
+) -> NDArray[np.float32] | None:
+    target = ordered[pos]
+    parts = [
+        sub[:, int(starts[other]) : int(starts[other + 1])]
+        for other, candidate in enumerate(ordered)
+        if other != pos
+        and candidate.name == target.name
+        and candidate.session != target.session
+    ]
+    return np.concatenate(parts, axis=1) if parts else None
+
+
+def _check_outlier(
+    pos: int,
+    ordered: Sequence[NamedSighting],
+    own_idx: int,
+    starts: NDArray[np.intp],
+    sub: NDArray[np.float32],
+    names: tuple[str, ...],
+    offsets: NDArray[np.intp],
+    counts: Counter[str],
+    session_counts: Mapping[str, int],
+) -> Outlier | None:
+    sighting = ordered[pos]
+    best_sim, second_sim, best_name = _best_other(sub, own_idx, names, offsets)
+    if counts[sighting.name] >= OUTLIER_OWN_MIN:
+        own_a, own_b = int(offsets[own_idx]), int(offsets[own_idx + 1])
+        own_cols = np.concatenate(
+            [sub[:, own_a : int(starts[pos])], sub[:, int(starts[pos + 1]) : own_b]],
+            axis=1,
+        )
+        if own_cols.shape[1] > 0:
+            own_sim = _top_mean(own_cols)
+            if (
+                counts[best_name] >= OUTLIER_OTHER_MIN
+                and own_sim - best_sim < OUTLIER_DIFF_MAX
+                and best_sim >= OUTLIER_OTHER_MIN_SIM
+                and best_sim - second_sim >= OUTLIER_GAP_MIN
+            ):
+                return Outlier(
+                    sighting.id, sighting.name, best_name, own_sim, best_sim, second_sim
+                )
     if (
-        counts[best_name] >= OUTLIER_OTHER_MIN
-        and own_sim - best_sim < OUTLIER_DIFF_MAX
-        and best_sim >= OUTLIER_OTHER_MIN_SIM
-        and best_sim - second_sim >= OUTLIER_GAP_MIN
+        session_counts[sighting.name] >= OUTLIER_OWN_MIN
+        or len(names) < OUTLIER_DUP_MIN_NAMES
+    ):
+        return None
+    peer_cols = _cross_session_peers(pos, ordered, starts, sub)
+    # Use 0.0 when no independent cross-session peer exists so sort keys and
+    # Suspect.strength remain finite (same-session track splits cannot release
+    # each other).
+    own_sim = (
+        0.0 if peer_cols is None or not peer_cols.shape[1] else _top_mean(peer_cols)
+    )
+    peer_disagrees = (
+        peer_cols is None
+        or not peer_cols.shape[1]
+        or own_sim - best_sim < OUTLIER_DIFF_MAX
+    )
+    if (
+        peer_disagrees
+        and counts[best_name] >= OUTLIER_OWN_MIN
+        and best_sim >= OUTLIER_DUP_OTHER_MIN_SIM
+        and best_sim - second_sim >= OUTLIER_DUP_GAP_MIN
     ):
         return Outlier(
             sighting.id, sighting.name, best_name, own_sim, best_sim, second_sim
@@ -402,15 +500,17 @@ def find_outliers(
     if not candidates:
         return []
     counts = Counter(sighting.name for sighting in sightings)
+    sessions_by_name: dict[str, set[str]] = {name: set() for name in counts}
+    for sighting in sightings:
+        sessions_by_name[sighting.name].add(sighting.session)
+    session_counts = {name: len(seen) for name, seen in sessions_by_name.items()}
     names = tuple(sorted(counts))
     if len(names) < 3:
         return []
     index = {name: position for position, name in enumerate(names)}
     ordered = sorted(sightings, key=lambda sighting: index[sighting.name])
     centre = _centre(ordered).astype(np.float64)
-    centred = [
-        _l2(sighting.vectors.astype(np.float64) - centre) for sighting in ordered
-    ]
+    centred = [_centred_l2(sighting.vectors, centre) for sighting in ordered]
     lengths = [len(vectors) for vectors in centred]
     starts = np.cumsum([0, *lengths])
     owner_counts = np.zeros(len(names), np.intp)
@@ -422,7 +522,11 @@ def find_outliers(
     checks = [
         pos
         for pos, sighting in enumerate(ordered)
-        if sighting.id in candidates and counts[sighting.name] >= OUTLIER_OWN_MIN
+        if sighting.id in candidates
+        and (
+            counts[sighting.name] >= OUTLIER_OWN_MIN
+            or len(names) >= OUTLIER_DUP_MIN_NAMES
+        )
     ]
     outliers: list[Outlier] = []
     batch_pos = 0
@@ -443,14 +547,15 @@ def find_outliers(
         for pos in group_ids:
             span = lengths[pos]
             found = _check_outlier(
-                ordered[pos],
+                pos,
+                ordered,
                 index[ordered[pos].name],
-                int(starts[pos]),
-                int(starts[pos + 1]),
+                starts,
                 sim[cursor : cursor + span],
                 names,
                 offsets,
                 counts,
+                session_counts,
             )
             if found is not None:
                 outliers.append(found)
@@ -562,8 +667,16 @@ def find_suspects(
 
 
 def _centre(sightings: Sequence[NamedSighting]) -> NDArray[np.floating]:
-    """The mean sighting of the named ones."""
-    return np.mean([sighting.vectors.mean(axis=0) for sighting in sightings], axis=0)
+    """The mean sighting of the named ones, ignoring unusable zero rows."""
+    means = [
+        mean
+        for sighting in sightings
+        if (mean := _sighting_mean(sighting.vectors)) is not None
+    ]
+    if not means:
+        width = sightings[0].vectors.shape[1] if sightings else 0
+        return np.zeros(width, np.float32)
+    return np.mean(means, axis=0)
 
 
 def with_coat(

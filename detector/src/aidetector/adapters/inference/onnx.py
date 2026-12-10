@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import os
+import shutil
 import sys
 import tempfile
 from collections.abc import Generator
@@ -515,11 +516,24 @@ def _provider_options(
         # Core ML compiles a model at every start, minutes for a large one,
         # unless it may keep what it compiled. Kept per model file and runtime:
         # Core ML would reuse it for another file at the same path.
-        with Path(model).open("rb") as file:
+        path = Path(model).resolve()
+        with path.open("rb") as file:
             key = hashlib.file_digest(
                 file, lambda: hashlib.sha256(ort.__version__.encode())
+            ).hexdigest()
+        folder = cache / "core-ml" / hashlib.sha256(str(path).encode()).hexdigest()
+        directory = folder / key
+        # A compiled copy is gigabytes for a large model; one for the file's
+        # earlier contents or another runtime is not used again.
+        for old in folder.glob("*"):
+            if old != directory:
+                # One that cannot be removed now is tried again at the next start.
+                shutil.rmtree(old, ignore_errors=True)
+        if not directory.is_dir() or not any(directory.iterdir()):
+            logger.info(
+                "Core ML is compiling %s; the first start can take a few minutes",
+                path.name,
             )
-        directory = cache / "core-ml" / key.hexdigest()
         directory.mkdir(parents=True, exist_ok=True)
         options["ModelCacheDirectory"] = str(directory)
     return options

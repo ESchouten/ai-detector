@@ -145,7 +145,7 @@ export const getBarnSeen = query(async (): Promise<BarnSeen> => {
 			sighting: entry.sighting
 		};
 	}
-	const suspects = await individuals.pendingSuspects(snapshot.suspects);
+	const suspects = await individuals.pendingSuspects(snapshot.suspects, snapshot.quarantined);
 	return { threshold: snapshot.threshold, cameras, last, suspects };
 });
 

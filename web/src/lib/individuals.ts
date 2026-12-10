@@ -100,6 +100,7 @@ export interface SeenSnapshot {
 	cameras: Record<string, CameraSeen>;
 	last: Record<string, LastSeen>;
 	suspects: SuspectSighting[];
+	quarantined: string[];
 }
 
 export interface BarnCameraSeen {

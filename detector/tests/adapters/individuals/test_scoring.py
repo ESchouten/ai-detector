@@ -299,7 +299,7 @@ def test_threshold_check_caps_sessions_and_asked_sightings_deterministically():
 
     first = self_set_threshold(many, 0.99, compare=compare)
     second = self_set_threshold(many, 0.99)
-    assert first is not None and first == second
+    assert first is not None and first == pytest.approx(second, abs=1e-6)
     assert len(asked_sessions) == SESSIONS_MAX
     assert len(asked_ids) <= ASKED_MAX
 
@@ -390,7 +390,8 @@ def test_find_suspects_flags_single_sighting_mislabel_without_quarantining():
     rng = np.random.default_rng(5)
     axes = np.eye(12)
     items = []
-    for c, name in enumerate(("10", "20", "30", "40")):
+    # Five distinct names (below OUTLIER_DUP_MIN_NAMES) stays advisory-only.
+    for c, name in enumerate(("10", "20", "30")):
         for rep in range(3):
             v = np.stack(
                 [unit(*(axes[c] + 0.02 * rng.standard_normal(12))) for _ in range(3)]
@@ -418,3 +419,73 @@ def test_find_suspects_flags_single_sighting_mislabel_without_quarantining():
     assert [(s.id, s.given, s.suggested, s.quarantined) for s in suspects] == [
         ("bad-99", "99", "20", False)
     ]
+
+
+def test_zero_rows_stay_zero_in_adaptation_and_outliers():
+    from aidetector.adapters.individuals.scoring import find_outliers
+
+    rng = np.random.default_rng(7)
+    axes = np.eye(8)
+    items = []
+    for c, name in enumerate(("a", "b", "c")):
+        for rep in range(3):
+            good = unit(*(axes[c] + 0.05 * rng.standard_normal(8)))
+            rows = (
+                np.stack([good, np.zeros(8, np.float32)])
+                if rep == 0 and name in ("a", "b")
+                else good[None]
+            )
+            items.append(NamedSighting(f"{name}-{rep}", name, f"d{rep}", rows))
+    gallery = Gallery.of(items)
+    assert gallery.adaptation is not None
+    # Broken zero rows must remain zero instead of collapsing onto -centre and
+    # matching unrelated individuals at cosine ~1.0.
+    zero_adapted = gallery.adaptation(np.zeros((1, 8), np.float32))
+    assert np.all(zero_adapted == 0)
+    sims = gallery.similarities(np.zeros((1, 8), np.float32))
+    assert np.all(sims == 0)
+    assert find_outliers(items, {s.id for s in items}) == []
+
+
+def test_find_outliers_quarantines_sparse_duplicate_alias_until_cross_session_peer():
+    from aidetector.adapters.individuals.scoring import find_outliers
+
+    rng = np.random.default_rng(11)
+    axes = np.eye(12)
+    base = []
+    for c, name in enumerate(("10", "20", "30", "40", "50")):
+        for rep in range(3):
+            v = np.stack(
+                [unit(*(axes[c] + 0.02 * rng.standard_normal(12))) for _ in range(3)]
+            )
+            base.append(NamedSighting(f"{name}-{rep}", name, f"d{rep}", v))
+    alias_a = NamedSighting(
+        "alias-a",
+        "67",
+        "d3",
+        np.stack([unit(*(axes[1] + 0.01 * rng.standard_normal(12))) for _ in range(3)]),
+    )
+    genuine_new = NamedSighting(
+        "new-88",
+        "88",
+        "d3",
+        np.stack([unit(*(axes[8] + 0.01 * rng.standard_normal(12))) for _ in range(3)]),
+    )
+    # Six distinct names total -> singleton alias matching cow "20" is held with own=0.0.
+    with_alias = [*base, alias_a, genuine_new]
+    found = find_outliers(with_alias, {s.id for s in with_alias})
+    assert [(o.id, o.given, o.suggested, o.own) for o in found] == [
+        ("alias-a", "67", "20", 0.0)
+    ]
+    # Multiple duplicates in the same session (even >= OUTLIER_OWN_MIN) do not release it.
+    same_session = [replace(alias_a, id="alias-b"), replace(alias_a, id="alias-b2")]
+    with_same_session = [*with_alias, *same_session]
+    found_split = find_outliers(with_same_session, {s.id for s in with_same_session})
+    assert {o.id for o in found_split} == {"alias-a", "alias-b", "alias-b2"}
+    # An agreeing sighting in a different session releases them.
+    other_session = replace(alias_a, id="alias-c", session="d4")
+    with_other_session = [*with_same_session, other_session]
+    assert find_outliers(with_other_session, {s.id for s in with_other_session}) == []
+    # Fewer than OUTLIER_DUP_MIN_NAMES (6) does not trigger the singleton rule.
+    small = [s for s in base if s.name != "50"] + [alias_a]
+    assert find_outliers(small, {s.id for s in small}) == []

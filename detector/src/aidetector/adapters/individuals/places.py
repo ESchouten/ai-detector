@@ -94,8 +94,14 @@ class ProviderPlace:
         self.finding = None if finder is None else finder.finding
         self.provider = provider
         self.rules = rules
-        self._peers: tuple[str, ...] = ()
-        self.watch_peers(peers)
+        seen = {name.casefold()}
+        unique: list[str] = []
+        for peer in peers:
+            key = peer.casefold()
+            if key not in seen:
+                seen.add(key)
+                unique.append(peer)
+        self._peers: tuple[str, ...] = tuple(unique)
         self._stays: dict[int, _Stay] = {}
         # What the provider said until here has named a track.
         self._named_until = datetime.min
@@ -109,21 +115,8 @@ class ProviderPlace:
 
     @property
     def peers(self) -> tuple[str, ...]:
-        """Other watched place names checked when filtering delayed let-outs."""
+        """Other configured place names checked when filtering delayed let-outs."""
         return self._peers
-
-    def watch_peers(self, peers: Collection[str]) -> None:
-        """Remember the other watched places on the same provider so delayed
-        let-outs can be dropped once the individual appeared elsewhere. Ignores
-        this place's own name (case-insensitively) when two cameras watch it."""
-        seen = {self.name.casefold()}
-        unique: list[str] = []
-        for peer in peers:
-            key = peer.casefold()
-            if key not in seen:
-                seen.add(key)
-                unique.append(peer)
-        self._peers = tuple(unique)
 
     def _seen_elsewhere(self, after: datetime, until: datetime, name: str) -> bool:
         """Whether `name` was named or let out at another watched place strictly
@@ -407,19 +400,12 @@ class Places:
         finding: FindingConfig,
         kept: Mapping[str, Finding],
     ):
-        self._marked = tuple(marked)
         self._places = list(marked)
         self._known = {place.name.lower() for place in marked}
         self._provider = provider
         self._departure = departure
         self._finding = finding
         self._kept = kept
-
-    @property
-    def watched(self) -> tuple[ProviderPlace, ...]:
-        """Configured marked places passed at construction, excluding
-        unmarked or auto-discovered provider entries."""
-        return self._marked
 
     def __iter__(self) -> Iterator[ProviderPlace]:
         for names in self._provider.places():

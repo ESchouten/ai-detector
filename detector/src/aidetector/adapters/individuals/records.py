@@ -48,6 +48,9 @@ class SightingRecord(BaseModel):
     # Each picture's outline as [x, y] points in its pixels, empty without a
     # segmentation model; the model sees the pictures grey outside them.
     outlines: list[list[tuple[int, int]]] = []
+    # True when every saved crop was monochrome (e.g. night infrared); None on
+    # records saved before this field existed.
+    monochrome: bool | None = None
 
 
 class CoatRecord(BaseModel):
@@ -289,3 +292,6 @@ class SeenFile(BaseModel):
     cameras: dict[str, CameraSeen] = {}
     last: dict[str, LastSeen] = {}
     suspects: list[SuspectSighting] = []
+    # Full uncapped list of provider-named sightings currently auto-quarantined
+    # out of matching; `suspects` above is capped for the review list.
+    quarantined: list[SightingId] = []

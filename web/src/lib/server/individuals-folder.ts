@@ -74,12 +74,18 @@ export interface NamedSighting extends Pick<Sighting, 'id' | 'seen' | 'crops' | 
 	camera: string;
 	/** The class the detector tracked it as, such as `cow`. */
 	label: string;
+	/** Per-camera tracker ID that produced this sighting. */
+	track: number;
 	name: string;
 	/**
 	 * Who gave the name: `person`, a reader by its name, such as `ear-tag`, or an identity provider,
 	 * such as `agrigate`.
 	 */
 	source: string;
+	/** True when a person confirmed the detector's own guess rather than typing or picking a name. */
+	confirmed: boolean;
+	/** True when every saved crop was monochrome (e.g. night infrared), or null on older records. */
+	monochrome: boolean | null;
 }
 
 const day = (sighting: Sighting) => sighting.seen.slice(0, 10);
@@ -158,7 +164,8 @@ export class IndividualsFolder {
 			threshold: file?.threshold ?? null,
 			cameras: file?.cameras ?? {},
 			last: file?.last ?? {},
-			suspects: file?.suspects ?? []
+			suspects: file?.suspects ?? [],
+			quarantined: file?.quarantined ?? []
 		};
 	}
 
@@ -166,11 +173,15 @@ export class IndividualsFolder {
 		wanted: Set<string>,
 		own: Record<string, string>,
 		provided: Record<string, Given>,
-		discarded: Set<string>
+		discarded: Set<string>,
+		excluded: Set<string>
 	): Promise<Map<string, Sighting>> {
 		const entries: [string, string][] = [
 			...Object.entries(provided)
-				.filter(([id, given]) => !(id in own) && !discarded.has(id) && wanted.has(given.name))
+				.filter(
+					([id, given]) =>
+						!(id in own) && !discarded.has(id) && !excluded.has(id) && wanted.has(given.name)
+				)
 				.map(([id, given]): [string, string] => [id, given.name]),
 			...Object.entries(own).filter(([, name]) => wanted.has(name))
 		];
@@ -190,17 +201,24 @@ export class IndividualsFolder {
 	 * unnamed, or discarded by a person, each paired with a reference sighting of the suggested
 	 * individual when one exists.
 	 */
-	async pendingSuspects(suspects: SuspectSighting[]): Promise<BarnSuspect[]> {
+	async pendingSuspects(
+		suspects: SuspectSighting[],
+		quarantined: string[] = []
+	): Promise<BarnSuspect[]> {
 		if (!suspects.length) return [];
 		const { own, provided, discarded } = await this.#given();
 		const active = suspects.filter(
 			(item) => !(item.id in own) && item.id in provided && !discarded.has(item.id)
 		);
 		if (!active.length) return [];
+		const excluded = new Set([
+			...quarantined,
+			...suspects.filter((item) => item.quarantined).map((item) => item.id)
+		]);
 		const wanted = new Set(active.map((item) => item.suggested));
 		const [records, latest] = await Promise.all([
 			Promise.all(active.map((item) => this.#record(item.id))),
-			this.#latestForNames(wanted, own, provided, discarded)
+			this.#latestForNames(wanted, own, provided, discarded, excluded)
 		]);
 		return active.flatMap((item, index) => {
 			const record = records[index];
@@ -248,6 +266,7 @@ export class IndividualsFolder {
 	 */
 	async #given(): Promise<{
 		own: Record<string, string>;
+		confirmed: Set<string>;
 		provided: Record<string, Given>;
 		discarded: Set<string>;
 	}> {
@@ -256,7 +275,12 @@ export class IndividualsFolder {
 			this.#provided()
 		]);
 		for (const id of file?.unnamed ?? []) delete provided[id];
-		return { own: file?.names ?? {}, provided, discarded: new Set(file?.discarded) };
+		return {
+			own: file?.names ?? {},
+			confirmed: new Set(file?.confirmed),
+			provided,
+			discarded: new Set(file?.discarded)
+		};
 	}
 
 	/**
@@ -271,22 +295,34 @@ export class IndividualsFolder {
 
 	/**
 	 * Every named sighting as the detector saved it, with its name and who gave that: what a model
-	 * is trained with. Provider-named sightings currently quarantined in `seen.json` are left out
-	 * until a person confirms or changes their name.
+	 * is trained with. Unresolved provider-named sightings listed as quarantined (uncapped) or
+	 * pending suspects in `seen.json` are left out until a person confirms or changes their name.
 	 */
 	async named(): Promise<NamedSighting[]> {
-		const [{ own, provided }, { suspects }] = await Promise.all([this.#given(), this.seen()]);
-		const quarantined = new Set(suspects.filter((item) => item.quarantined).map((item) => item.id));
-		const ids = Object.keys({ ...provided, ...own }).filter(
-			(id) => id in own || !quarantined.has(id)
-		);
+		const [{ own, confirmed, provided }, { suspects, quarantined }] = await Promise.all([
+			this.#given(),
+			this.seen()
+		]);
+		const flagged = new Set([...quarantined, ...suspects.map((item) => item.id)]);
+		const ids = Object.keys({ ...provided, ...own }).filter((id) => id in own || !flagged.has(id));
 		const named = await Promise.all(
 			ids.map(async (id) => {
-				const record = await readJson<Omit<NamedSighting, 'name' | 'source'>>(
-					path.join(this.#sighting(id), 'sighting.json')
-				);
+				const record = await readJson<
+					Omit<NamedSighting, 'name' | 'source' | 'confirmed' | 'monochrome'> & {
+						monochrome?: boolean | null;
+					}
+				>(path.join(this.#sighting(id), 'sighting.json'));
 				const given = id in own ? { name: own[id], by: 'person' } : provided[id];
-				return record && { ...record, id, name: given.name, source: given.by };
+				return (
+					record && {
+						...record,
+						id,
+						name: given.name,
+						source: given.by,
+						confirmed: id in own && confirmed.has(id),
+						monochrome: record.monochrome ?? null
+					}
+				);
 			})
 		);
 		return named.filter((item) => !!item);

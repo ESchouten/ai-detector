@@ -17,7 +17,6 @@ from aidetector.adapters.individuals.records import (
     CameraSeen,
     Finding,
     Given,
-    GroupsFile,
     ReadsRecord,
     SightingRecord,
 )
@@ -110,6 +109,7 @@ def register_of(
     tags="",
     recognising=True,
     readers=None,
+    recorded=None,
     **settings,
 ):
     path = tmp_path / ("model.onnx" if metadata is None else "other.onnx")
@@ -143,6 +143,7 @@ def register_of(
             name: TextReader(rules, rules.finder, rules.lines, rules.reader)
             for name, rules in config.providers.readers.items()
         },
+        recorded=recorded,
     )
 
 
@@ -290,39 +291,6 @@ def test_a_named_sighting_with_broken_embeddings_is_left_out(tmp_path, caplog):
     )
     assert recognised.name == "412"
     assert f"Leaving out named sighting {broken}" in caplog.text
-
-
-def groups(register):
-    register.flush()
-    return GroupsFile.model_validate_json(
-        (register.directory / "groups.json").read_text()
-    ).groups
-
-
-def test_unnamed_look_alike_sightings_are_grouped_for_naming(tmp_path):
-    register = register_of(tmp_path)
-    sightings: dict[str, list[str]] = {}
-    for day in (1, 2):
-        for individual in TrackIdentifier(register).identify(
-            event(day, whole_register()), "e" * 32
-        ):
-            coat = list(COATS)[individual.track_id - 1]
-            sightings.setdefault(coat, []).append(individual.sighting)
-    assert sorted(sorted(g.sightings) for g in groups(register)) == sorted(
-        sorted(both) for both in sightings.values()
-    )
-    assert all(g.suggestions == [] for g in groups(register))
-
-    name(register, {sightings["412"][0]: "412", sightings["233"][0]: "233"})
-    later = TrackIdentifier(register).identify(
-        event(3, [(1, "412", PLACES[0])]), "a" * 32
-    )
-    listed = groups(register)
-    named = {sightings["412"][0], sightings["233"][0]}
-    assert not any(named & set(g.sightings) for g in listed)
-    joined = next(g for g in listed if later[0].sighting in g.sightings)
-    assert sorted(joined.sightings) == sorted([sightings["412"][1], later[0].sighting])
-    assert [suggestion.name for suggestion in joined.suggestions] == ["412", "233"]
 
 
 def test_invalid_names_make_identification_unavailable(tmp_path):
@@ -593,32 +561,79 @@ def test_a_sighting_is_saved_when_its_folder_is_refused_for_a_moment(
         identifier.identify(event(2, [(2, "233", PLACES[1])]), "f" * 32)
 
 
-def test_only_the_latest_unnamed_sightings_are_kept(tmp_path, monkeypatch):
-    monkeypatch.setattr(register_module, "KEPT_MAX", 2)
-    register = register_of(tmp_path)
+def test_unnamed_sightings_expire_after_grace_unless_named_held_or_recorded(
+    tmp_path, monkeypatch
+):
+    clock = [100.0]
+    monkeypatch.setattr(register_module, "monotonic", lambda: clock[0])
+    recorded_ids: set[str] = set()
+    register = register_of(tmp_path, recorded=lambda: frozenset(recorded_ids))
     identifier = TrackIdentifier(register)
-    oldest, older, newer, newest = (
+    named, recorded, expired = (
         identifier.identify(event(day, [(day, "412", PLACES[0])]), "e" * 32)[0]
-        for day in (1, 2, 3, 4)
+        for day in (1, 2, 3)
     )
-    name(register, {oldest.sighting: "412"})
-    groups(register)
-    assert sorted(path.name for path in register.sightings.iterdir()) == sorted(
-        [".pending", oldest.sighting, newer.sighting, newest.sighting]
-    )
-    assert older.sighting not in {s for g in groups(register) for s in g.sightings}
+    name(register, {named.sighting: "412"})
+    recorded_ids.add(recorded.sighting)
+    register.tidy()
+    assert not (register.directory / "groups.json").exists()
+    assert {p.name for p in register.sightings.iterdir()} - {".pending"} == {
+        named.sighting,
+        recorded.sighting,
+        expired.sighting,
+    }
+
+    # Refreshing a hold mid-window extends only that sighting past initial grace.
+    clock[0] = 100.0 + register_module.GRACE / 2
+    fresh = identifier.identify(event(4, [(4, "233", PLACES[1])]), "f" * 32)[0]
+    clock[0] = 100.0 + register_module.GRACE
+    register.tidy()
+    assert {p.name for p in register.sightings.iterdir()} - {".pending"} == {
+        named.sighting,
+        recorded.sighting,
+        fresh.sighting,
+    }
+
+    # Transient recording scan errors fail safe and delete no unnamed folders.
+    clock[0] += register_module.GRACE
+    recorded_ids.clear()
+
+    def unreadable() -> frozenset[str]:
+        raise OSError("disk busy")
+
+    register._recorded = unreadable
+    register.tidy()
+    assert {p.name for p in register.sightings.iterdir()} - {".pending"} == {
+        named.sighting,
+        recorded.sighting,
+        fresh.sighting,
+    }
+
+    # Once readable and no longer referenced or held, only the named one stays.
+    register._recorded = frozenset
+    register.tidy()
+    assert {p.name for p in register.sightings.iterdir()} - {".pending"} == {
+        named.sighting
+    }
 
 
-def test_a_sighting_a_person_threw_away_is_removed_unless_it_has_a_name(tmp_path):
-    register = register_of(tmp_path)
+def test_a_sighting_a_person_threw_away_is_removed_unless_it_has_a_name(
+    tmp_path, monkeypatch
+):
+    clock = [10.0]
+    monkeypatch.setattr(register_module, "monotonic", lambda: clock[0])
+    recorded_ids: set[str] = set()
+    register = register_of(tmp_path, recorded=lambda: frozenset(recorded_ids))
     identifier = TrackIdentifier(register)
     named, thrown, waiting, deleted = (
         identifier.identify(event(day, [(day, "412", PLACES[0])]), "e" * 32)[0]
         for day in (1, 2, 3, 4)
     )
+    recorded_ids.add(deleted.sighting)
     register.provide(deleted.sighting, Given(name="87", by="robot"))
-    groups(register)
-    # A person who deletes an individual takes a provider's name off too.
+    register.flush()
+    # A person who deletes an individual removes its folder even before grace
+    # expires and even while a recording references it.
     (register.directory / "names.json").write_text(
         json.dumps(
             {
@@ -630,9 +645,7 @@ def test_a_sighting_a_person_threw_away_is_removed_unless_it_has_a_name(tmp_path
         ),
         encoding="utf-8",
     )
-    # Heard when the names are next read, with no new sighting to group.
-    register.known()
-    assert {s for g in groups(register) for s in g.sightings} == {waiting.sighting}
+    register.flush()
     assert sorted(path.name for path in register.sightings.iterdir()) == sorted(
         [".pending", named.sighting, waiting.sighting]
     )
@@ -1275,11 +1288,9 @@ def test_a_person_can_rename_a_providers_sighting_or_take_its_name_off(tmp_path)
         json.dumps({"version": 1, "names": {}, "unnamed": [second]}), encoding="utf-8"
     )
     assert register.known().names == {first: "412"}
-    # Without a name it waits to be named like any other sighting.
-    register.regroup()
-    assert second in [
-        sighting for group in groups(register) for sighting in group.sightings
-    ]
+    # Without a name it stays during grace and is cleaned up afterwards.
+    register.tidy()
+    assert (register.sightings / second).is_dir()
 
 
 def test_every_sighting_kept_under_a_name_is_compared_against(tmp_path):
@@ -1597,8 +1608,9 @@ def test_the_model_that_recognises_says_whether_a_track_still_shows_the_same_one
 def test_without_a_model_a_track_goes_by_the_name_a_provider_or_a_person_gave_it(
     tmp_path, monkeypatch
 ):
+    clock = [0.0]
+    monkeypatch.setattr(register_module, "monotonic", lambda: clock[0])
     monkeypatch.setattr(register_module, "LOOKING", 0)
-    monkeypatch.setattr(register_module, "KEPT_MAX", 1)
     register = register_of(tmp_path, recognising=False)
     identifier = at_robot(register, "412")
     visit(identifier, 1, 1, "412")
@@ -1628,9 +1640,9 @@ def test_without_a_model_a_track_goes_by_the_name_a_provider_or_a_person_gave_it
     [individual] = identifier.identify(event(1, [(7, "412", PLACES[2])]), "e" * 32)
     assert (individual.sighting, individual.name) == (unnamed.sighting, "233")
 
-    # Nothing looks alike, so there are no groups; of the sightings nobody
-    # named only the latest is kept, here the second track's.
-    register.regroup()
+    # No groups file is written; once grace expires, only named sightings stay.
+    clock[0] = register_module.GRACE
+    register.tidy()
     assert not (register.directory / "groups.json").exists()
     kept = {path.name for path in register.sightings.iterdir()} - {".pending"}
     assert kept == {sighting, unnamed.sighting}
@@ -2104,7 +2116,7 @@ def test_corrupt_sighting_and_later_files_are_skipped_safely(tmp_path, caplog):
     assert good.sighting in known.names
     assert corrupt_json.sighting not in {p[0] for p in known.gallery.pictures}
     assert corrupt_later.sighting in {p[0] for p in known.gallery.pictures}
-    fresh.regroup()
+    fresh.tidy()
     assert "Skipping" in caplog.text
 
 
@@ -2468,8 +2480,6 @@ def test_truncated_zero_byte_npy_files_are_rebuilt_or_skipped(tmp_path):
     register._cached_vectors.clear()
     register._cached_gray.clear()
     register._later.clear()
-    register._index = None
-    assert register._sighting_index() == {}
     rebuilt_vec = register._vectors(register.model, folder, rec)
     assert len(rebuilt_vec) == 1
     rebuilt_gray, mono = register._gray_vectors(register.model, rec)

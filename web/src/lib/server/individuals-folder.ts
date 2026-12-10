@@ -1,20 +1,17 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import {
-	DAYS_WANTED,
 	type BarnSuspect,
 	type IndividualsOverview,
 	type NamedIndividual,
 	type PlaceTally,
 	type SeenSnapshot,
 	type Sighting,
-	type SightingGroup,
 	type SuspectSighting
 } from '../individuals.ts';
 import { isMissingFile, readJson, writeJson } from './json-file.ts';
 
-/** How many groups the page lists, and pictures per group or name. */
-const GROUPS_SHOWN = 24;
+/** How many pictures each named individual lists at first. */
 const PICTURES_SHOWN = 12;
 const SIGHTING_ID = /^[a-f0-9]{32}$/;
 const PICTURE = /^(crop-[1-9]\d*|read-[a-z][a-z0-9-]*-(picture|found))\.jpg$/;
@@ -61,12 +58,6 @@ interface SeenFile extends SeenSnapshot {
 	version: 1;
 }
 
-interface GroupsFile {
-	version: 1;
-	model: string;
-	groups: { sightings: string[]; suggestions: { name: string; score: number }[] }[];
-}
-
 export class SightingMissingError extends Error {}
 
 export interface NamedSighting extends Pick<Sighting, 'id' | 'seen' | 'crops' | 'outlines'> {
@@ -92,8 +83,8 @@ const day = (sighting: Sighting) => sighting.seen.slice(0, 10);
 
 /**
  * The detector's individuals folder (see the detector's architecture). The detector writes
- * sightings, groups.json and provided.json, and removes sightings; this service writes only
- * names.json, whole, one change at a time, and an export writes sharing.json once.
+ * sightings and provided.json, and removes discarded or expired unnamed sightings; this service
+ * writes only names.json, whole, one change at a time, and an export writes sharing.json once.
  */
 export class IndividualsFolder {
 	readonly directory: string;
@@ -354,40 +345,9 @@ export class IndividualsFolder {
 		}
 	}
 
-	/**
-	 * Look-alike unnamed sightings, then any the detector has not grouped, newest first. Groups that
-	 * look like an individual named on few days come before the others: naming those helps most.
-	 */
-	async #groups(unnamed: Set<string>, named: Map<string, NamedIndividual>) {
-		const file = await readJson<GroupsFile>(path.join(this.directory, 'groups.json'));
-		const first = (group: { suggestions: string[] }) => named.get(group.suggestions[0] ?? '');
-		const few = (group: { suggestions: string[] }) =>
-			(first(group)?.days ?? DAYS_WANTED) < DAYS_WANTED;
-		const grouped = (file?.groups ?? [])
-			.map((group) => ({
-				ids: group.sightings.filter((id) => unnamed.has(id)),
-				suggestions: group.suggestions.map((item) => item.name).filter((name) => name)
-			}))
-			.filter((group) => group.ids.length)
-			.sort((a, b) => +few(b) - +few(a));
-		const listed = new Set(grouped.flatMap((group) => group.ids));
-		const alone = (await this.#records([...unnamed].filter((id) => !listed.has(id))))
-			.sort((a, b) => b.seen.localeCompare(a.seen))
-			.map((sighting) => ({ ids: [sighting.id], suggestions: [] as string[] }));
-		const all = [...grouped, ...alone];
-		const groups: SightingGroup[] = await Promise.all(
-			all.slice(0, GROUPS_SHOWN).map(async (group) => ({
-				...group,
-				shown: await this.#records(group.ids.slice(0, PICTURES_SHOWN)),
-				reference: first(group)?.shown[0] ?? null
-			}))
-		);
-		return { groups, moreGroups: Math.max(0, all.length - GROUPS_SHOWN) };
-	}
-
 	async overview(): Promise<IndividualsOverview> {
 		const [ids, { names, discarded }] = await Promise.all([this.#sightingIds(), this.#readNames()]);
-		const unnamed = new Set(ids.filter((id) => !(id in names) && !discarded.has(id)));
+		const unnamed = ids.filter((id) => !(id in names) && !discarded.has(id)).length;
 		const named = await this.#records(Object.keys(names));
 		const byName = new Map<string, Sighting[]>();
 		for (const sighting of named.sort((a, b) => b.seen.localeCompare(a.seen)))
@@ -400,14 +360,8 @@ export class IndividualsFolder {
 				days: new Set(sightings.map(day)).size
 			}))
 			.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-		const { groups, moreGroups } = await this.#groups(
-			unnamed,
-			new Map(individuals.map((individual) => [individual.name, individual]))
-		);
 		return {
-			groups,
-			moreGroups,
-			unnamed: unnamed.size,
+			unnamed,
 			named: individuals,
 			namedDays: new Set(named.map(day)).size
 		};
@@ -483,13 +437,6 @@ export class IndividualsFolder {
 				yeses.delete(id);
 				unnamed.add(id);
 			}
-		});
-	}
-
-	/** Throws sightings without a name away: they are listed no more, and the detector removes them. */
-	discard(sightings: string[]): Promise<void> {
-		return this.#change(async (_names, _yeses, _unnamed, discarded) => {
-			for (const id of sightings) discarded.add(id);
 		});
 	}
 

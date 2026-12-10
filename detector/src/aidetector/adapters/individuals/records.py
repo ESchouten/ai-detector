@@ -5,7 +5,6 @@ individuals/
 ├── names.json                 written by people: sighting ID -> name, which were a Yes, and which to remove
 ├── provided.json              written by the detector: sighting ID -> the name its track had, and who gave it
 ├── sharing.json               written by the web application: this farm's code and key in exports
-├── groups.json                written by the detector: unnamed look-alikes
 ├── places.json                written by the detector: per camera and place, how many left it and got a name
 ├── seen.json                  written by the detector: recognised individuals per camera now, and where each was last seen
 └── sightings/<sighting ID>/
@@ -204,36 +203,6 @@ class ExitsFile(BaseModel):
 
     version: Literal[1] = 1
     exits: dict[str, dict[str, Finding]] = {}
-
-
-class Suggestion(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    name: str
-    score: float
-
-
-class SightingGroup(BaseModel):
-    """Unnamed sightings that look alike, and the named individuals they resemble."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    sightings: list[SightingId] = Field(min_length=1)
-    suggestions: list[Suggestion]
-
-
-class GroupsFile(BaseModel):
-    """The latest unnamed sightings in look-alike groups, largest first.
-
-    Rewritten after new sightings; a sighting named since may still be listed.
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    version: Literal[1] = 1
-    # The model file whose embeddings were grouped.
-    model: str
-    groups: list[SightingGroup]
 
 
 class SeenIndividual(BaseModel):

@@ -221,8 +221,8 @@ class Gallery:
         sightings: Sequence[NamedSighting],
         centre: NDArray[np.floating] | None = None,
     ) -> Gallery:
-        """`centre` is the mean of every sighting the installation has, named
-        or not; without it, the named sightings' mean."""
+        """`centre` overrides the gallery mean when cross-validation shares one
+        across folds; without it, the named sightings' mean is used."""
         names = tuple(sorted({sighting.name for sighting in sightings}))
         index = {name: position for position, name in enumerate(names)}
         if not sightings:

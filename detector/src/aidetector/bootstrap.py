@@ -7,6 +7,7 @@ from threading import Event
 from urllib.parse import urlsplit
 
 from aidetector.adapters.diagnostics import log_detector_configuration
+from aidetector.adapters.exporters.archive_metadata import recorded_sightings
 from aidetector.adapters.exporters.disk import DiskExporter
 from aidetector.adapters.exporters.telegram import TelegramExporter
 from aidetector.adapters.exporters.webhook import WebhookExporter
@@ -224,6 +225,7 @@ def _open_register(
         config,
         coat,
         readers,
+        recorded=recorded_sightings(data_directory / "detections"),
     )
     # Registered before the detectors, so it saves their last sightings after them.
     resources.callback(register.close)

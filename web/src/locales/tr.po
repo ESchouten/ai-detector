@@ -1307,8 +1307,6 @@ msgstr "Mevcut bağlantıyı koru"
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Saving…"
 msgstr "Kaydediliyor…"
 
@@ -2265,7 +2263,6 @@ msgstr "Lütfen bekleyin…"
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
 msgstr "Kaydet"
 
@@ -3752,7 +3749,6 @@ msgid "A picture to name no longer exists. Reload the page."
 msgstr "Adlandırılacak bir fotoğraf artık yok. Sayfayı yeniden yükleyin."
 
 #: src/routes/(admin)/identities/+page.server.ts
-#: src/routes/(admin)/identities/+page.server.ts
 msgid "Reload the page and try again."
 msgstr "Sayfayı yeniden yükleyip tekrar deneyin."
 
@@ -3768,19 +3764,8 @@ msgstr "Ad kaydedilemedi"
 msgid "Name sightings from one more day"
 msgstr "Bir günün daha gözlemlerini adlandırın"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "# more group follows once these are named."
-msgid_plural "# more groups follow once these are named."
-msgstr[0] "Bunlar adlandırılınca # grup daha gelecek."
-msgstr[1] "Bunlar adlandırılınca # grup daha gelecek."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "To name"
-msgstr "Adlandırılacaklar"
-
 #: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "# sighting"
 msgid_plural "# sightings"
 msgstr[0] "# gözlem"
@@ -3791,32 +3776,11 @@ msgstr[1] "# gözlem"
 msgid "Not {0}: remove the name from this picture"
 msgstr "{0} değil: bu fotoğraftaki adı kaldır"
 
-#. 0: recentMoment(group.shown[0].seen)
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Last seen {0}"
-msgstr "Son görülme: {0}"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Leave this picture out"
-msgstr "Bu fotoğrafı dışarıda bırak"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Left out"
-msgstr "Dışarıda bırakıldı"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "# more sighting looks like these."
-msgid_plural "# more sightings look like these."
-msgstr[0] "# gözlem daha bunlara benziyor."
-msgstr[1] "# gözlem daha bunlara benziyor."
-
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Looks most like"
 msgstr "En çok benzediği"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Name or number"
 msgstr "Ad veya numara"
 
@@ -3828,14 +3792,6 @@ msgstr "Ad veya numara"
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Identities"
 msgstr "Kimlikler"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Left out: a different one"
-msgstr "Dışarıda bırakıldı: başka bir birey"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Tap a picture of a different one to leave it out."
-msgstr "Dışarıda bırakmak için başka bir bireyin fotoğrafına dokunun."
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Each group holds sightings that look alike. Give it a name or number once; alerts then name the identities they recognise."
@@ -3893,10 +3849,6 @@ msgstr "Fotoğrafları kaldırıldı. Çerçeve onu yeniden gösterene kadar bek
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "Kim olduğunu belirtmek için görüntüde birine dokunun. Göründükten birkaç saniye sonra adlandırılabilir."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Nothing to name. New sightings appear here when a detector with tracking and a segmentation model records an individual."
-msgstr "Adlandırılacak bir şey yok. Takip özellikli ve segmentasyon modelli bir dedektör bir bireyi kaydettiğinde yeni gözlemler burada görünür."
 
 #. 0: label; 1: move.host
 #: src/lib/server/cameras/relocation.ts
@@ -4189,10 +4141,6 @@ msgstr[0] "ve # tane daha"
 msgstr[1] "ve # tane daha"
 
 #: src/routes/(admin)/identities/+page.svelte
-msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or name its groups below."
-msgstr "Üç günden az günde adlandırılmış bir kimlik daha seyrek tanınır ve kendisine benzeyen birinin adını alabilir. Canlı görüntüde ona dokunun veya aşağıda gruplarını adlandırın."
-
-#: src/routes/(admin)/identities/+page.svelte
 msgid "Name these on more days"
 msgstr "Bunları daha fazla günde adlandırın"
 
@@ -4204,26 +4152,17 @@ msgstr[0] "# gün"
 msgstr[1] "# gün"
 
 #. 0: guess
-#. 0: guess
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Is this {0}?"
 msgstr "Bu {0} mi?"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Yes"
 msgstr "Evet"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "No"
 msgstr "Hayır"
-
-#. 0: guess
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "This picture was named {0} before."
-msgstr "Bu fotoğrafa daha önce şu ad verildi: {0}."
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate address"
@@ -4481,10 +4420,6 @@ msgstr "Robotun kendisinden okundu."
 msgid "Read from {0}."
 msgstr "{0} üzerinden okundu."
 
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Discard"
-msgstr "Sil"
-
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "The dashed lines show how it was marked before. Your tap replaces them."
 msgstr "Kesikli çizgiler daha önce nasıl işaretlendiğini gösterir. Dokunduğunuzda bunların yerini alır."
@@ -4668,3 +4603,7 @@ msgstr "Az ad bulundu ({0}). Kamera veya çıkış noktası yerinden oynamış o
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Find again"
 msgstr "Yeniden bul"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
+msgstr "Üç günden az günde adlandırılmış bir kimlik daha seyrek tanınır ve kendisine benzeyen birinin adını alabilir. Canlı görüntüde veya bir kayıtta ona dokunun."

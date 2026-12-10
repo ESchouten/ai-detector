@@ -107,7 +107,7 @@ test('naming reuses existing spelling ignoring case, keeping exact match when du
 		discarded: []
 	});
 	assert.equal(await folder.name([id('3')], 'bella'), 'bella');
-	assert.equal(await folder.name([id('4')], 'BELLA'), 'bella');
+	assert.equal(await folder.name([id('4')], 'BELLA'), 'Bella');
 });
 
 test('rename updates manual identities, fixes casing, merges into existing names and blocks provider names', async (t) => {
@@ -181,6 +181,18 @@ test('overview caches immutable sighting summaries beyond the displayed pictures
 	const third = await folder.overview();
 	assert.equal(third.named[0].ids.length, 13);
 	assert.equal(third.named[0].days, 13);
+});
+
+test('name() rejects a sighting deleted after its summary was cached without overview()', async (t) => {
+	const directory = await temporaryDirectory(t, 'individuals-');
+	const folder = new IndividualsFolder(directory);
+	await sighting(directory, id('1'), '2026-10-01T12:00:00');
+	assert.ok(await folder.sighting(id('1')));
+
+	await rm(path.join(directory, 'sightings', id('1')), { recursive: true });
+	await assert.rejects(folder.name([id('1')], 'Bella'), SightingMissingError);
+	await assert.rejects(readFile(path.join(directory, 'names.json')), { code: 'ENOENT' });
+	assert.deepEqual(await folder.nameList(), []);
 });
 
 test('naming writes the whole names file the detector reads, and a name can be taken off again', async (t) => {

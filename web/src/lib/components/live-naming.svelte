@@ -100,25 +100,7 @@
 					{/if}
 				</Dialog.Description>
 			</Dialog.Header>
-			{#await getSighting(identity.sighting) then sighting}
-				{#if sighting}
-					<ul class="grid grid-cols-4 gap-2">
-						{#each { length: sighting.crops }, index (index)}
-							<li class="relative aspect-square overflow-hidden rounded-lg bg-media">
-								<SightingPicture {sighting} {index} />
-							</li>
-						{/each}
-					</ul>
-					{@const read = sighting.reads.find(({ name }) => name === identity?.name)}
-					{#if read}
-						<ReadPictures {sighting} {read} />
-						<p class="text-xs text-muted-foreground">This name was read from this picture.</p>
-					{/if}
-				{:else}
-					<p class="text-sm text-muted-foreground">
-						Its pictures were removed. Wait for the box to show it again.
-					</p>
-				{/if}
+			{#snippet controls(canRemove: boolean)}
 				{#if guess}
 					<div class="flex flex-col gap-2">
 						<div class="flex gap-2">
@@ -158,7 +140,7 @@
 								class="max-w-48"
 							/>
 							<Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
-							{#if sighting?.name}
+							{#if canRemove}
 								<Button type="button" variant="ghost" disabled={saving} onclick={removeName}>
 									Remove name
 								</Button>
@@ -180,6 +162,31 @@
 						{#if message}<p role="alert" class="text-sm text-danger-foreground">{message}</p>{/if}
 					</form>
 				{/if}
+			{/snippet}
+			{#await getSighting(identity.sighting)}
+				{@render controls(false)}
+			{:then sighting}
+				{#if sighting}
+					<ul class="grid grid-cols-4 gap-2">
+						{#each { length: sighting.crops }, index (index)}
+							<li class="relative aspect-square overflow-hidden rounded-lg bg-media">
+								<SightingPicture {sighting} {index} />
+							</li>
+						{/each}
+					</ul>
+					{@const read = sighting.reads.find(({ name }) => name === identity?.name)}
+					{#if read}
+						<ReadPictures {sighting} {read} />
+						<p class="text-xs text-muted-foreground">This name was read from this picture.</p>
+					{/if}
+				{:else}
+					<p class="text-sm text-muted-foreground">
+						Its pictures were removed. Wait for the box to show it again.
+					</p>
+				{/if}
+				{@render controls(Boolean(sighting?.name))}
+			{:catch}
+				{@render controls(false)}
 			{/await}
 		{/if}
 	</Dialog.Content>

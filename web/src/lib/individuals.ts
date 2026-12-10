@@ -45,7 +45,7 @@ export function canonicalName(wanted: string, existing: Iterable<string>): strin
 	const lower = wanted.toLowerCase();
 	const match = list
 		.filter((candidate) => candidate.toLowerCase() === lower)
-		.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))[0];
+		.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))[0];
 	return match ?? wanted;
 }
 

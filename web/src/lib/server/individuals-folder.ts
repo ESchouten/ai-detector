@@ -466,7 +466,8 @@ export class IndividualsFolder {
 			confirmed: Set<string>,
 			unnamed: Set<string>,
 			discarded: Set<string>,
-			provided: Record<string, Given>
+			provided: Record<string, Given>,
+			kept: Set<string>
 		) => Promise<T>
 	): Promise<T> {
 		const change = this.#changes.then(async () => {
@@ -475,18 +476,20 @@ export class IndividualsFolder {
 				this.#provided(),
 				this.#sightingIds()
 			]);
+			const kept = new Set(existing);
+			for (const cachedId of this.#seen.keys())
+				if (!kept.has(cachedId)) this.#seen.delete(cachedId);
 			const names = file?.names ?? {};
 			const confirmed = new Set(file?.confirmed);
 			const unnamed = new Set(file?.unnamed);
 			const discarded = new Set(file?.discarded);
-			const result = await update(names, confirmed, unnamed, discarded, provided);
+			const result = await update(names, confirmed, unnamed, discarded, provided, kept);
 			// Only a sighting a provider named can have that name taken off.
 			const off = [...unnamed].filter((id) => id in provided && !(id in names));
 			const named = new Set([
 				...Object.keys(names),
 				...Object.keys(provided).filter((id) => !off.includes(id))
 			]);
-			const kept = new Set(existing);
 			await writeJson(this.#names, {
 				version: 1,
 				names,
@@ -506,11 +509,11 @@ export class IndividualsFolder {
 	 * says the name was a Yes to the detector's own guess, not typed or picked by the person.
 	 */
 	name(sightings: string[], name: string, confirmed = false): Promise<string> {
-		return this.#change(async (names, yeses, unnamed, _discarded, provided) => {
+		return this.#change(async (names, yeses, unnamed, _discarded, provided, kept) => {
 			const current = effectiveNames(names, activeProvided(provided, unnamed));
 			const chosen = canonicalName(name, Object.values(current));
 			for (const id of sightings) {
-				if (!SIGHTING_ID.test(id) || !(await this.#summary(id)))
+				if (!SIGHTING_ID.test(id) || !kept.has(id) || !(await this.#summary(id)))
 					throw new SightingMissingError('A picture to name no longer exists. Reload the page.');
 				names[id] = chosen;
 				if (confirmed) yeses.add(id);

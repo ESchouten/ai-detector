@@ -471,7 +471,8 @@ class DepartureConfig(_ConfigModel):
     inside_min: PositiveDuration = Field(
         description="Seconds its box centre must have been inside the place. "
         "For a place with an exit, seconds it must still be followed after its "
-        "box came over the exit, where it has then come out."
+        "outline came over the exit (or its box, if it was already seen inside "
+        "the place), where it has then come out."
     )
     outside_min: Duration = Field(
         description="Seconds it must then have been outside the place, to have "
@@ -494,8 +495,9 @@ class DepartureConfig(_ConfigModel):
     )
     appeared_max: Duration = Field(
         description="For a place with an exit: seconds after it was first seen "
-        "within which one whose box comes over the exit counts as first seen "
-        "there; an individual that steps out is often first seen just beside it."
+        "within which one whose box stays over the exit until its outline "
+        "reaches it counts as first seen there; an individual that steps out "
+        "is often first seen just beside it or momentarily split by gate bars."
     )
     early_max: Duration = Field(
         description="For a place with an exit: seconds one that came out waits "

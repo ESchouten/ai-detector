@@ -5,7 +5,7 @@ something other than the camera knows which individual is: it read a
 responder there. The provider names one individual at a time, so the track
 that stood in the place and then leaves it is that individual. Where the
 camera hardly sees who stands in the place, its exit is marked, with the place
-or alone, as one point where an individual comes out: the track whose box
+or alone, as one point where an individual comes out: the track whose outline
 comes over that point is the individual the place says it let out. On a
 camera where a place is not marked at all, that point is found by itself
 (`exits.py`).
@@ -130,11 +130,65 @@ class ProviderPlace:
             for peer in self._peers
         )
 
-    def _watch(self, now: datetime, boxes: Mapping[int, Box]) -> None:
+    def _over_exit(
+        self,
+        track_id: int,
+        box: Box,
+        outlines: Mapping[int, Area],
+    ) -> bool:
+        """Whether `track_id` covers `self.exit`.
+
+        Requires the track's segmentation outline to contain the exit unless
+        the track was already seen inside `self.area`. Missing or short
+        outlines do not fall back to the bounding box.
+        """
+        if self.exit is None:
+            return False
+        left, top, right, bottom = box
+        if not (left <= self.exit[0] <= right and top <= self.exit[1] <= bottom):
+            return False
+        stay = self._stays.get(track_id)
+        if stay is not None and stay.last is not None:
+            return True
+        outline = outlines.get(track_id)
+        return outline is not None and len(outline) >= 3 and inside(outline, *self.exit)
+
+    def _watch_exit(
+        self,
+        now: datetime,
+        track_id: int,
+        box: Box,
+        stay: _Stay,
+        outlines: Mapping[int, Area],
+    ) -> None:
+        if stay.came is not None or self.exit is None:
+            return
+        left, top, right, bottom = box
+        if not (left <= self.exit[0] <= right and top <= self.exit[1] <= bottom):
+            # Disarm an empty-corner birth once the box moves off the exit so a
+            # passer-by cannot stay eligible and claim a much later let-out.
+            if stay.last is None:
+                stay.near = False
+            return
+        if (now - stay.first).total_seconds() <= self.rules.appeared_max:
+            # One first seen over the exit, or just beside it a moment before,
+            # may have come from the place unseen even if bars briefly keep its
+            # outline off the exit point.
+            stay.near = True
+        if self._over_exit(track_id, box, outlines):
+            stay.came = now
+
+    def _watch(
+        self,
+        now: datetime,
+        boxes: Mapping[int, Box],
+        outlines: Mapping[int, Area],
+    ) -> None:
         for track_id, stay in list(self._stays.items()):
             if (now - stay.seen).total_seconds() >= FORGOTTEN:
                 del self._stays[track_id]
-        for track_id, (left, top, right, bottom) in boxes.items():
+        for track_id, box in boxes.items():
+            left, top, right, bottom = box
             stay = self._stays.get(track_id)
             centre = (left + right) / 2, (top + bottom) / 2
             if stay is None:
@@ -157,17 +211,7 @@ class ProviderPlace:
                 continue
             if stay.outside is None:
                 stay.outside = now
-            if (
-                stay.came is None
-                and self.exit is not None
-                and left <= self.exit[0] <= right
-                and top <= self.exit[1] <= bottom
-            ):
-                stay.came = now
-                # One first seen over the exit, or just beside it a moment
-                # before, may have come from the place unseen.
-                appeared = (now - stay.first).total_seconds()
-                stay.near = stay.near or appeared <= self.rules.appeared_max
+            self._watch_exit(now, track_id, box, stay, outlines)
 
     def _name(self, now: datetime, track_id: int, stay: _Stay) -> str | None:
         """Who the provider says the track that left is, unless it only stood
@@ -270,7 +314,12 @@ class ProviderPlace:
             )
         return next((out for out in outs if came < out[0] <= late), None)
 
-    def _check_repeated_refusal(self, now: datetime, boxes: Mapping[int, Box]) -> None:
+    def _check_repeated_refusal(
+        self,
+        now: datetime,
+        boxes: Mapping[int, Box],
+        outlines: Mapping[int, Area],
+    ) -> None:
         """Cancel the previous refused track's naming when the place refuses
         the same individual again within `repeat_max`: it stayed inside the
         place and that short track only showed it behind the gate."""
@@ -298,8 +347,7 @@ class ProviderPlace:
             if (
                 (box := boxes.get(last_track)) is not None
                 and (stay := self._stays.get(last_track)) is not None
-                and box[0] <= self.exit[0] <= box[2]
-                and box[1] <= self.exit[1] <= box[3]
+                and self._over_exit(last_track, box, outlines)
             ):
                 stay.left = False
                 stay.came = now
@@ -317,10 +365,17 @@ class ProviderPlace:
         cancelled, self._cancelled = self._cancelled, []
         return cancelled
 
-    def departures(self, now: datetime, boxes: Mapping[int, Box]) -> dict[int, str]:
+    def departures(
+        self,
+        now: datetime,
+        boxes: Mapping[int, Box],
+        outlines: Mapping[int, Area],
+    ) -> dict[int, str]:
         """The tracks that have just left the place, or with an exit have just
         come out there, with the name the provider gave in the place. `boxes`
-        are the boxes of the tracks in the picture taken at `now`."""
+        and `outlines` are normalised to fractions of the picture at `now`;
+        exit hits require a track's outline so empty box corners do not claim
+        an exit."""
         self._since = self._since or now
         if self._finder is not None:
             self.exit = self._finder.watch(now)
@@ -332,8 +387,8 @@ class ProviderPlace:
                     *self.exit,
                 )
                 self._finder = None
-        self._watch(now, boxes)
-        self._check_repeated_refusal(now, boxes)
+        self._watch(now, boxes, outlines)
+        self._check_repeated_refusal(now, boxes, outlines)
         named = self._departed(now, boxes)
         self._named += [now] * len(named)
         return named

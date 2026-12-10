@@ -73,8 +73,12 @@ def watch(places, minutes, start=0):
     for visit, boxes in enumerate(minutes, start):
         for second, shown in enumerate(boxes):
             now = at(60 * visit + second)
+            outlines = {
+                track: ((left, top), (right, top), (right, bottom), (left, bottom))
+                for track, (left, top, right, bottom) in shown.items()
+            }
             for place in places:
-                for track, name in place.departures(now, shown).items():
+                for track, name in place.departures(now, shown, outlines).items():
                     named[track] = (60 * visit + second, name)
     return named
 

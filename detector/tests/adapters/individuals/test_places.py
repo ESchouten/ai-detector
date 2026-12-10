@@ -48,11 +48,21 @@ class Robot:
         ]
 
 
+def rect_outlines(boxes):
+    """Rectangular outlines matching each track's box for tests without masks."""
+    return {
+        track: ((left, top), (right, top), (right, bottom), (left, bottom))
+        for track, (left, top, right, bottom) in boxes.items()
+    }
+
+
 def walk(place, steps, start=0):
     """Show one picture a second, each with tracks' boxes; what left when."""
     left = {}
     for second, boxes in enumerate(steps, start):
-        for track, name in place.departures(at(second), boxes).items():
+        for track, name in place.departures(
+            at(second), boxes, rect_outlines(boxes)
+        ).items():
             left[track] = (second, name)
     return left
 
@@ -76,8 +86,8 @@ def test_a_track_that_only_crossed_a_place_or_never_left_it_has_no_name():
 
 def test_a_track_seen_again_after_a_while_was_not_inside_all_that_time():
     place = ProviderPlace("Robot 1", AREA, Robot(named=[(0, "73")]), RULES)
-    place.departures(at(0), {1: INSIDE})
-    place.departures(at(20), {1: INSIDE})
+    place.departures(at(0), {1: INSIDE}, rect_outlines({1: INSIDE}))
+    place.departures(at(20), {1: INSIDE}, rect_outlines({1: INSIDE}))
     assert walk(place, [{1: OUTSIDE}] * 3, start=21) == {}
 
 
@@ -268,13 +278,13 @@ def test_latest_waiting_track_over_the_exit_claims_a_new_let_out_first():
 def test_repeated_refusal_within_repeat_max_cancels_the_earlier_track():
     robot = Robot(out=[(10, "61", "refused")])
     place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
-    place.departures(at(9), {})
+    place.departures(at(9), {}, {})
     assert walk(place, [{1: COMING}] * 4, start=11) == {1: (13, "61")}
     assert place.tally() == (1, 1)
     # Same cow refused again 30 s later while still behind the gate: track 1 is
     # cancelled and track 2 gets the real exit.
     robot.out.append((at(40), "61", "refused"))
-    assert place.departures(at(41), {2: COMING}) == {}
+    assert place.departures(at(41), {2: COMING}, rect_outlines({2: COMING})) == {}
     assert place.take_cancelled() == [1]
     assert place.take_cancelled() == []
     assert walk(place, [{2: COMING}] * 3, start=42) == {2: (43, "61")}
@@ -286,7 +296,7 @@ def test_repeated_refusal_resets_same_track_when_still_over_exit():
     place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
     assert walk(place, [{1: COMING}] * 4, start=11) == {1: (13, "61")}
     robot.out.append((at(35), "61", "refused"))
-    assert place.departures(at(36), {1: COMING}) == {}
+    assert place.departures(at(36), {1: COMING}, rect_outlines({1: COMING})) == {}
     assert place.take_cancelled() == [1]
     assert walk(place, [{1: COMING}] * 3, start=37) == {1: (38, "61")}
 
@@ -297,7 +307,7 @@ def test_different_cow_served_visit_or_late_refusal_does_not_cancel():
     place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
     walk(place, [{1: COMING}] * 4, start=11)
     robot.out.append((at(30), "73", "refused"))
-    place.departures(at(31), {})
+    place.departures(at(31), {}, {})
     assert place.take_cancelled() == []
 
     # Same cow served (visitEnded) rather than refused again.
@@ -305,7 +315,7 @@ def test_different_cow_served_visit_or_late_refusal_does_not_cancel():
     place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
     walk(place, [{1: COMING}] * 4, start=11)
     robot.out.append((at(30), "61", "visitEnded"))
-    place.departures(at(31), {})
+    place.departures(at(31), {}, {})
     assert place.take_cancelled() == []
 
     # Same cow refused again after repeat_max (60 s).
@@ -313,7 +323,7 @@ def test_different_cow_served_visit_or_late_refusal_does_not_cancel():
     place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
     walk(place, [{1: COMING}] * 4, start=11)
     robot.out.append((at(75), "61", "refused"))
-    place.departures(at(76), {})
+    place.departures(at(76), {}, {})
     assert place.take_cancelled() == []
 
 
@@ -404,3 +414,54 @@ def test_stale_let_out_dropped_when_seen_at_another_watched_place():
         "Robot 1", None, provider_other, RULES, EXIT, peers=["Robot 2"]
     )
     assert walk(place_other, [{1: COMING}] * 4, start=20) == {1: (22, "80")}
+
+
+def test_exit_uses_outline_when_supplied_without_per_frame_box_fallback():
+    # COMING spans x in [0.6, 0.8], y in [0.15, 0.35]; EXIT is (0.75, 0.2).
+    corner_miss = ((0.6, 0.35), (0.8, 0.35), (0.8, 0.26), (0.6, 0.26))
+    over_exit = ((0.7, 0.16), (0.79, 0.16), (0.79, 0.25), (0.7, 0.25))
+
+    # Empty corner or dropped/short mask frame does not claim the exit.
+    place = ProviderPlace("Robot 1", None, Robot(out=[(10, "45")]), RULES, EXIT)
+    frames = [corner_miss, (), ((0.75, 0.2), (0.8, 0.2)), corner_miss, corner_miss]
+    for second, outline in enumerate(frames, start=10):
+        mapped = {1: outline} if outline else {}
+        assert place.departures(at(second), {1: COMING}, mapped) == {}
+
+    # A track whose box covered the exit within appeared_max stays eligible
+    # while its box remains over the exit until its outline reaches it.
+    delayed = ProviderPlace("Robot 1", None, Robot(out=[(10, "45")]), RULES, EXIT)
+    named = {}
+    for second in range(10, 17):
+        outline = corner_miss if second < 14 else over_exit
+        named |= delayed.departures(at(second), {1: COMING}, {1: outline})
+    assert named == {1: "45"}
+
+    # Leaving the exit before the outline covers it disarms an empty-corner birth
+    # so walking over the exit later cannot claim a let-out.
+    wandered = ProviderPlace("Robot 1", None, Robot(out=[(15, "45")]), RULES, EXIT)
+    wander_named = {}
+    for second in range(10, 19):
+        cur_box = OUTSIDE if second == 12 else COMING
+        outline = over_exit if second >= 14 else corner_miss
+        wander_named |= wandered.departures(at(second), {1: cur_box}, {1: outline})
+    assert wander_named == {}
+
+    # A track already seen inside the marked area falls back to its box even if
+    # occluded off the exit point.
+    from_area = ProviderPlace("Robot 1", AREA, Robot(out=[(12, "87")]), RULES, EXIT)
+    area_named = {}
+    for second in range(10, 16):
+        cur_box = INSIDE if second < 12 else COMING
+        area_named |= from_area.departures(at(second), {1: cur_box}, {1: corner_miss})
+    assert area_named == {1: "87"}
+
+    # Repeated-refusal cancellation only re-arms when the outline still covers
+    # the exit.
+    refusals = Robot(out=[(10, "61", "refused"), (25, "61", "refused")])
+    ref_place = ProviderPlace("Robot 1", None, refusals, RULES, EXIT)
+    for second in range(10, 13):
+        ref_place.departures(at(second), {1: COMING}, {1: over_exit})
+    assert ref_place.departures(at(26), {1: COMING}, {1: corner_miss}) == {}
+    assert ref_place.take_cancelled() == [1]
+    assert ref_place._stays[1].left is True

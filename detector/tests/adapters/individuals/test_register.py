@@ -78,6 +78,25 @@ def observation(day, second, cows, label="cow", half=False):
     )
 
 
+def outlined(obs: Observation) -> Observation:
+    """Attach each box's full rectangle as its segmentation outline."""
+    return replace(
+        obs,
+        boxes=tuple(
+            replace(
+                box,
+                outline=(
+                    (box.x1, box.y1),
+                    (box.x2, box.y1),
+                    (box.x2, box.y2),
+                    (box.x1, box.y2),
+                ),
+            )
+            for box in obs.boxes
+        ),
+    )
+
+
 def event(day, cows, frames=3, label="cow"):
     return DetectionEvent(
         SOURCE, tuple(observation(day, second, cows, label) for second in range(frames))
@@ -1925,7 +1944,7 @@ def test_repeated_refusal_cancels_unsaved_and_saved_bar_stub_but_keeps_person_na
 
     # Track 1 comes out on first refusal and ends so its stub sighting is saved.
     for s in range(11, 17):
-        identifier.observe(SOURCE, observation(1, s, [(1, "412", PLACES[0])]))
+        identifier.observe(SOURCE, outlined(observation(1, s, [(1, "412", PLACES[0])])))
     for s in range(17, 30):
         identifier.observe(SOURCE, observation(1, s, []))
     register.flush()
@@ -1934,7 +1953,7 @@ def test_repeated_refusal_cancels_unsaved_and_saved_bar_stub_but_keeps_person_na
 
     # Same cow refused again 30 s later -> stub sighting is deleted.
     robot.outs.append((datetime(2026, 10, 1, 12, 0, 40), "61", "refused"))
-    identifier.observe(SOURCE, observation(1, 41, [(2, "412", PLACES[0])]))
+    identifier.observe(SOURCE, outlined(observation(1, 41, [(2, "412", PLACES[0])])))
     register.flush()
     assert provided(register, "agrigate") == {}
     assert not (register.sightings / stub_id).exists()
@@ -1942,7 +1961,7 @@ def test_repeated_refusal_cancels_unsaved_and_saved_bar_stub_but_keeps_person_na
     # Track 2 gets named by the second refusal; a person confirms its saved
     # sighting; a third refusal must NOT remove the person-named sighting.
     for s in range(42, 46):
-        identifier.observe(SOURCE, observation(1, s, [(2, "412", PLACES[0])]))
+        identifier.observe(SOURCE, outlined(observation(1, s, [(2, "412", PLACES[0])])))
     for s in range(46, 59):
         identifier.observe(SOURCE, observation(1, s, []))
     register.flush()
@@ -2141,12 +2160,12 @@ def test_refusal_cancellation_follows_take_over_handoff(tmp_path, monkeypatch):
 
     # Track 1 gets named on refusal and takes a visit picture.
     for s in range(11, 16):
-        identifier.observe(SOURCE, observation(1, s, [(1, "412", PLACES[0])]))
+        identifier.observe(SOURCE, outlined(observation(1, s, [(1, "412", PLACES[0])])))
     register.flush()
     # Tracker breaks: track 2 appears at the exact same spot with same colour
     # and takes over track 1's followed visit.
     for s in range(16, 20):
-        identifier.observe(SOURCE, observation(1, s, [(2, "412", PLACES[0])]))
+        identifier.observe(SOURCE, outlined(observation(1, s, [(2, "412", PLACES[0])])))
     register.flush()
     # Track 2 ends so its bar-stub sighting is saved under "61".
     for s in range(20, 33):
@@ -2216,7 +2235,7 @@ def test_track_identifier_keeps_places_lazy_and_excludes_unmarked_twin_peers(tmp
     # A place reported only after startup must still be picked up lazily.
     provider.discovered.append(("Robot 3",))
     for s in range(20, 24):
-        identifier.observe(SOURCE, observation(1, s, [(1, "412", PLACES[0])]))
+        identifier.observe(SOURCE, outlined(observation(1, s, [(1, "412", PLACES[0])])))
     assert "Robot 3" in {p.name for p in p1}
     # Only marked Robot 2 becomes a peer — never the unmarked Melkrobot twin.
     assert r1.peers == ("Robot 2",)
@@ -2229,7 +2248,7 @@ def test_track_identifier_keeps_places_lazy_and_excludes_unmarked_twin_peers(tmp
     )
     provider.outs["robot 2"].append((datetime(2026, 10, 1, 12, 1, 10), "73", "refused"))
     for s in range(20, 38):
-        obs = observation(1, s, [(2, "233", PLACES[0])])
+        obs = outlined(observation(1, s, [(2, "233", PLACES[0])]))
         identifier.observe(SOURCE, replace(obs, date=obs.date + timedelta(minutes=1)))
     assert identifier._tracks[SOURCE][2].given is None
     register.close()
@@ -2484,4 +2503,46 @@ def test_build_gray_excludes_colour_quarantined_without_sticking(tmp_path):
     assert gallery.names == ("10",)
     # Propagated colour exclusions must not leak into greyscale's own outlier set.
     assert sid_drop not in register._gray_outliers
+    register.close()
+
+
+def test_track_identifier_normalises_outlines_for_exit_departures(tmp_path):
+    start = datetime(2026, 10, 1, 12, 0, 0)
+
+    class ExitRobot:
+        name = "agrigate"
+
+        def named(self, place, after, until):
+            return None
+
+        def serving(self, place, at):
+            return False
+
+        def left(self, place, after):
+            moment = start + timedelta(seconds=10)
+            return [(moment, "45", "visitEnded")] if moment > after else []
+
+    place = ProviderPlace("Robot 1", None, ExitRobot(), DEPARTURE, exit=(0.75, 0.25))
+    register = register_of(tmp_path)
+    identifier = TrackIdentifier(register, {SOURCE: [place]})
+    image = np.zeros((100, 200, 3), np.uint8)
+    # Box covers (150, 25) == (0.75, 0.25); outline stays below y=32.
+    miss = ((120, 32), (180, 32), (180, 50), (120, 50))
+    hit = ((140, 15), (165, 15), (165, 40), (140, 40))
+    for second in range(10, 15):
+        outline = () if second == 12 else miss
+        box = BoundingBox(120, 10, 180, 50, "cow", 0.9, 1, outline)
+        identifier.observe(
+            SOURCE,
+            Observation(start + timedelta(seconds=second), image, {"cow": 0.9}, (box,)),
+        )
+    assert identifier._tracks[SOURCE][1].given is None
+    for second in range(15, 19):
+        box = BoundingBox(120, 10, 180, 50, "cow", 0.9, 2, hit)
+        identifier.observe(
+            SOURCE,
+            Observation(start + timedelta(seconds=second), image, {"cow": 0.9}, (box,)),
+        )
+    given = identifier._tracks[SOURCE][2].given
+    assert given is not None and given.name == "45"
     register.close()

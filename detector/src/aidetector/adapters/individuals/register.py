@@ -2446,12 +2446,24 @@ class TrackIdentifier:
         if not places:
             return
         height, width = observation.image.shape[:2]
+        tracked = list(_tracked(observation, self.register.labels))
         boxes = {
             track_id: (box.x1 / width, box.y1 / height, box.x2 / width, box.y2 / height)
-            for track_id, _, box in _tracked(observation, self.register.labels)
+            for track_id, _, box in tracked
         }
+        outlines: dict[int, tuple[tuple[float, float], ...]] = {}
+        for track_id, _, box in tracked:
+            if box.outline:
+                points = np.asarray(box.outline, dtype=np.float64)
+                outlines[track_id] = tuple(
+                    zip(
+                        (points[:, 0] / width).tolist(),
+                        (points[:, 1] / height).tolist(),
+                        strict=True,
+                    )
+                )
         for place in places:
-            departures = place.departures(observation.date, boxes)
+            departures = place.departures(observation.date, boxes, outlines)
             for track_id in place.take_cancelled():
                 self._cancel_provided(source, tracks, track_id, place.provider.name)
             for track_id, name in departures.items():

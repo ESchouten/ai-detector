@@ -31,6 +31,22 @@ export interface NamedIndividual {
 	shown: Sighting[];
 	/** On how many days its named sightings were seen. */
 	days: number;
+	/** True when any current sighting under this name came from an identity provider or reader. */
+	provided: boolean;
+}
+
+/**
+ * Matches `wanted` against `existing` ignoring case when an exact match is absent, using sorted
+ * order as a deterministic tie-break.
+ */
+export function canonicalName(wanted: string, existing: Iterable<string>): string {
+	const list = [...existing];
+	if (list.includes(wanted)) return wanted;
+	const lower = wanted.toLowerCase();
+	const match = list
+		.filter((candidate) => candidate.toLowerCase() === lower)
+		.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))[0];
+	return match ?? wanted;
 }
 
 /**
@@ -138,6 +154,11 @@ export const nameSightingsInput = v.object({
 	name: individualNameInput,
 	/** Whether the name was a Yes to the detector's guess. */
 	confirmed: v.boolean()
+});
+
+export const renameIdentityInput = v.object({
+	from: individualNameInput,
+	to: individualNameInput
 });
 
 /** A place where an identity provider says who is, such as a milking robot or a feeding station. */

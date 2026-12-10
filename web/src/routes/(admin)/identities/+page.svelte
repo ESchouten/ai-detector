@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { invalidate, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { ScanFace, Settings2, X } from '@lucide/svelte';
 	import * as Alert from '$lib/components/ui/alert';
 	import { Button } from '$lib/components/ui/button';
+	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Empty from '$lib/components/ui/empty';
 	import { Input } from '$lib/components/ui/input';
 	import CameraPicture from '$lib/components/camera-picture.svelte';
@@ -14,7 +15,7 @@
 	import PageHeader from '$lib/components/page-header.svelte';
 	import Pill from '$lib/components/pill.svelte';
 	import { plural, recentMoment } from '$lib/format';
-	import { DAYS_WANTED, isSeenFresh } from '$lib/individuals';
+	import { canonicalName, DAYS_WANTED, isSeenFresh } from '$lib/individuals';
 	import { errorMessage } from '$lib/remote-calls';
 	import type { Identity } from '$lib/live-preview';
 	import LiveNaming from '$lib/components/live-naming.svelte';
@@ -22,9 +23,11 @@
 		getBarnSeen,
 		getIdentitiesFollowed,
 		getIdentitiesRecognised,
+		getIdentityNames,
 		getIdentityPresets,
 		getIdentityProvider,
-		removeIdentity
+		removeIdentity,
+		renameIdentity
 	} from '$lib/remote/identities.remote';
 	import IdentityProvider from './identity-provider.svelte';
 	import SightingPicture from '$lib/components/sighting-picture.svelte';
@@ -50,8 +53,8 @@
 	onMount(() => {
 		const timer = setInterval(() => {
 			const typing = document.activeElement instanceof HTMLInputElement;
-			if (naming || typing || document.hidden) return;
-			void invalidateAll().catch(() => undefined);
+			if (naming || renaming || typing || document.hidden) return;
+			void invalidate('app:identities').catch(() => undefined);
 		}, REFRESH);
 		const seenTimer = setInterval(() => {
 			now = Date.now();
@@ -96,6 +99,43 @@
 	});
 	let removing = $state(false);
 	let failure = $state('');
+	let renaming = $state<string | null>(null);
+	let renameTo = $state('');
+	let savingRename = $state(false);
+	let renameFailure = $state('');
+	const otherNames = $derived(
+		overview.named.map((identity) => identity.name).filter((name) => name !== renaming)
+	);
+	const mergeTarget = $derived.by(() => {
+		const trimmed = renameTo.trim();
+		if (!renaming || !trimmed) return null;
+		const matched = canonicalName(trimmed, otherNames);
+		return otherNames.includes(matched) ? matched : null;
+	});
+
+	function openRename(name: string) {
+		renaming = name;
+		renameTo = name;
+		renameFailure = '';
+	}
+
+	async function submitRename() {
+		if (!renaming) return;
+		savingRename = true;
+		renameFailure = '';
+		try {
+			await renameIdentity({ from: renaming, to: renameTo });
+			renaming = null;
+			await getIdentityNames()
+				.refresh()
+				.catch(() => undefined);
+			await invalidateAll();
+		} catch (cause) {
+			renameFailure = errorMessage(cause, 'Could not rename the identity. Try again.');
+		} finally {
+			savingRename = false;
+		}
+	}
 
 	function refreshSeenAfter() {
 		return async ({ update }: { update: () => Promise<void> }) => {
@@ -111,6 +151,9 @@
 		failure = '';
 		try {
 			await removeIdentity(name);
+			await getIdentityNames()
+				.refresh()
+				.catch(() => undefined);
 			await invalidateAll();
 		} catch (cause) {
 			failure = errorMessage(cause, 'Try again.');
@@ -124,7 +167,7 @@
 	<PageHeader
 		title="Identities"
 		description={recognised
-			? 'Each group holds sightings that look alike. Give it a name or number once; alerts then name the identities they recognise.'
+			? 'Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise.'
 			: 'An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it.'}
 	>
 		{#snippet actions()}
@@ -251,8 +294,8 @@
 	{/if}
 
 	<datalist id="identity-names">
-		{#each overview.named as identity (identity.name)}
-			<option value={identity.name}></option>
+		{#each otherNames as item (item)}
+			<option value={item}></option>
 		{/each}
 	</datalist>
 
@@ -325,7 +368,7 @@
 				/>
 			{/key}
 		</section>
-		<LiveNaming bind:identity={naming} names="identity-names" />
+		<LiveNaming bind:identity={naming} />
 	{/if}
 
 	{#if barnSeen.suspects.length}
@@ -449,7 +492,18 @@
 											</li>
 										{/each}
 									</ul>
-									<div class="px-4 pb-4">
+									<div class="flex flex-wrap gap-2 px-4 pb-4">
+										{#if !identity.provided}
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												disabled={removing}
+												onclick={() => openRename(identity.name)}
+											>
+												Rename…
+											</Button>
+										{/if}
 										<ConfirmRemove
 											trigger="Delete…"
 											title={`Delete ${identity.name}?`}
@@ -484,3 +538,58 @@
 
 	{#if on}<IdentityProvider cameras={data.cameras} />{/if}
 </section>
+
+<Dialog.Root
+	open={renaming !== null}
+	onOpenChange={(open) => {
+		if (!open) renaming = null;
+	}}
+>
+	<Dialog.Content class="sm:max-w-md">
+		{#if renaming}
+			<Dialog.Header>
+				<Dialog.Title>Rename {renaming}</Dialog.Title>
+				<Dialog.Description>
+					{#if mergeTarget}
+						Both become one identity with all their pictures. Recordings made before keep the old
+						name.
+					{:else}
+						Recordings made before keep the old name.
+					{/if}
+				</Dialog.Description>
+			</Dialog.Header>
+			<form
+				class="flex flex-col gap-3"
+				onsubmit={(event) => {
+					event.preventDefault();
+					void submitRename();
+				}}
+			>
+				<label for="rename-identity" class="text-sm font-medium">Name or number</label>
+				<div class="flex flex-wrap gap-2">
+					<Input
+						id="rename-identity"
+						bind:value={renameTo}
+						list="identity-names"
+						maxlength={40}
+						autocomplete="off"
+						required
+						class="max-w-48"
+					/>
+					<Button type="submit" disabled={savingRename}>
+						{#if savingRename}
+							Saving…
+						{:else if mergeTarget}
+							Merge with {mergeTarget}
+						{:else}
+							Rename
+						{/if}
+					</Button>
+				</div>
+				{#if renameFailure}
+					<p role="alert" class="text-sm text-danger-foreground">{renameFailure}</p>
+				{/if}
+			</form>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>

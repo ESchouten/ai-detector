@@ -6,7 +6,8 @@ import { individuals } from '$lib/server/individuals';
 import { SightingMissingError } from '$lib/server/individuals-folder';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async () => {
+export const load: PageServerLoad = async ({ depends }) => {
+	depends('app:identities');
 	const { app, config } = await configuration.read();
 	// Identities are recognised per outlined track, so only cameras a tracking detector with a
 	// segmentation model watches show them.
@@ -42,12 +43,16 @@ export const actions: Actions = {
 		});
 		if (!parsed.success) return fail(400, { message: parsed.issues[0].message });
 		try {
-			await individuals.name(parsed.output.sightings, parsed.output.name, parsed.output.confirmed);
+			const named = await individuals.name(
+				parsed.output.sightings,
+				parsed.output.name,
+				parsed.output.confirmed
+			);
+			return { named };
 		} catch (error) {
 			if (error instanceof SightingMissingError) return fail(400, { message: error.message });
 			throw error;
 		}
-		return { named: parsed.output.name };
 	},
 	unname: async ({ request }) => {
 		const sightings = await listed(request);

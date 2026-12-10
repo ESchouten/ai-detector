@@ -1208,14 +1208,6 @@ msgstr "Obraz na żywo: {0}"
 msgid "The live picture is unavailable."
 msgstr "Obraz na żywo jest niedostępny."
 
-#: src/lib/components/camera-picture.svelte
-msgid "Preview paused"
-msgstr "Podgląd wstrzymany"
-
-#: src/lib/components/camera-picture.svelte
-msgid "Show live picture"
-msgstr "Pokaż obraz na żywo"
-
 #: src/lib/components/detector-verification.svelte
 msgid "Custom settings from JSON"
 msgstr "Własne ustawienia z JSON"

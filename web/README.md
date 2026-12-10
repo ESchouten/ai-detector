@@ -17,7 +17,7 @@ There are three main pages, **Recordings**, **Cameras** and **Detectors**; every
 
 ### Cameras
 
-Camera pictures show the latest detection boxes over live video; the boxes can lag behind moving objects. At most four live pictures run per browser tab, and hidden ones are released. A camera shows its first picture at its next keyframe, which can take a few seconds; after that the picture stays ready for twenty seconds.
+Camera pictures show the latest detection boxes over live video; the boxes can lag behind moving objects. Only pictures on screen run; hidden ones are released. A camera shows its first picture at its next keyframe, which can take a few seconds; after that the picture stays ready for twenty seconds.
 
 **History** on the same page shows, per camera, when it was really watched over the last hour, day or week, with every recording as a mark on the same line; a mark opens the recording. A gap is time in which nothing would have been noticed, and it says why: the camera was offline, monitoring was paused, or AI Detector was not running. History is kept for thirty days, and a gap is known to within about ten seconds. With a separately managed detector only the recordings are shown.
 

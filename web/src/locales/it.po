@@ -1208,14 +1208,6 @@ msgstr "Immagine dal vivo di {0}"
 msgid "The live picture is unavailable."
 msgstr "L’immagine dal vivo non è disponibile."
 
-#: src/lib/components/camera-picture.svelte
-msgid "Preview paused"
-msgstr "Anteprima in pausa"
-
-#: src/lib/components/camera-picture.svelte
-msgid "Show live picture"
-msgstr "Mostra immagine dal vivo"
-
 #: src/lib/components/detector-verification.svelte
 msgid "Custom settings from JSON"
 msgstr "Impostazioni personalizzate da JSON"

@@ -1208,14 +1208,6 @@ msgstr "Изображение в реальном времени: {0}"
 msgid "The live picture is unavailable."
 msgstr "Изображение в реальном времени недоступно."
 
-#: src/lib/components/camera-picture.svelte
-msgid "Preview paused"
-msgstr "Предпросмотр приостановлен"
-
-#: src/lib/components/camera-picture.svelte
-msgid "Show live picture"
-msgstr "Показать изображение"
-
 #: src/lib/components/detector-verification.svelte
 msgid "Custom settings from JSON"
 msgstr "Свои настройки из JSON"

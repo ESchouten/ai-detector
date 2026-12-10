@@ -75,6 +75,28 @@ def test_real_torch_checkpoint_is_exported_once_and_cached_onnx_runs_on_reopen(
     assert not checkpoint.with_suffix(".onnx").exists()
 
 
+def test_checkpoint_under_a_folder_with_an_apostrophe_is_exported_and_runs(
+    tmp_path, monkeypatch
+):
+    # A Windows profile such as C:\Users\O'Brien; the detector runs in its data directory.
+    data = tmp_path / "O'Brien"
+    (data / "models").mkdir(parents=True)
+    monkeypatch.chdir(data)
+    checkpoint = data / "models" / "fixture.pt"
+    YOLO("yolo11n.yaml").save(checkpoint)
+    config = YoloConfig(model=str(checkpoint), imgsz=64)
+    onnx = OnnxConfig(provider="CPUExecutionProvider")
+    requirements = (ModelRequirements(str(checkpoint), image_size=64, batch_size=1),)
+    frame = Frame(datetime(2026, 1, 1), np.zeros((64, 64, 3), dtype=np.uint8))
+    with (
+        inference_runtime(onnx, requirements, "default") as options,
+        open_detector(
+            config, onnx, ("camera",), "default", options, data / "models" / "prepared"
+        ) as detector,
+    ):
+        assert detector.detect({"camera": (frame,)})["camera"][0].date == frame.date
+
+
 @pytest.mark.skipif(sys.platform != "darwin", reason="Core ML runs on a Mac")
 def test_real_yolo26_checkpoint_is_exported_once_and_runs_on_core_ml(
     tmp_path, monkeypatch

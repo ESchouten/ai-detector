@@ -15,7 +15,10 @@ from ultralytics.engine.results import Boxes, Results
 from ultralytics.utils import YAML
 from ultralytics.utils.checks import check_yaml
 
-from aidetector.adapters.inference.model_assets import MODEL_DOWNLOAD_HELP
+from aidetector.adapters.inference.model_assets import (
+    MODEL_DOWNLOAD_HELP,
+    ultralytics_path,
+)
 from aidetector.adapters.inference.onnx import InferenceOptions
 from aidetector.application.ports import (
     Frames,
@@ -374,7 +377,7 @@ def _load_model(path: str, task: str, report_status: ReportStatus) -> YOLO:
         )
     )
     try:
-        return YOLO(path, task=task)
+        return YOLO(ultralytics_path(path), task=task)
     except ConnectionError:
         report_status(StatusEvent("preparation_failed", message=MODEL_DOWNLOAD_HELP))
         raise

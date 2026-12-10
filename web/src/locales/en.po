@@ -1208,14 +1208,6 @@ msgstr "{0} live picture"
 msgid "The live picture is unavailable."
 msgstr "The live picture is unavailable."
 
-#: src/lib/components/camera-picture.svelte
-msgid "Preview paused"
-msgstr "Preview paused"
-
-#: src/lib/components/camera-picture.svelte
-msgid "Show live picture"
-msgstr "Show live picture"
-
 #: src/lib/components/detector-verification.svelte
 msgid "Custom settings from JSON"
 msgstr "Custom settings from JSON"

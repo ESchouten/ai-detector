@@ -17,7 +17,7 @@ from __future__ import annotations
 import hashlib
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from numpy.typing import NDArray
@@ -33,6 +33,12 @@ FOLDS = 25
 # keeping recalculation fast once providers have collected thousands of visits.
 SESSIONS_MAX = 12
 ASKED_MAX = 240
+# Cap each asking sighting in `self_set_threshold` to `QUERY_CROPS_MAX` usable
+# embeddings evenly spaced across its stored order (matching `SIGHTING_CROPS`
+# in count and spacing; provider visits span a followed visit rather than only
+# a track's initial largest clear crops). Every embedding stays in the gallery
+# and adaptation.
+QUERY_CROPS_MAX = 4
 # How far the adaptation damps the directions an individual varies in; lower
 # damps harder. The enrolment study found 0.3 halved wrong names on a walkway.
 DAMPING = 0.3
@@ -768,28 +774,34 @@ def by_embedding(sighting: NamedSighting, known: Gallery) -> NDArray[np.float32]
     return known.similarities(sighting.vectors)
 
 
-def _sample[T](items: Sequence[T], limit: int) -> list[T]:
+def _sample_by_hash[T](
+    items: Sequence[T], limit: int, key: Callable[[T], str]
+) -> list[T]:
+    """Deterministically pick up to `limit` items by key hash so adding one
+    beyond the cap replaces at most one existing pick."""
     if len(items) <= limit:
-        return list(items)
-    picks = np.linspace(0, len(items) - 1, limit).round().astype(int)
-    return [items[int(index)] for index in np.unique(picks)]
-
-
-def _sample_sightings(
-    items: Sequence[NamedSighting], limit: int
-) -> list[NamedSighting]:
-    """Deterministically pick up to `limit` sightings by ID hash so adding one
-    beyond the cap replaces at most one existing query."""
-    if len(items) <= limit:
-        return sorted(items, key=lambda sighting: sighting.id)
+        return sorted(items, key=key)
     picked = sorted(
         items,
-        key=lambda sighting: (
-            hashlib.blake2b(sighting.id.encode(), digest_size=8).digest(),
-            sighting.id,
+        key=lambda item: (
+            hashlib.blake2b(key(item).encode(), digest_size=8).digest(),
+            key(item),
         ),
     )[:limit]
-    return sorted(picked, key=lambda sighting: sighting.id)
+    return sorted(picked, key=key)
+
+
+def _as_query(sighting: NamedSighting) -> NamedSighting:
+    vectors = sighting.vectors
+    usable = usable_rows(vectors)
+    if usable.any() and not usable.all():
+        vectors = vectors[usable]
+    if len(vectors) > QUERY_CROPS_MAX:
+        picks = np.linspace(0, len(vectors) - 1, QUERY_CROPS_MAX).round()
+        vectors = vectors[np.unique(picks.astype(int))]
+    if vectors is sighting.vectors:
+        return sighting
+    return replace(sighting, vectors=vectors)
 
 
 def _withheld_folds(
@@ -819,9 +831,14 @@ def self_set_threshold(
 ) -> float | None:
     """The threshold an installation sets from its own named sightings.
 
-    Every session's sightings are asked in turn against those of the other
-    sessions, each time with a share of the individuals withheld as strangers,
-    and one threshold is set on all answers pooled. Each such gallery adapts
+    Up to `SESSIONS_MAX` sessions (and `ASKED_MAX` asking sightings overall,
+    both picked by lowest key hash) are asked in turn against those of the
+    other sessions, each time with a share of the individuals withheld as
+    strangers, and one threshold is set on all answers pooled. Each asking
+    sighting queries with at most `QUERY_CROPS_MAX` usable embeddings evenly
+    spaced across its stored order (the same count and spacing rule a fresh
+    sighting uses), while all of its embeddings remain in the gallery and
+    adaptation. Each such gallery adapts
     the embedding from its own names, around the mean of all named sightings;
     centring on the unnamed ones too let the check set the threshold too low
     on a small herd. `compare` gives a sighting's similarity to each name, as
@@ -840,20 +857,24 @@ def self_set_threshold(
     ]
     if not asking_sessions:
         return None
-    evaluated = _sample(asking_sessions, SESSIONS_MAX)
+    evaluated = _sample_by_hash(asking_sessions, SESSIONS_MAX, lambda session: session)
     per_session = max(1, ASKED_MAX // len(evaluated))
     centre = _centre(sightings)
     best: list[float] = []
     correct: list[bool] = []
     for session in evaluated:
-        queries = _sample_sightings(
-            [
-                sighting
-                for sighting in sightings
-                if sighting.session == session and sighting.asks
-            ],
-            per_session,
-        )
+        queries = [
+            _as_query(sighting)
+            for sighting in _sample_by_hash(
+                [
+                    sighting
+                    for sighting in sightings
+                    if sighting.session == session and sighting.asks
+                ],
+                per_session,
+                lambda sighting: sighting.id,
+            )
+        ]
         gallery = [sighting for sighting in sightings if sighting.session != session]
         if len({known.name for known in gallery}) < 2:
             continue

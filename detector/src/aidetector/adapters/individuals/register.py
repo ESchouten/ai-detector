@@ -52,6 +52,7 @@ from aidetector.adapters.individuals.records import (
     Tally,
 )
 from aidetector.adapters.individuals.scoring import (
+    QUERY_CROPS_MAX,
     Decision,
     Gallery,
     NamedSighting,
@@ -88,7 +89,7 @@ Outline = tuple[tuple[int, int], ...]
 # A box as fractions of its picture's width and height, so that detectors
 # that analyse the same camera at different sizes can compare theirs.
 Place = tuple[float, float, float, float]
-SIGHTING_CROPS = 4
+SIGHTING_CROPS = QUERY_CROPS_MAX
 CANDIDATES = 3
 # Smaller pictures carry too little coat for an embedding.
 SIDE_MIN = 48

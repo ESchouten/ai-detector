@@ -14,6 +14,7 @@ the details its pictures share with her saved pictures, counted by the caller.
 
 from __future__ import annotations
 
+import hashlib
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -27,7 +28,7 @@ MARGIN = 0.75
 # The share of names the threshold check withholds as strangers. With a quarter
 # the adapted gallery named unknown individuals two to three times as often.
 STRANGERS = 0.4
-FOLDS = 5
+FOLDS = 25
 # Upper bounds on sessions and asking sightings evaluated in `self_set_threshold`,
 # keeping recalculation fast once providers have collected thousands of visits.
 SESSIONS_MAX = 12
@@ -774,6 +775,42 @@ def _sample[T](items: Sequence[T], limit: int) -> list[T]:
     return [items[int(index)] for index in np.unique(picks)]
 
 
+def _sample_sightings(
+    items: Sequence[NamedSighting], limit: int
+) -> list[NamedSighting]:
+    """Deterministically pick up to `limit` sightings by ID hash so adding one
+    beyond the cap replaces at most one existing query."""
+    if len(items) <= limit:
+        return sorted(items, key=lambda sighting: sighting.id)
+    picked = sorted(
+        items,
+        key=lambda sighting: (
+            hashlib.blake2b(sighting.id.encode(), digest_size=8).digest(),
+            sighting.id,
+        ),
+    )[:limit]
+    return sorted(picked, key=lambda sighting: sighting.id)
+
+
+def _withheld_folds(
+    candidates: Sequence[str], seed: int, session: str
+) -> list[frozenset[str]]:
+    """Draw `FOLDS` stranger subsets for `session` using a per-session seed."""
+    count = round(STRANGERS * len(candidates))
+    if len(candidates) > 1:
+        # Three names stay where they can: scores against fewer names run
+        # higher, and would set a threshold the whole herd never reaches.
+        count = min(max(1, count), max(1, len(candidates) - 3))
+    if count == 0:
+        return [frozenset()]
+    digest = hashlib.blake2b(f"{seed}:{session}".encode(), digest_size=8).digest()
+    rng = np.random.default_rng(int.from_bytes(digest, "little"))
+    return [
+        frozenset(str(name) for name in rng.choice(candidates, count, False))
+        for _ in range(FOLDS)
+    ]
+
+
 def self_set_threshold(
     sightings: Sequence[NamedSighting],
     precision: float,
@@ -806,11 +843,10 @@ def self_set_threshold(
     evaluated = _sample(asking_sessions, SESSIONS_MAX)
     per_session = max(1, ASKED_MAX // len(evaluated))
     centre = _centre(sightings)
-    rng = np.random.default_rng(seed)
     best: list[float] = []
     correct: list[bool] = []
     for session in evaluated:
-        queries = _sample(
+        queries = _sample_sightings(
             [
                 sighting
                 for sighting in sightings
@@ -824,20 +860,7 @@ def self_set_threshold(
         candidates = sorted(
             {query.name for query in queries} & {known.name for known in gallery}
         )
-        count = round(STRANGERS * len(candidates))
-        if len(candidates) > 1:
-            # Three names stay where they can: scores against fewer names run
-            # higher, and would set a threshold the whole herd never reaches.
-            count = min(max(1, count), max(1, len(candidates) - 3))
-        withheld = (
-            [frozenset[str]()]
-            if count == 0
-            else [
-                frozenset(str(name) for name in rng.choice(candidates, count, False))
-                for _ in range(FOLDS)
-            ]
-        )
-        for strangers in withheld:
+        for strangers in _withheld_folds(candidates, seed, session):
             known = Gallery.of(
                 [sighting for sighting in gallery if sighting.name not in strangers],
                 centre,

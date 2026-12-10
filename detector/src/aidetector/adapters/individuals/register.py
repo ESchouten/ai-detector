@@ -112,7 +112,7 @@ IR_GAIN_MAX = 3.0
 # them by hour so the threshold sets before a second calendar day arrives.
 DAY_ONE_HOURS = 3
 # Above this many named sightings, recompute the naming threshold off the lock.
-SYNC_THRESHOLD_MAX = 120
+SYNC_THRESHOLD_MAX = 50
 # Source-time interval between live barn-wide seen.json snapshots when active
 # tracks have not otherwise changed, and when a camera stays empty.
 SEEN_INTERVAL = 5.0
@@ -1425,7 +1425,8 @@ class Register:
                 0 if sighting.later is None else len(sighting.later)
                 for sighting in named
             ),
-            "not set yet" if threshold is None else f"{threshold:.3f}",
+            f"{'not set yet' if threshold is None else f'{threshold:.3f}'}"
+            f"{' until recalculated' if async_threshold else ''}",
         )
         gray_suspects = tuple(
             item for item in self._gray_suspects if item.id in provided_ids
@@ -2314,7 +2315,15 @@ class TrackIdentifier:
         # Per source, coalesced state for barn-wide seen.json snapshots.
         self._seen_state: dict[
             str,
-            tuple[frozenset[int], frozenset[int], int, tuple[int, int, int] | None],
+            tuple[
+                frozenset[int],
+                frozenset[int],
+                int,
+                tuple[int, int, int] | None,
+                float | None,
+                tuple[SuspectSighting, ...],
+                frozenset[str],
+            ],
         ] = {}
         self._seen_at: dict[str, datetime] = {}
         self._seen_pending: set[str] = set()
@@ -2844,11 +2853,15 @@ class TrackIdentifier:
         submitted = frozenset(
             track_id for track_id in active if tracks[track_id].sighting is not None
         )
+        latest = self.register.latest
         state = (
             active,
             submitted,
             self._together.get(source, 0),
-            self.register.latest.signature,
+            latest.signature,
+            latest.threshold,
+            latest.suspects,
+            latest.quarantined,
         )
         prev = self._seen_state.get(source)
         last_at = self._seen_at.get(source)

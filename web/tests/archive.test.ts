@@ -405,6 +405,7 @@ test('filtering by individual honors live name overrides, ignores candidates, pa
 	const sRenamed = '2'.repeat(32);
 	const sNamedLater = '3'.repeat(32);
 	const sCandidate = '4'.repeat(32);
+	const sDeleted = '5'.repeat(32);
 	await writeRecording(
 		'2026-09-22T12-00-00.000000',
 		[{ track: 1, label: 'cow', sighting: sRecorded, name: 'Bella', candidates: [] }],
@@ -416,18 +417,22 @@ test('filtering by individual honors live name overrides, ignores candidates, pa
 	await writeRecording('2026-09-22T10-30-00.000000', [
 		{ track: 3, label: 'cow', sighting: sNamedLater, name: null, candidates: [] }
 	]);
+	await writeRecording('2026-09-22T09-30-00.000000', [
+		{ track: 4, label: 'cow', sighting: sDeleted, name: 'Bella', candidates: [] }
+	]);
 	await writeRecording('2026-09-22T09-00-00.000000', [
 		{
-			track: 4,
+			track: 5,
 			label: 'cow',
 			sighting: sCandidate,
 			name: null,
 			candidates: [{ name: 'Bella', score: 0.42 }]
 		}
 	]);
-	const overrides: Record<string, string> = {
+	const overrides: Record<string, string | null> = {
 		[sRenamed]: 'Clara',
-		[sNamedLater]: 'Bella'
+		[sNamedLater]: 'Bella',
+		[sDeleted]: null
 	};
 	const nameOf = (id: string) => (Object.hasOwn(overrides, id) ? overrides[id] : undefined);
 	const first = await archive.page({ individual: 'Bella', offset: 0, limit: 1 }, nameOf);

@@ -1017,3 +1017,19 @@ test('sightingCounts counts existing named and unnamed sighting folders while ig
 	});
 	assert.deepEqual(await folder.sightingCounts(), { named: 2, other: 1 });
 });
+
+test('nameLookup distinguishes assigned names, present unnamed sightings, discarded sightings, and missing folders', async (t) => {
+	const directory = await temporaryDirectory(t, 'ai-individuals-lookup-');
+	const folder = new IndividualsFolder(directory);
+	await sighting(directory, id('1'), '2026-12-06T08:00:00');
+	await sighting(directory, id('2'), '2026-12-06T09:00:00');
+	await sighting(directory, id('3'), '2026-12-06T10:00:00');
+	await folder.name([id('1')], 'Bella');
+	await folder.name([id('2')], 'Deleted');
+	await folder.remove('Deleted');
+	const lookup = await folder.nameLookup();
+	assert.equal(lookup(id('1')), 'Bella');
+	assert.equal(lookup(id('2')), null);
+	assert.equal(lookup(id('3')), undefined);
+	assert.equal(lookup(id('4')), null);
+});

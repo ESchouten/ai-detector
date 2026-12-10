@@ -28,18 +28,17 @@ export const getDetectionReviews = query(
 
 export const getTypes = query(() => archive.types());
 export const getRecordingPresets = query(async () => recordingPresets(await configuration.read()));
-async function individualNameLookup(individual?: string) {
-	if (!individual) return undefined;
-	const names = await individuals.sightingNames();
-	return (sighting: string) => (Object.hasOwn(names, sighting) ? names[sighting] : undefined);
-}
-
 export const getExportCount = query(
 	recordingExportInput,
 	async (filter) =>
-		(await archive.locations(filter, await individualNameLookup(filter.individual))).length
+		(
+			await archive.locations(
+				filter,
+				filter.individual ? await individuals.nameLookup() : undefined
+			)
+		).length
 );
 
 export const getDetectionPage = query(detectionFilterInput, async (filter) =>
-	archive.page(filter, await individualNameLookup(filter.individual))
+	archive.page(filter, filter.individual ? await individuals.nameLookup() : undefined)
 );

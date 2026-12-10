@@ -36,7 +36,7 @@ const savedIndividuals = v.array(
 const REVIEW_READS = 32;
 
 type RecordedIndividual = v.InferOutput<typeof savedIndividuals>[number];
-export type IndividualNameLookup = (sighting: string) => string | undefined;
+export type IndividualNameLookup = (sighting: string) => string | null | undefined;
 
 interface CachedSummary {
 	checked: number;
@@ -212,7 +212,10 @@ export class DetectionArchive {
 				if (stage && stage !== effectiveStage) continue;
 				if (
 					individual &&
-					!individuals.some((item) => (nameOf?.(item.sighting) ?? item.name) === individual)
+					!individuals.some((item) => {
+						const resolved = nameOf ? nameOf(item.sighting) : undefined;
+						return (resolved === undefined ? item.name : resolved) === individual;
+					})
 				)
 					continue;
 				locations.push({ ...address, stage: effectiveStage, review });

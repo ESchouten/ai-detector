@@ -6,6 +6,7 @@ import pytest
 from aidetector.adapters.individuals.scoring import (
     Gallery,
     NamedSighting,
+    _sample_sightings,
     decide_together,
     self_set_threshold,
     threshold_for,
@@ -489,3 +490,33 @@ def test_find_outliers_quarantines_sparse_duplicate_alias_until_cross_session_pe
     # Fewer than OUTLIER_DUP_MIN_NAMES (6) does not trigger the singleton rule.
     small = [s for s in base if s.name != "50"] + [alias_a]
     assert find_outliers(small, {s.id for s in small}) == []
+
+
+def test_self_set_threshold_is_order_independent_and_hash_sampling_is_stable():
+    rng = np.random.default_rng(17)
+    axes = np.eye(10)
+    sightings = [
+        NamedSighting(
+            f"s-{day}-{cow}",
+            str(cow),
+            f"2026-12-0{day}",
+            unit(*(axes[cow] + 0.08 * rng.standard_normal(10)))[None],
+        )
+        for day in (1, 2, 3)
+        for cow in range(10)
+    ]
+    shuffled = list(reversed(sightings))
+    first = self_set_threshold(sightings, 0.99)
+    assert first is not None
+    assert self_set_threshold(shuffled, 0.99) == first
+
+    extra = [
+        NamedSighting(
+            f"item-{index:03d}", "1", "2026-12-01", axes[0:1].astype(np.float32)
+        )
+        for index in range(105)
+    ]
+    for size in range(80, 104):
+        before = {item.id for item in _sample_sightings(extra[:size], 80)}
+        after = {item.id for item in _sample_sightings(extra[: size + 1], 80)}
+        assert len(after - before) <= 1

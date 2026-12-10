@@ -2546,3 +2546,34 @@ def test_track_identifier_normalises_outlines_for_exit_departures(tmp_path):
     given = identifier._tracks[SOURCE][2].given
     assert given is not None and given.name == "45"
     register.close()
+
+
+def test_seen_soon_refreshes_when_async_threshold_updates_same_signature(tmp_path):
+    register = register_of(tmp_path)
+    img = np.full((32, 32, 3), 90, np.uint8)
+    vec = np.array([[1.0, 0.0, 0.0]], np.float32)
+    rec = SightingRecord(
+        id="7" * 32,
+        camera="a" * 12,
+        label="cow",
+        track=1,
+        seen="2026-10-01T12:00:00",
+        crops=1,
+    )
+    register.save(rec, [img], vec, Given(name="10", by="agrigate"))
+    register.known()
+    identifier = TrackIdentifier(register)
+    now = datetime(2026, 10, 1, 12, 0, 0)
+    with identifier._lock:
+        identifier._seen_soon(SOURCE, {}, now)
+    register.flush()
+    seen_path = register.directory / "seen.json"
+    assert json.loads(seen_path.read_text())["threshold"] is None
+
+    with register._lock:
+        register._known = replace(register._known, threshold=0.312)
+    with identifier._lock:
+        identifier._seen_soon(SOURCE, {}, now + timedelta(seconds=1))
+    register.flush()
+    assert json.loads(seen_path.read_text())["threshold"] == 0.312
+    register.close()

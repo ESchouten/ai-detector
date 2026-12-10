@@ -315,3 +315,92 @@ def test_different_cow_served_visit_or_late_refusal_does_not_cancel():
     robot.out.append((at(75), "61", "refused"))
     place.departures(at(76), {})
     assert place.take_cancelled() == []
+
+
+def test_stale_let_out_dropped_when_seen_at_another_watched_place():
+    class MultiRobot:
+        name = "agrigate"
+
+        def __init__(self, out_by_place, named_by_place=()):
+            self._out = {
+                p.casefold(): [(at(s), n, k) for s, n, k in items]
+                for p, items in out_by_place.items()
+            }
+            self._named = {
+                p.casefold(): [(at(s), n) for s, n in items]
+                for p, items in dict(named_by_place).items()
+            }
+
+        def named(self, place, after, until):
+            hits = [
+                n
+                for m, n in self._named.get(place.casefold(), ())
+                if after < m <= until
+            ]
+            return hits[-1] if hits else None
+
+        def serving(self, place, when):
+            return False
+
+        def left(self, place, after):
+            return [e for e in self._out.get(place.casefold(), ()) if e[0] > after]
+
+    # Cow 80 left Robot 1 at t=10, then left Robot 2 at t=25 (followed by cow 12
+    # at t=30 so Robot 2's latest named() is no longer 80). Track arrives at t=40
+    # -> stale let-out of 80 is dropped, _named_until advances to t=10, and
+    # _last_refusal is left untouched.
+    provider = MultiRobot(
+        {
+            "Robot 1": [(10, "80", "visitEnded")],
+            "Robot 2": [(25, "80", "refused"), (30, "12", "visitEnded")],
+            "Melkrobot 1 (Master)": [(15, "80", "visitEnded")],
+        },
+        {"Robot 2": [(30, "12")]},
+    )
+    place = ProviderPlace(
+        "Robot 1", None, provider, RULES, EXIT, peers=["robot 1", "Robot 2"]
+    )
+    place._last_refusal = (at(10), "80", 99)
+    assert walk(place, [{1: COMING}] * 18, start=40) == {}
+    assert place._named_until == at(10)
+    assert place._last_refusal == (at(10), "80", 99)
+
+    # Drops stale let-out when named() at peer and falls through to a future
+    # let-out inside early_max (15 s).
+    provider_fallthrough = MultiRobot(
+        {"Robot 1": [(10, "80", "visitEnded"), (44, "73", "visitEnded")]},
+        {"Robot 2": [(20, "80")]},
+    )
+    place_ft = ProviderPlace(
+        "Robot 1", None, provider_fallthrough, RULES, EXIT, peers=["Robot 2"]
+    )
+    assert walk(place_ft, [{1: COMING}] * 7, start=40) == {1: (42, "73")}
+
+    # Same-name peer (different case) and unwatched twin places do NOT suppress.
+    provider_same = MultiRobot(
+        {
+            "Robot 1": [(10, "80", "visitEnded")],
+            "Melkrobot 1 (Master)": [(15, "80", "visitEnded")],
+        },
+        {"robot 1": [(10, "80")]},
+    )
+    place_same = ProviderPlace(
+        "Robot 1", None, provider_same, RULES, EXIT, peers=["robot 1"]
+    )
+    assert walk(place_same, [{1: COMING}] * 4, start=20) == {1: (22, "80")}
+
+    # Different cow at peer or activity outside (out_at, came] does NOT suppress.
+    provider_other = MultiRobot(
+        {
+            "Robot 1": [(10, "80", "visitEnded")],
+            "Robot 2": [
+                (10, "80", "refused"),
+                (15, "12", "visitEnded"),
+                (25, "80", "refused"),
+            ],
+        }
+    )
+    place_other = ProviderPlace(
+        "Robot 1", None, provider_other, RULES, EXIT, peers=["Robot 2"]
+    )
+    assert walk(place_other, [{1: COMING}] * 4, start=20) == {1: (22, "80")}

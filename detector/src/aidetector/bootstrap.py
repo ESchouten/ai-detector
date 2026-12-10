@@ -244,6 +244,12 @@ def _open_places(
     resources.enter_context(provider.following())
     rules = config.providers.departure
     places, exits = settings.places, settings.exits
+    configured_peers = [
+        name
+        for mapping in (places, exits)
+        for names in mapping.values()
+        for name in names
+    ]
     kept = register.findings()
     return lambda configured, source: Places(
         [
@@ -253,6 +259,7 @@ def _open_places(
                 provider,
                 rules,
                 _exit(exits.get(configured, {}).get(name)),
+                peers=configured_peers,
             )
             for name in places.get(configured, {}) | exits.get(configured, {})
         ],

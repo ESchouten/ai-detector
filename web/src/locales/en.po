@@ -4472,12 +4472,6 @@ msgstr "When this preset gets newer settings, such as a newer model, identities 
 msgid "On. Newer settings of this preset are not taken."
 msgstr "On. Newer settings of this preset are not taken."
 
-#~ msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
-#~ msgstr "Your model cannot be downloaded from this link now. Check the link or try again later."
-
-#~ msgid "Your own model"
-#~ msgstr "Your own model"
-
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
@@ -4590,12 +4584,6 @@ msgstr "Every name and all pictures kept under the names are deleted for good. W
 msgid "Delete all"
 msgstr "Delete all"
 
-#~ msgid "Use an http:// or https:// link or a local file path ending in .onnx."
-#~ msgstr "Use an http:// or https:// link or a local file path ending in .onnx."
-
-#~ msgid "This model file was not found on this computer. Check the path and try again."
-#~ msgstr "This model file was not found on this computer. Check the path and try again."
-
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
 msgstr "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
@@ -4629,9 +4617,6 @@ msgstr[1] "# let-outs"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Looking on {0}: {1} so far."
 msgstr "Looking on {0}: {1} so far."
-
-#~ msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-#~ msgstr "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
 
 #. 0: recentMoment(entry.updated)
 #: src/routes/(admin)/identities/+page.svelte

@@ -4491,12 +4491,6 @@ msgstr "Lorsque ce préréglage reçoit des réglages plus récents, par exemple
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Activé. Les nouveaux réglages de ce préréglage ne sont pas repris."
 
-#~ msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
-#~ msgstr "Votre modèle ne peut pas être téléchargé depuis ce lien pour le moment. Vérifiez le lien ou réessayez plus tard."
-
-#~ msgid "Your own model"
-#~ msgstr "Votre propre modèle"
-
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "Un préréglage d’identités contient \"individuals\" et, s’il en apporte un, \"detector\"."
@@ -4609,12 +4603,6 @@ msgstr "Chaque nom et toutes les images conservées sous ces noms sont supprimé
 msgid "Delete all"
 msgstr "Tout supprimer"
 
-#~ msgid "Use an http:// or https:// link or a local file path ending in .onnx."
-#~ msgstr "Utilisez un lien http:// ou https:// ou un chemin de fichier local se terminant par .onnx."
-
-#~ msgid "This model file was not found on this computer. Check the path and try again."
-#~ msgstr "Ce fichier de modèle est introuvable sur cet ordinateur. Vérifiez le chemin et réessayez."
-
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
 msgstr "Les alertes ne font que suggérer des noms tant que les observations nommées ne couvrent pas au moins trois heures le premier jour ou deux jours. Ensuite, elles nomment les identités dont elles sont sûres."
@@ -4650,9 +4638,6 @@ msgstr[2] "# sorties"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Looking on {0}: {1} so far."
 msgstr "Recherche sur {0} : {1} jusqu’ici."
-
-#~ msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-#~ msgstr "Un lien ou un chemin local sur cet ordinateur vers un modèle ONNX qui les reconnaît, si vous en avez un. Sans modèle, ils sont suivis et nommés, et leurs images sont conservées."
 
 #. 0: recentMoment(entry.updated)
 #: src/routes/(admin)/identities/+page.svelte

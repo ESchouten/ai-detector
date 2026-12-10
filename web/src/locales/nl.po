@@ -4472,12 +4472,6 @@ msgstr "Krijgt deze voorinstelling nieuwere instellingen, zoals een nieuwer mode
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Aan. Nieuwere instellingen van deze voorinstelling worden niet overgenomen."
 
-#~ msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
-#~ msgstr "Je model kan nu niet via deze link worden gedownload. Controleer de link of probeer het later opnieuw."
-
-#~ msgid "Your own model"
-#~ msgstr "Je eigen model"
-
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "Een voorinstelling voor identiteiten bevat \"individuals\" en, als ze er een meebrengt, \"detector\"."
@@ -4590,12 +4584,6 @@ msgstr "Elke naam en alle foto’s die onder de namen zijn bewaard, worden defin
 msgid "Delete all"
 msgstr "Alles verwijderen"
 
-#~ msgid "Use an http:// or https:// link or a local file path ending in .onnx."
-#~ msgstr "Gebruik een http://- of https://-link of een lokaal bestandspad dat eindigt op .onnx."
-
-#~ msgid "This model file was not found on this computer. Check the path and try again."
-#~ msgstr "Dit modelbestand is niet gevonden op deze computer. Controleer het pad en probeer het opnieuw."
-
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
 msgstr "Meldingen stellen alleen namen voor totdat benoemde waarnemingen op de eerste dag over minstens drie uur of over twee dagen verspreid zijn. Daarna noemen ze de identiteiten waarvan ze zeker zijn."
@@ -4629,9 +4617,6 @@ msgstr[1] "# keer uitgelaten"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Looking on {0}: {1} so far."
 msgstr "Zoeken op {0}: tot nu toe {1}."
-
-#~ msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-#~ msgstr "Een link of een lokaal pad op deze computer naar een ONNX-model dat ze herkent, als je er een hebt. Zonder model worden ze gevolgd en benoemd, en worden hun foto’s bewaard."
 
 #. 0: recentMoment(entry.updated)
 #: src/routes/(admin)/identities/+page.svelte

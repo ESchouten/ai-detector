@@ -404,7 +404,7 @@ def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
         json.dumps(
             {
                 "onnx": {"provider": "CPUExecutionProvider"},
-                "individuals": cow(pictures={"model": "likeness.onnx"}),
+                "individuals": cow(model=None, pictures={"model": "likeness.onnx"}),
                 "detectors": [
                     {
                         "detection": {"source": str(source)},

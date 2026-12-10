@@ -4,9 +4,11 @@ import numpy as np
 import pytest
 
 from aidetector.adapters.individuals.scoring import (
+    QUERY_CROPS_MAX,
+    SESSIONS_MAX,
     Gallery,
     NamedSighting,
-    _sample_sightings,
+    _sample_by_hash,
     decide_together,
     self_set_threshold,
     threshold_for,
@@ -517,6 +519,107 @@ def test_self_set_threshold_is_order_independent_and_hash_sampling_is_stable():
         for index in range(105)
     ]
     for size in range(80, 104):
-        before = {item.id for item in _sample_sightings(extra[:size], 80)}
-        after = {item.id for item in _sample_sightings(extra[: size + 1], 80)}
-        assert len(after - before) <= 1
+        before = _sample_by_hash(extra[:size], 80, lambda item: item.id)
+        after = _sample_by_hash(extra[: size + 1], 80, lambda item: item.id)
+        assert [item.id for item in after] == sorted(item.id for item in after)
+        assert len({item.id for item in after} - {item.id for item in before}) <= 1
+    wider = {item.id for item in _sample_by_hash(extra, 80, lambda item: item.id)}
+    narrower = {item.id for item in _sample_by_hash(extra, 60, lambda item: item.id)}
+    assert narrower < wider
+
+    days = [f"2026-12-{day:02d}" for day in range(1, 31)]
+    for size in range(SESSIONS_MAX, len(days)):
+        before = _sample_by_hash(days[:size], SESSIONS_MAX, lambda day: day)
+        after = _sample_by_hash(days[: size + 1], SESSIONS_MAX, lambda day: day)
+        assert after == sorted(after)
+        assert len(set(after) - set(before)) <= 1
+
+    many_days = [
+        NamedSighting(
+            f"d-{day:02d}-{cow}",
+            str(cow),
+            f"2026-12-{day:02d}",
+            unit(*(axes[cow] + 0.05 * rng.standard_normal(10)))[None],
+        )
+        for day in range(1, SESSIONS_MAX + 5)
+        for cow in range(4)
+    ]
+
+    def evaluated_sessions(items: list[NamedSighting]) -> set[str]:
+        seen: set[str] = set()
+
+        def record(item: NamedSighting, gallery: Gallery) -> np.ndarray:
+            seen.add(item.session)
+            return gallery.similarities(item.vectors)
+
+        self_set_threshold(items, 0.99, compare=record)
+        return seen
+
+    prev = evaluated_sessions(many_days[: SESSIONS_MAX * 4])
+    assert len(prev) == SESSIONS_MAX
+    for day_count in range(SESSIONS_MAX + 1, SESSIONS_MAX + 5):
+        current = evaluated_sessions(many_days[: day_count * 4])
+        assert len(current) == SESSIONS_MAX
+        assert len(current - prev) <= 1
+        prev = current
+
+
+def test_self_set_threshold_caps_query_vectors_but_keeps_full_gallery():
+    rng = np.random.default_rng(23)
+    axes = np.eye(8, dtype=np.float32)
+    total_crops = QUERY_CROPS_MAX + 5
+    wide_vectors = np.stack(
+        [
+            unit(*(axes[0] + 0.05 * rng.standard_normal(8)))
+            for _ in range(QUERY_CROPS_MAX)
+        ]
+        + [
+            unit(*(axes[5] + 0.05 * rng.standard_normal(8)))
+            for _ in range(total_crops - QUERY_CROPS_MAX)
+        ]
+    )
+    sightings = [
+        NamedSighting("wide", "0", "2026-12-01", wide_vectors),
+        *[
+            NamedSighting(
+                f"s-{day}-{cow}",
+                str(cow),
+                f"2026-12-0{day}",
+                unit(*(axes[cow] + 0.05 * rng.standard_normal(8)))[None],
+            )
+            for day in (1, 2)
+            for cow in range(5)
+            if not (day == 1 and cow == 0)
+        ],
+    ]
+    asked_shapes: dict[str, tuple[int, ...]] = {}
+    asked_wide: list[np.ndarray] = []
+    gallery_wide_counts: set[int] = set()
+
+    def record(item: NamedSighting, gallery: Gallery) -> np.ndarray:
+        asked_shapes[item.id] = item.vectors.shape
+        if item.id == "wide":
+            asked_wide.append(item.vectors.copy())
+        if "0" in gallery.names and item.session == "2026-12-02":
+            gallery_wide_counts.add(
+                sum(1 for sighting_id, _ in gallery.pictures if sighting_id == "wide")
+            )
+        return gallery.similarities(item.vectors)
+
+    via_compare = self_set_threshold(sightings, 0.99, compare=record)
+    via_batch = self_set_threshold(sightings, 0.99)
+    assert asked_shapes["wide"] == (QUERY_CROPS_MAX, 8)
+    assert asked_wide
+    for rows in asked_wide:
+        np.testing.assert_array_equal(rows, wide_vectors[:QUERY_CROPS_MAX])
+    assert gallery_wide_counts == {total_crops}
+    assert via_compare is not None
+    assert via_batch == pytest.approx(via_compare, abs=1e-6)
+    uncapped = self_set_threshold(
+        sightings,
+        0.99,
+        compare=lambda item, gallery: gallery.similarities(
+            wide_vectors if item.id == "wide" else item.vectors
+        ),
+    )
+    assert uncapped is None or via_batch != pytest.approx(uncapped, abs=1e-4)

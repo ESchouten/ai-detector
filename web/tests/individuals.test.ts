@@ -848,7 +848,10 @@ test('the named sightings are exported with a code for each individual, not its 
 		label: 'cow',
 		t: new Date('2026-10-01T12:00:00').getTime() / 1000,
 		camera: 'c'.repeat(12),
+		track: 1,
 		source: 'agrigate',
+		confirmed: false,
+		monochrome: null,
 		visit: id('1'),
 		file: `foto/${id('1')}/crop-1.jpg`,
 		// The SHA-256 of the picture, by which a receiver leaves out one it already has.
@@ -872,7 +875,8 @@ test('seen snapshot and exit-finder progress default empty and read detector fil
 		threshold: null,
 		cameras: {},
 		last: {},
-		suspects: []
+		suspects: [],
+		quarantined: []
 	});
 	assert.deepEqual(await folder.findingProgress(), {});
 
@@ -902,7 +906,8 @@ test('seen snapshot and exit-finder progress default empty and read detector fil
 		threshold: 0.24,
 		cameras: snapshot.cameras,
 		last: snapshot.last,
-		suspects: []
+		suspects: [],
+		quarantined: []
 	});
 
 	await writeJson(path.join(directory, 'exits.json'), {
@@ -982,38 +987,51 @@ test('pendingSuspects enriches unresolved provider suspects and filters resolved
 	assert.equal(isSeenFresh('2026-12-06T09:57:59Z', base), false);
 });
 
-test('named excludes unresolved quarantined provider sightings but keeps advisory and person-named ones', async (t) => {
+test('named excludes uncapped quarantined and pending suspect provider sightings until reviewed', async (t) => {
 	const directory = await temporaryDirectory(t, 'individuals-');
 	const folder = new IndividualsFolder(directory);
+	const overflowId = '0'.repeat(30) + '1a';
 	await sighting(directory, id('1'), '2026-12-06T08:00:00');
 	await sighting(directory, id('2'), '2026-12-06T09:00:00');
 	await sighting(directory, id('3'), '2026-12-06T10:00:00');
+	await sighting(directory, overflowId, '2026-12-06T11:00:00');
 	await writeJson(path.join(directory, 'provided.json'), {
 		version: 1,
 		names: {
 			[id('1')]: { name: '45', by: 'agrigate' },
 			[id('2')]: { name: '67', by: 'agrigate' },
-			[id('3')]: { name: '89', by: 'agrigate' }
+			[id('3')]: { name: '89', by: 'agrigate' },
+			[overflowId]: { name: '89', by: 'agrigate' }
 		}
 	});
+	const suspects = [
+		{ id: id('1'), given: '45', suggested: '89', quarantined: true },
+		{ id: id('2'), given: '67', suggested: '89', quarantined: false }
+	];
 	await writeJson(path.join(directory, 'seen.json'), {
 		version: 1,
 		threshold: 0.35,
 		cameras: {},
 		last: {},
-		suspects: [
-			{ id: id('1'), given: '45', suggested: '89', quarantined: true },
-			{ id: id('2'), given: '67', suggested: '89', quarantined: false }
-		]
+		suspects,
+		quarantined: [id('1'), overflowId]
 	});
 
-	assert.deepEqual((await folder.named()).map((item) => item.id).sort(), [id('2'), id('3')]);
+	assert.deepEqual((await folder.named()).map((item) => item.id).sort(), [id('3')]);
 
-	// Once a person confirms or changes the quarantined sighting, it is exported immediately.
-	await folder.name([id('1')], '89');
-	assert.deepEqual((await folder.named()).map((item) => [item.id, item.name, item.source]).sort(), [
-		[id('1'), '89', 'person'],
-		[id('2'), '67', 'agrigate'],
-		[id('3'), '89', 'agrigate']
-	]);
+	// Reference selection for review cards skips quarantined sightings beyond the capped list.
+	const pending = await folder.pendingSuspects(suspects, [id('1'), overflowId]);
+	assert.equal(pending[0].reference?.id, id('3'));
+
+	// Once a person confirms or changes a flagged sighting, it is exported with its confirmed flag.
+	await folder.name([id('1')], '89', false);
+	await folder.name([id('2')], '67', true);
+	assert.deepEqual(
+		(await folder.named()).map((item) => [item.id, item.name, item.source, item.confirmed]).sort(),
+		[
+			[id('1'), '89', 'person', false],
+			[id('2'), '67', 'person', true],
+			[id('3'), '89', 'agrigate', false]
+		]
+	);
 });

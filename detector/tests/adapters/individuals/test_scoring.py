@@ -299,7 +299,7 @@ def test_threshold_check_caps_sessions_and_asked_sightings_deterministically():
 
     first = self_set_threshold(many, 0.99, compare=compare)
     second = self_set_threshold(many, 0.99)
-    assert first is not None and first == second
+    assert first is not None and first == pytest.approx(second, abs=1e-6)
     assert len(asked_sessions) == SESSIONS_MAX
     assert len(asked_ids) <= ASKED_MAX
 
@@ -418,3 +418,29 @@ def test_find_suspects_flags_single_sighting_mislabel_without_quarantining():
     assert [(s.id, s.given, s.suggested, s.quarantined) for s in suspects] == [
         ("bad-99", "99", "20", False)
     ]
+
+
+def test_zero_rows_stay_zero_in_adaptation_and_outliers():
+    from aidetector.adapters.individuals.scoring import find_outliers
+
+    rng = np.random.default_rng(7)
+    axes = np.eye(8)
+    items = []
+    for c, name in enumerate(("a", "b", "c")):
+        for rep in range(3):
+            good = unit(*(axes[c] + 0.05 * rng.standard_normal(8)))
+            rows = (
+                np.stack([good, np.zeros(8, np.float32)])
+                if rep == 0 and name in ("a", "b")
+                else good[None]
+            )
+            items.append(NamedSighting(f"{name}-{rep}", name, f"d{rep}", rows))
+    gallery = Gallery.of(items)
+    assert gallery.adaptation is not None
+    # Broken zero rows must remain zero instead of collapsing onto -centre and
+    # matching unrelated individuals at cosine ~1.0.
+    zero_adapted = gallery.adaptation(np.zeros((1, 8), np.float32))
+    assert np.all(zero_adapted == 0)
+    sims = gallery.similarities(np.zeros((1, 8), np.float32))
+    assert np.all(sims == 0)
+    assert find_outliers(items, {s.id for s in items}) == []

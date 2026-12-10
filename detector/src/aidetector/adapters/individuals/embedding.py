@@ -162,6 +162,13 @@ class EmbeddingModel:
         self._std = _triple(metadata, "std", IMAGENET_STD)
         letterbox = metadata.get("letterbox")
         self._letterbox = None if letterbox is None else int(letterbox)
+        logger.info(
+            "Embedding model %s ready (%dx%d, %s)",
+            self.key,
+            self._size[0],
+            self._size[1],
+            "stretched" if self._letterbox is None else f"letterbox={self._letterbox}",
+        )
 
     def _pixels(self, image: NDArray[np.uint8]) -> NDArray[np.float32]:
         height, width = image.shape[:2]

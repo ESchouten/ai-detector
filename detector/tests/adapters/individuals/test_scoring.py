@@ -567,15 +567,13 @@ def test_self_set_threshold_is_order_independent_and_hash_sampling_is_stable():
 def test_self_set_threshold_caps_query_vectors_but_keeps_full_gallery():
     rng = np.random.default_rng(23)
     axes = np.eye(8, dtype=np.float32)
-    total_crops = QUERY_CROPS_MAX + 5
+    total_crops = 9
+    expected_picks = [0, 3, 5, 8]
+    picked_set = set(expected_picks)
     wide_vectors = np.stack(
         [
-            unit(*(axes[0] + 0.05 * rng.standard_normal(8)))
-            for _ in range(QUERY_CROPS_MAX)
-        ]
-        + [
-            unit(*(axes[5] + 0.05 * rng.standard_normal(8)))
-            for _ in range(total_crops - QUERY_CROPS_MAX)
+            unit(*(axes[0 if i in picked_set else 5] + 0.05 * rng.standard_normal(8)))
+            for i in range(total_crops)
         ]
     )
     sightings = [
@@ -611,7 +609,7 @@ def test_self_set_threshold_caps_query_vectors_but_keeps_full_gallery():
     assert asked_shapes["wide"] == (QUERY_CROPS_MAX, 8)
     assert asked_wide
     for rows in asked_wide:
-        np.testing.assert_array_equal(rows, wide_vectors[:QUERY_CROPS_MAX])
+        np.testing.assert_array_equal(rows, wide_vectors[expected_picks])
     assert gallery_wide_counts == {total_crops}
     assert via_compare is not None
     assert via_batch == pytest.approx(via_compare, abs=1e-6)
@@ -622,4 +620,19 @@ def test_self_set_threshold_caps_query_vectors_but_keeps_full_gallery():
             wide_vectors if item.id == "wide" else item.vectors
         ),
     )
-    assert uncapped is None or via_batch != pytest.approx(uncapped, abs=1e-4)
+    assert uncapped is not None
+    assert via_batch != pytest.approx(uncapped, abs=1e-4)
+
+    padded = np.vstack([np.zeros((QUERY_CROPS_MAX, 8), np.float32), wide_vectors])
+    with_leading_zeros = [replace(sightings[0], vectors=padded), *sightings[1:]]
+    asked_padded: list[np.ndarray] = []
+
+    def record_padded(item: NamedSighting, gallery: Gallery) -> np.ndarray:
+        if item.id == "wide":
+            asked_padded.append(item.vectors.copy())
+        return gallery.similarities(item.vectors)
+
+    self_set_threshold(with_leading_zeros, 0.99, compare=record_padded)
+    assert asked_padded
+    for rows in asked_padded:
+        np.testing.assert_array_equal(rows, wide_vectors[expected_picks])

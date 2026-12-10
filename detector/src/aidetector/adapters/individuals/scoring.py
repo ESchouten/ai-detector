@@ -33,9 +33,11 @@ FOLDS = 25
 # keeping recalculation fast once providers have collected thousands of visits.
 SESSIONS_MAX = 12
 ASKED_MAX = 240
-# Match the picture count of a fresh live sighting (`SIGHTING_CROPS`) when
-# `self_set_threshold` asks with a provider visit that collected many crops;
-# every saved embedding still stays in the gallery and adaptation.
+# Cap each asking sighting in `self_set_threshold` to `QUERY_CROPS_MAX` usable
+# embeddings evenly spaced across its stored order (matching `SIGHTING_CROPS`
+# in count and spacing; provider visits span a followed visit rather than only
+# a track's initial largest clear crops). Every embedding stays in the gallery
+# and adaptation.
 QUERY_CROPS_MAX = 4
 # How far the adaptation damps the directions an individual varies in; lower
 # damps harder. The enrolment study found 0.3 halved wrong names on a walkway.
@@ -790,9 +792,16 @@ def _sample_by_hash[T](
 
 
 def _as_query(sighting: NamedSighting) -> NamedSighting:
-    if len(sighting.vectors) <= QUERY_CROPS_MAX:
+    vectors = sighting.vectors
+    usable = usable_rows(vectors)
+    if usable.any() and not usable.all():
+        vectors = vectors[usable]
+    if len(vectors) > QUERY_CROPS_MAX:
+        picks = np.linspace(0, len(vectors) - 1, QUERY_CROPS_MAX).round()
+        vectors = vectors[np.unique(picks.astype(int))]
+    if vectors is sighting.vectors:
         return sighting
-    return replace(sighting, vectors=sighting.vectors[:QUERY_CROPS_MAX])
+    return replace(sighting, vectors=vectors)
 
 
 def _withheld_folds(
@@ -826,9 +835,10 @@ def self_set_threshold(
     both picked by lowest key hash) are asked in turn against those of the
     other sessions, each time with a share of the individuals withheld as
     strangers, and one threshold is set on all answers pooled. Each asking
-    sighting queries with at most its first `QUERY_CROPS_MAX` embeddings,
-    matching a fresh live sighting, while all of its embeddings remain in the
-    gallery and adaptation. Each such gallery adapts
+    sighting queries with at most `QUERY_CROPS_MAX` usable embeddings evenly
+    spaced across its stored order (the same count and spacing rule a fresh
+    sighting uses), while all of its embeddings remain in the gallery and
+    adaptation. Each such gallery adapts
     the embedding from its own names, around the mean of all named sightings;
     centring on the unnamed ones too let the check set the threshold too low
     on a small herd. `compare` gives a sighting's similarity to each name, as

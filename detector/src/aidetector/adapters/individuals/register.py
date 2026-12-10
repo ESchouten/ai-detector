@@ -1882,7 +1882,7 @@ class Register:
                     f"Cannot take a track's name off: {error}"
                 ) from error
             self._richer += 1
-        self.hold(named)
+            self.hold(named)
 
     def save(
         self,

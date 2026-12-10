@@ -1197,14 +1197,6 @@ msgstr "Canlı görüntü: {0}"
 msgid "The live picture is unavailable."
 msgstr "Canlı görüntü kullanılamıyor."
 
-#: src/lib/components/camera-picture.svelte
-msgid "Preview paused"
-msgstr "Önizleme duraklatıldı"
-
-#: src/lib/components/camera-picture.svelte
-msgid "Show live picture"
-msgstr "Canlı görüntüyü göster"
-
 #: src/lib/components/detector-verification.svelte
 msgid "Custom settings from JSON"
 msgstr "JSON’dan özel ayarlar"

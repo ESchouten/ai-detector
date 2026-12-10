@@ -24,17 +24,6 @@ export interface SightingRead {
 	box: [number, number, number, number];
 }
 
-/** Unnamed sightings that look alike, to name at once. */
-export interface SightingGroup {
-	/** Every sighting of the group; only the first few are in `shown`. */
-	ids: string[];
-	shown: Sighting[];
-	/** Named individuals the group resembles most, best first. */
-	suggestions: string[];
-	/** The latest named sighting of the first suggestion, to compare the group with. */
-	reference: Sighting | null;
-}
-
 export interface NamedIndividual {
 	name: string;
 	/** Its latest sightings first; only the first few are in `shown`. */
@@ -126,9 +115,6 @@ export interface BarnSeen {
 }
 
 export interface IndividualsOverview {
-	groups: SightingGroup[];
-	/** Groups after the ones listed. */
-	moreGroups: number;
 	unnamed: number;
 	named: NamedIndividual[];
 	/** On how many days the named sightings were seen; recognition needs two. */

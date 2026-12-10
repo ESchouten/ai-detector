@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { unzipSync } from 'fflate';
@@ -54,26 +54,10 @@ async function sighting(directory: string, sightingId: string, seen: string) {
 	);
 }
 
-async function groups(directory: string, ...groups: [string[], string[]][]) {
-	await writeFile(
-		path.join(directory, 'groups.json'),
-		JSON.stringify({
-			version: 1,
-			model: 'f'.repeat(16),
-			groups: groups.map(([sightings, names]) => ({
-				sightings,
-				suggestions: names.map((name, index) => ({ name, score: 0.9 - index / 10 }))
-			}))
-		})
-	);
-}
-
-test('unnamed sightings are listed in the look-alike groups the detector made, then ungrouped ones newest first', async (t) => {
+test('overview starts empty and lists named individuals newest sighting first', async (t) => {
 	const directory = await temporaryDirectory(t, 'individuals-');
 	const folder = new IndividualsFolder(directory);
 	assert.deepEqual(await folder.overview(), {
-		groups: [],
-		moreGroups: 0,
 		unnamed: 0,
 		named: [],
 		namedDays: 0
@@ -82,21 +66,10 @@ test('unnamed sightings are listed in the look-alike groups the detector made, t
 	await sighting(directory, id('1'), '2026-10-01T12:00:00');
 	await sighting(directory, id('2'), '2026-10-01T12:05:00');
 	await sighting(directory, id('3'), '2026-10-02T08:00:00');
-	await sighting(directory, id('4'), '2026-10-02T09:00:00');
-	await sighting(directory, id('5'), '2026-10-03T09:00:00');
-	await groups(directory, [[id('1'), id('2')], ['412']], [[id('3')], []]);
 	await folder.name([id('3')], '233');
 
 	const overview = await folder.overview();
-	assert.deepEqual(
-		overview.groups.map((group) => [group.ids, group.suggestions, group.shown.map((s) => s.id)]),
-		[
-			[[id('1'), id('2')], ['412'], [id('1'), id('2')]],
-			[[id('5')], [], [id('5')]],
-			[[id('4')], [], [id('4')]]
-		]
-	);
-	assert.equal(overview.unnamed, 4);
+	assert.equal(overview.unnamed, 2);
 	assert.deepEqual(overview.named, [
 		{
 			name: '233',
@@ -107,42 +80,6 @@ test('unnamed sightings are listed in the look-alike groups the detector made, t
 			days: 1
 		}
 	]);
-});
-
-test('groups that look like an individual named on few days come first, with its latest named picture to compare', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
-	for (const [digit, day] of [
-		['1', '01'],
-		['2', '02'],
-		['3', '03'],
-		['4', '01'],
-		['5', '02'],
-		['6', '04'],
-		['7', '04'],
-		['8', '04']
-	])
-		await sighting(directory, id(digit), `2026-10-${day}T12:00:00`);
-	await folder.name([id('1'), id('2'), id('3')], '412');
-	await folder.name([id('4'), id('5')], '87');
-	await groups(directory, [[id('6')], ['412', '87']], [[id('7')], ['87']], [[id('8')], []]);
-
-	const overview = await folder.overview();
-	assert.deepEqual(
-		overview.named.map((identity) => [identity.name, identity.days]),
-		[
-			['87', 2],
-			['412', 3]
-		]
-	);
-	assert.deepEqual(
-		overview.groups.map((group) => [group.ids, group.suggestions[0], group.reference?.id]),
-		[
-			[[id('7')], '87', id('5')],
-			[[id('6')], '412', id('3')],
-			[[id('8')], undefined, undefined]
-		]
-	);
 });
 
 test('naming writes the whole names file the detector reads, and a name can be taken off again', async (t) => {
@@ -247,44 +184,6 @@ test('a sighting has the name an identity provider gave it, until a person names
 	assert.deepEqual(await unnamed(), [id('2')]);
 });
 
-test('a sighting thrown away is listed no more, and is left for the detector to remove while it has no name', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
-	for (const digit of ['1', '2', '3', '4'])
-		await sighting(directory, id(digit), `2026-10-0${digit}T12:00:00`);
-	await writeFile(
-		path.join(directory, 'provided.json'),
-		JSON.stringify({ version: 1, names: { [id('4')]: { name: '87', by: 'agrigate' } } })
-	);
-	await groups(directory, [[id('1'), id('2')], []]);
-	const discarded = async () =>
-		JSON.parse(await readFile(path.join(directory, 'names.json'), 'utf8')).discarded;
-
-	// Only one without a name is thrown away: not a provider's either.
-	await folder.name([id('3')], '412');
-	await folder.discard([id('1'), id('3'), id('4')]);
-	assert.deepEqual(await discarded(), [id('1')]);
-	const overview = await folder.overview();
-	assert.deepEqual(
-		overview.groups.map((group) => group.ids),
-		[[id('2')]]
-	);
-	assert.equal(overview.unnamed, 1);
-	assert.deepEqual(
-		overview.named.map((identity) => identity.name),
-		['87', '412']
-	);
-
-	// Named after all, it stays; one the detector removed is listed no longer.
-	await folder.name([id('1')], '233');
-	assert.deepEqual(await discarded(), []);
-	await folder.discard([id('2')]);
-	assert.deepEqual(await discarded(), [id('2')]);
-	await rm(path.join(directory, 'sightings', id('2')), { recursive: true });
-	await folder.unname([id('3')]);
-	assert.deepEqual(await discarded(), []);
-});
-
 test("a deleted identity is gone with every sighting under its name, a provider's too", async (t) => {
 	const directory = await temporaryDirectory(t, 'individuals-');
 	const folder = new IndividualsFolder(directory);
@@ -372,8 +271,9 @@ test('a sighting carries the name a reader read on it once the detector is sure 
 	});
 	const read = { reader: 'ear-tag', name: '5359', box: [40, 34, 70, 84] };
 	assert.deepEqual((await folder.sighting(id('1')))?.reads, [read]);
-	const [group] = (await folder.overview()).groups;
-	assert.deepEqual(group.shown[0].reads, [read]);
+	await folder.name([id('1')], '5359');
+	const [identity] = (await folder.overview()).named;
+	assert.deepEqual(identity.shown[0].reads, [read]);
 });
 
 const { departure, finding } = cowIndividuals().providers;

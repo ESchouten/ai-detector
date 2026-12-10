@@ -10,8 +10,9 @@
 	const sightings = $derived(
 		await Promise.all(individuals.map((individual) => getSighting(individual.sighting)))
 	);
-	// Its pictures go when a person removes a sighting; the recording then only keeps the name. A
-	// name given since the recording counts.
+	// Unnamed sightings referenced by a saved recording stay kept until the recording is removed or
+	// the identity is deleted; once a folder is gone the recording only keeps metadata. A name given
+	// since the recording counts.
 	const shown = $derived(
 		individuals.flatMap((individual, index) => {
 			const sighting = sightings[index];

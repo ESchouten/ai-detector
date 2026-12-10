@@ -1315,8 +1315,6 @@ msgstr "保留当前连接"
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Saving…"
 msgstr "正在保存…"
 
@@ -2273,7 +2271,6 @@ msgstr "请稍候…"
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
 msgstr "保存"
 
@@ -3746,7 +3743,6 @@ msgid "A picture to name no longer exists. Reload the page."
 msgstr "一张待命名的图片已不存在。请重新加载页面。"
 
 #: src/routes/(admin)/identities/+page.server.ts
-#: src/routes/(admin)/identities/+page.server.ts
 msgid "Reload the page and try again."
 msgstr "请重新加载页面后重试。"
 
@@ -3762,18 +3758,8 @@ msgstr "无法保存名称"
 msgid "Name sightings from one more day"
 msgstr "再为一天的记录命名"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "# more group follows once these are named."
-msgid_plural "# more groups follow once these are named."
-msgstr[0] "为这些命名后，还会出现 # 个组。"
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "To name"
-msgstr "待命名"
-
 #: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "# sighting"
 msgid_plural "# sightings"
 msgstr[0] "# 条记录"
@@ -3783,31 +3769,11 @@ msgstr[0] "# 条记录"
 msgid "Not {0}: remove the name from this picture"
 msgstr "不是 {0}：从这张图片移除名称"
 
-#. 0: recentMoment(group.shown[0].seen)
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Last seen {0}"
-msgstr "最后出现：{0}"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Leave this picture out"
-msgstr "排除这张图片"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Left out"
-msgstr "已排除"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "# more sighting looks like these."
-msgid_plural "# more sightings look like these."
-msgstr[0] "还有 # 条记录与这些相似。"
-
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Looks most like"
 msgstr "最像"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Name or number"
 msgstr "名称或编号"
 
@@ -3819,14 +3785,6 @@ msgstr "名称或编号"
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Identities"
 msgstr "身份"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Left out: a different one"
-msgstr "已排除：是另一个"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Tap a picture of a different one to leave it out."
-msgstr "点按另一个个体的图片即可将其排除。"
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Each group holds sightings that look alike. Give it a name or number once; alerts then name the identities they recognise."
@@ -3884,10 +3842,6 @@ msgstr "它的图片已被删除。请等待方框再次显示它。"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "点按画面中的一个个体，说明它是谁。它出现几秒后即可命名。"
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Nothing to name. New sightings appear here when a detector with tracking and a segmentation model records an individual."
-msgstr "没有需要命名的内容。带跟踪功能和分割模型的检测器记录到个体时，新记录会显示在这里。"
 
 #. 0: label; 1: move.host
 #: src/lib/server/cameras/relocation.ts
@@ -4179,10 +4133,6 @@ msgid_plural "and # more"
 msgstr[0] "另有 # 个"
 
 #: src/routes/(admin)/identities/+page.svelte
-msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or name its groups below."
-msgstr "只在不到三天里命名过的身份较少被认出，还可能被当成与它相像的另一个。请在实时画面中点按它，或为下面它所在的分组命名。"
-
-#: src/routes/(admin)/identities/+page.svelte
 msgid "Name these on more days"
 msgstr "请在更多天里为这些身份命名"
 
@@ -4193,26 +4143,17 @@ msgid_plural "# days"
 msgstr[0] "# 天"
 
 #. 0: guess
-#. 0: guess
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Is this {0}?"
 msgstr "这是 {0} 吗？"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Yes"
 msgstr "是"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "No"
 msgstr "否"
-
-#. 0: guess
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "This picture was named {0} before."
-msgstr "这张图片之前被命名为 {0}。"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate address"
@@ -4469,10 +4410,6 @@ msgstr "从机器人本身读取。"
 msgid "Read from {0}."
 msgstr "从 {0} 读取。"
 
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Discard"
-msgstr "丢弃"
-
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "The dashed lines show how it was marked before. Your tap replaces them."
 msgstr "虚线显示之前的标记方式。点按后会替换它们。"
@@ -4654,3 +4591,7 @@ msgstr "摄像头 {0} 标注较少，摄像头或出口位置可能已移动。"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Find again"
 msgstr "重新查找"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
+msgstr "只在不到三天里命名过的身份较少被认出，还可能被当成与它相像的另一个。请在实时画面或录像中点按它。"

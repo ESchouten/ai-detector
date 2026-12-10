@@ -1315,8 +1315,6 @@ msgstr "Оставить текущее подключение"
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Saving…"
 msgstr "Сохранение…"
 
@@ -2273,7 +2271,6 @@ msgstr "Подождите…"
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
 msgstr "Сохранить"
 
@@ -3786,7 +3783,6 @@ msgid "A picture to name no longer exists. Reload the page."
 msgstr "Фото для присвоения имени больше не существует. Обновите страницу."
 
 #: src/routes/(admin)/identities/+page.server.ts
-#: src/routes/(admin)/identities/+page.server.ts
 msgid "Reload the page and try again."
 msgstr "Обновите страницу и попробуйте снова."
 
@@ -3802,21 +3798,8 @@ msgstr "Не удалось сохранить имя"
 msgid "Name sightings from one more day"
 msgstr "Дайте имена наблюдениям ещё за один день"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "# more group follows once these are named."
-msgid_plural "# more groups follow once these are named."
-msgstr[0] "Ещё # группа появится, когда эти получат имена."
-msgstr[1] "Ещё # группы появятся, когда эти получат имена."
-msgstr[2] "Ещё # групп появится, когда эти получат имена."
-msgstr[3] "Ещё # группы появится, когда эти получат имена."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "To name"
-msgstr "Ожидают имени"
-
 #: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "# sighting"
 msgid_plural "# sightings"
 msgstr[0] "# наблюдение"
@@ -3829,34 +3812,11 @@ msgstr[3] "# наблюдения"
 msgid "Not {0}: remove the name from this picture"
 msgstr "Не {0}: убрать имя с этого фото"
 
-#. 0: recentMoment(group.shown[0].seen)
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Last seen {0}"
-msgstr "Последнее наблюдение: {0}"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Leave this picture out"
-msgstr "Исключить это фото"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Left out"
-msgstr "Исключено"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "# more sighting looks like these."
-msgid_plural "# more sightings look like these."
-msgstr[0] "Ещё # наблюдение похоже на эти."
-msgstr[1] "Ещё # наблюдения похожи на эти."
-msgstr[2] "Ещё # наблюдений похожи на эти."
-msgstr[3] "Ещё # наблюдения похожи на эти."
-
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Looks most like"
 msgstr "Больше всего похоже на"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Name or number"
 msgstr "Имя или номер"
 
@@ -3868,14 +3828,6 @@ msgstr "Имя или номер"
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Identities"
 msgstr "Особи"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Left out: a different one"
-msgstr "Исключено: другая особь"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Tap a picture of a different one to leave it out."
-msgstr "Нажмите на фото другой особи, чтобы исключить его."
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Each group holds sightings that look alike. Give it a name or number once; alerts then name the identities they recognise."
@@ -3933,10 +3885,6 @@ msgstr "Фото этой особи удалены. Дождитесь, пок�
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "Нажмите на особь на изображении, чтобы указать, кто это. Назвать её можно через несколько секунд после появления."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Nothing to name. New sightings appear here when a detector with tracking and a segmentation model records an individual."
-msgstr "Нечего называть. Новые наблюдения появляются здесь, когда детектор с отслеживанием и моделью сегментации записывает особь."
 
 #. 0: label; 1: move.host
 #: src/lib/server/cameras/relocation.ts
@@ -4231,10 +4179,6 @@ msgstr[2] "и ещё #"
 msgstr[3] "и ещё #"
 
 #: src/routes/(admin)/identities/+page.svelte
-msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or name its groups below."
-msgstr "Особь, названная менее чем за три дня, распознаётся реже и может получить имя другой, похожей. Нажмите на неё на изображении в реальном времени или назовите её группы ниже."
-
-#: src/routes/(admin)/identities/+page.svelte
 msgid "Name these on more days"
 msgstr "Назовите этих особей в другие дни"
 
@@ -4248,26 +4192,17 @@ msgstr[2] "# дней"
 msgstr[3] "# дня"
 
 #. 0: guess
-#. 0: guess
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Is this {0}?"
 msgstr "Это {0}?"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Yes"
 msgstr "Да"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "No"
 msgstr "Нет"
-
-#. 0: guess
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "This picture was named {0} before."
-msgstr "Это фото раньше получило имя {0}."
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate address"
@@ -4527,10 +4462,6 @@ msgstr "Прочитано с самого робота."
 msgid "Read from {0}."
 msgstr "Прочитано из {0}."
 
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Discard"
-msgstr "Удалить"
-
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "The dashed lines show how it was marked before. Your tap replaces them."
 msgstr "Пунктирные линии показывают, как это было отмечено раньше. Касание заменит их."
@@ -4718,3 +4649,7 @@ msgstr "Мало имён на {0}. Возможно, сдвинулась ка�
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Find again"
 msgstr "Найти снова"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
+msgstr "Особь, названная менее чем за три дня, распознаётся реже и может получить имя другой, похожей. Нажмите на неё на изображении в реальном времени или на записи."

@@ -26,7 +26,6 @@ from pydantic import ValidationError
 
 from aidetector.adapters.individuals.coat import CoatModel, Described
 from aidetector.adapters.individuals.embedding import EmbeddingModel
-from aidetector.adapters.individuals.grouping import group
 from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.readers import Reader, Reading, around
 from aidetector.adapters.individuals.records import (
@@ -35,7 +34,6 @@ from aidetector.adapters.individuals.records import (
     ExitsFile,
     Finding,
     Given,
-    GroupsFile,
     LastSeen,
     NamesFile,
     PlacesFile,
@@ -45,9 +43,7 @@ from aidetector.adapters.individuals.records import (
     ReadsRecord,
     SeenFile,
     SeenIndividual,
-    SightingGroup,
     SightingRecord,
-    Suggestion,
     SuspectSighting,
     Tally,
 )
@@ -122,15 +118,11 @@ SEEN_IDLE = 30.0
 BATCH = 16
 # Pixels a saved outline may stray from the segmentation's.
 OUTLINE_TOLERANCE = 1.0
-# The latest unnamed sightings grouped for naming; grouping takes n² memory.
-GROUPED_MAX = 1000
 # Maximum `later` vectors kept in memory per named individual; older/excess rows
 # are thinned evenly on load without touching disk files.
 LATER_PER_NAME_MAX = 512
 # Maximum suspect provider-named sightings written to seen.json for review.
 SUSPECTS_MAX = 24
-# Older unnamed sightings are removed; named ones are kept.
-KEPT_MAX = 2 * GROUPED_MAX
 # Seconds to wait before putting a sighting's folder in place again: Windows
 # refuses while another program, such as a virus scanner, reads a file just
 # written in it.
@@ -170,8 +162,12 @@ KEEPING = 30.0
 # Sightings whose keypoints are remembered for the coat check, a few hundred
 # kilobytes a picture.
 DESCRIBED_MAX = 64
-# Seconds between rewrites of groups.json while new sightings keep coming.
-REGROUPING = 30.0
+# Monotonic hold keeping unnamed sightings alive while active on camera, while
+# a naming dialog is open, or while a recording finishes encoding. Also delays
+# the first unnamed sweep after start so open dialogs survive a restart.
+GRACE = 1800.0
+# Seconds between background cleanup passes for expired unnamed sightings.
+TIDY_INTERVAL = 300.0
 # Seconds between looks at names.json for live pictures.
 LOOKING = 1.0
 # With a reader, a saved track's picture is read now and then, in source time,
@@ -253,19 +249,6 @@ def _comparable(vectors: NDArray[np.floating]) -> bool:
         return False
     usable = usable_rows(vectors)
     return bool(usable.any() and np.linalg.norm(vectors[usable].mean(axis=0)) > 0)
-
-
-def _ranked(
-    gallery: Gallery, vectors: NDArray[np.float32], first: str | None = None
-) -> list[tuple[str, float]]:
-    if not gallery.names:
-        return []
-    scores = gallery.scores(vectors)
-    order = [int(i) for i in np.argsort(-scores, kind="stable")]
-    if first in gallery.names:
-        given = gallery.names.index(first)
-        order = [given, *(i for i in order if i != given)]
-    return [(gallery.names[i], float(scores[i])) for i in order[:CANDIDATES]]
 
 
 def _covered(box: BoundingBox, others: Sequence[BoundingBox]) -> bool:
@@ -995,12 +978,14 @@ class Register:
         config: IndividualsConfig,
         coat: CoatModel | None = None,
         readers: Mapping[str, Reader] | None = None,
+        recorded: Callable[[], frozenset[str]] | None = None,
     ):
         self.directory = directory
         self.model = model
         self.likeness = likeness
         self.coat = None if coat is None else CoatCheck(coat, self.sightings)
         self.readers = readers or {}
+        self._recorded = recorded or frozenset
         self.labels = frozenset(config.labels)
         self.precision = config.precision
         self.rules = config.pictures
@@ -1032,7 +1017,6 @@ class Register:
             )
         self._lock = Lock()
         self._known = _NOTHING_KNOWN
-        self._index: dict[str, tuple[str, NDArray[np.float32]]] | None = None
         # The names tracks had when their pictures were kept, oldest first;
         # read from provided.json once.
         self._provided: dict[str, Given] | None = None
@@ -1070,9 +1054,11 @@ class Register:
         # The coat details each named sighting shares with the others' pictures.
         self._shared: dict[str, dict[Picture, int]] = {}
         self._coats = ThreadPoolExecutor(1, thread_name_prefix="individuals-coat")
-        self._grouping = Lock()
-        self._ungrouped = False
-        self._regrouped = monotonic()
+        self._tidying = Lock()
+        self._started = monotonic()
+        self._tidied = self._started
+        self._dirty = False
+        self._held: dict[str, float] = {}
 
     @property
     def sightings(self) -> Path:
@@ -1337,9 +1323,8 @@ class Register:
         names = provided | file.names
         discarded = frozenset(file.discarded) - names.keys()
         if discarded - self._known.discarded:
-            # Removed with the old ones, when sightings are next grouped.
-            with self._grouping:
-                self._ungrouped = True
+            with self._tidying:
+                self._dirty = True
         model = self.model
         if model is None:
             return Known(
@@ -1371,15 +1356,11 @@ class Register:
             for sighting, cached in self._cached_gray.items()
             if sighting in names
         }
-        means = {
-            sighting: mean for sighting, (_, mean) in self._sighting_index().items()
-        }
         rows: list[tuple[str, str, SightingRecord, NDArray[np.float32]]] = []
         for sighting_id, name in names.items():
             row = self._named_row(model, sighting_id, name)
             if row is not None:
                 rows.append(row)
-                means[sighting_id] = _mean(row[3])
         session_len = _session_length(
             record for sid, _, record, _ in rows if sid not in confirmed
         )
@@ -1398,9 +1379,8 @@ class Register:
         )
         provided_ids = frozenset(provided)
         named, outliers = _quarantine(raw_named, provided_ids)
-        # The embedding adapts around every sighting kept, named or not.
-        centre = np.mean(list(means.values()), axis=0) if means else None
-        gallery = Gallery.of(named, centre)
+        # Centre on the clean named sightings so live scores match calibration.
+        gallery = Gallery.of(named)
         async_threshold = len(named) > SYNC_THRESHOLD_MAX
         threshold = (
             self._known.threshold
@@ -1576,40 +1556,12 @@ class Register:
         """The named individuals as last read, without looking for changes."""
         return self._known
 
-    def _sighting_index(self) -> dict[str, tuple[str, NDArray[np.float32]]]:
-        """When each sighting with the current model's embeddings was seen, and
-        its mean embedding; read from the folder once, then kept up to date.
-        Without a model, every sighting, without embedding."""
-        if self._index is None:
-            self._index = {}
-            folders = self.sightings.iterdir() if self.sightings.is_dir() else ()
-            for folder in folders:
-                if folder.name.startswith("."):
-                    continue
-                try:
-                    if self.model is None:
-                        mean = _NO_VECTORS
-                    elif (stored := folder / f"vectors-{self.model.key}.npy").exists():
-                        vectors = np.load(stored)
-                        if not _comparable(vectors):
-                            continue
-                        mean = _mean(vectors)
-                    else:
-                        continue
-                    record = SightingRecord.model_validate_json(
-                        (folder / "sighting.json").read_bytes()
-                    )
-                except (
-                    EOFError,
-                    FileNotFoundError,
-                    OSError,
-                    ValidationError,
-                    ValueError,
-                ):
-                    logger.warning("Skipping unreadable sighting %s", folder.name)
-                    continue
-                self._index[record.id] = (record.seen, mean)
-        return self._index
+    def hold(self, sightings: Iterable[str]) -> None:
+        """Keep unnamed sightings from cleanup until `GRACE` seconds from now."""
+        deadline = monotonic() + GRACE
+        with self._tidying:
+            for sighting in sightings:
+                self._held[sighting] = deadline
 
     def _remove(self, sighting: str) -> None:
         """Take a sighting's folder away whole, so readers never see it half gone."""
@@ -1623,70 +1575,63 @@ class Register:
         (self.sightings / sighting).rename(removed)
         shutil.rmtree(removed)
 
-    def regroup(self) -> None:
-        """Write groups.json from the latest unnamed sightings; remove the oldest
-        unnamed ones beyond those kept, and the ones a person threw away."""
+    def _expired_unnamed(self, known: Known, excluded: set[str]) -> list[str]:
+        if not self.sightings.is_dir():
+            return []
+        folders = list(self.sightings.iterdir())
+        # Snapshot holds after listing so a concurrent save() — which calls
+        # hold() before its atomic rename — cannot be missed.
+        now = monotonic()
+        with self._tidying:
+            for sighting in [sid for sid, until in self._held.items() if until <= now]:
+                del self._held[sighting]
+            held = frozenset(self._held)
+        try:
+            kept_recorded = self._recorded()
+        except OSError as error:
+            logger.warning(
+                "Skipping unnamed sighting cleanup; cannot read recordings: %s",
+                error,
+            )
+            return []
+        return [
+            folder.name
+            for folder in folders
+            if not folder.name.startswith(".")
+            and folder.name not in known.names
+            and folder.name not in excluded
+            and folder.name not in held
+            and folder.name not in kept_recorded
+            and folder.is_dir()
+        ]
+
+    def tidy(self) -> None:
+        """Remove discarded sightings, plus unnamed sightings that are no longer
+        held live or referenced by a saved recording once `GRACE` has passed."""
         with self._lock:
             known = self._refresh()
+            sweep_unnamed = monotonic() - self._started >= GRACE
             try:
-                index = self._sighting_index()
-                unnamed = sorted(
-                    (
-                        (seen, sighting)
-                        for sighting, (seen, _) in index.items()
-                        if sighting not in known.names
-                        and sighting not in known.discarded
-                    ),
-                    reverse=True,
-                )
-                removed = [sighting for _, sighting in unnamed[KEPT_MAX:]]
-                unnamed = unnamed[:KEPT_MAX]
-                # A sighting thrown away may be one of another model, which the
-                # index leaves out, and stays listed after it is gone.
-                removed += [
+                removed = [
                     sighting
                     for sighting in known.discarded
                     if (self.sightings / sighting).is_dir()
                 ]
+                if sweep_unnamed:
+                    removed.extend(self._expired_unnamed(known, set(removed)))
                 for sighting in removed:
-                    index.pop(sighting, None)
                     self._remove(sighting)
-                # A person may have taken a provider's name off one of them.
-                provided = self._provided_names()
-                gone = [sighting for sighting in removed if sighting in provided]
-                for sighting in gone:
-                    del provided[sighting]
-                if gone:
-                    self._keep_provided(provided)
-                if (model := self.model) is None:
-                    # Nothing says which look alike: each is listed on its own.
-                    return
-                unnamed = unnamed[:GROUPED_MAX]
-                groups = []
-                if unnamed:
-                    vectors = np.stack([index[sighting][1] for _, sighting in unnamed])
-                    for members in group(vectors):
-                        groups.append(
-                            SightingGroup(
-                                sightings=[unnamed[i][1] for i in members],
-                                suggestions=[
-                                    Suggestion(name=name, score=score)
-                                    for name, score in _ranked(
-                                        known.gallery, vectors[members]
-                                    )
-                                ],
-                            )
-                        )
-                path = self.directory / "groups.json"
-                pending = path.with_suffix(f".{uuid4().hex}.tmp")
-                pending.write_text(
-                    GroupsFile(model=model.key, groups=groups).model_dump_json(),
-                    encoding="utf-8",
-                )
-                pending.replace(path)
+                if removed:
+                    # A person may have taken a provider's name off one of them.
+                    provided = self._provided_names()
+                    gone = [sighting for sighting in removed if sighting in provided]
+                    for sighting in gone:
+                        del provided[sighting]
+                    if gone:
+                        self._keep_provided(provided)
             except (OSError, ValidationError) as error:
                 raise IdentificationUnavailable(
-                    f"Cannot group sightings for naming: {error}"
+                    f"Cannot clean up sightings: {error}"
                 ) from error
 
     def _keep_provided(self, provided: Mapping[str, Given]) -> None:
@@ -1912,8 +1857,6 @@ class Register:
                     return
                 for sighting in drop:
                     del provided[sighting]
-                    if self._index is not None:
-                        self._index.pop(sighting, None)
                     if (self.sightings / sighting).is_dir():
                         self._remove(sighting)
                 self._keep_provided(provided)
@@ -1922,12 +1865,9 @@ class Register:
                     f"Cannot remove cancelled sightings: {error}"
                 ) from error
             self._richer += 1
-        with self._grouping:
-            self._ungrouped = True
 
     def unname(self, sightings: Collection[str]) -> None:
-        """Take off the names these sightings were kept under; they wait to
-        be named like any other."""
+        """Take off the names these sightings were kept under."""
         with self._lock:
             provided = self._provided_names()
             named = [sighting for sighting in sightings if sighting in provided]
@@ -1942,8 +1882,7 @@ class Register:
                     f"Cannot take a track's name off: {error}"
                 ) from error
             self._richer += 1
-        with self._grouping:
-            self._ungrouped = True
+        self.hold(named)
 
     def save(
         self,
@@ -1970,6 +1909,7 @@ class Register:
                 (folder / "sighting.json").write_text(
                     record.model_dump_json(), encoding="utf-8"
                 )
+                self.hold((record.id,))
                 for wait in (*REFUSED, None):
                     try:
                         folder.rename(self.sightings / record.id)
@@ -1979,17 +1919,11 @@ class Register:
                             raise
                         sleep(wait)
         except (OSError, MediaError) as error:
+            with self._tidying:
+                self._held.pop(record.id, None)
             raise IdentificationUnavailable(f"Cannot save sighting: {error}") from error
-        with self._lock:
-            if self._index is not None and (model is None or _comparable(vectors)):
-                self._index[record.id] = (
-                    record.seen,
-                    vectors if model is None else _mean(vectors),
-                )
         if given is not None:
             self.provide(record.id, given)
-        with self._grouping:
-            self._ungrouped = True
 
     def keep_later(self, sighting: str, vectors: NDArray[np.float32]) -> None:
         """Replace the embeddings of a sighting's later pictures; a sighting
@@ -2047,25 +1981,29 @@ class Register:
         """Compare coats on the second thread, after those submitted before."""
         return self._coats.submit(job)
 
-    def _regroup_in_background(self) -> None:
+    def _tidy_in_background(self) -> None:
         try:
-            self.regroup()
+            self.tidy()
         except IdentificationUnavailable as error:
-            logger.error("Grouping sightings for naming failed: %s", error)
+            logger.error("Cleaning up sightings failed: %s", error)
 
-    def regroup_soon(self) -> None:
-        """Group new sightings on the register's thread, at most every REGROUPING
-        seconds; cheap enough to call for every observation."""
-        with self._grouping:
-            if not self._ungrouped or monotonic() - self._regrouped < REGROUPING:
+    def tidy_soon(self) -> None:
+        """Schedule sighting cleanup on the register's thread at most every
+        `TIDY_INTERVAL` seconds after `GRACE`, or right away when sightings
+        were discarded; cheap enough to call for every observation."""
+        now = monotonic()
+        with self._tidying:
+            if not self._dirty and (
+                now - self._started < GRACE or now - self._tidied < TIDY_INTERVAL
+            ):
                 return
-            self._ungrouped = False
-            self._regrouped = monotonic()
-        self._work.submit(self._regroup_in_background)
+            self._dirty = False
+            self._tidied = now
+        self._work.submit(self._tidy_in_background)
 
     def flush(self) -> None:
         """Wait for the sightings being saved, the thresholds, the coats being
-        compared and the names being read, then group any new ones."""
+        compared and the names being read, then clean up due sightings."""
         # Wait twice so any coalesced seen.json refresh re-submitted during the
         # first pass completes before flush returns.
         self._work.submit(lambda: None).result()
@@ -2073,12 +2011,11 @@ class Register:
         self._thresholds.submit(lambda: None).result()
         self._coats.submit(lambda: None).result()
         self._reading.submit(lambda: None).result()
-        with self._grouping:
-            ungrouped, self._ungrouped = self._ungrouped, False
-            self._regrouped = monotonic()
-        if ungrouped:
-            self.regroup()
-            self._thresholds.submit(lambda: None).result()
+        with self._tidying:
+            self._dirty = False
+            self._tidied = monotonic()
+        self.tidy()
+        self._thresholds.submit(lambda: None).result()
 
     def close(self) -> None:
         if self.coat is not None:
@@ -2086,7 +2023,7 @@ class Register:
         try:
             self.flush()
         except IdentificationUnavailable as error:
-            logger.error("Grouping sightings for naming failed: %s", error)
+            logger.error("Cleaning up sightings failed: %s", error)
         finally:
             self._work.shutdown()
             self._thresholds.shutdown()
@@ -2840,7 +2777,15 @@ class TrackIdentifier:
             self._name_departures(source, tracks, observation)
             self._keep_up(source, tracks, now)
             self._seen_soon(source, tracks, now)
-        self.register.regroup_soon()
+            active_sightings = [
+                saved.id
+                for track in tracks.values()
+                if (now - track.last).total_seconds() < GONE
+                and (saved := track.saved) is not None
+            ]
+        if active_sightings:
+            self.register.hold(active_sightings)
+        self.register.tidy_soon()
 
     def _seen_soon(
         self, source: str, tracks: Mapping[int, _Track], now: datetime
@@ -3249,6 +3194,7 @@ class TrackIdentifier:
         }
         if not saved:
             return ()
+        self.register.hold(sighting.id for sighting in saved.values())
         known = self.register.known()
         if (
             coat := self.register.coat

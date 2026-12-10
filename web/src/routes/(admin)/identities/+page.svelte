@@ -27,7 +27,6 @@
 		removeIdentity
 	} from '$lib/remote/identities.remote';
 	import IdentityProvider from './identity-provider.svelte';
-	import SightingGroup from './sighting-group.svelte';
 	import SightingPicture from '$lib/components/sighting-picture.svelte';
 
 	let { data, form } = $props();
@@ -239,7 +238,7 @@
 			<Alert.Description>
 				<p>
 					An identity named on fewer than three days is recognised less often and can get the name
-					of one that looks like it. Tap it in the live picture or name its groups below.
+					of one that looks like it. Tap it in the live picture or on a recording.
 				</p>
 				<p class="flex flex-wrap gap-x-1 font-medium text-foreground">
 					<span>{few.slice(0, LISTED).join(', ')}</span>
@@ -390,29 +389,7 @@
 	{/if}
 
 	<!-- Off and never used, the page is only the invitation above. -->
-	{#if on || overview.groups.length || overview.named.length}
-		<section class="flex flex-col gap-3" aria-labelledby="identities-unnamed">
-			<h2 id="identities-unnamed" class="text-base font-semibold">To name</h2>
-			{#if overview.groups.length}
-				{#each overview.groups as group (group.ids[0])}
-					<SightingGroup {group} names="identity-names" />
-				{/each}
-				{#if overview.moreGroups}
-					<p class="text-sm text-muted-foreground">
-						{plural(overview.moreGroups, [
-							'# more group follows once these are named.',
-							'# more groups follow once these are named.'
-						])}
-					</p>
-				{/if}
-			{:else}
-				<p class="text-sm text-muted-foreground">
-					Nothing to name. New sightings appear here when a detector with tracking and a
-					segmentation model records an individual.
-				</p>
-			{/if}
-		</section>
-
+	{#if on || overview.named.length}
 		<section class="flex flex-col gap-3" aria-labelledby="identities-named">
 			<h2 id="identities-named" class="text-base font-semibold">Named identities</h2>
 			{#if overview.named.length}

@@ -53,10 +53,5 @@ export const actions: Actions = {
 		const sightings = await listed(request);
 		if (!sightings) return fail(400, { message: 'Reload the page and try again.' });
 		await individuals.unname(sightings);
-	},
-	discard: async ({ request }) => {
-		const sightings = await listed(request);
-		if (!sightings) return fail(400, { message: 'Reload the page and try again.' });
-		await individuals.discard(sightings);
 	}
 };

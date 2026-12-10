@@ -4510,14 +4510,6 @@ msgstr "Gdy ten szablon otrzyma nowsze ustawienia, na przykład nowszy model, ro
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Włączone. Nowsze ustawienia tego szablonu nie są przyjmowane."
 
-#: src/lib/remote/identities.remote.ts
-msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
-msgstr "Twojego modelu nie można teraz pobrać z tego linku. Sprawdź link lub spróbuj ponownie później."
-
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "Your own model"
-msgstr "Twój własny model"
-
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "Szablon tożsamości zawiera \"individuals\" oraz, jeśli wnosi detektor, \"detector\"."
@@ -4630,14 +4622,6 @@ msgstr "Każda nazwa i wszystkie zdjęcia zapisane pod nazwami zostaną trwale u
 msgid "Delete all"
 msgstr "Usuń wszystko"
 
-#: src/lib/individuals.ts
-msgid "Use an http:// or https:// link or a local file path ending in .onnx."
-msgstr "Użyj linku http:// lub https:// albo lokalnej ścieżki pliku zakończonej na .onnx."
-
-#: src/lib/remote/identities.remote.ts
-msgid "This model file was not found on this computer. Check the path and try again."
-msgstr "Nie znaleziono tego pliku modelu na tym komputerze. Sprawdź ścieżkę i spróbuj ponownie."
-
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
 msgstr "Powiadomienia tylko podpowiadają nazwy, dopóki nazwane obserwacje nie obejmą co najmniej trzech godzin pierwszego dnia lub dwóch dni. Potem podają pewne tożsamości."
@@ -4675,10 +4659,6 @@ msgstr[3] "# wyjścia"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Looking on {0}: {1} so far."
 msgstr "Szukanie na {0}: dotąd {1}."
-
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-msgstr "Link lub lokalna ścieżka na tym komputerze do modelu ONNX, który je rozpoznaje, jeśli taki masz. Bez modelu są śledzone i nazywane, a ich zdjęcia są zachowywane."
 
 #. 0: recentMoment(entry.updated)
 #: src/routes/(admin)/identities/+page.svelte

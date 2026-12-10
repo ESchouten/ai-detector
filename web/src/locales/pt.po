@@ -4491,14 +4491,6 @@ msgstr "Quando esta predefinição recebe configurações mais novas, como um mo
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Ativado. As configurações mais recentes desta predefinição não são adotadas."
 
-#: src/lib/remote/identities.remote.ts
-msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
-msgstr "Não é possível baixar seu modelo por este link agora. Verifique o link ou tente novamente mais tarde."
-
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "Your own model"
-msgstr "Seu próprio modelo"
-
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "Uma predefinição de identidades contém \"individuals\" e, quando traz um, \"detector\"."
@@ -4611,14 +4603,6 @@ msgstr "Cada nome e todas as imagens guardadas sob os nomes são excluídos defi
 msgid "Delete all"
 msgstr "Excluir tudo"
 
-#: src/lib/individuals.ts
-msgid "Use an http:// or https:// link or a local file path ending in .onnx."
-msgstr "Use um link http:// ou https:// ou um caminho de arquivo local que termine em .onnx."
-
-#: src/lib/remote/identities.remote.ts
-msgid "This model file was not found on this computer. Check the path and try again."
-msgstr "Este arquivo de modelo não foi encontrado neste computador. Verifique o caminho e tente novamente."
-
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
 msgstr "Os alertas apenas sugerem nomes até que os registros nomeados cubram pelo menos três horas no primeiro dia ou dois dias. A partir daí, informam as identidades com certeza."
@@ -4654,10 +4638,6 @@ msgstr[2] "# saídas"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Looking on {0}: {1} so far."
 msgstr "Procurando em {0}: {1} até agora."
-
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-msgstr "Um link ou caminho local neste computador para um modelo ONNX que os reconheça, se você tiver um. Sem modelo, eles são acompanhados e nomeados, e suas fotos são mantidas."
 
 #. 0: recentMoment(entry.updated)
 #: src/routes/(admin)/identities/+page.svelte

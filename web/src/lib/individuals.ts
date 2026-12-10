@@ -230,24 +230,11 @@ export function exitPoint(marked: PicturePoint | PicturePoint[]): PicturePoint {
 	return [middle(0), middle(1)];
 }
 
-/**
- * The identity preset to turn on, in one of its modes, the cameras its detector watches, and the
- * link to the installation's own model that recognises, empty for none.
- */
+/** The identity preset to turn on, in one of its modes, and the cameras its detector watches. */
 export const identityInput = v.object({
 	id: v.nullable(v.string()),
 	mode: v.optional(v.string(), ''),
 	autoUpdate: v.optional(v.boolean(), true),
-	model: v.optional(
-		v.pipe(
-			v.string(),
-			v.trim(),
-			v.regex(
-				/^(https?:\/\/\S+\.onnx|(?:[a-zA-Z]:[\\/])?(?:[^<>:"|?*\r\n]*[\\/])?[^<>:"|?*\r\n/\\]+\.onnx)?$/i,
-				() => 'Use an http:// or https:// link or a local file path ending in .onnx.'
-			)
-		)
-	),
 	watched: v.optional(
 		v.object({
 			source: v.array(v.string()),

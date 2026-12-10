@@ -4472,14 +4472,6 @@ msgstr "Erhält diese Voreinstellung neuere Einstellungen, etwa ein neueres Mode
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Ein. Neuere Einstellungen dieser Voreinstellung werden nicht übernommen."
 
-#: src/lib/remote/identities.remote.ts
-msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
-msgstr "Dein Modell kann über diesen Link gerade nicht heruntergeladen werden. Prüfe den Link oder versuche es später erneut."
-
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "Your own model"
-msgstr "Dein eigenes Modell"
-
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "Eine Voreinstellung für Identitäten enthält \"individuals\" und, wenn sie einen mitbringt, \"detector\"."
@@ -4592,14 +4584,6 @@ msgstr "Jeder Name und alle unter den Namen aufbewahrten Bilder werden endgülti
 msgid "Delete all"
 msgstr "Alle löschen"
 
-#: src/lib/individuals.ts
-msgid "Use an http:// or https:// link or a local file path ending in .onnx."
-msgstr "Verwenden Sie einen http://- oder https://-Link oder einen lokalen Dateipfad, der auf .onnx endet."
-
-#: src/lib/remote/identities.remote.ts
-msgid "This model file was not found on this computer. Check the path and try again."
-msgstr "Diese Modelldatei wurde auf diesem Computer nicht gefunden. Prüfen Sie den Pfad und versuchen Sie es erneut."
-
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
 msgstr "Benachrichtigungen schlagen Namen nur vor, bis benannte Sichtungen am ersten Tag mindestens drei Stunden oder zwei Tage umfassen. Danach nennen sie die Identitäten, bei denen sie sicher sind."
@@ -4633,10 +4617,6 @@ msgstr[1] "# Auslässe"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Looking on {0}: {1} so far."
 msgstr "Suche auf {0}: bisher {1}."
-
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "A link or local path on this computer to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-msgstr "Ein Link oder lokaler Pfad auf diesem Computer zu einem ONNX-Modell, das sie erkennt, falls Sie eines haben. Ohne Modell werden sie verfolgt und benannt, und ihre Bilder werden aufbewahrt."
 
 #. 0: recentMoment(entry.updated)
 #: src/routes/(admin)/identities/+page.svelte

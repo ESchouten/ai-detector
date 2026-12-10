@@ -1,4 +1,4 @@
-import { readdir, stat } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import {
 	DAYS_WANTED,
@@ -89,13 +89,6 @@ export interface NamedSighting extends Pick<Sighting, 'id' | 'seen' | 'crops' | 
 }
 
 const day = (sighting: Sighting) => sighting.seen.slice(0, 10);
-
-/** Whether a local ONNX model file exists (resolved against `directory` when relative). */
-export async function localModelExists(model: string, directory: string): Promise<boolean> {
-	return stat(path.resolve(directory, model))
-		.then((info) => info.isFile())
-		.catch(() => false);
-}
 
 /**
  * The detector's individuals folder (see the detector's architecture). The detector writes

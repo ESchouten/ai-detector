@@ -11,7 +11,6 @@
 	import * as Alert from '$lib/components/ui/alert';
 	import { Button } from '$lib/components/ui/button';
 	import * as Field from '$lib/components/ui/field';
-	import { Input } from '$lib/components/ui/input';
 	import * as RadioGroup from '$lib/components/ui/radio-group';
 	import { Switch } from '$lib/components/ui/switch';
 	import type { Areas } from '$lib/detector-editor';
@@ -35,7 +34,6 @@
 	let preset = $state(saved.followed?.id ?? (more.length ? '' : (only?.id ?? '')));
 	let mode = $state(saved.followed?.mode ?? '');
 	let autoUpdate = $state(saved.autoUpdate);
-	let model = $state(saved.model);
 	let selected = $state(
 		saved.source.length || saved.cameras.length !== 1
 			? [...saved.source]
@@ -92,7 +90,6 @@
 				id: preset,
 				mode,
 				autoUpdate,
-				model,
 				watched: chosen?.cameras ? { source: selected, areas: $state.snapshot(areas) } : undefined
 			});
 		}}
@@ -153,20 +150,6 @@
 						<Switch id="identity-auto-update" bind:checked={autoUpdate} disabled={pending} />
 					</div>
 				</div>
-				<Field.Field>
-					<Field.Label for="identity-model">Your own model</Field.Label>
-					<Input
-						id="identity-model"
-						type="text"
-						bind:value={model}
-						placeholder="https://…/model.onnx or /path/to/model.onnx"
-						disabled={pending}
-					/>
-					<Field.Description>
-						A link or local path on this computer to an ONNX model that recognises them, if you have
-						one. Without a model they are followed and named, and their pictures are kept.
-					</Field.Description>
-				</Field.Field>
 			{/if}
 		</Field.Set>
 		{#if chosen?.cameras}

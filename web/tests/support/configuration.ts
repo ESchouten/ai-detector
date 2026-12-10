@@ -32,6 +32,7 @@ export const readerRules = {
 /** The Cow preset's `individuals` with a test's own settings; its providers come beside the preset's. */
 export function cowIndividuals(changes: Record<string, unknown> & { providers?: object } = {}) {
 	const individuals = structuredClone(cowPreset.individuals);
+	delete individuals.model;
 	return {
 		...individuals,
 		...changes,

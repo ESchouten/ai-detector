@@ -998,3 +998,38 @@ test('named excludes uncapped quarantined and pending suspect provider sightings
 		]
 	);
 });
+
+test('sightingCounts counts existing named and unnamed sighting folders while ignoring stale IDs and pending', async (t) => {
+	const directory = await temporaryDirectory(t, 'ai-individuals-counts-');
+	const folder = new IndividualsFolder(directory);
+	assert.deepEqual(await folder.sightingCounts(), { named: 0, other: 0 });
+	await sighting(directory, id('1'), '2026-12-06T08:00:00');
+	await sighting(directory, id('2'), '2026-12-06T09:00:00');
+	await sighting(directory, id('3'), '2026-12-06T10:00:00');
+	await mkdir(path.join(directory, 'sightings', '.pending'), { recursive: true });
+	await folder.name([id('1')], 'Bella');
+	await writeJson(path.join(directory, 'provided.json'), {
+		version: 1,
+		names: {
+			[id('2')]: { name: 'Clara', by: 'agrigate' },
+			[id('9')]: { name: 'Ghost', by: 'agrigate' }
+		}
+	});
+	assert.deepEqual(await folder.sightingCounts(), { named: 2, other: 1 });
+});
+
+test('nameLookup distinguishes assigned names, present unnamed sightings, discarded sightings, and missing folders', async (t) => {
+	const directory = await temporaryDirectory(t, 'ai-individuals-lookup-');
+	const folder = new IndividualsFolder(directory);
+	await sighting(directory, id('1'), '2026-12-06T08:00:00');
+	await sighting(directory, id('2'), '2026-12-06T09:00:00');
+	await sighting(directory, id('3'), '2026-12-06T10:00:00');
+	await folder.name([id('1')], 'Bella');
+	await folder.name([id('2')], 'Deleted');
+	await folder.remove('Deleted');
+	const lookup = await folder.nameLookup();
+	assert.equal(lookup(id('1')), 'Bella');
+	assert.equal(lookup(id('2')), null);
+	assert.equal(lookup(id('3')), undefined);
+	assert.equal(lookup(id('4')), null);
+});

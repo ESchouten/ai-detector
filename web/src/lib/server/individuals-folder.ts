@@ -316,9 +316,31 @@ export class IndividualsFolder {
 		return (await this.#readNames()).names;
 	}
 
+	/**
+	 * Lookup of effective sighting names for filtering recordings: returns the assigned name when
+	 * set, `null` when the sighting folder is discarded or missing, and `undefined` for a present
+	 * unnamed sighting so callers can fall back to the name recorded with the event.
+	 */
+	async nameLookup(): Promise<(sighting: string) => string | null | undefined> {
+		const [ids, { names, discarded }] = await Promise.all([this.#sightingIds(), this.#readNames()]);
+		const present = new Set(ids);
+		return (sighting: string) => {
+			if (!present.has(sighting) || discarded.has(sighting)) return null;
+			return Object.hasOwn(names, sighting) ? names[sighting] : undefined;
+		};
+	}
+
 	/** Sorted distinct names currently assigned, without reading individual sighting folders. */
 	async nameList(): Promise<string[]> {
 		return [...new Set(Object.values(await this.sightingNames()))].sort(compareNames);
+	}
+
+	/** Counts of existing sighting folders: currently named versus unnamed (excluding pending). */
+	async sightingCounts(): Promise<{ named: number; other: number }> {
+		const [ids, { names }] = await Promise.all([this.#sightingIds(), this.#readNames()]);
+		let named = 0;
+		for (const id of ids) if (id in names) named++;
+		return { named, other: ids.length - named };
 	}
 
 	/**

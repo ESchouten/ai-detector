@@ -2368,6 +2368,8 @@ msgstr "无法加载录像。"
 
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
+#: src/routes/(admin)/detections/named-identities.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "Recordings"
 msgstr "录像"
 
@@ -2398,10 +2400,6 @@ msgstr "没有符合这些筛选条件的内容"
 #: src/routes/(admin)/detections/+page.svelte
 msgid "No recordings yet"
 msgstr "暂无录像"
-
-#: src/routes/(admin)/detections/+page.svelte
-msgid "Try another category or result."
-msgstr "请尝试其他类别或结果。"
 
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Show everything"
@@ -3777,6 +3775,7 @@ msgstr "名称或编号"
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
+#: src/routes/(admin)/storage/+page.svelte
 msgid "Identities"
 msgstr "身份"
 
@@ -4497,6 +4496,7 @@ msgid "Alerts only suggest names until named sightings span at least three hours
 msgstr "在已命名的记录覆盖首日至少三小时或两天之前，通知只会建议名称。此后会直接标出确认的身份。"
 
 #: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/storage/+page.svelte
 #: src/routes/(admin)/streams/+page.svelte
 msgid "# unnamed"
 msgid_plural "# unnamed"
@@ -4657,3 +4657,24 @@ msgstr "夜间命名正在等待中"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "At night, alerts only suggest names for now. Naming some at night helps."
 msgstr "夜间警报目前仅提供名称建议，在夜间命名一些个体会有所帮助。"
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "Individual"
+msgstr "个体"
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "Try changing or clearing the filters."
+msgstr "请尝试更改或清除筛选条件。"
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "# named sighting"
+msgid_plural "# named sightings"
+msgstr[0] "# 条已命名记录"
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Named sightings stay until you delete them on <0>Identities</0>. Unnamed ones are kept only while live or used by a saved recording."
+msgstr "已命名的记录会一直保留，直到您在<0>身份</0>页面中将其删除。未命名的记录仅在实时画面中或被已保存录像引用时保留。"
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Checking identity storage…"
+msgstr "正在检查身份存储空间…"

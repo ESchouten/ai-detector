@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ArrowUp, CircleDashed, Film, ThumbsDown, ThumbsUp } from '@lucide/svelte';
+	import * as v from 'valibot';
 	import { Button } from '$lib/components/ui/button';
 	import * as Empty from '$lib/components/ui/empty';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -10,6 +11,7 @@
 		getDetectionReviews
 	} from '$lib/remote/detections.remote';
 	import { getIdentitiesFollowed } from '$lib/remote/identities.remote';
+	import { individualNameInput } from '$lib/individuals';
 	import { STAGES } from '$lib/schema';
 	import {
 		categoryName,
@@ -46,6 +48,11 @@
 
 	const type = $derived(page.url.searchParams.get('type') || undefined);
 	const stage = $derived(STAGES.find((value) => value === page.url.searchParams.get('stage')));
+	const individual = $derived.by(() => {
+		const parsed = v.safeParse(individualNameInput, page.url.searchParams.get('individual') ?? '');
+		return parsed.success ? parsed.output : undefined;
+	});
+	const filtered = $derived(Boolean(type || stage || individual));
 	// The named identities are listed beside the categories: `show=identities`. A category is a
 	// folder's name, which holds no slash.
 	const IDENTITIES = '/identities';
@@ -105,7 +112,7 @@
 		nextOffset -= 1;
 	}
 
-	async function loadNextPage(reset = false, filters = { type, stage }) {
+	async function loadNextPage(reset = false, filters = { type, stage, individual }) {
 		if (!reset && (isLoading || !hasMore)) {
 			return;
 		}
@@ -168,7 +175,7 @@
 				await query.refresh();
 				reviews.push(...(await query));
 			}
-			const query = getDetectionPage({ type, stage, offset: 0, limit: PAGE_SIZE });
+			const query = getDetectionPage({ type, stage, individual, offset: 0, limit: PAGE_SIZE });
 			await query.refresh();
 			const result = await query;
 			if (version !== requestVersion || reviewsVersion !== reviewVersion) return;
@@ -208,9 +215,14 @@
 		};
 	});
 
-	async function updateSearchParams(type?: string, stage?: string, show?: string) {
+	async function updateSearchParams(
+		type?: string,
+		stage?: string,
+		show?: string,
+		individual?: string
+	) {
 		const searchParams = new SvelteURLSearchParams(page.url.searchParams);
-		for (const [name, value] of Object.entries({ type, stage, show })) {
+		for (const [name, value] of Object.entries({ type, stage, show, individual })) {
 			if (value) searchParams.set(name, value);
 			else searchParams.delete(name);
 		}
@@ -243,7 +255,7 @@
 	};
 
 	$effect(() => {
-		const filters = { type, stage };
+		const filters = { type, stage, individual };
 		if (identities) {
 			untrack(() => {
 				entries = [];
@@ -261,7 +273,11 @@
 <section class="page">
 	<PageHeader title="Recordings">
 		{#snippet actions()}
-			{#if identities}<ExportIdentities />{:else}<ExportRecordings {type} {stage} />{/if}
+			{#if identities}<ExportIdentities />{:else}<ExportRecordings
+					{type}
+					{stage}
+					{individual}
+				/>{/if}
 		{/snippet}
 	</PageHeader>
 	<MonitoringBanner />
@@ -279,26 +295,38 @@
 	{/if}
 
 	<div class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between">
-		{#if followed || types.length > 1}
-			<FilterChips
-				label="Category"
-				value={identities ? IDENTITIES : type}
-				options={[
-					...types.map((value) => ({ value, label: categoryName(value) })),
-					...(followed ? [{ value: IDENTITIES, label: 'Identities' }] : [])
-				]}
-				onChange={(value) =>
-					value === IDENTITIES
-						? updateSearchParams(undefined, undefined, 'identities')
-						: updateSearchParams(value, stage)}
-			/>
+		{#if followed || types.length > 1 || (!identities && individual)}
+			<div class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center">
+				{#if followed || types.length > 1}
+					<FilterChips
+						label="Category"
+						value={identities ? IDENTITIES : type}
+						options={[
+							...types.map((value) => ({ value, label: categoryName(value) })),
+							...(followed ? [{ value: IDENTITIES, label: 'Identities' }] : [])
+						]}
+						onChange={(value) =>
+							value === IDENTITIES
+								? updateSearchParams(undefined, undefined, 'identities')
+								: updateSearchParams(value, stage, undefined, individual)}
+					/>
+				{/if}
+				{#if !identities && individual}
+					<FilterChips
+						label="Individual"
+						value={individual}
+						options={[{ value: individual, label: individual }]}
+						onChange={() => updateSearchParams(type, stage)}
+					/>
+				{/if}
+			</div>
 		{/if}
 		{#if !identities}
 			<FilterChips
 				label="Review result"
 				value={stage}
 				options={STAGES.map((value) => ({ value, label: stageLabel(value), ...stageIcons[value] }))}
-				onChange={(value) => updateSearchParams(type, value)}
+				onChange={(value) => updateSearchParams(type, value, undefined, individual)}
 			/>
 		{/if}
 	</div>
@@ -335,16 +363,15 @@
 		<Empty.Root class="border border-dashed">
 			<Empty.Header>
 				<Empty.Media variant="icon"><Film aria-hidden="true" /></Empty.Media>
-				<Empty.Title
-					>{type || stage ? 'Nothing matches these filters' : 'No recordings yet'}</Empty.Title
+				<Empty.Title>{filtered ? 'Nothing matches these filters' : 'No recordings yet'}</Empty.Title
 				>
 				<Empty.Description>
-					{type || stage
-						? 'Try another category or result.'
+					{filtered
+						? 'Try changing or clearing the filters.'
 						: 'When a detector sees something, the recording appears here and stays until you remove it.'}
 				</Empty.Description>
 			</Empty.Header>
-			{#if type || stage}
+			{#if filtered}
 				<Empty.Content>
 					<Button variant="outline" onclick={() => updateSearchParams()}>Show everything</Button>
 				</Empty.Content>

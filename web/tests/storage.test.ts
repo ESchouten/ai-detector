@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { DetectionArchive } from '../src/lib/server/archive.ts';
 import {
 	clearModelCache,
 	diskSpace,
+	folderSize,
 	recordingCleanup,
 	removeRecordings
 } from '../src/lib/server/storage.ts';
@@ -65,4 +66,27 @@ test('checking free space before the first recording leaves the recordings folde
 	assert.ok((await diskSpace(recordings)).total > 0);
 	// Importing an earlier installation refuses to replace an existing recordings folder.
 	await assert.rejects(stat(recordings), { code: 'ENOENT' });
+});
+
+test('folderSize returns null when absent, sums nested regular files, and skips symlinks', async (t) => {
+	const root = await temporaryDirectory(t, 'ai-folder-size-');
+	const target = path.join(root, 'individuals');
+	assert.equal(await folderSize(target), null);
+	await mkdir(path.join(target, 'sightings', 'a'.repeat(32)), { recursive: true });
+	await writeFile(path.join(target, 'names.json'), '12345');
+	await writeFile(path.join(target, 'sightings', 'a'.repeat(32), 'crop-1.jpg'), '1234567890');
+	assert.equal(await folderSize(target), 15);
+	const outside = path.join(root, 'outside');
+	await mkdir(outside, { recursive: true });
+	await writeFile(path.join(outside, 'large.bin'), 'x'.repeat(100));
+	try {
+		await symlink(path.join(outside, 'large.bin'), path.join(target, 'file-link.bin'), 'file');
+		await symlink(outside, path.join(target, 'dir-link'), 'dir');
+	} catch (error) {
+		if (process.platform === 'win32' && (error as NodeJS.ErrnoException).code === 'EPERM') {
+			return;
+		}
+		throw error;
+	}
+	assert.equal(await folderSize(target), 15);
 });

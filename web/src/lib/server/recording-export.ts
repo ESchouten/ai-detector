@@ -1,7 +1,12 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { RecordingExportFilter } from '../detections.ts';
-import { archivePath, type ArchiveLocation, type DetectionArchive } from './archive.ts';
+import {
+	archivePath,
+	type ArchiveLocation,
+	type DetectionArchive,
+	type IndividualNameLookup
+} from './archive.ts';
 import { MEDIA_TYPES } from './file-media.ts';
 import { zipDownload, type ZipEntry } from './zip-download.ts';
 
@@ -68,10 +73,11 @@ This export does not include application settings or camera login details.
 export async function exportRecordings(
 	archive: DetectionArchive,
 	filter: RecordingExportFilter,
-	request: Request
+	request: Request,
+	nameOf?: IndividualNameLookup
 ): Promise<Response> {
 	const { content, ...selection } = filter;
-	const locations = await archive.locations(selection);
+	const locations = await archive.locations(selection, nameOf);
 	if (!locations.length) return new Response('No recordings match these filters.', { status: 404 });
 	return zipDownload(
 		`AI-Detector-recordings-${new Date().toISOString().slice(0, 10)}.zip`,

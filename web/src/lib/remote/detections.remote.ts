@@ -2,6 +2,7 @@ import { command, query } from '$app/server';
 import * as v from 'valibot';
 import { recordings as archive } from '$lib/server/recordings';
 import { configuration } from '$lib/server/configuration';
+import { individuals } from '$lib/server/individuals';
 import {
 	detectionFilterInput,
 	recordingPresets,
@@ -29,7 +30,15 @@ export const getTypes = query(() => archive.types());
 export const getRecordingPresets = query(async () => recordingPresets(await configuration.read()));
 export const getExportCount = query(
 	recordingExportInput,
-	async (filter) => (await archive.locations(filter)).length
+	async (filter) =>
+		(
+			await archive.locations(
+				filter,
+				filter.individual ? await individuals.nameLookup() : undefined
+			)
+		).length
 );
 
-export const getDetectionPage = query(detectionFilterInput, (filter) => archive.page(filter));
+export const getDetectionPage = query(detectionFilterInput, async (filter) =>
+	archive.page(filter, filter.individual ? await individuals.nameLookup() : undefined)
+);

@@ -2368,6 +2368,8 @@ msgstr "No se pudieron cargar las grabaciones."
 
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
+#: src/routes/(admin)/detections/named-identities.svelte
+#: src/routes/(admin)/identities/+page.svelte
 msgid "Recordings"
 msgstr "Grabaciones"
 
@@ -2398,10 +2400,6 @@ msgstr "Nada coincide con estos filtros"
 #: src/routes/(admin)/detections/+page.svelte
 msgid "No recordings yet"
 msgstr "Aún no hay grabaciones"
-
-#: src/routes/(admin)/detections/+page.svelte
-msgid "Try another category or result."
-msgstr "Pruebe con otra categoría u otro resultado."
 
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Show everything"
@@ -3806,6 +3804,7 @@ msgstr "Nombre o número"
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
+#: src/routes/(admin)/storage/+page.svelte
 msgid "Identities"
 msgstr "Identidades"
 
@@ -4532,6 +4531,7 @@ msgid "Alerts only suggest names until named sightings span at least three hours
 msgstr "Los avisos solo sugieren nombres hasta que los avistamientos nombrados abarquen al menos tres horas el primer día o dos días. A partir de entonces nombran las identidades de las que están seguros."
 
 #: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/storage/+page.svelte
 #: src/routes/(admin)/streams/+page.svelte
 msgid "# unnamed"
 msgid_plural "# unnamed"
@@ -4696,3 +4696,26 @@ msgstr "La asignación nocturna está en espera"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "At night, alerts only suggest names for now. Naming some at night helps."
 msgstr "Por la noche las alertas solo sugieren nombres por ahora. Nombrar algunas de noche ayuda."
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "Individual"
+msgstr "Identidad"
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "Try changing or clearing the filters."
+msgstr "Prueba a cambiar o borrar los filtros."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "# named sighting"
+msgid_plural "# named sightings"
+msgstr[0] "# avistamiento con nombre"
+msgstr[1] "# avistamientos con nombre"
+msgstr[2] "# avistamientos con nombre"
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Named sightings stay until you delete them on <0>Identities</0>. Unnamed ones are kept only while live or used by a saved recording."
+msgstr "Los avistamientos con nombre se conservan hasta que los elimines en <0>Identidades</0>. Los que no tienen nombre solo se guardan mientras estén en directo o aparezcan en una grabación guardada."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Checking identity storage…"
+msgstr "Comprobando el almacenamiento de identidades…"

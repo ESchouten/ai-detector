@@ -4529,10 +4529,6 @@ msgstr "Geen gezien"
 msgid "Waiting for pictures"
 msgstr "Wachten op beelden"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Across the barn"
-msgstr "Door de stal"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "# let-out"
 msgid_plural "# let-outs"
@@ -4699,3 +4695,15 @@ msgstr "Benoemde waarnemingen blijven staan tot je ze verwijdert bij <0>Identite
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Checking identity storage…"
 msgstr "Opslag voor identiteiten controleren…"
+
+#: src/lib/server/configuration/store.ts
+msgid "This identity preset names nobody at places."
+msgstr "Deze identiteitsvoorinstelling benoemt niemand op plekken."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Nobody has a name yet. Tap one in the live picture."
+msgstr "Nog niemand heeft een naam. Tik er een aan in het livebeeld."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Across cameras"
+msgstr "Over alle camera’s"

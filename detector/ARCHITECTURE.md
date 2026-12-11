@@ -249,7 +249,7 @@ DATA_DIR/individuals/
 ├── exits.json                  {"version": 1, "exits": {"<camera source>": {"Robot 1": {"exit": [0.48, 0.42], "windows": 10, …}}}}: per camera and place that is not marked there, what is counted to find where it lets its individuals out, and the point once found
 ├── places.json                 {"version": 1, "places": {"<camera source>": {"Robot 1": {"left": 8, "named": 6}}}}: per camera and place, how many individuals the provider says the place let out while a detector watched it, and for how many a track got the name
 ├── seen.json                   {"version": 1, "threshold": 0.24, "gray": {"threshold": 0.28}, "cameras": {"<camera ID>": {"updated": "…", "individuals": […], "unnamed": 0}}, "last": {"412": {"camera": "<camera ID>", "seen": "…", "sighting": "…"}}}: live snapshot of recognised individuals per 12-character camera ID, last-seen location per name, and optional infrared `gray` threshold (null until a monochrome track is matched)
-├── sharing.json                {"farm": "…", "secret": "…"}: the farm's code in exports, and the key that turns names into codes there
+├── sharing.json                {"installation": "…", "secret": "…"}: the installation's code in exports, and the key that turns names into codes there
 └── sightings/<sighting ID>/
     ├── sighting.json           version, id, camera, label, track, seen (when the track was first seen, or came by its name), event_id (when an event saved it), crops, outlines (one list of [x, y] points per picture, empty without segmentation)
     ├── crop-1.jpg …            at most 512 pixels on the longest side

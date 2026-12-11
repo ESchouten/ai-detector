@@ -4565,10 +4565,6 @@ msgstr "Nic nie widać"
 msgid "Waiting for pictures"
 msgstr "Oczekiwanie na obrazy"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Across the barn"
-msgstr "W całej oborze"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "# let-out"
 msgid_plural "# let-outs"
@@ -4739,3 +4735,15 @@ msgstr "Nazwane obserwacje zostają, dopóki nie usuniesz ich w zakładce <0>Oso
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Checking identity storage…"
 msgstr "Sprawdzanie miejsca zajmowanego przez osobniki…"
+
+#: src/lib/server/configuration/store.ts
+msgid "This identity preset names nobody at places."
+msgstr "Ten zestaw ustawień osobników nie nazywa nikogo w miejscach."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Nobody has a name yet. Tap one in the live picture."
+msgstr "Nikt nie ma jeszcze nazwy. Stuknij osobnika na obrazie na żywo."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Across cameras"
+msgstr "Na wszystkich kamerach"

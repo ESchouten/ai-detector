@@ -586,7 +586,7 @@ class AgrigateConfig(_ConfigModel):
         description="Per camera source, the area in its picture of each place "
         "where the farm service says who is, such as a milking robot, by the "
         "name or ID the service gives the place. An individual that a detector "
-        "tracks and outlines there gets the place's name for her as she leaves.",
+        "tracks and outlines there gets the place's name for it as it leaves.",
     )
     exits: dict[NonEmptyString, dict[NonEmptyString, Point | Area]] = Field(
         default_factory=dict,
@@ -594,8 +594,9 @@ class AgrigateConfig(_ConfigModel):
         description="Per camera source, the point in its picture where an "
         "individual comes out of such a place, as x, y fractions of the "
         "picture's width and height, for a place where the camera hardly sees "
-        "who stands in it. The individual whose box comes over that point "
-        "gets the place's name for her, instead of the one that leaves the "
+        "who stands in it. The individual whose outline comes over that point "
+        "(or whose box does, when already seen inside the place's own area) "
+        "gets the place's name for it, instead of the one that leaves the "
         "place's own area, which then need not be marked: without it, only an "
         "individual the camera first sees there has come out. An area, as an "
         "earlier version marked, counts as its middle. On a camera where "
@@ -624,13 +625,17 @@ class ProvidersConfig(_ConfigModel):
         "the number on its tag, and name it so; each reader by a name of its "
         "own, such as ear-tag, under which it names.",
     )
-    departure: DepartureConfig = Field(
+    departure: DepartureConfig | None = Field(
+        default=None,
         description="When an individual has left a provider's place and gets "
-        "the name the provider gave there."
+        "the name the provider gave there. Required together with `finding` "
+        "when naming individuals at places.",
     )
-    finding: FindingConfig = Field(
+    finding: FindingConfig | None = Field(
+        default=None,
         description="How the point where an individual comes out of a "
-        "provider's place is found on a camera where it is not marked."
+        "provider's place is found on a camera where it is not marked. "
+        "Required together with `departure` when naming individuals at places.",
     )
 
     @field_validator("readers")
@@ -639,6 +644,20 @@ class ProvidersConfig(_ConfigModel):
         if taken := {"person", "agrigate"} & value.keys():
             raise ValueError(f"A reader cannot be called {min(taken)}")
         return value
+
+    @model_validator(mode="after")
+    def place_rules_complete(self) -> ProvidersConfig:
+        if (self.departure is None) != (self.finding is None):
+            raise ValueError(
+                "providers.departure and providers.finding must be set together"
+            )
+        if self.agrigate is not None and (
+            self.departure is None or self.finding is None
+        ):
+            raise ValueError(
+                "providers.agrigate requires providers.departure and providers.finding"
+            )
+        return self
 
 
 class VisitConfig(_ConfigModel):
@@ -738,8 +757,9 @@ class IndividualsConfig(_ConfigModel):
         "few hundred pixels across.",
     )
     providers: ProvidersConfig = Field(
+        default_factory=ProvidersConfig,
         description="What else says who an individual is: a place that knows "
-        "who is there, or the name it carries on itself."
+        "who is there, or the name it carries on itself.",
     )
     pictures: PicturesConfig = Field(
         description="Which pictures are kept of an individual that came by a "

@@ -111,7 +111,7 @@ IR_GAIN_MAX = 3.0
 DAY_ONE_HOURS = 3
 # Above this many named sightings, recompute the naming threshold off the lock.
 SYNC_THRESHOLD_MAX = 50
-# Source-time interval between live barn-wide seen.json snapshots when active
+# Source-time interval between live cross-camera seen.json snapshots when active
 # tracks have not otherwise changed, and when a camera stays empty.
 SEEN_INTERVAL = 5.0
 SEEN_IDLE = 30.0
@@ -370,7 +370,7 @@ def _session_length(records: Iterable[SightingRecord]) -> int:
 
 
 def _name_key(name: str) -> tuple[int, int, str]:
-    """Order numeric cow numbers numerically, then other names alphabetically."""
+    """Order numeric names numerically, then other names alphabetically."""
     return (0, int(name), name) if name.isdigit() else (1, 0, name.lower())
 
 
@@ -2259,7 +2259,7 @@ class TrackIdentifier:
         self._named: dict[str, _Naming] = {}
         # Per source, the names its tracks last heard what people said from.
         self._heard: dict[str, Known] = {}
-        # Per source, coalesced state for barn-wide seen.json snapshots.
+        # Per source, coalesced state for cross-camera seen.json snapshots.
         self._seen_state: dict[
             str,
             tuple[

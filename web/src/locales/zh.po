@@ -4510,10 +4510,6 @@ msgstr "未见到"
 msgid "Waiting for pictures"
 msgstr "等待画面"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Across the barn"
-msgstr "整个牛舍"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "# let-out"
 msgid_plural "# let-outs"
@@ -4678,3 +4674,15 @@ msgstr "已命名的记录会一直保留，直到您在<0>身份</0>页面中�
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Checking identity storage…"
 msgstr "正在检查身份存储空间…"
+
+#: src/lib/server/configuration/store.ts
+msgid "This identity preset names nobody at places."
+msgstr "此身份预设不会在位置处命名个体。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Nobody has a name yet. Tap one in the live picture."
+msgstr "目前还没有已命名的个体。请在实时画面中点按一个个体。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Across cameras"
+msgstr "所有摄像头概览"

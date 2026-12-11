@@ -10,8 +10,8 @@ import {
 	providerInput,
 	renameIdentityInput,
 	sightingIdInput,
-	type BarnSeen,
-	type ProviderPlace
+	type ProviderPlace,
+	type SeenAcross
 } from '$lib/individuals';
 import { ConfigurationError } from '$lib/configuration';
 import { agrigatePlaces } from '$lib/server/agrigate';
@@ -38,6 +38,12 @@ export const getIdentitiesFollowed = query(
 export const getIdentitiesRecognised = query(
 	async () => !!(await configuration.read()).config.individuals?.model
 );
+
+/** Whether the active identity settings declare place departure and exit-finding rules. */
+export const getIdentityPlaces = query(async () => {
+	const providers = (await configuration.read()).config.individuals?.providers;
+	return Boolean(providers?.departure && providers.finding);
+});
 
 /**
  * The identity presets to choose from, each with its modes and whether it brings the detector
@@ -99,7 +105,7 @@ export const getNamedIdentities = query(async () => (await individuals.overview(
 export const getIdentityNames = query(() => individuals.nameList());
 
 /** Recognised individuals currently tracked per camera, and where each named individual was last seen. */
-export const getBarnSeen = query(async (): Promise<BarnSeen> => {
+export const getSeenAcross = query(async (): Promise<SeenAcross> => {
 	const [{ app, config }, snapshot] = await Promise.all([configuration.read(), individuals.seen()]);
 	const byKey = new Map<string, { id: string; label: string }>();
 	const watched = app.streams.filter((camera) => {
@@ -124,7 +130,7 @@ export const getBarnSeen = query(async (): Promise<BarnSeen> => {
 			unnamed: entry?.unnamed ?? 0
 		};
 	});
-	const last: BarnSeen['last'] = {};
+	const last: SeenAcross['last'] = {};
 	for (const [name, entry] of Object.entries(snapshot.last)) {
 		const cam = byKey.get(entry.camera);
 		last[name] = {

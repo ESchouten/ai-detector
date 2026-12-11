@@ -26,7 +26,7 @@
           "title": "Token"
         },
         "places": {
-          "description": "Per camera source, the area in its picture of each place where the farm service says who is, such as a milking robot, by the name or ID the service gives the place. An individual that a detector tracks and outlines there gets the place's name for her as she leaves.",
+          "description": "Per camera source, the area in its picture of each place where the farm service says who is, such as a milking robot, by the name or ID the service gives the place. An individual that a detector tracks and outlines there gets the place's name for it as it leaves.",
           "patternProperties": {
             "\\S": {
               "patternProperties": {
@@ -59,7 +59,7 @@
           "type": "object"
         },
         "exits": {
-          "description": "Per camera source, the point in its picture where an individual comes out of such a place, as x, y fractions of the picture's width and height, for a place where the camera hardly sees who stands in it. The individual whose box comes over that point gets the place's name for her, instead of the one that leaves the place's own area, which then need not be marked: without it, only an individual the camera first sees there has come out. An area, as an earlier version marked, counts as its middle. On a camera where neither is marked for a place, the point is found by itself (`providers.finding`).",
+          "description": "Per camera source, the point in its picture where an individual comes out of such a place, as x, y fractions of the picture's width and height, for a place where the camera hardly sees who stands in it. The individual whose outline comes over that point (or whose box does, when already seen inside the place's own area) gets the place's name for it, instead of the one that leaves the place's own area, which then need not be marked: without it, only an individual the camera first sees there has come out. An area, as an earlier version marked, counts as its middle. On a camera where neither is marked for a place, the point is found by itself (`providers.finding`).",
           "patternProperties": {
             "\\S": {
               "patternProperties": {
@@ -623,7 +623,6 @@
       },
       "required": [
         "labels",
-        "providers",
         "pictures"
       ],
       "title": "IndividualsConfig",
@@ -732,18 +731,30 @@
           "type": "object"
         },
         "departure": {
-          "$ref": "#/$defs/DepartureConfig",
-          "description": "When an individual has left a provider's place and gets the name the provider gave there."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DepartureConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When an individual has left a provider's place and gets the name the provider gave there. Required together with `finding` when naming individuals at places."
         },
         "finding": {
-          "$ref": "#/$defs/FindingConfig",
-          "description": "How the point where an individual comes out of a provider's place is found on a camera where it is not marked."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FindingConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How the point where an individual comes out of a provider's place is found on a camera where it is not marked. Required together with `departure` when naming individuals at places."
         }
       },
-      "required": [
-        "departure",
-        "finding"
-      ],
       "title": "ProvidersConfig",
       "type": "object"
     },

@@ -239,12 +239,20 @@ def _open_places(
     is, watched anew for every detector that follows the source's tracks: the
     ones marked on the source as it is configured, and the others by the exit
     that was or will be found for them on the source as it is watched."""
-    settings = None if config is None else config.providers.agrigate
-    if config is None or register is None or settings is None:
+    if config is None or register is None:
         return lambda configured, source: None
+    providers = config.providers
+    if (
+        providers.agrigate is None
+        or providers.departure is None
+        or providers.finding is None
+    ):
+        return lambda configured, source: None
+    settings = providers.agrigate
+    rules = providers.departure
+    finding = providers.finding
     provider = Agrigate(settings)
     resources.enter_context(provider.following())
-    rules = config.providers.departure
     places, exits = settings.places, settings.exits
     configured_peers = [
         name
@@ -267,7 +275,7 @@ def _open_places(
         ],
         provider,
         rules,
-        config.providers.finding,
+        finding,
         kept.get(source, {}),
     )
 

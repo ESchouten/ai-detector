@@ -392,3 +392,26 @@ def test_a_reader_has_a_name_its_three_models_as_onnx_and_its_numbers():
     for name in ("person", "agrigate", "Ear tag", ""):
         with pytest.raises(ValidationError):
             providers({name: tag})
+
+
+def test_place_provider_rules_are_optional_paired_and_required_for_agrigate():
+    base = cow()
+    base.pop("providers", None)
+    minimal = IndividualsConfig(**base)
+    assert minimal.providers.departure is None
+    assert minimal.providers.finding is None
+    assert minimal.providers.agrigate is None
+
+    full = cow()["providers"]
+    for invalid in (
+        {"departure": full["departure"]},
+        {"finding": full["finding"]},
+        {"agrigate": {}},
+        {"agrigate": {}, "departure": full["departure"]},
+        {"agrigate": {}, "finding": full["finding"]},
+    ):
+        with pytest.raises(ValidationError):
+            IndividualsConfig(**(base | {"providers": invalid}))
+
+    connected = IndividualsConfig(**(base | {"providers": full | {"agrigate": {}}}))
+    assert connected.providers.agrigate is not None

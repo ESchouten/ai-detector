@@ -6,9 +6,9 @@ import type { IndividualsFolder, NamedSighting } from './individuals-folder.ts';
 import { isMissingFile, readJson, writeJson } from './json-file.ts';
 import { zipDownload, type ZipEntry } from './zip-download.ts';
 
-/** What tells this farm's exports from another's, and the key its names are turned into codes with. */
+/** What tells this installation's exports from another's, and the key its names are turned into codes with. */
 interface Sharing {
-	farm: string;
+	installation: string;
 	secret: string;
 }
 
@@ -16,25 +16,27 @@ interface Sharing {
 async function sharing(folder: IndividualsFolder): Promise<Sharing> {
 	const file = path.join(folder.directory, 'sharing.json');
 	const saved = await readJson<Sharing>(file);
-	if (saved) return saved;
-	const made = { farm: randomBytes(4).toString('hex'), secret: randomBytes(32).toString('hex') };
+	if (saved?.installation && saved.secret) return saved;
+	const made = {
+		installation: randomBytes(4).toString('hex'),
+		secret: randomBytes(32).toString('hex')
+	};
 	await writeJson(file, made);
 	return made;
 }
 
 /**
- * The pictures of the named sightings and a manifest.json that says who is on each, as the
- * exports of KoeHerkenning Open do, so its `samenvoegen.py` merges the ZIPs of several farms
- * without doubles. Names stay on the farm: an individual is `<farm>-<code>`, the code being an
- * HMAC of its name that only this installation's key gives.
+ * The pictures of the named sightings and a manifest.json describing each picture and its
+ * anonymised individual code. Names stay on this installation: an individual is
+ * `<installation>-<code>`, the code being an HMAC of its name from this installation's key.
  */
 async function* identityFiles(
 	folder: IndividualsFolder,
 	named: NamedSighting[],
-	{ farm, secret }: Sharing
+	{ installation, secret }: Sharing
 ): AsyncGenerator<ZipEntry> {
 	const code = (name: string) =>
-		`${farm}-${createHmac('sha256', secret).update(`nr:${name}`).digest('hex').slice(0, 16)}`;
+		`${installation}-${createHmac('sha256', secret).update(`id:${name}`).digest('hex').slice(0, 16)}`;
 	const photos = [];
 	for (const sighting of named) {
 		for (let crop = 1; crop <= sighting.crops; crop++) {
@@ -49,10 +51,10 @@ async function* identityFiles(
 				if (isMissingFile(error)) continue;
 				throw error;
 			}
-			const name = `foto/${sighting.id}/crop-${crop}.jpg`;
+			const name = `photos/${sighting.id}/crop-${crop}.jpg`;
 			photos.push({
-				key: `${farm}:${sighting.id}-${crop}`,
-				cow: code(sighting.name),
+				key: `${installation}:${sighting.id}-${crop}`,
+				individual: code(sighting.name),
 				label: sighting.label,
 				t: new Date(sighting.seen).getTime() / 1000,
 				camera: sighting.camera,
@@ -72,13 +74,11 @@ async function* identityFiles(
 		app: 'AI Detector',
 		version,
 		created: new Date().toISOString(),
-		farm_id: farm,
-		parts: 1,
-		part: 1,
+		installation_id: installation,
 		identity:
-			"cow = farm_id + '-' + HMAC-SHA256(farm secret, 'nr:' + name)[:16]; no names or numbers",
-		photo_key: "farm_id + ':' + sighting id + '-' + picture; sha256 = hash of the jpg",
-		label: 'the class the individual was tracked as; cow is the field for any class',
+			"individual = installation_id + '-' + HMAC-SHA256(installation secret, 'id:' + name)[:16]; no names or numbers",
+		photo_key: "installation_id + ':' + sighting id + '-' + picture; sha256 = hash of the jpg",
+		label: 'the class the individual was tracked as; individual is the field for any class',
 		source:
 			'who gave the name: person, a reader by its name, such as ear-tag, or an identity provider, such as agrigate',
 		track:
@@ -88,7 +88,7 @@ async function* identityFiles(
 			'true when every saved crop was monochrome (e.g. night infrared), or null if unrecorded',
 		outline: 'the individual in the picture, as x, y points in its pixels',
 		photos,
-		cows: [...new Set(photos.map((photo) => photo.cow))].sort()
+		individuals: [...new Set(photos.map((photo) => photo.individual))].sort()
 	};
 	yield { name: 'manifest.json', content: JSON.stringify(manifest, null, 1) };
 }
@@ -101,7 +101,7 @@ export async function exportIdentities(
 	if (!named.length) return new Response('No identities named yet.', { status: 404 });
 	const shared = await sharing(folder);
 	return zipDownload(
-		`AI-Detector-identities-${shared.farm}-${new Date().toISOString().slice(0, 10)}.zip`,
+		`AI-Detector-identities-${shared.installation}-${new Date().toISOString().slice(0, 10)}.zip`,
 		identityFiles(folder, named, shared),
 		request
 	);

@@ -804,24 +804,26 @@ test('the named sightings are exported with a code for each individual, not its 
 		return { response, files, manifest };
 	}
 	const { response, files, manifest } = await exported();
-	const farm: string = manifest.farm_id;
-	assert.match(farm, /^[a-f0-9]{8}$/);
+	const installation: string = manifest.installation_id;
+	assert.match(installation, /^[a-f0-9]{8}$/);
+	assert.equal('parts' in manifest, false);
+	assert.equal('part' in manifest, false);
 	assert.match(
 		response.headers.get('content-disposition')!,
-		new RegExp(`filename="AI-Detector-identities-${farm}-\\d{4}-\\d\\d-\\d\\d\\.zip"`)
+		new RegExp(`filename="AI-Detector-identities-${installation}-\\d{4}-\\d\\d-\\d\\d\\.zip"`)
 	);
 	// Only pictures of named sightings, and nothing that says who they are called.
 	assert.deepEqual(Object.keys(files).sort(), [
-		`foto/${id('1')}/crop-1.jpg`,
-		`foto/${id('2')}/crop-1.jpg`,
-		`foto/${id('3')}/crop-1.jpg`,
-		'manifest.json'
+		'manifest.json',
+		`photos/${id('1')}/crop-1.jpg`,
+		`photos/${id('2')}/crop-1.jpg`,
+		`photos/${id('3')}/crop-1.jpg`
 	]);
 	assert.doesNotMatch(JSON.stringify(manifest), /"412"|"87"/);
 	const [first, second, third] = manifest.photos;
 	assert.deepEqual(first, {
-		key: `${farm}:${id('1')}-1`,
-		cow: first.cow,
+		key: `${installation}:${id('1')}-1`,
+		individual: first.individual,
 		label: 'cow',
 		t: new Date('2026-10-01T12:00:00').getTime() / 1000,
 		camera: 'c'.repeat(12),
@@ -830,19 +832,23 @@ test('the named sightings are exported with a code for each individual, not its 
 		confirmed: false,
 		monochrome: null,
 		visit: id('1'),
-		file: `foto/${id('1')}/crop-1.jpg`,
+		file: `photos/${id('1')}/crop-1.jpg`,
 		// The SHA-256 of the picture, by which a receiver leaves out one it already has.
 		sha256: createHash('sha256').update('picture').digest('hex'),
 		outline
 	});
-	assert.match(first.cow, new RegExp(`^${farm}-[a-f0-9]{16}$`));
-	assert.equal(second.cow, first.cow);
-	assert.notEqual(third.cow, first.cow);
+	assert.match(first.individual, new RegExp(`^${installation}-[a-f0-9]{16}$`));
+	assert.equal(second.individual, first.individual);
+	assert.notEqual(third.individual, first.individual);
 	assert.deepEqual([second.source, third.source], ['person', 'ear-tag']);
-	assert.deepEqual(manifest.cows, [first.cow, third.cow].sort());
+	assert.deepEqual(manifest.individuals, [first.individual, third.individual].sort());
 
 	// The same individual keeps its code in the next export.
-	assert.deepEqual((await exported()).manifest.cows, manifest.cows);
+	assert.deepEqual((await exported()).manifest.individuals, manifest.individuals);
+	// A stale sharing.json lacking `installation` is regenerated rather than emitting `undefined`.
+	await writeJson(path.join(directory, 'sharing.json'), { farm: 'deadbeef', secret: '00' });
+	const regenerated = (await exported()).manifest;
+	assert.match(regenerated.installation_id, /^[a-f0-9]{8}$/);
 });
 
 test('seen snapshot and exit-finder progress default empty and read detector files', async (t) => {
@@ -1032,4 +1038,45 @@ test('nameLookup distinguishes assigned names, present unnamed sightings, discar
 	assert.equal(lookup(id('2')), null);
 	assert.equal(lookup(id('3')), undefined);
 	assert.equal(lookup(id('4')), null);
+});
+
+test('switching to an identity preset without place rules parks Agrigate in app.json and restores it on return', async (t) => {
+	const { files, store } = await settingsStore(t);
+	const source = 'rtsp://camera.local/barn';
+	await writeJson(files.config, {
+		detectors: [
+			{
+				detection: { source: [source] },
+				yolo: { model: 'yolo26l-seg.pt', task: 'segment', tracking: true }
+			}
+		]
+	});
+	await writeJson(files.app, { streams: [{ id: 'cam-1', source, label: 'Camera 1' }] });
+	const withPlaces = cowIndividuals();
+	const { providers: _unused, ...withoutPlaces } = withPlaces;
+	void _unused;
+	const cow = identityFromFile('cow.json', { individuals: withPlaces });
+	const dog = identityFromFile('dog.json', { individuals: { ...withoutPlaces, labels: ['dog'] } });
+	const connection = { url: 'http://192.168.1.20:8099', token: 'secret' };
+
+	await store.saveIdentity(cow);
+	await store.saveIdentityProvider(connection);
+	await store.savePlace({ camera: 'cam-1', place: 'Gate 1', exit: [0.4, 0.5] });
+
+	await store.saveIdentity(dog);
+	let saved = await store.read();
+	assert.equal(saved.config.individuals?.providers?.agrigate, undefined);
+	assert.equal(saved.config.individuals?.providers, undefined);
+	assert.deepEqual(saved.app.agrigate?.url, connection.url);
+	assert.deepEqual(saved.app.agrigate?.exits?.[source]?.['Gate 1'], [0.4, 0.5]);
+	await assert.rejects(store.saveIdentityProvider(connection), /names nobody at places/);
+
+	await store.saveIdentity(cow);
+	saved = await store.read();
+	assert.equal(saved.app.agrigate, undefined);
+	assert.equal(saved.config.individuals?.providers?.agrigate?.url, connection.url);
+	assert.deepEqual(
+		saved.config.individuals?.providers?.agrigate?.exits?.[source]?.['Gate 1'],
+		[0.4, 0.5]
+	);
 });

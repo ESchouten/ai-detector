@@ -4565,10 +4565,6 @@ msgstr "Нікого не видно"
 msgid "Waiting for pictures"
 msgstr "Очікування зображень"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Across the barn"
-msgstr "По всьому корівнику"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "# let-out"
 msgid_plural "# let-outs"
@@ -4739,3 +4735,15 @@ msgstr "Названі спостереження зберігаються, до
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Checking identity storage…"
 msgstr "Перевірка обсягу сховища особин…"
+
+#: src/lib/server/configuration/store.ts
+msgid "This identity preset names nobody at places."
+msgstr "Цей пресет особин не називає нікого на місцях."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Nobody has a name yet. Tap one in the live picture."
+msgstr "Ще ніхто не має імені. Торкніться особини на зображенні наживо."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Across cameras"
+msgstr "На всіх камерах"

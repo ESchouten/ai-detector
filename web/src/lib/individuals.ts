@@ -72,7 +72,7 @@ export interface SuspectSighting {
 	quarantined: boolean;
 }
 
-export interface BarnSuspect {
+export interface SuspectAcross {
 	sighting: Sighting;
 	reference: Sighting | null;
 	given: string;
@@ -113,7 +113,7 @@ export interface SeenSnapshot {
 	quarantined: string[];
 }
 
-export interface BarnCameraSeen {
+export interface CameraSeenAcross {
 	id: string;
 	label: string;
 	updated: string | null;
@@ -121,19 +121,19 @@ export interface BarnCameraSeen {
 	unnamed: number;
 }
 
-export interface BarnLastSeen {
+export interface LastSeenAcross {
 	camera: string;
 	cameraLabel: string;
 	seen: string;
 	sighting: string;
 }
 
-export interface BarnSeen {
+export interface SeenAcross {
 	threshold: number | null;
 	gray: GraySeen | null;
-	cameras: BarnCameraSeen[];
-	last: Record<string, BarnLastSeen>;
-	suspects: BarnSuspect[];
+	cameras: CameraSeenAcross[];
+	last: Record<string, LastSeenAcross>;
+	suspects: SuspectAcross[];
 }
 
 export interface IndividualsOverview {

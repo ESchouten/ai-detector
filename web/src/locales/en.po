@@ -4529,10 +4529,6 @@ msgstr "None seen"
 msgid "Waiting for pictures"
 msgstr "Waiting for pictures"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Across the barn"
-msgstr "Across the barn"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "# let-out"
 msgid_plural "# let-outs"
@@ -4699,3 +4695,15 @@ msgstr "Named sightings stay until you delete them on <0>Identities</0>. Unnamed
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Checking identity storage…"
 msgstr "Checking identity storage…"
+
+#: src/lib/server/configuration/store.ts
+msgid "This identity preset names nobody at places."
+msgstr "This identity preset names nobody at places."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Nobody has a name yet. Tap one in the live picture."
+msgstr "Nobody has a name yet. Tap one in the live picture."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Across cameras"
+msgstr "Across cameras"

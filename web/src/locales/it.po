@@ -4547,10 +4547,6 @@ msgstr "Nessuna vista"
 msgid "Waiting for pictures"
 msgstr "In attesa di immagini"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Across the barn"
-msgstr "In tutta la stalla"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "# let-out"
 msgid_plural "# let-outs"
@@ -4719,3 +4715,15 @@ msgstr "Gli avvistamenti con nome restano finché non li elimini in <0>Identità
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Checking identity storage…"
 msgstr "Controllo dello spazio per le identità…"
+
+#: src/lib/server/configuration/store.ts
+msgid "This identity preset names nobody at places."
+msgstr "Questo preset di identità non assegna nomi ai luoghi."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Nobody has a name yet. Tap one in the live picture."
+msgstr "Nessuno ha ancora un nome. Toccane uno nell’immagine in diretta."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Across cameras"
+msgstr "Su tutte le telecamere"

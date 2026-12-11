@@ -2,12 +2,12 @@ import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import {
 	canonicalName,
-	type BarnSuspect,
 	type IndividualsOverview,
 	type NamedIndividual,
 	type PlaceTally,
 	type SeenSnapshot,
 	type Sighting,
+	type SuspectAcross,
 	type SuspectSighting
 } from '../individuals.ts';
 import { isMissingFile, readJson, writeJson } from './json-file.ts';
@@ -223,7 +223,7 @@ export class IndividualsFolder {
 	async pendingSuspects(
 		suspects: SuspectSighting[],
 		quarantined: string[] = []
-	): Promise<BarnSuspect[]> {
+	): Promise<SuspectAcross[]> {
 		if (!suspects.length) return [];
 		const { own, provided, discarded } = await this.#given();
 		const active = suspects.filter(

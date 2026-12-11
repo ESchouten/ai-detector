@@ -324,13 +324,17 @@ export class ConfigurationStore {
 			if (!config.individuals)
 				throw new ConfigurationError('Turn on identities before connecting an identity provider.');
 			const providers = config.individuals.providers;
-			if (!input) delete providers.agrigate;
-			else
-				providers.agrigate = {
-					...providers.agrigate,
-					url: input.url,
-					token: input.token || null
-				};
+			if (!input) {
+				if (providers) delete providers.agrigate;
+				return;
+			}
+			if (!providers?.departure || !providers.finding)
+				throw new ConfigurationError('This identity preset names nobody at places.');
+			providers.agrigate = {
+				...providers.agrigate,
+				url: input.url,
+				token: input.token || null
+			};
 		});
 	}
 

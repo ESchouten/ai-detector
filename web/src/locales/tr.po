@@ -4529,10 +4529,6 @@ msgstr "Görülen yok"
 msgid "Waiting for pictures"
 msgstr "Görüntü bekleniyor"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Across the barn"
-msgstr "Ahır genelinde"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "# let-out"
 msgid_plural "# let-outs"
@@ -4699,3 +4695,15 @@ msgstr "Adlandırılan gözlemler, siz onları <0>Kimlikler</0> sayfasından sil
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Checking identity storage…"
 msgstr "Kimlik depolama alanı kontrol ediliyor…"
+
+#: src/lib/server/configuration/store.ts
+msgid "This identity preset names nobody at places."
+msgstr "Bu kimlik ön ayarı konumlarda kimseyi adlandırmaz."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Nobody has a name yet. Tap one in the live picture."
+msgstr "Henüz kimsenin adı yok. Canlı görüntüde birine dokunun."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Across cameras"
+msgstr "Tüm kameralarda"

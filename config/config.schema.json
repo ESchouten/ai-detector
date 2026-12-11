@@ -707,6 +707,40 @@
     "ProvidersConfig": {
       "additionalProperties": false,
       "description": "What else says who an individual is, besides its looks: identity\nproviders.",
+      "if": {
+        "anyOf": [
+          {
+            "properties": {
+              "agrigate": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "agrigate"
+            ]
+          },
+          {
+            "properties": {
+              "departure": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "departure"
+            ]
+          },
+          {
+            "properties": {
+              "finding": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "finding"
+            ]
+          }
+        ]
+      },
       "properties": {
         "agrigate": {
           "anyOf": [
@@ -754,6 +788,20 @@
           "default": null,
           "description": "How the point where an individual comes out of a provider's place is found on a camera where it is not marked. Required together with `departure` when naming individuals at places."
         }
+      },
+      "then": {
+        "properties": {
+          "departure": {
+            "type": "object"
+          },
+          "finding": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "departure",
+          "finding"
+        ]
       },
       "title": "ProvidersConfig",
       "type": "object"

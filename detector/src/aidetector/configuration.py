@@ -614,6 +614,24 @@ class ProvidersConfig(_ConfigModel):
     """What else says who an individual is, besides its looks: identity
     providers."""
 
+    model_config = ConfigDict(
+        json_schema_extra={
+            "if": {
+                "anyOf": [
+                    {"required": [name], "properties": {name: {"type": "object"}}}
+                    for name in ("agrigate", "departure", "finding")
+                ]
+            },
+            "then": {
+                "required": ["departure", "finding"],
+                "properties": {
+                    "departure": {"type": "object"},
+                    "finding": {"type": "object"},
+                },
+            },
+        }
+    )
+
     agrigate: AgrigateConfig | None = Field(
         default=None,
         description="Name the individuals that leave a place where Agrigate's "

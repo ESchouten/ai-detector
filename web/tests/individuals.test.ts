@@ -1053,10 +1053,10 @@ test('switching to an identity preset without place rules parks Agrigate in app.
 	});
 	await writeJson(files.app, { streams: [{ id: 'cam-1', source, label: 'Camera 1' }] });
 	const withPlaces = cowIndividuals();
-	const { providers: _unused, ...withoutPlaces } = withPlaces;
-	void _unused;
+	const withoutPlaces = { ...withPlaces, labels: ['dog'] };
+	delete withoutPlaces.providers;
 	const cow = identityFromFile('cow.json', { individuals: withPlaces });
-	const dog = identityFromFile('dog.json', { individuals: { ...withoutPlaces, labels: ['dog'] } });
+	const dog = identityFromFile('dog.json', { individuals: withoutPlaces });
 	const connection = { url: 'http://192.168.1.20:8099', token: 'secret' };
 
 	await store.saveIdentity(cow);

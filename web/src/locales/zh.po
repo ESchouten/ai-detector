@@ -4090,6 +4090,7 @@ msgstr "撤销角点"
 
 #: src/lib/components/detection-area.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
 msgid "Clear"
 msgstr "清除"
 
@@ -4411,11 +4412,6 @@ msgstr "标记这个点"
 
 #. 0: place.name
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "This point was found by itself, from where the individuals {0} let out were first seen."
-msgstr "这个点是自动找到的：根据 {0} 放出的个体最初被看到的位置。"
-
-#. 0: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
 msgid "Without a point it is found by itself, once {0} has let out enough individuals."
 msgstr "没有点时，只要 {0} 放出足够多的个体，就会自动找到。"
 
@@ -4424,6 +4420,7 @@ msgstr "没有点时，只要 {0} 放出足够多的个体，就会自动找到�
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/> <1/> <2/>"
 msgstr "点按个体从 {0} 出来的位置，就在门外。摄像头在那里首次看到的个体会得到 {1} 给出的名字。<0/> <1/> <2/>"
 
+#: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Find it by itself"
 msgstr "自动查找"
@@ -4686,3 +4683,32 @@ msgstr "所有摄像头概览"
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
 msgstr "将每个已命名身份的照片以及包含其名称的清单下载为一个 ZIP 文件。"
+
+#. 0: ignored.map((camera) => camera.label).join(', ')
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Off on {0}"
+msgstr "已在 {0} 上关闭"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Not on this camera"
+msgstr "不在此摄像头上"
+
+#. 0: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "{0} is turned off on this camera. Tap where an individual comes out to use this camera again."
+msgstr "{0} 已在此摄像头上关闭。点击个体走出的位置即可重新使用此摄像头。"
+
+#. 0: place.name; 1: markedElsewhere.join(', ')
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "{0} is marked on {1}, so this camera is not used. Tap where an individual comes out to add this camera too."
+msgstr "{0} 已在 {1} 上标记，因此不使用此摄像头。点击个体走出的位置也可添加此摄像头。"
+
+#. 0: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "This point was found by itself, from where the individuals {0} let out were first seen. Save it to keep using only this camera."
+msgstr "此点是根据首次看到由 {0} 放出的个体的位置自动找到的。保存后将仅继续使用此摄像头。"
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Remove"
+msgstr "移除"

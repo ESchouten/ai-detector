@@ -340,9 +340,9 @@ export class ConfigurationStore {
 
 	/**
 	 * Mark where an individual comes out of a place of the identity provider in a camera's picture,
-	 * or with `null` take the mark off, for the detector to find it by itself: the detector then
-	 * starts again, because it reads what it found only as it starts. The place's own area, which an
-	 * earlier version marked as well, goes: it would still decide who gets the name.
+	 * pass `false` to disable that place on this camera, or pass `null` to clear the entry (so the
+	 * detector restarts because it reads `exits.json` only on startup). Any legacy place polygon for
+	 * that camera is removed so it cannot override the exit choice.
 	 */
 	savePlace({ camera, place, exit }: v.InferInput<typeof placeInput>): Promise<void> {
 		return this.update(({ config, app }) => {

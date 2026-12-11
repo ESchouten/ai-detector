@@ -588,20 +588,24 @@ class AgrigateConfig(_ConfigModel):
         "name or ID the service gives the place. An individual that a detector "
         "tracks and outlines there gets the place's name for it as it leaves.",
     )
-    exits: dict[NonEmptyString, dict[NonEmptyString, Point | Area]] = Field(
-        default_factory=dict,
-        repr=False,
-        description="Per camera source, the point in its picture where an "
-        "individual comes out of such a place, as x, y fractions of the "
-        "picture's width and height, for a place where the camera hardly sees "
-        "who stands in it. The individual whose outline comes over that point "
-        "(or whose box does, when already seen inside the place's own area) "
-        "gets the place's name for it, instead of the one that leaves the "
-        "place's own area, which then need not be marked: without it, only an "
-        "individual the camera first sees there has come out. An area, as an "
-        "earlier version marked, counts as its middle. On a camera where "
-        "neither is marked for a place, the point is found by itself "
-        "(`providers.finding`).",
+    exits: dict[NonEmptyString, dict[NonEmptyString, Point | Area | Literal[False]]] = (
+        Field(
+            default_factory=dict,
+            repr=False,
+            description="Per camera source, the point in its picture where an "
+            "individual comes out of such a place, as x, y fractions of the "
+            "picture's width and height, for a place where the camera hardly "
+            "sees who stands in it. The individual whose outline comes over "
+            "that point (or whose box does, when already seen inside the "
+            "place's own area) gets the place's name for it, instead of the "
+            "one that leaves the place's own area, which then need not be "
+            "marked: without it, only an individual the camera first sees "
+            "there has come out. An area, as an earlier version marked, "
+            "counts as its middle. Set a place to false on a camera to leave "
+            "it off there. On a camera where neither is set for a place, the "
+            "point is found by itself (`providers.finding`) only while the "
+            "place is not marked on any other camera.",
+        )
     )
 
     @field_validator("url")

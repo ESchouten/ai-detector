@@ -207,7 +207,10 @@ async function addDetectorsWord(
 	places: Map<string, ProviderPlace>,
 	streams: { id: string; source: string }[]
 ) {
-	// What the detector found counts on a camera where the place is not marked, as for the detector.
+	// Match the detector: once a place is marked on any camera, unmarked cameras stop finding or
+	// using automatic exits; an explicitly ignored camera (`false`) is skipped too.
+	const isMarkedAnywhere = (known: ProviderPlace) =>
+		Object.keys(known.exits).length > 0 || Object.keys(known.areas).length > 0;
 	const [foundExits, finding, tallies] = await Promise.all([
 		individuals.foundExits(),
 		individuals.findingProgress(),
@@ -215,18 +218,18 @@ async function addDetectorsWord(
 	]);
 	for (const [name, camera, exit] of marked(streams, foundExits)) {
 		const known = places.get(name);
-		if (known && !known.exits[camera] && !known.areas[camera]) known.found[camera] = exit;
+		if (known && !isMarkedAnywhere(known) && !known.ignored[camera]) known.found[camera] = exit;
 	}
 	for (const [name, camera, windows] of marked(streams, finding)) {
 		const known = places.get(name);
-		if (known && !known.exits[camera] && !known.areas[camera] && !known.found[camera])
+		if (known && !isMarkedAnywhere(known) && !known.ignored[camera] && !known.found[camera])
 			known.finding[camera] = windows;
 	}
-	// The detector tells of every place on every camera: the page shows what it tells only for the
-	// cameras a place is marked or found on.
+	// The detector tells of every place on every camera: show tallies only where the place is active.
 	for (const [name, camera, tally] of marked(streams, tallies)) {
 		const known = places.get(name);
-		if (known) known.named[camera] = tally;
+		if (known && (known.exits[camera] || known.areas[camera] || known.found[camera]))
+			known.named[camera] = tally;
 	}
 }
 
@@ -251,16 +254,20 @@ export const getIdentityProvider = query(async () => {
 				last: null,
 				areas: {},
 				exits: {},
+				ignored: {},
 				found: {},
 				finding: {},
 				named: {}
 			})
 			.get(name)!;
 	if (Array.isArray(known)) for (const told of known) Object.assign(place(told.name), told);
-	for (const [name, camera, area] of marked(app.streams, agrigate.places))
-		place(name).areas[camera] = area;
-	for (const [name, camera, exit] of marked(app.streams, agrigate.exits))
-		place(name).exits[camera] = exitPoint(exit);
+	for (const [name, camera, exit] of marked(app.streams, agrigate.exits)) {
+		if (exit === false) place(name).ignored[camera] = true;
+		else place(name).exits[camera] = exitPoint(exit);
+	}
+	for (const [name, camera, area] of marked(app.streams, agrigate.places)) {
+		if (!place(name).ignored[camera]) place(name).areas[camera] = area;
+	}
 	await addDetectorsWord(places, app.streams);
 	return {
 		url: agrigate.url ?? AGRIGATE_ADDRESS,
@@ -276,7 +283,7 @@ export const saveIdentityProvider = command(providerInput, (input) =>
 
 export const savePlace = command(placeInput, (input) =>
 	configurationAction(async () => {
-		// Clearing also takes out what the detector found or counted, so it starts anew.
+		// Clearing or turning off a camera also drops what the detector found or counted there.
 		if (!input.exit) {
 			const { app } = await configuration.read();
 			const source = app.streams.find((stream) => stream.id === input.camera)?.source;

@@ -17,7 +17,8 @@ export async function agrigatePlaces(settings: {
 	url?: string;
 	token?: string | null;
 }): Promise<
-	Omit<ProviderPlace, 'areas' | 'exits' | 'found' | 'finding' | 'named'>[] | ProviderProblem
+	| Omit<ProviderPlace, 'areas' | 'exits' | 'ignored' | 'found' | 'finding' | 'named'>[]
+	| ProviderProblem
 > {
 	const address = (settings.url ?? AGRIGATE_ADDRESS).replace(/\/+$/, '');
 	try {

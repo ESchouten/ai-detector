@@ -253,10 +253,22 @@ def _open_places(
     finding = providers.finding
     provider = Agrigate(settings)
     resources.enter_context(provider.following())
-    places, exits = settings.places, settings.exits
-    configured_peers = [
+    exits = settings.exits
+    active_exits: dict[str, dict[str, Point | Area]] = {
+        cam: {name: value for name, value in mapping.items() if value is not False}
+        for cam, mapping in exits.items()
+    }
+    active_places: dict[str, dict[str, Area]] = {
+        cam: {
+            name: area
+            for name, area in mapping.items()
+            if exits.get(cam, {}).get(name) is not False
+        }
+        for cam, mapping in settings.places.items()
+    }
+    marked_anywhere = [
         name
-        for mapping in (places, exits)
+        for mapping in (active_places, active_exits)
         for names in mapping.values()
         for name in names
     ]
@@ -265,18 +277,27 @@ def _open_places(
         [
             ProviderPlace(
                 name,
-                places.get(configured, {}).get(name),
+                active_places.get(configured, {}).get(name),
                 provider,
                 rules,
-                _exit(exits.get(configured, {}).get(name)),
-                peers=configured_peers,
+                _exit(active_exits.get(configured, {}).get(name)),
+                peers=marked_anywhere,
             )
-            for name in places.get(configured, {}) | exits.get(configured, {})
+            for name in active_places.get(configured, {})
+            | active_exits.get(configured, {})
         ],
         provider,
         rules,
         finding,
         kept.get(source, {}),
+        skip=(
+            *marked_anywhere,
+            *(
+                name
+                for name, value in exits.get(configured, {}).items()
+                if value is False
+            ),
+        ),
     )
 
 

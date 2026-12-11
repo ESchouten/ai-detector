@@ -169,6 +169,7 @@
 							(camera) => place.exits[camera.id] ?? place.areas[camera.id]
 						)}
 						{@const found = cameras.filter((camera) => place.found[camera.id])}
+						{@const ignored = cameras.filter((camera) => place.ignored[camera.id])}
 						<li
 							class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3 pb-3 last:pb-0"
 						>
@@ -193,7 +194,7 @@
 										Agrigate no longer knows this place.
 									{:else if marked.length}
 										Marked on {marked.map((camera) => camera.label).join(', ')}
-									{:else if !found.length}
+									{:else if !found.length && (!cameras.length || ignored.length < cameras.length)}
 										Where an individual comes out of it is found by itself, once it has let out
 										enough. Choose a camera to mark it yourself.
 									{/if}
@@ -201,6 +202,11 @@
 								{#if found.length}
 									<p class="text-sm text-muted-foreground">
 										Found by itself on {found.map((camera) => camera.label).join(', ')}
+									</p>
+								{/if}
+								{#if ignored.length}
+									<p class="text-sm text-muted-foreground">
+										Off on {ignored.map((camera) => camera.label).join(', ')}
 									</p>
 								{/if}
 								{#each cameras as camera (camera.id)}
@@ -235,6 +241,17 @@
 														)}
 												>
 													Find again
+												</Button>
+												<Button
+													variant="outline"
+													size="sm"
+													disabled={pending}
+													onclick={() =>
+														change(() =>
+															savePlace({ camera: camera.id, place: place.name, exit: false })
+														)}
+												>
+													Not on this camera
 												</Button>
 											</p>
 										{/if}
@@ -291,6 +308,12 @@
 			<PlaceExit
 				{camera}
 				{place}
+				ignored={!!place.ignored[camera.id]}
+				markedElsewhere={cameras
+					.filter(
+						(other) => other.id !== camera.id && (place.exits[other.id] ?? place.areas[other.id])
+					)
+					.map((other) => other.label)}
 				saving={pending}
 				onDone={(exit) => change(() => savePlace({ camera: camera.id, place: place.name, exit }))}
 			/>

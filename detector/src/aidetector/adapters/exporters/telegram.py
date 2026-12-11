@@ -11,7 +11,7 @@ from aidetector.domain.models import EventResult
 
 
 def _names(result: EventResult) -> str:
-    """A recognised individual's name, or her likeliest names as a question."""
+    """A recognised individual's name, or its likeliest names as a question."""
     if result.identification is None:
         return ""
     names = []

@@ -117,11 +117,27 @@ function watching(detector: DetectorConfig, watched?: Watched): DetectorConfig {
 	};
 }
 
+function individualsWithAgrigate(
+	individuals: IdentityPreset['individuals'],
+	agrigate: AgrigateConfig | undefined
+): { individuals: IdentityPreset['individuals']; parked?: AgrigateConfig } {
+	const providers = individuals.providers;
+	const supportsPlaces = Boolean(providers?.departure && providers.finding);
+	if (!providers) return { individuals: { ...individuals }, parked: agrigate };
+	return {
+		individuals: {
+			...individuals,
+			providers: { ...providers, ...(agrigate && supportsPlaces && { agrigate }) }
+		},
+		parked: supportsPlaces ? undefined : agrigate
+	};
+}
+
 /**
  * Turn identities on as a preset sets them, or off with `null`. A preset that brings a detector
  * puts it on the cameras `watched`, or leaves it on the ones it has, and turning off or choosing
  * a preset without one removes it. Agrigate stays as the installation connected it,
- * also while identities are off. Without `autoUpdate` the identities keep these settings when
+ * also while identities are off or the chosen preset has no place rules. Without `autoUpdate` the identities keep these settings when
  * the preset gets newer ones; left out, that stays as it was.
  */
 export function applyIdentity(
@@ -140,10 +156,9 @@ export function applyIdentity(
 		if (agrigate) app.agrigate = agrigate;
 		return;
 	}
-	config.individuals = {
-		...preset.individuals,
-		providers: { ...preset.individuals.providers, ...(agrigate && { agrigate }) }
-	};
+	const applied = individualsWithAgrigate(preset.individuals, agrigate);
+	config.individuals = applied.individuals;
+	if (applied.parked) app.agrigate = applied.parked;
 	app.identity = {
 		preset: preset.id,
 		presetVersion: identityVersion(preset.individuals, preset.detector),

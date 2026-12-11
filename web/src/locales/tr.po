@@ -4205,10 +4205,6 @@ msgid "Export identities"
 msgstr "Kimlikleri dışa aktar"
 
 #: src/routes/(admin)/detections/export-identities.svelte
-msgid "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
-msgstr "Modelin geliştirilmesi için paylaşmak üzere adlandırılmış her kimliğin fotoğraflarını tek bir ZIP dosyası olarak indirin. Adlar ve numaralar burada kalır: her kimliğe bir kod verilir."
-
-#: src/routes/(admin)/detections/export-identities.svelte
 msgid "# picture selected."
 msgid_plural "# pictures selected."
 msgstr[0] "# fotoğraf seçildi."
@@ -4529,10 +4525,6 @@ msgstr "Görülen yok"
 msgid "Waiting for pictures"
 msgstr "Görüntü bekleniyor"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Across the barn"
-msgstr "Ahır genelinde"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "# let-out"
 msgid_plural "# let-outs"
@@ -4699,3 +4691,19 @@ msgstr "Adlandırılan gözlemler, siz onları <0>Kimlikler</0> sayfasından sil
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Checking identity storage…"
 msgstr "Kimlik depolama alanı kontrol ediliyor…"
+
+#: src/lib/server/configuration/store.ts
+msgid "This identity preset names nobody at places."
+msgstr "Bu kimlik ön ayarı konumlarda kimseyi adlandırmaz."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Nobody has a name yet. Tap one in the live picture."
+msgstr "Henüz kimsenin adı yok. Canlı görüntüde birine dokunun."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Across cameras"
+msgstr "Tüm kameralarda"
+
+#: src/routes/(admin)/detections/export-identities.svelte
+msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
+msgstr "Adlandırılmış her kimliğin fotoğraflarını ve adlarını içeren bir manifest dosyasını tek bir ZIP dosyası olarak indirin."

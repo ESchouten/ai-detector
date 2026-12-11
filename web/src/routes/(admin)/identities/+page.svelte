@@ -20,12 +20,13 @@
 	import type { Identity } from '$lib/live-preview';
 	import LiveNaming from '$lib/components/live-naming.svelte';
 	import {
-		getBarnSeen,
 		getIdentitiesFollowed,
 		getIdentitiesRecognised,
 		getIdentityNames,
+		getIdentityPlaces,
 		getIdentityPresets,
 		getIdentityProvider,
+		getSeenAcross,
 		removeIdentity,
 		renameIdentity
 	} from '$lib/remote/identities.remote';
@@ -34,7 +35,7 @@
 
 	let { data, form } = $props();
 	const overview = $derived(data.overview);
-	// Names to list at most; a herd can have hundreds.
+	// Names to list at most; an installation can have hundreds.
 	const LISTED = 12;
 	const few = $derived(
 		overview.named
@@ -59,7 +60,7 @@
 		const seenTimer = setInterval(() => {
 			now = Date.now();
 			if (document.hidden) return;
-			void getBarnSeen()
+			void getSeenAcross()
 				.refresh()
 				.catch(() => undefined);
 		}, SEEN_REFRESH);
@@ -69,13 +70,14 @@
 		};
 	});
 	// Naming on more days helps a model recognise; without one the page does not ask for it.
-	const [on, recognised, provider, choice, barnSeen] = $derived(
+	const [on, recognised, places, provider, choice, seenAcross] = $derived(
 		await Promise.all([
 			getIdentitiesFollowed(),
 			getIdentitiesRecognised(),
+			getIdentityPlaces(),
 			getIdentityProvider(),
 			getIdentityPresets(),
-			getBarnSeen()
+			getSeenAcross()
 		])
 	);
 	const setup = resolve('/identities/setup');
@@ -85,7 +87,7 @@
 	const unnamed = $derived(!provider && !overview.named.length);
 	const activeByName = $derived.by(() => {
 		const active: Record<string, string> = {};
-		for (const entry of barnSeen.cameras) {
+		for (const entry of seenAcross.cameras) {
 			if (!isSeenFresh(entry.updated, now)) continue;
 			for (const individual of entry.individuals)
 				if (!(individual.name in active)) active[individual.name] = entry.label;
@@ -140,7 +142,7 @@
 	function refreshSeenAfter() {
 		return async ({ update }: { update: () => Promise<void> }) => {
 			await update();
-			await getBarnSeen()
+			await getSeenAcross()
 				.refresh()
 				.catch(() => undefined);
 		};
@@ -244,8 +246,12 @@
 					{/if}
 					{#if unnamed}
 						<li>
-							Nobody has a name yet. Connect an identity provider below, or tap one in the live
-							picture.
+							{#if places}
+								Nobody has a name yet. Connect an identity provider below, or tap one in the live
+								picture.
+							{:else}
+								Nobody has a name yet. Tap one in the live picture.
+							{/if}
 						</li>
 					{:else if provider?.problem}
 						<li>The identity provider does not answer, so its places name nobody.</li>
@@ -267,14 +273,14 @@
 			<Alert.Description>{failure}</Alert.Description>
 		</Alert.Root>
 	{/if}
-	{#if recognised && overview.named.length === 1 && barnSeen.threshold === null}
+	{#if recognised && overview.named.length === 1 && seenAcross.threshold === null}
 		<Alert.Root>
 			<Alert.Title>Name a second identity</Alert.Title>
 			<Alert.Description>
 				Alerts only suggest names until at least two identities have names.
 			</Alert.Description>
 		</Alert.Root>
-	{:else if recognised && overview.named.length && overview.namedDays < 2 && barnSeen.threshold === null}
+	{:else if recognised && overview.named.length && overview.namedDays < 2 && seenAcross.threshold === null}
 		<Alert.Root>
 			<Alert.Title>Name sightings from one more day</Alert.Title>
 			<Alert.Description>
@@ -282,7 +288,7 @@
 				or two days. From then on they name the identities they are sure of.
 			</Alert.Description>
 		</Alert.Root>
-	{:else if recognised && overview.named.length && barnSeen.threshold === null}
+	{:else if recognised && overview.named.length && seenAcross.threshold === null}
 		<Alert.Root>
 			<Alert.Title>Automatic naming is waiting</Alert.Title>
 			<Alert.Description>
@@ -290,7 +296,7 @@
 				surely enough. Name more of them on other days.
 			</Alert.Description>
 		</Alert.Root>
-	{:else if recognised && barnSeen.threshold !== null && barnSeen.gray?.threshold === null}
+	{:else if recognised && seenAcross.threshold !== null && seenAcross.gray?.threshold === null}
 		<Alert.Root>
 			<Alert.Title>Night naming is waiting</Alert.Title>
 			<Alert.Description>
@@ -321,11 +327,11 @@
 		{/each}
 	</datalist>
 
-	{#if on && barnSeen.cameras.length}
+	{#if on && seenAcross.cameras.length}
 		<section class="flex flex-col gap-3" aria-labelledby="identities-across">
-			<h2 id="identities-across" class="text-base font-semibold">Across the barn</h2>
+			<h2 id="identities-across" class="text-base font-semibold">Across cameras</h2>
 			<ul class="panel divide-y">
-				{#each barnSeen.cameras as entry (entry.id)}
+				{#each seenAcross.cameras as entry (entry.id)}
 					{@const fresh = isSeenFresh(entry.updated, now)}
 					<li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
 						<button
@@ -393,7 +399,7 @@
 		<LiveNaming bind:identity={naming} />
 	{/if}
 
-	{#if barnSeen.suspects.length}
+	{#if seenAcross.suspects.length}
 		<section class="flex flex-col gap-3" aria-labelledby="identities-suspects">
 			<div class="flex flex-col gap-1">
 				<h2 id="identities-suspects" class="text-base font-semibold">Check these names</h2>
@@ -402,7 +408,7 @@
 				</p>
 			</div>
 			<ul class="flex flex-col gap-3">
-				{#each barnSeen.suspects as suspect (suspect.sighting.id)}
+				{#each seenAcross.suspects as suspect (suspect.sighting.id)}
 					<li class="panel flex flex-col gap-3 p-4">
 						<div class="flex flex-wrap items-start gap-3">
 							<div class="flex flex-col gap-1">
@@ -470,7 +476,7 @@
 					<ul class="panel divide-y">
 						{#each filteredNamed as identity (identity.name)}
 							{@const activeCamera = activeByName[identity.name]}
-							{@const last = barnSeen.last[identity.name]}
+							{@const last = seenAcross.last[identity.name]}
 							<li>
 								<details class="group">
 									<summary
@@ -565,7 +571,7 @@
 		</section>
 	{/if}
 
-	{#if on}<IdentityProvider cameras={data.cameras} />{/if}
+	{#if on && places}<IdentityProvider cameras={data.cameras} />{/if}
 </section>
 
 <Dialog.Root

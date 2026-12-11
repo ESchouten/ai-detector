@@ -492,7 +492,7 @@ export interface IndividualsConfig {
 	 * Also compare coat details; needs pictures of individuals a few hundred pixels across.
 	 */
 	coat?: CoatConfig | null;
-	providers: ProvidersConfig;
+	providers?: ProvidersConfig;
 	pictures: PicturesConfig;
 }
 /**
@@ -511,8 +511,14 @@ export interface ProvidersConfig {
 	 */
 	agrigate?: AgrigateConfig | null;
 	readers?: Readers;
-	departure: DepartureConfig;
-	finding: FindingConfig;
+	/**
+	 * When an individual has left a provider's place and gets the name the provider gave there. Required together with `finding` when naming individuals at places.
+	 */
+	departure?: DepartureConfig | null;
+	/**
+	 * How the point where an individual comes out of a provider's place is found on a camera where it is not marked. Required together with `departure` when naming individuals at places.
+	 */
+	finding?: FindingConfig | null;
 }
 /**
  * Agrigate's farm service, which reads who is at a place from the farm's
@@ -525,7 +531,7 @@ export interface AgrigateConfig {
 	exits?: Exits;
 }
 /**
- * Per camera source, the area in its picture of each place where the farm service says who is, such as a milking robot, by the name or ID the service gives the place. An individual that a detector tracks and outlines there gets the place's name for her as she leaves.
+ * Per camera source, the area in its picture of each place where the farm service says who is, such as a milking robot, by the name or ID the service gives the place. An individual that a detector tracks and outlines there gets the place's name for it as it leaves.
  */
 export interface Places {
 	/**
@@ -545,7 +551,7 @@ export interface Places {
 	};
 }
 /**
- * Per camera source, the point in its picture where an individual comes out of such a place, as x, y fractions of the picture's width and height, for a place where the camera hardly sees who stands in it. The individual whose box comes over that point gets the place's name for her, instead of the one that leaves the place's own area, which then need not be marked: without it, only an individual the camera first sees there has come out. An area, as an earlier version marked, counts as its middle. On a camera where neither is marked for a place, the point is found by itself (`providers.finding`).
+ * Per camera source, the point in its picture where an individual comes out of such a place, as x, y fractions of the picture's width and height, for a place where the camera hardly sees who stands in it. The individual whose outline comes over that point (or whose box does, when already seen inside the place's own area) gets the place's name for it, instead of the one that leaves the place's own area, which then need not be marked: without it, only an individual the camera first sees there has come out. An area, as an earlier version marked, counts as its middle. On a camera where neither is marked for a place, the point is found by itself (`providers.finding`).
  */
 export interface Exits {
 	/**
@@ -592,7 +598,8 @@ export interface ReaderConfig {
 	kept_max: KeptMax;
 }
 /**
- * When an individual has left a provider's place and gets the name the provider gave there.
+ * When an individual has left a place where an identity provider says
+ * who is, and whether the provider's word is about it.
  */
 export interface DepartureConfig {
 	inside_min: InsideMin;
@@ -605,7 +612,9 @@ export interface DepartureConfig {
 	repeat_max: RepeatMax;
 }
 /**
- * How the point where an individual comes out of a provider's place is found on a camera where it is not marked.
+ * How the point where an individual comes out of a place is found, on a
+ * camera where nobody marked it: there the individuals a place lets out are
+ * first seen, time and again, and seldom anyone else.
  */
 export interface FindingConfig {
 	columns: Columns;

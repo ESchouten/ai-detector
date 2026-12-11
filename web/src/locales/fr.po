@@ -4221,10 +4221,6 @@ msgid "Export identities"
 msgstr "Exporter les identités"
 
 #: src/routes/(admin)/detections/export-identities.svelte
-msgid "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
-msgstr "Téléchargez les photos de chaque identité nommée dans un seul ZIP à partager pour améliorer le modèle. Les noms et les numéros restent ici : chaque identité reçoit un code."
-
-#: src/routes/(admin)/detections/export-identities.svelte
 msgid "# picture selected."
 msgid_plural "# pictures selected."
 msgstr[0] "# photo sélectionnée."
@@ -4547,10 +4543,6 @@ msgstr "Aucune vue"
 msgid "Waiting for pictures"
 msgstr "En attente d’images"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Across the barn"
-msgstr "Dans l’étable"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "# let-out"
 msgid_plural "# let-outs"
@@ -4719,3 +4711,19 @@ msgstr "Les observations nommées sont conservées jusqu’à ce que vous les su
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Checking identity storage…"
 msgstr "Vérification du stockage des identités…"
+
+#: src/lib/server/configuration/store.ts
+msgid "This identity preset names nobody at places."
+msgstr "Ce préréglage d’identité ne nomme personne aux emplacements."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Nobody has a name yet. Tap one in the live picture."
+msgstr "Personne n’a encore de nom. Touchez-en un sur l’image en direct."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Across cameras"
+msgstr "Sur l’ensemble des caméras"
+
+#: src/routes/(admin)/detections/export-identities.svelte
+msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
+msgstr "Téléchargez les photos de chaque identité nommée et un manifeste contenant leurs noms dans un seul ZIP."

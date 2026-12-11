@@ -4,7 +4,6 @@
 individuals/
 ├── names.json                 written by people: sighting ID -> name, which were a Yes, and which to remove
 ├── provided.json              written by the detector: sighting ID -> the name its track had, and who gave it
-├── sharing.json               written by the web application: this farm's code and key in exports
 ├── places.json                written by the detector: per camera and place, how many left it and got a name
 ├── seen.json                  written by the detector: recognised individuals per camera now, and where each was last seen
 └── sightings/<sighting ID>/

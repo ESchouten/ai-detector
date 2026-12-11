@@ -77,7 +77,7 @@ export async function identityAvailable(
 		model,
 		coat?.keypoints,
 		coat?.matcher,
-		...Object.values(providers.readers ?? {}).flatMap(({ finder, lines, reader }) => [
+		...Object.values(providers?.readers ?? {}).flatMap(({ finder, lines, reader }) => [
 			finder,
 			lines,
 			reader

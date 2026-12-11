@@ -17,13 +17,13 @@
 	import { cameraStatusBadge } from '$lib/monitoring';
 	import { getCameras } from '$lib/remote/camera.remote';
 	import { getDetectorPresets } from '$lib/remote/detector.remote';
-	import { getBarnSeen } from '$lib/remote/identities.remote';
+	import { getSeenAcross } from '$lib/remote/identities.remote';
 	import { useRuntimeStatus } from '$lib/hooks/runtime-status.svelte';
 	import CameraHistory from './camera-history.svelte';
 	const cameras = $derived(await getCameras());
 	const { presets } = await getDetectorPresets();
-	const barnSeen = $derived(await getBarnSeen());
-	const seenByCamera = $derived(new Map(barnSeen.cameras.map((entry) => [entry.id, entry])));
+	const seenAcross = $derived(await getSeenAcross());
+	const seenByCamera = $derived(new Map(seenAcross.cameras.map((entry) => [entry.id, entry])));
 	const monitor = useRuntimeStatus();
 	const runtime = $derived(monitor.runtime);
 	const stale = $derived(monitor.stale);
@@ -37,7 +37,7 @@
 		const timer = setInterval(() => {
 			now = Date.now();
 			if (view !== 'live' || naming || document.hidden) return;
-			void getBarnSeen()
+			void getSeenAcross()
 				.refresh()
 				.catch(() => undefined);
 		}, SEEN_REFRESH);

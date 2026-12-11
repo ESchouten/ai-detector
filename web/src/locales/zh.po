@@ -4188,10 +4188,6 @@ msgid "Export identities"
 msgstr "导出身份"
 
 #: src/routes/(admin)/detections/export-identities.svelte
-msgid "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
-msgstr "将每个已命名身份的照片下载为一个 ZIP 文件，用于分享以改进模型。名字和编号留在这里：每个身份会得到一个代码。"
-
-#: src/routes/(admin)/detections/export-identities.svelte
 msgid "# picture selected."
 msgid_plural "# pictures selected."
 msgstr[0] "已选择 # 张照片。"
@@ -4510,10 +4506,6 @@ msgstr "未见到"
 msgid "Waiting for pictures"
 msgstr "等待画面"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Across the barn"
-msgstr "整个牛舍"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "# let-out"
 msgid_plural "# let-outs"
@@ -4678,3 +4670,19 @@ msgstr "已命名的记录会一直保留，直到您在<0>身份</0>页面中�
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Checking identity storage…"
 msgstr "正在检查身份存储空间…"
+
+#: src/lib/server/configuration/store.ts
+msgid "This identity preset names nobody at places."
+msgstr "此身份预设不会在位置处命名个体。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Nobody has a name yet. Tap one in the live picture."
+msgstr "目前还没有已命名的个体。请在实时画面中点按一个个体。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Across cameras"
+msgstr "所有摄像头概览"
+
+#: src/routes/(admin)/detections/export-identities.svelte
+msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
+msgstr "将每个已命名身份的照片以及包含其名称的清单下载为一个 ZIP 文件。"

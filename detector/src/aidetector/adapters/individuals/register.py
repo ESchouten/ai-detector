@@ -50,16 +50,18 @@ from aidetector.adapters.individuals.records import (
 )
 from aidetector.adapters.individuals.scoring import (
     QUERY_CROPS_MAX,
+    Calibration,
     Decision,
     Gallery,
     NamedSighting,
     Outlier,
     Picture,
     Suspect,
+    calibrate,
     decide_together,
     find_outliers,
     find_suspects,
-    self_set_threshold,
+    unset_threshold_summary,
     usable_rows,
     with_coat,
 )
@@ -447,6 +449,37 @@ def _quarantine(
         suffix,
     )
     return [sighting for sighting in raw if sighting.id not in dropped], outliers
+
+
+def _log_unset_threshold(
+    kind: str,
+    calibration: Calibration | None,
+    sightings: Sequence[NamedSighting],
+    target: float,
+) -> None:
+    """Explain why calibration returned no threshold when answers were scored."""
+    if (
+        calibration is None
+        or (summary := unset_threshold_summary(calibration, sightings)) is None
+    ):
+        return
+    max_precision, blockers = summary
+    parts = [
+        f"{item.query_id[:8]} ({item.given}->{item.predicted}"
+        f"{'' if item.closest_match is None else f' via {item.closest_match[:8]}'}, "
+        f"{item.score:.3f}, {item.wrong_folds}/{item.asked_folds} wrong, "
+        f"{item.stranger_folds} stranger)"
+        for item in blockers
+    ]
+    logger.info(
+        "No %s threshold reached %.1f%% precision (max %.1f%% across %d answer(s)); "
+        "top blockers: %s",
+        kind,
+        target * 100,
+        max_precision * 100,
+        len(calibration.answers),
+        ", ".join(parts) if parts else "none",
+    )
 
 
 def _save_npy(stored: Path, array: NDArray[np.floating]) -> None:
@@ -1192,7 +1225,9 @@ class Register:
         clean_named, outliers = _quarantine(raw_named, known.provided, "infrared ")
         centre = np.mean(means, axis=0) if means else None
         gallery = Gallery.of(clean_named, centre)
-        threshold = self_set_threshold(clean_named, self.precision)
+        calibration = calibrate(clean_named, self.precision)
+        threshold = calibration.threshold
+        _log_unset_threshold("infrared", calibration, clean_named, self.precision)
         gray_suspects = _to_suspect_records(
             find_suspects(
                 clean_named,
@@ -1389,10 +1424,9 @@ class Register:
         # Centre on the clean named sightings so live scores match calibration.
         gallery = Gallery.of(named)
         async_threshold = len(named) > SYNC_THRESHOLD_MAX
+        calibration = None if async_threshold else calibrate(named, self.precision)
         threshold = (
-            self._known.threshold
-            if async_threshold
-            else self_set_threshold(named, self.precision)
+            self._known.threshold if calibration is None else calibration.threshold
         )
         suspects = _to_suspect_records(
             find_suspects(
@@ -1416,6 +1450,7 @@ class Register:
             f"{'not set yet' if threshold is None else f'{threshold:.3f}'}"
             f"{' until recalculated' if async_threshold else ''}",
         )
+        _log_unset_threshold("colour", calibration, named, self.precision)
         gray_suspects = tuple(
             item for item in self._gray_suspects if item.id in provided_ids
         )
@@ -1473,7 +1508,8 @@ class Register:
         with self._lock:
             if self._known.signature != known.signature:
                 return
-        threshold = self_set_threshold(named, self.precision)
+        calibration = calibrate(named, self.precision)
+        threshold = calibration.threshold
         suspects = _to_suspect_records(
             find_suspects(
                 named, known.provided, known.gallery, threshold, outliers, SUSPECTS_MAX
@@ -1497,6 +1533,7 @@ class Register:
             "not set yet" if threshold is None else f"{threshold:.3f}",
             len(named),
         )
+        _log_unset_threshold("colour", calibration, named, self.precision)
 
     def _set_coat_threshold(
         self, coat: CoatCheck, known: Known, named: Sequence[NamedSighting]
@@ -1530,9 +1567,10 @@ class Register:
 
         started = perf_counter()
         try:
-            threshold = self_set_threshold(named, self.precision, compare=compare)
+            calibration = calibrate(named, self.precision, compare=compare)
         except _Stopping:
             return
+        threshold = calibration.threshold
         with self._lock:
             if self._known.signature == known.signature:
                 self._known = replace(self._known, coat_threshold=threshold)
@@ -1541,6 +1579,7 @@ class Register:
             "not set yet" if threshold is None else f"{threshold:.3f}",
             perf_counter() - started,
         )
+        _log_unset_threshold("coat", calibration, named, self.precision)
 
     def _refresh(self) -> Known:
         try:

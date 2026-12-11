@@ -4,14 +4,24 @@ import numpy as np
 import pytest
 
 from aidetector.adapters.individuals.scoring import (
+    OUTLIER_SURE_OWN_MAX,
     QUERY_CROPS_MAX,
     SESSIONS_MAX,
+    Calibration,
+    CalibrationAnswer,
     Gallery,
     NamedSighting,
+    Outlier,
+    _centre,
+    _centred_l2,
     _sample_by_hash,
+    _spare_emptied_strong,
+    calibrate,
     decide_together,
+    find_outliers,
     self_set_threshold,
     threshold_for,
+    unset_threshold_summary,
     with_coat,
 )
 
@@ -636,3 +646,196 @@ def test_self_set_threshold_caps_query_vectors_but_keeps_full_gallery():
     assert asked_padded
     for rows in asked_padded:
         np.testing.assert_array_equal(rows, wide_vectors[expected_picks])
+
+
+def test_find_outliers_strong_branch_catches_shielded_and_pair_mislabels():
+    axes = np.eye(12, dtype=np.float32)
+
+    def block(name: str, axis: int, days: int = 3) -> list[NamedSighting]:
+        return [
+            NamedSighting(
+                f"{name}-{day}",
+                name,
+                f"d{day}",
+                np.repeat(axes[axis : axis + 1], 2, axis=0),
+            )
+            for day in range(days)
+        ]
+
+    base_five = [
+        s
+        for idx, name in enumerate(("10", "20", "30", "40", "50"))
+        for s in block(name, idx)
+    ]
+    # Two mislabels of cow "20" placed under two different multi-session names
+    # eliminate the top-two gap (`other - second_other ~= 0`), bypassing branch 1.
+    poison_a = NamedSighting("poison-a", "10", "d3", np.repeat(axes[1:2], 2, axis=0))
+    poison_b = NamedSighting("poison-b", "30", "d3", np.repeat(axes[1:2], 2, axis=0))
+    shielded = [*base_five, poison_a, poison_b]
+    found = find_outliers(shielded, {s.id for s in shielded})
+    assert {item.id for item in found} == {"poison-a", "poison-b"}
+    assert all(item.other - item.second_other < 0.05 for item in found)
+
+    # A 2-sighting name qualifies once the herd has at least 6 distinct names.
+    pair = [
+        NamedSighting("60-real", "60", "d0", np.repeat(axes[5:6], 2, axis=0)),
+        NamedSighting("60-fake", "60", "d1", np.repeat(axes[1:2], 2, axis=0)),
+    ]
+    six_names = [*shielded, *pair]
+    found_six = find_outliers(six_names, {s.id for s in six_names})
+    assert {item.id for item in found_six} == {"poison-a", "poison-b", "60-fake"}
+
+    # With only 5 distinct names, `count == 2` stays untouched by the strong branch.
+    five_with_pair = [s for s in base_five if s.name != "50"] + [poison_b, *pair]
+    found_five = find_outliers(five_with_pair, {s.id for s in five_with_pair})
+    assert {item.id for item in found_five} == {"poison-b"}
+
+
+def test_find_outliers_strong_branch_ignores_unusable_peer_rows():
+    axes = np.eye(12, dtype=np.float32)
+    base = [
+        NamedSighting(
+            f"{name}-{day}", name, f"d{day}", np.repeat(axes[idx : idx + 1], 2, axis=0)
+        )
+        for idx, name in enumerate(("10", "20", "30", "40", "50"))
+        for day in range(3)
+    ]
+    # Keep `second_other` tied with `20` so only the gap-free strong branch is in play.
+    tie_shield = NamedSighting("30-shield", "30", "d3", np.repeat(axes[1:2], 2, axis=0))
+    query_vec = unit(*(0.95 * axes[1] + 0.31 * axes[6]))
+    # Single usable peer shares enough direction with `query_vec` to keep centred
+    # similarity above OUTLIER_SURE_OWN_MAX (0.15); diluting it with a zero row
+    # would halve the top-2 average below 0.15 and trip the strong branch.
+    peer_vec = unit(*(0.45 * axes[1] + 0.89 * axes[7]))
+    pair_clean = [
+        NamedSighting("60-query", "60", "d0", np.stack([query_vec])),
+        NamedSighting("60-peer", "60", "d1", np.stack([peer_vec])),
+    ]
+    pair_with_zero = [
+        pair_clean[0],
+        NamedSighting(
+            "60-peer", "60", "d1", np.stack([peer_vec, np.zeros(12, np.float32)])
+        ),
+    ]
+    items_clean = [*base, tie_shield, *pair_clean]
+    items_zero = [*base, tie_shield, *pair_with_zero]
+    centre = _centre(items_zero).astype(np.float64)
+    centred_sim = float(
+        (
+            _centred_l2(pair_clean[0].vectors, centre)
+            @ _centred_l2(pair_clean[1].vectors, centre).T
+        )[0, 0]
+    )
+    assert OUTLIER_SURE_OWN_MAX < centred_sim < 2 * OUTLIER_SURE_OWN_MAX
+    assert {
+        item.id for item in find_outliers(items_clean, {s.id for s in items_clean})
+    } == {"30-shield"}
+    assert {
+        item.id for item in find_outliers(items_zero, {s.id for s in items_zero})
+    } == {"30-shield"}
+
+
+def test_find_outliers_strong_branch_never_empties_a_name():
+    axes = np.eye(12, dtype=np.float32)
+    base = [
+        NamedSighting(
+            f"{name}-{day}", name, f"d{day}", np.repeat(axes[idx : idx + 1], 2, axis=0)
+        )
+        for idx, name in enumerate(("10", "20", "30", "40", "50", "60"))
+        for day in range(3)
+    ]
+    # Strictly lower `other` is spared end-to-end even when its id sorts later.
+    shields = [
+        NamedSighting("40-s", "40", "d3", np.repeat(axes[1:2], 2, axis=0)),
+        NamedSighting("50-s", "50", "d3", np.repeat(axes[2:3], 2, axis=0)),
+    ]
+    stronger_a = NamedSighting("70-a", "70", "d1", np.repeat(axes[1:2], 2, axis=0))
+    weaker_b = NamedSighting(
+        "70-b",
+        "70",
+        "d0",
+        np.repeat(unit(*(0.9 * axes[2] + 0.43 * axes[9]))[None], 2, axis=0),
+    )
+    items_weaker = [*base, *shields, weaker_b, stronger_a]
+    flagged_weaker = {
+        item.id
+        for item in find_outliers(items_weaker, {s.id for s in items_weaker})
+        if item.given == "70"
+    }
+    assert flagged_weaker == {"70-a"}
+
+    # Exact ties on `other` break deterministically by lexicographically smallest id.
+    tied = [
+        (Outlier("70-b", "70", "30", -0.2, 0.9, 0.9), True),
+        (Outlier("70-a", "70", "20", -0.2, 0.9, 0.9), True),
+    ]
+    assert [item.id for item in _spare_emptied_strong(tied, {"70": 2})] == ["70-b"]
+
+
+def test_calibrate_and_unset_threshold_summary():
+    axes = np.eye(10, dtype=np.float32)
+    sightings = [
+        NamedSighting("10-d1", "10", "2026-10-01", axes[0:1]),
+        NamedSighting("10-d2", "10", "2026-10-02", axes[0:1]),
+        NamedSighting("20-d1-away", "20", "2026-10-01", axes[7:8]),
+        NamedSighting(
+            "20-d1-later",
+            "20",
+            "2026-10-01",
+            axes[8:9],
+            later=np.repeat(axes[1:2], 2, axis=0),
+        ),
+        NamedSighting("20-d2", "20", "2026-10-02", axes[1:2]),
+        NamedSighting("30-d1", "30", "2026-10-01", axes[2:3]),
+        NamedSighting("30-d2", "30", "2026-10-02", axes[2:3]),
+        NamedSighting("40-d1", "40", "2026-10-01", axes[3:4]),
+        NamedSighting("40-d2", "40", "2026-10-02", axes[3:4]),
+        # Present only in session 2: never in `known.names`, so every fold is a stranger.
+        NamedSighting("solo-d2", "99", "2026-10-02", axes[1:2]),
+    ]
+    calibration = calibrate(sightings, 0.999)
+    assert calibration.threshold is None
+    solo_answers = [a for a in calibration.answers if a.query_id == "solo-d2"]
+    assert solo_answers and all(a.stranger for a in solo_answers)
+
+    summary = unset_threshold_summary(calibration, sightings, limit=2)
+    assert summary is not None
+    max_precision, blockers = summary
+    assert max_precision < 0.999
+    assert len(blockers) <= 2
+    solo_blocker = next(b for b in blockers if b.query_id == "solo-d2")
+    assert solo_blocker.given == "99"
+    assert solo_blocker.predicted == "20"
+    assert (
+        solo_blocker.stranger_folds
+        == solo_blocker.wrong_folds
+        == solo_blocker.asked_folds
+    )
+    assert solo_blocker.closest_match == "20-d1-later"
+
+    # Tied-score cut: [0.8 right, 0.8 wrong] shares one cut with precision 0.5.
+    tied = Calibration(
+        None,
+        (
+            CalibrationAnswer("q1", "10", "10", 0.8, False),
+            CalibrationAnswer("q2", "10", "20", 0.8, False),
+            CalibrationAnswer("q2", "10", "20", 0.5, True),
+            CalibrationAnswer("q2", "10", "10", 0.4, False),
+            CalibrationAnswer("q3", "30", "40", 0.7, True),
+        ),
+    )
+    tied_summary = unset_threshold_summary(tied, (), limit=1)
+    assert tied_summary is not None
+    tied_max, tied_blockers = tied_summary
+    assert tied_max == pytest.approx(0.5)
+    assert len(tied_blockers) == 1
+    assert (
+        tied_blockers[0].query_id,
+        tied_blockers[0].wrong_folds,
+        tied_blockers[0].asked_folds,
+        tied_blockers[0].stranger_folds,
+        tied_blockers[0].closest_match,
+    ) == ("q2", 2, 3, 1, None)
+
+    assert unset_threshold_summary(Calibration(0.3, tied.answers), sightings) is None
+    assert unset_threshold_summary(Calibration(None, ()), sightings) is None

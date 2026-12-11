@@ -1,4 +1,5 @@
 import json
+import logging
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -2601,3 +2602,41 @@ def test_seen_soon_refreshes_when_async_threshold_updates_same_signature(tmp_pat
     register.flush()
     assert json.loads(seen_path.read_text())["gray"] == {"threshold": 0.285}
     register.close()
+
+
+def test_unset_threshold_logs_blockers_only_when_calibrated(
+    tmp_path, caplog, monkeypatch
+):
+    register = register_of(tmp_path)
+    day1 = TrackIdentifier(register).identify(event(1, whole_register()), "e" * 32)
+    day2 = TrackIdentifier(register).identify(event(2, whole_register()), "f" * 32)
+    coat_names = list(COATS)
+    rotated = coat_names[1:] + coat_names[:1]
+    named = {i.sighting: coat_names[i.track_id - 1] for i in day1} | {
+        i.sighting: rotated[i.track_id - 1] for i in day2
+    }
+    name(register, named)
+    register.close()
+
+    caplog.set_level(logging.INFO, logger=register_module.logger.name)
+    deferred = register_of(tmp_path)
+    scheduled: list[int] = []
+    monkeypatch.setattr(register_module, "SYNC_THRESHOLD_MAX", 1)
+    monkeypatch.setattr(
+        deferred,
+        "_set_threshold",
+        lambda known, items, outliers: scheduled.append(len(items)),
+    )
+    deferred.known()
+    deferred.flush()
+    assert scheduled == [len(named)]
+    assert "No colour threshold reached" not in caplog.text
+    deferred.close()
+
+    caplog.clear()
+    monkeypatch.setattr(register_module, "SYNC_THRESHOLD_MAX", 50)
+    sync = register_of(tmp_path)
+    assert sync.known().threshold is None
+    assert "No colour threshold reached 99.0% precision" in caplog.text
+    assert " via " in caplog.text
+    sync.close()

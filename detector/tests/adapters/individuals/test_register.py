@@ -12,7 +12,8 @@ import pytest
 from aidetector.adapters.individuals import register as register_module
 from aidetector.adapters.individuals.coat import CoatModel
 from aidetector.adapters.individuals.embedding import EmbeddingModel, model_key
-from aidetector.adapters.individuals.places import Places, ProviderPlace
+from aidetector.adapters.individuals.exits import ExitFinder
+from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.readers import TextReader
 from aidetector.adapters.individuals.records import (
     CameraSeen,
@@ -1195,15 +1196,14 @@ class Gate(Robot):
         following = self.out + timedelta(seconds=2)
         return following if after < following else None
 
-    def places(self):
-        return [("Robot 1", "10.4.1.101")]
-
 
 def test_what_a_place_counts_to_find_its_exit_is_kept_for_the_next_run(tmp_path):
     register = register_of(tmp_path)
     assert register.findings() == {}
     finding = FindingConfig(**cow()["providers"]["finding"])
-    places = Places([], Gate(), DEPARTURE, finding, {})
+    gate = Gate()
+    finder = ExitFinder("Robot 1", gate, finding, DEPARTURE.early_max)
+    places = [ProviderPlace("Robot 1", None, gate, DEPARTURE, None, finder)]
     identifier = TrackIdentifier(register, {SOURCE: places})
     # She is first seen a second after the place let her out. What the place
     # counted is kept once it cannot say any more about her.
@@ -2195,16 +2195,13 @@ def test_refusal_cancellation_follows_take_over_handoff(tmp_path, monkeypatch):
     assert not (register.sightings / stub_id).exists()
 
 
-def test_track_identifier_keeps_places_lazy_and_excludes_unmarked_twin_peers(tmp_path):
-    class DynamicProvider:
+def test_track_identifier_filters_delayed_let_outs_only_against_configured_peers(
+    tmp_path,
+):
+    class MultiPlaceProvider:
         name = "agrigate"
 
         def __init__(self):
-            self.discovered: list[tuple[str, ...]] = [
-                ("Robot 1",),
-                ("Melkrobot 1 (Master)",),
-                ("Robot 2",),
-            ]
             self.outs: dict[str, list[tuple[datetime, str, str]]] = {
                 "robot 1": [(datetime(2026, 10, 1, 12, 0, 10), "80", "visitEnded")],
                 "melkrobot 1 (master)": [
@@ -2212,9 +2209,6 @@ def test_track_identifier_keeps_places_lazy_and_excludes_unmarked_twin_peers(tmp
                 ],
                 "robot 2": [],
             }
-
-        def places(self):
-            return list(self.discovered)
 
         def named(self, place, after, until):
             hits = [
@@ -2233,24 +2227,18 @@ def test_track_identifier_keeps_places_lazy_and_excludes_unmarked_twin_peers(tmp
         def identified(self, place, after):
             return None
 
-    provider = DynamicProvider()
+    provider = MultiPlaceProvider()
     register = register_of(tmp_path)
-    finding = FindingConfig(**cow()["providers"]["finding"])
     exit_dot = (0.16, 0.29)
     cam2 = "rtsp://camera.invalid/stream2"
     configured = ("Robot 1", "Robot 2")
     r1 = ProviderPlace("Robot 1", None, provider, DEPARTURE, exit_dot, peers=configured)
     r2 = ProviderPlace("Robot 2", None, provider, DEPARTURE, exit_dot, peers=configured)
-    p1 = Places([r1], provider, DEPARTURE, finding, {})
-    p2 = Places([r2], provider, DEPARTURE, finding, {})
-    identifier = TrackIdentifier(register, {SOURCE: p1, cam2: p2})
+    identifier = TrackIdentifier(register, {SOURCE: [r1], cam2: [r2]})
 
-    # A place reported only after startup must still be picked up lazily.
-    provider.discovered.append(("Robot 3",))
     for s in range(20, 24):
         identifier.observe(SOURCE, outlined(observation(1, s, [(1, "412", PLACES[0])])))
-    assert "Robot 3" in {p.name for p in p1}
-    # Only marked Robot 2 becomes a peer — never the unmarked Melkrobot twin.
+    # Only configured Robot 2 becomes a peer — never the unconfigured Melkrobot twin.
     assert r1.peers == ("Robot 2",)
     assert identifier._tracks[SOURCE][1].given is not None
     assert identifier._tracks[SOURCE][1].given.name == "80"

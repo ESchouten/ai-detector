@@ -15,7 +15,7 @@
 	import PageHeader from '$lib/components/page-header.svelte';
 	import Pill from '$lib/components/pill.svelte';
 	import { plural, recentMoment } from '$lib/format';
-	import { canonicalName, DAYS_WANTED, isSeenFresh } from '$lib/individuals';
+	import { canonicalName, DAYS_WANTED, isSeenFresh, placeCameraMode } from '$lib/individuals';
 	import { errorMessage } from '$lib/remote-calls';
 	import type { Identity } from '$lib/live-preview';
 	import LiveNaming from '$lib/components/live-naming.svelte';
@@ -85,6 +85,17 @@
 	const followedMode = $derived(followed?.modes?.find(({ id }) => id === choice.followed?.mode));
 	const watching = $derived(choice.cameras.filter(({ source }) => choice.source.includes(source)));
 	const unnamed = $derived(!provider && !overview.named.length);
+	const providerUnused = $derived(
+		Boolean(
+			data.cameras.length &&
+			provider &&
+			!provider.problem &&
+			provider.places.length &&
+			!provider.places.some((place) =>
+				data.cameras.some((item) => placeCameraMode(place, item.id) !== 'off')
+			)
+		)
+	);
 	const activeByName = $derived.by(() => {
 		const active: Record<string, string> = {};
 		for (const entry of seenAcross.cameras) {
@@ -236,7 +247,7 @@
 		</Empty.Root>
 	{/if}
 
-	{#if on && (!data.cameras.length || unnamed || provider?.problem)}
+	{#if on && (!data.cameras.length || unnamed || provider?.problem || providerUnused)}
 		<Alert.Root>
 			<Alert.Title>Still to do</Alert.Title>
 			<Alert.Description>
@@ -255,6 +266,11 @@
 						</li>
 					{:else if provider?.problem}
 						<li>The identity provider does not answer, so its places name nobody.</li>
+					{:else if providerUnused}
+						<li>
+							No place of the identity provider is on a camera yet. Choose a camera for each place
+							below.
+						</li>
 					{/if}
 				</ul>
 			</Alert.Description>

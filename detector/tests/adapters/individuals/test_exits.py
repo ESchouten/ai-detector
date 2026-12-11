@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 
-from aidetector.adapters.individuals.places import Places, ProviderPlace
+from aidetector.adapters.individuals.exits import ExitFinder
+from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.records import Finding
 from aidetector.configuration import DepartureConfig, FindingConfig
 from tests.support.individuals import cow
@@ -49,9 +50,6 @@ class Robot:
             moment for visit in range(90) if (moment := at(60 * visit + 50)) > after
         )
 
-    def places(self):
-        return self.names
-
 
 def minute(visit, out=GATE, other=None):
     """The boxes in each second of a minute: the cow the robot lets out is
@@ -84,7 +82,12 @@ def watch(places, minutes, start=0):
 
 
 def unmarked(robot=None, kept=None):
-    return Places([], robot or Robot(), DEPARTURE, FINDING, kept or {})
+    provider = robot or Robot()
+    saved = (kept or {}).get("Robot 1")
+    if saved is not None and saved.exit is not None:
+        return [ProviderPlace("Robot 1", None, provider, DEPARTURE, saved.exit)]
+    finder = ExitFinder("Robot 1", provider, FINDING, DEPARTURE.early_max, saved)
+    return [ProviderPlace("Robot 1", None, provider, DEPARTURE, None, finder)]
 
 
 def test_a_place_nobody_marked_finds_where_its_cows_come_out_and_names_them():
@@ -277,17 +280,6 @@ def test_what_was_counted_on_another_grid_is_counted_anew():
     places = unmarked(kept={"Robot 1": Finding(windows=40, hits=[40] * 12)})
     [place] = places
     assert place.finding.windows == 0
-
-
-def test_a_place_marked_by_its_name_or_its_id_is_not_found_again():
-    robot = Robot([("Robot 1", "10.4.1.101"), ("Robot 2", "10.4.1.102")])
-    marked = ProviderPlace("10.4.1.101", None, robot, DEPARTURE, (0.5, 0.5))
-    places = Places([marked], robot, DEPARTURE, FINDING, {})
-    assert [place.name for place in places] == ["10.4.1.101", "Robot 2"]
-    # A place the provider tells of later is watched from then on.
-    robot.names.append(("Robot 3", "10.4.1.103"))
-    assert [place.name for place in places][2:] == ["Robot 3"]
-    assert [place.finding is None for place in places] == [True, False, False]
 
 
 def test_exit_finder_logs_slow_down_when_nothing_shows(caplog):

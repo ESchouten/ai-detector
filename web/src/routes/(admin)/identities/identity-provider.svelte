@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Plug, SquareDashed } from '@lucide/svelte';
+	import { Check, Plug, Plus } from '@lucide/svelte';
 	import * as v from 'valibot';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -8,7 +8,12 @@
 	import * as Field from '$lib/components/ui/field';
 	import SecretInput from '$lib/components/secret-input.svelte';
 	import { plural, recentMoment } from '$lib/format';
-	import { AGRIGATE_ADDRESS, providerInput, type ProviderPlace } from '$lib/individuals';
+	import {
+		AGRIGATE_ADDRESS,
+		placeCameraMode,
+		providerInput,
+		type ProviderPlace
+	} from '$lib/individuals';
 	import { errorMessage, refresh } from '$lib/remote-calls';
 	import {
 		getIdentityProvider,
@@ -87,9 +92,9 @@
 		<h2 id="identity-providers" class="text-base font-semibold">Identity providers</h2>
 		<p class="text-sm leading-relaxed text-muted-foreground">
 			An identity provider knows who is at a place, such as a milking robot or a feeding station.
-			Connect one. Where an individual comes out of each place is found in the cameras’ pictures by
-			itself, or you mark it. An individual that leaves a place then gets the name the place gave
-			it, and pictures of it are saved under that name.
+			Connect one, then choose which camera sees each place and mark its exit or let it be found by
+			itself there. An individual that leaves the place then gets the name it gave, and pictures of
+			it are saved under that name.
 		</p>
 	</div>
 	<div class="panel flex flex-col gap-4 p-4">
@@ -165,11 +170,9 @@
 			{#if saved?.places.length}
 				<ul class="flex flex-col divide-y border-t">
 					{#each saved.places as place (place.name)}
-						{@const marked = cameras.filter(
-							(camera) => place.exits[camera.id] ?? place.areas[camera.id]
-						)}
-						{@const found = cameras.filter((camera) => place.found[camera.id])}
-						{@const ignored = cameras.filter((camera) => place.ignored[camera.id])}
+						{@const active = cameras
+							.map((camera) => ({ camera, mode: placeCameraMode(place, camera.id) }))
+							.filter((item) => item.mode !== 'off')}
 						<li
 							class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3 pb-3 last:pb-0"
 						>
@@ -189,38 +192,29 @@
 										Read from {PROGRAMS[place.driver] ?? place.driver}.
 									</p>
 								{/if}
-								<p class="text-sm text-muted-foreground">
-									{#if !place.kind && !saved.problem}
-										Agrigate no longer knows this place.
-									{:else if marked.length}
-										Marked on {marked.map((camera) => camera.label).join(', ')}
-									{:else if !found.length && (!cameras.length || ignored.length < cameras.length)}
-										Where an individual comes out of it is found by itself, once it has let out
-										enough. Choose a camera to mark it yourself.
-									{/if}
-								</p>
-								{#if found.length}
+								{#if !place.kind && !saved.problem}
+									<p class="text-sm text-muted-foreground">Agrigate no longer knows this place.</p>
+								{:else if !active.length}
 									<p class="text-sm text-muted-foreground">
-										Found by itself on {found.map((camera) => camera.label).join(', ')}
+										Not used yet. Choose the camera that sees individuals come out of it.
 									</p>
 								{/if}
-								{#if ignored.length}
-									<p class="text-sm text-muted-foreground">
-										Off on {ignored.map((camera) => camera.label).join(', ')}
-									</p>
-								{/if}
-								{#each cameras as camera (camera.id)}
-									{@const counted = place.finding[camera.id]}
-									{#if counted}
-										<p class="text-sm text-muted-foreground">
-											Looking on {camera.label}: {plural(counted, ['# let-out', '# let-outs'])} so far.
-										</p>
-									{/if}
-								{/each}
-								<!-- Far fewer names than individuals says the place is marked at the wrong spot. -->
-								{#each [...marked, ...found] as camera (camera.id)}
+								{#each active as { camera, mode } (camera.id)}
 									{@const tally = place.named[camera.id]}
-									{#if tally?.left}
+									<p class="text-sm text-muted-foreground">
+										{#if mode === 'marked'}
+											{camera.label}: marked by you
+										{:else if mode === 'found'}
+											{camera.label}: found by itself
+										{:else}
+											{camera.label}: looking, {plural(place.finding[camera.id] ?? 0, [
+												'# let-out',
+												'# let-outs'
+											])} so far
+										{/if}
+									</p>
+									<!-- Far fewer names than individuals says the place is marked at the wrong spot. -->
+									{#if (mode === 'marked' || mode === 'found') && tally?.left}
 										<p class="text-sm text-muted-foreground">
 											Named on {camera.label}: {tally.named} of the last {tally.left} that left.
 										</p>
@@ -237,10 +231,10 @@
 													disabled={pending}
 													onclick={() =>
 														change(() =>
-															savePlace({ camera: camera.id, place: place.name, exit: null })
+															savePlace({ camera: camera.id, place: place.name, exit: 'auto' })
 														)}
 												>
-													Find again
+													{mode === 'found' ? 'Find again' : 'Find it by itself'}
 												</Button>
 												<Button
 													variant="outline"
@@ -248,7 +242,7 @@
 													disabled={pending}
 													onclick={() =>
 														change(() =>
-															savePlace({ camera: camera.id, place: place.name, exit: false })
+															savePlace({ camera: camera.id, place: place.name, exit: null })
 														)}
 												>
 													Not on this camera
@@ -270,15 +264,18 @@
 							</div>
 							<div class="flex flex-wrap gap-2">
 								{#each cameras as camera (camera.id)}
+									{@const enabled = placeCameraMode(place, camera.id) !== 'off'}
 									<Button
-										variant={marked.includes(camera) || found.includes(camera)
-											? 'secondary'
-											: 'outline'}
+										variant={enabled ? 'secondary' : 'outline'}
 										size="sm"
 										disabled={pending}
 										onclick={() => (marking = { place, camera })}
 									>
-										<SquareDashed data-icon="inline-start" aria-hidden="true" />
+										{#if enabled}
+											<Check data-icon="inline-start" aria-hidden="true" />
+										{:else}
+											<Plus data-icon="inline-start" aria-hidden="true" />
+										{/if}
 										{camera.label}
 									</Button>
 								{/each}
@@ -308,12 +305,6 @@
 			<PlaceExit
 				{camera}
 				{place}
-				ignored={!!place.ignored[camera.id]}
-				markedElsewhere={cameras
-					.filter(
-						(other) => other.id !== camera.id && (place.exits[other.id] ?? place.areas[other.id])
-					)
-					.map((other) => other.label)}
 				saving={pending}
 				onDone={(exit) => change(() => savePlace({ camera: camera.id, place: place.name, exit }))}
 			/>

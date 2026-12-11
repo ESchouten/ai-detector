@@ -340,9 +340,9 @@ export class ConfigurationStore {
 
 	/**
 	 * Mark where an individual comes out of a place of the identity provider in a camera's picture,
-	 * pass `false` to disable that place on this camera, or pass `null` to clear the entry (so the
-	 * detector restarts because it reads `exits.json` only on startup). Any legacy place polygon for
-	 * that camera is removed so it cannot override the exit choice.
+	 * pass `'auto'` to find it automatically on that camera (forcing a detector restart because the
+	 * detector reads `exits.json` only on startup), or pass `null` to turn this camera off. Any
+	 * legacy place polygon for that camera is removed so it cannot override the exit choice.
 	 */
 	savePlace({ camera, place, exit }: v.InferInput<typeof placeInput>): Promise<void> {
 		return this.update(({ config, app }) => {
@@ -353,7 +353,7 @@ export class ConfigurationStore {
 			agrigate.places = markedPlaces(agrigate.places, source, place, null);
 			if (!Object.keys(agrigate.exits).length) delete agrigate.exits;
 			if (!Object.keys(agrigate.places).length) delete agrigate.places;
-		}, exit === null);
+		}, exit === 'auto');
 	}
 
 	/** `presets` give the Telegram settings of a detector that follows one. */

@@ -19,7 +19,8 @@ from aidetector.adapters.individuals.embedding import (
     input_size,
     model_key,
 )
-from aidetector.adapters.individuals.places import Places, ProviderPlace
+from aidetector.adapters.individuals.exits import ExitFinder
+from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.readers import Reader, TextReader
 from aidetector.adapters.individuals.register import (
     SIGHTING_CROPS,
@@ -234,71 +235,61 @@ def _open_register(
 
 def _open_places(
     config: IndividualsConfig | None, register: Register | None, resources: ExitStack
-) -> Callable[[str, str], Places | None]:
-    """The places in a source's picture where an identity provider says who
-    is, watched anew for every detector that follows the source's tracks: the
-    ones marked on the source as it is configured, and the others by the exit
-    that was or will be found for them on the source as it is watched."""
+) -> Callable[[str, str], list[ProviderPlace]]:
+    """Open the farm service once and return each camera's whitelisted places:
+    only places configured under `places` or `exits` for that camera are
+    watched, with `"auto"` finding and keeping the exit point on that camera."""
     if config is None or register is None:
-        return lambda configured, source: None
+        return lambda configured, source: []
     providers = config.providers
     if (
         providers.agrigate is None
         or providers.departure is None
         or providers.finding is None
     ):
-        return lambda configured, source: None
+        return lambda configured, source: []
     settings = providers.agrigate
     rules = providers.departure
     finding = providers.finding
     provider = Agrigate(settings)
     resources.enter_context(provider.following())
-    exits = settings.exits
-    active_exits: dict[str, dict[str, Point | Area]] = {
-        cam: {name: value for name, value in mapping.items() if value is not False}
-        for cam, mapping in exits.items()
-    }
-    active_places: dict[str, dict[str, Area]] = {
-        cam: {
-            name: area
-            for name, area in mapping.items()
-            if exits.get(cam, {}).get(name) is not False
-        }
-        for cam, mapping in settings.places.items()
-    }
-    marked_anywhere = [
-        name
-        for mapping in (active_places, active_exits)
-        for names in mapping.values()
-        for name in names
-    ]
-    kept = register.findings()
-    return lambda configured, source: Places(
-        [
-            ProviderPlace(
-                name,
-                active_places.get(configured, {}).get(name),
-                provider,
-                rules,
-                _exit(active_exits.get(configured, {}).get(name)),
-                peers=marked_anywhere,
-            )
-            for name in active_places.get(configured, {})
-            | active_exits.get(configured, {})
-        ],
-        provider,
-        rules,
-        finding,
-        kept.get(source, {}),
-        skip=(
-            *marked_anywhere,
-            *(
-                name
-                for name, value in exits.get(configured, {}).items()
-                if value is False
-            ),
-        ),
+    places, exits = settings.places, settings.exits
+    whitelisted_anywhere = list(
+        dict.fromkeys(
+            name
+            for mapping in (places, exits)
+            for names in mapping.values()
+            for name in names
+        )
     )
+    kept = register.findings()
+
+    def build(name: str, configured: str, source: str) -> ProviderPlace:
+        area = places.get(configured, {}).get(name)
+        configured_exit = exits.get(configured, {}).get(name)
+        if configured_exit == "auto":
+            saved = kept.get(source, {}).get(name)
+            if saved is not None and saved.exit is not None:
+                exit_point, finder = saved.exit, None
+            else:
+                exit_point = None
+                finder = ExitFinder(name, provider, finding, rules.early_max, saved)
+        else:
+            exit_point, finder = _exit(configured_exit), None
+        return ProviderPlace(
+            name,
+            area,
+            provider,
+            rules,
+            exit_point,
+            finder,
+            peers=whitelisted_anywhere,
+        )
+
+    return lambda configured, source: [
+        build(name, configured, source)
+        for name in places.get(configured, {}) | exits.get(configured, {})
+    ]
 
 
 def _exit(marked: Point | Area | None) -> tuple[float, float] | None:
@@ -319,7 +310,7 @@ def _identifier(
     sources: Sequence[str],
     followers: dict[str, TrackIdentifier],
     followed: frozenset[str],
-    places: Callable[[str, str], Places | None],
+    places: Callable[[str, str], list[ProviderPlace]],
     resources: ExitStack,
 ) -> TrackIdentifier | InsideIdentifier | None:
     """Who names a detector's events: the detector itself when it follows
@@ -335,7 +326,7 @@ def _identifier(
                 for configured, resolved in zip(
                     settings.detection.source, sources, strict=True
                 )
-                if (marked := places(configured, resolved)) is not None
+                if (marked := places(configured, resolved))
             },
         )
         for source in sources:

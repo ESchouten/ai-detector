@@ -6,22 +6,21 @@ responder there. The provider names one individual at a time, so the track
 that stood in the place and then leaves it is that individual. Where the
 camera hardly sees who stands in the place, its exit is marked, with the place
 or alone, as one point where an individual comes out: the track whose outline
-comes over that point is the individual the place says it let out. On a
-camera where a place is not marked at all, that point is found by itself
+comes over that point is the individual the place says it let out. When a
+place's exit on a camera is set to `"auto"`, that point is found by itself
 (`exits.py`).
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol
 
 from aidetector.adapters.individuals.exits import ExitFinder, Point
-from aidetector.adapters.individuals.records import Finding
-from aidetector.configuration import DepartureConfig, FindingConfig
+from aidetector.configuration import DepartureConfig
 from aidetector.domain.models import Area, inside
 
 # A box by its corners, as fractions of the picture's width and height.
@@ -50,8 +49,6 @@ class Provider(Protocol):
     def left(self, place: str, after: datetime) -> list[tuple[datetime, str, str]]: ...
 
     def identified(self, place: str, after: datetime) -> datetime | None: ...
-
-    def places(self) -> list[tuple[str, ...]]: ...
 
 
 @dataclass
@@ -442,45 +439,3 @@ class ProviderPlace:
             if name is not None:
                 named[track_id] = name
         return named
-
-
-class Places:
-    """The places in one camera's picture: the ones marked there, and every
-    other place the provider tells of (except those skipped because they are
-    disabled on this camera or marked on another), whose exit is found by
-    itself and kept from one run to the next."""
-
-    def __init__(
-        self,
-        marked: Sequence[ProviderPlace],
-        provider: Provider,
-        departure: DepartureConfig,
-        finding: FindingConfig,
-        kept: Mapping[str, Finding],
-        skip: Collection[str] = (),
-    ):
-        self._places = list(marked)
-        self._known = {place.name.lower() for place in marked} | {
-            name.lower() for name in skip
-        }
-        self._provider = provider
-        self._departure = departure
-        self._finding = finding
-        self._kept = kept
-
-    def __iter__(self) -> Iterator[ProviderPlace]:
-        for names in self._provider.places():
-            # A place is marked by any of the names the provider gives it.
-            if self._known.isdisjoint(name.lower() for name in names):
-                self._known.add(names[0].lower())
-                self._places.append(self._unmarked(names[0]))
-        return iter(self._places)
-
-    def _unmarked(self, name: str) -> ProviderPlace:
-        kept = self._kept.get(name)
-        if kept is not None and kept.exit is not None:
-            return ProviderPlace(name, None, self._provider, self._departure, kept.exit)
-        finder = ExitFinder(
-            name, self._provider, self._finding, self._departure.early_max, kept
-        )
-        return ProviderPlace(name, None, self._provider, self._departure, None, finder)

@@ -516,7 +516,7 @@ export interface ProvidersConfig {
 	 */
 	departure?: DepartureConfig | null;
 	/**
-	 * How the point where an individual comes out of a provider's place is found on a camera where it is not marked. Required together with `departure` when naming individuals at places.
+	 * How the point where an individual comes out of a provider's place is found on a camera whose exit is set to 'auto'. Required together with `departure` when naming individuals at places.
 	 */
 	finding?: FindingConfig | null;
 }
@@ -551,7 +551,7 @@ export interface Places {
 	};
 }
 /**
- * Per camera source, the point in its picture where an individual comes out of such a place, as x, y fractions of the picture's width and height, for a place where the camera hardly sees who stands in it. The individual whose outline comes over that point (or whose box does, when already seen inside the place's own area) gets the place's name for it, instead of the one that leaves the place's own area, which then need not be marked: without it, only an individual the camera first sees there has come out. An area, as an earlier version marked, counts as its middle. Set a place to false on a camera to leave it off there. On a camera where neither is set for a place, the point is found by itself (`providers.finding`) only while the place is not marked on any other camera.
+ * Per camera source, the places watched on that camera and where an individual comes out of each: a point as x, y fractions of the picture's width and height, 'auto' to find that point by itself (`providers.finding`), or an area (as an earlier version marked, whose middle is used). Only places listed here or under `places` are watched on a camera. The individual whose outline comes over the exit point (or whose box does, when already seen inside the place's own area) gets the place's name for it, instead of the one that leaves the place's own area, which then need not be marked: without it, only an individual the camera first sees there has come out.
  */
 export interface Exits {
 	/**
@@ -566,7 +566,7 @@ export interface Exits {
 		[k: string]:
 			| [number, number]
 			| [[number, number], [number, number], [number, number], ...[number, number][]]
-			| false;
+			| 'auto';
 	};
 }
 /**
@@ -614,8 +614,8 @@ export interface DepartureConfig {
 }
 /**
  * How the point where an individual comes out of a place is found, on a
- * camera where nobody marked it: there the individuals a place lets out are
- * first seen, time and again, and seldom anyone else.
+ * camera whose exit for that place is set to `"auto"`: there the individuals
+ * a place lets out are first seen, time and again, and seldom anyone else.
  */
 export interface FindingConfig {
 	columns: Columns;

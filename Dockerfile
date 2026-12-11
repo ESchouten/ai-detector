@@ -93,7 +93,7 @@ COPY --chown=nonroot:nonroot detector ./
 ARG REF_NAME=main
 RUN printf 'TYPE = "cuda"\nREF_NAME = "%s"\n' "$REF_NAME" > src/aidetector/version.py \
     && uv pip install --system --break-system-packages --no-deps . \
-    # On a Jetson the detector also prepares TensorRT engines, and runs on PyTorch until they are ready.
+    # On a Jetson the detector also builds TensorRT engines, before monitoring starts.
     && if [ "$TARGETARCH" = "arm64" ]; then \
         printf '#!/bin/sh\nexec aidetector --prefer-tensorrt "$@"\n' > /app/aidetector && chmod +x /app/aidetector; \
     else \

@@ -59,6 +59,14 @@ OUTLIER_OTHER_MIN = 2
 OUTLIER_DIFF_MAX = -0.25
 OUTLIER_OTHER_MIN_SIM = 0.45
 OUTLIER_GAP_MIN = 0.20
+# Gap-free strong self-contradiction rule for provider-named sightings with at
+# least one other sighting under the same name, preventing multiple mislabels
+# of one busy individual from raising runner-up similarity and shielding each
+# other. Sightings with `count == 2` also require `OUTLIER_DUP_MIN_NAMES`.
+OUTLIER_SURE_OWN_MIN = 2
+OUTLIER_SURE_OWN_MAX = 0.15
+OUTLIER_SURE_OTHER_MIN_SIM = 0.60
+OUTLIER_SURE_DIFF_MAX = -0.55
 # Stricter duplicate-alias quarantine for provider-named individuals with fewer
 # than OUTLIER_OWN_MIN distinct sessions. Reuses OUTLIER_OWN_MIN as the matched
 # individual's sighting floor and OUTLIER_DIFF_MAX when a cross-session peer
@@ -440,29 +448,62 @@ def _check_outlier(
     own_idx: int,
     starts: NDArray[np.intp],
     sub: NDArray[np.float32],
+    usable_mask: NDArray[np.bool_],
     names: tuple[str, ...],
     offsets: NDArray[np.intp],
     counts: Counter[str],
     session_counts: Mapping[str, int],
-) -> Outlier | None:
+) -> tuple[Outlier, bool] | None:
+    """Return `(outlier, from_strong_branch)` when `ordered[pos]` clearly
+    contradicts its provider-assigned name, else `None`."""
     sighting = ordered[pos]
+    own_count = counts[sighting.name]
     best_sim, second_sim, best_name = _best_other(sub, own_idx, names, offsets)
-    if counts[sighting.name] >= OUTLIER_OWN_MIN:
+    own_sim: float | None = None
+    if own_count >= OUTLIER_SURE_OWN_MIN:
         own_a, own_b = int(offsets[own_idx]), int(offsets[own_idx + 1])
-        own_cols = np.concatenate(
-            [sub[:, own_a : int(starts[pos])], sub[:, int(starts[pos + 1]) : own_b]],
-            axis=1,
-        )
+        pos_a, pos_b = int(starts[pos]), int(starts[pos + 1])
+        own_valid = np.concatenate([usable_mask[own_a:pos_a], usable_mask[pos_b:own_b]])
+        own_cols = np.concatenate([sub[:, own_a:pos_a], sub[:, pos_b:own_b]], axis=1)[
+            :, own_valid
+        ]
         if own_cols.shape[1] > 0:
             own_sim = _top_mean(own_cols)
             if (
-                counts[best_name] >= OUTLIER_OTHER_MIN
+                own_count >= OUTLIER_OWN_MIN
+                and counts[best_name] >= OUTLIER_OTHER_MIN
                 and own_sim - best_sim < OUTLIER_DIFF_MAX
                 and best_sim >= OUTLIER_OTHER_MIN_SIM
                 and best_sim - second_sim >= OUTLIER_GAP_MIN
             ):
-                return Outlier(
-                    sighting.id, sighting.name, best_name, own_sim, best_sim, second_sim
+                return (
+                    Outlier(
+                        sighting.id,
+                        sighting.name,
+                        best_name,
+                        own_sim,
+                        best_sim,
+                        second_sim,
+                    ),
+                    False,
+                )
+            if (
+                (own_count >= OUTLIER_OWN_MIN or len(names) >= OUTLIER_DUP_MIN_NAMES)
+                and counts[best_name] >= OUTLIER_OWN_MIN
+                and own_sim <= OUTLIER_SURE_OWN_MAX
+                and best_sim >= OUTLIER_SURE_OTHER_MIN_SIM
+                and own_sim - best_sim < OUTLIER_SURE_DIFF_MAX
+            ):
+                return (
+                    Outlier(
+                        sighting.id,
+                        sighting.name,
+                        best_name,
+                        own_sim,
+                        best_sim,
+                        second_sim,
+                    ),
+                    True,
                 )
     if (
         session_counts[sighting.name] >= OUTLIER_OWN_MIN
@@ -473,13 +514,13 @@ def _check_outlier(
     # Use 0.0 when no independent cross-session peer exists so sort keys and
     # Suspect.strength remain finite (same-session track splits cannot release
     # each other).
-    own_sim = (
+    cross_own_sim = (
         0.0 if peer_cols is None or not peer_cols.shape[1] else _top_mean(peer_cols)
     )
     peer_disagrees = (
         peer_cols is None
         or not peer_cols.shape[1]
-        or own_sim - best_sim < OUTLIER_DIFF_MAX
+        or cross_own_sim - best_sim < OUTLIER_DIFF_MAX
     )
     if (
         peer_disagrees
@@ -487,10 +528,37 @@ def _check_outlier(
         and best_sim >= OUTLIER_DUP_OTHER_MIN_SIM
         and best_sim - second_sim >= OUTLIER_DUP_GAP_MIN
     ):
-        return Outlier(
-            sighting.id, sighting.name, best_name, own_sim, best_sim, second_sim
+        return (
+            Outlier(
+                sighting.id,
+                sighting.name,
+                best_name,
+                cross_own_sim,
+                best_sim,
+                second_sim,
+            ),
+            False,
         )
     return None
+
+
+def _spare_emptied_strong(
+    flagged: Sequence[tuple[Outlier, bool]], counts: Mapping[str, int]
+) -> list[Outlier]:
+    """Keep the gap-free strong branch from removing every sighting of a name."""
+    by_name: dict[str, list[tuple[Outlier, bool]]] = defaultdict(list)
+    for item, from_strong in flagged:
+        by_name[item.given].append((item, from_strong))
+    outliers: list[Outlier] = []
+    for name, group in by_name.items():
+        strong = [item for item, from_strong in group if from_strong]
+        spared = (
+            min(strong, key=lambda item: (item.other, item.id)).id
+            if len(group) == counts[name] and strong
+            else None
+        )
+        outliers.extend(item for item, _ in group if item.id != spared)
+    return outliers
 
 
 def find_outliers(
@@ -518,6 +586,7 @@ def find_outliers(
     ordered = sorted(sightings, key=lambda sighting: index[sighting.name])
     centre = _centre(ordered).astype(np.float64)
     centred = [_centred_l2(sighting.vectors, centre) for sighting in ordered]
+    usable_mask = np.concatenate([usable_rows(vectors) for vectors in centred])
     lengths = [len(vectors) for vectors in centred]
     starts = np.cumsum([0, *lengths])
     owner_counts = np.zeros(len(names), np.intp)
@@ -535,7 +604,7 @@ def find_outliers(
             or len(names) >= OUTLIER_DUP_MIN_NAMES
         )
     ]
-    outliers: list[Outlier] = []
+    flagged: list[tuple[Outlier, bool]] = []
     batch_pos = 0
     while batch_pos < len(checks):
         group_ids: list[int] = []
@@ -559,15 +628,18 @@ def find_outliers(
                 index[ordered[pos].name],
                 starts,
                 sim[cursor : cursor + span],
+                usable_mask,
                 names,
                 offsets,
                 counts,
                 session_counts,
             )
             if found is not None:
-                outliers.append(found)
+                flagged.append(found)
             cursor += span
-    return sorted(outliers, key=lambda item: item.own - item.other)
+    return sorted(
+        _spare_emptied_strong(flagged, counts), key=lambda item: item.own - item.other
+    )
 
 
 def _suspect_score(
@@ -756,18 +828,153 @@ def decide_together(
     return [decisions[sighting] for sighting in range(len(similarities))]
 
 
-def threshold_for(
-    scores: NDArray[np.float32], correct: NDArray[np.bool_], precision: float
-) -> float | None:
-    """Lowest score whose names are right at least `precision` of the time."""
+@dataclass(frozen=True)
+class CalibrationAnswer:
+    """One leave-one-session-out fold evaluation recorded by `calibrate`."""
+
+    query_id: str
+    given: str
+    predicted: str
+    score: float
+    stranger: bool
+
+
+@dataclass(frozen=True)
+class ThresholdBlocker:
+    """One asking sighting among the highest-scoring mistakes keeping the
+    calibration curve below the requested precision."""
+
+    query_id: str
+    given: str
+    predicted: str
+    score: float
+    wrong_folds: int
+    asked_folds: int
+    stranger_folds: int
+    closest_match: str | None = None
+
+
+@dataclass(frozen=True)
+class Calibration:
+    """Self-set naming threshold (when achievable) together with every scored
+    leave-one-session-out fold answer."""
+
+    threshold: float | None
+    answers: tuple[CalibrationAnswer, ...] = ()
+
+
+def _precision_cuts(
+    scores: NDArray[np.float32], correct: NDArray[np.bool_]
+) -> tuple[NDArray[np.float32], NDArray[np.float64]]:
     order = np.argsort(-scores, kind="stable")
     ranked = scores[order]
     right = np.cumsum(correct[order])
     named = np.arange(1, len(ranked) + 1)
     # A cut only exists where the score changes; equal scores are named together.
     cuts = np.append(ranked[1:] < ranked[:-1], True)
-    good = np.flatnonzero(cuts & (right / named >= precision))
-    return float(ranked[good[-1]]) if good.size else None
+    return ranked[cuts], right[cuts] / named[cuts]
+
+
+def threshold_for(
+    scores: NDArray[np.float32], correct: NDArray[np.bool_], precision: float
+) -> float | None:
+    """Lowest score whose names are right at least `precision` of the time."""
+    if not len(scores):
+        return None
+    thresholds, precisions = _precision_cuts(scores, correct)
+    good = np.flatnonzero(precisions >= precision)
+    return float(thresholds[good[-1]]) if good.size else None
+
+
+def _closest_gallery_sighting(
+    query: NamedSighting,
+    predicted: str,
+    sightings: Sequence[NamedSighting],
+    centre: NDArray[np.floating],
+    adaptations: dict[str, Adaptation | None],
+) -> str | None:
+    gallery = [s for s in sightings if s.session != query.session]
+    candidates = [s for s in gallery if s.name == predicted and len(s.known)]
+    if not candidates:
+        return None
+    if query.session not in adaptations:
+        adaptations[query.session] = Adaptation.of(gallery, centre)
+    adaptation = adaptations[query.session]
+    query_vectors = _as_query(query).vectors
+    adapted_query = query_vectors if adaptation is None else adaptation(query_vectors)
+    best_id: str | None = None
+    best_score = -np.inf
+    for candidate in sorted(candidates, key=lambda item: item.id):
+        known = candidate.known if adaptation is None else adaptation(candidate.known)
+        score = _top_mean(adapted_query @ known.T)
+        if score > best_score:
+            best_score = score
+            best_id = candidate.id
+    return best_id
+
+
+def unset_threshold_summary(
+    calibration: Calibration,
+    sightings: Sequence[NamedSighting],
+    limit: int = 3,
+) -> tuple[float, list[ThresholdBlocker]] | None:
+    """When `calibration` scored answers without reaching its precision target,
+    return `(max_precision, top_blockers)` ranked by highest mistaken margin.
+
+    `max_precision` uses the same tied-score cuts as `threshold_for`. Each
+    blocker's `closest_match` names the predicted individual's cross-session
+    sighting with the highest adapted embedding similarity (also when calibrated
+    with coat scores).
+    """
+    if calibration.threshold is not None or not calibration.answers:
+        return None
+    scores = np.asarray([a.score for a in calibration.answers], np.float32)
+    correct = np.asarray(
+        [not a.stranger and a.predicted == a.given for a in calibration.answers],
+        np.bool_,
+    )
+    _, precisions = _precision_cuts(scores, correct)
+    asked: Counter[str] = Counter()
+    wrong: Counter[str] = Counter()
+    stranger: Counter[str] = Counter()
+    peak: dict[str, CalibrationAnswer] = {}
+    for answer in calibration.answers:
+        asked[answer.query_id] += 1
+        if answer.stranger or answer.predicted != answer.given:
+            wrong[answer.query_id] += 1
+            if answer.stranger:
+                stranger[answer.query_id] += 1
+            prev = peak.get(answer.query_id)
+            if prev is None or (answer.score, prev.predicted) > (
+                prev.score,
+                answer.predicted,
+            ):
+                peak[answer.query_id] = answer
+    ranked = sorted(
+        peak.values(),
+        key=lambda item: (-item.score, -wrong[item.query_id], item.query_id),
+    )[:limit]
+    by_id = {sighting.id: sighting for sighting in sightings}
+    centre = _centre(sightings) if sightings and ranked else np.empty(0, np.float32)
+    adaptations: dict[str, Adaptation | None] = {}
+    blockers = [
+        ThresholdBlocker(
+            item.query_id,
+            item.given,
+            item.predicted,
+            item.score,
+            wrong[item.query_id],
+            asked[item.query_id],
+            stranger[item.query_id],
+            None
+            if (query := by_id.get(item.query_id)) is None
+            else _closest_gallery_sighting(
+                query, item.predicted, sightings, centre, adaptations
+            ),
+        )
+        for item in ranked
+    ]
+    return float(precisions.max()), blockers
 
 
 def by_embedding(sighting: NamedSighting, known: Gallery) -> NDArray[np.float32]:
@@ -823,43 +1030,28 @@ def _withheld_folds(
     ]
 
 
-def self_set_threshold(
+def calibrate(
     sightings: Sequence[NamedSighting],
     precision: float,
     seed: int = 1,
     compare: Callable[[NamedSighting, Gallery], NDArray[np.float32]] = by_embedding,
-) -> float | None:
-    """The threshold an installation sets from its own named sightings.
-
-    Up to `SESSIONS_MAX` sessions (and `ASKED_MAX` asking sightings overall,
-    both picked by lowest key hash) are asked in turn against those of the
-    other sessions, each time with a share of the individuals withheld as
-    strangers, and one threshold is set on all answers pooled. Each asking
-    sighting queries with at most `QUERY_CROPS_MAX` usable embeddings evenly
-    spaced across its stored order (the same count and spacing rule a fresh
-    sighting uses), while all of its embeddings remain in the gallery and
-    adaptation. Each such gallery adapts
-    the embedding from its own names, around the mean of all named sightings;
-    centring on the unnamed ones too let the check set the threshold too low
-    on a small herd. `compare` gives a sighting's similarity to each name, as
-    new tracks are compared. Sightings named by a Yes to the detector's guess
-    are only asked against: asking with them, its easy cases, set the threshold
-    too low. None until at least two sessions and two individuals have names,
-    or when no threshold reaches the precision.
-    """
+) -> Calibration:
+    """Compute the self-set naming threshold together with the fold answers
+    scored to choose it (see `self_set_threshold`)."""
     sessions = sorted({sighting.session for sighting in sightings})
     if len(sessions) < 2:
-        return None
+        return Calibration(None)
     asking_sessions = [
         session
         for session in sessions
         if any(sighting.session == session and sighting.asks for sighting in sightings)
     ]
     if not asking_sessions:
-        return None
+        return Calibration(None)
     evaluated = _sample_by_hash(asking_sessions, SESSIONS_MAX, lambda session: session)
     per_session = max(1, ASKED_MAX // len(evaluated))
     centre = _centre(sightings)
+    answers: list[CalibrationAnswer] = []
     best: list[float] = []
     correct: list[bool] = []
     for session in evaluated:
@@ -888,6 +1080,7 @@ def self_set_threshold(
             )
             if not known.names:
                 continue
+            known_names = set(known.names)
             rows = (
                 known.similarities_batch([query.vectors for query in queries])
                 if compare is by_embedding
@@ -896,10 +1089,46 @@ def self_set_threshold(
             for query, similarities in zip(queries, rows, strict=True):
                 scores = runner_up_margin(similarities)
                 top = int(scores.argmax())
-                best.append(float(scores[top]))
-                correct.append(known.names[top] == query.name)
+                predicted = known.names[top]
+                score = float(scores[top])
+                is_stranger = query.name not in known_names
+                answers.append(
+                    CalibrationAnswer(
+                        query.id, query.name, predicted, score, is_stranger
+                    )
+                )
+                best.append(score)
+                correct.append(not is_stranger and predicted == query.name)
     if not best:
-        return None
-    return threshold_for(
+        return Calibration(None)
+    threshold = threshold_for(
         np.asarray(best, np.float32), np.asarray(correct, np.bool_), precision
     )
+    return Calibration(threshold, tuple(answers))
+
+
+def self_set_threshold(
+    sightings: Sequence[NamedSighting],
+    precision: float,
+    seed: int = 1,
+    compare: Callable[[NamedSighting, Gallery], NDArray[np.float32]] = by_embedding,
+) -> float | None:
+    """The threshold an installation sets from its own named sightings.
+
+    Up to `SESSIONS_MAX` sessions (and `ASKED_MAX` asking sightings overall,
+    both picked by lowest key hash) are asked in turn against those of the
+    other sessions, each time with a share of the individuals withheld as
+    strangers, and one threshold is set on all answers pooled. Each asking
+    sighting queries with at most `QUERY_CROPS_MAX` usable embeddings evenly
+    spaced across its stored order (the same count and spacing rule a fresh
+    sighting uses), while all of its embeddings remain in the gallery and
+    adaptation. Each such gallery adapts
+    the embedding from its own names, around the mean of all named sightings;
+    centring on the unnamed ones too let the check set the threshold too low
+    on a small herd. `compare` gives a sighting's similarity to each name, as
+    new tracks are compared. Sightings named by a Yes to the detector's guess
+    are only asked against: asking with them, its easy cases, set the threshold
+    too low. None until at least two sessions and two individuals have names,
+    or when no threshold reaches the precision.
+    """
+    return calibrate(sightings, precision, seed=seed, compare=compare).threshold

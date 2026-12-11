@@ -4119,6 +4119,7 @@ msgstr "Desfazer canto"
 
 #: src/lib/components/detection-area.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
 msgid "Clear"
 msgstr "Limpar"
 
@@ -4446,11 +4447,6 @@ msgstr "Marcar este ponto"
 
 #. 0: place.name
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "This point was found by itself, from where the individuals {0} let out were first seen."
-msgstr "Este ponto foi encontrado automaticamente, onde os indivíduos que {0} deixou sair foram vistos pela primeira vez."
-
-#. 0: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
 msgid "Without a point it is found by itself, once {0} has let out enough individuals."
 msgstr "Sem um ponto, ele é encontrado automaticamente assim que {0} tiver deixado sair indivíduos suficientes."
 
@@ -4459,6 +4455,7 @@ msgstr "Sem um ponto, ele é encontrado automaticamente assim que {0} tiver deix
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/> <1/> <2/>"
 msgstr "Toque onde um indivíduo sai de {0}, logo depois do portão. O indivíduo que a câmera vê primeiro ali recebe o nome dado por {1}. <0/> <1/> <2/>"
 
+#: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Find it by itself"
 msgstr "Encontrar automaticamente"
@@ -4727,3 +4724,32 @@ msgstr "Em todas as câmeras"
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
 msgstr "Baixe as fotos de cada identidade nomeada e um manifesto com seus nomes em um único ZIP."
+
+#. 0: ignored.map((camera) => camera.label).join(', ')
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Off on {0}"
+msgstr "Desativado em {0}"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Not on this camera"
+msgstr "Não nesta câmera"
+
+#. 0: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "{0} is turned off on this camera. Tap where an individual comes out to use this camera again."
+msgstr "{0} está desativado nesta câmera. Toque onde um indivíduo sai para voltar a usar esta câmera."
+
+#. 0: place.name; 1: markedElsewhere.join(', ')
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "{0} is marked on {1}, so this camera is not used. Tap where an individual comes out to add this camera too."
+msgstr "{0} está marcado em {1}, portanto esta câmera não é usada. Toque onde um indivíduo sai para adicionar também esta câmera."
+
+#. 0: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "This point was found by itself, from where the individuals {0} let out were first seen. Save it to keep using only this camera."
+msgstr "Este ponto foi encontrado automaticamente a partir de onde os indivíduos liberados por {0} foram vistos pela primeira vez. Salve-o para continuar usando apenas esta câmera."
+
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Remove"
+msgstr "Remover"

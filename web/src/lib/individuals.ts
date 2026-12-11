@@ -180,6 +180,8 @@ export interface ProviderPlace {
 	last: { name: string; at: number } | null;
 	/** The point where an individual comes out of it in camera pictures, by camera ID. */
 	exits: Record<string, PicturePoint>;
+	/** Cameras where the user explicitly turned this place off (`exits[source][place] = false`). */
+	ignored: Record<string, boolean>;
 	/** Where the detector found that by itself, on the cameras where nobody marked the place. */
 	found: Record<string, PicturePoint>;
 	/** How many let-outs the detector has counted so far while finding the exit, per camera ID. */
@@ -221,12 +223,12 @@ export const providerInput = v.nullable(
 const fraction = v.pipe(v.number(), v.minValue(0), v.maxValue(1));
 const areaInput = v.array(v.tuple([fraction, fraction]));
 
-/** Where an individual comes out of a place, in a camera's picture; `null` takes the place off the camera. */
+/** Where an individual comes out of a place, in a camera's picture. */
 export const placeInput = v.object({
 	camera: v.string(),
 	place: v.pipe(v.string(), v.trim(), v.minLength(1)),
-	/** The point a person marked, or `null` to have it found by itself again. */
-	exit: v.nullable(v.tuple([fraction, fraction]))
+	/** The point a person marked, `false` to leave the place off on this camera, or `null` to clear it. */
+	exit: v.union([v.tuple([fraction, fraction]), v.literal(false), v.null()])
 });
 
 /** A point in a picture, as fractions of its width and height. */

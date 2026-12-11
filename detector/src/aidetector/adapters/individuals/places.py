@@ -444,8 +444,9 @@ class ProviderPlace:
 
 class Places:
     """The places in one camera's picture: the ones marked there, and every
-    other place the provider tells of, whose exit is found by itself and kept
-    from one run to the next."""
+    other place the provider tells of (except those skipped because they are
+    disabled on this camera or marked on another), whose exit is found by
+    itself and kept from one run to the next."""
 
     def __init__(
         self,
@@ -454,9 +455,12 @@ class Places:
         departure: DepartureConfig,
         finding: FindingConfig,
         kept: Mapping[str, Finding],
+        skip: Collection[str] = (),
     ):
         self._places = list(marked)
-        self._known = {place.name.lower() for place in marked}
+        self._known = {place.name.lower() for place in marked} | {
+            name.lower() for name in skip
+        }
         self._provider = provider
         self._departure = departure
         self._finding = finding

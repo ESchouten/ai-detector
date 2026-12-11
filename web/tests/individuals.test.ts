@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { unzipSync } from 'fflate';
 import * as v from 'valibot';
-import { exitPoint, identityInput } from '../src/lib/individuals.ts';
+import { exitPoint, identityInput, placeInput } from '../src/lib/individuals.ts';
 import { agrigatePlaces } from '../src/lib/server/agrigate.ts';
 import {
 	identityVersion,
@@ -1065,4 +1065,59 @@ test('switching to an identity preset without place rules parks Agrigate in app.
 		saved.config.individuals?.providers?.agrigate?.exits?.[source]?.['Gate 1'],
 		[0.4, 0.5]
 	);
+});
+
+test('savePlace stores false to ignore a camera, moves it with the camera address, and clears it with null', async (t) => {
+	const { files, store } = await settingsStore(t);
+	const source = 'rtsp://camera.local/cam-1';
+	const renamed = 'rtsp://camera.local/cam-1-new';
+	await writeJson(files.config, {
+		detectors: [
+			{
+				detection: { source: [source] },
+				yolo: { model: 'yolo26l-seg.pt', task: 'segment', tracking: true }
+			}
+		],
+		individuals: {
+			...cowIndividuals(),
+			providers: {
+				...cowIndividuals().providers,
+				agrigate: {
+					url: 'http://192.168.1.20:8099',
+					places: {
+						[source]: {
+							'Robot 2': [
+								[0.1, 0.1],
+								[0.3, 0.1],
+								[0.3, 0.3]
+							]
+						}
+					}
+				}
+			}
+		}
+	});
+	await writeJson(files.app, { streams: [{ id: 'cam-1', source, label: 'Camera 1' }] });
+	assert.equal(
+		v.safeParse(placeInput, { camera: 'cam-1', place: 'Robot 2', exit: false }).success,
+		true
+	);
+	assert.equal(
+		v.safeParse(placeInput, { camera: 'cam-1', place: 'Robot 2', exit: true }).success,
+		false
+	);
+
+	await store.savePlace({ camera: 'cam-1', place: 'Robot 2', exit: false });
+	let saved = await store.read();
+	assert.equal(saved.config.individuals?.providers?.agrigate?.exits?.[source]?.['Robot 2'], false);
+	assert.equal(saved.config.individuals?.providers?.agrigate?.places, undefined);
+
+	await store.saveCamera({ id: 'cam-1', source: renamed, label: 'Camera 1' });
+	saved = await store.read();
+	assert.equal(saved.config.individuals?.providers?.agrigate?.exits?.[source], undefined);
+	assert.equal(saved.config.individuals?.providers?.agrigate?.exits?.[renamed]?.['Robot 2'], false);
+
+	await store.savePlace({ camera: 'cam-1', place: 'Robot 2', exit: null });
+	saved = await store.read();
+	assert.equal(saved.config.individuals?.providers?.agrigate?.exits, undefined);
 });

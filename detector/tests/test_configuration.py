@@ -323,6 +323,11 @@ def test_an_identity_provider_has_an_address_and_places_in_camera_pictures():
     # An earlier version marked an area there.
     _, agrigate = configured({"exits": places})
     assert agrigate.exits == places
+    # False explicitly disables a place on a camera; True is rejected.
+    _, agrigate = configured({"exits": {"barn.mp4": {"Robot 2": False}}})
+    assert agrigate.exits == {"barn.mp4": {"Robot 2": False}}
+    with pytest.raises(ValidationError):
+        configured({"exits": {"barn.mp4": {"Robot 2": True}}})
 
 
 def test_individuals_are_followed_without_a_model_but_a_coat_check_needs_one():

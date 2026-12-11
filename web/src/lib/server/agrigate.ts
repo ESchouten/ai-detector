@@ -1,4 +1,4 @@
-import { AGRIGATE_ADDRESS, type ProviderPlace, type ProviderProblem } from '../individuals.ts';
+import { AGRIGATE_ADDRESS, type KnownProviderPlace, type ProviderProblem } from '../individuals.ts';
 
 /** A place as Agrigate tells of it (https://github.com/ESchouten/agrigate, docs/farm/API.md). */
 interface Place {
@@ -16,10 +16,7 @@ interface Place {
 export async function agrigatePlaces(settings: {
 	url?: string;
 	token?: string | null;
-}): Promise<
-	| Omit<ProviderPlace, 'areas' | 'exits' | 'ignored' | 'found' | 'finding' | 'named'>[]
-	| ProviderProblem
-> {
+}): Promise<KnownProviderPlace[] | ProviderProblem> {
 	const address = (settings.url ?? AGRIGATE_ADDRESS).replace(/\/+$/, '');
 	try {
 		const response = await fetch(`${address}/api/identity/places`, {

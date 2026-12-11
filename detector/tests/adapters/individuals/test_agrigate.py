@@ -146,19 +146,14 @@ def test_what_a_place_said_over_an_hour_ago_is_forgotten(farm):
         assert agrigate.named("Robot 1", LONG_AGO, at(3600)) is None
 
 
-def test_it_tells_which_places_it_heard_from_and_when_one_identified_the_next(farm):
+def test_it_tells_when_a_place_identified_the_next(farm):
     farm.happen("identified", "73", at(0))
     farm.happen("refused", "73", at(1))
     farm.happen("identified", "412", at(60))
     farm.happen("identified", "15", at(30), place=("10.4.1.102", "Robot 2"))
     agrigate = Agrigate(AgrigateConfig(url=farm.url))
-    assert agrigate.places() == []
     with agrigate.following():
-        wait_for(lambda: len(agrigate.places()) == 2)
-        assert agrigate.places() == [
-            ("Robot 1", "10.4.1.101"),
-            ("Robot 2", "10.4.1.102"),
-        ]
+        assert wait_for(lambda: agrigate.identified("Robot 2", LONG_AGO)) == at(30)
         assert agrigate.identified("Robot 1", at(1)) == at(60)
         assert agrigate.identified("robot 1", LONG_AGO) == at(0)
         assert agrigate.identified("Robot 1", at(60)) is None

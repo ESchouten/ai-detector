@@ -2273,7 +2273,7 @@ class TrackIdentifier:
     def __init__(
         self,
         register: Register,
-        places: Mapping[str, Iterable[ProviderPlace]] | None = None,
+        places: Mapping[str, Sequence[ProviderPlace]] | None = None,
     ):
         self.register = register
         self._places = places or {}
@@ -2438,7 +2438,7 @@ class TrackIdentifier:
     ) -> None:
         """Give each track that has just left a place the name an identity
         provider gave there, and start following it."""
-        places = list(self._places.get(source, ()))
+        places = self._places.get(source)
         if not places:
             return
         height, width = observation.image.shape[:2]

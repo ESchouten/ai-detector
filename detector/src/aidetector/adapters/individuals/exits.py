@@ -1,5 +1,5 @@
-"""Find where a place lets its individuals out, on a camera where nobody
-marked it.
+"""Find where a place lets its individuals out, on a camera whose exit is set
+to `"auto"`.
 
 A place says when it lets an individual out and when it identifies the next.
 Between those two the one it let out steps out, and where the camera then

@@ -4,70 +4,61 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import AreaOutline, { tappedPoint } from '$lib/components/area-outline.svelte';
 	import CameraPicture from '$lib/components/camera-picture.svelte';
-	import type { PicturePoint, ProviderPlace } from '$lib/individuals';
+	import { plural } from '$lib/format';
+	import { placeCameraMode, type PicturePoint, type ProviderPlace } from '$lib/individuals';
 
-	// Where an individual comes out of a place is one point: found by the detector, or set by a tap.
+	// Where an individual comes out of a place is one point: found on this camera, or set by a tap.
 	let {
 		camera,
 		place,
-		ignored = false,
-		markedElsewhere = [],
 		saving = false,
 		onDone
 	}: {
 		camera: { id: string; label: string };
 		place: ProviderPlace;
-		/** Whether this place is explicitly turned off on this camera. */
-		ignored?: boolean;
-		/** Labels of other cameras where this place is manually marked. */
-		markedElsewhere?: string[];
-		/** While the point is saved, which takes as long as the detector needs to start again. */
+		/** While the change is saved, which takes as long as the detector needs to start again. */
 		saving?: boolean;
-		/** Called with the point, `false` to leave this camera off, or `null` to clear the entry. */
-		onDone: (exit: PicturePoint | false | null) => void;
+		/** Called with the point, `'auto'` to find it on this camera, or `null` to turn it off. */
+		onDone: (exit: PicturePoint | 'auto' | null) => void;
 	} = $props();
 	// Where the place stands, as an earlier version marked it as well. It decides together with the
 	// point, so a tap replaces it.
 	const before = untrack(() => place.areas[camera.id]);
-	const markedHere = untrack(() => Boolean(place.exits[camera.id] ?? place.areas[camera.id]));
-	const found = untrack(() => place.found[camera.id]);
-	let point = $state<PicturePoint | undefined>(untrack(() => place.exits[camera.id] ?? found));
-	let changed = $state(false);
-	const canConfirmFound = $derived(Boolean(found && !changed && point));
-	const canClearSaved = $derived(Boolean(changed && !point && (markedHere || found)));
-	const canSave = $derived(
-		!saving && (canConfirmFound || Boolean(changed && point) || canClearSaved)
+	const mode = untrack(() => placeCameraMode(place, camera.id));
+	const counted = untrack(() => place.finding[camera.id] ?? 0);
+	let point = $state<PicturePoint | undefined>(
+		untrack(() => place.exits[camera.id] ?? place.found[camera.id])
 	);
+	let tapped = $state(false);
 </script>
 
 <Dialog.Header>
 	<Dialog.Title>{place.name} · {camera.label}</Dialog.Title>
 	<Dialog.Description>
-		{#if ignored && !changed}
-			{place.name} is turned off on this camera. Tap where an individual comes out to use this camera
-			again.
-		{:else if !point && markedElsewhere.length}
-			{place.name} is marked on {markedElsewhere.join(', ')}, so this camera is not used. Tap where
-			an individual comes out to add this camera too.
+		{#if mode === 'off' && !tapped}
+			{place.name} is not used on this camera yet. Tap where an individual comes out of it, just outside
+			its gate, or let it be found by itself on this camera.
+		{:else if mode === 'looking' && !tapped}
+			Looking for where individuals come out of {place.name} on this camera:
+			{plural(counted, ['# let-out', '# let-outs'])} so far. Tap where one comes out to mark it yourself.
+			{#if before}
+				The dashed lines show how it was marked before. Your tap replaces them.
+			{/if}
 		{:else}
 			Tap where an individual comes out of {place.name}, just outside its gate. The one the camera
 			first sees there gets the name {place.name} gave.
-			{#if found && !changed}
+			{#if mode === 'found' && !tapped}
 				This point was found by itself, from where the individuals {place.name} let out were first seen.
-				Save it to keep using only this camera.
 			{/if}
-			{#if before && !changed}
+			{#if before && !tapped}
 				The dashed lines show how it was marked before. Your tap replaces them.
-			{/if}
-			{#if !point}
-				Without a point it is found by itself, once {place.name} has let out enough individuals.
 			{/if}
 		{/if}
 	</Dialog.Description>
 </Dialog.Header>
 <CameraPicture id={camera.id} label={camera.label} monitored ownShape>
 	{#snippet overlay(size)}
-		{#if before && !changed}<AreaOutline area={before} {size} dashed />{/if}
+		{#if before && !tapped}<AreaOutline area={before} {size} dashed />{/if}
 		{#if point}
 			{@const radius = Math.max(size.width, size.height) / 40}
 			<!-- Dark halos behind the white marker keep it readable in direct sunlight and night frames. -->
@@ -116,40 +107,37 @@
 			disabled={saving}
 			onclick={(event) => {
 				point = tappedPoint(event, size);
-				changed = true;
+				tapped = true;
 			}}
 		></button>
 	{/snippet}
 </CameraPicture>
 <Dialog.Footer class="gap-2 sm:justify-between">
 	<div class="flex flex-wrap gap-2">
-		{#if ignored && !changed}
-			<Button variant="outline" disabled={saving} onclick={() => onDone(null)}>
-				{markedElsewhere.length ? 'Clear' : 'Find it by itself'}
+		{#if mode === 'off' && tapped}
+			<Button variant="outline" disabled={saving} onclick={() => onDone('auto')}>
+				Find it by itself
 			</Button>
-		{:else if !ignored && !markedElsewhere.length}
-			<Button variant="outline" disabled={saving} onclick={() => onDone(false)}>
+		{:else if mode === 'found'}
+			<Button variant="outline" disabled={saving} onclick={() => onDone('auto')}>Find again</Button>
+		{:else if mode === 'marked'}
+			<Button variant="outline" disabled={saving} onclick={() => onDone('auto')}>
+				Find it by itself
+			</Button>
+		{/if}
+		{#if mode !== 'off'}
+			<Button variant="outline" disabled={saving} onclick={() => onDone(null)}>
 				Not on this camera
 			</Button>
 		{/if}
-		{#if point || (!changed && before)}
-			<Button
-				variant="outline"
-				disabled={saving}
-				onclick={() => {
-					point = undefined;
-					changed = markedHere || Boolean(found);
-				}}>Clear</Button
-			>
-		{/if}
 	</div>
-	<Button disabled={!canSave} onclick={() => onDone(point ?? null)}
-		>{saving
-			? 'Saving…'
-			: point || !canClearSaved
-				? 'Save'
-				: markedElsewhere.length
-					? 'Remove'
-					: 'Find it by itself'}</Button
-	>
+	{#if mode === 'off' && !tapped}
+		<Button disabled={saving} onclick={() => onDone('auto')}>
+			{saving ? 'Saving…' : 'Find it by itself'}
+		</Button>
+	{:else}
+		<Button disabled={saving || !tapped || !point} onclick={() => onDone(point ?? null)}>
+			{saving ? 'Saving…' : 'Save'}
+		</Button>
+	{/if}
 </Dialog.Footer>

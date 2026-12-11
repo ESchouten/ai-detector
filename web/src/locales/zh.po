@@ -1307,6 +1307,7 @@ msgstr "保留当前连接"
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Saving…"
 msgstr "正在保存…"
@@ -4089,8 +4090,6 @@ msgid "Undo corner"
 msgstr "撤销角点"
 
 #: src/lib/components/detection-area.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
 msgid "Clear"
 msgstr "清除"
 
@@ -4174,11 +4173,6 @@ msgstr "Agrigate 不接受这个令牌。"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate does not answer. Check that it is running and that the address is right."
 msgstr "Agrigate 没有响应。请检查它是否在运行，地址是否正确。"
-
-#. 0: marked.map((camera) => camera.label).join(', ')
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Marked on {0}"
-msgstr "已在 {0} 上标出"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate answers."
@@ -4398,6 +4392,7 @@ msgid "Read from {0}."
 msgstr "从 {0} 读取。"
 
 #: src/routes/(admin)/identities/place-exit.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
 msgid "The dashed lines show how it was marked before. Your tap replaces them."
 msgstr "虚线显示之前的标记方式。点按后会替换它们。"
 
@@ -4410,33 +4405,12 @@ msgstr "在 {0} 上已命名：最近离开的 {2} 个中的 {1} 个。"
 msgid "Mark this point"
 msgstr "标记这个点"
 
-#. 0: place.name
+#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "Without a point it is found by itself, once {0} has let out enough individuals."
-msgstr "没有点时，只要 {0} 放出足够多的个体，就会自动找到。"
-
-#. 0: place.name; 1: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/> <1/> <2/>"
-msgstr "点按个体从 {0} 出来的位置，就在门外。摄像头在那里首次看到的个体会得到 {1} 给出的名字。<0/> <1/> <2/>"
-
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Find it by itself"
 msgstr "自动查找"
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one. Where an individual comes out of each place is found in the cameras’ pictures by itself, or you mark it. An individual that leaves a place then gets the name the place gave it, and pictures of it are saved under that name."
-msgstr "身份提供方知道谁在某个地点，例如挤奶机器人或饲喂站。连接一个身份提供方。个体从每个地点出来的位置会在摄像头画面中自动找到，您也可以自己标出。离开某个地点的个体会得到该地点给它的名字，它的照片也会保存在这个名字下。"
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Where an individual comes out of it is found by itself, once it has let out enough. Choose a camera to mark it yourself."
-msgstr "只要它放出足够多的个体，个体从这里出来的位置就会自动找到。选择一个摄像头可自行标出。"
-
-#. 0: found.map((camera) => camera.label).join(', ')
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Found by itself on {0}"
-msgstr "已在 {0} 上自动找到"
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Try again."
@@ -4504,14 +4478,10 @@ msgid "Waiting for pictures"
 msgstr "等待画面"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
 msgid "# let-out"
 msgid_plural "# let-outs"
 msgstr[0] "# 次放出"
-
-#. 0: camera.label; 1: plural(counted, ['# let-out', '# let-outs'])
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Looking on {0}: {1} so far."
-msgstr "正在 {0} 上查找：目前已计 {1}。"
 
 #. 0: recentMoment(entry.updated)
 #: src/routes/(admin)/identities/+page.svelte
@@ -4570,6 +4540,7 @@ msgid "Few names on {0}. The camera or exit point may have moved."
 msgstr "摄像头 {0} 标注较少，摄像头或出口位置可能已移动。"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
 msgid "Find again"
 msgstr "重新查找"
 
@@ -4684,31 +4655,54 @@ msgstr "所有摄像头概览"
 msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
 msgstr "将每个已命名身份的照片以及包含其名称的清单下载为一个 ZIP 文件。"
 
-#. 0: ignored.map((camera) => camera.label).join(', ')
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Off on {0}"
-msgstr "已在 {0} 上关闭"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Not on this camera"
 msgstr "不在此摄像头上"
 
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one, then choose which camera sees each place and mark its exit or let it be found by itself there. An individual that leaves the place then gets the name it gave, and pictures of it are saved under that name."
+msgstr "身份提供方知道谁在某个地点，例如挤奶机器人或饲喂站。连接一个身份提供方，然后选择哪个摄像头能看到每个地点，并标出其出口或让系统在该摄像头上自动找到。离开该地点的个体会得到该地点给它的名字，它的照片也会保存在这个名字下。"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Not used yet. Choose the camera that sees individuals come out of it."
+msgstr "尚未使用。请选择能看到个体从这里出来的摄像头。"
+
+#. 0: camera.label
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "{0}: marked by you"
+msgstr "{0}：已由您标出"
+
+#. 0: camera.label
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "{0}: found by itself"
+msgstr "{0}：已自动找到"
+
+#. 0: camera.label; 1: plural(place.finding[camera.id] ?? 0, [ '# let-out', '# let-outs' ])
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "{0}: looking, {1} so far"
+msgstr "{0}：正在查找，目前已计 {1}"
+
 #. 0: place.name
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "{0} is turned off on this camera. Tap where an individual comes out to use this camera again."
-msgstr "{0} 已在此摄像头上关闭。点击个体走出的位置即可重新使用此摄像头。"
+msgid "{0} is not used on this camera yet. Tap where an individual comes out of it, just outside its gate, or let it be found by itself on this camera."
+msgstr "{0} 尚未在此摄像头上使用。点按个体从这里出来的位置（就在门外），或让系统在此摄像头上自动找到。"
 
-#. 0: place.name; 1: markedElsewhere.join(', ')
+#. 0: place.name; 1: plural(counted, ['# let-out', '# let-outs'])
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "{0} is marked on {1}, so this camera is not used. Tap where an individual comes out to add this camera too."
-msgstr "{0} 已在 {1} 上标记，因此不使用此摄像头。点击个体走出的位置也可添加此摄像头。"
+msgid "Looking for where individuals come out of {0} on this camera: {1} so far. Tap where one comes out to mark it yourself. <0/>"
+msgstr "正在此摄像头上查找个体从 {0} 出来的位置：目前已计 {1}。点按个体出来的位置可自行标出。<0/>"
 
 #. 0: place.name
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "This point was found by itself, from where the individuals {0} let out were first seen. Save it to keep using only this camera."
-msgstr "此点是根据首次看到由 {0} 放出的个体的位置自动找到的。保存后将仅继续使用此摄像头。"
+msgid "This point was found by itself, from where the individuals {0} let out were first seen."
+msgstr "此点是根据首次看到由 {0} 放出的个体的位置自动找到的。"
 
+#. 0: place.name; 1: place.name
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "Remove"
-msgstr "移除"
+msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/> <1/>"
+msgstr "点按个体从 {0} 出来的位置，就在门外。摄像头在那里首次看到的个体会得到 {1} 给出的名字。<0/> <1/>"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "No place of the identity provider is on a camera yet. Choose a camera for each place below."
+msgstr "身份提供方的地点尚未关联到任何摄像头。请在下方为每个地点选择摄像头。"

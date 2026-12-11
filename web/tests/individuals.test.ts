@@ -5,7 +5,13 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { unzipSync } from 'fflate';
 import * as v from 'valibot';
-import { exitPoint, identityInput, placeInput } from '../src/lib/individuals.ts';
+import {
+	buildProviderPlaces,
+	exitPoint,
+	identityInput,
+	placeCameraMode,
+	placeInput
+} from '../src/lib/individuals.ts';
 import { agrigatePlaces } from '../src/lib/server/agrigate.ts';
 import {
 	identityVersion,
@@ -455,11 +461,14 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 	await store.savePlace({ camera: camera.id, place: 'Robot 1', exit: null });
 	assert.deepEqual(await agrigate(), { url: connection.url, token: 'farm-secret' });
 
-	// Clearing where nothing is marked changes no setting and still starts the detector again: it
-	// reads what it found by itself only as it starts.
+	// Setting 'auto' starts the detector again even when the setting already holds 'auto', because
+	// the detector reads exits.json only as it starts (e.g. after Find again forgets a saved exit).
 	calls.length = 0;
+	await store.savePlace({ camera: camera.id, place: 'Robot 1', exit: 'auto' });
+	await store.savePlace({ camera: camera.id, place: 'Robot 1', exit: 'auto' });
+	assert.deepEqual(calls, ['validate', 'apply', 'apply']);
 	await store.savePlace({ camera: camera.id, place: 'Robot 1', exit: null });
-	assert.deepEqual(calls, ['apply']);
+	assert.deepEqual(await agrigate(), { url: connection.url, token: 'farm-secret' });
 
 	await store.saveIdentityProvider(null);
 	assert.equal(await agrigate(), undefined);
@@ -1067,7 +1076,7 @@ test('switching to an identity preset without place rules parks Agrigate in app.
 	);
 });
 
-test('savePlace stores false to ignore a camera, moves it with the camera address, and clears it with null', async (t) => {
+test('savePlace stores auto to whitelist a camera, moves it with the camera address, and clears it with null', async (t) => {
 	const { files, store } = await settingsStore(t);
 	const source = 'rtsp://camera.local/cam-1';
 	const renamed = 'rtsp://camera.local/cam-1-new';
@@ -1099,25 +1108,97 @@ test('savePlace stores false to ignore a camera, moves it with the camera addres
 	});
 	await writeJson(files.app, { streams: [{ id: 'cam-1', source, label: 'Camera 1' }] });
 	assert.equal(
-		v.safeParse(placeInput, { camera: 'cam-1', place: 'Robot 2', exit: false }).success,
+		v.safeParse(placeInput, { camera: 'cam-1', place: 'Robot 2', exit: 'auto' }).success,
 		true
 	);
-	assert.equal(
-		v.safeParse(placeInput, { camera: 'cam-1', place: 'Robot 2', exit: true }).success,
-		false
-	);
+	for (const invalid of [false, true, 'Auto']) {
+		assert.equal(
+			v.safeParse(placeInput, { camera: 'cam-1', place: 'Robot 2', exit: invalid }).success,
+			false
+		);
+	}
 
-	await store.savePlace({ camera: 'cam-1', place: 'Robot 2', exit: false });
+	await store.savePlace({ camera: 'cam-1', place: 'Robot 2', exit: 'auto' });
 	let saved = await store.read();
-	assert.equal(saved.config.individuals?.providers?.agrigate?.exits?.[source]?.['Robot 2'], false);
+	assert.equal(saved.config.individuals?.providers?.agrigate?.exits?.[source]?.['Robot 2'], 'auto');
 	assert.equal(saved.config.individuals?.providers?.agrigate?.places, undefined);
 
 	await store.saveCamera({ id: 'cam-1', source: renamed, label: 'Camera 1' });
 	saved = await store.read();
 	assert.equal(saved.config.individuals?.providers?.agrigate?.exits?.[source], undefined);
-	assert.equal(saved.config.individuals?.providers?.agrigate?.exits?.[renamed]?.['Robot 2'], false);
+	assert.equal(
+		saved.config.individuals?.providers?.agrigate?.exits?.[renamed]?.['Robot 2'],
+		'auto'
+	);
 
 	await store.savePlace({ camera: 'cam-1', place: 'Robot 2', exit: null });
 	saved = await store.read();
 	assert.equal(saved.config.individuals?.providers?.agrigate?.exits, undefined);
+});
+
+test('buildProviderPlaces derives marked, found, looking (including 0), and off states from config', () => {
+	const streams = [
+		{ id: 'cam-1', source: 'rtsp://camera.local/cam-1' },
+		{ id: 'cam-2', source: 'rtsp://camera.local/cam-2' }
+	];
+	const known = [
+		{ name: 'Robot 1', kind: 'milkingRobot', driver: 'astronaut', connected: true, last: null },
+		{ name: 'Robot 2', kind: 'milkingRobot', driver: 'astronaut', connected: true, last: null },
+		{ name: 'Robot 3', kind: 'milkingRobot', driver: 'astronaut', connected: true, last: null }
+	];
+	const places = buildProviderPlaces({
+		known,
+		streams,
+		exits: {
+			'rtsp://camera.local/cam-1': {
+				'Robot 1': [0.4, 0.5],
+				'Robot 2': 'auto'
+			},
+			'rtsp://camera.local/cam-2': {
+				'Robot 2': 'auto',
+				'Robot 3': 'auto'
+			}
+		},
+		foundExits: {
+			'rtsp://camera.local/cam-1': { 'Robot 2': [0.6, 0.3], 'Robot 3': [0.2, 0.2] },
+			'rtsp://camera.local/cam-2': { 'Robot 1': [0.5, 0.5] }
+		},
+		findingProgress: {
+			'rtsp://camera.local/cam-1': { 'Robot 3': 7 },
+			'rtsp://camera.local/cam-2': { 'Robot 2': 4 }
+		},
+		tallies: {
+			'rtsp://camera.local/cam-1': {
+				'Robot 1': { left: 12, named: 11 },
+				'Robot 2': { left: 10, named: 9 },
+				'Robot 3': { left: 10, named: 1 }
+			},
+			'rtsp://camera.local/cam-2': {
+				'Robot 1': { left: 10, named: 2 },
+				'Robot 2': { left: 5, named: 0 }
+			}
+		}
+	});
+	const byName = Object.fromEntries(places.map((item) => [item.name, item]));
+
+	// Robot 1: marked on cam-1 (with tally), off on cam-2 despite stale exits/tallies.
+	assert.equal(placeCameraMode(byName['Robot 1'], 'cam-1'), 'marked');
+	assert.equal(placeCameraMode(byName['Robot 1'], 'cam-2'), 'off');
+	assert.deepEqual(byName['Robot 1'].exits, { 'cam-1': [0.4, 0.5] });
+	assert.deepEqual(byName['Robot 1'].found, {});
+	assert.deepEqual(byName['Robot 1'].named, { 'cam-1': { left: 12, named: 11 } });
+
+	// Robot 2: auto-found on cam-1 (with tally), auto-looking (4 let-outs, no tally) on cam-2.
+	assert.equal(placeCameraMode(byName['Robot 2'], 'cam-1'), 'found');
+	assert.equal(placeCameraMode(byName['Robot 2'], 'cam-2'), 'looking');
+	assert.deepEqual(byName['Robot 2'].found, { 'cam-1': [0.6, 0.3] });
+	assert.deepEqual(byName['Robot 2'].finding, { 'cam-2': 4 });
+	assert.deepEqual(byName['Robot 2'].named, { 'cam-1': { left: 10, named: 9 } });
+
+	// Robot 3: off on cam-1 despite stale exits/finding/tallies, auto-looking with 0 let-outs on cam-2.
+	assert.equal(placeCameraMode(byName['Robot 3'], 'cam-1'), 'off');
+	assert.equal(placeCameraMode(byName['Robot 3'], 'cam-2'), 'looking');
+	assert.deepEqual(byName['Robot 3'].found, {});
+	assert.deepEqual(byName['Robot 3'].finding, { 'cam-2': 0 });
+	assert.deepEqual(byName['Robot 3'].named, {});
 });

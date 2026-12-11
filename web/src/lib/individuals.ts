@@ -180,16 +180,126 @@ export interface ProviderPlace {
 	last: { name: string; at: number } | null;
 	/** The point where an individual comes out of it in camera pictures, by camera ID. */
 	exits: Record<string, PicturePoint>;
-	/** Cameras where the user explicitly turned this place off (`exits[source][place] = false`). */
-	ignored: Record<string, boolean>;
-	/** Where the detector found that by itself, on the cameras where nobody marked the place. */
+	/** Where the detector found that by itself, on cameras set to `'auto'`. */
 	found: Record<string, PicturePoint>;
-	/** How many let-outs the detector has counted so far while finding the exit, per camera ID. */
+	/** How many let-outs the detector has counted so far on `'auto'` cameras still searching (including 0). */
 	finding: Record<string, number>;
 	/** Where it stands itself, on the cameras where an earlier version marked that too. */
 	areas: Record<string, [number, number][]>;
-	/** How its naming goes on the cameras where it is marked, once the detector has watched it. */
+	/** How its naming goes on the cameras where it is actively naming, once the detector has watched it. */
 	named: Record<string, PlaceTally>;
+}
+
+export type KnownProviderPlace = Omit<
+	ProviderPlace,
+	'areas' | 'exits' | 'found' | 'finding' | 'named'
+>;
+
+export type PlaceCameraMode = 'off' | 'looking' | 'found' | 'marked';
+
+/** How a provider place is currently configured on one camera. */
+export function placeCameraMode(place: ProviderPlace, cameraId: string): PlaceCameraMode {
+	if (place.exits[cameraId]) return 'marked';
+	if (place.found[cameraId]) return 'found';
+	if (place.finding[cameraId] !== undefined) return 'looking';
+	if (place.areas[cameraId]) return 'marked';
+	return 'off';
+}
+
+function emptyProviderPlace(name: string): ProviderPlace {
+	return {
+		name,
+		kind: null,
+		driver: null,
+		connected: false,
+		last: null,
+		areas: {},
+		exits: {},
+		found: {},
+		finding: {},
+		named: {}
+	};
+}
+
+function getOrCreatePlace(byName: Map<string, ProviderPlace>, name: string): ProviderPlace {
+	let entry = byName.get(name);
+	if (!entry) {
+		entry = emptyProviderPlace(name);
+		byName.set(name, entry);
+	}
+	return entry;
+}
+
+function attachAutoState(
+	byName: Map<string, ProviderPlace>,
+	auto: Record<string, Record<string, boolean>>,
+	streams: readonly { id: string; source: string }[],
+	foundExits: Record<string, Record<string, PicturePoint>>,
+	findingProgress: Record<string, Record<string, number>>
+): void {
+	for (const [name, cams] of Object.entries(auto)) {
+		const entry = getOrCreatePlace(byName, name);
+		for (const camera of streams) {
+			if (!cams[camera.id]) continue;
+			const found = foundExits[camera.source]?.[name];
+			if (found) entry.found[camera.id] = found;
+			else entry.finding[camera.id] = findingProgress[camera.source]?.[name] ?? 0;
+		}
+	}
+}
+
+function attachTallies(
+	byName: Map<string, ProviderPlace>,
+	streams: readonly { id: string; source: string }[],
+	tallies: Record<string, Record<string, PlaceTally>>
+): void {
+	for (const camera of streams) {
+		for (const [name, tally] of Object.entries(tallies[camera.source] ?? {})) {
+			const entry = byName.get(name);
+			if (!entry) continue;
+			if (entry.exits[camera.id] || entry.areas[camera.id] || entry.found[camera.id])
+				entry.named[camera.id] = tally;
+		}
+	}
+}
+
+/**
+ * Derive per-place camera state from configuration first, attaching detector findings and tallies
+ * only for whitelisted `(camera, place)` pairs.
+ */
+export function buildProviderPlaces({
+	known,
+	streams,
+	exits,
+	places,
+	foundExits,
+	findingProgress,
+	tallies
+}: {
+	known: readonly KnownProviderPlace[];
+	streams: readonly { id: string; source: string }[];
+	exits?: Record<string, Record<string, PicturePoint | PicturePoint[] | 'auto'>>;
+	places?: Record<string, Record<string, PicturePoint[]>>;
+	foundExits: Record<string, Record<string, PicturePoint>>;
+	findingProgress: Record<string, Record<string, number>>;
+	tallies: Record<string, Record<string, PlaceTally>>;
+}): ProviderPlace[] {
+	const byName = new Map<string, ProviderPlace>();
+	for (const told of known) Object.assign(getOrCreatePlace(byName, told.name), told);
+
+	const auto: Record<string, Record<string, boolean>> = {};
+	for (const camera of streams) {
+		for (const [name, value] of Object.entries(exits?.[camera.source] ?? {})) {
+			if (value === 'auto') (auto[name] ??= {})[camera.id] = true;
+			else getOrCreatePlace(byName, name).exits[camera.id] = exitPoint(value);
+		}
+		for (const [name, area] of Object.entries(places?.[camera.source] ?? {})) {
+			getOrCreatePlace(byName, name).areas[camera.id] = area;
+		}
+	}
+	attachAutoState(byName, auto, streams, foundExits, findingProgress);
+	attachTallies(byName, streams, tallies);
+	return [...byName.values()];
 }
 
 /**
@@ -227,8 +337,8 @@ const areaInput = v.array(v.tuple([fraction, fraction]));
 export const placeInput = v.object({
 	camera: v.string(),
 	place: v.pipe(v.string(), v.trim(), v.minLength(1)),
-	/** The point a person marked, `false` to leave the place off on this camera, or `null` to clear it. */
-	exit: v.union([v.tuple([fraction, fraction]), v.literal(false), v.null()])
+	/** The point a person marked, `'auto'` to find it on this camera, or `null` to turn it off there. */
+	exit: v.union([v.tuple([fraction, fraction]), v.literal('auto'), v.null()])
 });
 
 /** A point in a picture, as fractions of its width and height. */

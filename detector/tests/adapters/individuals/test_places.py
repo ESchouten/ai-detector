@@ -3,9 +3,9 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 from aidetector import bootstrap
-from aidetector.adapters.individuals.places import Places, ProviderPlace
+from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.records import Finding
-from aidetector.configuration import DepartureConfig, FindingConfig, IndividualsConfig
+from aidetector.configuration import DepartureConfig, IndividualsConfig
 from tests.support.individuals import cow
 
 START = datetime(2026, 10, 1, 12, 0, 0)
@@ -471,9 +471,11 @@ def test_exit_uses_outline_when_supplied_without_per_frame_box_fallback():
     assert ref_place._stays[1].left is True
 
 
-def test_open_places_skips_ignored_and_elsewhere_marked_cameras(monkeypatch):
-    finding_rules = FindingConfig(**cow()["providers"]["finding"])
-    kept = {"Robot 1": Finding(exit=(0.4, 0.4)), "Robot 2": Finding(exit=(0.6, 0.2))}
+def test_open_places_watches_only_whitelisted_camera_place_pairs(monkeypatch):
+    kept = {
+        "cam-1": {"Robot 1": Finding(exit=(0.4, 0.4))},
+        "cam-2": {"Robot 2": Finding(exit=(0.6, 0.2))},
+    }
 
     class StubAgrigate:
         name = "agrigate"
@@ -496,26 +498,8 @@ def test_open_places_skips_ignored_and_elsewhere_marked_cameras(monkeypatch):
         def identified(self, place, after):
             return None
 
-        def places(self):
-            return [("Robot 1", "r1"), ("Robot 2", "r2")]
-
-    # Direct Places.skip suppresses saved exits for skipped names while keeping
-    # places that were explicitly marked on this camera.
-    explicit = ProviderPlace("Robot 1", None, StubAgrigate(None), RULES, EXIT)
-    watched = list(
-        Places(
-            [explicit],
-            StubAgrigate(None),
-            RULES,
-            finding_rules,
-            kept,
-            skip=("robot 1", "r2"),
-        )
-    )
-    assert [place.name for place in watched] == ["Robot 1"]
-
     monkeypatch.setattr(bootstrap, "Agrigate", StubAgrigate)
-    register = SimpleNamespace(findings=lambda: {"cam-1": kept, "cam-2": kept})
+    register = SimpleNamespace(findings=lambda: kept)
 
     def open_with(exits, places=None):
         raw = cow()
@@ -526,34 +510,47 @@ def test_open_places_skips_ignored_and_elsewhere_marked_cameras(monkeypatch):
         }
         with ExitStack() as stack:
             opener = bootstrap._open_places(IndividualsConfig(**raw), register, stack)
-            return {
-                cam: [(p.name, p.exit) for p in opener(cam, cam)]
-                for cam in ("cam-1", "cam-2")
-            }
+            return {cam: opener(cam, cam) for cam in ("cam-1", "cam-2")}
 
-    # Marking Robot 1 on cam-1 suppresses Robot 1 on cam-2 (even with a cached exit),
-    # while Robot 2 remains automatic on both.
-    assert open_with({"cam-1": {"Robot 1": (0.5, 0.4)}}) == {
-        "cam-1": [("Robot 1", (0.5, 0.4)), ("Robot 2", (0.6, 0.2))],
-        "cam-2": [("Robot 2", (0.6, 0.2))],
-    }
-    # False turns Robot 2 off on cam-2 without blocking automatic discovery on cam-1.
-    assert open_with({"cam-2": {"Robot 2": False}}) == {
-        "cam-1": [("Robot 1", (0.4, 0.4)), ("Robot 2", (0.6, 0.2))],
-        "cam-2": [("Robot 1", (0.4, 0.4))],
-    }
-    # Explicitly marking Robot 1 on both cameras keeps both active.
-    assert open_with(
-        {"cam-1": {"Robot 1": (0.5, 0.4)}, "cam-2": {"Robot 1": (0.7, 0.3)}}
-    ) == {
-        "cam-1": [("Robot 1", (0.5, 0.4)), ("Robot 2", (0.6, 0.2))],
-        "cam-2": [("Robot 1", (0.7, 0.3)), ("Robot 2", (0.6, 0.2))],
-    }
-    # False also overrides a legacy place polygon on the same camera.
-    assert open_with(
-        {"cam-1": {"Robot 1": False}},
-        places={"cam-1": {"Robot 1": list(AREA)}},
-    ) == {
-        "cam-1": [("Robot 2", (0.6, 0.2))],
-        "cam-2": [("Robot 1", (0.4, 0.4)), ("Robot 2", (0.6, 0.2))],
-    }
+    # Nothing whitelisted watches nothing on either camera, even with kept exits.
+    opened = open_with({})
+    assert opened == {"cam-1": [], "cam-2": []}
+
+    # Two robots on one camera: one manual and one "auto" (reusing its kept exit
+    # without creating a finder, while Robot 2 without a kept exit starts a finder).
+    opened = open_with(
+        {
+            "cam-1": {"Robot 1": "auto", "Robot 2": "auto"},
+            "cam-2": {"Robot 3": (0.7, 0.3)},
+        }
+    )
+    assert [
+        (p.name, p.exit, p.finding is not None, p.peers) for p in opened["cam-1"]
+    ] == [
+        ("Robot 1", (0.4, 0.4), False, ("Robot 2", "Robot 3")),
+        ("Robot 2", None, True, ("Robot 1", "Robot 3")),
+    ]
+    assert [
+        (p.name, p.exit, p.finding is not None, p.peers) for p in opened["cam-2"]
+    ] == [("Robot 3", (0.7, 0.3), False, ("Robot 1", "Robot 2"))]
+
+    # One robot explicitly enabled on both cameras stays active on both.
+    opened = open_with({"cam-1": {"Robot 1": (0.5, 0.4)}, "cam-2": {"Robot 1": "auto"}})
+    assert [(p.name, p.exit, p.finding is not None) for p in opened["cam-1"]] == [
+        ("Robot 1", (0.5, 0.4), False)
+    ]
+    assert [(p.name, p.exit, p.finding is not None) for p in opened["cam-2"]] == [
+        ("Robot 1", None, True)
+    ]
+
+    # Legacy place polygons work alone and together with "auto".
+    opened = open_with(
+        {"cam-2": {"Robot 1": "auto"}},
+        places={"cam-1": {"Robot 1": list(AREA)}, "cam-2": {"Robot 1": list(AREA)}},
+    )
+    assert [
+        (p.name, p.area, p.exit, p.finding is not None) for p in opened["cam-1"]
+    ] == [("Robot 1", AREA, None, False)]
+    assert [
+        (p.name, p.area, p.exit, p.finding is not None) for p in opened["cam-2"]
+    ] == [("Robot 1", AREA, None, True)]

@@ -106,6 +106,39 @@ def test_a_place_nobody_marked_finds_where_its_cows_come_out_and_names_them():
     assert place.finding.recent == []
 
 
+def test_tally_starts_once_an_auto_found_exit_is_discovered():
+    class LiveRobot(Robot):
+        def __init__(self):
+            super().__init__()
+            self.now = START
+
+        def left(self, place, after):
+            return [out for out in super().left(place, after) if out[0] <= self.now]
+
+    robot = LiveRobot()
+    places = unmarked(robot)
+    for visit in range(16):
+        boxes = minute(visit)
+        for second, shown in enumerate(boxes):
+            now = at(60 * visit + second)
+            robot.now = now
+            outlines = {
+                track: ((left, top), (right, top), (right, bottom), (left, bottom))
+                for track, (left, top, right, bottom) in shown.items()
+            }
+            for place in places:
+                place.departures(now, shown, outlines)
+        if visit == 11:
+            # Still searching before the 12th window closes.
+            [place] = places
+            assert place.exit is None
+    [place] = places
+    assert place.exit == (14.5 / 32, 9.5 / 24)
+    # Visits 0..11 happened during search and must not count against the tally;
+    # visits 12..15 were all named after discovery.
+    assert place.tally() == (4, 4)
+
+
 def test_no_exit_is_found_before_a_place_has_let_out_enough():
     places = unmarked()
     watch(places, [minute(visit) for visit in range(10)])

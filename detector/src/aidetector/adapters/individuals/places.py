@@ -381,6 +381,8 @@ class ProviderPlace:
             self.exit = self._finder.watch(now)
             self.finding = self._finder.finding
             if self.exit is not None:
+                self._since = now
+                self._named = []
                 logger.info(
                     "Found where an individual comes out of %s: %.2f, %.2f",
                     self.name,

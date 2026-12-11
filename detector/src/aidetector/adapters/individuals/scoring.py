@@ -459,7 +459,6 @@ def _check_outlier(
     sighting = ordered[pos]
     own_count = counts[sighting.name]
     best_sim, second_sim, best_name = _best_other(sub, own_idx, names, offsets)
-    own_sim: float | None = None
     if own_count >= OUTLIER_SURE_OWN_MIN:
         own_a, own_b = int(offsets[own_idx]), int(offsets[own_idx + 1])
         pos_a, pos_b = int(starts[pos]), int(starts[pos + 1])

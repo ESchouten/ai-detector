@@ -458,10 +458,10 @@ def _log_unset_threshold(
     target: float,
 ) -> None:
     """Explain why calibration returned no threshold when answers were scored."""
-    summary = (
-        None if calibration is None else unset_threshold_summary(calibration, sightings)
-    )
-    if calibration is None or summary is None:
+    if (
+        calibration is None
+        or (summary := unset_threshold_summary(calibration, sightings)) is None
+    ):
         return
     max_precision, blockers = summary
     parts = [

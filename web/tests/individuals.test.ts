@@ -19,7 +19,7 @@ import {
 	IndividualsFolder,
 	SightingMissingError
 } from '../src/lib/server/individuals-folder.ts';
-import { writeJson } from '../src/lib/server/json-file.ts';
+import { readJson, writeJson } from '../src/lib/server/json-file.ts';
 import {
 	cowIndividuals,
 	fakeRuntime,
@@ -770,7 +770,7 @@ test("Agrigate's places are listed with what they are and who was there last, or
 	}
 });
 
-test('the named sightings are exported with a code for each individual, not its name', async (t) => {
+test('the named sightings are exported with their names and manifest', async (t) => {
 	const directory = await temporaryDirectory(t, 'individuals-');
 	const folder = new IndividualsFolder(directory);
 	const request = new Request('http://localhost/identities/export');
@@ -797,33 +797,26 @@ test('the named sightings are exported with a code for each individual, not its 
 		]
 	);
 
-	async function exported() {
-		const response = await exportIdentities(folder, request);
-		const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
-		const manifest = JSON.parse(new TextDecoder().decode(files['manifest.json']));
-		return { response, files, manifest };
-	}
-	const { response, files, manifest } = await exported();
-	const installation: string = manifest.installation_id;
-	assert.match(installation, /^[a-f0-9]{8}$/);
+	const response = await exportIdentities(folder, request);
+	const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+	const manifest = JSON.parse(new TextDecoder().decode(files['manifest.json']));
+	assert.equal('installation_id' in manifest, false);
 	assert.equal('parts' in manifest, false);
 	assert.equal('part' in manifest, false);
 	assert.match(
 		response.headers.get('content-disposition')!,
-		new RegExp(`filename="AI-Detector-identities-${installation}-\\d{4}-\\d\\d-\\d\\d\\.zip"`)
+		/filename="AI-Detector-identities-\d{4}-\d\d-\d\d\.zip"/
 	);
-	// Only pictures of named sightings, and nothing that says who they are called.
 	assert.deepEqual(Object.keys(files).sort(), [
 		'manifest.json',
 		`photos/${id('1')}/crop-1.jpg`,
 		`photos/${id('2')}/crop-1.jpg`,
 		`photos/${id('3')}/crop-1.jpg`
 	]);
-	assert.doesNotMatch(JSON.stringify(manifest), /"412"|"87"/);
 	const [first, second, third] = manifest.photos;
 	assert.deepEqual(first, {
-		key: `${installation}:${id('1')}-1`,
-		individual: first.individual,
+		key: `${id('1')}-1`,
+		individual: '412',
 		label: 'cow',
 		t: new Date('2026-10-01T12:00:00').getTime() / 1000,
 		camera: 'c'.repeat(12),
@@ -837,18 +830,11 @@ test('the named sightings are exported with a code for each individual, not its 
 		sha256: createHash('sha256').update('picture').digest('hex'),
 		outline
 	});
-	assert.match(first.individual, new RegExp(`^${installation}-[a-f0-9]{16}$`));
-	assert.equal(second.individual, first.individual);
-	assert.notEqual(third.individual, first.individual);
+	assert.equal(second.individual, '412');
+	assert.equal(third.individual, '87');
 	assert.deepEqual([second.source, third.source], ['person', 'ear-tag']);
-	assert.deepEqual(manifest.individuals, [first.individual, third.individual].sort());
-
-	// The same individual keeps its code in the next export.
-	assert.deepEqual((await exported()).manifest.individuals, manifest.individuals);
-	// A stale sharing.json lacking `installation` is regenerated rather than emitting `undefined`.
-	await writeJson(path.join(directory, 'sharing.json'), { farm: 'deadbeef', secret: '00' });
-	const regenerated = (await exported()).manifest;
-	assert.match(regenerated.installation_id, /^[a-f0-9]{8}$/);
+	assert.deepEqual(manifest.individuals, ['412', '87']);
+	assert.equal(await readJson(path.join(directory, 'sharing.json')), null);
 });
 
 test('seen snapshot and exit-finder progress default empty and read detector files', async (t) => {

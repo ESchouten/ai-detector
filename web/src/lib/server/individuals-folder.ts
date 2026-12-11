@@ -111,7 +111,7 @@ function compareNames(a: string, b: string): number {
 /**
  * The detector's individuals folder (see the detector's architecture). The detector writes
  * sightings and provided.json, and removes discarded or expired unnamed sightings; this service
- * writes only names.json, whole, one change at a time, and an export writes sharing.json once.
+ * writes only names.json, whole, one change at a time.
  */
 export class IndividualsFolder {
 	readonly directory: string;

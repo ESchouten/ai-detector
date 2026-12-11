@@ -4188,10 +4188,6 @@ msgid "Export identities"
 msgstr "导出身份"
 
 #: src/routes/(admin)/detections/export-identities.svelte
-msgid "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
-msgstr "将每个已命名身份的照片下载为一个 ZIP 文件，用于分享以改进模型。名字和编号留在这里：每个身份会得到一个代码。"
-
-#: src/routes/(admin)/detections/export-identities.svelte
 msgid "# picture selected."
 msgid_plural "# pictures selected."
 msgstr[0] "已选择 # 张照片。"
@@ -4686,3 +4682,7 @@ msgstr "目前还没有已命名的个体。请在实时画面中点按一个个
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Across cameras"
 msgstr "所有摄像头概览"
+
+#: src/routes/(admin)/detections/export-identities.svelte
+msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
+msgstr "将每个已命名身份的照片以及包含其名称的清单下载为一个 ZIP 文件。"

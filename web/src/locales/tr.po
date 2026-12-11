@@ -4205,10 +4205,6 @@ msgid "Export identities"
 msgstr "Kimlikleri dışa aktar"
 
 #: src/routes/(admin)/detections/export-identities.svelte
-msgid "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
-msgstr "Modelin geliştirilmesi için paylaşmak üzere adlandırılmış her kimliğin fotoğraflarını tek bir ZIP dosyası olarak indirin. Adlar ve numaralar burada kalır: her kimliğe bir kod verilir."
-
-#: src/routes/(admin)/detections/export-identities.svelte
 msgid "# picture selected."
 msgid_plural "# pictures selected."
 msgstr[0] "# fotoğraf seçildi."
@@ -4707,3 +4703,7 @@ msgstr "Henüz kimsenin adı yok. Canlı görüntüde birine dokunun."
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Across cameras"
 msgstr "Tüm kameralarda"
+
+#: src/routes/(admin)/detections/export-identities.svelte
+msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
+msgstr "Adlandırılmış her kimliğin fotoğraflarını ve adlarını içeren bir manifest dosyasını tek bir ZIP dosyası olarak indirin."

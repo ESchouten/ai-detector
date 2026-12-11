@@ -4237,10 +4237,6 @@ msgid "Export identities"
 msgstr "Експорт особин"
 
 #: src/routes/(admin)/detections/export-identities.svelte
-msgid "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
-msgstr "Завантажте знімки кожної названої особини одним ZIP-архівом, щоб поділитися ними для покращення моделі. Імена й номери залишаються тут: кожна особина отримує код."
-
-#: src/routes/(admin)/detections/export-identities.svelte
 msgid "# picture selected."
 msgid_plural "# pictures selected."
 msgstr[0] "Вибрано # знімок."
@@ -4747,3 +4743,7 @@ msgstr "Ще ніхто не має імені. Торкніться особи�
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Across cameras"
 msgstr "На всіх камерах"
+
+#: src/routes/(admin)/detections/export-identities.svelte
+msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
+msgstr "Завантажте знімки кожної названої особини та маніфест з їхніми іменами одним ZIP-архівом."

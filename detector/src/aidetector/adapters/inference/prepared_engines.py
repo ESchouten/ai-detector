@@ -57,6 +57,10 @@ class EnginePreparation:
         batch: int,
         options: InferenceOptions,
     ) -> Path | None:
+        # A Jetson's GPU shares the computer's memory with the running detectors,
+        # which leaves a background build too little to find kernels. There the
+        # engine is built before monitoring starts.
+        integrated = torch.cuda.get_device_properties(0).is_integrated
         return prepare_engine(
             config,
             onnx,
@@ -64,7 +68,8 @@ class EnginePreparation:
             options,
             self.cache,
             self._stop,
-            schedule=self._pending.append,
+            schedule=None if integrated else self._pending.append,
+            report_status=self._report_status,
         )
 
     @contextmanager
@@ -147,6 +152,7 @@ def prepare_engine(
     stop_requested: Event,
     *,
     schedule: Callable[[Callable[[], Path | None]], None] | None = None,
+    report_status: ReportStatus = ignore_status,
 ) -> Path | None:
     # Resolve stock weights through the SDK. Download/model failures are not
     # optimization failures and must remain visible to the caller.
@@ -196,6 +202,12 @@ def prepare_engine(
                 )
                 return None
             reject_engine(engine, "An earlier TensorRT preparation did not complete")
+            report_status(
+                StatusEvent(
+                    "preparing",
+                    message="Optimizing the model for this GPU. This takes several minutes once and is saved for next time…",
+                )
+            )
             try:
                 _build_engine(source, config.task, arguments, engine, stop_requested)
             except (OSError, RuntimeError) as error:

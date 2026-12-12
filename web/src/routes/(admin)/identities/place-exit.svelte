@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
-	import AreaOutline, { tappedPoint } from '$lib/components/area-outline.svelte';
+	import { tappedPoint } from '$lib/components/area-outline.svelte';
 	import CameraPicture from '$lib/components/camera-picture.svelte';
 	import { plural } from '$lib/format';
 	import { placeCameraMode, type PicturePoint, type ProviderPlace } from '$lib/individuals';
@@ -21,9 +21,6 @@
 		/** Called with the point, `'auto'` to find it on this camera, or `null` to turn it off. */
 		onDone: (exit: PicturePoint | 'auto' | null) => void;
 	} = $props();
-	// Where the place stands, as an earlier version marked it as well. It decides together with the
-	// point, so a tap replaces it.
-	const before = untrack(() => place.areas[camera.id]);
 	const mode = untrack(() => placeCameraMode(place, camera.id));
 	const counted = untrack(() => place.finding[camera.id] ?? 0);
 	let point = $state<PicturePoint | undefined>(
@@ -41,24 +38,17 @@
 		{:else if mode === 'looking' && !tapped}
 			Looking for where individuals come out of {place.name} on this camera:
 			{plural(counted, ['# let-out', '# let-outs'])} so far. Tap where one comes out to mark it yourself.
-			{#if before}
-				The dashed lines show how it was marked before. Your tap replaces them.
-			{/if}
 		{:else}
 			Tap where an individual comes out of {place.name}, just outside its gate. The one the camera
 			first sees there gets the name {place.name} gave.
 			{#if mode === 'found' && !tapped}
 				This point was found by itself, from where the individuals {place.name} let out were first seen.
 			{/if}
-			{#if before && !tapped}
-				The dashed lines show how it was marked before. Your tap replaces them.
-			{/if}
 		{/if}
 	</Dialog.Description>
 </Dialog.Header>
 <CameraPicture id={camera.id} label={camera.label} monitored ownShape>
 	{#snippet overlay(size)}
-		{#if before && !tapped}<AreaOutline area={before} {size} dashed />{/if}
 		{#if point}
 			{@const radius = Math.max(size.width, size.height) / 40}
 			<!-- Dark halos behind the white marker keep it readable in direct sunlight and night frames. -->

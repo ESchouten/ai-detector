@@ -143,14 +143,6 @@ export type Labels = string | string[];
  */
 export type Precision = number;
 /**
- * ONNX model that finds a picture's keypoints, as a path or an http(s) URL ending in .onnx.
- */
-export type Keypoints = string;
-/**
- * ONNX model that matches two pictures' keypoints, as a path or an http(s) URL ending in .onnx.
- */
-export type Matcher = string;
-/**
  * Where the farm service answers.
  */
 export type Url3 = string;
@@ -215,35 +207,23 @@ export type ReadsMin = number;
  */
 export type KeptMax = number;
 /**
- * Seconds its box centre must have been inside the place. For a place with an exit, seconds it must still be followed after its outline came over the exit (or its box, if it was already seen inside the place), where it has then come out.
+ * Seconds a track must still be followed after its outline came over the exit before it counts as having come out.
  */
 export type InsideMin = number;
 /**
- * Seconds it must then have been outside the place, to have left it; shorter is a box that flickers at the edge. Not for a place with an exit.
- */
-export type OutsideMin = number;
-/**
- * Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in. Not for a place with an exit, where `early_max` says how much later the provider may speak.
- */
-export type NamedMin = number;
-/**
- * Seconds before it was last inside, or before it came over the exit, from which the provider's word counts.
+ * Seconds before it came over the exit from which the provider's word counts.
  */
 export type NamedMax = number;
 /**
- * Seconds without its box after which another individual no longer counts as inside the place. Not for a place with an exit.
- */
-export type UnseenMax = number;
-/**
- * For a place with an exit: seconds after it was first seen within which one whose box stays over the exit until its outline reaches it counts as first seen there; an individual that steps out is often first seen just beside it or momentarily split by gate bars.
+ * Seconds after it was first seen within which one whose box stays over the exit until its outline reaches it counts as first seen there; an individual that steps out is often first seen just beside it or momentarily split by gate bars.
  */
 export type AppearedMax = number;
 /**
- * For a place with an exit: seconds one that came out waits for the place to say that it let it out; the camera may see it leave before the place says so.
+ * Seconds one that came out waits for the place to say that it let it out; the camera may see it leave before the place says so.
  */
 export type EarlyMax = number;
 /**
- * For a place with an exit: seconds within which another refusal of the same individual cancels the previous refused track's naming and pictures, since it never left the place.
+ * Seconds within which another refusal of the same individual cancels the previous refused track's naming and pictures, since it never left the place.
  */
 export type RepeatMax = number;
 /**
@@ -488,19 +468,8 @@ export interface IndividualsConfig {
 	model?: Model2;
 	labels: Labels;
 	precision?: Precision;
-	/**
-	 * Also compare coat details; needs pictures of individuals a few hundred pixels across.
-	 */
-	coat?: CoatConfig | null;
 	providers?: ProvidersConfig;
 	pictures: PicturesConfig;
-}
-/**
- * Compare the coat details of a track and the individuals it resembles most.
- */
-export interface CoatConfig {
-	keypoints: Keypoints;
-	matcher: Matcher;
 }
 /**
  * What else says who an individual is: a place that knows who is there, or the name it carries on itself.
@@ -527,31 +496,10 @@ export interface ProvidersConfig {
 export interface AgrigateConfig {
 	url?: Url3;
 	token?: Token2;
-	places?: Places;
 	exits?: Exits;
 }
 /**
- * Per camera source, the area in its picture of each place where the farm service says who is, such as a milking robot, by the name or ID the service gives the place. An individual that a detector tracks and outlines there gets the place's name for it as it leaves.
- */
-export interface Places {
-	/**
-	 * This interface was referenced by `Places`'s JSON-Schema definition
-	 * via the `patternProperty` "\S".
-	 */
-	[k: string]: {
-		/**
-		 * Polygon corners as x, y fractions of the picture's width and height.
-		 *
-		 * @minItems 3
-		 *
-		 * This interface was referenced by `undefined`'s JSON-Schema definition
-		 * via the `patternProperty` "\S".
-		 */
-		[k: string]: [[number, number], [number, number], [number, number], ...[number, number][]];
-	};
-}
-/**
- * Per camera source, the places watched on that camera and where an individual comes out of each: a point as x, y fractions of the picture's width and height, 'auto' to find that point by itself (`providers.finding`), or an area (as an earlier version marked, whose middle is used). Only places listed here or under `places` are watched on a camera. The individual whose outline comes over the exit point (or whose box does, when already seen inside the place's own area) gets the place's name for it, instead of the one that leaves the place's own area, which then need not be marked: without it, only an individual the camera first sees there has come out.
+ * Per camera source, the places watched on that camera and where an individual comes out of each: a point as x, y fractions of the picture's width and height, 'auto' to find that point by itself (`providers.finding`), or an area (as an earlier version marked, whose middle is used). Only places listed here are watched on a camera. The individual first seen with its outline over the exit point gets the place's name for it.
  */
 export interface Exits {
 	/**
@@ -599,15 +547,12 @@ export interface ReaderConfig {
 	kept_max: KeptMax;
 }
 /**
- * When an individual has left a place where an identity provider says
- * who is, and whether the provider's word is about it.
+ * When an individual has come out of a place where an identity provider
+ * says who is, and whether the provider's word is about it.
  */
 export interface DepartureConfig {
 	inside_min: InsideMin;
-	outside_min: OutsideMin;
-	named_min: NamedMin;
 	named_max: NamedMax;
-	unseen_max: UnseenMax;
 	appeared_max: AppearedMax;
 	early_max: EarlyMax;
 	repeat_max: RepeatMax;

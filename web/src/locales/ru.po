@@ -4443,11 +4443,6 @@ msgstr "Прочитано с самого робота."
 msgid "Read from {0}."
 msgstr "Прочитано из {0}."
 
-#: src/routes/(admin)/identities/place-exit.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "The dashed lines show how it was marked before. Your tap replaces them."
-msgstr "Пунктирные линии показывают, как это было отмечено раньше. Касание заменит их."
-
 #. 0: camera.label; 1: tally.named; 2: tally.left
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Named on {0}: {1} of the last {2} that left."
@@ -4749,20 +4744,10 @@ msgstr "{0}: поиск, пока {1}"
 msgid "{0} is not used on this camera yet. Tap where an individual comes out of it, just outside its gate, or let it be found by itself on this camera."
 msgstr "{0} пока не используется на этой камере. Коснитесь места, где выходит особь, сразу за воротами, или позвольте найти его автоматически на этой камере."
 
-#. 0: place.name; 1: plural(counted, ['# let-out', '# let-outs'])
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Looking for where individuals come out of {0} on this camera: {1} so far. Tap where one comes out to mark it yourself. <0/>"
-msgstr "Поиск места, где особи выходят из {0} на этой камере: пока {1}. Коснитесь места выхода, чтобы отметить его самостоятельно. <0/>"
-
 #. 0: place.name
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "This point was found by itself, from where the individuals {0} let out were first seen."
 msgstr "Эта точка была найдена автоматически по месту, где впервые появлялись особи, выпущенные из {0}."
-
-#. 0: place.name; 1: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/> <1/>"
-msgstr "Коснитесь места, где особь выходит из {0}, сразу за воротами. Особь, которую камера впервые увидит там, получает имя от {1}. <0/> <1/>"
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No place of the identity provider is on a camera yet. Choose a camera for each place below."
@@ -4775,3 +4760,13 @@ msgstr "Дневное определение ожидает"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
 msgstr "Днём уведомления пока только предлагают имена. Поможет, если назвать несколько особей при дневном свете."
+
+#. 0: place.name; 1: plural(counted, ['# let-out', '# let-outs'])
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Looking for where individuals come out of {0} on this camera: {1} so far. Tap where one comes out to mark it yourself."
+msgstr "Поиск места, где особи выходят из {0} на этой камере: пока {1}. Коснитесь места выхода, чтобы отметить его самостоятельно."
+
+#. 0: place.name; 1: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
+msgstr "Коснитесь места, где особь выходит из {0}, сразу за воротами. Особь, которую камера впервые увидит там, получает имя от {1}. <0/>"

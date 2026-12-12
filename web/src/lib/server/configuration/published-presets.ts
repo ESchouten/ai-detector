@@ -67,16 +67,11 @@ export function modelAvailable(detector: DetectorConfig, signal: AbortSignal): P
 
 /** Whether every model an identity preset names can be downloaded now, its detector's too. */
 export async function identityAvailable(
-	{
-		individuals: { model, coat, providers },
-		detector
-	}: Pick<IdentityPreset, 'individuals' | 'detector'>,
+	{ individuals: { model, providers }, detector }: Pick<IdentityPreset, 'individuals' | 'detector'>,
 	signal: AbortSignal
 ): Promise<boolean> {
 	const models = [
 		model,
-		coat?.keypoints,
-		coat?.matcher,
 		...Object.values(providers?.readers ?? {}).flatMap(({ finder, lines, reader }) => [
 			finder,
 			lines,

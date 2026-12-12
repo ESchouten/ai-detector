@@ -373,19 +373,6 @@ def _onnx_file(value: str) -> str:
 OnnxFile = Annotated[NonEmptyString, AfterValidator(_onnx_file)]
 
 
-class CoatConfig(_ConfigModel):
-    """Compare the coat details of a track and the individuals it resembles most."""
-
-    keypoints: OnnxFile = Field(
-        description="ONNX model that finds a picture's keypoints, as a path or an "
-        "http(s) URL ending in .onnx."
-    )
-    matcher: OnnxFile = Field(
-        description="ONNX model that matches two pictures' keypoints, as a path or "
-        "an http(s) URL ending in .onnx."
-    )
-
-
 class ReaderConfig(_ConfigModel):
     """Read the name an individual carries on itself in characters, such as
     the number on the tag it wears, which is then its name."""
@@ -465,49 +452,31 @@ ReaderName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]*$")]
 
 
 class DepartureConfig(_ConfigModel):
-    """When an individual has left a place where an identity provider says
-    who is, and whether the provider's word is about it."""
+    """When an individual has come out of a place where an identity provider
+    says who is, and whether the provider's word is about it."""
 
     inside_min: PositiveDuration = Field(
-        description="Seconds its box centre must have been inside the place. "
-        "For a place with an exit, seconds it must still be followed after its "
-        "outline came over the exit (or its box, if it was already seen inside "
-        "the place), where it has then come out."
-    )
-    outside_min: Duration = Field(
-        description="Seconds it must then have been outside the place, to have "
-        "left it; shorter is a box that flickers at the edge. Not for a place "
-        "with an exit."
-    )
-    named_min: Duration = Field(
-        description="Seconds before it was last inside by which the provider "
-        "must have spoken; who is named just then is the next one coming in. "
-        "Not for a place with an exit, where `early_max` says how much later "
-        "the provider may speak."
+        description="Seconds a track must still be followed after its outline "
+        "came over the exit before it counts as having come out."
     )
     named_max: PositiveDuration = Field(
-        description="Seconds before it was last inside, or before it came "
-        "over the exit, from which the provider's word counts."
-    )
-    unseen_max: PositiveDuration = Field(
-        description="Seconds without its box after which another individual no "
-        "longer counts as inside the place. Not for a place with an exit."
+        description="Seconds before it came over the exit from which the "
+        "provider's word counts."
     )
     appeared_max: Duration = Field(
-        description="For a place with an exit: seconds after it was first seen "
-        "within which one whose box stays over the exit until its outline "
-        "reaches it counts as first seen there; an individual that steps out "
-        "is often first seen just beside it or momentarily split by gate bars."
+        description="Seconds after it was first seen within which one whose "
+        "box stays over the exit until its outline reaches it counts as first "
+        "seen there; an individual that steps out is often first seen just "
+        "beside it or momentarily split by gate bars."
     )
     early_max: Duration = Field(
-        description="For a place with an exit: seconds one that came out waits "
-        "for the place to say that it let it out; the camera may see it "
-        "leave before the place says so."
+        description="Seconds one that came out waits for the place to say that "
+        "it let it out; the camera may see it leave before the place says so."
     )
     repeat_max: Duration = Field(
-        description="For a place with an exit: seconds within which another "
-        "refusal of the same individual cancels the previous refused track's "
-        "naming and pictures, since it never left the place."
+        description="Seconds within which another refusal of the same "
+        "individual cancels the previous refused track's naming and pictures, "
+        "since it never left the place."
     )
 
 
@@ -580,14 +549,6 @@ class AgrigateConfig(_ConfigModel):
         repr=False,
         description="The farm service's token, when it asks for one.",
     )
-    places: dict[NonEmptyString, dict[NonEmptyString, Area]] = Field(
-        default_factory=dict,
-        repr=False,
-        description="Per camera source, the area in its picture of each place "
-        "where the farm service says who is, such as a milking robot, by the "
-        "name or ID the service gives the place. An individual that a detector "
-        "tracks and outlines there gets the place's name for it as it leaves.",
-    )
     exits: dict[
         NonEmptyString, dict[NonEmptyString, Point | Area | Literal["auto"]]
     ] = Field(
@@ -597,12 +558,9 @@ class AgrigateConfig(_ConfigModel):
         "where an individual comes out of each: a point as x, y fractions of "
         "the picture's width and height, 'auto' to find that point by itself "
         "(`providers.finding`), or an area (as an earlier version marked, "
-        "whose middle is used). Only places listed here or under `places` are "
-        "watched on a camera. The individual whose outline comes over the exit "
-        "point (or whose box does, when already seen inside the place's own "
-        "area) gets the place's name for it, instead of the one that leaves "
-        "the place's own area, which then need not be marked: without it, only "
-        "an individual the camera first sees there has come out.",
+        "whose middle is used). Only places listed here are watched on a "
+        "camera. The individual first seen with its outline over the exit "
+        "point gets the place's name for it.",
     )
 
     @field_validator("url")
@@ -770,11 +728,6 @@ class IndividualsConfig(_ConfigModel):
         description="Share of names that must be right when the installation sets "
         "its naming threshold from its own named sightings.",
     )
-    coat: CoatConfig | None = Field(
-        default=None,
-        description="Also compare coat details; needs pictures of individuals a "
-        "few hundred pixels across.",
-    )
     providers: ProvidersConfig = Field(
         default_factory=ProvidersConfig,
         description="What else says who an individual is: a place that knows "
@@ -793,12 +746,6 @@ class IndividualsConfig(_ConfigModel):
     @classmethod
     def normalize_labels(cls, value: object) -> object:
         return _sequence(value)
-
-    @model_validator(mode="after")
-    def coat_needs_a_model(self) -> IndividualsConfig:
-        if self.coat is not None and self.model is None:
-            raise ValueError("The coat check needs a model that recognises individuals")
-        return self
 
 
 class OnnxConfig(_ConfigModel):

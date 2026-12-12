@@ -13,7 +13,6 @@ from aidetector.adapters.exporters.telegram import TelegramExporter
 from aidetector.adapters.exporters.webhook import WebhookExporter
 from aidetector.adapters.health import Healthcheck
 from aidetector.adapters.individuals.agrigate import Agrigate
-from aidetector.adapters.individuals.coat import CoatModel
 from aidetector.adapters.individuals.embedding import (
     EmbeddingModel,
     input_size,
@@ -150,11 +149,11 @@ def _individuals_models(
     config_directory: Path,
     data_directory: Path,
     report_status: ReportStatus,
-) -> tuple[str | None, EmbeddingModel | None, CoatModel | None, dict[str, Reader]]:
+) -> tuple[str | None, EmbeddingModel | None, dict[str, Reader]]:
     """The file of the model that recognises, when configured, and the model
-    that says how alike pictures are, the coat check and the readers."""
+    that says how alike pictures are and the readers."""
     if config is None:
-        return None, None, None, {}
+        return None, None, {}
 
     def file(model: str) -> str:
         path = resolve_model_path(
@@ -173,11 +172,6 @@ def _individuals_models(
     likeness = EmbeddingModel(
         pictures, model_key(pictures), config.pictures.size, processor=True
     )
-    coat = (
-        None
-        if config.coat is None
-        else CoatModel(file(config.coat.keypoints), file(config.coat.matcher))
-    )
     readers: dict[str, Reader] = {
         name: TextReader(
             rules, file(rules.finder), file(rules.lines), file(rules.reader)
@@ -185,7 +179,7 @@ def _individuals_models(
         for name, rules in config.providers.readers.items()
     }
     model = None if config.model is None else file(config.model)
-    return model, likeness, coat, readers
+    return model, likeness, readers
 
 
 def _model_requirements(
@@ -212,7 +206,6 @@ def _open_register(
     config: IndividualsConfig | None,
     model: str | None,
     likeness: EmbeddingModel | None,
-    coat: CoatModel | None,
     readers: dict[str, Reader],
     data_directory: Path,
     resources: ExitStack,
@@ -224,7 +217,6 @@ def _open_register(
         None if model is None else EmbeddingModel(model, model_key(model)),
         likeness,
         config,
-        coat,
         readers,
         recorded=recorded_sightings(data_directory / "detections"),
     )
@@ -237,8 +229,8 @@ def _open_places(
     config: IndividualsConfig | None, register: Register | None, resources: ExitStack
 ) -> Callable[[str, str], list[ProviderPlace]]:
     """Open the farm service once and return each camera's whitelisted places:
-    only places configured under `places` or `exits` for that camera are
-    watched, with `"auto"` finding and keeping the exit point on that camera."""
+    only places configured under `exits` for that camera are watched, with
+    `"auto"` finding and keeping the exit point on that camera."""
     if config is None or register is None:
         return lambda configured, source: []
     providers = config.providers
@@ -253,19 +245,13 @@ def _open_places(
     finding = providers.finding
     provider = Agrigate(settings)
     resources.enter_context(provider.following())
-    places, exits = settings.places, settings.exits
+    exits = settings.exits
     whitelisted_anywhere = list(
-        dict.fromkeys(
-            name
-            for mapping in (places, exits)
-            for names in mapping.values()
-            for name in names
-        )
+        dict.fromkeys(name for names in exits.values() for name in names)
     )
     kept = register.findings()
 
     def build(name: str, configured: str, source: str) -> ProviderPlace:
-        area = places.get(configured, {}).get(name)
         configured_exit = exits.get(configured, {}).get(name)
         if configured_exit == "auto":
             saved = kept.get(source, {}).get(name)
@@ -278,7 +264,6 @@ def _open_places(
             exit_point, finder = _exit(configured_exit), None
         return ProviderPlace(
             name,
-            area,
             provider,
             rules,
             exit_point,
@@ -287,8 +272,7 @@ def _open_places(
         )
 
     return lambda configured, source: [
-        build(name, configured, source)
-        for name in places.get(configured, {}) | exits.get(configured, {})
+        build(name, configured, source) for name in exits.get(configured, {})
     ]
 
 
@@ -395,7 +379,7 @@ def run_application(
         log_detector_configuration(
             index, settings, _resolved_sources(settings.detection, config_directory)
         )
-    individuals_model, likeness, coat, readers = _individuals_models(
+    individuals_model, likeness, readers = _individuals_models(
         config.individuals, config_directory, data_directory, report_status
     )
     models = _model_requirements(config, individuals_model)
@@ -428,7 +412,6 @@ def run_application(
             config.individuals,
             individuals_model,
             likeness,
-            coat,
             readers,
             data_directory,
             resources,

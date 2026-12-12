@@ -207,16 +207,11 @@ export interface ProviderPlace {
 	found: Record<string, PicturePoint>;
 	/** How many let-outs the detector has counted so far on `'auto'` cameras still searching (including 0). */
 	finding: Record<string, number>;
-	/** Where it stands itself, on the cameras where an earlier version marked that too. */
-	areas: Record<string, [number, number][]>;
 	/** How its naming goes on the cameras where it is actively naming, once the detector has watched it. */
 	named: Record<string, PlaceTally>;
 }
 
-export type KnownProviderPlace = Omit<
-	ProviderPlace,
-	'areas' | 'exits' | 'found' | 'finding' | 'named'
->;
+export type KnownProviderPlace = Omit<ProviderPlace, 'exits' | 'found' | 'finding' | 'named'>;
 
 export type PlaceCameraMode = 'off' | 'looking' | 'found' | 'marked';
 
@@ -225,7 +220,6 @@ export function placeCameraMode(place: ProviderPlace, cameraId: string): PlaceCa
 	if (place.exits[cameraId]) return 'marked';
 	if (place.found[cameraId]) return 'found';
 	if (place.finding[cameraId] !== undefined) return 'looking';
-	if (place.areas[cameraId]) return 'marked';
 	return 'off';
 }
 
@@ -236,7 +230,6 @@ function emptyProviderPlace(name: string): ProviderPlace {
 		driver: null,
 		connected: false,
 		last: null,
-		areas: {},
 		exits: {},
 		found: {},
 		finding: {},
@@ -280,8 +273,7 @@ function attachTallies(
 		for (const [name, tally] of Object.entries(tallies[camera.source] ?? {})) {
 			const entry = byName.get(name);
 			if (!entry) continue;
-			if (entry.exits[camera.id] || entry.areas[camera.id] || entry.found[camera.id])
-				entry.named[camera.id] = tally;
+			if (entry.exits[camera.id] || entry.found[camera.id]) entry.named[camera.id] = tally;
 		}
 	}
 }
@@ -294,7 +286,6 @@ export function buildProviderPlaces({
 	known,
 	streams,
 	exits,
-	places,
 	foundExits,
 	findingProgress,
 	tallies
@@ -302,7 +293,6 @@ export function buildProviderPlaces({
 	known: readonly KnownProviderPlace[];
 	streams: readonly { id: string; source: string }[];
 	exits?: Record<string, Record<string, PicturePoint | PicturePoint[] | 'auto'>>;
-	places?: Record<string, Record<string, PicturePoint[]>>;
 	foundExits: Record<string, Record<string, PicturePoint>>;
 	findingProgress: Record<string, Record<string, number>>;
 	tallies: Record<string, Record<string, PlaceTally>>;
@@ -315,9 +305,6 @@ export function buildProviderPlaces({
 		for (const [name, value] of Object.entries(exits?.[camera.source] ?? {})) {
 			if (value === 'auto') (auto[name] ??= {})[camera.id] = true;
 			else getOrCreatePlace(byName, name).exits[camera.id] = exitPoint(value);
-		}
-		for (const [name, area] of Object.entries(places?.[camera.source] ?? {})) {
-			getOrCreatePlace(byName, name).areas[camera.id] = area;
 		}
 	}
 	attachAutoState(byName, auto, streams, foundExits, findingProgress);

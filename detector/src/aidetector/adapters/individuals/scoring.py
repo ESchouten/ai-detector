@@ -7,9 +7,6 @@ similar named pictures, averaged over the sighting's pictures, less a share of
 the runner-up's score, so a sighting that resembles two individuals is named
 less readily. Sightings seen together are decided together: one individual is
 never in two places at once.
-
-A coat check adds to the similarity of the few names a sighting resembles most:
-the details its pictures share with her saved pictures, counted by the caller.
 """
 
 from __future__ import annotations
@@ -42,13 +39,6 @@ QUERY_CROPS_MAX = 4
 # How far the adaptation damps the directions an individual varies in; lower
 # damps harder. The enrolment study found 0.3 halved wrong names on a walkway.
 DAMPING = 0.3
-# A coat check compares a sighting with the SHORTLIST names most like it, with
-# COAT_PICTURES saved pictures of each; COAT_FULL shared details or more add
-# COAT_WEIGHT to a similarity.
-SHORTLIST = 3
-COAT_PICTURES = 3
-COAT_FULL = 100
-COAT_WEIGHT = 0.2
 # Maximum float32 elements per batched similarity matmul (~64 MB), keeping peak
 # memory bounded on large multi-month galleries.
 BATCH_ELEMENTS_MAX = 16_000_000
@@ -74,8 +64,6 @@ OUTLIER_SURE_DIFF_MAX = -0.55
 OUTLIER_DUP_MIN_NAMES = 6
 OUTLIER_DUP_OTHER_MIN_SIM = 0.70
 OUTLIER_DUP_GAP_MIN = 0.30
-# A saved picture: its sighting's ID and its place among the sighting's pictures.
-Picture = tuple[str, int]
 
 
 @dataclass(frozen=True)
@@ -214,10 +202,6 @@ class Gallery:
     names: tuple[str, ...]
     vectors: Vectors
     owners: NDArray[np.intp]
-    # The saved pictures, and which of the vectors each one is. Later pictures
-    # are kept as vectors only.
-    pictures: tuple[Picture, ...] = ()
-    saved: NDArray[np.intp] = field(default_factory=lambda: np.empty(0, np.intp))
     adaptation: Adaptation | None = None
     # Half-open row slices [offsets[o], offsets[o + 1]) in `vectors` per owner
     # when rows are sorted contiguously by owner (always true via `of()`).
@@ -245,7 +229,6 @@ class Gallery:
         adaptation = Adaptation.of(sightings, centre)
         ordered = sorted(sightings, key=lambda sighting: index[sighting.name])
         lengths = [len(sighting.known) for sighting in ordered]
-        starts = np.cumsum([0, *lengths])
         counts = np.zeros(len(names), np.intp)
         for sighting, length in zip(ordered, lengths, strict=True):
             counts[index[sighting.name]] += length
@@ -258,17 +241,6 @@ class Gallery:
                 [
                     np.full(length, index[sighting.name], np.intp)
                     for sighting, length in zip(ordered, lengths, strict=True)
-                ]
-            ),
-            tuple(
-                (sighting.id, place)
-                for sighting in ordered
-                for place in range(len(sighting.vectors))
-            ),
-            np.concatenate(
-                [
-                    start + np.arange(len(sighting.vectors))
-                    for start, sighting in zip(starts, ordered, strict=False)
                 ]
             ),
             adaptation,
@@ -336,19 +308,6 @@ class Gallery:
                 )
             )
         return [per_row[cuts[i] : cuts[i + 1]].mean(axis=0) for i in range(len(chunk))]
-
-    def shortlist(
-        self, vectors: Vectors, similarities: NDArray[np.float32]
-    ) -> dict[int, list[Picture]]:
-        """What a coat check compares a sighting with: the names most like it,
-        each with her saved pictures most like it."""
-        likeness = self.vectors[self.saved] @ self._adapted(vectors).mean(axis=0)
-        chosen = {}
-        for owner in np.argsort(-similarities, kind="stable")[:SHORTLIST]:
-            own = np.flatnonzero(self.owners[self.saved] == owner)
-            nearest = own[np.argsort(-likeness[own], kind="stable")[:COAT_PICTURES]]
-            chosen[int(owner)] = [self.pictures[place] for place in nearest]
-        return chosen
 
 
 def _top_mean(own: NDArray[np.float32]) -> float:
@@ -757,16 +716,6 @@ def _centre(sightings: Sequence[NamedSighting]) -> NDArray[np.floating]:
     return np.mean(means, axis=0)
 
 
-def with_coat(
-    similarities: NDArray[np.float32], shared: Mapping[int, int]
-) -> NDArray[np.float32]:
-    """Similarities with the coat details each shortlisted name shares added."""
-    fused = similarities.copy()
-    for owner, details in shared.items():
-        fused[owner] += COAT_WEIGHT * min(details, COAT_FULL) / COAT_FULL
-    return fused
-
-
 def runner_up_margin(similarities: NDArray[np.float32]) -> NDArray[np.float32]:
     """Each score less a share of the best other one."""
     if len(similarities) < 2:
@@ -922,8 +871,7 @@ def unset_threshold_summary(
 
     `max_precision` uses the same tied-score cuts as `threshold_for`. Each
     blocker's `closest_match` names the predicted individual's cross-session
-    sighting with the highest adapted embedding similarity (also when calibrated
-    with coat scores).
+    sighting with the highest adapted embedding similarity.
     """
     if calibration.threshold is not None or not calibration.answers:
         return None

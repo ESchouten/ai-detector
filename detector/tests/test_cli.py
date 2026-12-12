@@ -288,7 +288,6 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
     tmp_path,
 ):
     from tests.support.onnx_model import (
-        write_coat_models,
         write_detection_model,
         write_embedding_model,
         write_reader_models,
@@ -301,7 +300,6 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
     write_detection_model(tmp_path / "model.onnx", box=(6, 6, 58, 58), segment=True)
     write_embedding_model(tmp_path / "herd.onnx")
     write_embedding_model(tmp_path / "likeness.onnx", size=None)
-    write_coat_models(tmp_path)
     write_reader_models(tmp_path)
     (tmp_path / "config.json").write_text(
         json.dumps(
@@ -310,7 +308,6 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
                 "individuals": cow(
                     model="herd.onnx",
                     pictures={"model": "likeness.onnx"},
-                    coat={"keypoints": "keypoints.onnx", "matcher": "matcher.onnx"},
                     providers={
                         "readers": {
                             "ear-tag": {
@@ -323,11 +320,8 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
                         # Nothing answers there: who is where stays unknown.
                         "agrigate": {
                             "url": "http://127.0.0.1:9",
-                            "places": {
-                                str(source): {"Robot 1": [[0, 0], [1, 0], [1, 1]]}
-                            },
                             # Robot 1's exit is an area, as an earlier version
-                            # marked it; Robot 2 is marked by its exit alone.
+                            # marked it; Robot 2 is marked by its exit point.
                             "exits": {
                                 str(source): {
                                     "Robot 1": [[0, 0], [0, 1], [1, 1]],
@@ -383,7 +377,6 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
     assert suggested["name"] is None
     assert [candidate["name"] for candidate in suggested["candidates"]] == ["412"]
     assert "Individuals: 412" in logs
-    assert "Comparing coat details too" in logs
     assert "Reading names too, on the processor, with ear-tag" in logs
     assert "Asking Agrigate who is at which place" in logs
     assert "Naming the individuals that leave Robot 1, Robot 2 on camera" in logs

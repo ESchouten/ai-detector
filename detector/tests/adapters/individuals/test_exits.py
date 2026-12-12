@@ -85,9 +85,9 @@ def unmarked(robot=None, kept=None):
     provider = robot or Robot()
     saved = (kept or {}).get("Robot 1")
     if saved is not None and saved.exit is not None:
-        return [ProviderPlace("Robot 1", None, provider, DEPARTURE, saved.exit)]
+        return [ProviderPlace("Robot 1", provider, DEPARTURE, saved.exit)]
     finder = ExitFinder("Robot 1", provider, FINDING, DEPARTURE.early_max, saved)
-    return [ProviderPlace("Robot 1", None, provider, DEPARTURE, None, finder)]
+    return [ProviderPlace("Robot 1", provider, DEPARTURE, None, finder)]
 
 
 def test_a_place_nobody_marked_finds_where_its_cows_come_out_and_names_them():

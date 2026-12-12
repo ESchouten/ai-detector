@@ -12,7 +12,6 @@ individuals/
     ├── vectors-<model>.npy    their embeddings, per model file
     ├── gray-<model>.npy       grayscale embeddings of colour sightings, for infrared matching
     ├── later-<model>.npy      embeddings of the track's later pictures
-    ├── coat-<models>.json     coat details shared with named pictures
     └── reads.json, read-*.jpg what the readers read on the track's pictures
 ```
 """
@@ -49,16 +48,6 @@ class SightingRecord(BaseModel):
     # True when every saved crop was monochrome (e.g. night infrared); None on
     # records saved before this field existed.
     monochrome: bool | None = None
-
-
-class CoatRecord(BaseModel):
-    """The coat details a named sighting shares with other sightings' pictures."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    version: Literal[1] = 1
-    # Per other sighting, the count for each of its pictures compared, by place.
-    shared: dict[SightingId, dict[int, int]]
 
 
 class ReadCrop(BaseModel):

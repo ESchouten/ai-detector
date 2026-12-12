@@ -9,6 +9,7 @@ from aidetector.configuration import (
     DetectorConfig,
     DiskConfig,
     HealthcheckConfig,
+    IndividualsConfig,
     SourceConfig,
     TelegramConfig,
     VLMConfig,
@@ -17,6 +18,7 @@ from aidetector.configuration import (
     load_config,
     source_kind,
 )
+from tests.support.individuals import READER_RULES, cow
 
 
 def test_scalar_and_list_representations_normalize_at_boundary():
@@ -263,3 +265,139 @@ def test_invalid_file_encoding_is_a_config_error_without_exposing_contents(tmp_p
         load_config(path)
     assert "private-secret" not in str(error.value)
     assert path.read_bytes() == original
+
+
+def tracked(tracking=True, task="segment"):
+    return {
+        "detection": {"source": "barn.mp4"},
+        "yolo": {"model": "cows-seg.pt", "task": task, "tracking": tracking},
+    }
+
+
+def test_individuals_need_a_tracking_detector_with_a_segmentation_model():
+    individuals = cow(model="herd.onnx", labels="cow")
+    config = Config.model_validate(
+        {"detectors": [tracked(False), tracked()], "individuals": individuals}
+    )
+    assert config.individuals == IndividualsConfig(
+        **individuals | {"labels": ("cow",), "precision": 0.99}
+    )
+    for detectors in ([tracked(False)], [tracked(task="detect")]):
+        with pytest.raises(ValidationError, match="tracking and a segmentation model"):
+            Config.model_validate({"detectors": detectors, "individuals": individuals})
+
+
+def test_an_identity_provider_has_an_address_and_places_in_camera_pictures():
+    def configured(agrigate):
+        individuals = cow(model="herd.onnx", providers={"agrigate": agrigate})
+        config = Config.model_validate(
+            {"detectors": [tracked()], "individuals": individuals}
+        )
+        assert config.individuals is not None
+        agrigate = config.individuals.providers.agrigate
+        assert agrigate is not None
+        return config, agrigate
+
+    triangle = ((0, 0), (1, 0), (0.5, 1))
+    exits = {"barn.mp4": {"Robot 1": (0.5, 0.4)}}
+    config, agrigate = configured({"token": "farm-secret", "exits": exits})
+    assert (agrigate.url, agrigate.token) == ("http://localhost:8099", "farm-secret")
+    assert agrigate.exits == exits
+    assert "farm-secret" not in repr(config)
+    with pytest.raises(ValidationError, match="farm service's URL is invalid"):
+        configured({"url": "localhost:8099"})
+
+    _, agrigate = configured({"exits": {"barn.mp4": {"Robot 2": (0.5, 0.4)}}})
+    assert list(agrigate.exits["barn.mp4"]) == ["Robot 2"]
+    with pytest.raises(ValidationError):
+        configured({"exits": {"barn.mp4": {"Robot 2": (0.5, 0.4, 0.3)}}})
+    # An earlier version marked an area there.
+    legacy = {"barn.mp4": {"Robot 1": triangle}}
+    _, agrigate = configured({"exits": legacy})
+    assert agrigate.exits == legacy
+    # "auto" enables automatic exit finding on a camera; booleans, null, and
+    # other strings are rejected.
+    _, agrigate = configured({"exits": {"barn.mp4": {"Robot 2": "auto"}}})
+    assert agrigate.exits == {"barn.mp4": {"Robot 2": "auto"}}
+    for invalid in (False, True, None, "Auto"):
+        with pytest.raises(ValidationError):
+            configured({"exits": {"barn.mp4": {"Robot 2": invalid}}})
+
+
+def test_individuals_are_followed_with_or_without_a_model():
+    assert IndividualsConfig(**cow(model=None)).model is None
+    assert IndividualsConfig(**cow()).model == (
+        "https://github.com/jh1410/koe-reid-model/releases/download/v3/"
+        "koe_reid_v3_b1_lb127.onnx"
+    )
+
+
+@pytest.mark.parametrize(
+    "model, valid",
+    [
+        ("models/herd.ONNX", True),
+        ("https://example.invalid/herd.onnx?download=1", True),
+        ("herd.pt", False),
+        ("https://example.invalid/herd", False),
+    ],
+)
+def test_the_individuals_model_must_be_onnx(model, valid):
+    try:
+        IndividualsConfig(**cow(model=model))
+    except ValidationError as error:
+        assert not valid
+        assert "must be an ONNX file" in str(error)
+    else:
+        assert valid
+
+
+def test_a_reader_has_a_name_its_three_models_as_onnx_and_its_numbers():
+    tag = {"finder": "finder.onnx", "lines": "lines.onnx", "reader": "reader.onnx"}
+    tag |= READER_RULES
+
+    def providers(readers):
+        return IndividualsConfig(**cow(providers={"readers": readers})).providers
+
+    assert providers({}).readers == {}
+    read = providers({"ear-tag": tag}).readers["ear-tag"]
+    assert (read.reader, read.pattern) == ("reader.onnx", r"(\d{4})\d?")
+    # Without them every read counts, in any character the model knows.
+    free = providers({"ear-tag": tag | {"pattern": None, "characters": None}})
+    assert free.readers["ear-tag"].pattern is None
+    for invalid in (
+        {key: value for key, value in tag.items() if key != "reader"},
+        tag | {"reader": "reader.pt"},
+        tag | {"pattern": "(\\d{4"},
+        tag | {"characters": ""},
+        # Its numbers come from the configuration: it has none of its own.
+        {key: value for key, value in tag.items() if key != "confidence"},
+    ):
+        with pytest.raises(ValidationError):
+            providers({"ear-tag": invalid})
+    # Its name is who gave a name and starts its files: no person or place.
+    for name in ("person", "agrigate", "Ear tag", ""):
+        with pytest.raises(ValidationError):
+            providers({name: tag})
+
+
+def test_place_provider_rules_are_optional_paired_and_required_for_agrigate():
+    base = cow()
+    base.pop("providers", None)
+    minimal = IndividualsConfig(**base)
+    assert minimal.providers.departure is None
+    assert minimal.providers.finding is None
+    assert minimal.providers.agrigate is None
+
+    full = cow()["providers"]
+    for invalid in (
+        {"departure": full["departure"]},
+        {"finding": full["finding"]},
+        {"agrigate": {}},
+        {"agrigate": {}, "departure": full["departure"]},
+        {"agrigate": {}, "finding": full["finding"]},
+    ):
+        with pytest.raises(ValidationError):
+            IndividualsConfig(**(base | {"providers": invalid}))
+
+    connected = IndividualsConfig(**(base | {"providers": full | {"agrigate": {}}}))
+    assert connected.providers.agrigate is not None

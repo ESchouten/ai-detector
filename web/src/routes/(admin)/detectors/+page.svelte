@@ -6,6 +6,7 @@
 		BellRing,
 		ChevronRight,
 		Plus,
+		ScanFace,
 		ScanSearch,
 		Sparkles
 	} from '@lucide/svelte';
@@ -50,7 +51,7 @@
 
 	{#if detectors.length}
 		<ul class="flex flex-col gap-3">
-			{#each detectors as { detector, meta } (meta.label)}
+			{#each detectors as { detector, meta, identity } (meta.label)}
 				{@const recipients = telegrams.filter((channel) =>
 					detector.exporters?.telegram?.some((item) => sameTelegram(item, channel))
 				)}
@@ -61,7 +62,9 @@
 					detector.exporters?.webhook?.some((item) => isPhoneAlarm(item, alarm.topic))}
 				<li>
 					<a
-						href={resolve(`/detectors/add?label=${encodeURIComponent(meta.label)}`)}
+						href={identity
+							? resolve('/identities')
+							: resolve(`/detectors/add?label=${encodeURIComponent(meta.label)}`)}
 						aria-label={`Edit ${meta.label}`}
 						class="panel group flex items-center gap-4 px-5 py-4 transition-colors outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50"
 					>
@@ -77,7 +80,12 @@
 								{cameraSummary(detector.detection.source, cameras)}
 							</p>
 							<div class="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
-								{#if recipients.length}
+								{#if identity}
+									<span class="flex items-center gap-1.5">
+										<ScanFace class="size-4 text-muted-foreground" aria-hidden="true" />
+										Follows individuals for identities
+									</span>
+								{:else if recipients.length}
 									<span class="flex items-center gap-1.5">
 										<Bell class="size-4 text-muted-foreground" aria-hidden="true" />
 										Alerts to {recipients.map(({ label }) => label).join(', ')}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ArrowUp, CircleDashed, Film, ThumbsDown, ThumbsUp } from '@lucide/svelte';
+	import * as v from 'valibot';
 	import { Button } from '$lib/components/ui/button';
 	import * as Empty from '$lib/components/ui/empty';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -9,6 +10,8 @@
 		getRecordingPresets,
 		getDetectionReviews
 	} from '$lib/remote/detections.remote';
+	import { getIdentitiesFollowed } from '$lib/remote/identities.remote';
+	import { individualNameInput } from '$lib/individuals';
 	import { STAGES } from '$lib/schema';
 	import {
 		categoryName,
@@ -29,6 +32,8 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { Action } from 'svelte/action';
+	import ExportIdentities from './export-identities.svelte';
+	import NamedIdentities from './named-identities.svelte';
 	import RecordingCard from './recording-card.svelte';
 	import RecordingViewer from '$lib/components/recording-viewer.svelte';
 	import { SvelteMap, SvelteURLSearchParams } from 'svelte/reactivity';
@@ -43,8 +48,17 @@
 
 	const type = $derived(page.url.searchParams.get('type') || undefined);
 	const stage = $derived(STAGES.find((value) => value === page.url.searchParams.get('stage')));
-	const [types, recordingPresets] = $derived(
-		await Promise.all([getTypes(), getRecordingPresets()])
+	const individual = $derived.by(() => {
+		const parsed = v.safeParse(individualNameInput, page.url.searchParams.get('individual') ?? '');
+		return parsed.success ? parsed.output : undefined;
+	});
+	const filtered = $derived(Boolean(type || stage || individual));
+	// The named identities are listed beside the categories: `show=identities`. A category is a
+	// folder's name, which holds no slash.
+	const IDENTITIES = '/identities';
+	const identities = $derived(page.url.searchParams.get('show') === 'identities');
+	const [types, recordingPresets, followed] = $derived(
+		await Promise.all([getTypes(), getRecordingPresets(), getIdentitiesFollowed()])
 	);
 
 	let entries = $state<Detection[]>([]);
@@ -98,7 +112,7 @@
 		nextOffset -= 1;
 	}
 
-	async function loadNextPage(reset = false, filters = { type, stage }) {
+	async function loadNextPage(reset = false, filters = { type, stage, individual }) {
 		if (!reset && (isLoading || !hasMore)) {
 			return;
 		}
@@ -161,7 +175,7 @@
 				await query.refresh();
 				reviews.push(...(await query));
 			}
-			const query = getDetectionPage({ type, stage, offset: 0, limit: PAGE_SIZE });
+			const query = getDetectionPage({ type, stage, individual, offset: 0, limit: PAGE_SIZE });
 			await query.refresh();
 			const result = await query;
 			if (version !== requestVersion || reviewsVersion !== reviewVersion) return;
@@ -191,7 +205,7 @@
 		let active = true;
 		let timer: ReturnType<typeof setTimeout>;
 		async function refresh() {
-			await refreshRecordings();
+			if (!identities) await refreshRecordings();
 			if (active) timer = setTimeout(refresh, 10000);
 		}
 		timer = setTimeout(refresh, 10000);
@@ -201,9 +215,14 @@
 		};
 	});
 
-	async function updateSearchParams(type?: string, stage?: string) {
+	async function updateSearchParams(
+		type?: string,
+		stage?: string,
+		show?: string,
+		individual?: string
+	) {
 		const searchParams = new SvelteURLSearchParams(page.url.searchParams);
-		for (const [name, value] of Object.entries({ type, stage })) {
+		for (const [name, value] of Object.entries({ type, stage, show, individual })) {
 			if (value) searchParams.set(name, value);
 			else searchParams.delete(name);
 		}
@@ -236,8 +255,15 @@
 	};
 
 	$effect(() => {
-		const filters = { type, stage };
-		untrack(() => void loadNextPage(true, filters));
+		const filters = { type, stage, individual };
+		if (identities) {
+			untrack(() => {
+				entries = [];
+				hasNewRecordings = false;
+				errorMessage = null;
+				isLoading = false;
+			});
+		} else untrack(() => void loadNextPage(true, filters));
 		return () => {
 			requestVersion += 1;
 		};
@@ -246,7 +272,13 @@
 
 <section class="page">
 	<PageHeader title="Recordings">
-		{#snippet actions()}<ExportRecordings {type} {stage} />{/snippet}
+		{#snippet actions()}
+			{#if identities}<ExportIdentities />{:else}<ExportRecordings
+					{type}
+					{stage}
+					{individual}
+				/>{/if}
+		{/snippet}
 	</PageHeader>
 	<MonitoringBanner />
 
@@ -263,20 +295,40 @@
 	{/if}
 
 	<div class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between">
-		{#if types.length > 1}
+		{#if followed || types.length > 1 || (!identities && individual)}
+			<div class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center">
+				{#if followed || types.length > 1}
+					<FilterChips
+						label="Category"
+						value={identities ? IDENTITIES : type}
+						options={[
+							...types.map((value) => ({ value, label: categoryName(value) })),
+							...(followed ? [{ value: IDENTITIES, label: 'Identities' }] : [])
+						]}
+						onChange={(value) =>
+							value === IDENTITIES
+								? updateSearchParams(undefined, undefined, 'identities')
+								: updateSearchParams(value, stage, undefined, individual)}
+					/>
+				{/if}
+				{#if !identities && individual}
+					<FilterChips
+						label="Individual"
+						value={individual}
+						options={[{ value: individual, label: individual }]}
+						onChange={() => updateSearchParams(type, stage)}
+					/>
+				{/if}
+			</div>
+		{/if}
+		{#if !identities}
 			<FilterChips
-				label="Category"
-				value={type}
-				options={types.map((value) => ({ value, label: categoryName(value) }))}
-				onChange={(value) => updateSearchParams(value, stage)}
+				label="Review result"
+				value={stage}
+				options={STAGES.map((value) => ({ value, label: stageLabel(value), ...stageIcons[value] }))}
+				onChange={(value) => updateSearchParams(type, value, undefined, individual)}
 			/>
 		{/if}
-		<FilterChips
-			label="Review result"
-			value={stage}
-			options={STAGES.map((value) => ({ value, label: stageLabel(value), ...stageIcons[value] }))}
-			onChange={(value) => updateSearchParams(type, value)}
-		/>
 	</div>
 
 	{#if hasNewRecordings}
@@ -292,7 +344,9 @@
 		</p>
 	{/if}
 
-	{#if entries.length === 0 && isLoading}
+	{#if identities}
+		<NamedIdentities />
+	{:else if entries.length === 0 && isLoading}
 		<div
 			class="grid gap-x-4 gap-y-7 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
 			aria-busy="true"
@@ -309,16 +363,15 @@
 		<Empty.Root class="border border-dashed">
 			<Empty.Header>
 				<Empty.Media variant="icon"><Film aria-hidden="true" /></Empty.Media>
-				<Empty.Title
-					>{type || stage ? 'Nothing matches these filters' : 'No recordings yet'}</Empty.Title
+				<Empty.Title>{filtered ? 'Nothing matches these filters' : 'No recordings yet'}</Empty.Title
 				>
 				<Empty.Description>
-					{type || stage
-						? 'Try another category or result.'
+					{filtered
+						? 'Try changing or clearing the filters.'
 						: 'When a detector sees something, the recording appears here and stays until you remove it.'}
 				</Empty.Description>
 			</Empty.Header>
-			{#if type || stage}
+			{#if filtered}
 				<Empty.Content>
 					<Button variant="outline" onclick={() => updateSearchParams()}>Show everything</Button>
 				</Empty.Content>

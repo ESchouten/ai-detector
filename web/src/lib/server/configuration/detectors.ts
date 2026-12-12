@@ -10,11 +10,16 @@ import type { Configuration, DetectorPreset } from '../../schema.ts';
 import { assignConnection } from '../../llm.ts';
 import {
 	forgetPreset,
+	identityDetector,
 	presetTelegram,
 	presetVersion,
 	withPresetTelegram
 } from './followed-presets.ts';
 import { renamePhoneAlarms } from './phone-alarm.ts';
+
+/** Whether this is the detector the followed identity preset brought: it changes and goes with identities. */
+const ofIdentity = (document: Configuration, index: number) =>
+	index >= 0 && index === identityDetector(document);
 
 export function saveDetector(
 	{ config, app }: Configuration,
@@ -25,6 +30,10 @@ export function saveDetector(
 		? app.detectors.findIndex((item) => item.label === input.original)
 		: -1;
 	if (input.original && index < 0) throw new ConfigurationError('This detector no longer exists.');
+	if (ofIdentity({ config, app }, index))
+		throw new ConfigurationError(
+			'Identities follow individuals with this detector. Change it under Identities.'
+		);
 	if (app.detectors.some((item, i) => i !== index && item.label === input.meta.label)) {
 		throw new ConfigurationError('A detector with this name already exists.');
 	}
@@ -63,6 +72,10 @@ export function saveDetector(
 export function deleteDetector({ config, app }: Configuration, label: string): void {
 	const index = app.detectors.findIndex((item) => item.label === label);
 	if (index < 0) throw new ConfigurationError('This detector no longer exists.');
+	if (ofIdentity({ config, app }, index))
+		throw new ConfigurationError(
+			'Identities follow individuals with this detector. Turn identities off to remove it.'
+		);
 	config.detectors.splice(index, 1);
 	app.detectors.splice(index, 1);
 }

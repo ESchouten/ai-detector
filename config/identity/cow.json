@@ -1,0 +1,55 @@
+{
+    "individuals": {
+        "labels": ["cow"],
+        "model": "https://github.com/jh1410/koe-reid-model/releases/download/v3/koe_reid_v3_b1_lb127.onnx",
+        "pictures": {
+            "model": "https://huggingface.co/onnx-community/dinov2-small/resolve/ef1fb1005bfd7768839d18080f7038b403506f87/onnx/model.onnx",
+            "size": 224,
+            "visit": {
+                "time_max": 120,
+                "interval": 1,
+                "same_min": 0.3,
+                "area_min": 0.004,
+                "edge_area_min": 0.03,
+                "covered_max": 0.2,
+                "lost_max": 4,
+                "lost_same_min": 0.6,
+                "lost_distance_max": 0.15,
+                "end_away": 10
+            },
+            "alike_max": 0.8
+        },
+        "providers": {
+            "departure": {
+                "inside_min": 2,
+                "named_max": 360,
+                "appeared_max": 2,
+                "early_max": 15,
+                "repeat_max": 60
+            },
+            "finding": {
+                "columns": 32,
+                "rows": 24,
+                "before": 5,
+                "after": 5,
+                "waited_max": 600,
+                "lived_min": 3,
+                "let_out_min": 10,
+                "share_min": 0.5,
+                "contrast_min": 10,
+                "recent_min": 20,
+                "recent_max": 60,
+                "found_min": 2,
+                "moved_max": 0.05
+            }
+        }
+    },
+    "detector": {
+        "yolo": {
+            "model": "yolo26l-seg.pt",
+            "task": "segment",
+            "tracking": true,
+            "confidence": 0.3
+        }
+    }
+}

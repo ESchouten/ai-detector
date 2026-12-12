@@ -1,0 +1,217 @@
+"""Run an ONNX embedding model on pictures of individuals.
+
+The model takes float32 RGB pictures as N×3×H×W and returns one embedding per
+picture as N×D, or one per token as N×T×D, of which the first is the
+picture's. A model that takes pictures of any size is given square ones of the
+size it is opened with. Its metadata may set `mean` and `std`, three
+comma-separated values each on the 0 to 1 scale, for the normalisation it was
+trained with; ImageNet's are used otherwise. A picture is stretched to the
+model's size, unless the metadata sets `letterbox`, a grey from 0 to 255: then
+it keeps its proportions, centred on that grey, as the model was trained.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+from collections.abc import Sequence
+from importlib import import_module
+from pathlib import Path
+from typing import Any
+
+import cv2
+import numpy as np
+from numpy.typing import NDArray
+
+logger = logging.getLogger(__name__)
+
+IMAGENET_MEAN = (0.485, 0.456, 0.406)
+IMAGENET_STD = (0.229, 0.224, 0.225)
+
+
+def input_size(path: str) -> int:
+    """The larger side of the model's input, for preparing execution providers."""
+    import onnx
+
+    model = onnx.load(path, load_external_data=False)
+    dimensions = model.graph.input[0].type.tensor_type.shape.dim
+    sizes = [dimension.dim_value for dimension in dimensions[2:]]
+    if len(dimensions) != 4 or not all(sizes):
+        raise ValueError(
+            "The individuals model needs an N×3×H×W input with a fixed height and width"
+        )
+    return max(sizes)
+
+
+def _open_batch(path: str) -> str | None:
+    """The name of the model's batch dimension when it is left open."""
+    import onnx
+
+    try:
+        model = onnx.load(path, load_external_data=False)
+    except OSError:
+        # ONNX Runtime says what is wrong with the file when it opens it.
+        return None
+    batch = model.graph.input[0].type.tensor_type.shape.dim[0]
+    return None if batch.HasField("dim_value") else batch.dim_param or None
+
+
+def model_key(path: str) -> str:
+    """Name embeddings by the model file that made them."""
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as file:
+        while chunk := file.read(2**20):
+            digest.update(chunk)
+    return digest.hexdigest()[:16]
+
+
+def _triple(metadata: dict[str, str], key: str, default: tuple[float, ...]):
+    if key not in metadata:
+        return np.asarray(default, np.float32)
+    values = [float(value) for value in metadata[key].split(",")]
+    if len(values) != 3:
+        raise ValueError(f"The individuals model's {key} needs three values")
+    return np.asarray(values, np.float32)
+
+
+def _accelerator_errors() -> tuple[type[BaseException], ...]:
+    # ONNX Runtime's native errors do not inherit from RuntimeError. Leave
+    # NoSuchFile and InvalidProtobuf out so missing or corrupt model files fail
+    # immediately instead of retrying on the processor.
+    try:
+        state = import_module("onnxruntime.capi.onnxruntime_pybind11_state")
+    except ImportError:
+        return (RuntimeError,)
+    return (
+        RuntimeError,
+        state.Fail,
+        state.EPFail,
+        state.InvalidGraph,
+        state.RuntimeException,
+    )
+
+
+def processor_session(path: str) -> Any:
+    """An ONNX Runtime session on the processor, bypassing any active
+    accelerator wrapper installed on `ort.InferenceSession`."""
+    import onnxruntime as ort
+
+    options = ort.SessionOptions()
+    # Camera capture and the detectors need the processor between runs.
+    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    options.add_session_config_entry("session.inter_op.allow_spinning", "0")
+    factory = getattr(ort.InferenceSession, "__wrapped__", ort.InferenceSession)
+    return factory(path, sess_options=options, providers=["CPUExecutionProvider"])
+
+
+class EmbeddingModel:
+    """One ONNX Runtime session, shared by the delivery workers.
+
+    Create it inside the inference runtime's scope, which supplies execution
+    providers, or with `processor` anywhere, to run on the processor. When the
+    accelerator rejects the model, it falls back to the processor with a
+    warning. ONNX Runtime allows concurrent runs on one session. `size` is the
+    side of the pictures given to a model that takes any size; their embeddings
+    are kept apart from another size's.
+    """
+
+    def __init__(
+        self, path: str, key: str, size: int | None = None, processor: bool = False
+    ):
+        import onnxruntime as ort
+
+        if processor:
+            self._session: Any = processor_session(path)
+        else:
+            options = ort.SessionOptions()
+            if "CoreMLExecutionProvider" in ort.get_available_providers() and (
+                open_batch := _open_batch(path)
+            ):
+                # Core ML cannot plan a model whose batch is left open, such as
+                # a vision transformer, whose reshapes depend on it; one
+                # picture at a time it runs the whole model.
+                options.add_free_dimension_override_by_name(open_batch, 1)
+            try:
+                self._session = ort.InferenceSession(path, sess_options=options)
+            except _accelerator_errors() as error:
+                logger.warning(
+                    "Could not open embedding model %s on the accelerator (%s); "
+                    "falling back to the processor",
+                    key,
+                    error,
+                )
+                self._session = processor_session(path)
+        self.providers: tuple[str, ...] = tuple(self._session.get_providers())
+        model_input = self._session.get_inputs()[0]
+        self._input = model_input.name
+        batch, _, height, width = model_input.shape
+        if isinstance(height, int) and isinstance(width, int):
+            self.key = key
+            self._size = (width, height)
+        elif size is None:
+            raise ValueError(
+                "The model takes pictures of any size and needs to be told which"
+            )
+        else:
+            self.key = f"{key}-{size}"
+            self._size = (size, size)
+        # A fixed batch of one takes its pictures one at a time.
+        self._batch = 1 if batch == 1 else None
+        metadata = self._session.get_modelmeta().custom_metadata_map
+        self._mean = _triple(metadata, "mean", IMAGENET_MEAN)
+        self._std = _triple(metadata, "std", IMAGENET_STD)
+        letterbox = metadata.get("letterbox")
+        self._letterbox = None if letterbox is None else int(letterbox)
+        logger.info(
+            "Embedding model %s ready (%dx%d, %s)",
+            self.key,
+            self._size[0],
+            self._size[1],
+            "stretched" if self._letterbox is None else f"letterbox={self._letterbox}",
+        )
+
+    def _pixels(self, image: NDArray[np.uint8]) -> NDArray[np.float32]:
+        height, width = image.shape[:2]
+        size = self._size
+        if self._letterbox is not None:
+            scale = min(size[0] / width, size[1] / height)
+            size = (max(1, round(width * scale)), max(1, round(height * scale)))
+        shrinking = width > size[0] or height > size[1]
+        resized = cv2.resize(
+            image,
+            size,
+            interpolation=cv2.INTER_AREA if shrinking else cv2.INTER_CUBIC,
+        )
+        if self._letterbox is not None:
+            boxed = np.full((*self._size[::-1], 3), self._letterbox, np.uint8)
+            left, top = (self._size[0] - size[0]) // 2, (self._size[1] - size[1]) // 2
+            boxed[top : top + size[1], left : left + size[0]] = resized
+            resized = boxed
+        rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB).astype(np.float32) / 255
+        return ((rgb - self._mean) / self._std).transpose(2, 0, 1)
+
+    def embed(self, images: Sequence[NDArray[np.uint8]]) -> NDArray[np.float32]:
+        """L2-normalised embeddings of BGR pictures, one row each."""
+        pixels = np.stack([self._pixels(image) for image in images])
+        size = self._batch or len(pixels)
+        vectors = np.concatenate(
+            [
+                self._session.run(None, {self._input: pixels[start : start + size]})[0]
+                for start in range(0, len(pixels), size)
+            ]
+        ).astype(np.float32)
+        if vectors.ndim == 3:
+            vectors = vectors[:, 0]
+        norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+        # A picture the model gives no direction for is like nothing, instead
+        # of numbers that spoil every comparison made with it.
+        broken = ~np.isfinite(norms[:, 0]) | (norms[:, 0] == 0)
+        if broken.any():
+            logger.warning(
+                "Model %s gave no usable embedding for %d of %d picture(s)",
+                self.key,
+                int(broken.sum()),
+                len(vectors),
+            )
+            vectors[broken], norms[broken] = 0, 1
+        return vectors / norms

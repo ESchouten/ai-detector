@@ -21,7 +21,7 @@ from numpy.typing import NDArray
 
 Vectors = NDArray[np.float32]
 NEAREST = 2
-MARGIN = 0.75
+MARGIN = 0.65
 # The share of names the threshold check withholds as strangers. With a quarter
 # the adapted gallery named unknown individuals two to three times as often.
 STRANGERS = 0.4

@@ -2,11 +2,14 @@
 
 A sighting is the L2-normalised embeddings of one track's pictures. Before
 comparing, every picture is adapted to the installation from its own named
-sightings (see `Adaptation`). An individual's score is the mean of her k most
-similar named pictures, averaged over the sighting's pictures, less a share of
-the runner-up's score, so a sighting that resembles two individuals is named
-less readily. Sightings seen together are decided together: one individual is
-never in two places at once.
+sightings (see `Adaptation`). An individual's similarity is the mean of her k
+most similar named pictures, averaged over the sighting's pictures, less a
+zero-centred gallery-side impostor bias (when at least three individuals have
+usable vectors) so generic or heavily-enrolled hubs do not tax the herd's
+threshold; her score then subtracts a share of the runner-up's adjusted
+similarity, so a sighting that resembles two individuals is named less readily.
+Sightings seen together are decided together: one individual is never in two
+places at once.
 """
 
 from __future__ import annotations
@@ -39,6 +42,17 @@ QUERY_CROPS_MAX = 4
 # How far the adaptation damps the directions an individual varies in; lower
 # damps harder. The enrolment study found 0.3 halved wrong names on a walkway.
 DAMPING = 0.3
+# Gallery-side mean-only impostor bias (T-norm): subtracts a damped share of
+# each individual's shrunk average similarity to the rest of the gallery,
+# zero-centred so the score scale stays invariant across herd sizes.
+HUB_WEIGHT = 0.5
+HUB_SHRINK = 5
+HUB_PROBES = QUERY_CROPS_MAX
+# Live-only margin band below threshold that keeps a colour track's previously
+# recognised model name from flickering off in live previews and `seen.json`
+# while it remains the top candidate and no co-occurring unnamed neighbour
+# scores higher for it. Never applied to delivered events.
+HOLD_MARGIN = 0.04
 # Maximum float32 elements per batched similarity matmul (~64 MB), keeping peak
 # memory bounded on large multi-month galleries.
 BATCH_ELEMENTS_MAX = 16_000_000
@@ -208,6 +222,9 @@ class Gallery:
     # Half-open row slices [offsets[o], offsets[o + 1]) in `vectors` per owner
     # when rows are sorted contiguously by owner (always true via `of()`).
     offsets: NDArray[np.intp] = field(default_factory=lambda: np.empty(0, np.intp))
+    # Zero-centred per-owner impostor bias subtracted from pooled similarities
+    # so generic or heavily-enrolled individuals do not tax the herd threshold.
+    bias: NDArray[np.float32] = field(default_factory=lambda: np.empty(0, np.float32))
 
     @classmethod
     def of(
@@ -225,6 +242,7 @@ class Gallery:
                 np.empty((0, 0), np.float32),
                 np.empty(0, np.intp),
                 offsets=np.zeros(1, np.intp),
+                bias=np.empty(0, np.float32),
             )
         if centre is None:
             centre = _centre(sightings)
@@ -236,9 +254,10 @@ class Gallery:
             counts[index[sighting.name]] += length
         offsets = np.concatenate([np.zeros(1, np.intp), np.cumsum(counts)])
         vectors = np.concatenate([sighting.known for sighting in ordered])
+        adapted = vectors if adaptation is None else adaptation(vectors)
         return cls(
             names,
-            vectors if adaptation is None else adaptation(vectors),
+            adapted,
             np.concatenate(
                 [
                     np.full(length, index[sighting.name], np.intp)
@@ -247,10 +266,18 @@ class Gallery:
             ),
             adaptation,
             offsets,
+            _gallery_bias(adapted, offsets),
         )
 
     def _adapted(self, vectors: Vectors) -> Vectors:
         return vectors if self.adaptation is None else self.adaptation(vectors)
+
+    def _apply_bias(
+        self, scores: NDArray[np.float32], scale: float = 1.0
+    ) -> NDArray[np.float32]:
+        if len(self.bias) != len(self.names) or scale == 0.0:
+            return scores
+        return scores - (self.bias if scale == 1.0 else self.bias * scale)
 
     def scores(self, vectors: Vectors) -> NDArray[np.float32]:
         """One sighting's score per name, in the order of `names`."""
@@ -260,8 +287,14 @@ class Gallery:
         """One sighting's score per name before the runner-up's share is taken off."""
         if not self.names:
             return np.empty(0, np.float32)
+        usable = usable_rows(vectors)
+        if not usable.any():
+            return np.zeros(len(self.names), np.float32)
         similarity = self._adapted(vectors) @ self.vectors.T
-        return _pool_similarity(similarity, self.offsets, self.owners, len(self.names))
+        pooled = _pool_similarity(
+            similarity, self.offsets, self.owners, len(self.names)
+        )
+        return self._apply_bias(pooled, float(usable.mean()))
 
     def similarities_batch(
         self, queries: Sequence[Vectors]
@@ -289,27 +322,96 @@ class Gallery:
 
     def _run_batch(self, chunk: Sequence[Vectors]) -> list[NDArray[np.float32]]:
         cuts = np.cumsum([0, *(len(query) for query in chunk)])
-        similarity = self._adapted(np.concatenate(chunk)) @ self.vectors.T
+        stacked = np.concatenate(chunk)
+        usable = usable_rows(stacked)
+        similarity = self._adapted(stacked) @ self.vectors.T
         count = len(self.names)
         if len(self.offsets) != count + 1:
             return [
-                _pool_similarity(
-                    similarity[cuts[i] : cuts[i + 1]], self.offsets, self.owners, count
+                self._apply_bias(
+                    _pool_similarity(
+                        similarity[cuts[i] : cuts[i + 1]],
+                        self.offsets,
+                        self.owners,
+                        count,
+                    ),
+                    float(usable[cuts[i] : cuts[i + 1]].mean()),
                 )
                 for i in range(len(chunk))
             ]
-        per_row = np.empty((similarity.shape[0], count), np.float32)
-        for owner in range(count):
-            own = similarity[:, self.offsets[owner] : self.offsets[owner + 1]]
-            cols = own.shape[1]
-            per_row[:, owner] = (
-                own.mean(axis=1)
-                if cols <= NEAREST
-                else np.partition(own, cols - NEAREST, axis=1)[:, -NEAREST:].mean(
-                    axis=1
-                )
-            )
+        per_row = _pool_rows(similarity, self.offsets, count)
+        if len(self.bias) == count and usable.any():
+            per_row[usable] -= self.bias
         return [per_row[cuts[i] : cuts[i + 1]].mean(axis=0) for i in range(len(chunk))]
+
+
+def _pool_rows(
+    similarity: NDArray[np.float32], offsets: NDArray[np.intp], count: int
+) -> NDArray[np.float32]:
+    per_row = np.empty((similarity.shape[0], count), np.float32)
+    for owner in range(count):
+        own = similarity[:, offsets[owner] : offsets[owner + 1]]
+        cols = own.shape[1]
+        if cols == 0:
+            per_row[:, owner] = 0.0
+        elif cols <= NEAREST:
+            per_row[:, owner] = own.mean(axis=1)
+        else:
+            per_row[:, owner] = np.partition(own, cols - NEAREST, axis=1)[
+                :, -NEAREST:
+            ].mean(axis=1)
+    return per_row
+
+
+def _gallery_bias(vectors: Vectors, offsets: NDArray[np.intp]) -> NDArray[np.float32]:
+    """Zero-centred, shrunk mean-only impostor bias per owner from gallery-only
+    cross-owner similarities (no query leakage)."""
+    count = len(offsets) - 1
+    if count < 3 or HUB_WEIGHT == 0.0 or not len(vectors):
+        return np.zeros(max(0, count), np.float32)
+    probes: list[tuple[int, Vectors]] = []
+    for owner in range(count):
+        own = vectors[int(offsets[owner]) : int(offsets[owner + 1])]
+        usable = own[usable_rows(own)]
+        if not len(usable):
+            continue
+        if len(usable) > HUB_PROBES:
+            picks = np.linspace(0, len(usable) - 1, HUB_PROBES).round()
+            usable = usable[np.unique(picks.astype(int))]
+        probes.append((owner, usable))
+    active_count = len(probes)
+    if active_count < 3:
+        return np.zeros(count, np.float32)
+    row_limit = max(1, BATCH_ELEMENTS_MAX // max(1, len(vectors)))
+    col_sum = np.zeros(count, np.float64)
+    diag = np.zeros(count, np.float64)
+    active = np.zeros(count, np.bool_)
+    cursor = 0
+    while cursor < active_count:
+        batch: list[tuple[int, Vectors]] = []
+        rows = 0
+        while cursor < active_count:
+            owner, probe = probes[cursor]
+            if batch and rows + len(probe) > row_limit:
+                break
+            batch.append((owner, probe))
+            rows += len(probe)
+            cursor += 1
+        cuts = np.cumsum([0, *(len(probe) for _, probe in batch)])
+        similarity = np.concatenate([probe for _, probe in batch]) @ vectors.T
+        per_row = _pool_rows(similarity, offsets, count)
+        for pos, (owner, _) in enumerate(batch):
+            means = per_row[cuts[pos] : cuts[pos + 1]].mean(axis=0, dtype=np.float64)
+            col_sum += means
+            diag[owner] = means[owner]
+            active[owner] = True
+    mu = np.zeros(count, np.float64)
+    mu[active] = (col_sum[active] - diag[active]) / (active_count - 1)
+    global_mean = float(mu[active].mean())
+    weight = (active_count - 1) / (active_count - 1 + HUB_SHRINK)
+    bias = np.zeros(count, np.float32)
+    bias[active] = (HUB_WEIGHT * weight * (mu[active] - global_mean)).astype(np.float32)
+    return bias
 
 
 def _top_mean(own: NDArray[np.float32]) -> float:
@@ -609,6 +711,10 @@ def _suspect_score(
     sub: NDArray[np.float32],
     gallery: Gallery,
 ) -> tuple[str, float] | None:
+    usable = usable_rows(sighting.vectors)
+    if not usable.any():
+        return None
+    scale = float(usable.mean())
     count = len(gallery.names)
     row = _pool_similarity(sub, gallery.offsets, gallery.owners, count)
     own_a, own_b = int(gallery.offsets[own_idx]), int(gallery.offsets[own_idx + 1])
@@ -618,12 +724,13 @@ def _suspect_score(
             return None
         mask = np.ones(count, bool)
         mask[own_idx] = False
+        adjusted = gallery._apply_bias(row, scale)
         margins = np.full(count, -np.inf, np.float32)
-        margins[mask] = runner_up_margin(row[mask])
+        margins[mask] = runner_up_margin(adjusted[mask])
     else:
         own_cols = np.concatenate([sub[:, own_a:start], sub[:, end:own_b]], axis=1)
         row[own_idx] = _top_mean(own_cols)
-        margins = runner_up_margin(row)
+        margins = runner_up_margin(gallery._apply_bias(row, scale))
     top = int(margins.argmax())
     return gallery.names[top], float(margins[top])
 
@@ -736,45 +843,117 @@ class Decision:
     recognised: bool
 
 
+def _outranked_by_beside(
+    sighting: int,
+    best: int,
+    best_score: float,
+    similarities: Sequence[NDArray[np.float32]],
+    beside: Sequence[Collection[int]],
+    given: Sequence[int | None],
+    taken: Sequence[set[int]],
+    held_taken: Sequence[set[int]],
+    decisions: Mapping[int, Decision],
+) -> bool:
+    """Whether any co-occurring neighbour not already recognised under another
+    name has a strictly higher running margin for `best`."""
+    for other in beside[sighting]:
+        if other == sighting:
+            continue
+        dec = decisions.get(other)
+        if dec is not None:
+            if not dec.recognised and float(dec.scores[best]) > best_score:
+                return True
+            continue
+        if (
+            given[other] is not None
+            or best in taken[other]
+            or best in held_taken[other]
+        ):
+            continue
+        other_row = similarities[other]
+        other_running = np.ones(len(other_row), bool)
+        other_running[list(taken[other])] = False
+        other_scores = np.full(len(other_row), -np.inf, np.float32)
+        other_scores[other_running] = runner_up_margin(other_row[other_running])
+        if float(other_scores[best]) > best_score:
+            return True
+    return False
+
+
 def decide_together(
     similarities: Sequence[NDArray[np.float32]],
     beside: Sequence[Collection[int]],
     given: Sequence[int | None],
     threshold: float | None,
+    held: Sequence[int | None] | None = None,
+    release: float = 0.0,
 ) -> list[Decision]:
     """Which of the sightings seen together are recognised, and as whom.
 
     `beside` lists, per sighting, the others seen in the same picture, and
     `given` the name a person gave it, if any. Given names stand and are
     decided first; then the surest sightings. A name recognised for one is out
-    of the running for those beside it, also as their runner-up.
+    of the running for those beside it, also as their runner-up. When `held`
+    and a positive `release` are supplied, a sighting whose previously
+    recognised name remains its top running candidate stays recognised while
+    its score is at least `threshold - release` and no co-occurring unnamed
+    neighbour has a higher running margin for that same name; a band-held name
+    still bars neighbours from winning that name without lifting their margin
+    for other names by runner-up elimination.
     """
     taken: list[set[int]] = [set() for _ in similarities]
+    held_taken: list[set[int]] = [set() for _ in similarities]
     order = sorted(
         range(len(similarities)),
         key=lambda i: (given[i] is None, -runner_up_margin(similarities[i]).max()),
     )
     decisions: dict[int, Decision] = {}
+    band = max(0.0, release)
     for sighting in order:
         row = similarities[sighting]
         best = given[sighting]
+        band_held = False
         if best is None:
             running = np.ones(len(row), bool)
             running[list(taken[sighting])] = False
             scores = np.full(len(row), -np.inf, np.float32)
             scores[running] = runner_up_margin(row[running])
+            eligible = running.copy()
+            if held_taken[sighting]:
+                eligible[list(held_taken[sighting])] = False
+                scores[~eligible] = -np.inf
             best = int(scores.argmax())
-            recognised = (
-                threshold is not None
-                and bool(running[best])
-                and bool(scores[best] >= threshold)
-            )
+            if threshold is None or not bool(eligible[best]):
+                recognised = False
+            elif bool(scores[best] >= threshold):
+                recognised = True
+            elif (
+                held is not None
+                and held[sighting] == best
+                and band > 0.0
+                and bool(scores[best] >= threshold - band)
+            ):
+                recognised = not _outranked_by_beside(
+                    sighting,
+                    best,
+                    float(scores[best]),
+                    similarities,
+                    beside,
+                    given,
+                    taken,
+                    held_taken,
+                    decisions,
+                )
+                band_held = recognised
+            else:
+                recognised = False
         else:
             scores, recognised = runner_up_margin(row), True
         decisions[sighting] = Decision(scores, recognised)
         if recognised:
+            target = held_taken if band_held else taken
             for other in beside[sighting]:
-                taken[other].add(best)
+                target[other].add(best)
     return [decisions[sighting] for sighting in range(len(similarities))]
 
 

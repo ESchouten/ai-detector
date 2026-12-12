@@ -2065,9 +2065,9 @@ def test_gray_unset_threshold_logs_cross_hour_blocker_on_day_one(tmp_path, caplo
     register.model = _QuadrantModel()  # type: ignore[assignment]
     clash_entries = [
         (1, 0, PLACES[0]),
-        (2, 1, PLACES[1]),
-        (3, 2, PLACES[2]),
-        (4, 0, PLACES[3]),
+        (2, 0, PLACES[1]),
+        (3, 1, PLACES[2]),
+        (4, 1, PLACES[3]),
     ]
     all_named: dict[str, str] = {}
     for hour in (8, 9, 10):
@@ -4062,3 +4062,228 @@ def test_look_later_filters_only_whole_same_modality_distinct_neighbours(tmp_pat
         == 1
     )
     register.close()
+
+
+def test_look_later_skips_edge_and_outline_covered_boxes_without_starving_oblique(
+    tmp_path,
+):
+    register = register_of(tmp_path)
+    assert register.model is not None
+    identifier = TrackIdentifier(register)
+    t0 = datetime(2026, 10, 1, 12, 0, 0)
+    own_img = np.full((60, 60, 3), (0, 20, 250), np.uint8)
+    own_vec = register.model.embed([own_img])
+    track = register_module._Track("cow", t0, track_id=1)
+    track.sighting = _done_sighting("1" * 32, own_vec, whole=True)  # type: ignore[assignment]
+    tracks = {1: track}
+    frame = np.full((240, 320, 3), BARN, np.uint8)
+    frame[40:100, 40:100] = (0, 20, 250)
+    frame[0:60, 0:60] = (0, 20, 250)
+
+    # Edge-touching box is skipped and advances `track.asked` so checks stay throttled.
+    edge_box = BoundingBox(0, 0, 60, 60, "cow", 0.9, 1)
+    t1 = t0 + timedelta(seconds=5)
+    obs_edge = Observation(t1, frame, {"cow": 0.9}, (edge_box,))
+    identifier._look_later(SOURCE, tracks, track, obs_edge, edge_box)
+    register.flush()
+    assert len(track.later.vectors) == 0
+    assert track.asked == t1
+
+    # Box >25% covered by another box's outline (or box without outline) is skipped.
+    clear_box = BoundingBox(40, 40, 100, 100, "cow", 0.9, 1)
+    cover_box = BoundingBox(50, 40, 110, 100, "cow", 0.9, 2)
+    t2 = t0 + timedelta(seconds=8)
+    obs_cov = Observation(t2, frame, {"cow": 0.9}, (clear_box, cover_box))
+    identifier._look_later(SOURCE, tracks, track, obs_cov, clear_box)
+    register.flush()
+    assert len(track.later.vectors) == 0
+    assert track.asked == t2
+
+    # Overlapping bounding box whose segmentation outline lies mostly outside `clear_box`
+    # (<25% outline overlap) IS captured so oblique neighbours do not starve tracks.
+    oblique_outline = ((95, 40), (140, 40), (140, 100), (95, 100))
+    oblique_box = BoundingBox(50, 40, 140, 100, "cow", 0.9, 2, outline=oblique_outline)
+    t3 = t0 + timedelta(seconds=11)
+    obs_oblique = Observation(t3, frame, {"cow": 0.9}, (clear_box, oblique_box))
+    identifier._look_later(SOURCE, tracks, track, obs_oblique, clear_box)
+    register.flush()
+    assert len(track.later.vectors) == 1
+    assert track.asked == t3
+    register.close()
+
+
+def test_build_gray_enforces_native_ir_floor_even_when_ir_is_minority_of_asked_max(
+    tmp_path, monkeypatch, caplog
+):
+    from aidetector.adapters.individuals import scoring as scoring_module
+
+    # Cap ASKED_MAX below total sightings so converted daytime sightings could
+    # crowd native IR out of the pooled calibration sample, and lower the
+    # native-IR gate so this test stays fast.
+    monkeypatch.setattr(scoring_module, "ASKED_MAX", 8)
+    monkeypatch.setattr(register_module, "GRAY_MONO_ASK_MIN", 4)
+
+    register = register_of(tmp_path)
+    register.model = _QuadrantModel()  # type: ignore[assignment]
+
+    # Seed 16 clean converted-daytime sightings across 2 days (4 distinct cows × 4).
+    clean_entries = [
+        (1, 0, PLACES[0]),
+        (2, 1, PLACES[1]),
+        (3, 2, PLACES[2]),
+        (4, 3, PLACES[3]),
+    ]
+    all_named: dict[str, str] = {}
+    for day in (1, 2):
+        for rep, hour in enumerate((8, 9)):
+            saved = TrackIdentifier(register).identify(
+                _quadrant_event(day, hour, clean_entries, monochrome=False),
+                f"{day}{rep:02d}" + "0" * 29,
+            )
+            for ind, cow_name in zip(saved, COATS, strict=True):
+                all_named[ind.sighting] = cow_name
+
+    # Add 4 clashing native-IR sightings on day 3 (all 4 cows show quadrant 0 in IR,
+    # so native IR alone cannot reach 99% precision even though pooled daytime can).
+    bad_ir_entries = [
+        (1, 0, PLACES[0]),
+        (2, 0, PLACES[1]),
+        (3, 0, PLACES[2]),
+        (4, 0, PLACES[3]),
+    ]
+    ir_saved = TrackIdentifier(register).identify(
+        _quadrant_event(3, 22, bad_ir_entries, monochrome=True),
+        "322" + "0" * 29,
+    )
+    for ind, cow_name in zip(ir_saved, COATS, strict=True):
+        all_named[ind.sighting] = cow_name
+    # Person-named so quarantine does not strip the clashing IR sightings.
+    name(register, all_named)
+
+    # First verify cold start (< GRAY_MONO_ASK_MIN): pooled threshold stays set.
+    monkeypatch.setattr(register_module, "GRAY_MONO_ASK_MIN", 10)
+    gray_cold = register.gray(register.known())
+    assert gray_cold is not None and gray_cold[1] is not None
+
+    # Now with GRAY_MONO_ASK_MIN = 4 (and ASKED_MAX = 8 < 20 sightings): the second
+    # native-IR pass must engage, unset the threshold, and log native-IR blockers.
+    monkeypatch.setattr(register_module, "GRAY_MONO_ASK_MIN", 4)
+    register._gray_cache = None
+    caplog.clear()
+    with caplog.at_level(logging.INFO):
+        gray_enforced = register.gray(register.known())
+    assert gray_enforced is not None and gray_enforced[1] is None
+    assert "No native infrared threshold reached" in caplog.text
+    register.close()
+
+
+def test_live_colour_hysteresis_holds_live_only_and_resets_on_gallery_change(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(register_module, "LATER", 1.0)
+    register = register_of(tmp_path)
+    _seed_high_threshold(register, threshold=1.31)
+    identifier = TrackIdentifier(register)
+    start = datetime(2026, 10, 1, 12, 0, 0)
+    spot = (100, 80, 160, 140)
+    # Track 30 matches "412" cleanly above threshold 1.31.
+    _observe_span(identifier, start, range(0, 6), [(30, "412", spot)])
+    register.flush()
+    first = identifier.identity(SOURCE, 30)
+    assert first is not None and first.name == "412"
+    assert first.candidates[0].score >= 1.31
+
+    # A slightly shifted clear later frame dips the cumulative margin into
+    # [threshold - HOLD_MARGIN, threshold): live preview holds "412", while a
+    # delivered event (`identify`) stays strictly unheld and requires full threshold.
+    _observe_span(identifier, start, [8], [(30, (0, 75, 255), spot)])
+    register.flush()
+    held = identifier.identity(SOURCE, 30)
+    assert held is not None and held.name == "412"
+    assert 1.27 <= held.candidates[0].score < 1.31
+
+    ev = DetectionEvent(SOURCE, (observation(1, 9, [(30, (0, 75, 255), spot)]),))
+    [delivered] = identifier.identify(ev, "e" * 32)
+    assert delivered.track_id == 30
+    assert delivered.name is None and not delivered.recognised
+
+    # When the gallery refreshes (new Known object), hysteresis resets so the
+    # sub-threshold score is evaluated freshly against the new gallery.
+    with register._lock:
+        register._known = replace(register._known, threshold=1.31)
+    identifier._looked = -register_module.LOOKING
+    after_refresh = identifier.identity(SOURCE, 30)
+    assert after_refresh is not None and after_refresh.name is None
+
+    # A colour track whose score drops past HOLD_MARGIN on the same gallery releases too.
+    _observe_span(identifier, start, range(20, 26), [(31, "412", spot)])
+    register.flush()
+    assert identifier.identity(SOURCE, 31).name == "412"  # type: ignore[union-attr]
+    _observe_span(identifier, start, [28, 30, 32], [(31, (0, 220, 255), spot)])
+    register.flush()
+    dropped = identifier.identity(SOURCE, 31)
+    assert dropped is not None and dropped.name is None
+    assert dropped.candidates[0].score < 1.27
+    register.close()
+
+
+def test_monochrome_ir_tracks_do_not_use_live_hysteresis(tmp_path):
+    ir_reg = register_of(tmp_path)
+    ir_reg.model = _QuadrantModel()  # type: ignore[assignment]
+    ir_ident = TrackIdentifier(ir_reg)
+    ir_entries = [
+        (1, 0, PLACES[0]),
+        (2, 1, PLACES[1]),
+        (3, 2, PLACES[2]),
+        (4, 3, PLACES[3]),
+    ]
+    ir_names: dict[str, str] = {}
+    for day in (1, 2):
+        saved = ir_ident.identify(
+            _quadrant_event(day, 22, ir_entries, monochrome=True),
+            f"9{day:02d}" + "0" * 29,
+        )
+        for ind, cow_name in zip(saved, COATS, strict=True):
+            ir_names[ind.sighting] = cow_name
+    name(ir_reg, ir_names)
+    known_ir = ir_reg.known()
+    gray_ir = ir_reg.gray(known_ir)
+    assert gray_ir is not None
+    g_gal, _ = gray_ir
+
+    t_ir = datetime(2026, 10, 3, 22, 0, 0)
+    base_obs = _quadrant_event(
+        3, 22, [(40, 0, PLACES[0])], monochrome=True
+    ).observations[0]
+    for sec in range(0, 6):
+        ir_ident.observe(SOURCE, replace(base_obs, date=t_ir + timedelta(seconds=sec)))
+    ir_reg.flush()
+    with ir_ident._lock:
+        tr40 = ir_ident._tracks[SOURCE][40]
+        assert tr40.saved is not None
+        init_score = float(g_gal.scores(tr40.saved.vectors).max())
+    ir_thr = init_score - 0.01
+    fresh_gal = replace(g_gal)
+    with ir_reg._gray_lock:
+        ir_reg._gray_cache = (known_ir.signature, fresh_gal, ir_thr)
+    ir_ident._looked = -register_module.LOOKING
+    first_ir = ir_ident.identity(SOURCE, 40)
+    assert first_ir is not None and first_ir.name == "412"
+
+    # Pull cumulative mean ~0.02 below `ir_thr` (inside HOLD_MARGIN=0.04) on the
+    # same gallery -> monochrome IR must drop immediately without holding.
+    with ir_ident._lock:
+        tr40 = ir_ident._tracks[SOURCE][40]
+        assert tr40.saved is not None
+        pulled = tr40.saved.vectors[0] * 0.96 + np.asarray(
+            [0.0, 0.25, 0.0, 0.0], np.float32
+        )
+        pulled /= np.linalg.norm(pulled)
+        tr40.later.vectors = [pulled]
+        tr40.later.revision += 1
+        ir_ident._together[SOURCE] = ir_ident._together.get(SOURCE, 0) + 1
+    after_ir_dip = ir_ident.identity(SOURCE, 40)
+    assert after_ir_dip is not None
+    assert ir_thr - 0.04 <= after_ir_dip.candidates[0].score < ir_thr
+    assert after_ir_dip.name is None
+    ir_reg.close()

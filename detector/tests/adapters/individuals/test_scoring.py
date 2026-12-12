@@ -314,9 +314,16 @@ def test_similarities_batch_matches_single_queries_including_chunked(monkeypatch
 
     # Manually constructed Gallery without `offsets` still matches.
     manual = Gallery(
-        gallery.names, gallery.vectors, gallery.owners, adaptation=gallery.adaptation
+        gallery.names,
+        gallery.vectors,
+        gallery.owners,
+        adaptation=gallery.adaptation,
+        bias=gallery.bias,
     )
     np.testing.assert_allclose(manual.similarities(queries[1]), expected[1], atol=1e-6)
+    np.testing.assert_allclose(
+        manual.similarities_batch([queries[1]])[0], expected[1], atol=1e-6
+    )
 
 
 def test_find_outliers_flags_only_poisoned_candidates():
@@ -823,3 +830,192 @@ def test_calibrate_and_unset_threshold_summary():
 
     assert unset_threshold_summary(Calibration(0.3, tied.answers), sightings) is None
     assert unset_threshold_summary(Calibration(None, ()), sightings) is None
+
+
+def test_gallery_bias_penalizes_hubs_and_matches_chunked_and_mixed_rows(monkeypatch):
+    from aidetector.adapters.individuals import scoring as scoring_module
+
+    # Two look-alike hub individuals share a cluster while two others are distinct.
+    hub_a = unit(1, 0, 0, 0)
+    hub_b = unit(0.99, 0.14, 0, 0)
+    distinct_c = unit(0, 0, 1, 0)
+    distinct_d = unit(0, 0, 0, 1)
+    sightings = [
+        sighting(name, day, vec)
+        for day in (1, 2)
+        for name, vec in (
+            ("hub_a", hub_a),
+            ("hub_b", hub_b),
+            ("dist_c", distinct_c),
+            ("dist_d", distinct_d),
+        )
+    ]
+    gallery = Gallery.of(sightings)
+    assert len(gallery.bias) == 4
+    idx = {name: i for i, name in enumerate(gallery.names)}
+    # Hubs have positive impostor bias; distinct individuals have negative bias; mean is 0.
+    assert gallery.bias[idx["hub_a"]] > 0
+    assert gallery.bias[idx["hub_b"]] > 0
+    assert gallery.bias[idx["dist_c"]] < 0
+    assert gallery.bias[idx["dist_d"]] < 0
+    assert float(gallery.bias.mean()) == pytest.approx(0.0, abs=1e-6)
+
+    # Fewer than three individuals keep zero bias.
+    pair = Gallery.of(sightings[:2])
+    assert np.all(pair.bias == 0)
+
+    # Chunked bias computation matches unchunked exactly.
+    monkeypatch.setattr(scoring_module, "BATCH_ELEMENTS_MAX", 12)
+    chunked = Gallery.of(sightings)
+    np.testing.assert_allclose(chunked.bias, gallery.bias, atol=1e-6)
+
+    # Mixed usable + broken-zero query matches between single and batched scoring.
+    mixed = np.stack([distinct_c, np.zeros(4, np.float32)])
+    np.testing.assert_allclose(
+        gallery.similarities(mixed), gallery.similarities_batch([mixed])[0], atol=1e-6
+    )
+
+    # Compare HUB_WEIGHT=0.5 against HUB_WEIGHT=0.0 on a herd with a look-alike
+    # hub cluster: gallery bias lowers a hub-cluster stranger's margin while
+    # raising a distinct individual's true-match margin.
+    axes = np.eye(6, dtype=np.float32)
+    cluster_sightings = [
+        sighting(name, day, vec)
+        for day in (1, 2)
+        for name, vec in (
+            ("hub_1", axes[0]),
+            ("hub_2", unit(0.98, 0.2, 0, 0, 0, 0)),
+            ("hub_3", unit(0.98, -0.2, 0, 0, 0, 0)),
+            ("dist_c", axes[2]),
+            ("dist_d", axes[3]),
+            ("dist_e", axes[4]),
+        )
+    ]
+    with_bias = Gallery.of(cluster_sightings)
+    monkeypatch.setattr(scoring_module, "HUB_WEIGHT", 0.0)
+    no_bias = Gallery.of(cluster_sightings)
+    monkeypatch.undo()
+    hub_stranger = unit(0.99, 0.0, 0, 0, 0, 0.14)[None]
+    assert with_bias.scores(hub_stranger).max() < no_bias.scores(hub_stranger).max()
+    assert with_bias.scores(axes[2:3]).max() > no_bias.scores(axes[2:3]).max()
+
+
+def test_find_suspects_applies_gallery_bias_consistently():
+    from aidetector.adapters.individuals.scoring import find_suspects, runner_up_margin
+
+    hub_a = unit(1, 0, 0, 0)
+    hub_b = unit(0.99, 0.14, 0, 0)
+    distinct_c = unit(0, 0, 1, 0)
+    distinct_d = unit(0, 0, 0, 1)
+    sightings = [
+        sighting(name, day, vec)
+        for day in (1, 2)
+        for name, vec in (
+            ("hub_a", hub_a),
+            ("hub_b", hub_b),
+            ("dist_c", distinct_c),
+            ("dist_d", distinct_d),
+        )
+    ]
+    mislabeled = NamedSighting("bad-c", "dist_c", "2026-10-03", distinct_d[None])
+    with_bad = [*sightings, mislabeled]
+    bad_gal = Gallery.of(with_bad)
+    suspects = find_suspects(
+        with_bad, {"bad-c"}, bad_gal, threshold=0.5, outliers=(), limit=5
+    )
+    assert len(suspects) == 1
+    assert (suspects[0].id, suspects[0].given, suspects[0].suggested) == (
+        "bad-c",
+        "dist_c",
+        "dist_d",
+    )
+    unbiased_gal = replace(bad_gal, bias=np.zeros(len(bad_gal.names), np.float32))
+    unbiased_suspects = find_suspects(
+        with_bad, {"bad-c"}, unbiased_gal, threshold=0.5, outliers=(), limit=5
+    )
+    assert len(unbiased_suspects) == 1
+    assert suspects[0].strength != pytest.approx(
+        unbiased_suspects[0].strength, abs=1e-3
+    )
+    adapted_q = bad_gal._adapted(distinct_d[None])
+    leave_out_sims = []
+    for o_idx, name in enumerate(bad_gal.names):
+        if name == "dist_c":
+            own_vecs = np.concatenate([s.vectors for s in sightings if s.name == name])
+            own_adapted = bad_gal._adapted(own_vecs)
+            leave_out_sims.append(float((adapted_q @ own_adapted.T).mean()))
+        else:
+            a, b = int(bad_gal.offsets[o_idx]), int(bad_gal.offsets[o_idx + 1])
+            leave_out_sims.append(float((adapted_q @ bad_gal.vectors[a:b].T).mean()))
+    expected_margin = float(
+        runner_up_margin(np.asarray(leave_out_sims, np.float32) - bad_gal.bias).max()
+    )
+    assert suspects[0].strength == pytest.approx(expected_margin, abs=1e-6)
+
+
+def test_decide_together_hysteresis_holds_top_and_releases_on_drop_switch_or_beside():
+    # Two tracks: track 0 previously recognised as 1; track 1 unheld.
+    # Margin for 1 on track 0: 0.50 - 0.65 * 0.20 = 0.37 (below threshold 0.40,
+    # within release band 0.04 -> >= 0.36).
+    near = np.asarray([0.20, 0.50, 0.10], np.float32)
+    far = np.asarray([0.20, 0.48, 0.10], np.float32)  # margin 0.35 < 0.36
+    switched = np.asarray([0.50, 0.20, 0.10], np.float32)  # top is 0, not held 1
+    strong = np.asarray([0.10, 0.70, 0.10], np.float32)  # margin 0.635 >= 0.40
+    likelier = np.asarray([0.20, 0.525, 0.10], np.float32)  # margin 0.395 < 0.40
+
+    # Held track stays recognised within `threshold - release`; unheld does not.
+    [held_ok, unheld_no] = decide_together(
+        [near, near], [set(), set()], [None, None], 0.40, held=[1, None], release=0.04
+    )
+    assert held_ok.recognised and held_ok.scores.argmax() == 1
+    assert not unheld_no.recognised
+
+    # Drops below `threshold - release` -> released.
+    [dropped] = decide_together([far], [set()], [None], 0.40, held=[1], release=0.04)
+    assert not dropped.recognised
+
+    # Top candidate switches away from held name -> requires full threshold.
+    [sw] = decide_together([switched], [set()], [None], 0.40, held=[1], release=0.04)
+    assert not sw.recognised and sw.scores.argmax() == 0
+
+    # Co-occurring track claims held name at full threshold -> held track releases it.
+    [yielded, winner] = decide_together(
+        [near, strong], [{1}, {0}], [None, None], 0.40, held=[1, None], release=0.04
+    )
+    assert winner.recognised and winner.scores.argmax() == 1
+    assert not yielded.recognised and yielded.scores[1] == -np.inf
+
+    # Co-occurring unnamed neighbour with higher running margin for the same name
+    # blocks the hold band so neither track is falsely named.
+    [blocked, rival] = decide_together(
+        [near, likelier], [{1}, {0}], [None, None], 0.40, held=[1, None], release=0.04
+    )
+    assert not rival.recognised
+    assert not blocked.recognised
+
+    # If that neighbour is instead recognised as a different individual (e.g. given 0),
+    # it no longer competes for 1 so the held track keeps 1.
+    [kept, other_named] = decide_together(
+        [near, likelier], [{1}, {0}], [None, 0], 0.40, held=[1, None], release=0.04
+    )
+    assert other_named.recognised
+    assert kept.recognised and kept.scores.argmax() == 1
+
+    # A band-held name bars neighbours from winning that same name without
+    # lifting their margin for another name via runner-up elimination.
+    held_a = np.asarray([0.505, 0.20, 0.10], np.float32)  # margin for 0 is 0.375
+    knock_on_b = np.asarray([0.50, 0.48, 0.10], np.float32)  # margin for 1 is 0.155
+    [kept_a, no_knock_b] = decide_together(
+        [held_a, knock_on_b],
+        [{1}, {0}],
+        [None, None],
+        0.40,
+        held=[0, None],
+        release=0.04,
+    )
+    assert kept_a.recognised and kept_a.scores.argmax() == 0
+    assert not no_knock_b.recognised and no_knock_b.scores[0] == -np.inf
+
+    # Unset threshold never holds a name.
+    [unset] = decide_together([near], [set()], [None], None, held=[1], release=0.04)
+    assert not unset.recognised

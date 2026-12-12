@@ -1019,3 +1019,160 @@ def test_decide_together_hysteresis_holds_top_and_releases_on_drop_switch_or_bes
     # Unset threshold never holds a name.
     [unset] = decide_together([near], [set()], [None], None, held=[1], release=0.04)
     assert not unset.recognised
+
+
+def test_find_outliers_quarantines_duplicate_alias_on_two_session_owner():
+    from aidetector.adapters.individuals.scoring import find_outliers
+
+    rng = np.random.default_rng(29)
+    axes = np.eye(12)
+    base = []
+    # Five distinct names across only 2 calendar days ("d0" and "d1"):
+    # "20" has 3 sightings across 2 days (eligible); "10" has 2 sightings across
+    # 2 days (below OUTLIER_OWN_MIN); "30" has 3 sightings on 1 day (same-day only).
+    specs = [
+        ("10", 0, ["d0", "d1"]),
+        ("20", 1, ["d0", "d1", "d1"]),
+        ("30", 2, ["d0", "d0", "d0"]),
+        ("40", 3, ["d0", "d1", "d1"]),
+        ("50", 4, ["d0", "d1", "d1"]),
+    ]
+    for name, axis_idx, days in specs:
+        for rep, day in enumerate(days):
+            v = np.stack(
+                [
+                    unit(*(axes[axis_idx] + 0.02 * rng.standard_normal(12)))
+                    for _ in range(3)
+                ]
+            )
+            base.append(NamedSighting(f"{name}-{rep}", name, day, v))
+
+    def alias(sid: str, given: str, target_axis: int) -> NamedSighting:
+        return NamedSighting(
+            sid,
+            given,
+            "d1",
+            np.stack(
+                [
+                    unit(*(axes[target_axis] + 0.01 * rng.standard_normal(12)))
+                    for _ in range(3)
+                ]
+            ),
+        )
+
+    # Matching "20" (2 sessions, 3 sightings) -> quarantined on day 2.
+    alias_20 = alias("a-20", "67", 1)
+    found_20 = find_outliers([*base, alias_20], {s.id for s in [*base, alias_20]})
+    assert [(o.id, o.given, o.suggested) for o in found_20] == [("a-20", "67", "20")]
+
+    # Matching "10" (2 sessions, only 2 sightings < OUTLIER_OWN_MIN) -> not quarantined.
+    alias_10 = alias("a-10", "68", 0)
+    assert find_outliers([*base, alias_10], {s.id for s in [*base, alias_10]}) == []
+
+    # Matching "30" (1 session, 3 sightings < OUTLIER_OTHER_MIN sessions) -> not quarantined.
+    alias_30 = alias("a-30", "69", 2)
+    assert find_outliers([*base, alias_30], {s.id for s in [*base, alias_30]}) == []
+
+    # Same-day mislabels under an established name cannot quarantine a clean
+    # newcomer on ANY day (d0, d1, or d2): "87" has one true d0 sighting
+    # (axis 6) plus two d1 mislabels of cow 77 (axis 7), so only one calendar
+    # day of "87" actually matches cow 77.
+    poisoned_87 = [
+        NamedSighting(
+            "87-d0",
+            "87",
+            "d0",
+            np.stack(
+                [unit(*(axes[6] + 0.01 * rng.standard_normal(12))) for _ in range(3)]
+            ),
+        ),
+        NamedSighting(
+            "87-d1-a",
+            "87",
+            "d1",
+            np.stack(
+                [unit(*(axes[7] + 0.01 * rng.standard_normal(12))) for _ in range(3)]
+            ),
+        ),
+        NamedSighting(
+            "87-d1-b",
+            "87",
+            "d1",
+            np.stack(
+                [unit(*(axes[7] + 0.01 * rng.standard_normal(12))) for _ in range(3)]
+            ),
+        ),
+    ]
+    for newcomer_day in ("d0", "d1", "d2"):
+        clean_newcomer = NamedSighting(
+            f"77-{newcomer_day}",
+            "77",
+            newcomer_day,
+            np.stack(
+                [unit(*(axes[7] + 0.01 * rng.standard_normal(12))) for _ in range(3)]
+            ),
+        )
+        poisoned_pool = [*base, *poisoned_87, clean_newcomer]
+        flagged_ids = {
+            o.id for o in find_outliers(poisoned_pool, {s.id for s in poisoned_pool})
+        }
+        assert clean_newcomer.id not in flagged_ids
+
+
+def test_pool_rows_matches_partition_with_ties_and_edge_widths():
+    from aidetector.adapters.individuals.scoring import NEAREST, _pool_rows
+
+    rng = np.random.default_rng(77)
+    widths = [0, 1, 2, 3, 4, 9]
+    offsets = np.cumsum([0, *widths], dtype=np.intp)
+    sim = rng.uniform(-1.0, 1.0, size=(12, int(offsets[-1]))).astype(np.float32)
+    # Inject exact ties in both the 3-column and widest owner slices.
+    sim[:, offsets[3] : offsets[3] + 2] = 0.75
+    sim[:, offsets[5] + 1 : offsets[5] + 4] = 0.91
+    ref = np.empty((sim.shape[0], len(widths)), np.float32)
+    for owner in range(len(widths)):
+        own = sim[:, offsets[owner] : offsets[owner + 1]]
+        cols = own.shape[1]
+        if cols == 0:
+            ref[:, owner] = 0.0
+        elif cols <= NEAREST:
+            ref[:, owner] = own.mean(axis=1)
+        else:
+            ref[:, owner] = np.partition(own, cols - NEAREST, axis=1)[
+                :, -NEAREST:
+            ].mean(axis=1)
+    fast = _pool_rows(sim.copy(), offsets, len(widths))
+    np.testing.assert_allclose(fast, ref, atol=2e-7, rtol=0.0)
+
+
+def test_adaptation_dense_and_low_rank_match_float64_and_are_batch_invariant():
+    from aidetector.adapters.individuals.scoring import Adaptation
+
+    rng = np.random.default_rng(91)
+    for dims, rank in ((16, 4), (16, 12)):
+        q, _ = np.linalg.qr(rng.standard_normal((dims, rank)))
+        centre = rng.standard_normal(dims).astype(np.float64) * 0.1
+        factors = rng.uniform(-0.7, -0.05, size=rank).astype(np.float64)
+        adapt = Adaptation(centre, q, factors)
+        assert (adapt._transform32 is not None) == (rank * 2 >= dims)
+
+        batch = rng.standard_normal((120, dims)).astype(np.float32)
+        batch /= np.linalg.norm(batch, axis=1, keepdims=True)
+        batch[5] = 0.0  # unusable zero row stays zero
+
+        got_batch = adapt(batch)
+        assert np.all(got_batch[5] == 0.0)
+        # Single-row live query must match the exact same row in a large batch.
+        for idx in (0, 7, 55):
+            got_one = adapt(batch[idx : idx + 1])
+            np.testing.assert_allclose(got_one[0], got_batch[idx], atol=1e-6, rtol=0.0)
+
+        # Reference float64 adaptation.
+        usable = np.linalg.norm(batch, axis=1) > 0
+        moved = batch[usable].astype(np.float64) - centre
+        moved += ((moved @ q) * factors) @ q.T
+        ref = np.zeros_like(batch)
+        ref[usable] = (
+            moved / np.maximum(np.linalg.norm(moved, axis=1, keepdims=True), 1e-12)
+        ).astype(np.float32)
+        np.testing.assert_allclose(got_batch, ref, atol=1e-5, rtol=0.0)

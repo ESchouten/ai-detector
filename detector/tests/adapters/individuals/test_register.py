@@ -4287,3 +4287,187 @@ def test_monochrome_ir_tracks_do_not_use_live_hysteresis(tmp_path):
     assert ir_thr - 0.04 <= after_ir_dip.candidates[0].score < ir_thr
     assert after_ir_dip.name is None
     ir_reg.close()
+
+
+def test_monochrome_reload_reuses_colour_gallery_and_preserves_async_threshold(
+    tmp_path, monkeypatch
+):
+    from aidetector.adapters.individuals.scoring import Calibration, Suspect
+
+    monkeypatch.setattr(register_module, "SYNC_THRESHOLD_MAX", 2)
+    reg = register_of(tmp_path)
+    ident = TrackIdentifier(reg)
+
+    entered = Event()
+    release = Event()
+    set_thr_calls: list[int] = []
+    orig_set_thr = register_module.Register._set_threshold
+    orig_find_suspects = register_module.find_suspects
+
+    def wrapped_set_thr(self, known, named, outliers):
+        set_thr_calls.append(len(named))
+        entered.set()
+        release.wait(timeout=5.0)
+        return orig_set_thr(self, known, named, outliers)
+
+    def stub_calibrate(sightings, precision, *a, **k):
+        return Calibration(0.42)
+
+    def stub_suspects(sightings, candidates, gallery, threshold, outliers, limit=24):
+        if threshold is not None and sightings:
+            return [Suspect(sightings[0].id, sightings[0].name, "803", False, 0.55)]
+        return orig_find_suspects(
+            sightings, candidates, gallery, threshold, outliers, limit
+        )
+
+    monkeypatch.setattr(register_module.Register, "_set_threshold", wrapped_set_thr)
+    monkeypatch.setattr(register_module, "calibrate", stub_calibrate)
+    monkeypatch.setattr(register_module, "find_suspects", stub_suspects)
+
+    colour_names: dict[str, str] = {}
+    for day in (1, 2):
+        saved = ident.identify(
+            event(
+                day,
+                [
+                    (day * 10 + 1, (0, 0, 255), PLACES[0]),
+                    (day * 10 + 2, (255, 0, 0), PLACES[1]),
+                ],
+            ),
+            f"{day:02d}" + "a" * 30,
+        )
+        for ind, cow_name in zip(saved, ("412", "803"), strict=True):
+            colour_names[ind.sighting] = cow_name
+    for sid, cow_name in colour_names.items():
+        reg.provide(sid, Given(name=cow_name, by="robot1"))
+
+    known_before_ir = reg.known()
+    assert entered.wait(timeout=5.0)
+    assert len(set_thr_calls) == 1
+    assert known_before_ir.threshold is None
+    assert known_before_ir.colour_suspects == ()
+
+    [ir_ind] = ident.identify(
+        _quadrant_event(2, 22, [(91, 0, PLACES[0])], monochrome=True),
+        "b" * 32,
+    )
+    reg.provide(ir_ind.sighting, Given(name="412", by="robot1"))
+    known_after_ir = reg.known()
+    assert known_after_ir.signature != known_before_ir.signature
+    assert known_after_ir.gallery is known_before_ir.gallery
+    assert len(set_thr_calls) == 1
+
+    # Releasing the in-flight calibration lands threshold + colour_suspects on the reused gallery.
+    release.set()
+    reg._thresholds.submit(lambda: None).result(timeout=5.0)
+    known_settled = reg.known()
+    assert known_settled.gallery is known_before_ir.gallery
+    assert known_settled.threshold == pytest.approx(0.42)
+    assert len(known_settled.colour_suspects) == 1
+    assert known_settled.colour_suspects[0].id in colour_names
+
+    # A second IR arrival preserves threshold and colour_suspects without rebuilding colour.
+    [ir_ind2] = ident.identify(
+        _quadrant_event(2, 23, [(92, 1, PLACES[1])], monochrome=True),
+        "c" * 32,
+    )
+    reg.provide(ir_ind2.sighting, Given(name="803", by="robot1"))
+    known_after_ir2 = reg.known()
+    assert known_after_ir2.gallery is known_before_ir.gallery
+    assert known_after_ir2.threshold == pytest.approx(0.42)
+    assert known_after_ir2.colour_suspects == known_settled.colour_suspects
+    assert known_settled.colour_suspects[0] in known_after_ir2.suspects
+    assert len(set_thr_calls) == 1
+    reg.close()
+
+
+def test_stale_async_colour_threshold_is_discarded_and_gray_suspects_replace(
+    tmp_path, monkeypatch
+):
+    from aidetector.adapters.individuals.records import SuspectSighting
+    from aidetector.adapters.individuals.scoring import Calibration
+
+    monkeypatch.setattr(register_module, "SYNC_THRESHOLD_MAX", 2)
+    reg = register_of(tmp_path)
+    ident = TrackIdentifier(reg)
+
+    first_entered = Event()
+    release_first = Event()
+    calls = 0
+
+    def stub_calibrate(sightings, precision, *a, **k):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            first_entered.set()
+            release_first.wait(timeout=5.0)
+            return Calibration(0.11)
+        return Calibration(0.77)
+
+    monkeypatch.setattr(register_module, "calibrate", stub_calibrate)
+
+    for day in (1, 2):
+        saved = ident.identify(
+            event(
+                day,
+                [
+                    (day * 10 + 1, (0, 0, 255), PLACES[0]),
+                    (day * 10 + 2, (255, 0, 0), PLACES[1]),
+                ],
+            ),
+            f"{day:02d}" + "e" * 30,
+        )
+        for ind, cow_name in zip(saved, ("412", "803"), strict=True):
+            reg.provide(ind.sighting, Given(name=cow_name, by="robot1"))
+
+    known_v1 = reg.known()
+    assert first_entered.wait(timeout=5.0)
+
+    # Genuine colour arrival creates a new gallery; the older in-flight 0.11 must not land.
+    [extra] = ident.identify(event(3, [(31, (0, 0, 255), PLACES[0])]), "f" * 32)
+    reg.provide(extra.sighting, Given(name="412", by="robot1"))
+    known_v2 = reg.known()
+    assert known_v2.gallery is not known_v1.gallery
+
+    release_first.set()
+    reg._thresholds.submit(lambda: None).result(timeout=5.0)
+    known_final = reg.known()
+    assert known_final.gallery is known_v2.gallery
+    assert known_final.threshold == pytest.approx(0.77)
+
+    # Stale grey suspects are replaced (not kept by union) when _build_gray finds none.
+    stale_gray = SuspectSighting(
+        id="0" * 32, given="412", suggested="803", quarantined=False
+    )
+    with reg._lock:
+        reg._gray_suspects = (stale_gray,)
+        reg._known = replace(
+            reg._known,
+            suspects=(*reg._known.colour_suspects, stale_gray),
+        )
+    monkeypatch.setattr(register_module, "find_suspects", lambda *a, **k: [])
+    reg.gray(reg.known(), wait=True)
+    assert stale_gray not in reg.known().suspects
+    reg.close()
+
+
+def test_equal_length_later_replacement_invalidates_colour_gallery(tmp_path):
+    reg = register_of(tmp_path)
+    ident = TrackIdentifier(reg)
+    [saved] = ident.identify(
+        event(1, [(1, (0, 0, 255), PLACES[0])]),
+        "d" * 32,
+    )
+    name(reg, {saved.sighting: "412"})
+    initial = reg.known()
+
+    vec_a = np.asarray([[1.0, 0.0, 0.0]], np.float32)
+    vec_b = np.asarray([[0.0, 1.0, 0.0]], np.float32)
+    reg.keep_later(saved.sighting, vec_a)
+    after_a = reg.known()
+    assert after_a.gallery is not initial.gallery
+
+    reg.keep_later(saved.sighting, vec_b)
+    after_b = reg.known()
+    assert after_b.gallery is not after_a.gallery
+    reg.close()

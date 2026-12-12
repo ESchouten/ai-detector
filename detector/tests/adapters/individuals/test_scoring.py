@@ -467,6 +467,24 @@ def test_find_outliers_quarantines_sparse_duplicate_alias_until_cross_session_pe
     # Fewer than OUTLIER_DUP_MIN_NAMES (6) does not trigger the singleton rule.
     small = [s for s in base if s.name != "50"] + [alias_a]
     assert find_outliers(small, {s.id for s in small}) == []
+    # When all sightings share a single session (e.g. day one), a stray mislabel
+    # under another unestablished name holds only the stray and never erases the
+    # true individual; likewise a same-day alias never erases an unestablished name.
+    single_day = [replace(s, session="d0") for s in base]
+    stray = NamedSighting(
+        "stray",
+        "20",
+        "d0",
+        np.stack([unit(*(axes[0] + 0.01 * rng.standard_normal(12))) for _ in range(3)]),
+    )
+    single_with_stray = [*single_day, stray, replace(genuine_new, session="d0")]
+    assert [
+        o.id
+        for o in find_outliers(single_with_stray, {s.id for s in single_with_stray})
+    ] == ["stray"]
+    same_day_alias = [replace(alias_a, id=f"a-{i}", session="d0") for i in range(3)]
+    single_with_alias = [*single_day, *same_day_alias]
+    assert find_outliers(single_with_alias, {s.id for s in single_with_alias}) == []
 
 
 def test_self_set_threshold_is_order_independent_and_hash_sampling_is_stable():

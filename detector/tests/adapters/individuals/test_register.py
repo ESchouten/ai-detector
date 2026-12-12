@@ -1649,6 +1649,444 @@ def test_day_one_hourly_sessions_set_threshold_after_three_distinct_hours(tmp_pa
     assert seen[0].name == "233" and seen[0].recognised
 
 
+def _event_at(day, hour, cows):
+    frames = tuple(
+        Observation(
+            datetime(2026, 10, day, hour, 0, s),
+            observation(day, s, cows).image,
+            {"cow": 0.9},
+            observation(day, s, cows).boxes,
+        )
+        for s in range(3)
+    )
+    return DetectionEvent(SOURCE, frames)
+
+
+def _quadrant_event(day, hour, entries, *, monochrome=False):
+    """Build an event whose boxes carry distinct bright quadrants so a quadrant
+    model separates them in both colour and monochrome infrared."""
+    bg = (40, 40, 40) if monochrome else BARN
+    frames = []
+    for second in range(3):
+        image = np.full((240, 320, 3), bg, np.uint8)
+        boxes = []
+        for track, quad, (x1, y1, x2, y2) in entries:
+            image[y1:y2, x1:x2] = (35, 35, 35) if monochrome else (35, 45, 55)
+            mx, my = (x1 + x2) // 2, (y1 + y2) // 2
+            qx1, qx2 = (x1, mx) if quad % 2 == 0 else (mx, x2)
+            qy1, qy2 = (y1, my) if quad < 2 else (my, y2)
+            image[qy1:qy2, qx1:qx2] = (230, 230, 230) if monochrome else (210, 225, 240)
+            boxes.append(BoundingBox(x1, y1, x2, y2, "cow", 0.9, track))
+        frames.append(
+            Observation(
+                datetime(2026, 10, day, hour, 0, second),
+                image,
+                {"cow": 0.9},
+                tuple(boxes),
+            )
+        )
+    return DetectionEvent(SOURCE, tuple(frames))
+
+
+class _QuadrantModel:
+    key = "quad-v1"
+    providers = ("CPUExecutionProvider",)
+
+    def embed(self, images):
+        rows = []
+        for img in images:
+            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+            h, w = gray.shape
+            vec = np.asarray(
+                [
+                    gray[: h // 2, : w // 2].mean(),
+                    gray[: h // 2, w // 2 :].mean(),
+                    gray[h // 2 :, : w // 2].mean(),
+                    gray[h // 2 :, w // 2 :].mean(),
+                ],
+                np.float32,
+            )
+            rows.append(vec / max(float(np.linalg.norm(vec)), 1e-6))
+        return np.stack(rows)
+
+
+def test_session_length_scales_with_herd_and_stays_daily_on_multi_day_herds():
+    session_length = register_module._session_length
+    d1, d2, d3 = "2026-10-01", "2026-10-02", "2026-10-03"
+
+    # Fewer than DAY_ONE_HOURS asking hours stays daily, even when a third hour
+    # has confirmed-only sightings.
+    assert (
+        session_length(
+            [
+                ("a", f"{d1}T08:00:00", True),
+                ("a", f"{d1}T09:00:00", True),
+                ("a", f"{d1}T10:00:00", False),
+            ]
+        )
+        == 10
+    )
+
+    # Large herd (60): sparse day one stays hourly until >= 50% of asking
+    # (individual, day) pairs belong to cross-day individuals (20 of 60 on day 2).
+    herd60 = [f"c{i}" for i in range(60)]
+    day2_60 = [
+        (name, f"{d2}T{hour:02d}:00:00", True) for hour in (8, 9, 10) for name in herd60
+    ]
+    assert (
+        session_length([(n, f"{d1}T22:00:00", True) for n in herd60[:5]] + day2_60)
+        == 13
+    )
+    assert (
+        session_length([(n, f"{d1}T22:00:00", True) for n in herd60[:19]] + day2_60)
+        == 13
+    )
+    assert (
+        session_length([(n, f"{d1}T22:00:00", True) for n in herd60[:20]] + day2_60)
+        == 10
+    )
+
+    # Overlap spread across three days reaches the 50% share once enough return.
+    day1_two = [(n, f"{d1}T22:00:00", True) for n in herd60[:2]]
+    day3_return = [(n, f"{d3}T08:00:00", True) for n in herd60[2:30]]
+    assert session_length(day1_two + day2_60 + day3_return) == 10
+
+    # Three asking individuals with exactly two cross-day (4/5 >= 50%) uses daily
+    # (distinguishes the floor of 2 cross-day asking individuals from 3).
+    three_two_shared = [
+        ("a", f"{d1}T11:00:00", True),
+        ("b", f"{d1}T11:00:00", True),
+        ("a", f"{d2}T08:00:00", True),
+        ("b", f"{d2}T09:00:00", True),
+        ("c", f"{d2}T10:00:00", True),
+    ]
+    assert session_length(three_two_shared) == 10
+
+    # Multi-day small herds stay daily when a few one-day names arrive.
+    small3 = [
+        (n, f"{day}T{h:02d}:00:00", True)
+        for day in (d1, d2)
+        for h in (8, 9)
+        for n in ("a", "b", "c")
+    ]
+    assert session_length([*small3, ("typo", f"{d2}T10:00:00", True)]) == 10
+    assert (
+        session_length(
+            [*small3, ("one", f"{d2}T10:00:00", True), ("two", f"{d2}T11:00:00", True)]
+        )
+        == 10
+    )
+
+    # Confirmed sightings supply a second day for an asking individual without
+    # adding themselves to asking (individual, day) pairs: here 2/5 (40%) stay
+    # hourly, whereas counting confirmed pairs would wrongly yield 4/7 (57%).
+    confirmed_pairs_check = [
+        ("c", f"{d1}T11:00:00", False),
+        ("d", f"{d1}T11:00:00", False),
+        ("a", f"{d2}T08:00:00", True),
+        ("b", f"{d2}T09:00:00", True),
+        ("c", f"{d2}T10:00:00", True),
+        ("d", f"{d2}T10:00:00", True),
+        ("e", f"{d2}T10:00:00", True),
+    ]
+    assert session_length(confirmed_pairs_check) == 13
+
+    # One asking individual spanning two days uses daily sessions; one day stays hourly.
+    assert (
+        session_length(
+            [
+                ("a", f"{d1}T11:00:00", True),
+                ("a", f"{d2}T08:00:00", True),
+                ("a", f"{d2}T09:00:00", True),
+                ("b", f"{d1}T11:00:00", False),
+                ("b", f"{d2}T08:00:00", False),
+            ]
+        )
+        == 10
+    )
+    assert (
+        session_length(
+            [
+                ("a", f"{d1}T08:00:00", True),
+                ("a", f"{d1}T09:00:00", True),
+                ("a", f"{d1}T10:00:00", True),
+            ]
+        )
+        == 13
+    )
+
+    # Two asking individuals require both to span two days before daily; confirmed-only
+    # individuals do not count as a second cross-day asking individual.
+    two_one_shared = [
+        ("a", f"{d1}T11:00:00", True),
+        ("a", f"{d2}T08:00:00", True),
+        ("b", f"{d2}T09:00:00", True),
+        ("z", f"{d1}T11:00:00", False),
+        ("z", f"{d2}T08:00:00", False),
+    ]
+    assert session_length(two_one_shared) == 13
+    assert session_length([*two_one_shared, ("b", f"{d1}T11:00:00", False)]) == 10
+
+
+def test_sparse_day_one_calibrates_hourly_sync_and_async_until_cross_day_overlap(
+    tmp_path, monkeypatch
+):
+    register = register_of(tmp_path)
+
+    # Sparse day one: only "412" named; day two names the other three across 3 hours.
+    # Daily sessions have zero cross-day overlap (threshold would stay None).
+    [day1_one] = TrackIdentifier(register).identify(
+        _event_at(1, 11, [(1, "412", PLACES[0])]), "01" * 16
+    )
+    register.provide(day1_one.sighting, Given(name="412", by="agrigate"))
+
+    day2_three = [item for item in whole_register() if item[1] != "412"]
+    for hour in (8, 9, 10):
+        saved = TrackIdentifier(register).identify(
+            _event_at(2, hour, day2_three), f"{20 + hour:02d}" * 16
+        )
+        for ind, (_, cow_name, _) in zip(saved, day2_three, strict=True):
+            register.provide(ind.sighting, Given(name=cow_name, by="agrigate"))
+
+    # Synchronous load calibrates hourly and recognises on day two.
+    hourly_threshold = register.known().threshold
+    assert hourly_threshold is not None
+    seen = TrackIdentifier(register).identify(
+        _event_at(2, 11, [(9, "233", PLACES[3])]), "2b" * 16
+    )
+    assert seen[0].name == "233" and seen[0].recognised
+
+    # Background `_set_threshold` path (> SYNC_THRESHOLD_MAX) preserves hourly sessions.
+    monkeypatch.setattr(register_module, "SYNC_THRESHOLD_MAX", 4)
+    async_reg = register_of(tmp_path)
+    assert async_reg.known().threshold is None
+    async_reg.flush()
+    assert async_reg.known().threshold is not None
+    seen_async = TrackIdentifier(async_reg).identify(
+        _event_at(2, 11, [(10, "233", PLACES[3])]), "2c" * 16
+    )
+    assert seen_async[0].name == "233" and seen_async[0].recognised
+
+    # Once day one also carries shifted sightings for the remaining three cows
+    # (switching to daily calibration), the threshold shifts to reflect cross-day
+    # rather than same-day margins.
+    monkeypatch.setattr(register_module, "SYNC_THRESHOLD_MAX", 50)
+    shifted = [
+        (1, (80, 180, 80), PLACES[0]),
+        (2, (180, 80, 80), PLACES[1]),
+        (3, (80, 180, 180), PLACES[2]),
+    ]
+    saved_day1 = TrackIdentifier(register).identify(
+        _event_at(1, 12, shifted), "12" * 16
+    )
+    for ind, cow_name in zip(saved_day1, ("233", "87", "15"), strict=True):
+        register.provide(ind.sighting, Given(name=cow_name, by="agrigate"))
+    daily_threshold = register.known().threshold
+    assert daily_threshold is not None and daily_threshold != hourly_threshold
+
+
+def test_confirmed_only_third_hour_keeps_daily_sessions_for_colour_and_gray(tmp_path):
+    register = register_of(tmp_path)
+    register.model = _QuadrantModel()  # type: ignore[assignment]
+    quads = [(i + 1, i, PLACES[i]) for i in range(4)]
+
+    all_named: dict[str, str] = {}
+    confirmed_ids: list[str] = []
+    for hour in (8, 9, 10):
+        saved = TrackIdentifier(register).identify(
+            _quadrant_event(1, hour, quads), f"{hour:02d}" * 16
+        )
+        for ind, cow_name in zip(saved, COATS, strict=True):
+            all_named[ind.sighting] = cow_name
+            if hour == 10:
+                confirmed_ids.append(ind.sighting)
+    name(register, all_named, confirmed=confirmed_ids)
+
+    # Only two asking hours (8 and 9): both colour and greyscale stay daily -> unset.
+    known = register.known()
+    assert known.threshold is None
+    gray = register.gray(known)
+    assert gray is not None and gray[1] is None
+
+    # Once hour 10 is also asking (3 asking hours), both colour and greyscale calibrate.
+    name(register, all_named)
+    known_asking = register.known()
+    assert known_asking.threshold is not None
+    gray_asking = register.gray(known_asking)
+    assert gray_asking is not None and gray_asking[1] is not None
+
+
+_ORTHO_PALETTE = {
+    "1": (0, 0, 255),
+    "2": (0, 255, 0),
+    "3": (255, 0, 0),
+    "4": (0, 255, 255),
+    "5": (255, 0, 255),
+    "6": (255, 255, 0),
+}
+
+
+class _OrthoModel:
+    key = "ortho-v1"
+    providers = ("CPUExecutionProvider",)
+
+    def embed(self, images):
+        basis = list(_ORTHO_PALETTE.values())
+        rows = []
+        for img in images:
+            mean = img.mean(axis=(0, 1))
+            idx = min(
+                range(len(basis)),
+                key=lambda i: float(np.linalg.norm(mean - np.asarray(basis[i]))),
+            )
+            vec = np.zeros(len(basis), np.float32)
+            vec[idx] = 1.0
+            rows.append(vec)
+        return np.stack(rows)
+
+
+def _seed_ortho(reg, day, hours, groups=(("1", "2", "3"), ("4", "5", "6"))):
+    for hour in hours:
+        for bi, group in enumerate(groups):
+            cows = [(i + 1, _ORTHO_PALETTE[n], PLACES[i]) for i, n in enumerate(group)]
+            saved = TrackIdentifier(reg).identify(
+                _event_at(day, hour, cows), f"{day:02d}{hour:02d}{bi:02d}" * 5 + "aa"
+            )
+            for ind, cow_name in zip(saved, group, strict=True):
+                reg.provide(ind.sighting, Given(name=cow_name, by="agrigate"))
+
+
+def test_day_one_quarantine_preserves_true_individual(tmp_path):
+    # On day one, one stray of cow "1" filed under "2" holds only the stray
+    # and keeps all real sightings of "1" in the gallery.
+    dir_a, dir_b = tmp_path / "a", tmp_path / "b"
+    dir_a.mkdir()
+    dir_b.mkdir()
+    reg_a = register_of(dir_a)
+    reg_a.model = _OrthoModel()  # type: ignore[assignment]
+    _seed_ortho(reg_a, 1, (8, 9, 10))
+    [stray] = TrackIdentifier(reg_a).identify(
+        _event_at(1, 10, [(9, _ORTHO_PALETTE["1"], PLACES[0])]), "aa" * 16
+    )
+    reg_a.provide(stray.sighting, Given(name="2", by="agrigate"))
+    known_a = reg_a.known()
+    assert known_a.quarantined == frozenset({stray.sighting})
+    assert set(known_a.gallery.names) == set(_ORTHO_PALETTE)
+    assert known_a.threshold is not None
+
+    # On day one, a 3-hour duplicate alias "99" of cow "1" does not erase "1".
+    reg_b = register_of(dir_b)
+    reg_b.model = _OrthoModel()  # type: ignore[assignment]
+    _seed_ortho(reg_b, 1, (8, 9, 10))
+    for hour in (8, 9, 10):
+        [alias] = TrackIdentifier(reg_b).identify(
+            _event_at(1, hour, [(9, _ORTHO_PALETTE["1"], PLACES[0])]),
+            f"b{hour:02d}" + "0" * 29,
+        )
+        reg_b.provide(alias.sighting, Given(name="99", by="agrigate"))
+    assert "1" in reg_b.known().gallery.names
+
+
+def test_multi_day_quarantine_holds_same_day_alias_during_hourly_calibration(tmp_path):
+    # Cow "1" spans 3 calendar days while calibration stays hourly on day 4
+    # (5 new single-day cows across 3 hours). A same-day alias "99" in two
+    # distinct hours on day 4 is still quarantined while "1" stays in the gallery.
+    reg = register_of(tmp_path)
+    reg.model = _OrthoModel()  # type: ignore[assignment]
+    for day in (1, 2, 3):
+        [cow1] = TrackIdentifier(reg).identify(
+            _event_at(day, 11, [(1, _ORTHO_PALETTE["1"], PLACES[0])]),
+            f"c{day:02d}" + "0" * 29,
+        )
+        reg.provide(cow1.sighting, Given(name="1", by="agrigate"))
+    _seed_ortho(reg, 4, (8, 9, 10), groups=(("2", "3", "4"), ("5", "6")))
+    [alias_8] = TrackIdentifier(reg).identify(
+        _event_at(4, 8, [(9, _ORTHO_PALETTE["1"], PLACES[0])]), "a8" * 16
+    )
+    [alias_9] = TrackIdentifier(reg).identify(
+        _event_at(4, 9, [(9, _ORTHO_PALETTE["1"], PLACES[0])]), "a9" * 16
+    )
+    reg.provide(alias_8.sighting, Given(name="99", by="agrigate"))
+    reg.provide(alias_9.sighting, Given(name="99", by="agrigate"))
+    known = reg.known()
+    assert {alias_8.sighting, alias_9.sighting} <= known.quarantined
+    assert "99" not in known.gallery.names
+    assert "1" in known.gallery.names
+    assert known.threshold is not None
+
+
+def test_post_quarantine_session_selection_for_colour_and_gray(tmp_path):
+    # Day two has three distinct cows across 3 hours; day one has "412" plus two
+    # mislabelled "233" sightings filed under "87" and "15". Before quarantine that
+    # looks like 2 cross-day cows (4/6 >= 50% -> daily -> zero clean overlap -> None);
+    # after quarantine zero clean cows span two days -> hourly -> threshold set.
+    def seed_mislabelled(reg, *, monochrome: bool):
+        reg.model = _QuadrantModel()  # type: ignore[assignment]
+        day2_entries = [(1, 1, PLACES[0]), (2, 2, PLACES[1]), (3, 3, PLACES[2])]
+        for hour in (8, 9, 10):
+            saved = TrackIdentifier(reg).identify(
+                _quadrant_event(2, hour, day2_entries, monochrome=monochrome),
+                f"{20 + hour:02d}" * 16,
+            )
+            for ind, cow_name in zip(saved, ("233", "87", "15"), strict=True):
+                reg.provide(ind.sighting, Given(name=cow_name, by="agrigate"))
+        day1_entries = [(1, 0, PLACES[0]), (2, 1, PLACES[1]), (3, 1, PLACES[2])]
+        day1_saved = TrackIdentifier(reg).identify(
+            _quadrant_event(1, 11, day1_entries, monochrome=monochrome), "d1" * 16
+        )
+        reg.provide(day1_saved[0].sighting, Given(name="412", by="agrigate"))
+        reg.provide(day1_saved[1].sighting, Given(name="87", by="agrigate"))
+        reg.provide(day1_saved[2].sighting, Given(name="15", by="agrigate"))
+        return {day1_saved[1].sighting, day1_saved[2].sighting}
+
+    # Colour path (`_load`).
+    dir_col, dir_ir = tmp_path / "colour", tmp_path / "gray"
+    dir_col.mkdir()
+    dir_ir.mkdir()
+    reg_col = register_of(dir_col)
+    bad_col = seed_mislabelled(reg_col, monochrome=False)
+    known_col = reg_col.known()
+    assert bad_col <= known_col.quarantined
+    assert known_col.threshold is not None
+
+    # Monochrome infrared path (`_build_gray`): colour `_load` ignores monochrome
+    # sightings so `_build_gray`'s own quarantine must filter them before `_session_length`.
+    reg_ir = register_of(dir_ir)
+    bad_ir = seed_mislabelled(reg_ir, monochrome=True)
+    known_ir = reg_ir.known()
+    assert known_ir.colour_quarantined == frozenset()
+    gray = reg_ir.gray(known_ir)
+    assert gray is not None and gray[1] is not None
+    assert bad_ir <= reg_ir.known().quarantined
+
+
+def test_gray_unset_threshold_logs_cross_hour_blocker_on_day_one(tmp_path, caplog):
+    register = register_of(tmp_path)
+    register.model = _QuadrantModel()  # type: ignore[assignment]
+    clash_entries = [
+        (1, 0, PLACES[0]),
+        (2, 1, PLACES[1]),
+        (3, 2, PLACES[2]),
+        (4, 0, PLACES[3]),
+    ]
+    all_named: dict[str, str] = {}
+    for hour in (8, 9, 10):
+        saved = TrackIdentifier(register).identify(
+            _quadrant_event(1, hour, clash_entries, monochrome=True),
+            f"1{hour:02d}" + "0" * 29,
+        )
+        for ind, cow_name in zip(saved, COATS, strict=True):
+            all_named[ind.sighting] = cow_name
+    # Person-named so quarantine does not remove the clashing individual.
+    name(register, all_named)
+    caplog.clear()
+    with caplog.at_level(logging.INFO):
+        gray = register.gray(register.known())
+    assert gray is not None and gray[1] is None
+    assert "No infrared threshold reached" in caplog.text
+    assert " via " in caplog.text
+
+
 def test_live_track_uses_later_pictures_when_cow_turns(tmp_path, monkeypatch):
     monkeypatch.setattr(register_module, "LOOKING", 0)
     register = register_of(tmp_path)

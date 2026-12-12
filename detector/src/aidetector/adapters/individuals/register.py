@@ -7,7 +7,7 @@ import re
 import shutil
 import tempfile
 from bisect import bisect_left
-from collections import Counter, deque
+from collections import Counter, defaultdict, deque
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -103,9 +103,13 @@ IR_DARK_MAX = 180.0
 IR_TARGET = 210.0
 IR_FLOOR = 30.0
 IR_GAIN_MAX = 3.0
-# On the first day, once named sightings span this many distinct hours, group
-# them by hour so the threshold sets before a second calendar day arrives.
+# Until at least CROSS_DAY_SHARE of asking (individual, calendar-day)
+# appearances belong to individuals seen on two or more calendar days (with at
+# least two such individuals when two or more asking individuals exist), group
+# threshold calibration by hour once asking sightings span DAY_ONE_HOURS
+# distinct hours.
 DAY_ONE_HOURS = 3
+CROSS_DAY_SHARE = 0.5
 # Above this many named sightings, recompute the naming threshold off the lock.
 SYNC_THRESHOLD_MAX = 50
 # Source-time interval between live cross-camera seen.json snapshots when active
@@ -358,17 +362,47 @@ def _masked(picture: Image, outline: Sequence[Sequence[int]]) -> Image:
     return masked
 
 
-def _session_length(records: Iterable[SightingRecord]) -> int:
-    """Group sightings by calendar day once they span two days; on day one,
-    group by hour once they span DAY_ONE_HOURS distinct hours."""
-    days: set[str] = set()
-    hours: set[str] = set()
-    for record in records:
-        days.add(record.seen[:10])
-        if len(days) >= 2:
-            return 10
-        hours.add(record.seen[:13])
-    return 13 if len(hours) >= DAY_ONE_HOURS else 10
+def _session_length(sightings: Iterable[tuple[str, str, bool]]) -> int:
+    """Group calibration sightings by calendar day once at least
+    CROSS_DAY_SHARE of asking (individual, day) appearances belong to
+    individuals seen on two or more calendar days (and at least two such
+    individuals when two or more asking individuals exist); until then, group
+    by hour once asking sightings span DAY_ONE_HOURS distinct hours."""
+    days_by_name: defaultdict[str, set[str]] = defaultdict(set)
+    asking_pairs: set[tuple[str, str]] = set()
+    asking_names: set[str] = set()
+    asking_hours: set[str] = set()
+    for name, seen, asks in sightings:
+        day = seen[:10]
+        days_by_name[name].add(day)
+        if asks:
+            asking_pairs.add((name, day))
+            asking_names.add(name)
+            asking_hours.add(seen[:13])
+    if len(asking_hours) < DAY_ONE_HOURS:
+        return 10
+    cross_day_names = sum(1 for name in asking_names if len(days_by_name[name]) >= 2)
+    if cross_day_names < min(2, len(asking_names)):
+        return 13
+    cross_day_pairs = sum(1 for name, _ in asking_pairs if len(days_by_name[name]) >= 2)
+    return 10 if cross_day_pairs >= CROSS_DAY_SHARE * len(asking_pairs) else 13
+
+
+def _calibration_sightings(
+    sightings: Sequence[NamedSighting], seen_by_id: Mapping[str, str]
+) -> Sequence[NamedSighting]:
+    """Return `sightings` with hourly sessions when cold-start hourly
+    calibration applies, otherwise leave their calendar-day sessions intact."""
+    session_len = _session_length(
+        (sighting.name, seen_by_id[sighting.id], sighting.asks)
+        for sighting in sightings
+    )
+    if session_len == 10:
+        return sightings
+    return [
+        replace(sighting, session=seen_by_id[sighting.id][:session_len])
+        for sighting in sightings
+    ]
 
 
 def _name_key(name: str) -> tuple[int, int, str]:
@@ -1115,10 +1149,8 @@ class Register:
                 record = self._record(sighting_id)
                 if record is not None:
                     rows.append((sighting_id, name, record))
-        session_len = _session_length(
-            record for sid, _, record in rows if sid not in known.confirmed
-        )
         named: list[NamedSighting] = []
+        seen_by_id: dict[str, str] = {}
         means: list[NDArray[np.float32]] = []
         for sighting_id, name, record in rows:
             try:
@@ -1131,11 +1163,12 @@ class Register:
                 later = (
                     self._later_vectors(model.key, sighting_id) if monochrome else None
                 )
+            seen_by_id[sighting_id] = record.seen
             named.append(
                 NamedSighting(
                     sighting_id,
                     name,
-                    record.seen[:session_len],
+                    record.seen[:10],
                     vectors,
                     later,
                     sighting_id not in known.confirmed,
@@ -1144,11 +1177,12 @@ class Register:
             means.append(_mean(vectors))
         raw_named = _thin_later(named)
         clean_named, outliers = _quarantine(raw_named, known.provided, "infrared ")
+        calibration_named = _calibration_sightings(clean_named, seen_by_id)
         centre = np.mean(means, axis=0) if means else None
         gallery = Gallery.of(clean_named, centre)
-        calibration = calibrate(clean_named, self.precision)
+        calibration = calibrate(calibration_named, self.precision)
         threshold = calibration.threshold
-        _log_unset_threshold("infrared", calibration, clean_named, self.precision)
+        _log_unset_threshold("infrared", calibration, calibration_named, self.precision)
         gray_suspects = _to_suspect_records(
             find_suspects(
                 clean_named,
@@ -1328,15 +1362,12 @@ class Register:
         confirmed = frozenset(file.confirmed) & names.keys()
         self._prune_caches(names)
         rows, monochrome_count = self._colour_rows(model, names)
-        session_len = _session_length(
-            record for sid, _, record, _ in rows if sid not in confirmed
-        )
         raw_named = _thin_later(
             [
                 NamedSighting(
                     sighting_id,
                     name,
-                    record.seen[:session_len],
+                    record.seen[:10],
                     vectors,
                     self._later_vectors(model.key, sighting_id),
                     sighting_id not in confirmed,
@@ -1344,8 +1375,10 @@ class Register:
                 for sighting_id, name, record, vectors in rows
             ]
         )
+        seen_by_id = {sighting_id: record.seen for sighting_id, _, record, _ in rows}
         provided_ids = frozenset(provided)
-        named, outliers = _quarantine(raw_named, provided_ids)
+        clean_named, outliers = _quarantine(raw_named, provided_ids)
+        named = _calibration_sightings(clean_named, seen_by_id)
         # Centre on the clean named sightings so live scores match calibration.
         gallery = Gallery.of(named)
         async_threshold = len(named) > SYNC_THRESHOLD_MAX

@@ -59,7 +59,8 @@ OUTLIER_SURE_OTHER_MIN_SIM = 0.60
 OUTLIER_SURE_DIFF_MAX = -0.55
 # Stricter duplicate-alias quarantine for provider-named individuals with fewer
 # than OUTLIER_OWN_MIN distinct sessions. Reuses OUTLIER_OWN_MIN as the matched
-# individual's sighting floor and OUTLIER_DIFF_MAX when a cross-session peer
+# individual's session floor so same-day sightings cannot erase another
+# newly-seen individual, and OUTLIER_DIFF_MAX when a cross-session peer
 # sighting exists for the given name.
 OUTLIER_DUP_MIN_NAMES = 6
 OUTLIER_DUP_OTHER_MIN_SIM = 0.70
@@ -70,7 +71,8 @@ OUTLIER_DUP_GAP_MIN = 0.30
 class NamedSighting:
     id: str
     name: str
-    # The day the pictures were taken; the threshold check asks each day in turn.
+    # Calendar day for outlier quarantine and multi-day threshold checks, or
+    # calendar hour during cold-start threshold calibration.
     session: str
     vectors: Vectors
     # Later pictures of the same track, which show her from more sides. They
@@ -482,7 +484,7 @@ def _check_outlier(
     )
     if (
         peer_disagrees
-        and counts[best_name] >= OUTLIER_OWN_MIN
+        and session_counts[best_name] >= OUTLIER_OWN_MIN
         and best_sim >= OUTLIER_DUP_OTHER_MIN_SIM
         and best_sim - second_sim >= OUTLIER_DUP_GAP_MIN
     ):

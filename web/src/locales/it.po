@@ -4747,3 +4747,11 @@ msgstr "Tocca il punto da cui un individuo esce da {0}, appena fuori dal cancell
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No place of the identity provider is on a camera yet. Choose a camera for each place below."
 msgstr "Nessun posto del fornitore di identità è ancora associato a una telecamera. Scegli una telecamera per ogni posto qui sotto."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Day naming is waiting"
+msgstr "Riconoscimento diurno in attesa"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
+msgstr "Di giorno gli avvisi suggeriscono solo nomi per ora. Nominarne alcune alla luce del giorno aiuta."

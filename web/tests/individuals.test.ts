@@ -70,7 +70,8 @@ test('overview starts empty and lists named individuals newest sighting first', 
 	assert.deepEqual(await folder.overview(), {
 		unnamed: 0,
 		named: [],
-		namedDays: 0
+		namedDays: 0,
+		hasColour: false
 	});
 
 	await sighting(directory, id('1'), '2026-10-01T12:00:00');
@@ -1201,4 +1202,70 @@ test('buildProviderPlaces derives marked, found, looking (including 0), and off 
 	assert.deepEqual(byName['Robot 3'].found, {});
 	assert.deepEqual(byName['Robot 3'].finding, { 'cam-2': 0 });
 	assert.deepEqual(byName['Robot 3'].named, {});
+});
+
+test('overview reports hasColour and namingNotice handles day, night and IR-only thresholds', async (t) => {
+	const { namingNotice } = await import('../src/lib/individuals.ts');
+	const directory = await temporaryDirectory(t, 'individuals-');
+	const folder = new IndividualsFolder(directory);
+	const monoId = id('a');
+	await writeJson(path.join(directory, 'sightings', monoId, 'sighting.json'), {
+		version: 1,
+		id: monoId,
+		camera: 'a'.repeat(12),
+		label: 'cow',
+		track: 1,
+		seen: '2026-10-01T22:00:00',
+		crops: 1,
+		outlines: [],
+		monochrome: true
+	});
+	await folder.name([monoId], '412');
+	assert.equal((await folder.overview()).hasColour, false);
+
+	const colourId = id('b');
+	await writeJson(path.join(directory, 'sightings', colourId, 'sighting.json'), {
+		version: 1,
+		id: colourId,
+		camera: 'a'.repeat(12),
+		label: 'cow',
+		track: 2,
+		seen: '2026-10-02T10:00:00',
+		crops: 1,
+		outlines: [],
+		monochrome: false
+	});
+	await folder.name([colourId], '233');
+	assert.equal((await folder.overview()).hasColour, true);
+
+	const irOnly = { namedCount: 4, namedDays: 2, hasColour: false };
+	const mixed = { namedCount: 4, namedDays: 2, hasColour: true };
+	assert.equal(namingNotice(false, mixed, { threshold: null, gray: null }), null);
+	assert.equal(
+		namingNotice(
+			true,
+			{ namedCount: 1, namedDays: 1, hasColour: true },
+			{ threshold: null, gray: null }
+		),
+		'second'
+	);
+	assert.equal(
+		namingNotice(
+			true,
+			{ namedCount: 3, namedDays: 1, hasColour: true },
+			{ threshold: null, gray: null }
+		),
+		'more-days'
+	);
+	assert.equal(namingNotice(true, mixed, { threshold: null, gray: null }), 'waiting');
+	assert.equal(
+		namingNotice(true, mixed, { threshold: 0.3, gray: { threshold: null } }),
+		'night-waiting'
+	);
+	assert.equal(
+		namingNotice(true, mixed, { threshold: null, gray: { threshold: 0.28 } }),
+		'day-waiting'
+	);
+	assert.equal(namingNotice(true, irOnly, { threshold: null, gray: { threshold: 0.28 } }), null);
+	assert.equal(namingNotice(true, mixed, { threshold: 0.3, gray: { threshold: 0.28 } }), null);
 });

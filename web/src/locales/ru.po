@@ -4767,3 +4767,11 @@ msgstr "Коснитесь места, где особь выходит из {0}
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No place of the identity provider is on a camera yet. Choose a camera for each place below."
 msgstr "Ни одно место источника имён ещё не выбрано на камере. Выберите камеру для каждого места ниже."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Day naming is waiting"
+msgstr "Дневное определение ожидает"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
+msgstr "Днём уведомления пока только предлагают имена. Поможет, если назвать несколько особей при дневном свете."

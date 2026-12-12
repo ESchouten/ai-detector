@@ -2628,3 +2628,360 @@ def test_unset_threshold_logs_blockers_only_when_calibrated(
     assert "No colour threshold reached 99.0% precision" in caplog.text
     assert " via " in caplog.text
     sync.close()
+
+
+def test_monochrome_sightings_stay_out_of_colour_gallery_and_keep_gray_matching(
+    tmp_path,
+):
+    class ChannelModel:
+        key = "chan-v1"
+
+        def embed(self, images):
+            rows = []
+            for image in images:
+                # Encode average B, G, R channels plus brightness contrast so
+                # distinct greyscale levels remain distinguishable.
+                b, g, r = image.mean(axis=(0, 1))
+                top = float(image[:16].mean())
+                bot = float(image[16:].mean())
+                vec = np.array([b, g, r, top - bot, 10.0], np.float32)
+                rows.append(vec / max(float(np.linalg.norm(vec)), 1e-6))
+            return np.stack(rows)
+
+    def make_patch(colour, split_delta=0):
+        img = np.full((32, 32, 3), colour, np.uint8)
+        if split_delta:
+            img[:16] = np.clip(img[:16].astype(int) + split_delta, 0, 255).astype(
+                np.uint8
+            )
+            img[16:] = np.clip(img[16:].astype(int) - split_delta, 0, 255).astype(
+                np.uint8
+            )
+        return img
+
+    register = register_of(tmp_path)
+    register.model = ChannelModel()  # type: ignore[assignment]
+    colour_a = make_patch((20, 40, 220))
+    mono_explicit = make_patch((120, 120, 120), split_delta=60)
+    mono_legacy = make_patch((120, 120, 120), split_delta=-60)
+
+    sid_colour = "a" * 32
+    sid_mono = "b" * 32
+    sid_legacy = "c" * 32
+    for sid, nm, img, mono_flag, day in (
+        (sid_colour, "10", colour_a, False, 1),
+        (sid_mono, "20", mono_explicit, True, 1),
+        (sid_legacy, "30", mono_legacy, None, 2),
+    ):
+        rec = SightingRecord(
+            id=sid,
+            camera="a" * 12,
+            label="cow",
+            track=1,
+            seen=f"2026-10-0{day}T12:00:00",
+            crops=1,
+            monochrome=mono_flag,
+        )
+        register.save(
+            rec,
+            [img],
+            register.model.embed([img]),
+            Given(name=nm, by="person"),
+        )
+
+    known = register.known()
+    # All three remain known and protected from cleanup, while only the colour
+    # sighting enters the RGB gallery.
+    assert set(known.names) == {sid_colour, sid_mono, sid_legacy}
+    assert known.gallery.names == ("10",)
+    register.tidy()
+    assert (register.sightings / sid_mono).is_dir()
+    assert (register.sightings / sid_legacy).is_dir()
+
+    # The greyscale gallery includes both colour (converted) and monochrome sightings.
+    gray = register.gray(known, wait=True)
+    assert gray is not None
+    assert gray[0].names == ("10", "20", "30")
+    register.close()
+
+    # An infrared-only installation keeps colour gallery empty and calibrates gray.
+    ir_dir = tmp_path / "ir-only"
+    ir_dir.mkdir()
+    ir_register = register_of(ir_dir)
+    ir_register.model = ChannelModel()  # type: ignore[assignment]
+    for day in (1, 2):
+        for idx, (nm, delta, base) in enumerate(
+            (("10", 80, 120), ("20", -80, 120), ("30", 10, 40), ("40", 10, 210))
+        ):
+            sid = f"{day}{idx:031x}"
+            img = make_patch((base, base, base), split_delta=delta)
+            rec = SightingRecord(
+                id=sid,
+                camera="a" * 12,
+                label="cow",
+                track=idx + 1,
+                seen=f"2026-10-0{day}T12:00:00",
+                crops=1,
+                monochrome=True,
+            )
+            ir_register.save(
+                rec,
+                [img],
+                ir_register.model.embed([img]),
+                Given(name=nm, by="agrigate"),
+            )
+    ir_known = ir_register.known()
+    assert ir_known.gallery.names == ()
+    assert ir_known.threshold is None
+    ir_gray = ir_register.gray(ir_known, wait=True)
+    assert ir_gray is not None
+    assert ir_gray[0].names == ("10", "20", "30", "40")
+    assert ir_gray[1] is not None
+    ir_register.close()
+
+
+def test_visit_beside_gate_skips_frames_closer_to_cooccurring_neighbour(tmp_path):
+    register = register_of(tmp_path)
+    identifier = TrackIdentifier(register)
+    # Two distinct red/green-ish colours whose cosine stays above same_min (0.3)
+    # so `same_min` alone would not cut the switch, while the neighbour is green.
+    own_img, bridge_img, other_img = (
+        np.full((60, 60, 3), colour, np.uint8)
+        for colour in ((0, 20, 250), (0, 150, 180), (0, 250, 20))
+    )
+    assert register.model is not None
+    other_vec = register.model.embed([other_img])
+
+    visit = register_module._Visit(register.rules, track_id=1)
+    t0 = datetime(2026, 10, 1, 12, 0, 0)
+    visit.pictures = [
+        register_module._Seen(3600, t0, own_img, ()),
+        register_module._Seen(3600, t0 + timedelta(seconds=1), bridge_img, ()),
+        register_module._Seen(3600, t0 + timedelta(seconds=2), other_img, ()),
+    ]
+    # Without beside vectors, all three frames pass same_min.
+    without_beside = identifier._unlike("412", visit)
+    assert len(without_beside) == 3
+
+    # With the neighbour's colour sighting beside, the neighbour-like frame is skipped
+    # while own frames (including the closer bridge frame) are kept.
+    with_beside = identifier._unlike("412", visit, beside={False: [other_vec]})
+    assert len(with_beside) == 2
+    assert np.array_equal(with_beside[0].picture, own_img)
+    assert not any(np.array_equal(seen.picture, other_img) for seen in with_beside)
+
+    # Cross-modality neighbour (monochrome=True) does not filter colour visit frames.
+    cross_mode = identifier._unlike("412", visit, beside={True: [other_vec]})
+    assert len(cross_mode) == len(without_beside)
+    register.close()
+
+    # Without a recognition model, the beside gate is skipped safely.
+    no_model_dir = tmp_path / "no-model"
+    no_model_dir.mkdir()
+    no_model_register = register_of(no_model_dir, recognising=False)
+    no_model_id = TrackIdentifier(no_model_register)
+    nm_visit = register_module._Visit(no_model_register.rules, track_id=1)
+    nm_visit.pictures = list(visit.pictures)
+    assert len(
+        no_model_id._unlike("412", nm_visit, beside={False: [other_vec]})
+    ) == len(no_model_id._unlike("412", nm_visit))
+    no_model_register.close()
+
+
+def test_legacy_monochrome_missing_crop_and_gray_shortcut(tmp_path, caplog):
+    register = register_of(tmp_path)
+    assert register.model is not None
+    colour_img = np.full((32, 32, 3), (20, 40, 220), np.uint8)
+    sid_missing = "e" * 32
+    sid_gray_file = "f" * 32
+    for sid, nm in ((sid_missing, "10"), (sid_gray_file, "20")):
+        rec = SightingRecord(
+            id=sid,
+            camera="a" * 12,
+            label="cow",
+            track=1,
+            seen="2026-10-01T12:00:00",
+            crops=1,
+            monochrome=None,
+        )
+        register.save(
+            rec,
+            [colour_img],
+            register.model.embed([colour_img]),
+            Given(name=nm, by="person"),
+        )
+    # Remove crops after embeddings exist: missing crop falls back to colour
+    # with a warning instead of failing known() or tidy(); existing gray-*.npy
+    # short-circuits without reading crops at all.
+    (register.sightings / sid_missing / "crop-1.jpg").unlink()
+    np.save(
+        register.sightings / sid_gray_file / f"gray-{register.model.key}.npy",
+        register.model.embed([colour_img]),
+    )
+    (register.sightings / sid_gray_file / "crop-1.jpg").unlink()
+    caplog.set_level(logging.WARNING, logger=register_module.logger.name)
+    known = register.known()
+    assert known.gallery.names == ("10", "20")
+    assert sid_missing in caplog.text
+    assert sid_gray_file not in caplog.text
+    register.tidy()
+    register.close()
+
+
+def test_twilight_visit_keeps_opening_modality_and_vectors_of_skips_quarantined(
+    tmp_path,
+):
+    class TwilightModel:
+        key = "twilight-v1"
+
+        def embed(self, images):
+            # Cosine between colour [1, 0, 0] and monochrome [0.6, 0.8, 0] is
+            # 0.6: clears same_min (0.3) and stays under alike_max (0.8), so
+            # only the modality lock drops the infrared frame.
+            return np.stack(
+                [
+                    np.array(
+                        [0.6, 0.8, 0.0]
+                        if register_module._is_monochrome(image)
+                        else [1.0, 0.0, 0.0],
+                        np.float32,
+                    )
+                    for image in images
+                ]
+            )
+
+    register = register_of(tmp_path)
+    register.model = TwilightModel()  # type: ignore[assignment]
+    register.likeness = TwilightModel()  # type: ignore[assignment]
+    identifier = TrackIdentifier(register)
+    colour_img = np.full((60, 60, 3), (20, 120, 220), np.uint8)
+    mono_img = np.full((60, 60, 3), 120, np.uint8)
+    t0 = datetime(2026, 10, 1, 18, 0, 0)
+    visit = register_module._Visit(register.rules, track_id=1)
+    visit.pictures = [
+        register_module._Seen(3600, t0, colour_img, ()),
+        register_module._Seen(3600, t0 + timedelta(seconds=1), mono_img, ()),
+    ]
+    kept = identifier._unlike("412", visit)
+    assert len(kept) == 1
+    assert np.array_equal(kept[0].picture, colour_img)
+
+    # vectors_of skips quarantined sightings and filters strictly by modality.
+    sid_clean = "1" * 32
+    sid_bad = "2" * 32
+    sid_mono = "3" * 32
+    for sid, img, mono_flag in (
+        (sid_clean, colour_img, False),
+        (sid_bad, np.full((60, 60, 3), (240, 10, 10), np.uint8), False),
+        (sid_mono, mono_img, True),
+    ):
+        rec = SightingRecord(
+            id=sid,
+            camera="a" * 12,
+            label="cow",
+            track=1,
+            seen="2026-10-01T12:00:00",
+            crops=1,
+            monochrome=mono_flag,
+        )
+        register.save(
+            rec, [img], register.model.embed([img]), Given(name="412", by="agrigate")
+        )
+    known = register.known()
+    with register._lock:
+        register._known = replace(known, quarantined=frozenset({sid_bad}))
+    colour_vecs = register.vectors_of("412", monochrome=False)
+    mono_vecs = register.vectors_of("412", monochrome=True)
+    assert len(colour_vecs) == 1
+    assert len(mono_vecs) == 1
+    np.testing.assert_allclose(colour_vecs[0], register.model.embed([colour_img]))
+    np.testing.assert_allclose(mono_vecs[0], register.model.embed([mono_img]))
+    register.close()
+
+
+def _done_sighting(sid: str, vectors: np.ndarray, *, whole: bool = True) -> object:
+    from concurrent.futures import Future
+
+    future: Future[register_module._Sighting | None] = Future()
+    future.set_result(
+        register_module._Sighting(sid, vectors, monochrome=False, whole=whole)
+    )
+    return future
+
+
+def test_visit_beside_gate_carries_across_handover_and_ignores_same_name(tmp_path):
+    register = register_of(tmp_path)
+    identifier = TrackIdentifier(register)
+    own_img, bridge_img, other_img = (
+        np.full((60, 60, 3), colour, np.uint8)
+        for colour in ((0, 20, 250), (0, 150, 180), (0, 250, 20))
+    )
+    assert register.model is not None
+    t0 = datetime(2026, 10, 1, 12, 0, 0)
+    seen_frames = [
+        register_module._Seen(3600, t0 + timedelta(seconds=i), img, ())
+        for i, img in enumerate((own_img, bridge_img, other_img))
+    ]
+
+    # Real `_take_over`: old track 10 has a whole saved sighting matching
+    # `bridge_img` and is added to `t_new.beside` so `crops == 2` only holds
+    # when `- visit.own_tracks` excludes it. Track 20 (`whole=True`) drops
+    # `other_img`, while partial track 21 (`whole=False`) is ignored.
+    t_old = register_module._Track("cow", t0, track_id=10)
+    t_old.box = BoundingBox(40, 40, 100, 100, "cow", 0.9, 10)
+    t_old.beside.update({20, 21})
+    t_old.sighting = _done_sighting("c" * 32, register.model.embed([bridge_img]))  # type: ignore[assignment]
+    t_old.provided = Given(name="412", by="agrigate")
+    old_visit = register_module._Visit(register.rules, track_id=10)
+    old_visit.pictures = [seen_frames[0]]
+    t_old.leaving = (t0, old_visit)
+
+    t_other = register_module._Track("cow", t0, track_id=20)
+    t_other.sighting = _done_sighting("d" * 32, register.model.embed([other_img]))  # type: ignore[assignment]
+    t_partial = register_module._Track("cow", t0, track_id=21)
+    t_partial.sighting = _done_sighting(  # type: ignore[assignment]
+        "e" * 32, register.model.embed([bridge_img]), whole=False
+    )
+    t_new = register_module._Track("cow", t0 + timedelta(seconds=1), track_id=11)
+    t_new.beside.add(10)
+    tracks = {10: t_old, 11: t_new, 20: t_other, 21: t_partial}
+    identifier._tracks[SOURCE] = tracks
+    take_img = np.full((240, 320, 3), BARN, np.uint8)
+    take_img[40:100, 40:100] = (0, 20, 250)
+    take_box = BoundingBox(40, 40, 100, 100, "cow", 0.9, 11)
+    with identifier._lock:
+        identifier._take_over(
+            SOURCE,
+            tracks,
+            {11},
+            11,
+            t_new,
+            Observation(t0 + timedelta(seconds=1), take_img, {"cow": 0.9}, (take_box,)),
+            take_box,
+        )
+    register.flush()
+    assert t_new.leaving is not None
+    assert t_new.leaving[1].own_tracks == {10, 11} and 20 in t_new.leaving[1].beside
+    t_new.leaving[1].pictures.extend(seen_frames[1:])
+    with identifier._lock:
+        identifier._follow(SOURCE, 11, t_new)
+    register.flush()
+    saved_record = SightingRecord.model_validate_json(
+        (register.sightings / t_new.named[0] / "sighting.json").read_bytes()
+    )
+    assert saved_record.crops == 2
+
+    # Same given name on neighbour track 20 is NOT treated as a distinct neighbour.
+    t_other.provided = Given(name="412", by="agrigate")
+    same_visit = register_module._Visit(register.rules, track_id=12)
+    same_visit.pictures = list(seen_frames)
+    t_same = register_module._Track("cow", t0 + timedelta(seconds=5), track_id=12)
+    t_same.beside.add(20)
+    t_same.provided = Given(name="412", by="agrigate")
+    t_same.leaving = (t0 + timedelta(seconds=5), same_visit)
+    identifier._tracks[SOURCE][12] = t_same
+    with identifier._lock:
+        identifier._follow(SOURCE, 12, t_same)
+    register.flush()
+    assert len(t_same.named) == 1
+    register.close()

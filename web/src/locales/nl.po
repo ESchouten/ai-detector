@@ -4727,3 +4727,11 @@ msgstr "Tik aan waar een individu uit {0} komt, net buiten het hek. Het individu
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No place of the identity provider is on a camera yet. Choose a camera for each place below."
 msgstr "Nog geen enkele plek van de identiteitsprovider staat op een camera. Kies hieronder voor elke plek een camera."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Day naming is waiting"
+msgstr "Benoemen overdag wacht nog"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
+msgstr "Overdag doen meldingen voorlopig alleen suggesties. Enkele dieren bij daglicht benoemen helpt."

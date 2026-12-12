@@ -4727,3 +4727,11 @@ msgstr "Tap where an individual comes out of {0}, just outside its gate. The one
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No place of the identity provider is on a camera yet. Choose a camera for each place below."
 msgstr "No place of the identity provider is on a camera yet. Choose a camera for each place below."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Day naming is waiting"
+msgstr "Day naming is waiting"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
+msgstr "By day, alerts only suggest names for now. Naming some in daylight helps."

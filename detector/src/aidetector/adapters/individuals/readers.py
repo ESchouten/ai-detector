@@ -160,9 +160,9 @@ class _Text:
 class TextReader:
     """The three ONNX Runtime sessions, on the processor.
 
-    Create it outside the inference runtime's scope, as the coat check: the
-    models are small, and what they find varies in size. `rules` are its
-    numbers, from the configuration, and the three others the models' files.
+    Create it outside the inference runtime's scope: the models are small, and
+    what they find varies in size. `rules` are its numbers, from the
+    configuration, and the three others the models' files.
     """
 
     def __init__(self, rules: ReaderConfig, finder: str, lines: str, reader: str):

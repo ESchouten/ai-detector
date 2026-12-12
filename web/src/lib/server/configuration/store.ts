@@ -341,8 +341,7 @@ export class ConfigurationStore {
 	/**
 	 * Mark where an individual comes out of a place of the identity provider in a camera's picture,
 	 * pass `'auto'` to find it automatically on that camera (forcing a detector restart because the
-	 * detector reads `exits.json` only on startup), or pass `null` to turn this camera off. Any
-	 * legacy place polygon for that camera is removed so it cannot override the exit choice.
+	 * detector reads `exits.json` only on startup), or pass `null` to turn this camera off.
 	 */
 	savePlace({ camera, place, exit }: v.InferInput<typeof placeInput>): Promise<void> {
 		return this.update(({ config, app }) => {
@@ -350,9 +349,7 @@ export class ConfigurationStore {
 			const source = app.streams.find((stream) => stream.id === camera)?.source;
 			if (!agrigate || !source) throw new ConfigurationError('This camera no longer exists.');
 			agrigate.exits = markedPlaces(agrigate.exits, source, place, exit);
-			agrigate.places = markedPlaces(agrigate.places, source, place, null);
 			if (!Object.keys(agrigate.exits).length) delete agrigate.exits;
-			if (!Object.keys(agrigate.places).length) delete agrigate.places;
 		}, exit === 'auto');
 	}
 

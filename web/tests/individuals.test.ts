@@ -444,21 +444,6 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 	assert.deepEqual((await agrigate())?.exits, { [moved]: { 'Robot 1': exit, 'Robot 2': exit } });
 	await store.savePlace({ camera: camera.id, place: 'Robot 2', exit: null });
 	assert.deepEqual((await agrigate())?.exits, { [moved]: { 'Robot 1': exit } });
-
-	// A place that an earlier version marked by where it stands as well loses that area.
-	const area = [
-		[0.1, 0.2],
-		[0.4, 0.2],
-		[0.4, 0.9]
-	];
-	const marked = (await store.read()).config;
-	Object.assign(marked.individuals!.providers!.agrigate!, {
-		places: { [moved]: { 'Robot 1': area, Gate: area } }
-	});
-	await writeJson(files.config, marked);
-	await store.savePlace({ camera: camera.id, place: 'Robot 1', exit });
-	assert.deepEqual((await agrigate())?.places, { [moved]: { Gate: area } });
-	await store.savePlace({ camera: camera.id, place: 'Gate', exit: null });
 	await store.savePlace({ camera: camera.id, place: 'Robot 1', exit: null });
 	assert.deepEqual(await agrigate(), { url: connection.url, token: 'farm-secret' });
 
@@ -1093,16 +1078,7 @@ test('savePlace stores auto to whitelist a camera, moves it with the camera addr
 			providers: {
 				...cowIndividuals().providers,
 				agrigate: {
-					url: 'http://192.168.1.20:8099',
-					places: {
-						[source]: {
-							'Robot 2': [
-								[0.1, 0.1],
-								[0.3, 0.1],
-								[0.3, 0.3]
-							]
-						}
-					}
+					url: 'http://192.168.1.20:8099'
 				}
 			}
 		}
@@ -1122,7 +1098,6 @@ test('savePlace stores auto to whitelist a camera, moves it with the camera addr
 	await store.savePlace({ camera: 'cam-1', place: 'Robot 2', exit: 'auto' });
 	let saved = await store.read();
 	assert.equal(saved.config.individuals?.providers?.agrigate?.exits?.[source]?.['Robot 2'], 'auto');
-	assert.equal(saved.config.individuals?.providers?.agrigate?.places, undefined);
 
 	await store.saveCamera({ id: 'cam-1', source: renamed, label: 'Camera 1' });
 	saved = await store.read();

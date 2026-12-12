@@ -7,7 +7,7 @@ import re
 import shutil
 import tempfile
 from bisect import bisect_left
-from collections import Counter, OrderedDict, deque
+from collections import Counter, deque
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -15,7 +15,7 @@ from datetime import datetime
 from functools import partial
 from math import hypot
 from pathlib import Path
-from threading import Event, Lock
+from threading import Lock
 from time import monotonic, perf_counter, sleep
 from uuid import uuid4
 
@@ -24,13 +24,11 @@ import numpy as np
 from numpy.typing import NDArray
 from pydantic import ValidationError
 
-from aidetector.adapters.individuals.coat import CoatModel, Described
 from aidetector.adapters.individuals.embedding import EmbeddingModel
 from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.readers import Reader, Reading, around
 from aidetector.adapters.individuals.records import (
     CameraSeen,
-    CoatRecord,
     ExitsFile,
     Finding,
     Given,
@@ -55,7 +53,6 @@ from aidetector.adapters.individuals.scoring import (
     Gallery,
     NamedSighting,
     Outlier,
-    Picture,
     Suspect,
     calibrate,
     decide_together,
@@ -63,7 +60,6 @@ from aidetector.adapters.individuals.scoring import (
     find_suspects,
     unset_threshold_summary,
     usable_rows,
-    with_coat,
 )
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.images import encode_jpeg
@@ -79,7 +75,6 @@ from aidetector.domain.models import (
     DetectionEvent,
     Individual,
     Observation,
-    inside,
 )
 
 logger = logging.getLogger(__name__)
@@ -162,9 +157,6 @@ LATER = 2.0
 LATER_MAX = 128
 WAITING_MAX = 4
 KEEPING = 30.0
-# Sightings whose keypoints are remembered for the coat check, a few hundred
-# kilobytes a picture.
-DESCRIBED_MAX = 64
 # Monotonic hold keeping unnamed sightings alive while active on camera, while
 # a naming dialog is open, or while a recording finishes encoding. Also delays
 # the first unnamed sweep after start so open dialogs survive a restart.
@@ -211,9 +203,6 @@ class Known:
     names: dict[str, str]
     gallery: Gallery
     threshold: float | None
-    # With a coat check: the threshold for scores with shared coat details
-    # added, once it is set for these names or for the names before them.
-    coat_threshold: float | None = None
     # The sightings among `names` whose name an identity provider gave.
     provided: frozenset[str] = frozenset()
     # The sightings among `names` named by answering Yes to a guess.
@@ -523,118 +512,6 @@ def _model_pictures(folder: Path, record: SightingRecord) -> list[Image]:
     return [
         _masked(image, outline) for image, outline in zip(images, outlines, strict=True)
     ]
-
-
-class CoatCheck:
-    """The coat details a saved sighting shares with pictures of named individuals.
-
-    Keypoints are found in the pictures a sighting saved, and remembered for
-    the latest DESCRIBED_MAX sightings; any thread may ask. A named sighting's
-    counts are kept in its folder, so only new pairs of pictures are compared
-    after a restart. Once `stopping` is set, comparisons that have not begun
-    are not worth their seconds.
-    """
-
-    def __init__(self, model: CoatModel, sightings: Path):
-        self.model = model
-        self.sightings = sightings
-        self.stopping = Event()
-        self._described: OrderedDict[str, list[Described]] = OrderedDict()
-        self._describing = Lock()
-
-    def _details(self, sighting: str) -> list[Described]:
-        with self._describing:
-            if sighting in self._described:
-                self._described.move_to_end(sighting)
-                return self._described[sighting]
-            folder = self.sightings / sighting
-            try:
-                record = SightingRecord.model_validate_json(
-                    (folder / "sighting.json").read_bytes()
-                )
-            except OSError as error:
-                raise IdentificationUnavailable(
-                    f"Cannot read sighting {sighting}: {error}"
-                ) from error
-            except ValidationError as error:
-                raise IdentificationUnavailable(
-                    f"Sighting {sighting} is invalid"
-                ) from error
-            described = [
-                self.model.describe(picture)
-                for picture in _model_pictures(folder, record)
-            ]
-            self._described[sighting] = described
-            if len(self._described) > DESCRIBED_MAX:
-                self._described.popitem(last=False)
-            return described
-
-    def similarities(
-        self,
-        sighting: str,
-        vectors: NDArray[np.float32],
-        gallery: Gallery,
-        shared: dict[Picture, int],
-    ) -> NDArray[np.float32]:
-        """A saved sighting's similarity to each name, with the coat details it
-        shares with the names it resembles most: per name, those of the best
-        pair of pictures. `shared` remembers the sighting's count for every
-        picture it was compared with."""
-        similarities = gallery.similarities(vectors)
-        counts = {}
-        for owner, pictures in gallery.shortlist(vectors, similarities).items():
-            for picture in pictures:
-                if picture not in shared:
-                    other = self._details(picture[0])[picture[1]]
-                    shared[picture] = max(
-                        self.model.shared(own, other) for own in self._details(sighting)
-                    )
-            counts[owner] = max(shared[picture] for picture in pictures)
-        return with_coat(similarities, counts)
-
-    def kept(self, sighting: str) -> dict[Picture, int]:
-        """The counts kept for a sighting; none before it was first compared."""
-        stored = self.sightings / sighting / f"coat-{self.model.key}.json"
-        try:
-            record = CoatRecord.model_validate_json(stored.read_bytes())
-        except FileNotFoundError:
-            return {}
-        except OSError as error:
-            raise IdentificationUnavailable(
-                f"Cannot read the coat details of sighting {sighting}: {error}"
-            ) from error
-        except ValidationError as error:
-            raise IdentificationUnavailable(
-                f"The coat details of sighting {sighting} are invalid"
-            ) from error
-        return {
-            (other, place): count
-            for other, places in record.shared.items()
-            for place, count in places.items()
-        }
-
-    def keep(self, sighting: str, shared: Mapping[Picture, int]) -> None:
-        """Replace the counts kept for a sighting; one removed meanwhile keeps
-        nothing."""
-        record = CoatRecord(shared={})
-        for (other, place), count in shared.items():
-            record.shared.setdefault(other, {})[place] = count
-        stored = self.sightings / sighting / f"coat-{self.model.key}.json"
-        pending = stored.with_suffix(f".{uuid4().hex}.tmp")
-        try:
-            pending.write_text(record.model_dump_json(), encoding="utf-8")
-            pending.replace(stored)
-        except FileNotFoundError:
-            return
-        except OSError as error:
-            pending.unlink(missing_ok=True)
-            raise IdentificationUnavailable(
-                f"Cannot save a sighting's coat details: {error}"
-            ) from error
-
-
-class _Stopping(Exception):
-    """The register is closing while the coat check's threshold is being set."""
 
 
 @dataclass(frozen=True)
@@ -1003,10 +880,8 @@ class Register:
     Which pictures of a named track are kept says the likeness model, which
     runs on the processor.
     Sightings are embedded and saved one at a time on the register's
-    own thread, so detection never waits for the model. With a coat check, a
-    second thread sets the threshold for its scores and compares the coats of
-    tracks on live pictures. With readers, a third reads the names on
-    tracks' pictures.
+    own thread, so detection never waits for the model. With readers, another
+    thread reads the names on tracks' pictures.
     """
 
     def __init__(
@@ -1015,14 +890,12 @@ class Register:
         model: EmbeddingModel | None,
         likeness: EmbeddingModel,
         config: IndividualsConfig,
-        coat: CoatModel | None = None,
         readers: Mapping[str, Reader] | None = None,
         recorded: Callable[[], frozenset[str]] | None = None,
     ):
         self.directory = directory
         self.model = model
         self.likeness = likeness
-        self.coat = None if coat is None else CoatCheck(coat, self.sightings)
         self.readers = readers or {}
         self._recorded = recorded or frozenset
         self.labels = frozenset(config.labels)
@@ -1047,8 +920,6 @@ class Register:
             "sees them, on the processor",
             likeness.key,
         )
-        if coat is not None:
-            logger.info("Comparing coat details too, on the processor")
         if self.readers:
             logger.info(
                 "Reading names too, on the processor, with %s",
@@ -1091,9 +962,6 @@ class Register:
         self._gray_suspects: tuple[SuspectSighting, ...] = ()
         # Live snapshot persisted to seen.json; read lazily once on first write.
         self._seen: SeenFile | None = None
-        # The coat details each named sighting shares with the others' pictures.
-        self._shared: dict[str, dict[Picture, int]] = {}
-        self._coats = ThreadPoolExecutor(1, thread_name_prefix="individuals-coat")
         self._tidying = Lock()
         self._started = monotonic()
         self._tidied = self._started
@@ -1507,7 +1375,6 @@ class Register:
             names,
             gallery,
             threshold,
-            None if threshold is None else self._known.coat_threshold,
             provided_ids,
             confirmed,
             discarded,
@@ -1519,10 +1386,6 @@ class Register:
             self._thresholds.submit(
                 self._set_threshold, known, named, outliers
             ).add_done_callback(_report_threshold_failure)
-        if self.coat is not None:
-            self._coats.submit(
-                self._set_coat_threshold, self.coat, known, named
-            ).add_done_callback(_report_coat_failure)
         return known
 
     def _named_row(
@@ -1566,9 +1429,6 @@ class Register:
             self._known = replace(
                 self._known,
                 threshold=threshold,
-                coat_threshold=None
-                if threshold is None
-                else self._known.coat_threshold,
                 suspects=_merge_suspects(suspects, self._known.suspects),
                 quarantined=self._known.quarantined
                 | frozenset(item.id for item in outliers),
@@ -1579,52 +1439,6 @@ class Register:
             len(named),
         )
         _log_unset_threshold("colour", calibration, named, self.precision)
-
-    def _set_coat_threshold(
-        self, coat: CoatCheck, known: Known, named: Sequence[NamedSighting]
-    ) -> None:
-        """Set the threshold for scores with the coat check, as the plain one is
-        set. Comparing every named sighting's coat takes minutes the first
-        time; until then the threshold of the names before stands. The counts
-        are kept as they are made, so a restart goes on where this one stopped."""
-        with self._lock:
-            if self._known.signature != known.signature:
-                # The names changed again; their own threshold follows.
-                return
-        self._shared = {
-            sighting.id: self._shared[sighting.id]
-            if sighting.id in self._shared
-            else coat.kept(sighting.id)
-            for sighting in named
-        }
-
-        def compare(sighting: NamedSighting, gallery: Gallery) -> NDArray[np.float32]:
-            if coat.stopping.is_set():
-                raise _Stopping
-            shared = self._shared[sighting.id]
-            before = len(shared)
-            similarities = coat.similarities(
-                sighting.id, sighting.vectors, gallery, shared
-            )
-            if len(shared) > before:
-                coat.keep(sighting.id, shared)
-            return similarities
-
-        started = perf_counter()
-        try:
-            calibration = calibrate(named, self.precision, compare=compare)
-        except _Stopping:
-            return
-        threshold = calibration.threshold
-        with self._lock:
-            if self._known.signature == known.signature:
-                self._known = replace(self._known, coat_threshold=threshold)
-        logger.info(
-            "Naming threshold with the coat check %s, after %.0fs",
-            "not set yet" if threshold is None else f"{threshold:.3f}",
-            perf_counter() - started,
-        )
-        _log_unset_threshold("coat", calibration, named, self.precision)
 
     def _refresh(self) -> Known:
         try:
@@ -2092,10 +1906,6 @@ class Register:
         """Run work on the register's thread, after the work submitted before it."""
         return self._work.submit(job)
 
-    def submit_coat[T](self, job: Callable[[], T]) -> Future[T]:
-        """Compare coats on the second thread, after those submitted before."""
-        return self._coats.submit(job)
-
     def _tidy_in_background(self) -> None:
         try:
             self.tidy()
@@ -2117,14 +1927,13 @@ class Register:
         self._work.submit(self._tidy_in_background)
 
     def flush(self) -> None:
-        """Wait for the sightings being saved, the thresholds, the coats being
-        compared and the names being read, then clean up due sightings."""
+        """Wait for the sightings being saved, the thresholds and the names
+        being read, then clean up due sightings."""
         # Wait twice so any coalesced seen.json refresh re-submitted during the
         # first pass completes before flush returns.
         self._work.submit(lambda: None).result()
         self._work.submit(lambda: None).result()
         self._thresholds.submit(lambda: None).result()
-        self._coats.submit(lambda: None).result()
         self._reading.submit(lambda: None).result()
         with self._tidying:
             self._dirty = False
@@ -2133,8 +1942,6 @@ class Register:
         self._thresholds.submit(lambda: None).result()
 
     def close(self) -> None:
-        if self.coat is not None:
-            self.coat.stopping.set()
         try:
             self.flush()
         except IdentificationUnavailable as error:
@@ -2142,7 +1949,6 @@ class Register:
         finally:
             self._work.shutdown()
             self._thresholds.shutdown()
-            self._coats.shutdown()
             self._reading.shutdown()
 
 
@@ -2179,13 +1985,6 @@ class _Track:
         # The sighting's similarity to each named individual, with the gallery
         # and later-vector revision it was computed against.
         self.compared: tuple[Gallery, int, NDArray[np.float32]] | None = None
-        # The same with the coat check, by one thread at a time: the names
-        # live pictures last asked it for, its last answer, and the coat
-        # details the sighting shares with every picture it was compared with.
-        self.check: Known | None = None
-        self.checking = Lock()
-        self.checked: tuple[Known, NDArray[np.float32]] | None = None
-        self.shared: dict[Picture, int] = {}
 
     def similarities(
         self,
@@ -2283,7 +2082,6 @@ class _Naming:
     known: Known
     together: int
     saved: frozenset[int]
-    checked: int
     gray: Gallery | None
     individuals: dict[int, Individual]
 
@@ -2326,11 +2124,8 @@ class TrackIdentifier:
     events then compare that sighting with the named individuals; an event
     saves its tracks that are not saved yet, and waits for them. A source's
     saved tracks are decided together, since tracks seen in one picture are
-    different individuals. With a coat check, the coat of a track on live
-    pictures is compared on the register's second thread, and the track goes by
-    its embedding until that is done; an event compares its own tracks' coats
-    before it decides, and waits for no other. An event of a detector that
-    follows no individuals itself gets the tracks that were inside its boxes.
+    different individuals. An event of a detector that follows no individuals
+    itself gets the tracks that were inside its boxes.
     A track comes by a name in one way, `_name`, whoever says it: an identity
     provider for the track that leaves one of a source's `places`, a reader
     of the name it carries, or a person who names its sighting. Its pictures
@@ -2383,8 +2178,6 @@ class TrackIdentifier:
         self._seen_at: dict[str, datetime] = {}
         self._seen_pending: set[str] = set()
         self._seen_dirty: set[str] = set()
-        # How many coat checks are done.
-        self._checked = 0
         self._lock = Lock()
         self._known = _NOTHING_KNOWN
         self._looked = -LOOKING
@@ -2759,16 +2552,24 @@ class TrackIdentifier:
         """Let a new track go on under the name and with the visit of a
         followed one that was lost near it moments before, when it looks like
         one of that one's pictures: a tracker gave the individual a new
-        number. Not inside a place where a provider says who is, where the
-        next one stands, and only with a model that recognises: the likeness
-        model finds different individuals alike."""
+        number. Not over a place's exit where a provider says who comes out,
+        and only with a model that recognises: the likeness model finds
+        different individuals alike."""
         if self.register.model is None:
             return
         rules = self.register.rules.visit
         height, width = observation.image.shape[:2]
         x, y = (box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2
+        left, top, right, bottom = (
+            box.x1 / width,
+            box.y1 / height,
+            box.x2 / width,
+            box.y2 / height,
+        )
         if any(
-            place.area is not None and inside(place.area, x / width, y / height)
+            place.exit is not None
+            and left <= place.exit[0] <= right
+            and top <= place.exit[1] <= bottom
             for place in self._places.get(source, ())
         ):
             return
@@ -3147,58 +2948,6 @@ class TrackIdentifier:
                     self._failure = str(error)
         return self._known
 
-    def _check(
-        self, coat: CoatCheck, track: _Track, known: Known, sighting: _Sighting
-    ) -> None:
-        """Compare a track's coat with the names it resembles most, once for
-        the same names."""
-        with track.checking:
-            if track.checked is not None and track.checked[0] is known:
-                return
-            track.checked = (
-                known,
-                coat.similarities(
-                    sighting.id, sighting.vectors, known.gallery, track.shared
-                ),
-            )
-        with self._lock:
-            self._checked += 1
-
-    def _check_soon(self, track: _Track, known: Known, sighting: _Sighting) -> None:
-        """Have the coat of a track on live pictures compared, unless that was
-        asked for these names before."""
-        coat = self.register.coat
-        if (
-            coat is None
-            or known.coat_threshold is None
-            or sighting.monochrome
-            or track.check is known
-        ):
-            return
-        track.check = known
-
-        def check() -> None:
-            # Not worth its seconds once the names changed or the register closes.
-            if track.check is known and not coat.stopping.is_set():
-                self._check(coat, track, known, sighting)
-
-        self.register.submit_coat(check).add_done_callback(_report_coat_failure)
-
-    def _similarities(
-        self, track: _Track, known: Known, sighting: _Sighting
-    ) -> NDArray[np.float32]:
-        """A track's similarity to each name: with the coat details of its
-        last check, when there is a threshold for those and that check asked
-        for the same names, and by the embedding otherwise."""
-        checked = track.checked
-        if (
-            known.coat_threshold is not None
-            and checked is not None
-            and checked[0].gallery.names == known.gallery.names
-        ):
-            return checked[1]
-        return track.similarities(known, sighting)
-
     def _decided(
         self, source: str, known: Known, *, wait_gray: bool = False
     ) -> dict[int, Individual]:
@@ -3221,7 +2970,6 @@ class TrackIdentifier:
                     given = None if name is None else Given(name=name, by=PERSON)
                     self._name(source, track, given, track.last)
             together = self._together.get(source, 0)
-            checked = self._checked
         saved = {
             track_id: (track, sighting)
             for track_id, track in tracks.items()
@@ -3236,19 +2984,15 @@ class TrackIdentifier:
             and naming.known is known
             and naming.together == together
             and naming.saved == frozenset(saved)
-            and naming.checked == checked
             and naming.gray is gray_gallery
         ):
             return naming.individuals
-        rgb_threshold = (
-            known.threshold if known.coat_threshold is None else known.coat_threshold
-        )
         if not mono:
             individuals = _decide(
                 saved,
                 known,
-                lambda track, sighting: self._similarities(track, known, sighting),
-                rgb_threshold,
+                lambda track, sighting: track.similarities(known, sighting),
+                known.threshold,
             )
         else:
             color = {k: v for k, v in saved.items() if not v[1].monochrome}
@@ -3257,8 +3001,8 @@ class TrackIdentifier:
                 individuals |= _decide(
                     color,
                     known,
-                    lambda track, sighting: self._similarities(track, known, sighting),
-                    rgb_threshold,
+                    lambda track, sighting: track.similarities(known, sighting),
+                    known.threshold,
                 )
             if gray is None:
                 individuals |= _decide(
@@ -3280,7 +3024,7 @@ class TrackIdentifier:
                     gallery=g_gallery,
                 )
         self._named[source] = _Naming(
-            known, together, frozenset(saved), checked, gray_gallery, individuals
+            known, together, frozenset(saved), gray_gallery, individuals
         )
         return individuals
 
@@ -3292,10 +3036,9 @@ class TrackIdentifier:
         """
         with self._lock:
             track = self._tracks.get(source, {}).get(track_id)
-        if track is None or (sighting := track.saved) is None:
+        if track is None or track.saved is None:
             return None
         known = self._latest_known()
-        self._check_soon(track, known, sighting)
         return self._decided(source, known).get(track_id)
 
     def _event_tracks(self, event: DetectionEvent) -> dict[int, _Track]:
@@ -3409,12 +3152,6 @@ class TrackIdentifier:
             return ()
         self.register.hold(sighting.id for sighting in saved.values())
         known = self.register.known()
-        if (
-            coat := self.register.coat
-        ) is not None and known.coat_threshold is not None:
-            for track_id, sighting in saved.items():
-                if not sighting.monochrome:
-                    self._check(coat, tracks[track_id], known, sighting)
         decided = self._decided(source, known, wait_gray=True)
         individuals = tuple(decided[track_id] for track_id in saved)
         logger.info(
@@ -3450,7 +3187,6 @@ def _reporting(what: str) -> Callable[[Future], None]:
 
 
 _report_failure = _reporting("Saving a sighting")
-_report_coat_failure = _reporting("Comparing coat details")
 _report_reading_failure = _reporting("Reading a name")
 _report_threshold_failure = _reporting("Setting the naming threshold")
 _report_seen_failure = _reporting("Updating seen individuals")

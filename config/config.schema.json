@@ -25,41 +25,8 @@
           "description": "The farm service's token, when it asks for one.",
           "title": "Token"
         },
-        "places": {
-          "description": "Per camera source, the area in its picture of each place where the farm service says who is, such as a milking robot, by the name or ID the service gives the place. An individual that a detector tracks and outlines there gets the place's name for it as it leaves.",
-          "patternProperties": {
-            "\\S": {
-              "patternProperties": {
-                "\\S": {
-                  "description": "Polygon corners as x, y fractions of the picture's width and height.",
-                  "items": {
-                    "items": {
-                      "maximum": 1,
-                      "minimum": 0,
-                      "type": "number"
-                    },
-                    "maxItems": 2,
-                    "minItems": 2,
-                    "type": "array"
-                  },
-                  "minItems": 3,
-                  "type": "array"
-                }
-              },
-              "propertyNames": {
-                "minLength": 1
-              },
-              "type": "object"
-            }
-          },
-          "propertyNames": {
-            "minLength": 1
-          },
-          "title": "Places",
-          "type": "object"
-        },
         "exits": {
-          "description": "Per camera source, the places watched on that camera and where an individual comes out of each: a point as x, y fractions of the picture's width and height, 'auto' to find that point by itself (`providers.finding`), or an area (as an earlier version marked, whose middle is used). Only places listed here or under `places` are watched on a camera. The individual whose outline comes over the exit point (or whose box does, when already seen inside the place's own area) gets the place's name for it, instead of the one that leaves the place's own area, which then need not be marked: without it, only an individual the camera first sees there has come out.",
+          "description": "Per camera source, the places watched on that camera and where an individual comes out of each: a point as x, y fractions of the picture's width and height, 'auto' to find that point by itself (`providers.finding`), or an area (as an earlier version marked, whose middle is used). Only places listed here are watched on a camera. The individual first seen with its outline over the exit point gets the place's name for it.",
           "patternProperties": {
             "\\S": {
               "patternProperties": {
@@ -113,80 +80,36 @@
       "title": "AgrigateConfig",
       "type": "object"
     },
-    "CoatConfig": {
-      "additionalProperties": false,
-      "description": "Compare the coat details of a track and the individuals it resembles most.",
-      "properties": {
-        "keypoints": {
-          "description": "ONNX model that finds a picture's keypoints, as a path or an http(s) URL ending in .onnx.",
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Keypoints",
-          "type": "string"
-        },
-        "matcher": {
-          "description": "ONNX model that matches two pictures' keypoints, as a path or an http(s) URL ending in .onnx.",
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Matcher",
-          "type": "string"
-        }
-      },
-      "required": [
-        "keypoints",
-        "matcher"
-      ],
-      "title": "CoatConfig",
-      "type": "object"
-    },
     "DepartureConfig": {
       "additionalProperties": false,
-      "description": "When an individual has left a place where an identity provider says\nwho is, and whether the provider's word is about it.",
+      "description": "When an individual has come out of a place where an identity provider\nsays who is, and whether the provider's word is about it.",
       "properties": {
         "inside_min": {
-          "description": "Seconds its box centre must have been inside the place. For a place with an exit, seconds it must still be followed after its outline came over the exit (or its box, if it was already seen inside the place), where it has then come out.",
+          "description": "Seconds a track must still be followed after its outline came over the exit before it counts as having come out.",
           "exclusiveMinimum": 0,
           "title": "Inside Min",
           "type": "number"
         },
-        "outside_min": {
-          "description": "Seconds it must then have been outside the place, to have left it; shorter is a box that flickers at the edge. Not for a place with an exit.",
-          "minimum": 0,
-          "title": "Outside Min",
-          "type": "number"
-        },
-        "named_min": {
-          "description": "Seconds before it was last inside by which the provider must have spoken; who is named just then is the next one coming in. Not for a place with an exit, where `early_max` says how much later the provider may speak.",
-          "minimum": 0,
-          "title": "Named Min",
-          "type": "number"
-        },
         "named_max": {
-          "description": "Seconds before it was last inside, or before it came over the exit, from which the provider's word counts.",
+          "description": "Seconds before it came over the exit from which the provider's word counts.",
           "exclusiveMinimum": 0,
           "title": "Named Max",
           "type": "number"
         },
-        "unseen_max": {
-          "description": "Seconds without its box after which another individual no longer counts as inside the place. Not for a place with an exit.",
-          "exclusiveMinimum": 0,
-          "title": "Unseen Max",
-          "type": "number"
-        },
         "appeared_max": {
-          "description": "For a place with an exit: seconds after it was first seen within which one whose box stays over the exit until its outline reaches it counts as first seen there; an individual that steps out is often first seen just beside it or momentarily split by gate bars.",
+          "description": "Seconds after it was first seen within which one whose box stays over the exit until its outline reaches it counts as first seen there; an individual that steps out is often first seen just beside it or momentarily split by gate bars.",
           "minimum": 0,
           "title": "Appeared Max",
           "type": "number"
         },
         "early_max": {
-          "description": "For a place with an exit: seconds one that came out waits for the place to say that it let it out; the camera may see it leave before the place says so.",
+          "description": "Seconds one that came out waits for the place to say that it let it out; the camera may see it leave before the place says so.",
           "minimum": 0,
           "title": "Early Max",
           "type": "number"
         },
         "repeat_max": {
-          "description": "For a place with an exit: seconds within which another refusal of the same individual cancels the previous refused track's naming and pictures, since it never left the place.",
+          "description": "Seconds within which another refusal of the same individual cancels the previous refused track's naming and pictures, since it never left the place.",
           "minimum": 0,
           "title": "Repeat Max",
           "type": "number"
@@ -194,10 +117,7 @@
       },
       "required": [
         "inside_min",
-        "outside_min",
-        "named_min",
         "named_max",
-        "unseen_max",
         "appeared_max",
         "early_max",
         "repeat_max"
@@ -603,18 +523,6 @@
           "maximum": 1,
           "title": "Precision",
           "type": "number"
-        },
-        "coat": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CoatConfig"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Also compare coat details; needs pictures of individuals a few hundred pixels across."
         },
         "providers": {
           "$ref": "#/$defs/ProvidersConfig",

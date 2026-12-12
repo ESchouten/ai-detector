@@ -209,7 +209,6 @@ export const getIdentityProvider = query(async () => {
 		known: Array.isArray(known) ? known : [],
 		streams: app.streams,
 		exits: agrigate.exits,
-		places: agrigate.places,
 		foundExits,
 		findingProgress,
 		tallies

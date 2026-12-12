@@ -299,30 +299,22 @@ def test_an_identity_provider_has_an_address_and_places_in_camera_pictures():
         return config, agrigate
 
     triangle = ((0, 0), (1, 0), (0.5, 1))
-    config, agrigate = configured(
-        {"token": "farm-secret", "places": {"barn.mp4": {"Robot 1": triangle}}}
-    )
+    exits = {"barn.mp4": {"Robot 1": (0.5, 0.4)}}
+    config, agrigate = configured({"token": "farm-secret", "exits": exits})
     assert (agrigate.url, agrigate.token) == ("http://localhost:8099", "farm-secret")
-    assert agrigate.places == {"barn.mp4": {"Robot 1": triangle}}
+    assert agrigate.exits == exits
     assert "farm-secret" not in repr(config)
     with pytest.raises(ValidationError, match="farm service's URL is invalid"):
         configured({"url": "localhost:8099"})
-    with pytest.raises(ValidationError):
-        configured({"places": {"barn.mp4": {"Robot 1": triangle[:2]}}})
 
-    # Where an individual comes out of a place is a point, marked beside the
-    # place or alone.
-    places = {"barn.mp4": {"Robot 1": triangle}}
-    exits = {"barn.mp4": {"Robot 1": (0.5, 0.4)}}
-    _, agrigate = configured({"places": places, "exits": exits})
-    assert agrigate.exits == exits
     _, agrigate = configured({"exits": {"barn.mp4": {"Robot 2": (0.5, 0.4)}}})
-    assert (agrigate.places, list(agrigate.exits["barn.mp4"])) == ({}, ["Robot 2"])
+    assert list(agrigate.exits["barn.mp4"]) == ["Robot 2"]
     with pytest.raises(ValidationError):
         configured({"exits": {"barn.mp4": {"Robot 2": (0.5, 0.4, 0.3)}}})
     # An earlier version marked an area there.
-    _, agrigate = configured({"exits": places})
-    assert agrigate.exits == places
+    legacy = {"barn.mp4": {"Robot 1": triangle}}
+    _, agrigate = configured({"exits": legacy})
+    assert agrigate.exits == legacy
     # "auto" enables automatic exit finding on a camera; booleans, null, and
     # other strings are rejected.
     _, agrigate = configured({"exits": {"barn.mp4": {"Robot 2": "auto"}}})
@@ -332,15 +324,12 @@ def test_an_identity_provider_has_an_address_and_places_in_camera_pictures():
             configured({"exits": {"barn.mp4": {"Robot 2": invalid}}})
 
 
-def test_individuals_are_followed_without_a_model_but_a_coat_check_needs_one():
+def test_individuals_are_followed_with_or_without_a_model():
     assert IndividualsConfig(**cow(model=None)).model is None
     assert IndividualsConfig(**cow()).model == (
         "https://github.com/jh1410/koe-reid-model/releases/download/v3/"
         "koe_reid_v3_b1_lb127.onnx"
     )
-    coat = {"keypoints": "keypoints.onnx", "matcher": "matcher.onnx"}
-    with pytest.raises(ValidationError, match="coat check needs a model"):
-        IndividualsConfig(**cow(model=None, coat=coat))
 
 
 @pytest.mark.parametrize(
@@ -360,16 +349,6 @@ def test_the_individuals_model_must_be_onnx(model, valid):
         assert "must be an ONNX file" in str(error)
     else:
         assert valid
-
-
-def test_a_coat_check_needs_both_of_its_models_as_onnx():
-    coat = {"keypoints": "keypoints.onnx", "matcher": "https://example.invalid/m.onnx"}
-    config = IndividualsConfig(**cow(model="herd.onnx", coat=coat))
-    assert config.coat is not None
-    assert config.coat.keypoints == "keypoints.onnx"
-    for invalid in ({"keypoints": "keypoints.onnx"}, coat | {"matcher": "matcher.pt"}):
-        with pytest.raises(ValidationError):
-            IndividualsConfig(**cow(model="herd.onnx", coat=invalid))
 
 
 def test_a_reader_has_a_name_its_three_models_as_onnx_and_its_numbers():

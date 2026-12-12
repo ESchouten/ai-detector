@@ -1,14 +1,11 @@
-"""Name the tracks that leave a place where an identity provider says who is.
+"""Name the tracks that come out of a place where an identity provider says who is.
 
-A place is a part of a camera's picture, such as a milking robot's box, where
-something other than the camera knows which individual is: it read a
-responder there. The provider names one individual at a time, so the track
-that stood in the place and then leaves it is that individual. Where the
-camera hardly sees who stands in the place, its exit is marked, with the place
-or alone, as one point where an individual comes out: the track whose outline
-comes over that point is the individual the place says it let out. When a
-place's exit on a camera is set to `"auto"`, that point is found by itself
-(`exits.py`).
+A place is somewhere such as a milking robot's box where something other than
+the camera knows which individual is: it read a responder there. Its exit is
+marked as one point where an individual comes out: the track first seen there
+whose outline comes over that point is the individual the place says it let
+out. When a place's exit on a camera is set to `"auto"`, that point is found
+by itself (`exits.py`).
 """
 
 from __future__ import annotations
@@ -27,11 +24,10 @@ from aidetector.domain.models import Area, inside
 Box = tuple[float, float, float, float]
 
 logger = logging.getLogger(__name__)
-# Seconds without its box after which a track in a place is forgotten. How
-# long it must have been inside and then outside to have left, or followed
-# since it came into the exit to have come out, and which word of the provider
-# is about it, are
-# `providers.departure` in the configuration.
+# Seconds without its box after which a track near a place is forgotten. How
+# long it must be followed since it came over the exit to have come out, and
+# which word of the provider is about it, are `providers.departure` in the
+# configuration.
 FORGOTTEN = 30.0
 
 
@@ -55,13 +51,9 @@ class Provider(Protocol):
 class _Stay:
     first: datetime
     seen: datetime
-    # Seconds inside so far, when it was last inside and since when outside.
-    inside: float = 0.0
-    last: datetime | None = None
-    outside: datetime | None = None
     left: bool = False
-    # With an exit: whether it may come from the place, and when it came over
-    # the exit since it was last in the place.
+    # Whether the track may have come from the place, and when its outline came
+    # over the exit.
     near: bool = False
     came: datetime | None = None
     # Where it was first seen, until that is counted to find the exit.
@@ -69,14 +61,12 @@ class _Stay:
 
 
 class ProviderPlace:
-    """One place in one camera's picture, and the tracks in and around it:
-    marked by its own area, by the point of its exit, or by both. One that
-    is not marked names nobody until its `finder` has found its exit."""
+    """One place in one camera's picture, and the tracks around its exit. One
+    without a marked exit names nobody until its `finder` has found it."""
 
     def __init__(
         self,
         name: str,
-        area: Area | None,
         provider: Provider,
         rules: DepartureConfig,
         exit: Point | None = None,
@@ -84,7 +74,6 @@ class ProviderPlace:
         peers: Collection[str] = (),
     ):
         self.name = name
-        self.area = area
         self.exit = exit
         self._finder = finder
         # What is counted to find the exit, to keep whenever it is another.
@@ -133,20 +122,15 @@ class ProviderPlace:
         box: Box,
         outlines: Mapping[int, Area],
     ) -> bool:
-        """Whether `track_id` covers `self.exit`.
+        """Whether `track_id`'s segmentation outline covers `self.exit`.
 
-        Requires the track's segmentation outline to contain the exit unless
-        the track was already seen inside `self.area`. Missing or short
-        outlines do not fall back to the bounding box.
+        Missing or short outlines never fall back to the bounding box.
         """
         if self.exit is None:
             return False
         left, top, right, bottom = box
         if not (left <= self.exit[0] <= right and top <= self.exit[1] <= bottom):
             return False
-        stay = self._stays.get(track_id)
-        if stay is not None and stay.last is not None:
-            return True
         outline = outlines.get(track_id)
         return outline is not None and len(outline) >= 3 and inside(outline, *self.exit)
 
@@ -164,8 +148,7 @@ class ProviderPlace:
         if not (left <= self.exit[0] <= right and top <= self.exit[1] <= bottom):
             # Disarm an empty-corner birth once the box moves off the exit so a
             # passer-by cannot stay eligible and claim a much later let-out.
-            if stay.last is None:
-                stay.near = False
+            stay.near = False
             return
         if (now - stay.first).total_seconds() <= self.rules.appeared_max:
             # One first seen over the exit, or just beside it a moment before,
@@ -187,12 +170,13 @@ class ProviderPlace:
         for track_id, box in boxes.items():
             left, top, right, bottom = box
             stay = self._stays.get(track_id)
-            centre = (left + right) / 2, (top + bottom) / 2
             if stay is None:
                 stay = self._stays[track_id] = _Stay(now, now)
-                stay.born = None if self._finder is None else centre
-            # A track that was away for a while was not inside all that time.
-            step = min(1.0, (now - stay.seen).total_seconds())
+                stay.born = (
+                    None
+                    if self._finder is None
+                    else ((left + right) / 2, (top + bottom) / 2)
+                )
             stay.seen = now
             if (
                 self._finder is not None
@@ -201,54 +185,18 @@ class ProviderPlace:
             ):
                 self._finder.born(stay.first, stay.born)
                 stay.born = None
-            if self.area is not None and inside(self.area, *centre):
-                stay.inside += step
-                stay.last, stay.outside = now, None
-                stay.near, stay.came = True, None
-                continue
-            if stay.outside is None:
-                stay.outside = now
             self._watch_exit(now, track_id, box, stay, outlines)
-
-    def _name(self, now: datetime, track_id: int, stay: _Stay) -> str | None:
-        """Who the provider says the track that left is, unless it only stood
-        in front of the place."""
-        last = stay.last or now
-        if any(
-            other.outside is None
-            and other.inside > stay.inside
-            and (now - other.seen).total_seconds() < self.rules.unseen_max
-            for other in self._stays.values()
-        ):
-            reason = "another has been inside for longer"
-        elif self.provider.serving(self.name, last):
-            reason = "the place was still busy with its visitor"
-        else:
-            until = last - timedelta(seconds=self.rules.named_min)
-            name = self.provider.named(
-                self.name,
-                max(self._named_until, last - timedelta(seconds=self.rules.named_max)),
-                until,
-            )
-            self._named_until = until
-            if name is not None:
-                logger.info("Track %d left %s: %s", track_id, self.name, name)
-                return name
-            reason = "nobody was named there"
-        logger.info("Track %d left %s unnamed: %s", track_id, self.name, reason)
-        return None
 
     def _come_out(self, now: datetime, track_id: int, stay: _Stay) -> str | None:
         """Who the place let out, for the track that came over the exit long
         enough ago, wherever it is now: one may cross the exit in less. Not
-        one that cannot have come out of the place: it was never in the place
-        nor first seen over or just beside the exit, or the place was busy with
-        its visitor, who is still inside. Where only the exit is marked, that
-        leaves the ones first seen there. It is whom the place had let out
-        last when the track came out, unless the place had named the next by
-        then, or else whom it lets out first shortly after: the place may say
-        so a little later than the camera sees it. Each one the place lets out
-        names one track."""
+        one that cannot have come out of the place: it was never first seen
+        over or just beside the exit, or the place was busy with its visitor,
+        who is still inside. It is whom the place had let out last when the
+        track came out, unless the place had named the next by then, or else
+        whom it lets out first shortly after: the place may say so a little
+        later than the camera sees it. Each one the place lets out names one
+        track."""
         if (
             stay.left
             or not stay.near
@@ -368,11 +316,10 @@ class ProviderPlace:
         boxes: Mapping[int, Box],
         outlines: Mapping[int, Area],
     ) -> dict[int, str]:
-        """The tracks that have just left the place, or with an exit have just
-        come out there, with the name the provider gave in the place. `boxes`
-        and `outlines` are normalised to fractions of the picture at `now`;
-        exit hits require a track's outline so empty box corners do not claim
-        an exit."""
+        """The tracks that have just come out at the place's exit, with the
+        name the provider gave there. `boxes` and `outlines` are normalised to
+        fractions of the picture at `now`; exit hits require a track's outline
+        so empty box corners do not claim an exit."""
         self._since = self._since or now
         if self._finder is not None:
             self.exit = self._finder.watch(now)
@@ -408,34 +355,21 @@ class ProviderPlace:
         return len(left), min(len(left), len(self._named))
 
     def _departed(self, now: datetime, boxes: Mapping[int, Box]) -> dict[int, str]:
+        if self.exit is None:
+            return {}
         named = {}
-        if self.exit is not None:
-            # Among tracks waiting over the exit, the one that came latest is
-            # closest to a newly arrived let-out and claims it first.
-            ordered = sorted(
-                boxes,
-                key=lambda track_id: (
-                    self._stays[track_id].came is not None,
-                    self._stays[track_id].came or now,
-                ),
-                reverse=True,
-            )
-            for track_id in ordered:
-                name = self._come_out(now, track_id, self._stays[track_id])
-                if name is not None:
-                    named[track_id] = name
-            return named
-        for track_id in boxes:
-            stay = self._stays[track_id]
-            if (
-                stay.left
-                or stay.inside < self.rules.inside_min
-                or stay.outside is None
-                or (now - stay.outside).total_seconds() < self.rules.outside_min
-            ):
-                continue
-            stay.left = True
-            name = self._name(now, track_id, stay)
+        # Among tracks waiting over the exit, the one that came latest is
+        # closest to a newly arrived let-out and claims it first.
+        ordered = sorted(
+            boxes,
+            key=lambda track_id: (
+                self._stays[track_id].came is not None,
+                self._stays[track_id].came or now,
+            ),
+            reverse=True,
+        )
+        for track_id in ordered:
+            name = self._come_out(now, track_id, self._stays[track_id])
             if name is not None:
                 named[track_id] = name
         return named

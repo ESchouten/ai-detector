@@ -9,8 +9,6 @@ from aidetector.configuration import DepartureConfig, IndividualsConfig
 from tests.support.individuals import cow
 
 START = datetime(2026, 10, 1, 12, 0, 0)
-# The left half of the picture is the place.
-AREA = ((0, 0), (0.5, 0), (0.5, 1), (0, 1))
 
 
 def box(x, y, size=0.2):
@@ -71,114 +69,29 @@ def walk(place, steps, start=0):
     return left
 
 
-def test_a_track_that_stood_in_a_place_and_leaves_it_is_who_the_provider_named():
-    place = ProviderPlace("Robot 1", AREA, Robot(named=[(0, "73")]), RULES)
-    steps = [{1: INSIDE}] * 5 + [{1: OUTSIDE}] * 3
-    # A second outside, so a box that flickers at the edge has not left.
-    assert walk(place, steps) == {1: (6, "73")}
-    # It left once, however long it stays in view.
-    assert walk(place, [{1: OUTSIDE}] * 3, start=8) == {}
-
-
-def test_a_track_that_only_crossed_a_place_or_never_left_it_has_no_name():
-    place = ProviderPlace("Robot 1", AREA, Robot(named=[(0, "73")]), RULES)
-    crossing = [{1: OUTSIDE}, {1: INSIDE}, {1: OUTSIDE}, {1: OUTSIDE}, {1: OUTSIDE}]
-    assert walk(place, crossing) == {}
-    flicker = [{2: INSIDE}] * 4 + [{2: OUTSIDE}] + [{2: INSIDE}] * 4
-    assert walk(place, flicker, start=10) == {}
-
-
-def test_a_track_seen_again_after_a_while_was_not_inside_all_that_time():
-    place = ProviderPlace("Robot 1", AREA, Robot(named=[(0, "73")]), RULES)
-    place.departures(at(0), {1: INSIDE}, rect_outlines({1: INSIDE}))
-    place.departures(at(20), {1: INSIDE}, rect_outlines({1: INSIDE}))
-    assert walk(place, [{1: OUTSIDE}] * 3, start=21) == {}
-
-
-def test_each_word_of_the_provider_names_one_track():
-    robot = Robot(named=[(0, "73"), (20, "412")])
-    place = ProviderPlace("Robot 1", AREA, robot, RULES)
-    assert walk(place, [{1: INSIDE}] * 5 + [{1: OUTSIDE}] * 3) == {1: (6, "73")}
-    # Nobody was named since, so the next to leave is not 73 too.
-    assert walk(place, [{2: INSIDE}] * 5 + [{2: OUTSIDE}] * 3, start=8) == {}
-    assert walk(place, [{3: INSIDE}] * 5 + [{3: OUTSIDE}] * 3, start=21) == {
-        3: (27, "412")
-    }
-
-
-def test_who_is_named_as_a_track_leaves_is_the_next_one_coming_in():
-    # 412 is read at the very second 73 was last seen inside.
-    robot = Robot(named=[(0, "73"), (4, "412")])
-    place = ProviderPlace("Robot 1", AREA, robot, RULES)
-    assert walk(place, [{1: INSIDE}] * 5 + [{1: OUTSIDE}] * 3) == {1: (6, "73")}
-
-
-def test_a_word_from_long_before_names_nobody():
-    place = ProviderPlace("Robot 1", AREA, Robot(named=[(0, "73")]), RULES)
-    steps = [{1: INSIDE}] * 5 + [{1: OUTSIDE}] * 3
-    assert walk(place, steps, start=16 * 60) == {}
-
-
-def test_a_track_that_leaves_while_another_stays_inside_longer_stood_in_front():
-    place = ProviderPlace("Robot 1", AREA, Robot(named=[(0, "73")]), RULES)
-    steps = (
-        [{1: INSIDE}] * 3
-        + [{1: INSIDE, 2: INSIDE}] * 3
-        + [{1: INSIDE, 2: OUTSIDE}] * 3
-        + [{1: OUTSIDE}] * 3
-    )
-    # Track 2 leaves first and unnamed; the name is still there for track 1.
-    assert walk(place, steps) == {1: (10, "73")}
-
-
-def test_a_track_that_leaves_while_the_place_is_busy_only_walked_past():
-    robot = Robot(named=[(0, "73")], visits=[(1, 30)])
-    place = ProviderPlace("Robot 1", AREA, robot, RULES)
-    assert walk(place, [{2: INSIDE}] * 5 + [{2: OUTSIDE}] * 3, start=5) == {}
-    # The one that leaves after the visit is who was named.
-    assert walk(place, [{1: INSIDE}] * 5 + [{1: OUTSIDE}] * 3, start=28) == {
-        1: (34, "73")
-    }
-
-
 # The place's exit is a point at the top of the right half, which the box of
 # COMING is over; OUTSIDE is further on.
 EXIT = (0.75, 0.2)
 COMING = box(0.7, 0.25)
 
 
-def test_with_an_exit_the_track_that_comes_out_there_is_who_the_place_let_out():
+def test_with_an_exit_the_track_first_seen_there_is_who_the_place_let_out():
     robot = Robot(out=[(0, "73"), (10, "412"), (20, "87")])
-    place = ProviderPlace("Robot 1", AREA, robot, RULES, EXIT)
-    # The camera never saw her in the place: she is first seen in its exit,
-    # and has her name once she has been there for two seconds.
+    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
+    # She is first seen over the exit, and has her name once followed for two
+    # seconds.
     assert walk(place, [{1: COMING}] * 4, start=3) == {1: (5, "73")}
-    # One that was seen in the place has it so after coming out, and does not
-    # have to leave the exit for it.
-    steps = [{1: COMING, 2: INSIDE}] * 3 + [{1: COMING, 2: COMING}] * 3
-    assert walk(place, steps, start=11) == {2: (16, "412")}
     # One that crosses the exit in less has it as soon, wherever she is then.
-    robot.out.append((at(16), "15", "visitEnded"))
-    assert walk(place, [{5: COMING}] + [{5: OUTSIDE}] * 3, start=17) == {5: (19, "15")}
+    assert walk(place, [{5: COMING}] + [{5: OUTSIDE}] * 3, start=11) == {5: (13, "412")}
     # One that comes into the exit from elsewhere did not come out of the
     # place, and the name is still there for the one that does.
     steps = [{3: OUTSIDE}] * 4 + [{3: COMING}] * 4 + [{3: COMING, 4: COMING}] * 3
     assert walk(place, steps, start=21) == {4: (31, "87")}
 
 
-def test_with_only_an_exit_the_track_first_seen_there_is_who_the_place_let_out():
-    robot = Robot(out=[(0, "73"), (10, "412")])
-    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
-    assert walk(place, [{1: COMING}] * 4, start=3) == {1: (5, "73")}
-    # Nothing says that one seen elsewhere before came out of the place, also
-    # where the place's own area would have been.
-    steps = [{2: INSIDE}] * 4 + [{2: COMING}] * 4 + [{2: COMING, 3: COMING}] * 3
-    assert walk(place, steps, start=11) == {3: (21, "412")}
-
-
 def test_a_track_first_seen_just_beside_the_exit_a_moment_before_came_out_too():
     robot = Robot(out=[(0, "73")])
-    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
     # Her first box lies beside the exit; two seconds later it is over it.
     steps = [{1: INSIDE}] * 2 + [{1: COMING}] * 3
     assert walk(place, steps, start=3) == {1: (7, "73")}
@@ -186,7 +99,7 @@ def test_a_track_first_seen_just_beside_the_exit_a_moment_before_came_out_too():
 
 def test_it_is_a_tracks_box_that_comes_over_the_exit_wherever_its_middle_is():
     robot = Robot(out=[(0, "73"), (10, "412")])
-    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
     # A large individual whose middle lies well beside the exit.
     large = box(0.55, 0.45, size=0.6)
     assert walk(place, [{1: large}] * 4, start=3) == {1: (5, "73")}
@@ -196,7 +109,7 @@ def test_it_is_a_tracks_box_that_comes_over_the_exit_wherever_its_middle_is():
 
 def test_a_track_that_comes_out_before_the_place_says_so_waits_for_its_word():
     robot = Robot(named=[(0, "73")])
-    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
     # The place has read 73 and has not let her out yet: that names nobody.
     assert walk(place, [{1: COMING}] * 5, start=3) == {}
     robot.out.append((at(8), "73", "visitEnded"))
@@ -216,7 +129,7 @@ def test_a_track_that_comes_out_before_the_place_says_so_waits_for_its_word():
 
 def test_whom_a_place_let_out_is_not_who_comes_out_once_it_has_named_the_next():
     robot = Robot(named=[(4, "412")], out=[(0, "73")])
-    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
     # 73 was never seen coming out; the place has read 412 since.
     assert walk(place, [{1: COMING}] * 17, start=5) == {}
     # 412 is refused and comes out as the place says so.
@@ -226,7 +139,7 @@ def test_whom_a_place_let_out_is_not_who_comes_out_once_it_has_named_the_next():
 
 def test_a_place_tells_how_many_it_let_out_and_how_many_of_them_got_the_name():
     robot = Robot(out=[(2, "15"), (5, "73")])
-    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
     assert place.tally() == (0, 0)
     # Whoever the place let out before it was watched here is not counted,
     # and 73 not while she may still stand in it.
@@ -248,7 +161,7 @@ def test_a_place_tells_how_many_it_let_out_and_how_many_of_them_got_the_name():
 
 def test_each_one_a_place_lets_out_names_one_track_that_comes_out():
     robot = Robot(out=[(0, "73"), (4, "412")])
-    place = ProviderPlace("Robot 1", AREA, robot, RULES, EXIT)
+    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
     assert walk(place, [{1: COMING}] * 4, start=3) == {1: (5, "73")}
     # 412 was let out since 73 came out, and nobody after her.
     assert walk(place, [{2: COMING}] * 4, start=7) == {2: (9, "412")}
@@ -257,21 +170,17 @@ def test_each_one_a_place_lets_out_names_one_track_that_comes_out():
 
 def test_a_track_in_the_exit_while_the_place_is_busy_did_not_come_out_of_it():
     robot = Robot(named=[(0, "73")], visits=[(1, 30)], out=[(30, "73")])
-    place = ProviderPlace("Robot 1", AREA, robot, RULES, EXIT)
+    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
     assert walk(place, [{2: COMING}] * 4, start=5) == {}
     # It is not who comes out after the visit either, however long it stays;
     # the one first seen there then is.
     steps = [{2: COMING}] * 2 + [{1: COMING, 2: COMING}] * 4
     assert walk(place, steps, start=29) == {1: (33, "73")}
-    # Seen in the place again, it can come out of it like any other.
-    robot.out.append((at(40), "412", "visitEnded"))
-    steps = [{2: INSIDE}] * 2 + [{2: COMING}] * 3
-    assert walk(place, steps, start=41) == {2: (45, "412")}
 
 
 def test_latest_waiting_track_over_the_exit_claims_a_new_let_out_first():
     robot = Robot()
-    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
     # Track 1 appeared 12 s before the let-out, track 2 appeared 4 s before.
     assert walk(place, [{1: COMING}] * 8, start=3) == {}
     assert walk(place, [{1: COMING, 2: COMING}] * 4, start=11) == {}
@@ -281,7 +190,7 @@ def test_latest_waiting_track_over_the_exit_claims_a_new_let_out_first():
 
 def test_repeated_refusal_within_repeat_max_cancels_the_earlier_track():
     robot = Robot(out=[(10, "61", "refused")])
-    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
     place.departures(at(9), {}, {})
     assert walk(place, [{1: COMING}] * 4, start=11) == {1: (13, "61")}
     assert place.tally() == (1, 1)
@@ -297,7 +206,7 @@ def test_repeated_refusal_within_repeat_max_cancels_the_earlier_track():
 
 def test_repeated_refusal_resets_same_track_when_still_over_exit():
     robot = Robot(out=[(10, "61", "refused")])
-    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
     assert walk(place, [{1: COMING}] * 4, start=11) == {1: (13, "61")}
     robot.out.append((at(35), "61", "refused"))
     assert place.departures(at(36), {1: COMING}, rect_outlines({1: COMING})) == {}
@@ -308,7 +217,7 @@ def test_repeated_refusal_resets_same_track_when_still_over_exit():
 def test_different_cow_served_visit_or_late_refusal_does_not_cancel():
     # Different cow refused shortly after.
     robot = Robot(out=[(10, "61", "refused")])
-    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
     walk(place, [{1: COMING}] * 4, start=11)
     robot.out.append((at(30), "73", "refused"))
     place.departures(at(31), {}, {})
@@ -316,7 +225,7 @@ def test_different_cow_served_visit_or_late_refusal_does_not_cancel():
 
     # Same cow served (visitEnded) rather than refused again.
     robot = Robot(out=[(10, "61", "refused")])
-    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
     walk(place, [{1: COMING}] * 4, start=11)
     robot.out.append((at(30), "61", "visitEnded"))
     place.departures(at(31), {}, {})
@@ -324,7 +233,7 @@ def test_different_cow_served_visit_or_late_refusal_does_not_cancel():
 
     # Same cow refused again after repeat_max (60 s).
     robot = Robot(out=[(10, "61", "refused")])
-    place = ProviderPlace("Robot 1", None, robot, RULES, EXIT)
+    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
     walk(place, [{1: COMING}] * 4, start=11)
     robot.out.append((at(75), "61", "refused"))
     place.departures(at(76), {}, {})
@@ -372,7 +281,7 @@ def test_stale_let_out_dropped_when_seen_at_another_watched_place():
         {"Robot 2": [(30, "12")]},
     )
     place = ProviderPlace(
-        "Robot 1", None, provider, RULES, EXIT, peers=["robot 1", "Robot 2"]
+        "Robot 1", provider, RULES, EXIT, peers=["robot 1", "Robot 2"]
     )
     place._last_refusal = (at(10), "80", 99)
     assert walk(place, [{1: COMING}] * 18, start=40) == {}
@@ -386,7 +295,7 @@ def test_stale_let_out_dropped_when_seen_at_another_watched_place():
         {"Robot 2": [(20, "80")]},
     )
     place_ft = ProviderPlace(
-        "Robot 1", None, provider_fallthrough, RULES, EXIT, peers=["Robot 2"]
+        "Robot 1", provider_fallthrough, RULES, EXIT, peers=["Robot 2"]
     )
     assert walk(place_ft, [{1: COMING}] * 7, start=40) == {1: (42, "73")}
 
@@ -398,9 +307,7 @@ def test_stale_let_out_dropped_when_seen_at_another_watched_place():
         },
         {"robot 1": [(10, "80")]},
     )
-    place_same = ProviderPlace(
-        "Robot 1", None, provider_same, RULES, EXIT, peers=["robot 1"]
-    )
+    place_same = ProviderPlace("Robot 1", provider_same, RULES, EXIT, peers=["robot 1"])
     assert walk(place_same, [{1: COMING}] * 4, start=20) == {1: (22, "80")}
 
     # Different cow at peer or activity outside (out_at, came] does NOT suppress.
@@ -415,7 +322,7 @@ def test_stale_let_out_dropped_when_seen_at_another_watched_place():
         }
     )
     place_other = ProviderPlace(
-        "Robot 1", None, provider_other, RULES, EXIT, peers=["Robot 2"]
+        "Robot 1", provider_other, RULES, EXIT, peers=["Robot 2"]
     )
     assert walk(place_other, [{1: COMING}] * 4, start=20) == {1: (22, "80")}
 
@@ -426,7 +333,7 @@ def test_exit_uses_outline_when_supplied_without_per_frame_box_fallback():
     over_exit = ((0.7, 0.16), (0.79, 0.16), (0.79, 0.25), (0.7, 0.25))
 
     # Empty corner or dropped/short mask frame does not claim the exit.
-    place = ProviderPlace("Robot 1", None, Robot(out=[(10, "45")]), RULES, EXIT)
+    place = ProviderPlace("Robot 1", Robot(out=[(10, "45")]), RULES, EXIT)
     frames = [corner_miss, (), ((0.75, 0.2), (0.8, 0.2)), corner_miss, corner_miss]
     for second, outline in enumerate(frames, start=10):
         mapped = {1: outline} if outline else {}
@@ -434,7 +341,7 @@ def test_exit_uses_outline_when_supplied_without_per_frame_box_fallback():
 
     # A track whose box covered the exit within appeared_max stays eligible
     # while its box remains over the exit until its outline reaches it.
-    delayed = ProviderPlace("Robot 1", None, Robot(out=[(10, "45")]), RULES, EXIT)
+    delayed = ProviderPlace("Robot 1", Robot(out=[(10, "45")]), RULES, EXIT)
     named = {}
     for second in range(10, 17):
         outline = corner_miss if second < 14 else over_exit
@@ -443,7 +350,7 @@ def test_exit_uses_outline_when_supplied_without_per_frame_box_fallback():
 
     # Leaving the exit before the outline covers it disarms an empty-corner birth
     # so walking over the exit later cannot claim a let-out.
-    wandered = ProviderPlace("Robot 1", None, Robot(out=[(15, "45")]), RULES, EXIT)
+    wandered = ProviderPlace("Robot 1", Robot(out=[(15, "45")]), RULES, EXIT)
     wander_named = {}
     for second in range(10, 19):
         cur_box = OUTSIDE if second == 12 else COMING
@@ -451,19 +358,10 @@ def test_exit_uses_outline_when_supplied_without_per_frame_box_fallback():
         wander_named |= wandered.departures(at(second), {1: cur_box}, {1: outline})
     assert wander_named == {}
 
-    # A track already seen inside the marked area falls back to its box even if
-    # occluded off the exit point.
-    from_area = ProviderPlace("Robot 1", AREA, Robot(out=[(12, "87")]), RULES, EXIT)
-    area_named = {}
-    for second in range(10, 16):
-        cur_box = INSIDE if second < 12 else COMING
-        area_named |= from_area.departures(at(second), {1: cur_box}, {1: corner_miss})
-    assert area_named == {1: "87"}
-
     # Repeated-refusal cancellation only re-arms when the outline still covers
     # the exit.
     refusals = Robot(out=[(10, "61", "refused"), (25, "61", "refused")])
-    ref_place = ProviderPlace("Robot 1", None, refusals, RULES, EXIT)
+    ref_place = ProviderPlace("Robot 1", refusals, RULES, EXIT)
     for second in range(10, 13):
         ref_place.departures(at(second), {1: COMING}, {1: over_exit})
     assert ref_place.departures(at(26), {1: COMING}, {1: corner_miss}) == {}
@@ -501,12 +399,11 @@ def test_open_places_watches_only_whitelisted_camera_place_pairs(monkeypatch):
     monkeypatch.setattr(bootstrap, "Agrigate", StubAgrigate)
     register = SimpleNamespace(findings=lambda: kept)
 
-    def open_with(exits, places=None):
+    def open_with(exits):
         raw = cow()
         raw["providers"]["agrigate"] = {
             "url": "http://localhost:8099",
             "exits": exits,
-            "places": places or {},
         }
         with ExitStack() as stack:
             opener = bootstrap._open_places(IndividualsConfig(**raw), register, stack)
@@ -542,15 +439,3 @@ def test_open_places_watches_only_whitelisted_camera_place_pairs(monkeypatch):
     assert [(p.name, p.exit, p.finding is not None) for p in opened["cam-2"]] == [
         ("Robot 1", None, True)
     ]
-
-    # Legacy place polygons work alone and together with "auto".
-    opened = open_with(
-        {"cam-2": {"Robot 1": "auto"}},
-        places={"cam-1": {"Robot 1": list(AREA)}, "cam-2": {"Robot 1": list(AREA)}},
-    )
-    assert [
-        (p.name, p.area, p.exit, p.finding is not None) for p in opened["cam-1"]
-    ] == [("Robot 1", AREA, None, False)]
-    assert [
-        (p.name, p.area, p.exit, p.finding is not None) for p in opened["cam-2"]
-    ] == [("Robot 1", AREA, None, True)]

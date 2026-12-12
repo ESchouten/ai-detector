@@ -4426,11 +4426,6 @@ msgstr "Lido do próprio robô."
 msgid "Read from {0}."
 msgstr "Lido de {0}."
 
-#: src/routes/(admin)/identities/place-exit.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "The dashed lines show how it was marked before. Your tap replaces them."
-msgstr "As linhas tracejadas mostram como estava marcado antes. Um toque as substitui."
-
 #. 0: camera.label; 1: tally.named; 2: tally.left
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Named on {0}: {1} of the last {2} that left."
@@ -4729,20 +4724,10 @@ msgstr "{0}: procurando, {1} até agora"
 msgid "{0} is not used on this camera yet. Tap where an individual comes out of it, just outside its gate, or let it be found by itself on this camera."
 msgstr "{0} ainda não é usado nesta câmera. Toque onde um indivíduo sai dele, logo depois do portão, ou deixe que seja encontrado automaticamente nesta câmera."
 
-#. 0: place.name; 1: plural(counted, ['# let-out', '# let-outs'])
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Looking for where individuals come out of {0} on this camera: {1} so far. Tap where one comes out to mark it yourself. <0/>"
-msgstr "Procurando onde os indivíduos saem de {0} nesta câmera: {1} até agora. Toque onde um sai para marcar você mesmo. <0/>"
-
 #. 0: place.name
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "This point was found by itself, from where the individuals {0} let out were first seen."
 msgstr "Este ponto foi encontrado automaticamente a partir de onde os indivíduos liberados por {0} foram vistos pela primeira vez."
-
-#. 0: place.name; 1: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/> <1/>"
-msgstr "Toque onde um indivíduo sai de {0}, logo depois do portão. O indivíduo que a câmera vê primeiro ali recebe o nome dado por {1}. <0/> <1/>"
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No place of the identity provider is on a camera yet. Choose a camera for each place below."
@@ -4755,3 +4740,13 @@ msgstr "A identificação diurna está aguardando"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
 msgstr "De dia os alertas apenas sugerem nomes por enquanto. Nomear algumas à luz do dia ajuda."
+
+#. 0: place.name; 1: plural(counted, ['# let-out', '# let-outs'])
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Looking for where individuals come out of {0} on this camera: {1} so far. Tap where one comes out to mark it yourself."
+msgstr "Procurando onde os indivíduos saem de {0} nesta câmera: {1} até agora. Toque onde um sai para marcar você mesmo."
+
+#. 0: place.name; 1: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
+msgstr "Toque onde um indivíduo sai de {0}, logo depois do portão. O indivíduo que a câmera vê primeiro ali recebe o nome dado por {1}. <0/>"

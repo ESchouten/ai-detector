@@ -10,7 +10,6 @@ import numpy as np
 import pytest
 
 from aidetector.adapters.individuals import register as register_module
-from aidetector.adapters.individuals.coat import CoatModel
 from aidetector.adapters.individuals.embedding import EmbeddingModel, model_key
 from aidetector.adapters.individuals.exits import ExitFinder
 from aidetector.adapters.individuals.places import ProviderPlace
@@ -37,7 +36,6 @@ from aidetector.configuration import (
 from aidetector.domain.models import BoundingBox, DetectionEvent, Observation
 from tests.support.individuals import READER_RULES, cow
 from tests.support.onnx_model import (
-    write_coat_models,
     write_embedding_model,
     write_reader_models,
 )
@@ -107,7 +105,6 @@ def event(day, cows, frames=3, label="cow"):
 def register_of(
     tmp_path,
     metadata=None,
-    coat=False,
     tags="",
     recognising=True,
     readers=None,
@@ -140,7 +137,6 @@ def register_of(
             likeness, model_key(likeness), config.pictures.size, processor=True
         ),
         config,
-        CoatModel(*write_coat_models(tmp_path)) if coat else None,
         {
             name: TextReader(rules, rules.finder, rules.lines, rules.reader)
             for name, rules in config.providers.readers.items()
@@ -752,176 +748,6 @@ def test_later_pictures_wait_while_the_model_is_busy(tmp_path, monkeypatch):
     assert not list((register.sightings / saved.sighting).glob("later-*.npy"))
 
 
-def named_on_two_days(register):
-    named = {}
-    for day in (1, 2):
-        individuals = TrackIdentifier(register).identify(
-            event(day, whole_register()), "e" * 32
-        )
-        named |= {i.sighting: list(COATS)[i.track_id - 1] for i in individuals}
-    name(register, named)
-    return named
-
-
-def test_shared_coat_details_count_once_their_own_threshold_is_set(tmp_path, caplog):
-    register = register_of(tmp_path, coat=True)
-    named = named_on_two_days(register)
-    identifier = TrackIdentifier(register)
-
-    # The threshold for scores with coat details is set in the background;
-    # until then the embedding decides alone.
-    [plain] = identifier.identify(event(3, [(9, "412", PLACES[2])]), "a" * 32)
-    assert plain.name == "412"
-
-    register.flush()
-    known = register.known()
-    assert known.threshold is not None and known.coat_threshold is not None
-    [checked] = identifier.identify(event(3, [(9, "412", PLACES[2])]), "b" * 32)
-    assert checked.name == "412"
-    # Every detail of her coat shows in her named pictures, none in another's.
-    assert checked.candidates[0].score == pytest.approx(
-        plain.candidates[0].score + 0.2, abs=1e-3
-    )
-    # The threshold was set on scores with coat details too.
-    assert known.coat_threshold == pytest.approx(known.threshold + 0.2, abs=1e-3)
-
-    # The details each named sighting shares were kept with it, so a restart
-    # sets the threshold again without comparing their pictures once more.
-    for sighting in named:
-        for picture in (register.sightings / sighting).glob("crop-*.jpg"):
-            picture.unlink()
-    again = register_of(tmp_path, coat=True)
-    assert again.known().coat_threshold is None
-    again.flush()
-    assert again.known().coat_threshold == pytest.approx(known.coat_threshold)
-    assert "Comparing coat details failed" not in caplog.text
-
-
-def test_kept_coat_details_that_cannot_be_read_leave_the_embedding_to_decide(
-    tmp_path, caplog
-):
-    register = register_of(tmp_path, coat=True)
-    named = named_on_two_days(register)
-    register.known()
-    register.flush()
-    [kept] = (register.sightings / next(iter(named))).glob("coat-*.json")
-    kept.write_text("{}", encoding="utf-8")
-
-    again = register_of(tmp_path, coat=True)
-    again.known()
-    again.flush()
-
-    assert again.known().coat_threshold is None
-    assert "Comparing coat details failed: The coat details of sighting" in caplog.text
-    [plain] = TrackIdentifier(again).identify(
-        event(3, [(9, "412", PLACES[2])]), "a" * 32
-    )
-    assert plain.name == "412"
-
-
-def test_live_pictures_go_by_the_embedding_until_a_tracks_coat_is_compared(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
-    register = register_of(tmp_path, coat=True)
-    named_on_two_days(register)
-    register.known()
-    register.flush()
-    identifier = TrackIdentifier(register)
-    watch(identifier, 6, [(1, "412", PLACES[0])])
-    register.flush()
-
-    # The coat thread is busy: her coat is not compared yet, and her
-    # embedding alone does not clear the threshold for scores with coat details.
-    busy = Event()
-    register.submit_coat(busy.wait)
-    waiting = identifier.identity(SOURCE, 1)
-    assert waiting is not None
-    assert waiting.name is None
-    assert waiting.candidates[0].name == "412"
-
-    busy.set()
-    register.flush()
-    compared = identifier.identity(SOURCE, 1)
-    assert compared is not None
-    assert (compared.sighting, compared.name) == (waiting.sighting, "412")
-    assert compared.candidates[0].score == pytest.approx(
-        waiting.candidates[0].score + 0.2, abs=1e-3
-    )
-
-
-def test_an_event_compares_its_own_tracks_coats_and_waits_for_no_other(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
-    register = register_of(tmp_path, coat=True)
-    named_on_two_days(register)
-    register.known()
-    register.flush()
-    identifier = TrackIdentifier(register)
-    watch(identifier, 6, [(1, "412", PLACES[0]), (2, "233", PLACES[1])])
-    register.flush()
-    # Live pictures asked for both coats, and the coat thread is busy.
-    busy = Event()
-    register.submit_coat(busy.wait)
-    for track in (1, 2):
-        waiting = identifier.identity(SOURCE, track)
-        assert waiting is not None and waiting.name is None
-
-    [individual] = identifier.identify(event(1, [(1, "412", PLACES[0])]), "a" * 32)
-
-    assert individual.name == "412"
-    beside = identifier.identity(SOURCE, 2)
-    assert beside is not None and beside.name is None
-    busy.set()
-    register.flush()
-    beside = identifier.identity(SOURCE, 2)
-    assert beside is not None and beside.name == "233"
-
-
-def test_a_named_picture_that_cannot_be_read_makes_identification_unavailable(
-    tmp_path, monkeypatch
-):
-    # Keypoints are found again in a picture that is no longer remembered.
-    monkeypatch.setattr(register_module, "DESCRIBED_MAX", 1)
-    register = register_of(tmp_path, coat=True)
-    named = named_on_two_days(register)
-    register.known()
-    register.flush()
-    for sighting in named:
-        for picture in (register.sightings / sighting).glob("crop-*.jpg"):
-            picture.unlink()
-
-    with pytest.raises(IdentificationUnavailable, match="cannot be read"):
-        TrackIdentifier(register).identify(event(3, [(9, "412", PLACES[2])]), "a" * 32)
-
-
-def test_closing_does_not_compare_the_coats_still_waiting(
-    tmp_path, monkeypatch, caplog
-):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
-    monkeypatch.setattr(register_module, "DESCRIBED_MAX", 1)
-    register = register_of(tmp_path, coat=True)
-    named = named_on_two_days(register)
-    register.known()
-    register.flush()
-    identifier = TrackIdentifier(register)
-    watch(identifier, 6, [(1, "412", PLACES[0])])
-    register.flush()
-    assert register.coat is not None
-    # The coat thread is busy until closing begins, so her coat waits; were
-    # it compared after all, the missing pictures would be reported.
-    register.submit_coat(register.coat.stopping.wait)
-    assert identifier.identity(SOURCE, 1) is not None
-    for sighting in named:
-        for picture in (register.sightings / sighting).glob("crop-*.jpg"):
-            picture.unlink()
-
-    register.close()
-
-    assert "Comparing coat details failed" not in caplog.text
-
-
 WHITE, GREY = (255, 255, 255), (190, 190, 190)
 # A cow, with a tag on her ear in the corner of her box.
 COW, TAG = (60, 40, 260, 200), (70, 50, 100, 100)
@@ -1116,27 +942,40 @@ def test_tags_are_not_looked_for_without_a_reader(tmp_path):
     assert not (register.sightings / plain.sighting / "reads.json").exists()
 
 
-# The left quarter of the picture is a milking robot's box: PLACES[0] is in it.
-ROBOT = ((0, 0), (0.3, 0), (0.3, 1), (0, 1))
+# A milking robot's exit point inside PLACES[0] (also inside its left half).
+ROBOT_EXIT = (0.14, 0.29)
 
 
 class Robot:
-    """An identity provider that names, one after the other, who it was told."""
+    """An identity provider that lets out, one day at a time, who it was told."""
 
     name = "robot"
 
     def __init__(self, *names):
-        self.names = list(names)
+        self._names = list(names)
+        self._outs: list[tuple[datetime, str, str]] = []
+        self._days: set[int] = set()
+
+    def _ensure(self, when: datetime) -> None:
+        if when.day not in self._days and self._names:
+            self._days.add(when.day)
+            self._outs.append(
+                (
+                    when.replace(hour=12, minute=0, second=4),
+                    self._names.pop(0),
+                    "visitEnded",
+                )
+            )
 
     def named(self, place, after, until):
-        return self.names.pop(0) if self.names else None
+        return None
 
     def serving(self, place, at):
+        self._ensure(at)
         return False
 
     def left(self, place, after):
-        # It lets one out four seconds into every day's visit.
-        return [(after.replace(second=4), "", "visitEnded")] if after.second < 4 else []
+        return [out for out in self._outs if out[0] > after]
 
 
 DEPARTURE = DepartureConfig(**cow()["providers"]["departure"])
@@ -1144,19 +983,25 @@ DEPARTURE = DepartureConfig(**cow()["providers"]["departure"])
 
 def at_robot(register, *names):
     return TrackIdentifier(
-        register, {SOURCE: [ProviderPlace("Robot 1", ROBOT, Robot(*names), DEPARTURE)]}
+        register,
+        {SOURCE: [ProviderPlace("Robot 1", Robot(*names), DEPARTURE, ROBOT_EXIT)]},
     )
 
 
+def _exit_observation(day, second, cows, half=False):
+    obs = observation(day, second, cows, half=half)
+    return obs if half else outlined(obs)
+
+
 def visit(identifier, day, track, coat, beside=()):
-    """A cow stands in the robot for five seconds, walks out of it and is in
-    view for five more, from the sixth with `beside` in the picture; then
+    """A cow steps over the robot's exit at second 4, walks to PLACES[1] and is
+    in view until second 10, from the ninth with `beside` in the picture; then
     nobody is seen for a while."""
-    for second in range(5):
-        identifier.observe(SOURCE, observation(day, second, [(track, coat, PLACES[0])]))
+    identifier.observe(SOURCE, observation(day, 0, []))
+    identifier.observe(SOURCE, _exit_observation(day, 4, [(track, coat, PLACES[0])]))
     for second in range(5, 11):
         cows = [(track, coat, PLACES[1]), *(beside if second > 8 else ())]
-        identifier.observe(SOURCE, observation(day, second, cows))
+        identifier.observe(SOURCE, _exit_observation(day, second, cows))
     for second in range(11, 23):
         identifier.observe(SOURCE, observation(day, second, []))
     identifier.register.flush()
@@ -1203,7 +1048,7 @@ def test_what_a_place_counts_to_find_its_exit_is_kept_for_the_next_run(tmp_path)
     finding = FindingConfig(**cow()["providers"]["finding"])
     gate = Gate()
     finder = ExitFinder("Robot 1", gate, finding, DEPARTURE.early_max)
-    places = [ProviderPlace("Robot 1", None, gate, DEPARTURE, None, finder)]
+    places = [ProviderPlace("Robot 1", gate, DEPARTURE, None, finder)]
     identifier = TrackIdentifier(register, {SOURCE: places})
     # She is first seen a second after the place let her out. What the place
     # counted is kept once it cannot say any more about her.
@@ -1271,7 +1116,7 @@ def test_a_track_that_leaves_a_providers_place_is_kept_under_the_providers_name(
     # Green stands in for another side of her.
     visit(identifier, 2, 2, "233")
     assert register.known().threshold is None
-    assert len(register.known().gallery.pictures) == 2
+    assert len(register.known().gallery.vectors) == 2
 
 
 def test_a_person_can_rename_a_providers_sighting_or_take_its_name_off(tmp_path):
@@ -1305,22 +1150,29 @@ def test_every_sighting_kept_under_a_name_is_compared_against(tmp_path):
     kept = provided(register)
     assert list(kept.values()) == ["412", "412", "412", "412", "233"]
     # However many looks a name has, none is left out.
-    compared = {sighting for sighting, _ in register.known().gallery.pictures}
-    assert compared == set(kept)
+    gallery = register.known().gallery
+    assert gallery.names == ("233", "412")
+    assert len(gallery.vectors) == len(kept)
+    assert list(np.diff(gallery.offsets)) == [1, 4]
 
 
 def leave(identifier, day, track, coats, boxes, half=False):
-    """A cow stands in the robot for five seconds and is then a second in
+    """A cow steps over the robot's exit at second 4 and is then a second in
     each of `boxes`, with each of `coats` in turn, or with the one; then
     nobody is seen for a while. With `half` her outline is her box's left
     half."""
-    seen = [PLACES[0]] * 5 + list(boxes)
     if isinstance(coats, str):
         coats = [coats] * len(boxes)
-    coats = [coats[0]] * 5 + list(coats)
-    for second in range(len(seen) + 12):
-        cows = [(track, coats[second], seen[second])] if second < len(seen) else []
-        identifier.observe(SOURCE, observation(day, second, cows, half=half))
+    identifier.observe(SOURCE, observation(day, 0, []))
+    identifier.observe(
+        SOURCE, _exit_observation(day, 4, [(track, coats[0], PLACES[0])], half=half)
+    )
+    for offset, (coat, box) in enumerate(zip(coats, boxes, strict=True), start=5):
+        identifier.observe(
+            SOURCE, _exit_observation(day, offset, [(track, coat, box)], half=half)
+        )
+    for second in range(5 + len(boxes), 17 + len(boxes)):
+        identifier.observe(SOURCE, observation(day, second, [], half=half))
     identifier.register.flush()
 
 
@@ -1432,10 +1284,13 @@ def test_the_pictures_of_a_track_still_followed_are_kept_when_the_detector_stops
 ):
     register = register_of(tmp_path)
     identifier = at_robot(register, "412")
-    # She left the robot four seconds ago and is still in view.
-    for second in range(9):
-        place = PLACES[0] if second < 5 else PLACES[1]
-        identifier.observe(SOURCE, observation(1, second, [(1, "412", place)]))
+    # She came out of the robot and is still in view.
+    identifier.observe(SOURCE, observation(1, 0, []))
+    identifier.observe(SOURCE, _exit_observation(1, 4, [(1, "412", PLACES[0])]))
+    for second in range(5, 9):
+        identifier.observe(
+            SOURCE, _exit_observation(1, second, [(1, "412", PLACES[1])])
+        )
 
     identifier.close()
     register.close()
@@ -1445,16 +1300,15 @@ def test_the_pictures_of_a_track_still_followed_are_kept_when_the_detector_stops
 
 
 def lost(identifier, day, track, new, coat, last=PLACES[1], place=PLACES[1]):
-    """A red cow stands in the robot for five seconds and is four seconds in
+    """A red cow steps over the robot's exit at second 4 and is four seconds in
     view as `track`, at last at `last`. Then the tracker follows `new`, with
     `coat`, at `place`, for eight seconds; then nobody is seen for a while."""
     register = identifier.register
-    for second in range(5):
-        cows = [(track, "412", PLACES[0])]
-        identifier.observe(SOURCE, observation(day, second, cows))
+    identifier.observe(SOURCE, observation(day, 0, []))
+    identifier.observe(SOURCE, _exit_observation(day, 4, [(track, "412", PLACES[0])]))
     for second in range(5, 9):
         cows = [(track, "412", last if second == 8 else PLACES[1])]
-        identifier.observe(SOURCE, observation(day, second, cows))
+        identifier.observe(SOURCE, _exit_observation(day, second, cows))
     for second in range(9, 17):
         identifier.observe(SOURCE, observation(day, second, [(new, coat, place)]))
         register.flush()
@@ -1482,7 +1336,7 @@ def test_a_new_track_where_a_followed_one_was_lost_goes_on_under_its_name(
     assert lost(identifier, 2, 2, 12, "233") == (None, [(11, 2), (2, 1)])
     # So is one that looks like her further away,
     assert lost(identifier, 3, 3, 13, TURNED, place=PLACES[3])[0] is None
-    # and one in the robot, where the next cow stands, however near.
+    # and one over the robot's exit, where the next cow comes out, however near.
     beside, inside = (x1 - 30, y1, x2 - 30, y2), (x1 - 60, y1, x2 - 60, y2)
     assert lost(identifier, 4, 4, 14, TURNED, last=beside, place=inside)[0] is None
     # A new track has to look more like her than her own track has to: a
@@ -1516,12 +1370,13 @@ def test_a_named_track_is_followed_through_a_touch_while_it_still_looks_like_it(
     neighbour = (9, "87", (x1 + 20, y1, x2 + 20, y2))
 
     def left(day, track, looks, touched=range(9, 11)):
-        """A red cow stands in the robot for five seconds and is then in view
+        """A red cow steps over the robot's exit at second 4 and is then in view
         with each of `looks` for a second, with a neighbour against her in
         the `touched` seconds; then nobody is seen."""
-        for second in range(5):
-            cows = [(track, "412", PLACES[0])]
-            identifier.observe(SOURCE, observation(day, second, cows))
+        identifier.observe(SOURCE, observation(day, 0, []))
+        identifier.observe(
+            SOURCE, _exit_observation(day, 4, [(track, "412", PLACES[0])])
+        )
         for second, look in enumerate(looks, 5):
             beside = [neighbour] if second in touched else []
             cows = [*beside, (track, look, PLACES[1])]
@@ -1570,14 +1425,10 @@ def test_a_neighbour_keeps_a_picture_away_by_its_outline_and_not_by_its_box(tmp_
     # box lies over a third of hers; its outline, the left half of its box,
     # over a sixth.
     neighbour = (9, "87", (x1, y1 + 40, x2, y2 + 40))
-    for second in range(21):
-        cows = (
-            [(1, "412", PLACES[0])]
-            if second < 5
-            else [neighbour, (1, "412", PLACES[1])]
-            if second < 9
-            else []
-        )
+    identifier.observe(SOURCE, observation(1, 0, [], half=True))
+    identifier.observe(SOURCE, observation(1, 4, [(1, "412", PLACES[0])], half=True))
+    for second in range(5, 21):
+        cows = [neighbour, (1, "412", PLACES[1])] if second < 9 else []
         identifier.observe(SOURCE, observation(1, second, cows, half=True))
     register.flush()
 
@@ -1699,13 +1550,9 @@ def test_a_persons_word_stands_above_a_providers_and_the_last_provider_above_the
     tmp_path, monkeypatch
 ):
     monkeypatch.setattr(register_module, "LOOKING", 0)
-    register = register_of(tmp_path, pictures={"visit": {"time_max": 3}})
-    # A second place in the right quarter of the picture: PLACES[3] is in it.
-    gate = ProviderPlace(
-        "Gate", ((0.7, 0), (1, 0), (1, 1), (0.7, 1)), Robot("233"), DEPARTURE
-    )
-    robot = ProviderPlace("Robot 1", ROBOT, Robot("412"), DEPARTURE)
-    identifier = TrackIdentifier(register, {SOURCE: [robot, gate]})
+    register = register_of(tmp_path, tags="2330", pictures={"visit": {"time_max": 3}})
+    robot = ProviderPlace("Robot 1", Robot("412"), DEPARTURE, ROBOT_EXIT)
+    identifier = TrackIdentifier(register, {SOURCE: [robot]})
 
     def shown():
         register.flush()
@@ -1713,24 +1560,28 @@ def test_a_persons_word_stands_above_a_providers_and_the_last_provider_above_the
         assert live is not None
         return live
 
-    # She leaves the robot as 412, and a picture of her is kept so.
-    watch(identifier, 5, [(1, "412", PLACES[0])])
-    watch(identifier, 6, [(1, "412", PLACES[1])], start=5)
+    # She comes out of the robot as 412, and a picture of her is kept so.
+    identifier.observe(SOURCE, observation(1, 0, []))
+    identifier.observe(SOURCE, _exit_observation(1, 4, [(1, "412", PLACES[0])]))
+    for second in range(5, 11):
+        identifier.observe(
+            SOURCE, _exit_observation(1, second, [(1, "412", PLACES[1])])
+        )
     assert shown().name == "412"
     [first] = provided(register)
 
-    # The gate then calls her 233: what was kept as 412 loses that name.
-    watch(identifier, 4, [(1, "412", PLACES[3])], start=11)
-    watch(identifier, 6, [(1, "412", PLACES[2])], start=15)
-    assert shown().name == "233"
-    [second] = provided(register)
-    assert second != first and (register.sightings / first).exists()
+    # A tag reader then reads 2330 on her: what was kept as 412 loses that name.
+    watch_tagged(identifier, 6, start=11)
+    assert shown().name == "2330"
+    assert provided(register) == {}
+    assert (register.sightings / first).exists()
+    assert set(provided(register, "ear-tag").values()) == {"2330"}
 
     # A person says she is 87: that stands, and her pictures go by it.
     name(register, {shown().sighting: "87"})
     assert shown().name == "87"
     # She turns: green stands in for her other side.
-    watch(identifier, 5, [(1, "233", PLACES[2])], start=21)
+    watch(identifier, 5, [(1, "233", PLACES[2])], start=17)
     register.flush()
     assert (provided(register), list(provided(register, "person").values())) == (
         {},
@@ -1739,7 +1590,7 @@ def test_a_persons_word_stands_above_a_providers_and_the_last_provider_above_the
 
     # The name taken off again, the last provider's word is all there is.
     name(register, {})
-    assert shown().name == "233"
+    assert shown().name == "2330"
     register.flush()
     assert provided(register, "person") == {}
 
@@ -1952,7 +1803,7 @@ def test_repeated_refusal_cancels_unsaved_and_saved_bar_stub_but_keeps_person_na
     exit_dot = (0.16, 0.29)  # inside PLACES[0] = (20, 40, 80, 100) on 320x240
     robot = RefusalRobot()
     register = register_of(tmp_path)
-    place = ProviderPlace("Robot 1", None, robot, DEPARTURE, exit_dot)
+    place = ProviderPlace("Robot 1", robot, DEPARTURE, exit_dot)
     identifier = TrackIdentifier(register, {SOURCE: [place]})
 
     # Track 1 comes out on first refusal and ends so its stub sighting is saved.
@@ -2115,8 +1966,9 @@ def test_corrupt_sighting_and_later_files_are_skipped_safely(tmp_path, caplog):
     caplog.set_level(logging.WARNING)
     known = fresh.known()
     assert good.sighting in known.names
-    assert corrupt_json.sighting not in {p[0] for p in known.gallery.pictures}
-    assert corrupt_later.sighting in {p[0] for p in known.gallery.pictures}
+    assert "412" in known.gallery.names
+    assert "233" not in known.gallery.names
+    assert "87" in known.gallery.names
     fresh.tidy()
     assert "Skipping" in caplog.text
 
@@ -2137,8 +1989,13 @@ def test_later_vectors_are_thinned_per_name_in_memory_without_altering_disk(tmp_
 
     fresh = register_of(tmp_path)
     known = fresh.known()
-    # 2 saved sightings × 1 crop (Wait: 3 frames -> 3 crops each) + capped later.
-    saved_crops = len(known.gallery.pictures)
+    # 2 saved sightings × 3 crops each + capped later.
+    saved_crops = sum(
+        SightingRecord.model_validate_json(
+            (register.sightings / sid / "sighting.json").read_text()
+        ).crops
+        for sid in ids
+    )
     assert (
         len(known.gallery.vectors) - saved_crops <= register_module.LATER_PER_NAME_MAX
     )
@@ -2168,17 +2025,18 @@ def test_refusal_cancellation_follows_take_over_handoff(tmp_path, monkeypatch):
     exit_dot = (0.16, 0.29)
     robot = RefusalRobot()
     register = register_of(tmp_path)
-    place = ProviderPlace("Robot 1", None, robot, DEPARTURE, exit_dot)
+    place = ProviderPlace("Robot 1", robot, DEPARTURE, exit_dot)
     identifier = TrackIdentifier(register, {SOURCE: [place]})
 
-    # Track 1 gets named on refusal and takes a visit picture.
-    for s in range(11, 16):
+    # Track 1 gets named on refusal and steps away from the exit with a visit picture.
+    for s in range(11, 15):
         identifier.observe(SOURCE, outlined(observation(1, s, [(1, "412", PLACES[0])])))
+    identifier.observe(SOURCE, outlined(observation(1, 15, [(1, "412", PLACES[1])])))
     register.flush()
-    # Tracker breaks: track 2 appears at the exact same spot with same colour
-    # and takes over track 1's followed visit.
+    # Tracker breaks off the exit: track 2 appears at the same spot with same
+    # colour and takes over track 1's followed visit.
     for s in range(16, 20):
-        identifier.observe(SOURCE, outlined(observation(1, s, [(2, "412", PLACES[0])])))
+        identifier.observe(SOURCE, outlined(observation(1, s, [(2, "412", PLACES[1])])))
     register.flush()
     # Track 2 ends so its bar-stub sighting is saved under "61".
     for s in range(20, 33):
@@ -2232,8 +2090,8 @@ def test_track_identifier_filters_delayed_let_outs_only_against_configured_peers
     exit_dot = (0.16, 0.29)
     cam2 = "rtsp://camera.invalid/stream2"
     configured = ("Robot 1", "Robot 2")
-    r1 = ProviderPlace("Robot 1", None, provider, DEPARTURE, exit_dot, peers=configured)
-    r2 = ProviderPlace("Robot 2", None, provider, DEPARTURE, exit_dot, peers=configured)
+    r1 = ProviderPlace("Robot 1", provider, DEPARTURE, exit_dot, peers=configured)
+    r2 = ProviderPlace("Robot 2", provider, DEPARTURE, exit_dot, peers=configured)
     identifier = TrackIdentifier(register, {SOURCE: [r1], cam2: [r2]})
 
     for s in range(20, 24):
@@ -2521,7 +2379,7 @@ def test_track_identifier_normalises_outlines_for_exit_departures(tmp_path):
             moment = start + timedelta(seconds=10)
             return [(moment, "45", "visitEnded")] if moment > after else []
 
-    place = ProviderPlace("Robot 1", None, ExitRobot(), DEPARTURE, exit=(0.75, 0.25))
+    place = ProviderPlace("Robot 1", ExitRobot(), DEPARTURE, exit=(0.75, 0.25))
     register = register_of(tmp_path)
     identifier = TrackIdentifier(register, {SOURCE: [place]})
     image = np.zeros((100, 200, 3), np.uint8)

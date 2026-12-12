@@ -83,9 +83,10 @@ def test_an_individual_is_recognised_once_among_sightings_seen_together():
     ]
     beside = [{1}, {0}, set()]
 
-    surest, beside_it, alone = decide_together(rows, beside, [None] * 3, 0.3)
+    surest, beside_it, alone = decide_together(rows, beside, [None] * 3, 0.35)
 
     assert surest.recognised and surest.scores.argmax() == 1
+    assert surest.scores[1] == pytest.approx(0.9 - 0.65 * 0.2)
     # 412 stands beside it, so 233 is left without a close runner-up.
     assert beside_it.recognised and beside_it.scores.argmax() == 0
     assert beside_it.scores[1] == -np.inf
@@ -176,7 +177,18 @@ def test_the_threshold_check_never_asks_with_sightings_named_by_a_yes():
 
 
 def test_the_threshold_is_set_on_sightings_compared_as_new_tracks_are():
-    plain = self_set_threshold(herd([1, 2]), 0.99)
+    rng = np.random.default_rng(0)
+    axes = np.eye(4)
+    four = [
+        sighting(
+            name,
+            day,
+            *(unit(*(axes[i] + rng.normal(0, 0.05, 4))) for _ in range(3)),
+        )
+        for day in (1, 2)
+        for i, name in enumerate(("412", "233", "87", "15"))
+    ]
+    plain = self_set_threshold(four, 0.99)
     assert plain is not None
 
     def compare(sighting, known):
@@ -186,7 +198,7 @@ def test_the_threshold_is_set_on_sightings_compared_as_new_tracks_are():
             similarities[known.names.index(sighting.name)] += 0.2
         return similarities
 
-    assert self_set_threshold(herd([1, 2]), 0.99, compare=compare) == pytest.approx(
+    assert self_set_threshold(four, 0.99, compare=compare) == pytest.approx(
         plain + 0.2, abs=1e-6
     )
 
@@ -381,7 +393,7 @@ def test_find_suspects_flags_single_sighting_mislabel_without_quarantining():
     cands = {s.id for s in all_items}
     assert find_outliers(all_items, cands) == []
     gallery = Gallery.of(all_items)
-    suspects = find_suspects(all_items, cands, gallery, 0.35, [])
+    suspects = find_suspects(all_items, cands, gallery, 0.40, [])
     assert [(s.id, s.given, s.suggested, s.quarantined) for s in suspects] == [
         ("bad-99", "99", "20", False)
     ]

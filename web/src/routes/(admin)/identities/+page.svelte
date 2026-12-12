@@ -15,7 +15,13 @@
 	import PageHeader from '$lib/components/page-header.svelte';
 	import Pill from '$lib/components/pill.svelte';
 	import { plural, recentMoment } from '$lib/format';
-	import { canonicalName, DAYS_WANTED, isSeenFresh, placeCameraMode } from '$lib/individuals';
+	import {
+		canonicalName,
+		DAYS_WANTED,
+		isSeenFresh,
+		namingNotice,
+		placeCameraMode
+	} from '$lib/individuals';
 	import { errorMessage } from '$lib/remote-calls';
 	import type { Identity } from '$lib/live-preview';
 	import LiveNaming from '$lib/components/live-naming.svelte';
@@ -84,6 +90,17 @@
 	const followed = $derived(choice.presets.find(({ id }) => id === choice.followed?.id));
 	const followedMode = $derived(followed?.modes?.find(({ id }) => id === choice.followed?.mode));
 	const watching = $derived(choice.cameras.filter(({ source }) => choice.source.includes(source)));
+	const notice = $derived(
+		namingNotice(
+			recognised,
+			{
+				namedCount: overview.named.length,
+				namedDays: overview.namedDays,
+				hasColour: overview.hasColour
+			},
+			seenAcross
+		)
+	);
 	const unnamed = $derived(!provider && !overview.named.length);
 	const providerUnused = $derived(
 		Boolean(
@@ -289,14 +306,14 @@
 			<Alert.Description>{failure}</Alert.Description>
 		</Alert.Root>
 	{/if}
-	{#if recognised && overview.named.length === 1 && seenAcross.threshold === null}
+	{#if notice === 'second'}
 		<Alert.Root>
 			<Alert.Title>Name a second identity</Alert.Title>
 			<Alert.Description>
 				Alerts only suggest names until at least two identities have names.
 			</Alert.Description>
 		</Alert.Root>
-	{:else if recognised && overview.named.length && overview.namedDays < 2 && seenAcross.threshold === null}
+	{:else if notice === 'more-days'}
 		<Alert.Root>
 			<Alert.Title>Name sightings from one more day</Alert.Title>
 			<Alert.Description>
@@ -304,7 +321,7 @@
 				or two days. From then on they name the identities they are sure of.
 			</Alert.Description>
 		</Alert.Root>
-	{:else if recognised && overview.named.length && seenAcross.threshold === null}
+	{:else if notice === 'waiting'}
 		<Alert.Root>
 			<Alert.Title>Automatic naming is waiting</Alert.Title>
 			<Alert.Description>
@@ -312,11 +329,18 @@
 				surely enough. Name more of them on other days.
 			</Alert.Description>
 		</Alert.Root>
-	{:else if recognised && seenAcross.threshold !== null && seenAcross.gray?.threshold === null}
+	{:else if notice === 'night-waiting'}
 		<Alert.Root>
 			<Alert.Title>Night naming is waiting</Alert.Title>
 			<Alert.Description>
 				At night, alerts only suggest names for now. Naming some at night helps.
+			</Alert.Description>
+		</Alert.Root>
+	{:else if notice === 'day-waiting'}
+		<Alert.Root>
+			<Alert.Title>Day naming is waiting</Alert.Title>
+			<Alert.Description>
+				By day, alerts only suggest names for now. Naming some in daylight helps.
 			</Alert.Description>
 		</Alert.Root>
 	{:else if recognised && few.length}

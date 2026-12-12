@@ -702,9 +702,13 @@ class _Visit:
     they come: one every so often to keep, and while another individual is
     in the way one that only says whether the track still shows the same."""
 
-    def __init__(self, rules: PicturesConfig) -> None:
+    def __init__(self, rules: PicturesConfig, track_id: int | None = None) -> None:
         self.rules = rules
         self.pictures: list[_Seen] = []
+        # Track IDs belonging to this visit (initial track plus any `_take_over`
+        # continuations) and co-occurring neighbour tracks seen alongside them.
+        self.own_tracks: set[int] = set() if track_id is None else {track_id}
+        self.beside: set[int] = set()
         # When the last picture to keep was taken.
         self._clear: datetime | None = None
         # Its first pictures as the model sees them that says whether they
@@ -799,6 +803,7 @@ class _Sighting:
     id: str
     vectors: NDArray[np.float32]
     monochrome: bool = False
+    whole: bool = True
 
 
 class _Later:
@@ -1066,6 +1071,7 @@ class Register:
         # cached in memory so periodic reloads avoid reading every file again.
         self._later: dict[str, NDArray[np.float32]] = {}
         self._records: dict[str, SightingRecord] = {}
+        self._monochrome: dict[str, bool] = {}
         self._cached_vectors: dict[str, NDArray[np.float32]] = {}
         self._cached_gray: dict[str, tuple[NDArray[np.float32], bool]] = {}
         self._richer = 0
@@ -1114,6 +1120,34 @@ class Register:
         self._records[sighting_id] = record
         return record
 
+    def _is_monochrome_record(self, record: SightingRecord) -> bool:
+        if record.monochrome is not None:
+            return record.monochrome
+        cached = self._monochrome.get(record.id)
+        if cached is not None:
+            return cached
+        folder = self.sightings / record.id
+        if self.model is not None and (folder / f"gray-{self.model.key}.npy").exists():
+            self._monochrome[record.id] = False
+            return False
+        mono = True
+        for index in range(1, record.crops + 1):
+            image = cv2.imread(str(folder / f"crop-{index}.jpg"))
+            if image is None:
+                logger.warning(
+                    "Cannot inspect crop %d of legacy sighting %s for colour; "
+                    "treating as colour",
+                    index,
+                    record.id,
+                )
+                mono = False
+                break
+            if not _is_monochrome(np.asarray(image, np.uint8)):
+                mono = False
+                break
+        self._monochrome[record.id] = mono
+        return mono
+
     def _vectors(
         self, model: EmbeddingModel, sighting: Path, record: SightingRecord
     ) -> NDArray[np.float32]:
@@ -1157,6 +1191,10 @@ class Register:
                 )
         if loaded is not None:
             result = (loaded, False)
+        elif record.monochrome is True:
+            with self._lock:
+                vectors = self._vectors(model, folder, record)
+            result = (vectors, True)
         else:
             images = _raw_pictures(folder, record)
             if all(_is_monochrome(image) for image in images):
@@ -1338,6 +1376,33 @@ class Register:
                 self._provided = ProvidedFile.model_validate_json(content).names
         return self._provided
 
+    def _prune_caches(self, names: Collection[str]) -> None:
+        self._later = {k: v for k, v in self._later.items() if k in names}
+        self._records = {k: v for k, v in self._records.items() if k in names}
+        self._monochrome = {k: v for k, v in self._monochrome.items() if k in names}
+        self._cached_vectors = {
+            k: v for k, v in self._cached_vectors.items() if k in names
+        }
+        self._cached_gray = {k: v for k, v in self._cached_gray.items() if k in names}
+
+    def _colour_rows(
+        self, model: EmbeddingModel, names: Mapping[str, str]
+    ) -> tuple[list[tuple[str, str, SightingRecord, NDArray[np.float32]]], int]:
+        rows: list[tuple[str, str, SightingRecord, NDArray[np.float32]]] = []
+        monochrome_count = 0
+        for sighting_id, name in names.items():
+            record = self._record(sighting_id)
+            if record is None:
+                logger.warning("Named sighting %s no longer exists", sighting_id)
+                continue
+            if self._is_monochrome_record(record):
+                monochrome_count += 1
+                continue
+            row = self._named_row(model, sighting_id, name, record)
+            if row is not None:
+                rows.append(row)
+        return rows, monochrome_count
+
     def _load(self) -> Known:
         path = self.directory / "names.json"
         given = self._provided_names()
@@ -1378,31 +1443,8 @@ class Register:
                 discarded=discarded,
             )
         confirmed = frozenset(file.confirmed) & names.keys()
-        self._later = {
-            sighting: vectors
-            for sighting, vectors in self._later.items()
-            if sighting in names
-        }
-        self._records = {
-            sighting: record
-            for sighting, record in self._records.items()
-            if sighting in names
-        }
-        self._cached_vectors = {
-            sighting: vectors
-            for sighting, vectors in self._cached_vectors.items()
-            if sighting in names
-        }
-        self._cached_gray = {
-            sighting: cached
-            for sighting, cached in self._cached_gray.items()
-            if sighting in names
-        }
-        rows: list[tuple[str, str, SightingRecord, NDArray[np.float32]]] = []
-        for sighting_id, name in names.items():
-            row = self._named_row(model, sighting_id, name)
-            if row is not None:
-                rows.append(row)
+        self._prune_caches(names)
+        rows, monochrome_count = self._colour_rows(model, names)
         session_len = _session_length(
             record for sid, _, record, _ in rows if sid not in confirmed
         )
@@ -1439,14 +1481,17 @@ class Register:
             )
         )
         logger.info(
-            "Named individuals: %d from %d sighting(s) and %d later picture(s); "
-            "naming threshold %s",
+            "Named individuals: %d from %d colour sighting(s) and %d later picture(s)"
+            "%s; naming threshold %s",
             len(gallery.names),
             len(named),
             sum(
                 0 if sighting.later is None else len(sighting.later)
                 for sighting in named
             ),
+            f" ({monochrome_count} monochrome sighting(s) kept for infrared matching)"
+            if monochrome_count
+            else "",
             f"{'not set yet' if threshold is None else f'{threshold:.3f}'}"
             f"{' until recalculated' if async_threshold else ''}",
         )
@@ -1481,14 +1526,14 @@ class Register:
         return known
 
     def _named_row(
-        self, model: EmbeddingModel, sighting_id: str, name: str
+        self,
+        model: EmbeddingModel,
+        sighting_id: str,
+        name: str,
+        record: SightingRecord,
     ) -> tuple[str, str, SightingRecord, NDArray[np.float32]] | None:
-        """A named sighting with its embeddings, or None when it is gone or
-        its embeddings cannot be compared."""
-        record = self._record(sighting_id)
-        if record is None:
-            logger.warning("Named sighting %s no longer exists", sighting_id)
-            return None
+        """A named sighting with its embeddings, or None when its embeddings
+        cannot be compared."""
         vectors = self._vectors(model, self.sightings / sighting_id, record)
         if not _comparable(vectors):
             logger.warning(
@@ -1612,6 +1657,7 @@ class Register:
     def _remove(self, sighting: str) -> None:
         """Take a sighting's folder away whole, so readers never see it half gone."""
         self._records.pop(sighting, None)
+        self._monochrome.pop(sighting, None)
         self._cached_vectors.pop(sighting, None)
         self._cached_gray.pop(sighting, None)
         self._later.pop(sighting, None)
@@ -1816,6 +1862,27 @@ class Register:
             ]
         seen = (self.alike_of(sighting) for sighting in named)
         return [vectors for vectors in seen if vectors is not None]
+
+    def vectors_of(self, name: str, monochrome: bool) -> list[NDArray[np.float32]]:
+        """Usable recognition embeddings already kept under `name` in the same
+        colour or monochrome modality, skipping quarantined sightings."""
+        model = self.model
+        if model is None:
+            return []
+        with self._lock:
+            known = self._refresh()
+            result: list[NDArray[np.float32]] = []
+            for sighting_id, called in known.names.items():
+                if called != name or sighting_id in known.quarantined:
+                    continue
+                record = self._record(sighting_id)
+                if record is None or self._is_monochrome_record(record) != monochrome:
+                    continue
+                vectors = self._vectors(model, self.sightings / sighting_id, record)
+                usable = usable_rows(vectors)
+                if usable.any():
+                    result.append(vectors[usable])
+            return result
 
     def provide(self, sighting: str, given: Given) -> None:
         """Give a saved sighting the name its track had."""
@@ -2082,7 +2149,8 @@ class Register:
 class _Track:
     """A track's pictures until its sighting is submitted, then the sighting."""
 
-    def __init__(self, label: str, seen: datetime):
+    def __init__(self, label: str, seen: datetime, track_id: int | None = None):
+        self.id = track_id
         self.label = label
         self.first = seen
         self.last = seen
@@ -2331,6 +2399,7 @@ class TrackIdentifier:
         pictures: Sequence[_Seen],
         event_id: str | None = None,
         given: Given | None = None,
+        whole: bool = True,
     ) -> _Sighting | None:
         """Embed a track's pictures and save them as a sighting, on the register's
         thread; with the name the track had, if it had one."""
@@ -2359,32 +2428,80 @@ class TrackIdentifier:
             monochrome=monochrome,
         )
         self.register.save(record, [seen.picture for seen in pictures], vectors, given)
-        return _Sighting(record.id, vectors, monochrome)
+        return _Sighting(record.id, vectors, monochrome, whole)
 
-    def _unlike(self, name: str, visit: _Visit) -> Sequence[_Seen]:
-        """A visit's pictures to keep that are unlike every picture kept under
-        the name and every one of the visit before them that is, as the
-        likeness model sees them, on the register's thread. They end before
-        the first picture, kept or not, that is like none before it as
-        `Register.same` sees them: the tracker went on with another
-        individual."""
-        if not visit.pictures:
-            return []
-        pictures, same = visit.same(self.register.same)
-        same_ok = usable_rows(same)
+    def _filter_beside(
+        self,
+        name: str,
+        same: NDArray[np.float32],
+        clear: Sequence[int],
+        neighbours: Sequence[NDArray[np.float32]],
+        monochrome: bool,
+    ) -> list[int]:
+        own = self.register.vectors_of(name, monochrome)
+        kept_clear: list[int] = []
+        dropped = 0
+        for pos, index in enumerate(clear):
+            vector = same[index]
+            if pos > 0:
+                own_best = max(float((known @ vector).max()) for known in own)
+                other_best = max(float((other @ vector).max()) for other in neighbours)
+                if other_best > own_best:
+                    dropped += 1
+                    continue
+            own.append(vector[None])
+            kept_clear.append(index)
+        if dropped:
+            logger.info(
+                "Left out %d of %d picture(s) of %s that looked more like a neighbour",
+                dropped,
+                len(clear),
+                name,
+            )
+        return kept_clear
+
+    def _beside_vectors(
+        self, others: Sequence[_Track], name: str
+    ) -> dict[bool, list[NDArray[np.float32]]]:
+        beside: dict[bool, list[NDArray[np.float32]]] = {}
+        if not others:
+            return beside
+        with self._lock:
+            distinct = [
+                other
+                for other in others
+                if other.given is None or other.given.name != name
+            ]
+        for other in distinct:
+            if (other_saved := other.saved) is None or not other_saved.whole:
+                continue
+            usable = usable_rows(other_saved.vectors)
+            if usable.any():
+                beside.setdefault(other_saved.monochrome, []).append(
+                    other_saved.vectors[usable]
+                )
+        return beside
+
+    def _cut_on_switch(
+        self,
+        name: str,
+        pictures: Sequence[_Seen],
+        same: NDArray[np.float32],
+        same_ok: NDArray[np.bool_],
+    ) -> list[int]:
         clear = [
             index
             for index, seen in enumerate(pictures)
             if seen.clear and same_ok[index]
         ]
-        rules = self.register.rules
         prior = [0] if same_ok[0] else []
         for index in range(1, len(pictures)):
             if not same_ok[index]:
                 continue
             if (
                 prior
-                and float((same[prior] @ same[index]).max()) < rules.visit.same_min
+                and float((same[prior] @ same[index]).max())
+                < self.register.rules.visit.same_min
             ):
                 logger.info(
                     "The track of %s went on with another individual: %d of its "
@@ -2393,12 +2510,42 @@ class TrackIdentifier:
                     sum(later >= index for later in clear),
                     len(clear),
                 )
-                clear = [earlier for earlier in clear if earlier < index]
-                break
+                return [earlier for earlier in clear if earlier < index]
             prior.append(index)
+        return clear
+
+    def _unlike(
+        self,
+        name: str,
+        visit: _Visit,
+        beside: Mapping[bool, Sequence[NDArray[np.float32]]] | None = None,
+    ) -> Sequence[_Seen]:
+        """A visit's pictures to keep that are unlike every picture kept under
+        the name and every one of the visit before them that is, as the
+        likeness model sees them, on the register's thread. They end before
+        the first picture, kept or not, that is like none before it as
+        `Register.same` sees them: the tracker went on with another
+        individual. When a recognition model is configured, pictures after the
+        first that look closer to a co-occurring neighbour track's sighting than
+        to this individual's own pictures are also skipped."""
+        if not visit.pictures:
+            return []
+        pictures, same = visit.same(self.register.same)
+        same_ok = usable_rows(same)
+        clear = self._cut_on_switch(name, pictures, same, same_ok)
         if not clear:
             return []
+        visit_mono = _is_monochrome(pictures[clear[0]].picture)
+        clear = [
+            index
+            for index in clear
+            if _is_monochrome(pictures[index].picture) == visit_mono
+        ]
         recognising = self.register.model is not None
+        if recognising and beside and (neighbours := beside.get(visit_mono)):
+            clear = self._filter_beside(name, same, clear, neighbours, visit_mono)
+            if not clear:
+                return []
         alike = (
             self.register.alike(
                 [_masked(pictures[i].picture, pictures[i].outline) for i in clear]
@@ -2406,6 +2553,7 @@ class TrackIdentifier:
             if recognising
             else same[clear]
         )
+        rules = self.register.rules
         kept = self.register.kept_of(name)
         unlike: list[_Seen] = []
         for index, vector in zip(clear, alike, strict=True):
@@ -2423,11 +2571,14 @@ class TrackIdentifier:
     def _save(
         self, source: str, track_id: int, track: _Track, event_id: str | None = None
     ) -> Future[_Sighting | None]:
+        whole = track.pictures.whole
         pictures = track.pictures.chosen()
         track.pictures = _Pictures()
         label, seen = track.label, track.first
         track.sighting = self.register.submit(
-            lambda: self._keep(source, track_id, label, seen, pictures, event_id)
+            lambda: self._keep(
+                source, track_id, label, seen, pictures, event_id, whole=whole
+            )
         )
         track.sighting.add_done_callback(_report_failure)
         track.asked = track.kept = track.last
@@ -2532,7 +2683,9 @@ class TrackIdentifier:
         if (before and before.name) == (after and after.name):
             return
         self._together[source] = self._together.get(source, 0) + 1
-        track.leaving = None if after is None else (at, _Visit(self.register.rules))
+        track.leaving = (
+            None if after is None else (at, _Visit(self.register.rules, track.id))
+        )
 
         def rename() -> None:
             named, track.named = track.named, []
@@ -2569,9 +2722,14 @@ class TrackIdentifier:
             return
         track.leaving = None
         label = track.label
+        tracks = self._tracks.get(source, {})
+        beside_ids = (visit.beside | track.beside) - visit.own_tracks - {track_id}
+        others = [tracks[other] for other in beside_ids if other in tracks]
 
         def keep() -> None:
-            chosen = self._unlike(given.name, visit)
+            chosen = self._unlike(
+                given.name, visit, self._beside_vectors(others, given.name)
+            )
             missed = ", ".join(
                 f"{count} {why}" for why, count in visit.missed.most_common()
             )
@@ -2651,6 +2809,8 @@ class TrackIdentifier:
                     and track.given is None
                 )
                 if same:
+                    leaving[1].own_tracks.add(new_id)
+                    leaving[1].beside |= old.beside
                     track.person, track.provided = old.person, old.provided
                     track.leaving, track.named = leaving, old.named
                     old.person = old.provided = old.leaving = None
@@ -2802,7 +2962,7 @@ class TrackIdentifier:
             for track_id, label, box in tracked:
                 track = tracks.get(track_id)
                 if track is None:
-                    track = tracks[track_id] = _Track(label, now)
+                    track = tracks[track_id] = _Track(label, now, track_id)
                     self._take_over(
                         source, tracks, seen, track_id, track, observation, box
                     )
@@ -3152,7 +3312,9 @@ class TrackIdentifier:
                 seen.add(track_id)
                 order[track_id] = None
                 if track_id not in watched:
-                    track = fresh.setdefault(track_id, _Track(label, observation.date))
+                    track = fresh.setdefault(
+                        track_id, _Track(label, observation.date, track_id)
+                    )
                     track.last = observation.date
                     track.pictures.add(observation, box)
             pictures.append(seen)

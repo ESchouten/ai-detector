@@ -4706,3 +4706,11 @@ msgstr "点按个体从 {0} 出来的位置，就在门外。摄像头在那里�
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No place of the identity provider is on a camera yet. Choose a camera for each place below."
 msgstr "身份提供方的地点尚未关联到任何摄像头。请在下方为每个地点选择摄像头。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Day naming is waiting"
+msgstr "白天命名正在等待中"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
+msgstr "白天警报目前仅提供名称建议，在日光下命名一些个体会有所帮助。"

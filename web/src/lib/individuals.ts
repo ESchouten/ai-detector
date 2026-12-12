@@ -141,6 +141,29 @@ export interface IndividualsOverview {
 	named: NamedIndividual[];
 	/** On how many days the named sightings were seen; recognition needs two. */
 	namedDays: number;
+	/** Whether at least one named sighting is non-monochrome (colour or legacy unknown). */
+	hasColour: boolean;
+}
+
+export type NamingNotice =
+	'second' | 'more-days' | 'waiting' | 'night-waiting' | 'day-waiting' | null;
+
+export function namingNotice(
+	recognised: boolean,
+	overview: { namedCount: number; namedDays: number; hasColour: boolean },
+	seen: Pick<SeenAcross, 'threshold' | 'gray'>
+): NamingNotice {
+	if (!recognised) return null;
+	const colourReady = seen.threshold !== null;
+	const grayReady = seen.gray?.threshold != null;
+	if (colourReady || grayReady) {
+		if (colourReady && seen.gray?.threshold === null) return 'night-waiting';
+		if (!colourReady && overview.hasColour) return 'day-waiting';
+		return null;
+	}
+	if (overview.namedCount === 0) return null;
+	if (overview.namedCount === 1) return 'second';
+	return overview.namedDays < 2 ? 'more-days' : 'waiting';
 }
 
 export const sightingIdInput = v.pipe(v.string(), v.regex(/^[a-f0-9]{32}$/));

@@ -4727,3 +4727,11 @@ msgstr "Bir bireyin {0} adlı yerden çıktığı noktaya, kapısının hemen d�
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No place of the identity provider is on a camera yet. Choose a camera for each place below."
 msgstr "Kimlik sağlayıcısının hiçbir yeri henüz bir kamerada değil. Aşağıda her yer için bir kamera seçin."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Day naming is waiting"
+msgstr "Gündüz adlandırma bekliyor"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
+msgstr "Gündüzleri uyarılar şimdilik yalnızca ad öneriyor. Gün ışığında birkaç tanesini adlandırmak yardımcı olur."

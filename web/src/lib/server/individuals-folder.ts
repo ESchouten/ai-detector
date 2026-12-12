@@ -446,11 +446,13 @@ export class IndividualsFolder {
 		const byName = new Map<string, { id: string; seen: string }[]>();
 		const providedNames = new Set<string>();
 		const allDays = new Set<string>();
+		let hasColour = false;
 		summaries.forEach((summary, index) => {
 			if (!summary) return;
 			const id = namedIds[index];
 			const name = names[id];
 			allDays.add(day(summary.seen));
+			if (summary.monochrome !== true) hasColour = true;
 			if (provided[id]?.name === name) providedNames.add(name);
 			const group = byName.get(name);
 			if (group) group.push({ id, seen: summary.seen });
@@ -472,7 +474,8 @@ export class IndividualsFolder {
 		return {
 			unnamed,
 			named: individuals,
-			namedDays: allDays.size
+			namedDays: allDays.size,
+			hasColour
 		};
 	}
 

@@ -4767,3 +4767,11 @@ msgstr "Dotknij miejsca, w którym osobnik wychodzi z: {0}, tuż za bramką. Oso
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No place of the identity provider is on a camera yet. Choose a camera for each place below."
 msgstr "Żadne miejsce ze źródła nazw nie jest jeszcze przypisane do kamery. Wybierz kamerę dla każdego miejsca poniżej."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Day naming is waiting"
+msgstr "Nazywanie w dzień czeka"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
+msgstr "W dzień powiadomienia na razie tylko podpowiadają nazwy. Nazwanie kilku osobników przy świetle dziennym pomaga."

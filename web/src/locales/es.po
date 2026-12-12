@@ -4747,3 +4747,11 @@ msgstr "Toque donde un individuo sale de {0}, justo fuera de su puerta. El indiv
 #: src/routes/(admin)/identities/+page.svelte
 msgid "No place of the identity provider is on a camera yet. Choose a camera for each place below."
 msgstr "Todavía ningún lugar del proveedor de identidad está en una cámara. Elija una cámara para cada lugar abajo."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Day naming is waiting"
+msgstr "La asignación diurna está en espera"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
+msgstr "De día las alertas solo sugieren nombres por ahora. Nombrar algunas con luz del día ayuda."

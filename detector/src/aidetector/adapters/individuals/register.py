@@ -47,6 +47,7 @@ from aidetector.adapters.individuals.records import (
     Tally,
 )
 from aidetector.adapters.individuals.scoring import (
+    HOLD_MARGIN,
     QUERY_CROPS_MAX,
     Calibration,
     Decision,
@@ -110,6 +111,10 @@ IR_GAIN_MAX = 3.0
 # distinct hours.
 DAY_ONE_HOURS = 3
 CROSS_DAY_SHARE = 0.5
+# Minimum distinct natively monochrome asking sightings before greyscale
+# calibration enforces the target precision on native infrared queries alone,
+# preventing easier grey-converted daytime sightings from masking IR errors.
+GRAY_MONO_ASK_MIN = 20
 # Above this many named sightings, recompute the naming threshold off the lock.
 SYNC_THRESHOLD_MAX = 50
 # Source-time interval between live cross-camera seen.json snapshots when active
@@ -268,6 +273,34 @@ def _covered(box: BoundingBox, others: Sequence[BoundingBox]) -> bool:
         if width > 0 and height > 0 and width * height > COVERED * area:
             return True
     return False
+
+
+def _overlaps_any(box: BoundingBox, others: Sequence[BoundingBox]) -> bool:
+    for other in others:
+        if other is box:
+            continue
+        if min(box.x2, other.x2) > max(box.x1, other.x1) and min(
+            box.y2, other.y2
+        ) > max(box.y1, other.y1):
+            return True
+    return False
+
+
+def _is_clear_outline(observation: Observation, box: BoundingBox) -> bool:
+    """Whether `box` lies strictly inside frame edges and has at most `COVERED`
+    of its area under other boxes' outlines (avoiding starving oblique
+    neighbours whose boxes overlap before their bodies do)."""
+    frame_height, frame_width = observation.image.shape[:2]
+    if (
+        box.x1 <= EDGE
+        or box.y1 <= EDGE
+        or box.x2 >= frame_width - EDGE
+        or box.y2 >= frame_height - EDGE
+    ):
+        return False
+    if not _overlaps_any(box, observation.boxes):
+        return True
+    return _under(box, observation.boxes) <= COVERED
 
 
 def _under(box: BoundingBox, others: Sequence[BoundingBox]) -> float:
@@ -483,6 +516,41 @@ def _quarantine(
         suffix,
     )
     return [sighting for sighting in raw if sighting.id not in dropped], outliers
+
+
+def _gray_threshold(
+    calibration: Calibration,
+    calibration_named: Sequence[NamedSighting],
+    monochrome_ids: Collection[str],
+    precision: float,
+) -> tuple[float | None, Calibration, str]:
+    """Enforce `precision` on natively monochrome infrared queries alone once
+    at least `GRAY_MONO_ASK_MIN` distinct native IR asking sightings exist in
+    `calibration_named`, preventing easier grey-converted daytime sightings
+    from masking IR errors even when IR is a small minority of `ASKED_MAX`."""
+    threshold = calibration.threshold
+    if threshold is None or not monochrome_ids:
+        return threshold, calibration, "infrared"
+    mono_asking = sum(
+        1
+        for sighting in calibration_named
+        if sighting.asks and sighting.id in monochrome_ids
+    )
+    if mono_asking < GRAY_MONO_ASK_MIN:
+        return threshold, calibration, "infrared"
+    total_asking = sum(1 for sighting in calibration_named if sighting.asks)
+    if mono_asking == total_asking:
+        return threshold, calibration, "infrared"
+    mono_named = [
+        replace(sighting, asks=sighting.asks and sighting.id in monochrome_ids)
+        for sighting in calibration_named
+    ]
+    mono_calibration = calibrate(mono_named, precision)
+    if not mono_calibration.answers:
+        return threshold, calibration, "infrared"
+    if mono_calibration.threshold is None:
+        return None, mono_calibration, "native infrared"
+    return max(threshold, mono_calibration.threshold), calibration, "infrared"
 
 
 def _log_unset_threshold(
@@ -1151,6 +1219,7 @@ class Register:
                     rows.append((sighting_id, name, record))
         named: list[NamedSighting] = []
         seen_by_id: dict[str, str] = {}
+        monochrome_ids: set[str] = set()
         means: list[NDArray[np.float32]] = []
         for sighting_id, name, record in rows:
             try:
@@ -1164,6 +1233,8 @@ class Register:
                     self._later_vectors(model.key, sighting_id) if monochrome else None
                 )
             seen_by_id[sighting_id] = record.seen
+            if monochrome:
+                monochrome_ids.add(sighting_id)
             named.append(
                 NamedSighting(
                     sighting_id,
@@ -1181,8 +1252,12 @@ class Register:
         centre = np.mean(means, axis=0) if means else None
         gallery = Gallery.of(clean_named, centre)
         calibration = calibrate(calibration_named, self.precision)
-        threshold = calibration.threshold
-        _log_unset_threshold("infrared", calibration, calibration_named, self.precision)
+        threshold, logged_calibration, log_kind = _gray_threshold(
+            calibration, calibration_named, monochrome_ids, self.precision
+        )
+        _log_unset_threshold(
+            log_kind, logged_calibration, calibration_named, self.precision
+        )
         gray_suspects = _to_suspect_records(
             find_suspects(
                 clean_named,
@@ -2101,6 +2176,7 @@ def _decide(
     similarities: Callable[[_Track, _Sighting], NDArray[np.float32]],
     threshold: float | None,
     gallery: Gallery | None = None,
+    held: Mapping[int, str] | None = None,
 ) -> dict[int, Individual]:
     names = (known.gallery if gallery is None else gallery).names
     if not names:
@@ -2112,9 +2188,12 @@ def _decide(
     position = {track_id: index for index, track_id in enumerate(order)}
     number = {name: index for index, name in enumerate(names)}
     given = []
+    previous = []
     for track_id in order:
         track, _ = saved[track_id]
         given.append(None if track.given is None else number.get(track.given.name))
+        prev = None if held is None else held.get(track_id)
+        previous.append(None if prev is None else number.get(prev))
     decisions = decide_together(
         [similarities(track, sighting) for track, sighting in saved.values()],
         [
@@ -2123,6 +2202,8 @@ def _decide(
         ],
         given,
         threshold,
+        held=previous,
+        release=HOLD_MARGIN,
     )
     return {
         track_id: _called(
@@ -3194,7 +3275,7 @@ class TrackIdentifier:
         observation: Observation,
         box: BoundingBox,
     ) -> None:
-        """Embed one more picture of a saved track, when the model has time."""
+        """Embed one more clear picture of a saved track, when the model has time."""
         model = self.register.model
         if (
             model is None
@@ -3203,6 +3284,8 @@ class TrackIdentifier:
         ):
             return
         track.asked = observation.date
+        if not _is_clear_outline(observation, box):
+            return
         picture, outline = _cut(observation.image, box)
         others = [tracks[other] for other in track.beside if other in tracks]
 
@@ -3602,23 +3685,20 @@ class TrackIdentifier:
             and naming.gray is gray_gallery
         ):
             return naming.live if include_carried else naming.individuals
-        if not mono:
-            individuals = _decide(
-                saved,
+        color = (
+            saved
+            if not mono
+            else {k: v for k, v in saved.items() if not v[1].monochrome}
+        )
+        individuals: dict[int, Individual] = {}
+        if color:
+            individuals |= _decide(
+                color,
                 known,
                 lambda track, sighting: track.similarities(known, sighting),
                 known.threshold,
             )
-        else:
-            color = {k: v for k, v in saved.items() if not v[1].monochrome}
-            individuals = {}
-            if color:
-                individuals |= _decide(
-                    color,
-                    known,
-                    lambda track, sighting: track.similarities(known, sighting),
-                    known.threshold,
-                )
+        if mono:
             if gray is None:
                 individuals |= _decide(
                     mono,
@@ -3638,13 +3718,31 @@ class TrackIdentifier:
                     g_threshold,
                     gallery=g_gallery,
                 )
+        # Live-only hysteresis for colour tracks while `known` stays unchanged;
+        # delivered events (`individuals`) always require the full threshold.
+        prev_colour_held = (
+            naming.model_names
+            if naming is not None and naming.known is known and naming.model_names
+            else None
+        )
+        if color and prev_colour_held:
+            live_base = dict(individuals)
+            live_base |= _decide(
+                color,
+                known,
+                lambda track, sighting: track.similarities(known, sighting),
+                known.threshold,
+                held=prev_colour_held,
+            )
+        else:
+            live_base = individuals
         model_names = {
             track_id: ind.name
-            for track_id, ind in individuals.items()
+            for track_id, ind in live_base.items()
             if ind.name is not None and saved[track_id][0].given is None
         }
         live, invalid = _apply_carried(
-            individuals, saved, tracks, known, model_names, beside
+            live_base, saved, tracks, known, model_names, beside
         )
         self._clear_invalid_carried(source, invalid, known, heard)
         self._named[source] = _Naming(

@@ -72,10 +72,12 @@ OUTLIER_SURE_OWN_MAX = 0.15
 OUTLIER_SURE_OTHER_MIN_SIM = 0.60
 OUTLIER_SURE_DIFF_MAX = -0.55
 # Stricter duplicate-alias quarantine for provider-named individuals with fewer
-# than OUTLIER_OWN_MIN distinct sessions. Reuses OUTLIER_OWN_MIN as the matched
-# individual's session floor so same-day sightings cannot erase another
-# newly-seen individual, and OUTLIER_DIFF_MAX when a cross-session peer
-# sighting exists for the given name.
+# than OUTLIER_OWN_MIN distinct sessions. Requires at least OUTLIER_OWN_MIN
+# total sightings for the matched individual, match evidence reaching
+# OUTLIER_DUP_OTHER_MIN_SIM in at least OUTLIER_OTHER_MIN distinct sessions of
+# that individual (so a same-day mislabel cluster under another name cannot
+# quarantine a clean newcomer on any day), and OUTLIER_DIFF_MAX when a
+# cross-session peer sighting exists for the given name.
 OUTLIER_DUP_MIN_NAMES = 6
 OUTLIER_DUP_OTHER_MIN_SIM = 0.70
 OUTLIER_DUP_GAP_MIN = 0.30
@@ -143,6 +145,37 @@ class Adaptation:
     centre: NDArray[np.float64]
     directions: NDArray[np.float64]
     factors: NDArray[np.float64]
+    _centre32: NDArray[np.float32] = field(init=False, repr=False, compare=False)
+    _transform32: NDArray[np.float32] | None = field(
+        init=False, repr=False, compare=False
+    )
+    _dirs32: NDArray[np.float32] | None = field(init=False, repr=False, compare=False)
+    _scaled_dirs32: NDArray[np.float32] | None = field(
+        init=False, repr=False, compare=False
+    )
+
+    def __post_init__(self) -> None:
+        dims, rank = self.directions.shape
+        object.__setattr__(self, "_centre32", self.centre.astype(np.float32))
+        # Choose dense vs low-rank strictly from (rank, dims) — never batch
+        # size — so live queries and batched calibration apply the same float32
+        # operator.
+        if rank * 2 >= dims:
+            transform = (
+                np.eye(dims, dtype=np.float64)
+                + (self.directions * self.factors) @ self.directions.T
+            ).astype(np.float32)
+            object.__setattr__(self, "_transform32", transform)
+            object.__setattr__(self, "_dirs32", None)
+            object.__setattr__(self, "_scaled_dirs32", None)
+        else:
+            object.__setattr__(self, "_transform32", None)
+            object.__setattr__(self, "_dirs32", self.directions.astype(np.float32))
+            object.__setattr__(
+                self,
+                "_scaled_dirs32",
+                (self.directions * self.factors).astype(np.float32),
+            )
 
     @classmethod
     def of(
@@ -203,10 +236,14 @@ class Adaptation:
         usable = usable_rows(vectors)
         if not usable.any():
             return adapted
-        moved = vectors[usable].astype(np.float64) - self.centre
-        moved += ((moved @ self.directions) * self.factors) @ self.directions.T
+        moved = vectors[usable] - self._centre32
+        if self._transform32 is not None:
+            moved = moved @ self._transform32
+        else:
+            assert self._scaled_dirs32 is not None and self._dirs32 is not None
+            moved = moved + (moved @ self._scaled_dirs32) @ self._dirs32.T
         norms = np.linalg.norm(moved, axis=1, keepdims=True)
-        adapted[usable] = (moved / np.maximum(norms, 1e-12)).astype(np.float32)
+        adapted[usable] = moved / np.maximum(norms, np.float32(1e-12))
         return adapted
 
 
@@ -346,9 +383,16 @@ class Gallery:
 
 
 def _pool_rows(
-    similarity: NDArray[np.float32], offsets: NDArray[np.intp], count: int
+    similarity: NDArray[np.float32],
+    offsets: NDArray[np.intp],
+    count: int,
 ) -> NDArray[np.float32]:
-    per_row = np.empty((similarity.shape[0], count), np.float32)
+    """Pool each row's top-`NEAREST` similarities per owner, consuming
+    `similarity` in place (callers must pass a freshly allocated buffer)."""
+    n_rows = similarity.shape[0]
+    per_row = np.empty((n_rows, count), np.float32)
+    rows = np.arange(n_rows)
+    inv_k = np.float32(1.0 / NEAREST)
     for owner in range(count):
         own = similarity[:, offsets[owner] : offsets[owner + 1]]
         cols = own.shape[1]
@@ -357,9 +401,12 @@ def _pool_rows(
         elif cols <= NEAREST:
             per_row[:, owner] = own.mean(axis=1)
         else:
-            per_row[:, owner] = np.partition(own, cols - NEAREST, axis=1)[
-                :, -NEAREST:
-            ].mean(axis=1)
+            acc = np.zeros(n_rows, np.float32)
+            for _ in range(NEAREST):
+                best = own.argmax(axis=1)
+                acc += own[rows, best]
+                own[rows, best] = -np.inf
+            per_row[:, owner] = acc * inv_k
     return per_row
 
 
@@ -488,21 +535,30 @@ def _best_other(
     return best_sim, second_sim, best_name
 
 
-def _cross_session_peers(
+def _matched_sessions(
     pos: int,
+    owner_name: str,
     ordered: Sequence[NamedSighting],
     starts: NDArray[np.intp],
     sub: NDArray[np.float32],
-) -> NDArray[np.float32] | None:
-    target = ordered[pos]
-    parts = [
-        sub[:, int(starts[other]) : int(starts[other + 1])]
-        for other, candidate in enumerate(ordered)
-        if other != pos
-        and candidate.name == target.name
-        and candidate.session != target.session
-    ]
-    return np.concatenate(parts, axis=1) if parts else None
+    usable_mask: NDArray[np.bool_],
+    min_sim: float,
+) -> int:
+    """Count distinct sessions of `owner_name` whose usable embeddings reach
+    `min_sim` against `ordered[pos]`."""
+    by_session: defaultdict[str, list[NDArray[np.float32]]] = defaultdict(list)
+    for other, candidate in enumerate(ordered):
+        if other == pos or candidate.name != owner_name:
+            continue
+        start, end = int(starts[other]), int(starts[other + 1])
+        cols = sub[:, start:end][:, usable_mask[start:end]]
+        if cols.shape[1] > 0:
+            by_session[candidate.session].append(cols)
+    return sum(
+        1
+        for parts in by_session.values()
+        if _top_mean(np.concatenate(parts, axis=1)) >= min_sim
+    )
 
 
 def _check_outlier(
@@ -572,7 +628,20 @@ def _check_outlier(
         or len(names) < OUTLIER_DUP_MIN_NAMES
     ):
         return None
-    peer_cols = _cross_session_peers(pos, ordered, starts, sub)
+    peer_parts = [
+        cols
+        for other, candidate in enumerate(ordered)
+        if other != pos
+        and candidate.name == sighting.name
+        and candidate.session != sighting.session
+        and (
+            cols := sub[:, int(starts[other]) : int(starts[other + 1])][
+                :, usable_mask[int(starts[other]) : int(starts[other + 1])]
+            ]
+        ).shape[1]
+        > 0
+    ]
+    peer_cols = np.concatenate(peer_parts, axis=1) if peer_parts else None
     # Use 0.0 when no independent cross-session peer exists so sort keys and
     # Suspect.strength remain finite (same-session track splits cannot release
     # each other).
@@ -586,9 +655,20 @@ def _check_outlier(
     )
     if (
         peer_disagrees
-        and session_counts[best_name] >= OUTLIER_OWN_MIN
+        and session_counts[best_name] >= OUTLIER_OTHER_MIN
+        and counts[best_name] >= OUTLIER_OWN_MIN
         and best_sim >= OUTLIER_DUP_OTHER_MIN_SIM
         and best_sim - second_sim >= OUTLIER_DUP_GAP_MIN
+        and _matched_sessions(
+            pos,
+            best_name,
+            ordered,
+            starts,
+            sub,
+            usable_mask,
+            OUTLIER_DUP_OTHER_MIN_SIM,
+        )
+        >= OUTLIER_OTHER_MIN
     ):
         return (
             Outlier(

@@ -217,6 +217,9 @@ LOOKING = 1.0
 PERSON = "person"
 
 
+_ColourKey = tuple[str, tuple[tuple[str, str, bool, bool, int, int], ...]]
+
+
 @dataclass(frozen=True)
 class Known:
     signature: tuple[int, int, int] | None
@@ -238,6 +241,12 @@ class Known:
     # greyscale gallery so colour evidence holds without making greyscale flags
     # sticky across rebuilds.
     colour_quarantined: frozenset[str] = frozenset()
+    # Colour-gallery suspects only, preserved separately from merged `suspects`
+    # so pure-infrared reloads and background calibrations never lose or resurrect them.
+    colour_suspects: tuple[SuspectSighting, ...] = ()
+    # Immutable fingerprint of the colour sightings and model that built
+    # `gallery`, letting pure-infrared reloads reuse the colour gallery and threshold.
+    colour_key: _ColourKey | None = None
 
 
 _NOTHING_KNOWN = Known(None, {}, Gallery.of(()), None)
@@ -1062,6 +1071,9 @@ class Register:
         self._monochrome: dict[str, bool] = {}
         self._cached_vectors: dict[str, NDArray[np.float32]] = {}
         self._cached_gray: dict[str, tuple[NDArray[np.float32], bool]] = {}
+        self._cache_rev = 0
+        self._vectors_rev: dict[str, int] = {}
+        self._later_rev: dict[str, int] = {}
         self._richer = 0
         # Background threshold recomputation (for large galleries) and lazy
         # greyscale gallery builds for monochrome infrared matching.
@@ -1152,6 +1164,8 @@ class Register:
             vectors = model.embed(_model_pictures(sighting, record))
             _save_npy(stored, vectors)
         self._cached_vectors[record.id] = vectors
+        self._cache_rev += 1
+        self._vectors_rev[record.id] = self._cache_rev
         return vectors
 
     def _gray_vectors(
@@ -1272,14 +1286,20 @@ class Register:
         with self._lock:
             self._gray_outliers = gray_quarantined
             self._gray_suspects = gray_suspects
-            if self._known.signature == known.signature and (
-                gray_suspects or gray_quarantined
-            ):
-                self._known = replace(
-                    self._known,
-                    suspects=_merge_suspects(self._known.suspects, gray_suspects),
-                    quarantined=self._known.quarantined | gray_quarantined,
+            if self._known.signature == known.signature:
+                merged_suspects = _merge_suspects(
+                    self._known.colour_suspects, gray_suspects
                 )
+                merged_quarantined = self._known.colour_quarantined | gray_quarantined
+                if (
+                    merged_suspects != self._known.suspects
+                    or merged_quarantined != self._known.quarantined
+                ):
+                    self._known = replace(
+                        self._known,
+                        suspects=merged_suspects,
+                        quarantined=merged_quarantined,
+                    )
         self._gray_cache = (known.signature, gallery, threshold)
         logger.info(
             "Infrared greyscale gallery: %d individual(s) from %d sighting(s); "
@@ -1356,6 +1376,8 @@ class Register:
             usable = usable_rows(vectors)
             norms = np.linalg.norm(vectors[usable], axis=1, keepdims=True)
             self._later[sighting] = vectors[usable] / norms
+            self._cache_rev += 1
+            self._later_rev[sighting] = self._cache_rev
         return self._later[sighting]
 
     def _provided_names(self) -> dict[str, Given]:
@@ -1376,6 +1398,8 @@ class Register:
             k: v for k, v in self._cached_vectors.items() if k in names
         }
         self._cached_gray = {k: v for k, v in self._cached_gray.items() if k in names}
+        self._vectors_rev = {k: v for k, v in self._vectors_rev.items() if k in names}
+        self._later_rev = {k: v for k, v in self._later_rev.items() if k in names}
 
     def _colour_rows(
         self, model: EmbeddingModel, names: Mapping[str, str]
@@ -1437,6 +1461,46 @@ class Register:
         confirmed = frozenset(file.confirmed) & names.keys()
         self._prune_caches(names)
         rows, monochrome_count = self._colour_rows(model, names)
+        provided_ids = frozenset(provided)
+        later_by_id = {
+            sighting_id: self._later_vectors(model.key, sighting_id)
+            for sighting_id, _, _, _ in rows
+        }
+        colour_key: _ColourKey = (
+            model.key,
+            tuple(
+                sorted(
+                    (
+                        sighting_id,
+                        name,
+                        sighting_id in confirmed,
+                        sighting_id in provided_ids,
+                        self._vectors_rev.get(sighting_id, 0),
+                        self._later_rev.get(sighting_id, 0),
+                    )
+                    for sighting_id, name, _, _ in rows
+                )
+            ),
+        )
+        gray_suspects = tuple(
+            item for item in self._gray_suspects if item.id in provided_ids
+        )
+        gray_quarantined = self._gray_outliers & provided_ids
+        if self._known.colour_key == colour_key:
+            return Known(
+                signature,
+                names,
+                self._known.gallery,
+                self._known.threshold,
+                provided_ids,
+                confirmed,
+                discarded,
+                _merge_suspects(self._known.colour_suspects, gray_suspects),
+                self._known.colour_quarantined | gray_quarantined,
+                self._known.colour_quarantined,
+                self._known.colour_suspects,
+                colour_key,
+            )
         raw_named = _thin_later(
             [
                 NamedSighting(
@@ -1444,14 +1508,13 @@ class Register:
                     name,
                     record.seen[:10],
                     vectors,
-                    self._later_vectors(model.key, sighting_id),
+                    later_by_id[sighting_id],
                     sighting_id not in confirmed,
                 )
                 for sighting_id, name, record, vectors in rows
             ]
         )
         seen_by_id = {sighting_id: record.seen for sighting_id, _, record, _ in rows}
-        provided_ids = frozenset(provided)
         clean_named, outliers = _quarantine(raw_named, provided_ids)
         named = _calibration_sightings(clean_named, seen_by_id)
         # Centre on the clean named sightings so live scores match calibration.
@@ -1461,7 +1524,7 @@ class Register:
         threshold = (
             self._known.threshold if calibration is None else calibration.threshold
         )
-        suspects = _to_suspect_records(
+        colour_suspects = _to_suspect_records(
             find_suspects(
                 named,
                 provided_ids,
@@ -1487,12 +1550,9 @@ class Register:
             f"{' until recalculated' if async_threshold else ''}",
         )
         _log_unset_threshold("colour", calibration, named, self.precision)
-        gray_suspects = tuple(
-            item for item in self._gray_suspects if item.id in provided_ids
-        )
-        suspects = _merge_suspects(suspects, gray_suspects)
+        suspects = _merge_suspects(colour_suspects, gray_suspects)
         colour_quarantined = frozenset(item.id for item in outliers)
-        quarantined = colour_quarantined | (self._gray_outliers & provided_ids)
+        quarantined = colour_quarantined | gray_quarantined
         known = Known(
             signature,
             names,
@@ -1504,6 +1564,8 @@ class Register:
             suspects,
             quarantined,
             colour_quarantined,
+            colour_suspects,
+            colour_key,
         )
         if async_threshold:
             self._thresholds.submit(
@@ -1537,24 +1599,28 @@ class Register:
     ) -> None:
         """Recompute the embedding threshold off `self._lock` for large galleries."""
         with self._lock:
-            if self._known.signature != known.signature:
+            if self._known.gallery is not known.gallery:
                 return
         calibration = calibrate(named, self.precision)
         threshold = calibration.threshold
-        suspects = _to_suspect_records(
+        colour_suspects = _to_suspect_records(
             find_suspects(
                 named, known.provided, known.gallery, threshold, outliers, SUSPECTS_MAX
             )
         )
         with self._lock:
-            if self._known.signature != known.signature:
+            if self._known.gallery is not known.gallery:
                 return
+            gray_suspects = tuple(
+                item for item in self._gray_suspects if item.id in self._known.provided
+            )
             self._known = replace(
                 self._known,
                 threshold=threshold,
-                suspects=_merge_suspects(suspects, self._known.suspects),
-                quarantined=self._known.quarantined
-                | frozenset(item.id for item in outliers),
+                suspects=_merge_suspects(colour_suspects, gray_suspects),
+                quarantined=self._known.colour_quarantined
+                | (self._gray_outliers & self._known.provided),
+                colour_suspects=colour_suspects,
             )
         logger.info(
             "Naming threshold updated to %s (%d sighting(s))",
@@ -1598,6 +1664,8 @@ class Register:
         self._cached_vectors.pop(sighting, None)
         self._cached_gray.pop(sighting, None)
         self._later.pop(sighting, None)
+        self._vectors_rev.pop(sighting, None)
+        self._later_rev.pop(sighting, None)
         staging = self.sightings / ".pending"
         staging.mkdir(parents=True, exist_ok=True)
         removed = staging / f"removed-{sighting}"
@@ -1998,6 +2066,8 @@ class Register:
         with self._lock:
             if sighting in self._known.names:
                 self._later[sighting] = vectors
+                self._cache_rev += 1
+                self._later_rev[sighting] = self._cache_rev
                 self._richer += 1
 
     def keep_readings(self, sighting: str, readings: Mapping[str, _Readings]) -> None:

@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from aidetector.adapters.individuals.scoring import (
+    FOLDS,
     OUTLIER_SURE_OWN_MAX,
     QUERY_CROPS_MAX,
     SESSIONS_MAX,
@@ -105,6 +106,21 @@ def test_a_name_a_person_gave_stands_and_is_decided_first():
     assert named.recognised and named.scores.argmax() == 1
     # The one a person named 412 stands beside it: it can't be 412 too.
     assert not sure.recognised and sure.scores[1] == -np.inf
+
+
+def test_a_clear_positive_match_is_required_even_with_a_low_threshold():
+    rows = [
+        np.asarray([0.0, 0.0], np.float32),  # failed embedding
+        np.asarray([-0.1, -0.9], np.float32),  # positive margin, no likeness
+        np.asarray([0.9, 0.9], np.float32),  # a tie is not a recognition
+        np.asarray([0.9, 0.8], np.float32),
+    ]
+    empty, unrelated, tied, match = decide_together(
+        rows, [set()] * 4, [None] * 4, 0.0, held=[0] * 4, release=0.04
+    )
+    assert not empty.recognised and not unrelated.recognised
+    assert not tied.recognised and tied.scores[0] == tied.scores[1] > 0
+    assert match.recognised and match.scores.argmax() == 0
 
 
 def test_threshold_is_the_lowest_score_whose_names_are_right_often_enough():
@@ -247,6 +263,32 @@ def test_adaptation_matches_svd_for_wide_tall_and_degenerate_galleries():
 
     same = [sighting("412", d, unit(1, 0, 0)) for d in (1, 2)]
     assert Adaptation.of(same, unit(1, 0, 0)) is None
+
+
+def test_repeated_stranger_draws_keep_every_vote_but_score_once_per_session(
+    monkeypatch,
+):
+    examples = herd([1, 2, 3])
+    # A custom comparison evaluates the full sequence of draws.
+    reference = calibrate(
+        examples, 0.99, compare=lambda query, known: known.similarities(query.vectors)
+    )
+    batches = []
+    score = Gallery.similarities_batch
+
+    def counted(gallery, queries):
+        batches.append(gallery.names)
+        return score(gallery, queries)
+
+    monkeypatch.setattr(Gallery, "similarities_batch", counted)
+    actual = calibrate(examples, 0.99)
+    # Four ways to leave out one cow, with a different gallery on each day.
+    assert len(batches) == 3 * 4
+    assert len(actual.answers) == len(examples) * FOLDS
+    assert actual.threshold == pytest.approx(reference.threshold, abs=1e-6)
+    for saved, original in zip(actual.answers, reference.answers, strict=True):
+        assert saved.score == pytest.approx(original.score, abs=1e-6)
+        assert replace(saved, score=original.score) == original
 
 
 def test_threshold_check_caps_sessions_and_asked_sightings_deterministically():

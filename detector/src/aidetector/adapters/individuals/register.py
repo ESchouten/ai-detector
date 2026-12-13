@@ -258,11 +258,6 @@ def _is_usable_vector(vector: NDArray[np.floating]) -> bool:
     return bool(np.isfinite(vector).all() and float(np.linalg.norm(vector)) > 0.0)
 
 
-def _mean(vectors: NDArray[np.float32]) -> NDArray[np.float32]:
-    mean = vectors[usable_rows(vectors)].mean(axis=0)
-    return mean / np.linalg.norm(mean)
-
-
 def _comparable(vectors: NDArray[np.floating]) -> bool:
     """Whether a sighting's embeddings can be compared: numbers a model left
     broken would spoil the adaptation and every score."""
@@ -953,16 +948,16 @@ def _individual(
     decision: Decision,
     given: int | None,
 ) -> Individual:
-    order = [
-        int(i)
-        for i in np.argsort(-decision.scores, kind="stable")
-        if np.isfinite(decision.scores[i])
-    ]
+    # A name that did not beat the runner-up penalty is not a useful
+    # suggestion, even if the gallery has only two or three names.
+    scores = decision.scores
+    eligible = np.flatnonzero((scores > 0) & np.isfinite(scores))
+    order = eligible[np.argsort(-scores[eligible], kind="stable")][:CANDIDATES].tolist()
     # A name a person gave this very sighting outranks any comparison.
     if given is not None:
         order = [given, *(i for i in order if i != given)]
     candidates = tuple(
-        Candidate(names[i], float(decision.scores[i])) for i in order[:CANDIDATES]
+        Candidate(names[i], float(scores[i])) for i in order[:CANDIDATES]
     )
     return Individual(track_id, label, sighting.id, candidates, decision.recognised)
 
@@ -1234,7 +1229,6 @@ class Register:
         named: list[NamedSighting] = []
         seen_by_id: dict[str, str] = {}
         monochrome_ids: set[str] = set()
-        means: list[NDArray[np.float32]] = []
         for sighting_id, name, record in rows:
             try:
                 vectors, monochrome = self._gray_vectors(model, record)
@@ -1259,12 +1253,10 @@ class Register:
                     sighting_id not in known.confirmed,
                 )
             )
-            means.append(_mean(vectors))
-        raw_named = _thin_later(named)
-        clean_named, outliers = _quarantine(raw_named, known.provided, "infrared ")
+        clean, outliers = _quarantine(named, known.provided, "infrared ")
+        clean_named = _thin_later(clean)
         calibration_named = _calibration_sightings(clean_named, seen_by_id)
-        centre = np.mean(means, axis=0) if means else None
-        gallery = Gallery.of(clean_named, centre)
+        gallery = Gallery.of(clean_named)
         calibration = calibrate(calibration_named, self.precision)
         threshold, logged_calibration, log_kind = _gray_threshold(
             calibration, calibration_named, monochrome_ids, self.precision
@@ -1501,21 +1493,20 @@ class Register:
                 self._known.colour_suspects,
                 colour_key,
             )
-        raw_named = _thin_later(
-            [
-                NamedSighting(
-                    sighting_id,
-                    name,
-                    record.seen[:10],
-                    vectors,
-                    later_by_id[sighting_id],
-                    sighting_id not in confirmed,
-                )
-                for sighting_id, name, record, vectors in rows
-            ]
-        )
+        raw_named = [
+            NamedSighting(
+                sighting_id,
+                name,
+                record.seen[:10],
+                vectors,
+                later_by_id[sighting_id],
+                sighting_id not in confirmed,
+            )
+            for sighting_id, name, record, vectors in rows
+        ]
         seen_by_id = {sighting_id: record.seen for sighting_id, _, record, _ in rows}
-        clean_named, outliers = _quarantine(raw_named, provided_ids)
+        clean, outliers = _quarantine(raw_named, provided_ids)
+        clean_named = _thin_later(clean)
         named = _calibration_sightings(clean_named, seen_by_id)
         # Centre on the clean named sightings so live scores match calibration.
         gallery = Gallery.of(named)
@@ -2203,16 +2194,12 @@ class _Track:
         self.compared: tuple[Gallery, int, NDArray[np.float32]] | None = None
 
     def similarities(
-        self,
-        known: Known,
-        sighting: _Sighting,
-        gallery: Gallery | None = None,
+        self, sighting: _Sighting, gallery: Gallery
     ) -> NDArray[np.float32]:
-        target = known.gallery if gallery is None else gallery
         revision = self.later.revision
         if (
             self.compared is None
-            or self.compared[0] is not target
+            or self.compared[0] is not gallery
             or self.compared[1] != revision
         ):
             later = list(self.later.vectors)
@@ -2221,7 +2208,7 @@ class _Track:
                 if later
                 else sighting.vectors
             )
-            self.compared = (target, revision, target.similarities(vectors))
+            self.compared = (gallery, revision, gallery.similarities(vectors))
         return self.compared[2]
 
     @property
@@ -2242,59 +2229,83 @@ class _Track:
 
 def _decide(
     saved: dict[int, tuple[_Track, _Sighting]],
-    known: Known,
-    similarities: Callable[[_Track, _Sighting], NDArray[np.float32]],
+    gallery: Gallery,
     threshold: float | None,
-    gallery: Gallery | None = None,
+    beside: Mapping[int, frozenset[int]],
+    assigned: Mapping[int, str],
     held: Mapping[int, str] | None = None,
 ) -> dict[int, Individual]:
-    names = (known.gallery if gallery is None else gallery).names
-    if not names:
-        return {
-            track_id: _called(Individual(track_id, track.label, sighting.id), track)
-            for track_id, (track, sighting) in saved.items()
-        }
-    order = list(saved)
-    position = {track_id: index for index, track_id in enumerate(order)}
+    """Score only tracks that can compete for a name in this gallery."""
+    if not saved:
+        return {}
+    names = gallery.names
     number = {name: index for index, name in enumerate(names)}
-    given = []
-    previous = []
-    for track_id in order:
-        track, _ = saved[track_id]
-        given.append(None if track.given is None else number.get(track.given.name))
-        prev = None if held is None else held.get(track_id)
-        previous.append(None if prev is None else number.get(prev))
+    individuals = {}
+    order: list[int] = []
+    rows = []
+    for track_id, (track, sighting) in saved.items():
+        name = assigned.get(track_id)
+        if names and (name is None or name in number):
+            order.append(track_id)
+            rows.append(track.similarities(sighting, gallery))
+            continue
+        # A new provider name may have no pictures yet. It must not also
+        # claim a model match that belongs to a neighbour.
+        candidates = () if name is None else (Candidate(name, 1.0),)
+        individuals[track_id] = Individual(
+            track_id, track.label, sighting.id, candidates, name is not None
+        )
+    position = {track_id: index for index, track_id in enumerate(order)}
+    given = [number[assigned[i]] if i in assigned else None for i in order]
+    previous = None
+    if held:
+        previous = [number.get(held[i]) if i in held else None for i in order]
     decisions = decide_together(
-        [similarities(track, sighting) for track, sighting in saved.values()],
-        [
-            {position[other] for other in track.beside if other in position}
-            for track, _ in saved.values()
-        ],
+        rows,
+        [{position[j] for j in beside[i] if j in position} for i in order],
         given,
         threshold,
         held=previous,
         release=HOLD_MARGIN,
     )
-    return {
-        track_id: _called(
-            _individual(track_id, track.label, sighting, names, decision, number),
-            track,
+    for track_id, decision, index in zip(order, decisions, given, strict=True):
+        track, sighting = saved[track_id]
+        individuals[track_id] = _individual(
+            track_id, track.label, sighting, names, decision, index
         )
-        for (track_id, (track, sighting)), decision, number in zip(
-            saved.items(), decisions, given, strict=True
-        )
-    }
+    return individuals
 
 
-def _called(individual: Individual, track: _Track) -> Individual:
-    """A track goes by the name it was given, also where there is nothing to
-    compare it with, or that name is not yet among those compared against."""
-    given = track.given
-    if given is None or individual.name == given.name:
-        return individual
-    others = (c for c in individual.candidates if c.name != given.name)
-    candidates = (Candidate(given.name, 1.0), *others)[:CANDIDATES]
-    return replace(individual, candidates=candidates, recognised=True)
+def _exclude_neighbours(
+    individuals: dict[int, Individual],
+    beside: Mapping[int, frozenset[int]],
+    assigned: Mapping[int, str],
+) -> None:
+    """Keep a neighbour's name out of guesses, including across galleries.
+
+    Colour and infrared have separate calibration scales. If both recognise
+    the same name, neither wins by score. Take all claims before removing
+    any so the result is independent of track order. Explicit names stand.
+    """
+    claims = {i: ind.name for i, ind in individuals.items() if ind.name is not None}
+    claims.update(assigned)
+    if not claims:
+        return
+    for i, ind in individuals.items():
+        if not ind.candidates or not beside[i]:
+            continue
+        taken = {claims[j] for j in beside[i] if j in claims}
+        if i in assigned:
+            taken.discard(assigned[i])
+        if not taken:
+            continue
+        candidates = tuple(c for c in ind.candidates if c.name not in taken)
+        if candidates != ind.candidates:
+            individuals[i] = replace(
+                ind,
+                candidates=candidates,
+                recognised=ind.recognised and ind.name not in taken,
+            )
 
 
 _CarryCandidate = tuple[
@@ -2945,14 +2956,13 @@ class TrackIdentifier:
             return
         track.leaving = None
         label = track.label
+        name = given.name
         tracks = self._tracks.get(source, {})
         beside_ids = (visit.beside | track.beside) - visit.own_tracks - {track_id}
         others = [tracks[other] for other in beside_ids if other in tracks]
 
         def keep() -> None:
-            chosen = self._unlike(
-                given.name, visit, self._beside_vectors(others, given.name)
-            )
+            chosen = self._unlike(name, visit, self._beside_vectors(others, name))
             missed = ", ".join(
                 f"{count} {why}" for why, count in visit.missed.most_common()
             )
@@ -2960,7 +2970,7 @@ class TrackIdentifier:
                 "Keeping %d of %d picture(s) of %s; observations without one: %s",
                 len(chosen),
                 sum(seen.clear for seen in visit.pictures),
-                given.name,
+                name,
                 missed or "none",
             )
             saved = self._keep(source, track_id, label, left, chosen, given=given)
@@ -3737,6 +3747,11 @@ class TrackIdentifier:
                     self._name(source, track, given, track.last)
             heard = self._heard.get(source)
             beside = {tid: frozenset(track.beside) for tid, track in tracks.items()}
+            assigned = {
+                tid: given.name
+                for tid, track in tracks.items()
+                if (given := track.given) is not None
+            }
             together = self._together.get(source, 0)
         saved = {
             track_id: (track, sighting)
@@ -3760,34 +3775,10 @@ class TrackIdentifier:
             if not mono
             else {k: v for k, v in saved.items() if not v[1].monochrome}
         )
-        individuals: dict[int, Individual] = {}
-        if color:
-            individuals |= _decide(
-                color,
-                known,
-                lambda track, sighting: track.similarities(known, sighting),
-                known.threshold,
-            )
+        individuals = _decide(color, known.gallery, known.threshold, beside, assigned)
         if mono:
-            if gray is None:
-                individuals |= _decide(
-                    mono,
-                    known,
-                    lambda _track, _sighting: np.empty(0, np.float32),
-                    None,
-                    gallery=_NOTHING_KNOWN.gallery,
-                )
-            else:
-                g_gallery, g_threshold = gray
-                individuals |= _decide(
-                    mono,
-                    known,
-                    lambda track, sighting: track.similarities(
-                        known, sighting, g_gallery
-                    ),
-                    g_threshold,
-                    gallery=g_gallery,
-                )
+            gallery, threshold = gray or (_NOTHING_KNOWN.gallery, None)
+            individuals |= _decide(mono, gallery, threshold, beside, assigned)
         # Live-only hysteresis for colour tracks while `known` stays unchanged;
         # delivered events (`individuals`) always require the full threshold.
         prev_colour_held = (
@@ -3796,24 +3787,33 @@ class TrackIdentifier:
             else None
         )
         if color and prev_colour_held:
-            live_base = dict(individuals)
-            live_base |= _decide(
+            live_base = individuals | _decide(
                 color,
-                known,
-                lambda track, sighting: track.similarities(known, sighting),
+                known.gallery,
                 known.threshold,
+                beside,
+                assigned,
                 held=prev_colour_held,
             )
         else:
             live_base = individuals
+        _exclude_neighbours(individuals, beside, assigned)
+        if live_base is not individuals:
+            # A live-only hold must yield to a full-threshold match.
+            winners = {
+                i: ind.name for i, ind in individuals.items() if ind.name is not None
+            }
+            _exclude_neighbours(live_base, beside, assigned | winners)
         model_names = {
             track_id: ind.name
             for track_id, ind in live_base.items()
-            if ind.name is not None and saved[track_id][0].given is None
+            if ind.name is not None and track_id not in assigned
         }
         live, invalid = _apply_carried(
             live_base, saved, tracks, known, model_names, beside
         )
+        if live is not live_base:
+            _exclude_neighbours(live, beside, assigned)
         self._clear_invalid_carried(source, invalid, known, heard)
         self._named[source] = _Naming(
             known,

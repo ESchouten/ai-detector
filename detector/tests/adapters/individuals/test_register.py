@@ -205,14 +205,34 @@ def test_names_given_on_two_days_recognise_later_tracks_without_a_restart(tmp_pa
     name(register, named[1])
     unsure = identifier.identify(event(3, [(9, "412", PLACES[2])]), "a" * 32)[0]
     assert unsure.name is None
-    assert [candidate.name for candidate in unsure.candidates][0] == "412"
-    assert len(unsure.candidates) == 3
+    # 412 is a good match, but the other three all have negative margins.
+    assert [candidate.name for candidate in unsure.candidates] == ["412"]
+    assert identifier.identity(SOURCE, 9) == unsure
 
     name(register, named[1] | named[2])
     sure = identifier.identify(event(3, [(9, "412", PLACES[2])]), "b" * 32)[0]
     assert sure.recognised
     assert sure.name == "412"
     assert sure.sighting == unsure.sighting
+
+
+def test_suggestions_keep_three_close_matches_but_skip_unrelated_names(tmp_path):
+    register = register_of(tmp_path)
+    # Four lookalikes in the gallery, no second session to set a threshold.
+    saved = TrackIdentifier(register).identify(
+        event(1, [(i, "412", place) for i, place in enumerate(PLACES, 1)]), "a" * 32
+    )
+    name(register, {s.sighting: label for s, label in zip(saved, COATS, strict=True)})
+    identifier = TrackIdentifier(register)
+    alike, stranger = identifier.identify(
+        event(2, [(5, "412", PLACES[0]), (6, "87", PLACES[1])]), "b" * 32
+    )
+    assert alike.name is None
+    assert [c.name for c in alike.candidates] == sorted(COATS)[:3]
+    assert all(c.score > 0 for c in alike.candidates)
+    assert stranger.name is None and stranger.candidates == ()
+    assert identifier.identity(SOURCE, 6) == stranger
+    register.close()
 
 
 def test_tracks_in_one_picture_are_never_recognised_as_the_same_individual(
@@ -1119,6 +1139,30 @@ def test_a_track_that_leaves_a_providers_place_is_kept_under_the_providers_name(
     assert len(register.known().gallery.vectors) == 2
 
 
+def test_new_provider_name_does_not_take_a_neighbours_model_match(tmp_path):
+    register = register_of(tmp_path)
+    names = {}
+    for day in (1, 2):
+        saved = TrackIdentifier(register).identify(
+            event(day, whole_register()), "a" * 32
+        )
+        names.update({s.sighting: n for s, n in zip(saved, COATS, strict=True)})
+    name(register, names)
+    identifier = at_robot(register, "new")
+    identifier.observe(SOURCE, observation(3, 0, []))
+    cows = [(8, "412", PLACES[0]), (9, "412", PLACES[2])]
+    for second in range(4, 10):
+        identifier.observe(SOURCE, _exit_observation(3, second, cows))
+    register.flush()
+    assert "new" not in register.known().gallery.names
+    pair = identifier.identify(
+        DetectionEvent(SOURCE, (_exit_observation(3, 10, cows),)), "b" * 32
+    )
+    assert [s.name for s in pair] == ["new", "412"]
+    assert [c.name for c in pair[0].candidates] == ["new"]
+    register.close()
+
+
 def test_a_person_can_rename_a_providers_sighting_or_take_its_name_off(tmp_path):
     register = register_of(tmp_path)
     identifier = at_robot(register, "412", "233")
@@ -1710,6 +1754,47 @@ class _QuadrantModel:
         return np.stack(rows)
 
 
+def test_colour_and_infrared_tracks_share_names_only_when_seen_apart(tmp_path):
+    register = register_of(tmp_path)
+    register.model = _QuadrantModel()
+    names = {}
+    for day in (1, 2):
+        quads = [(i + 1, i, place) for i, place in enumerate(PLACES)]
+        saved = TrackIdentifier(register).identify(
+            _quadrant_event(day, 8, quads), "a" * 32
+        )
+        names.update({s.sighting: n for s, n in zip(saved, COATS, strict=True)})
+    name(register, names)
+
+    # A track established in daylight can remain in view as the camera switches
+    # to infrared. The two galleries recognise the same pattern independently.
+    identifier = TrackIdentifier(register)
+    daylight = _quadrant_event(3, 17, [(10, 0, PLACES[0])])
+    night = _quadrant_event(3, 18, [(11, 0, PLACES[1])], monochrome=True)
+    assert identifier.identify(daylight, "b" * 32)[0].name == "412"
+    assert identifier.identify(night, "c" * 32)[0].name == "412"
+
+    together = _quadrant_event(
+        3,
+        19,
+        [(10, 0, PLACES[0]), (11, 0, PLACES[1]), (12, 1, PLACES[2])],
+        monochrome=True,
+    )
+    colour, infrared, other = identifier.identify(together, "d" * 32)
+    assert other.name == "233"
+    for track in (colour, infrared):
+        assert track.name is None
+        assert "412" not in [c.name for c in track.candidates]
+        assert identifier.identity(SOURCE, track.track_id) == track
+
+    # A person can resolve the conflict, even across the two galleries.
+    name(register, names | {infrared.sighting: "412"})
+    resolved = identifier.identify(together, "e" * 32)
+    assert [i.name for i in resolved] == [None, "412", "233"]
+    assert "412" not in [c.name for c in resolved[0].candidates]
+    register.close()
+
+
 def test_session_length_scales_with_herd_and_stays_daily_on_multi_day_herds():
     session_length = register_module._session_length
     d1, d2, d3 = "2026-10-01", "2026-10-02", "2026-10-03"
@@ -2058,6 +2143,36 @@ def test_post_quarantine_session_selection_for_colour_and_gray(tmp_path):
     gray = reg_ir.gray(known_ir)
     assert gray is not None and gray[1] is not None
     assert bad_ir <= reg_ir.known().quarantined
+
+
+def test_quarantined_infrared_sighting_cannot_shift_live_scores(tmp_path):
+    register = register_of(tmp_path)
+    register.model = _QuadrantModel()
+    quads = [(i + 1, i, place) for i, place in enumerate(PLACES)]
+    for day in (1, 2, 3):
+        footage = _quadrant_event(day, 8, quads, monochrome=True)
+        # Vary the lighting so the gallery learns an adaptation.
+        for obs in footage.observations:
+            obs.image[obs.image == 35] = 15 * day
+        saved = TrackIdentifier(register).identify(footage, "a" * 32)
+        for track, label in zip(saved, COATS, strict=True):
+            register.provide(track.sighting, Given(name=label, by="agrigate"))
+
+    before = register.gray(register.known())
+    assert before is not None and before[0].adaptation is not None
+    [wrong] = TrackIdentifier(register).identify(
+        _quadrant_event(4, 8, [(1, 0, PLACES[0])], monochrome=True), "b" * 32
+    )
+    register.provide(wrong.sighting, Given(name="233", by="agrigate"))
+    after = register.gray(register.known())
+    assert after is not None and after[1] == before[1]
+    assert register.known().quarantined == {wrong.sighting}
+    probes = np.eye(4, dtype=np.float32)
+    for probe in probes:
+        np.testing.assert_allclose(
+            after[0].scores(probe[None]), before[0].scores(probe[None]), atol=1e-6
+        )
+    register.close()
 
 
 def test_gray_unset_threshold_logs_cross_hour_blocker_on_day_one(tmp_path, caplog):

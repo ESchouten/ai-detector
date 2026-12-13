@@ -923,6 +923,23 @@ class Decision:
     recognised: bool
 
 
+def _running_scores(
+    row: NDArray[np.float32], taken: set[int], held_taken: set[int]
+) -> NDArray[np.float32]:
+    """Remove firm claims before scoring. A live hold still counts as a
+    runner-up, so it cannot make a neighbour's other matches look better."""
+    running = np.ones(len(row), bool)
+    running[list(taken)] = False
+    scores = np.full(len(row), -np.inf, np.float32)
+    scores[running] = runner_up_margin(row[running])
+    if held_taken:
+        scores[list(held_taken)] = -np.inf
+    # Subtracting a negative runner-up can make even a negative similarity
+    # look convincing. No evidence means no match.
+    scores[row <= 0] = -np.inf
+    return scores
+
+
 def _outranked_by_beside(
     sighting: int,
     best: int,
@@ -950,11 +967,9 @@ def _outranked_by_beside(
             or best in held_taken[other]
         ):
             continue
-        other_row = similarities[other]
-        other_running = np.ones(len(other_row), bool)
-        other_running[list(taken[other])] = False
-        other_scores = np.full(len(other_row), -np.inf, np.float32)
-        other_scores[other_running] = runner_up_margin(other_row[other_running])
+        other_scores = _running_scores(
+            similarities[other], taken[other], held_taken[other]
+        )
         if float(other_scores[best]) > best_score:
             return True
     return False
@@ -994,16 +1009,14 @@ def decide_together(
         best = given[sighting]
         band_held = False
         if best is None:
-            running = np.ones(len(row), bool)
-            running[list(taken[sighting])] = False
-            scores = np.full(len(row), -np.inf, np.float32)
-            scores[running] = runner_up_margin(row[running])
-            eligible = running.copy()
-            if held_taken[sighting]:
-                eligible[list(held_taken[sighting])] = False
-                scores[~eligible] = -np.inf
+            scores = _running_scores(row, taken[sighting], held_taken[sighting])
             best = int(scores.argmax())
-            if threshold is None or not bool(eligible[best]):
+            if (
+                threshold is None
+                or not np.isfinite(scores[best])
+                or scores[best] <= 0
+                or np.count_nonzero(scores == scores[best]) != 1
+            ):
                 recognised = False
             elif bool(scores[best] >= threshold):
                 recognised = True
@@ -1122,6 +1135,16 @@ def _closest_gallery_sighting(
     return best_id
 
 
+def _answer_scores(
+    answers: Sequence[CalibrationAnswer],
+) -> tuple[NDArray[np.float32], NDArray[np.bool_]]:
+    scores = np.asarray([a.score for a in answers], np.float32)
+    correct = np.asarray(
+        [not a.stranger and a.predicted == a.given for a in answers], np.bool_
+    )
+    return scores, correct
+
+
 def unset_threshold_summary(
     calibration: Calibration,
     sightings: Sequence[NamedSighting],
@@ -1136,12 +1159,7 @@ def unset_threshold_summary(
     """
     if calibration.threshold is not None or not calibration.answers:
         return None
-    scores = np.asarray([a.score for a in calibration.answers], np.float32)
-    correct = np.asarray(
-        [not a.stranger and a.predicted == a.given for a in calibration.answers],
-        np.bool_,
-    )
-    _, precisions = _precision_cuts(scores, correct)
+    _, precisions = _precision_cuts(*_answer_scores(calibration.answers))
     asked: Counter[str] = Counter()
     wrong: Counter[str] = Counter()
     stranger: Counter[str] = Counter()
@@ -1238,6 +1256,33 @@ def _withheld_folds(
     ]
 
 
+def _score_fold(
+    queries: Sequence[NamedSighting],
+    known: Gallery,
+    compare: Callable[[NamedSighting, Gallery], NDArray[np.float32]],
+) -> list[CalibrationAnswer]:
+    known_names = set(known.names)
+    rows = (
+        known.similarities_batch([query.vectors for query in queries])
+        if compare is by_embedding
+        else [compare(query, known) for query in queries]
+    )
+    answers = []
+    for query, similarities in zip(queries, rows, strict=True):
+        scores = runner_up_margin(similarities)
+        top = int(scores.argmax())
+        answers.append(
+            CalibrationAnswer(
+                query.id,
+                query.name,
+                known.names[top],
+                float(scores[top]),
+                query.name not in known_names,
+            )
+        )
+    return answers
+
+
 def calibrate(
     sightings: Sequence[NamedSighting],
     precision: float,
@@ -1260,8 +1305,6 @@ def calibrate(
     per_session = max(1, ASKED_MAX // len(evaluated))
     centre = _centre(sightings)
     answers: list[CalibrationAnswer] = []
-    best: list[float] = []
-    correct: list[bool] = []
     for session in evaluated:
         queries = [
             _as_query(sighting)
@@ -1281,37 +1324,25 @@ def calibrate(
         candidates = sorted(
             {query.name for query in queries} & {known.name for known in gallery}
         )
+        # A small herd can draw the same strangers many times. Reuse just
+        # their answers within this session, preserving draw order and weight.
+        # A custom comparison still runs for every draw.
+        scored: dict[frozenset[str], list[CalibrationAnswer]] = {}
         for strangers in _withheld_folds(candidates, seed, session):
+            if strangers in scored:
+                answers.extend(scored[strangers])
+                continue
             known = Gallery.of(
                 [sighting for sighting in gallery if sighting.name not in strangers],
                 centre,
             )
             if not known.names:
                 continue
-            known_names = set(known.names)
-            rows = (
-                known.similarities_batch([query.vectors for query in queries])
-                if compare is by_embedding
-                else [compare(query, known) for query in queries]
-            )
-            for query, similarities in zip(queries, rows, strict=True):
-                scores = runner_up_margin(similarities)
-                top = int(scores.argmax())
-                predicted = known.names[top]
-                score = float(scores[top])
-                is_stranger = query.name not in known_names
-                answers.append(
-                    CalibrationAnswer(
-                        query.id, query.name, predicted, score, is_stranger
-                    )
-                )
-                best.append(score)
-                correct.append(not is_stranger and predicted == query.name)
-    if not best:
-        return Calibration(None)
-    threshold = threshold_for(
-        np.asarray(best, np.float32), np.asarray(correct, np.bool_), precision
-    )
+            fold = _score_fold(queries, known, compare)
+            if compare is by_embedding:
+                scored[strangers] = fold
+            answers.extend(fold)
+    threshold = threshold_for(*_answer_scores(answers), precision)
     return Calibration(threshold, tuple(answers))
 
 

@@ -87,9 +87,10 @@ def test_an_individual_is_recognised_once_among_sightings_seen_together():
 
     assert surest.recognised and surest.scores.argmax() == 1
     assert surest.scores[1] == pytest.approx(0.9 - 0.65 * 0.2)
-    # 412 stands beside it, so 233 is left without a close runner-up.
-    assert beside_it.recognised and beside_it.scores.argmax() == 0
+    # 412 stands beside it so 412 is vetoed without lifting 233's original margin.
+    assert not beside_it.recognised
     assert beside_it.scores[1] == -np.inf
+    assert beside_it.scores[0] == pytest.approx(0.6 - 0.65 * 0.7)
     # Alone, 412 and 233 are too close to call.
     assert not alone.recognised and alone.scores.argmax() == 1
 
@@ -103,8 +104,26 @@ def test_a_name_a_person_gave_stands_and_is_decided_first():
     sure, named = decide_together(rows, [{1}, {0}], [None, 1], 0.3)
 
     assert named.recognised and named.scores.argmax() == 1
-    # The one a person named 412 stands beside it: it can't be 412 too.
+    # The one a person named 412 stands beside it: 412 is vetoed and 233 stays at
+    # its original full-gallery margin (-0.385) rather than getting inflated.
     assert not sure.recognised and sure.scores[1] == -np.inf
+    assert sure.scores[0] == pytest.approx(0.2 - 0.65 * 0.9)
+
+    # A given name differing from the model's argmax still stands, propagates the
+    # given index (not argmax), and keeps unmasked diagnostic scores.
+    peer, overridden = decide_together(
+        [
+            np.asarray([0.9, 0.2, 0.1], np.float32),
+            np.asarray([0.1, 0.9, 0.1], np.float32),
+        ],
+        [{1}, {0}],
+        [None, 0],
+        None,
+        blocked=[set(), {0}],
+    )
+    assert overridden.recognised and overridden.scores.argmax() == 1
+    assert overridden.scores[0] == pytest.approx(0.1 - 0.65 * 0.9)
+    assert not peer.recognised and peer.scores[0] == -np.inf
 
 
 def test_threshold_is_the_lowest_score_whose_names_are_right_often_enough():
@@ -994,15 +1013,16 @@ def test_decide_together_hysteresis_holds_top_and_releases_on_drop_switch_or_bes
     assert not blocked.recognised
 
     # If that neighbour is instead recognised as a different individual (e.g. given 0),
-    # it no longer competes for 1 so the held track keeps 1.
+    # it no longer competes for 1 so the held track keeps 1 at its unchanged margin.
     [kept, other_named] = decide_together(
         [near, likelier], [{1}, {0}], [None, 0], 0.40, held=[1, None], release=0.04
     )
     assert other_named.recognised
     assert kept.recognised and kept.scores.argmax() == 1
+    assert kept.scores[1] == pytest.approx(0.37)
 
     # A band-held name bars neighbours from winning that same name without
-    # lifting their margin for another name via runner-up elimination.
+    # lifting their margin for another name.
     held_a = np.asarray([0.505, 0.20, 0.10], np.float32)  # margin for 0 is 0.375
     knock_on_b = np.asarray([0.50, 0.48, 0.10], np.float32)  # margin for 1 is 0.155
     [kept_a, no_knock_b] = decide_together(
@@ -1015,10 +1035,100 @@ def test_decide_together_hysteresis_holds_top_and_releases_on_drop_switch_or_bes
     )
     assert kept_a.recognised and kept_a.scores.argmax() == 0
     assert not no_knock_b.recognised and no_knock_b.scores[0] == -np.inf
+    assert no_knock_b.scores[1] == pytest.approx(0.155)
 
     # Unset threshold never holds a name.
     [unset] = decide_together([near], [set()], [None], None, held=[1], release=0.04)
     assert not unset.recognised
+
+
+def test_decide_together_veto_only_contract():
+    # 1. Veto equivalence: blocked, recognised, given and band-held all mask
+    # index 0 to -inf and leave index 1 at its exact full-gallery margin (0.155).
+    target = np.asarray([0.50, 0.48, 0.10], np.float32)
+    strong_0 = np.asarray([0.90, 0.10, 0.10], np.float32)
+    held_0 = np.asarray([0.505, 0.20, 0.10], np.float32)
+    [d_blocked] = decide_together([target], [set()], [None], 0.40, blocked=[{0}])
+    _, d_recognised = decide_together(
+        [strong_0, target], [{1}, {0}], [None, None], 0.40
+    )
+    _, d_given = decide_together([held_0, target], [{1}, {0}], [0, None], 0.40)
+    _, d_held = decide_together(
+        [held_0, target], [{1}, {0}], [None, None], 0.40, held=[0, None], release=0.04
+    )
+    for dec in (d_blocked, d_recognised, d_given, d_held):
+        assert not dec.recognised
+        assert dec.scores[0] == -np.inf
+        assert dec.scores[1] == pytest.approx(0.155)
+
+    # 2. All-vetoed singleton gallery abstains and never mutates input arrays.
+    singleton = np.asarray([0.85], np.float32)
+    copy_before = singleton.copy()
+    [all_vetoed] = decide_together([singleton], [set()], [None], 0.30, blocked=[{0}])
+    assert not all_vetoed.recognised
+    assert all_vetoed.scores[0] == -np.inf
+    assert np.array_equal(singleton, copy_before)
+
+    # 3. Stronger rival whose claim to the held name is itself vetoed does not
+    # outrank the held track; equal scores also keep deterministic hold.
+    near = np.asarray([0.20, 0.50, 0.10], np.float32)  # margin 1: 0.37
+    rival = np.asarray([0.20, 0.525, 0.10], np.float32)  # margin 1: 0.395
+    [held_wins, rival_blocked] = decide_together(
+        [near, rival],
+        [{1}, {0}],
+        [None, None],
+        0.40,
+        held=[1, None],
+        release=0.04,
+        blocked=[set(), {1}],
+    )
+    assert held_wins.recognised and held_wins.scores.argmax() == 1
+    assert not rival_blocked.recognised and rival_blocked.scores[1] == -np.inf
+
+    [held_tie, peer_tie] = decide_together(
+        [near, near], [{1}, {0}], [None, None], 0.40, held=[1, None], release=0.04
+    )
+    assert held_tie.recognised and held_tie.scores.argmax() == 1
+    assert not peer_tie.recognised and peer_tie.scores[1] == -np.inf
+
+    # Reversed held-tie ordering: index 0 unheld abstains first, index 1 held
+    # still keeps its name on equal margins (strictly-higher competition only),
+    # and masks index 1 out of index 0's already-decided candidate scores.
+    [peer_first, held_second] = decide_together(
+        [near, near], [{1}, {0}], [None, None], 0.40, held=[None, 1], release=0.04
+    )
+    assert held_second.recognised and held_second.scores.argmax() == 1
+    assert not peer_first.recognised and peer_first.scores[1] == -np.inf
+
+    # Later claim masks an already-decided abstaining neighbour so it cannot
+    # outrank a third track holding that same name or expose the vetoed candidate.
+    a_row = np.asarray(
+        [0.90, 0.88, 0.10], np.float32
+    )  # margin 0: 0.328 (blocked), margin 1: 0.295
+    b_row = np.asarray([0.20, 0.44, 0.10], np.float32)  # margin 1: 0.31 >= 0.30
+    c_row = np.asarray([0.20, 0.42, 0.10], np.float32)  # margin 1: 0.29 in [0.26, 0.30)
+    [dec_a, dec_b, dec_c] = decide_together(
+        [a_row, b_row, c_row],
+        [{1, 2}, {0}, {0}],
+        [None, None, None],
+        0.30,
+        held=[None, None, 1],
+        release=0.04,
+        blocked=[{0}, set(), set()],
+    )
+    assert dec_b.recognised and dec_b.scores.argmax() == 1
+    assert not dec_a.recognised and dec_a.scores[1] == -np.inf
+    assert dec_c.recognised and dec_c.scores.argmax() == 1
+
+    # 4. When an alternative genuinely clears the original threshold on its own,
+    # vetoing the top name still recognises that alternative.
+    alt_clear = np.asarray(
+        [0.90, 0.85, 0.10], np.float32
+    )  # margin 1 = 0.85 - 0.65*0.90 = 0.265
+    [alt_dec] = decide_together([alt_clear], [set()], [None], 0.25, blocked=[{0}])
+    assert alt_dec.recognised and alt_dec.scores.argmax() == 1
+    assert alt_dec.scores[0] == -np.inf
+    assert alt_dec.scores[1] == pytest.approx(0.85 - 0.65 * 0.90)
 
 
 def test_find_outliers_quarantines_duplicate_alias_on_two_session_owner():

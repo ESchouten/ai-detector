@@ -239,7 +239,11 @@ def _open_places(
     settings = providers.agrigate
     rules = providers.departure
     finding = providers.finding
-    provider = Agrigate(settings)
+    log_directory = getattr(register, "directory", None)
+    provider = Agrigate(
+        settings,
+        log_directory=log_directory if isinstance(log_directory, Path) else None,
+    )
     resources.enter_context(provider.following())
     exits = settings.exits
     whitelisted_anywhere = list(

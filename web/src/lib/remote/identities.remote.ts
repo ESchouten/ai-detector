@@ -90,7 +90,7 @@ export const saveIdentity = command(identityInput, ({ id, mode, watched, autoUpd
 		const preset = file === null ? null : (await readIdentities()).find((item) => item.id === file);
 		if (preset === undefined)
 			throw new ConfigurationError('This preset is no longer available. Choose another preset.');
-		if (preset && !(await identityAvailable(preset, AbortSignal.timeout(10_000))))
+		if (preset && !(await identityAvailable(preset, AbortSignal.timeout(10_000), DATA_DIRECTORY)))
 			throw new ConfigurationError(
 				'The models of this preset cannot be downloaded now. Try again later.'
 			);

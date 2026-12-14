@@ -282,16 +282,16 @@ def _individual(
     decision: Decision,
     given: int | None,
 ) -> Individual:
-    order = [
-        int(i)
-        for i in np.argsort(-decision.scores, kind="stable")
-        if np.isfinite(decision.scores[i])
-    ]
+    # A name that did not beat the runner-up penalty is not a useful
+    # suggestion, even in a small gallery.
+    scores = decision.scores
+    eligible = np.flatnonzero((scores > 0) & np.isfinite(scores))
+    order = eligible[np.argsort(-scores[eligible], kind="stable")][:CANDIDATES].tolist()
     # A name a person gave this very sighting outranks any comparison.
     if given is not None:
         order = [given, *(i for i in order if i != given)]
     candidates = tuple(
-        Candidate(names[i], float(decision.scores[i])) for i in order[:CANDIDATES]
+        Candidate(names[i], float(scores[i])) for i in order[:CANDIDATES]
     )
     return Individual(track_id, label, sighting.id, candidates, decision.recognised)
 
@@ -399,6 +399,7 @@ def _decide(
     gallery: Gallery | None = None,
     held: Mapping[int, str] | None = None,
     blocked_by_id: Mapping[int, Collection[str]] | None = None,
+    beside: Mapping[int, Collection[int]] | None = None,
 ) -> dict[int, Individual]:
     names = (known.gallery if gallery is None else gallery).names
     if not names:
@@ -415,7 +416,10 @@ def _decide(
         if track.given is not None and track.given.name not in number:
             # An externally named track whose name is not yet in the gallery
             # must never compete for or reserve another gallery identity.
-            decision = Decision(runner_up_margin(similarities(track, sighting)), False)
+            row = similarities(track, sighting)
+            scores = runner_up_margin(row).copy()
+            scores[row <= 0] = -np.inf
+            decision = Decision(scores, False)
             resolved[track_id] = _called(
                 _individual(track_id, track.label, sighting, names, decision, None),
                 track.given,
@@ -456,7 +460,13 @@ def _decide(
         decisions = decide_together(
             [similarities(*saved[tid]) for tid in in_play],
             [
-                {position[other] for other in saved[tid][0].beside if other in position}
+                {
+                    position[other]
+                    for other in (
+                        saved[tid][0].beside if beside is None else beside.get(tid, ())
+                    )
+                    if other in position
+                }
                 for tid in in_play
             ],
             given,
@@ -1835,6 +1845,7 @@ class TrackIdentifier:
                 known.threshold,
                 held=held,
                 blocked_by_id=blocked_color,
+                beside=beside,
             )
         if mono:
             blocked_mono = (
@@ -1858,6 +1869,7 @@ class TrackIdentifier:
                     None,
                     gallery=NOTHING_KNOWN.gallery,
                     blocked_by_id=blocked_mono,
+                    beside=beside,
                 )
             else:
                 g_gallery, g_threshold = gray
@@ -1870,6 +1882,7 @@ class TrackIdentifier:
                     g_threshold,
                     gallery=g_gallery,
                     blocked_by_id=blocked_mono,
+                    beside=beside,
                 )
         return individuals
 

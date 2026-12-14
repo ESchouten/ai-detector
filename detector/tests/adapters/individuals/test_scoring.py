@@ -1286,3 +1286,84 @@ def test_adaptation_dense_and_low_rank_match_float64_and_are_batch_invariant():
             moved / np.maximum(np.linalg.norm(moved, axis=1, keepdims=True), 1e-12)
         ).astype(np.float32)
         np.testing.assert_allclose(got_batch, ref, atol=1e-5, rtol=0.0)
+
+
+def test_decide_together_rejects_non_positive_similarity_and_keeps_given_finite():
+    # Both similarities are negative, yet runner-up margin of index 0 is
+    # -0.10 - 0.65 * (-0.50) = +0.225 > 0. Must neither recognise nor suggest.
+    neg_row = np.asarray([-0.10, -0.50], np.float32)
+    [neg_dec] = decide_together([neg_row], [set()], [None], 0.10)
+    assert not neg_dec.recognised
+    assert np.all(neg_dec.scores == -np.inf)
+
+    # Even with threshold == 0.0 and zero similarity, never recognise.
+    zero_row = np.asarray([0.0, -0.20], np.float32)
+    [zero_dec] = decide_together([zero_row], [set()], [None], 0.0)
+    assert not zero_dec.recognised
+    assert np.all(zero_dec.scores == -np.inf)
+
+    # Single-name gallery with non-positive similarity must not mutate input.
+    single = np.asarray([-0.15], np.float32)
+    before = single.copy()
+    [single_dec] = decide_together([single], [set()], [None], 0.0)
+    assert not single_dec.recognised
+    assert single_dec.scores[0] == -np.inf
+    assert np.array_equal(single, before)
+
+    # A given name with negative similarity keeps a finite score (never -inf),
+    # while masking non-positive secondary candidates.
+    [given_dec] = decide_together([neg_row], [set()], [0], 0.10)
+    assert given_dec.recognised
+    assert np.isfinite(given_dec.scores[0])
+    assert given_dec.scores[1] == -np.inf
+
+    # A neighbour with negative similarity for the held name never outranks it
+    # even when its raw margin would exceed the held track's score.
+    held_row = np.asarray([0.40, 0.30], np.float32)  # margin 0: 0.205
+    rival_neg = np.asarray([-0.10, -0.80], np.float32)  # raw margin 0: +0.42
+    [kept_held, no_rival] = decide_together(
+        [held_row, rival_neg],
+        [{1}, {0}],
+        [None, None],
+        0.22,
+        held=[0, None],
+        release=0.04,
+    )
+    assert kept_held.recognised and kept_held.scores.argmax() == 0
+    assert not no_rival.recognised
+    assert np.all(no_rival.scores == -np.inf)
+
+
+def test_calibrate_fold_cache_preserves_exact_answers_while_reusing_folds(monkeypatch):
+    from aidetector.adapters.individuals.scoring import by_embedding, calibrate
+
+    axes = np.eye(4, dtype=np.float32)
+    sightings = [
+        NamedSighting(f"{name}-{day}", name, f"2026-10-0{day}", axes[i : i + 1])
+        for day in (1, 2, 3)
+        for i, name in enumerate(("A", "B", "C", "D"))
+    ]
+    builds = 0
+    orig_of = Gallery.of
+
+    def counting_of(*args, **kwargs):
+        nonlocal builds
+        builds += 1
+        return orig_of(*args, **kwargs)
+
+    monkeypatch.setattr(Gallery, "of", staticmethod(counting_of))
+    cached = calibrate(sightings, 0.99, seed=1)
+    cached_builds = builds
+
+    # Passing a custom compare wrapper bypasses the cache for an exact reference.
+    builds = 0
+    uncached = calibrate(
+        sightings, 0.99, seed=1, compare=lambda q, g: by_embedding(q, g)
+    )
+    uncached_builds = builds
+
+    assert cached.threshold == uncached.threshold
+    assert cached.answers == uncached.answers
+    # 3 sessions * 25 draws = 75 uncached builds; only 4 unique 1-stranger sets per session.
+    assert uncached_builds == 75
+    assert cached_builds == 12

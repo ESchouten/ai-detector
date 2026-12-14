@@ -3,6 +3,7 @@ import { lstat, readdir, rm, statfs } from 'node:fs/promises';
 import path from 'node:path';
 import type { Config } from '../schema.ts';
 import { archivePath, type DetectionArchive } from './archive.ts';
+import { identityModels } from './configuration/published-presets.ts';
 import { isMissingFile } from './json-file.ts';
 
 /** Free space where recordings go; before the first one, the folder they will be made in. */
@@ -92,10 +93,14 @@ export async function removeRecordings(
 /** Called only while monitoring is paused. Originals referenced by settings are preserved. */
 export async function clearModelCache(directory: string, config: Config): Promise<void> {
 	const models = path.join(directory, 'models');
+	const referenced = [
+		...config.detectors
+			.map((detector) => detector.yolo?.model)
+			.filter((model): model is string => typeof model === 'string' && model.length > 0),
+		...identityModels(config.individuals)
+	];
 	const retained = new Set(
-		config.detectors.flatMap((detector) => {
-			const model = detector.yolo?.model;
-			if (!model) return [];
+		referenced.flatMap((model) => {
 			const relative = path.relative(models, path.resolve(directory, model));
 			return [
 				createHash('sha256').update(model).digest('hex').slice(0, 16),

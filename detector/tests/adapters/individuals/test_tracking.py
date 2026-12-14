@@ -976,7 +976,7 @@ def test_out_of_gallery_given_name_never_reserves_a_gallery_identity(tmp_path):
     )
     assert list(decided) == [1, 2]
     assert decided[1].name == "C" and decided[1].candidates[0].score == 1.0
-    assert [c.name for c in decided[1].candidates] == ["C", "A", "B"]
+    assert [c.name for c in decided[1].candidates] == ["C", "A"]
     # Track 2 must win "A" rather than having "A" stolen by out-of-gallery "C".
     assert decided[2].name == "A"
     reg.close()
@@ -1115,4 +1115,63 @@ def test_event_identification_ignores_unscored_context_frames(tmp_path):
     ev = DetectionEvent(SOURCE, (ctx_frame, scored_frame))
     individuals = ident.identify(ev, "c" * 32)
     assert [ind.track_id for ind in individuals] == [1]
+    reg.close()
+
+
+def test_individual_filters_non_positive_suggestions_and_decide_uses_beside_snapshot(
+    tmp_path,
+):
+    reg = register_of(tmp_path)
+    gallery = Gallery.of(
+        [
+            NamedSighting(
+                "1" * 32, "A", "2026-10-01", np.asarray([[1.0, 0.0, 0.0]], np.float32)
+            ),
+            NamedSighting(
+                "2" * 32, "B", "2026-10-01", np.asarray([[0.0, 1.0, 0.0]], np.float32)
+            ),
+        ]
+    )
+    known = replace(register_module.NOTHING_KNOWN, gallery=gallery, threshold=0.35)
+    t0 = datetime(2026, 10, 1, 12, 0, 0)
+
+    # All-negative similarities yield zero suggestions (never negative margins).
+    t_neg = tracking_module._Track("cow", t0, track_id=1)
+    s_neg = crops_module.Sighting(
+        "a" * 32, np.asarray([[0.0, 0.0, 1.0]], np.float32), False
+    )
+    t_given = tracking_module._Track("cow", t0, track_id=2)
+    t_given.person = Given(name="A", by="person")
+    s_given = crops_module.Sighting(
+        "b" * 32, np.asarray([[0.0, 0.0, 1.0]], np.float32), False
+    )
+    decided = tracking_module._decide(
+        {1: (t_neg, s_neg), 2: (t_given, s_given)},
+        known,
+        lambda _track, _s: np.asarray([-0.10, -0.50], np.float32),
+        0.35,
+        beside={1: frozenset(), 2: frozenset()},
+    )
+    assert decided[1].candidates == () and not decided[1].recognised
+    assert decided[2].name == "A"
+    assert len(decided[2].candidates) == 1
+    assert np.isfinite(decided[2].candidates[0].score)
+
+    # Passing an explicit `beside` snapshot isolates `_decide` from live `track.beside`.
+    t1 = tracking_module._Track("cow", t0, track_id=1)
+    t2 = tracking_module._Track("cow", t0, track_id=2)
+    # Live track.beside is empty, while the snapshot says 1 and 2 co-occurred.
+    snap = tracking_module._decide(
+        {1: (t1, s_neg), 2: (t2, s_given)},
+        known,
+        lambda track, _s: (
+            np.asarray([0.90, 0.10], np.float32)
+            if track.id == 1
+            else np.asarray([0.80, 0.10], np.float32)
+        ),
+        0.35,
+        beside={1: frozenset({2}), 2: frozenset({1})},
+    )
+    assert snap[1].name == "A"
+    assert snap[2].name is None and snap[2].candidates == ()
     reg.close()

@@ -138,12 +138,12 @@ class Candidate:
 class Individual:
     """One tracked object of an event, compared with the named individuals.
 
-    Candidates are the most similar named individuals, best first; there are
-    none before anything is named. The best is recognised only when its score
-    clears the threshold the installation set from its own named sightings.
-    `sighting` names the saved pictures of this track that a person can name.
-    `place` is where it was in the event's best picture, as fractions of
-    its width and height.
+    Candidates are ordered best first and can be empty even with named
+    sightings. An explicit name takes priority; automatic recognition
+    requires positive similarity and a positive margin reaching the
+    installation's threshold. `sighting` names the saved pictures of this
+    track that a person can name. `place` is where it was in the event's best
+    picture, as fractions of its width and height.
     """
 
     track_id: int

@@ -1304,10 +1304,10 @@ msgstr "Залишити поточне підключення"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
-#: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Saving…"
 msgstr "Збереження…"
@@ -2370,7 +2370,7 @@ msgstr "Не вдалося завантажити записи."
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 #: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Recordings"
 msgstr "Записи"
 
@@ -3791,7 +3791,7 @@ msgid "Name sightings from one more day"
 msgstr "Дайте імена спостереженням ще за один день"
 
 #: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "# sighting"
 msgid_plural "# sightings"
 msgstr[0] "# спостереження"
@@ -3800,7 +3800,7 @@ msgstr[2] "# спостережень"
 msgstr[3] "# спостереження"
 
 #. 0: identity.name
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Not {0}: remove the name from this picture"
 msgstr "Не {0}: прибрати ім’я з цього фото"
 
@@ -3809,7 +3809,7 @@ msgid "Looks most like"
 msgstr "Найбільше схоже на"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Name or number"
 msgstr "Ім’я або номер"
 
@@ -3826,11 +3826,11 @@ msgstr "Особини"
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
 #: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "No identities named yet."
 msgstr "Поки немає особин з іменами."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Named identities"
 msgstr "Особини з іменами"
 
@@ -4173,7 +4173,7 @@ msgid "Name these on more days"
 msgstr "Назвіть цих особин в інші дні"
 
 #: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "# day"
 msgid_plural "# days"
 msgstr[0] "# день"
@@ -4467,41 +4467,41 @@ msgstr "Спробуйте ще раз."
 msgid "Could not delete"
 msgstr "Не вдалося видалити"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete…"
 msgstr "Видалити…"
 
 #. 0: identity.name
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete {0}?"
 msgstr "Видалити {0}?"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Its name and all its pictures are deleted for good. When it is named again, by you or an identity provider, it starts anew."
 msgstr "Ім’я та всі знімки цієї особини видаляються назавжди. Якщо вона знову отримає ім’я, від вас або від джерела імен, усе почнеться заново."
 
-#: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Keep"
 msgstr "Залишити"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete"
 msgstr "Видалити"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete all identities…"
 msgstr "Видалити всіх особин…"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete all identities?"
 msgstr "Видалити всіх особин?"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Every name and all pictures kept under the names are deleted for good. Whoever is named again, by you or an identity provider, starts anew."
 msgstr "Усі імена та всі знімки, збережені під ними, видаляються назавжди. Хто знову отримає ім’я, від вас або від джерела імен, почне заново."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete all"
 msgstr "Видалити все"
 
@@ -4509,7 +4509,7 @@ msgstr "Видалити все"
 msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
 msgstr "Сповіщення лише пропонують імена, доки названі спостереження не охоплять щонайменше три години першого дня або два дні. Після цього вони називають упевнено розпізнаних тварин."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/across-cameras.svelte
 #: src/routes/(admin)/storage/+page.svelte
 #: src/routes/(admin)/streams/+page.svelte
 msgid "# unnamed"
@@ -4519,11 +4519,11 @@ msgstr[1] "# без імені"
 msgstr[2] "# без імені"
 msgstr[3] "# без імені"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/across-cameras.svelte
 msgid "None seen"
 msgstr "Нікого не видно"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/across-cameras.svelte
 msgid "Waiting for pictures"
 msgstr "Очікування зображень"
 
@@ -4537,53 +4537,53 @@ msgstr[2] "# виходів"
 msgstr[3] "# виходи"
 
 #. 0: recentMoment(entry.updated)
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/across-cameras.svelte
 msgid "Last updated {0}"
 msgstr "Оновлено {0}"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Check these names"
 msgstr "Перевірте ці імена"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "These automatic names look like another individual."
 msgstr "Ці автоматичні імена схожі на іншу тварину."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "· Held out of matching until checked."
 msgstr "· Не використовується для розпізнавання до перевірки."
 
 #. 0: suspect.given; 1: suspect.suggested
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Named {0} automatically, looks like {1}."
 msgstr "Автоматично названо {0}, схоже на {1}."
 
 #. 0: suspect.suggested
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Change to {0}"
 msgstr "Змінити на {0}"
 
 #. 0: suspect.given
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Keep as {0}"
 msgstr "Залишити {0}"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Remove name"
 msgstr "Прибрати ім’я"
 
-#: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Find by name or number"
 msgstr "Знайти за ім’ям або номером"
 
 #. 0: activeCamera
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "On {0} now"
 msgstr "Зараз на {0}"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "No matching identities."
 msgstr "Відповідних записів немає."
 
@@ -4609,7 +4609,7 @@ msgstr "Цієї особини більше немає. Оновіть стор
 msgid "Names from an identity provider or reader cannot be renamed."
 msgstr "Імена від постачальника ідентифікації або зчитувача не можна перейменувати."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Could not rename the identity. Try again."
 msgstr "Не вдалося перейменувати особину. Спробуйте ще раз."
 
@@ -4617,29 +4617,29 @@ msgstr "Не вдалося перейменувати особину. Спро�
 msgid "Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise."
 msgstr "Надайте особині ім’я або номер на зображенні в реальному часі, на записі чи через постачальника ідентифікації; після цього сповіщення вказуватимуть розпізнаних особин."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Rename…"
 msgstr "Перейменувати…"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Both become one identity with all their pictures. Recordings made before keep the old name."
 msgstr "Обидві стануть однією особиною з усіма знімками. Попередні записи збережуть старе ім’я."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Recordings made before keep the old name."
 msgstr "Попередні записи збережуть старе ім’я."
 
-#. 0: renaming
-#: src/routes/(admin)/identities/+page.svelte
+#. 0: name
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Rename {0}"
 msgstr "Перейменувати {0}"
 
 #. 0: mergeTarget
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Merge with {0}"
 msgstr "Об’єднати з {0}"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Rename"
 msgstr "Перейменувати"
 
@@ -4703,7 +4703,7 @@ msgstr "Цей пресет особин не називає нікого на �
 msgid "Nobody has a name yet. Tap one in the live picture."
 msgstr "Ще ніхто не має імені. Торкніться особини на зображенні наживо."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/across-cameras.svelte
 msgid "Across cameras"
 msgstr "На всіх камерах"
 

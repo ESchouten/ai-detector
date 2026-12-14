@@ -1304,10 +1304,10 @@ msgstr "Conserver la connexion actuelle"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
-#: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Saving…"
 msgstr "Enregistrement…"
@@ -2370,7 +2370,7 @@ msgstr "Impossible de charger les enregistrements."
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 #: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Recordings"
 msgstr "Enregistrements"
 
@@ -3778,7 +3778,7 @@ msgid "Name sightings from one more day"
 msgstr "Nommez des observations d’un autre jour"
 
 #: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "# sighting"
 msgid_plural "# sightings"
 msgstr[0] "# observation"
@@ -3786,7 +3786,7 @@ msgstr[1] "# observations"
 msgstr[2] "# observations"
 
 #. 0: identity.name
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Not {0}: remove the name from this picture"
 msgstr "Pas {0} : retirer le nom de cette photo"
 
@@ -3795,7 +3795,7 @@ msgid "Looks most like"
 msgstr "Ressemble le plus à"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Name or number"
 msgstr "Nom ou numéro"
 
@@ -3812,11 +3812,11 @@ msgstr "Identités"
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
 #: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "No identities named yet."
 msgstr "Aucune identité nommée pour l’instant."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Named identities"
 msgstr "Identités nommées"
 
@@ -4158,7 +4158,7 @@ msgid "Name these on more days"
 msgstr "Nommez celles-ci sur plus de jours"
 
 #: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "# day"
 msgid_plural "# days"
 msgstr[0] "# jour"
@@ -4450,41 +4450,41 @@ msgstr "Réessayez."
 msgid "Could not delete"
 msgstr "Suppression impossible"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete…"
 msgstr "Supprimer…"
 
 #. 0: identity.name
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete {0}?"
 msgstr "Supprimer {0} ?"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Its name and all its pictures are deleted for good. When it is named again, by you or an identity provider, it starts anew."
 msgstr "Son nom et toutes ses images sont supprimés définitivement. S’il est nommé à nouveau, par vous ou par un fournisseur d’identité, il repart de zéro."
 
-#: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Keep"
 msgstr "Conserver"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete"
 msgstr "Supprimer"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete all identities…"
 msgstr "Supprimer toutes les identités…"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete all identities?"
 msgstr "Supprimer toutes les identités ?"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Every name and all pictures kept under the names are deleted for good. Whoever is named again, by you or an identity provider, starts anew."
 msgstr "Chaque nom et toutes les images conservées sous ces noms sont supprimés définitivement. Celui qui est nommé à nouveau, par vous ou par un fournisseur d’identité, repart de zéro."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete all"
 msgstr "Tout supprimer"
 
@@ -4492,7 +4492,7 @@ msgstr "Tout supprimer"
 msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
 msgstr "Les alertes ne font que suggérer des noms tant que les observations nommées ne couvrent pas au moins trois heures le premier jour ou deux jours. Ensuite, elles nomment les identités dont elles sont sûres."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/across-cameras.svelte
 #: src/routes/(admin)/storage/+page.svelte
 #: src/routes/(admin)/streams/+page.svelte
 msgid "# unnamed"
@@ -4501,11 +4501,11 @@ msgstr[0] "# sans nom"
 msgstr[1] "# sans nom"
 msgstr[2] "# sans nom"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/across-cameras.svelte
 msgid "None seen"
 msgstr "Aucune vue"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/across-cameras.svelte
 msgid "Waiting for pictures"
 msgstr "En attente d’images"
 
@@ -4518,53 +4518,53 @@ msgstr[1] "# sorties"
 msgstr[2] "# sorties"
 
 #. 0: recentMoment(entry.updated)
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/across-cameras.svelte
 msgid "Last updated {0}"
 msgstr "Dernière mise à jour {0}"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Check these names"
 msgstr "Vérifier ces noms"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "These automatic names look like another individual."
 msgstr "Ces noms automatiques ressemblent à un autre animal."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "· Held out of matching until checked."
 msgstr "· Écarté de la reconnaissance jusqu’à vérification."
 
 #. 0: suspect.given; 1: suspect.suggested
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Named {0} automatically, looks like {1}."
 msgstr "Nommé {0} automatiquement, ressemble à {1}."
 
 #. 0: suspect.suggested
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Change to {0}"
 msgstr "Remplacer par {0}"
 
 #. 0: suspect.given
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Keep as {0}"
 msgstr "Garder {0}"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Remove name"
 msgstr "Retirer le nom"
 
-#: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Find by name or number"
 msgstr "Rechercher par nom ou numéro"
 
 #. 0: activeCamera
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "On {0} now"
 msgstr "Sur {0} maintenant"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "No matching identities."
 msgstr "Aucune identité correspondante."
 
@@ -4590,7 +4590,7 @@ msgstr "Cette identité n’existe plus. Rechargez la page."
 msgid "Names from an identity provider or reader cannot be renamed."
 msgstr "Les noms provenant d’un fournisseur d’identité ou d’un lecteur ne peuvent pas être renommés."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Could not rename the identity. Try again."
 msgstr "Impossible de renommer l’identité. Réessayez."
 
@@ -4598,29 +4598,29 @@ msgstr "Impossible de renommer l’identité. Réessayez."
 msgid "Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise."
 msgstr "Donnez un nom ou un numéro à un individu depuis l’image en direct, un enregistrement ou un fournisseur d’identité ; les alertes nomment ensuite les identités reconnues."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Rename…"
 msgstr "Renommer…"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Both become one identity with all their pictures. Recordings made before keep the old name."
 msgstr "Les deux deviennent une seule identité avec toutes leurs images. Les enregistrements précédents gardent l’ancien nom."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Recordings made before keep the old name."
 msgstr "Les enregistrements précédents gardent l’ancien nom."
 
-#. 0: renaming
-#: src/routes/(admin)/identities/+page.svelte
+#. 0: name
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Rename {0}"
 msgstr "Renommer {0}"
 
 #. 0: mergeTarget
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Merge with {0}"
 msgstr "Fusionner avec {0}"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Rename"
 msgstr "Renommer"
 
@@ -4683,7 +4683,7 @@ msgstr "Ce préréglage d’identité ne nomme personne aux emplacements."
 msgid "Nobody has a name yet. Tap one in the live picture."
 msgstr "Personne n’a encore de nom. Touchez-en un sur l’image en direct."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/across-cameras.svelte
 msgid "Across cameras"
 msgstr "Sur l’ensemble des caméras"
 

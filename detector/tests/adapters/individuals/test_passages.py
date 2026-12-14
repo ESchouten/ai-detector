@@ -805,3 +805,49 @@ def test_no_orphan_cancel_after_parent_append_failure(tmp_path, monkeypatch):
     ident4.observe(SOURCE, _obs(day + timedelta(seconds=9), [(1, "412", PLACES[0])]))
     reg4.close()
     assert _read_jsonl(reg4.directory / PASSAGE_FILE) == []
+
+
+def test_score_passage_vectors_requires_positive_similarity_for_recognition():
+    # Two orthogonal gallery cows; query vector points away from both so
+    # adjusted similarities are both negative while margin is positive.
+    a = np.asarray([[1.0, 0.0, 0.0]], np.float32)
+    b = np.asarray([[0.0, 1.0, 0.0]], np.float32)
+    gallery = Gallery.of(
+        [
+            NamedSighting("1" * 32, "412", "2026-10-01", a),
+            NamedSighting("2" * 32, "233", "2026-10-01", b),
+        ],
+        centre=np.zeros(3, np.float32),
+    )
+    query = np.asarray([[-0.2, -0.9, 0.0]], np.float32)
+    query /= np.linalg.norm(query)
+    rec = score_passage_vectors(
+        event="passage",
+        passage_id="e" * 32,
+        at="2026-10-03T12:00:00",
+        camera="abcdef123456",
+        track_id=1,
+        label="cow",
+        source_kind="provider",
+        by="agrigate",
+        place="Robot 1",
+        truth="999",
+        sighting_id="f" * 32,
+        monochrome=False,
+        vectors=query,
+        later_vectors=(),
+        has_model=True,
+        colour_gallery=gallery,
+        colour_threshold=0.05,
+        gray_gallery=None,
+        gray_threshold=None,
+        gray_stale=None,
+        known_sightings=2,
+        already_labelled=False,
+        self_enrolled=False,
+    )
+    assert rec["status"] == "scored"
+    assert rec["top_sim"] < 0.0
+    assert rec["top_margin"] > 0.05
+    assert rec["recognised"] is False
+    assert rec["predicted"] is None

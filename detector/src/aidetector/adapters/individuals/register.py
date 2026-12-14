@@ -716,8 +716,8 @@ class Register:
                     sighting_id not in known.confirmed,
                 )
             )
-        raw_named = _thin_later(named)
-        clean_named, outliers = _quarantine(raw_named, known.provided, "infrared ")
+        clean, outliers = _quarantine(named, known.provided, "infrared ")
+        clean_named = _thin_later(clean)
         calibration_named = _calibration_sightings(clean_named, seen_by_id)
         # Centre on the clean named sightings so live IR scores match calibration.
         gallery = Gallery.of(clean_named)
@@ -960,21 +960,20 @@ class Register:
         gray_suspects: tuple[SuspectSighting, ...],
         gray_quarantined: frozenset[str],
     ) -> Known:
-        raw_named = _thin_later(
-            [
-                NamedSighting(
-                    sighting_id,
-                    name,
-                    record.seen[:10],
-                    vectors,
-                    later_by_id[sighting_id],
-                    sighting_id not in state.confirmed,
-                )
-                for sighting_id, name, record, vectors in rows
-            ]
-        )
+        raw_named = [
+            NamedSighting(
+                sighting_id,
+                name,
+                record.seen[:10],
+                vectors,
+                later_by_id[sighting_id],
+                sighting_id not in state.confirmed,
+            )
+            for sighting_id, name, record, vectors in rows
+        ]
         seen_by_id = {sighting_id: record.seen for sighting_id, _, record, _ in rows}
-        clean_named, outliers = _quarantine(raw_named, state.provided)
+        clean, outliers = _quarantine(raw_named, state.provided)
+        clean_named = _thin_later(clean)
         named = _calibration_sightings(clean_named, seen_by_id)
         # Centre on the clean named sightings so live scores match calibration.
         gallery = Gallery.of(named)

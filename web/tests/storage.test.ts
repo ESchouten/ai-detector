@@ -11,6 +11,7 @@ import {
 	recordingCleanup,
 	removeRecordings
 } from '../src/lib/server/storage.ts';
+import { cowIndividuals, readerRules } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
 
 test('recording cleanup requires an unchanged preview and preserves recent and unfinished events', async (t) => {
@@ -42,22 +43,42 @@ test('recording cleanup requires an unchanged preview and preserves recent and u
 		assert.equal(await readFile(path.join(directory, item, 'image.jpg'), 'utf8'), 'recording');
 });
 
-test('model cleanup removes prepared and unused downloads while keeping referenced originals and custom models', async (t) => {
+test('model cleanup removes prepared and unused downloads while keeping referenced detector and identity originals', async (t) => {
 	const directory = await temporaryDirectory(t, 'detector-model-cleanup-');
-	const url = 'https://models.example.test/detection.pt';
-	const current = createHash('sha256').update(url).digest('hex').slice(0, 16);
+	const hash = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 16);
+	const detUrl = 'https://models.example.test/detection.pt';
+	const reidUrl = 'https://models.example.test/reid.onnx';
+	const likenessUrl = 'https://models.example.test/likeness.onnx';
+	const finderUrl = 'https://models.example.test/finder.onnx';
+	const linesUrl = 'https://models.example.test/lines.onnx';
+	const readerUrl = 'https://models.example.test/reader.onnx';
+	const keptHashes = [detUrl, reidUrl, likenessUrl, finderUrl, linesUrl, readerUrl].map(hash);
 	const unused = 'b'.repeat(16);
-	for (const folder of [current, unused, 'prepared', 'custom']) {
+	for (const folder of [...keptHashes, unused, 'prepared', 'custom']) {
 		await mkdir(path.join(directory, 'models', folder), { recursive: true });
-		await writeFile(path.join(directory, 'models', folder, 'model.pt'), 'weights');
+		await writeFile(path.join(directory, 'models', folder, 'model.onnx'), 'weights');
 	}
 	await writeFile(path.join(directory, 'models', 'yolo.pt'), 'weights');
+	const base = cowIndividuals({
+		model: reidUrl,
+		providers: {
+			readers: {
+				'ear-tag': {
+					finder: finderUrl,
+					lines: linesUrl,
+					reader: readerUrl,
+					...readerRules
+				}
+			}
+		}
+	});
 	await clearModelCache(directory, {
-		detectors: [{ detection: { source: ['0'] }, yolo: { model: url } }]
+		detectors: [{ detection: { source: ['0'] }, yolo: { model: detUrl } }],
+		individuals: { ...base, pictures: { ...base.pictures, model: likenessUrl } }
 	});
 	assert.deepEqual(
 		(await readdir(path.join(directory, 'models'))).sort(),
-		[current, 'custom', 'yolo.pt'].sort()
+		[...keptHashes, 'custom', 'yolo.pt'].sort()
 	);
 });
 

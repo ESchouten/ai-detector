@@ -106,7 +106,8 @@ def test_names_given_on_two_days_recognise_later_tracks_without_a_restart(tmp_pa
     unsure = identifier.identify(event(3, [(9, "412", PLACES[2])]), "a" * 32)[0]
     assert unsure.name is None
     assert [candidate.name for candidate in unsure.candidates][0] == "412"
-    assert len(unsure.candidates) == 3
+    assert len(unsure.candidates) == 1
+    assert all(candidate.score > 0 for candidate in unsure.candidates)
 
     name(register, named[1] | named[2])
     sure = identifier.identify(event(3, [(9, "412", PLACES[2])]), "b" * 32)[0]
@@ -1815,4 +1816,67 @@ def test_async_rebuilt_colour_gallery_publishes_unset_threshold_until_ready(
     release.set()
     reg._thresholds.submit(lambda: None).result(timeout=5.0)
     assert reg.known().threshold == pytest.approx(0.66)
+    reg.close()
+
+
+def test_quarantine_excludes_outliers_before_thinning_later_vectors(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(register_module, "LATER_PER_NAME_MAX", 4)
+    reg = register_of(tmp_path)
+    assert reg.model is not None
+
+    def make_sighting(
+        sid: str, day: int, vec: np.ndarray, later_count: int = 0
+    ) -> None:
+        folder = reg.sightings / sid
+        folder.mkdir(parents=True)
+        (folder / "sighting.json").write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "id": sid,
+                    "camera": camera_id(SOURCE),
+                    "label": "cow",
+                    "track": 1,
+                    "seen": f"2026-10-0{day}T12:00:00",
+                    "crops": 1,
+                }
+            ),
+            encoding="utf-8",
+        )
+        np.save(
+            folder / f"vectors-{reg.model.key}.npy",
+            np.asarray([vec], np.float32),
+        )
+        if later_count:
+            np.save(
+                folder / f"later-{reg.model.key}.npy",
+                np.repeat(np.asarray([vec], np.float32), later_count, axis=0),
+            )
+
+    axes = np.eye(4, dtype=np.float32)
+    # Three distinct cows; "412" has 3 clean sightings (4 later vectors total)
+    # plus 1 mislabelled provider sighting (looks like "233") carrying 20 later vectors.
+    provided: dict[str, str] = {}
+    for idx, (cow_name, axis) in enumerate((("412", 0), ("233", 1), ("87", 2))):
+        for day in (1, 2, 3):
+            sid = f"{idx}{day}" + "0" * 30
+            later_n = 4 if (cow_name == "412" and day == 1) else 0
+            make_sighting(sid, day, axes[axis], later_count=later_n)
+            provided[sid] = cow_name
+    outlier_sid = "99" + "0" * 30
+    make_sighting(outlier_sid, 4, axes[1], later_count=20)
+    provided[outlier_sid] = "412"
+
+    for sid, cow_name in provided.items():
+        reg.provide(sid, Given(name=cow_name, by="agrigate"))
+
+    known = reg.known()
+    assert outlier_sid in known.colour_quarantined
+    # Clean "412" sightings keep all 4 later vectors (3 base + 4 later = 7 rows),
+    # unaffected by the quarantined outlier's 20 later vectors.
+    idx_412 = known.gallery.names.index("412")
+    rows_412 = int(known.gallery.offsets[idx_412 + 1] - known.gallery.offsets[idx_412])
+    assert rows_412 == 7
     reg.close()

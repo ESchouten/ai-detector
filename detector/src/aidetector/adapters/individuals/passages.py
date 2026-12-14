@@ -196,7 +196,9 @@ def score_passage_vectors(
     best = ranked[0]
     top_sim = float(sims[best])
     top_margin = float(margins[best])
-    recognised = bool(thr is not None and top_margin >= thr)
+    recognised = bool(
+        thr is not None and top_sim > 0.0 and top_margin > 0.0 and top_margin >= thr
+    )
     record["status"] = "scored"
     record["top_sim"] = top_sim
     record["top_margin"] = top_margin

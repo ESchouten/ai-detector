@@ -19,6 +19,11 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
+from aidetector.adapters.individuals.passages import (
+    PassageSnapshot,
+    TrackPassages,
+    new_passage_id,
+)
 from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.readers import Reader, Reading, around
 from aidetector.adapters.individuals.records import (
@@ -547,6 +552,7 @@ class _Track:
         # is followed, and the sightings kept of it so, on the register's thread.
         self.leaving: tuple[datetime, _Visit] | None = None
         self.named: list[str] = []
+        self.passages = TrackPassages()
         # The sighting's similarity to each named individual, with the gallery
         # and later-vector revision it was computed against.
         self.compared: tuple[Gallery, int, NDArray[np.float32]] | None = None
@@ -1156,6 +1162,13 @@ class TrackIdentifier:
                 source, track_id, label, seen, pictures, event_id, whole=whole
             )
             if saved is not None:
+                track.passages.on_sighting_saved(
+                    self._lock,
+                    self.register.passages,
+                    at=track.last,
+                    has_model=self.register.model is not None,
+                    sighting=saved,
+                )
                 self.register.submit(
                     partial(self._carry_over, source, track_id, track, saved)
                 ).add_done_callback(_report_carry_failure)
@@ -1222,14 +1235,41 @@ class TrackIdentifier:
                         place.provider.name,
                         target=target,
                         expected=expected,
+                        at=observation.date,
                     )
             for track_id, name in departures.items():
                 given = Given(name=name, by=place.provider.name)
-                self._place_tracks[(source, place.name, track_id)] = (
-                    tracks[track_id],
-                    given,
+                track = tracks[track_id]
+                self._place_tracks[(source, place.name, track_id)] = (track, given)
+                known = self.register.latest
+                track.passages.record_provider(
+                    self._lock,
+                    self.register.passages,
+                    self.register.submit_passage,
+                    lambda k=known: self.register.cached_gray(k),
+                    key=id(given),
+                    snap=PassageSnapshot(
+                        passage_id=new_passage_id(),
+                        at=observation.date,
+                        camera=camera_id(source),
+                        track_id=track.id,
+                        label=track.label,
+                        source_kind="provider",
+                        by=given.by,
+                        place=place.name,
+                        truth=given.name,
+                        known_signature=known.signature,
+                        known_sightings=frozenset(known.names),
+                        colour_gallery=known.gallery,
+                        colour_threshold=known.threshold,
+                        gray=self.register.cached_gray(known),
+                        later=tuple(track.later.vectors),
+                        already_labelled=track.given is not None,
+                    ),
+                    has_model=self.register.model is not None,
+                    sighting_future=track.sighting,
                 )
-                self._name(source, tracks[track_id], given, observation.date)
+                self._name(source, track, given, observation.date)
             finding = place.finding
             if (
                 finding is not None
@@ -1273,6 +1313,27 @@ class TrackIdentifier:
             other.carried = None
             self._together[source] = self._together.get(source, 0) + 1
 
+    def _resolve_handoff_track(
+        self,
+        source: str,
+        tracks: Mapping[int, _Track],
+        track_id: int,
+        target: _Track | None,
+    ) -> tuple[_Track | None, int | None]:
+        links = self._handed_to.get(source, {})
+        visited: set[int] = set()
+        current_id = track_id
+        while current_id in links and current_id not in visited:
+            visited.add(current_id)
+            current_id = links[current_id]
+        track = tracks.get(current_id)
+        if target is not None and track is not target:
+            active_id = next(
+                (tid for tid, candidate in tracks.items() if candidate is target), None
+            )
+            return target, active_id
+        return track, (current_id if track is not None else None)
+
     def _cancel_provided(
         self,
         source: str,
@@ -1282,27 +1343,27 @@ class TrackIdentifier:
         *,
         target: _Track | None = None,
         expected: Given | None = None,
+        at: datetime | None = None,
     ) -> None:
         """Undo a repeated-refusal provider naming on `track_id` (following any
         `_take_over` handoff chain), dropping any unsaved visit and removing
         already-saved bar-stub sightings unless a person has named it."""
-        links = self._handed_to.get(source, {})
-        visited: set[int] = set()
-        current_id = track_id
-        while current_id in links and current_id not in visited:
-            visited.add(current_id)
-            current_id = links[current_id]
-        track = tracks.get(current_id)
-        if target is not None and track is not target:
-            track = target
-            active_id = next(
-                (tid for tid, candidate in tracks.items() if candidate is target), None
+        track, active_id = self._resolve_handoff_track(source, tracks, track_id, target)
+        if track is None:
+            return
+        passage_target = expected if expected is not None else track.provided
+        if passage_target is not None:
+            track.passages.cancel(
+                self.register.passages,
+                self.register.submit_passage,
+                key=id(passage_target),
+                at=track.last if at is None else at,
+                camera=camera_id(source),
+                track_id=active_id if active_id is not None else track.id,
+                by=by,
             )
-        else:
-            active_id = current_id if track is not None else None
         if (
-            track is None
-            or track.provided is None
+            track.provided is None
             or track.provided.by != by
             or (expected is not None and track.provided is not expected)
         ):
@@ -1570,6 +1631,7 @@ class TrackIdentifier:
                 track.person, track.provided = old.person, old.provided
                 track.read_sighting = old.read_sighting
                 track.leaving, track.named = leaving, old.named
+                old.passages.hand_over_to(track.passages)
                 old.person = old.provided = old.read_sighting = old.leaving = None
                 old.named = []
                 for key, (place_track, place_given) in list(self._place_tracks.items()):
@@ -1956,6 +2018,10 @@ class TrackIdentifier:
         )
         picture = observation.image[top:bottom, left:right].copy()
         outline = np.asarray(box.outline, np.int32).reshape(-1, 2) - (left, top)
+        pre_known = self.register.latest
+        pre_gray = self.register.cached_gray(pre_known)
+        pre_later = tuple(track.later.vectors)
+        pre_labelled = track.given is not None
 
         def read() -> None:
             if (sighting := track.saved) is None:
@@ -1975,6 +2041,33 @@ class TrackIdentifier:
             if readings.name is not None and readings.name != before:
                 given = Given(name=readings.name, by=name)
                 with self._lock:
+                    track.passages.record_reader(
+                        self._lock,
+                        self.register.passages,
+                        self.register.submit_passage,
+                        lambda k=pre_known: self.register.cached_gray(k),
+                        key=id(given),
+                        snap=PassageSnapshot(
+                            passage_id=new_passage_id(),
+                            at=moment,
+                            camera=camera_id(source),
+                            track_id=track.id,
+                            label=track.label,
+                            source_kind="reader",
+                            by=given.by,
+                            place=None,
+                            truth=given.name,
+                            known_signature=pre_known.signature,
+                            known_sightings=frozenset(pre_known.names),
+                            colour_gallery=pre_known.gallery,
+                            colour_threshold=pre_known.threshold,
+                            gray=pre_gray,
+                            later=pre_later,
+                            already_labelled=pre_labelled or track.given is not None,
+                        ),
+                        has_model=self.register.model is not None,
+                        sighting=sighting,
+                    )
                     self._name(source, track, given, moment, sighting.id)
             # A new name at once; the pictures every KEEPING seconds.
             if readings.unkept and (

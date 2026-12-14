@@ -927,37 +927,42 @@ def _outranked_by_beside(
     sighting: int,
     best: int,
     best_score: float,
-    similarities: Sequence[NDArray[np.float32]],
+    margins: Sequence[NDArray[np.float32]],
     beside: Sequence[Collection[int]],
     given: Sequence[int | None],
     taken: Sequence[set[int]],
-    held_taken: Sequence[set[int]],
     decisions: Mapping[int, Decision],
 ) -> bool:
     """Whether any co-occurring neighbour not already recognised under another
-    name has a strictly higher running margin for `best`."""
+    name has a strictly higher eligible margin for `best`."""
     for other in beside[sighting]:
-        if other == sighting:
+        if other == sighting or given[other] is not None or best in taken[other]:
             continue
         dec = decisions.get(other)
         if dec is not None:
             if not dec.recognised and float(dec.scores[best]) > best_score:
                 return True
             continue
-        if (
-            given[other] is not None
-            or best in taken[other]
-            or best in held_taken[other]
-        ):
-            continue
-        other_row = similarities[other]
-        other_running = np.ones(len(other_row), bool)
-        other_running[list(taken[other])] = False
-        other_scores = np.full(len(other_row), -np.inf, np.float32)
-        other_scores[other_running] = runner_up_margin(other_row[other_running])
-        if float(other_scores[best]) > best_score:
+        if float(margins[other][best]) > best_score:
             return True
     return False
+
+
+def _veto_neighbours(
+    sighting: int,
+    best: int,
+    beside: Sequence[Collection[int]],
+    given: Sequence[int | None],
+    taken: Sequence[set[int]],
+    decisions: Mapping[int, Decision],
+) -> None:
+    for other in beside[sighting]:
+        if other == sighting:
+            continue
+        taken[other].add(best)
+        prev = decisions.get(other)
+        if prev is not None and given[other] is None:
+            prev.scores[best] = -np.inf
 
 
 def decide_together(
@@ -967,43 +972,45 @@ def decide_together(
     threshold: float | None,
     held: Sequence[int | None] | None = None,
     release: float = 0.0,
+    blocked: Sequence[Collection[int]] | None = None,
 ) -> list[Decision]:
     """Which of the sightings seen together are recognised, and as whom.
 
-    `beside` lists, per sighting, the others seen in the same picture, and
-    `given` the name a person gave it, if any. Given names stand and are
-    decided first; then the surest sightings. A name recognised for one is out
-    of the running for those beside it, also as their runner-up. When `held`
-    and a positive `release` are supplied, a sighting whose previously
-    recognised name remains its top running candidate stays recognised while
-    its score is at least `threshold - release` and no co-occurring unnamed
-    neighbour has a higher running margin for that same name; a band-held name
-    still bars neighbours from winning that name without lifting their margin
-    for other names by runner-up elimination.
+    Every sighting is scored once against the full gallery via
+    `runner_up_margin`. `beside` lists, per sighting, the others seen in the
+    same picture, and `given` the name a person or provider gave it, if any.
+    Given names stand and are decided first; then the surest sightings by
+    descending maximum full-gallery margin. Exclusivity is veto-only: once a
+    name is claimed (given, recognised, band-held or pre-listed in `blocked`),
+    it is masked to `-inf` for co-occurring neighbours without recomputing their
+    runner-up margins, so co-occurrence can prevent duplicate names but never
+    inflate confidence for an alternative or a stranger. When `held` and a
+    positive `release` are supplied, a sighting whose previously recognised
+    name remains its top eligible candidate stays recognised while its score is
+    at least `threshold - release` and no co-occurring unnamed eligible
+    neighbour has a strictly higher margin for that same name.
     """
-    taken: list[set[int]] = [set() for _ in similarities]
-    held_taken: list[set[int]] = [set() for _ in similarities]
+    margins = [runner_up_margin(row) for row in similarities]
+    taken: list[set[int]] = [
+        set() if blocked is None else set(blocked[i]) for i in range(len(similarities))
+    ]
     order = sorted(
         range(len(similarities)),
-        key=lambda i: (given[i] is None, -runner_up_margin(similarities[i]).max()),
+        key=lambda i: (given[i] is None, -float(margins[i].max())),
     )
     decisions: dict[int, Decision] = {}
     band = max(0.0, release)
     for sighting in order:
-        row = similarities[sighting]
+        scores = margins[sighting].copy()
         best = given[sighting]
-        band_held = False
         if best is None:
-            running = np.ones(len(row), bool)
-            running[list(taken[sighting])] = False
-            scores = np.full(len(row), -np.inf, np.float32)
-            scores[running] = runner_up_margin(row[running])
-            eligible = running.copy()
-            if held_taken[sighting]:
-                eligible[list(held_taken[sighting])] = False
-                scores[~eligible] = -np.inf
+            if taken[sighting]:
+                scores[list(taken[sighting])] = -np.inf
             best = int(scores.argmax())
-            if threshold is None or not bool(eligible[best]):
+            eligible = (
+                len(taken[sighting]) < len(scores) and best not in taken[sighting]
+            )
+            if threshold is None or not eligible:
                 recognised = False
             elif bool(scores[best] >= threshold):
                 recognised = True
@@ -1017,23 +1024,19 @@ def decide_together(
                     sighting,
                     best,
                     float(scores[best]),
-                    similarities,
+                    margins,
                     beside,
                     given,
                     taken,
-                    held_taken,
                     decisions,
                 )
-                band_held = recognised
             else:
                 recognised = False
         else:
-            scores, recognised = runner_up_margin(row), True
+            recognised = True
         decisions[sighting] = Decision(scores, recognised)
         if recognised:
-            target = held_taken if band_held else taken
-            for other in beside[sighting]:
-                target[other].add(best)
+            _veto_neighbours(sighting, best, beside, given, taken, decisions)
     return [decisions[sighting] for sighting in range(len(similarities))]
 
 

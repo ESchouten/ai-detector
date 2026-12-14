@@ -19,6 +19,7 @@ from aidetector.adapters.media.images import (
     crop_observation,
     draw_boxes,
     even_width,
+    observation_image,
 )
 from aidetector.domain.models import BoundingBox, Observation
 
@@ -77,19 +78,25 @@ def _video_frames(
     region = BoundingBox.enclosing(boxes)
     if region is None:
         for item in observations:
-            yield draw_boxes(item) if plot else item.image
+            yield draw_boxes(item) if plot else observation_image(item)
         return
     for observation, plot_boxes in zip(
         observations, _frame_boxes(observations), strict=True
     ):
+        raw = observation_image(observation)
+        source = (
+            observation
+            if observation.image is not None
+            else replace(observation, image=raw, encoded_image=None)
+        )
         frame = crop_observation(
-            observation,
+            source,
             region=region,
             padding=padding,
             plot=plot,
             plot_boxes=plot_boxes,
         )
-        yield frame if frame is not None else observation.image
+        yield frame if frame is not None else raw
 
 
 @dataclass(frozen=True)

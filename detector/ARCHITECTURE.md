@@ -26,7 +26,7 @@ cli -> bootstrap -> runtime + concrete adapters
 | `bootstrap` | Turning validated configuration into policies and concrete integrations, and their cleanup scopes. |
 | `cli` | Arguments, logging scope, configuration errors, signals and exit status. Importing it is safe. |
 
-`EventAssembler` and `Cooldown` hold deterministic state, so the domain is not stateless; it still performs no I/O. Image fields are annotated `NDArray[np.uint8]` under `TYPE_CHECKING`: the domain keeps useful types without loading NumPy or touching pixels. That annotation in `domain.models` is the only third-party dependency the core is allowed.
+`EventAssembler` and `Cooldown` hold deterministic state, so the domain is not stateless; it still performs no I/O. Image fields are annotated `NDArray[np.uint8]` under `TYPE_CHECKING`: the domain keeps useful types without loading NumPy or touching pixels. That annotation in `domain.models` is the only third-party dependency the core is allowed. To avoid keeping gigabytes of raw frames in an open window without importing a codec, `EventAssembler` accepts an optional image-compression callback: it keeps only the current highest-scoring observation raw and stores other window observations as compressed bytes.
 
 Adapters are grouped by responsibility:
 
@@ -209,7 +209,7 @@ Fallback is finite and specific. Provider errors and invalid answers move to the
 
 `EventDelivery` applies each destination's `ExportPolicy` before calling its exporter, so calling an adapter directly would bypass confidence and rejection filtering. Destinations are attempted independently. Expected failures are recorded; an unexpected one stops the worker after the others have been attempted.
 
-Media is encoded once per requested variant and shared between destinations; the cache weakly references its event and is dropped with it. Video is written incrementally to temporary input rather than held as a second clip in memory. Disk events get unique directories and become visible only when media and metadata are complete. Raw pixels are never modified by overlays.
+Media is encoded once per requested variant and shared between destinations; the cache weakly references its event and is dropped with it. Video decodes JPEG-compressed window frames one at a time and writes incrementally to temporary input rather than holding a second clip in memory. Disk events get unique directories and become visible only when media and metadata are complete; strategy `"ALL"` writes already-compressed frame JPEGs directly. Raw pixels are never modified by overlays.
 
 ## Configuration boundary
 
@@ -219,7 +219,7 @@ Configuration owns source syntax and the finite-or-live distinction through a pu
 
 ## Resource ownership
 
-- **Runtime** owns the workers and their stop signal. Each detector has a processing thread (inference and event assembly) and a delivery thread (cooldown, verification, exports) joined by a bounded queue, which applies backpressure instead of retaining image sequences. Workers release a completed event before blocking for more work.
+- **Runtime** owns the workers and their stop signal. Each detector has a processing thread (inference and event assembly) and a delivery thread (cooldown, verification, exports) joined by a bounded queue, which applies backpressure instead of retaining image sequences. Bootstrap supplies JPEG (quality 85) window compression to keep open and queued events compact. Workers release a completed event before blocking for more work.
 - **Bootstrap** owns one `StreamPool` per run. Every live subscription is registered before any capture opens; there is one capture thread per distinct source string. The pool closes before model teardown, also when startup fails part-way.
 - **A `StreamSource`** is one detector's subscription, with its own sampling interval, width and bounded unread buffer. Subscribers that want the same width share one resized frame, and a camera's picture is resized outside the subscription's lock, so a detector's other cameras do not wait for it. A picture is shrunk by halving while it is at least twice as wide, which averages each four pixels, and by bilinear interpolation for what is left: averaging at any other ratio takes many times as long, and a camera whose pictures are handled slower than they arrive falls behind until its connection drops. A slow detector drops its own oldest frames; it cannot block acquisition or consume another detector's frames. Sharing is by exact source string within one process. File readers stay independent because they advance with each detector's media time.
 - **Inference**: bootstrap enters `inference_runtime` once per run and `open_detector` once per YOLO model. Each context releases what it opened, including after a failure during startup. A detector's YOLO adapter owns its tracking state.

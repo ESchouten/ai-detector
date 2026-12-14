@@ -7,6 +7,7 @@ from aidetector.adapters.media.images import (
     crop_observation,
     draw_boxes,
     encode_jpeg,
+    observation_image,
 )
 from aidetector.adapters.media.video import encode_video
 from aidetector.configuration import MediaConfig
@@ -98,7 +99,7 @@ class EventMedia:
         if key not in self._images:
             best = event.best
             if kind == "original":
-                image = best.image
+                image = observation_image(best)
             elif kind == "annotated":
                 image = draw_boxes(best)
             else:

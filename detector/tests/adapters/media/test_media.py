@@ -16,8 +16,10 @@ from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.media.images import (
     compress_jpeg,
     crop_observation,
+    decode_jpeg,
     draw_boxes,
     encode_jpeg,
+    observation_image,
     shrink_image,
 )
 from aidetector.adapters.media.video import encode_video
@@ -385,3 +387,57 @@ def test_video_cache_reuses_compatible_limits_and_changes_with_the_event(monkeyp
     gc.collect()
     assert media.video(second, **settings, data_max=10) == b"second"
     assert encoder.call_count == 2
+
+
+def test_compressed_observations_render_images_and_video(tmp_path):
+    started = datetime(2026, 1, 1)
+    first_raw = np.full((64, 96, 3), 30, dtype=np.uint8)
+    best_raw = np.full((64, 96, 3), 180, dtype=np.uint8)
+    last_raw = np.full((64, 96, 3), 230, dtype=np.uint8)
+
+    box_a = BoundingBox(10, 10, 40, 40, "cow", 0.9)
+    box_b = BoundingBox(50, 10, 80, 50, "cow", 0.85)
+    observations = (
+        Observation(
+            started,
+            None,
+            {},
+            boxes=(box_a,),
+            encoded_image=encode_jpeg(first_raw, quality=85),
+        ),
+        Observation(started + timedelta(seconds=1), best_raw, {"cow": 0.95}, (box_a,)),
+        Observation(
+            started + timedelta(seconds=2),
+            None,
+            {"cow": 0.8},
+            boxes=(box_b,),
+            encoded_image=encode_jpeg(last_raw, quality=85),
+        ),
+    )
+    mixed = DetectionEvent("camera", observations)
+    media = EventMedia()
+    assert media.image(mixed, "original").startswith(b"\xff\xd8")
+    assert media.image(mixed, "annotated").startswith(b"\xff\xd8")
+    assert media.image(mixed, "crop") is not None
+
+    encoded_only = DetectionEvent("camera", (observations[0],))
+    assert media.image(encoded_only, "original").startswith(b"\xff\xd8")
+
+    video_bytes = encode_video(observations, width=None, crf=28, padding=0.1)
+    path = tmp_path / "mixed.mp4"
+    path.write_bytes(video_bytes)
+    capture = cv2.VideoCapture(str(path))
+    try:
+        assert capture.isOpened()
+        assert capture.get(cv2.CAP_PROP_FRAME_COUNT) == 3
+        assert capture.get(cv2.CAP_PROP_FPS) == pytest.approx(1.0, abs=0.05)
+    finally:
+        capture.release()
+
+
+def test_decode_jpeg_and_missing_observation_image_raise_media_error():
+    with pytest.raises(MediaError, match="JPEG decoding failed"):
+        decode_jpeg(b"not-a-jpeg")
+    empty = Observation(datetime(2026, 1, 1), None, {"cow": 0.9})
+    with pytest.raises(MediaError, match="no image data"):
+        observation_image(empty)

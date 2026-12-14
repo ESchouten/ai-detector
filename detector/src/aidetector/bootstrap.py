@@ -1,6 +1,7 @@
 import logging
 from contextlib import ExitStack
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from threading import Event
 from urllib.parse import urlsplit
@@ -14,6 +15,7 @@ from aidetector.adapters.inference.model_assets import resolve_model_path
 from aidetector.adapters.inference.onnx import ModelRequirements, inference_runtime
 from aidetector.adapters.live_preview import LivePreview
 from aidetector.adapters.media.event_media import EventMedia
+from aidetector.adapters.media.images import EVENT_FRAME_JPEG_QUALITY, encode_jpeg
 from aidetector.adapters.sources.files import FileSource
 from aidetector.adapters.sources.streams import StreamPool, StreamSource
 from aidetector.application.delivery import Destination, EventDelivery
@@ -189,6 +191,7 @@ def run_application(
             )
         streams = StreamPool(report_status)
         preview = LivePreview(data_directory / "live") if live_preview else None
+        compress_frame = partial(encode_jpeg, quality=EVENT_FRAME_JPEG_QUALITY)
         workers: list[DetectorWorker] = []
         for index, settings in enumerate(config.detectors, start=1):
             logger.info(
@@ -264,7 +267,13 @@ def run_application(
                 if preview is not None
                 else ignore_observation
             )
-            pipeline = DetectionPipeline(detector, event_policy, rule_status, publish)
+            pipeline = DetectionPipeline(
+                detector,
+                event_policy,
+                rule_status,
+                publish,
+                compress_image=compress_frame,
+            )
             delivery = EventDelivery(
                 build_destinations(settings.exporters, data_directory, media),
                 cooldown,

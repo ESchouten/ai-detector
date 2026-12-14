@@ -28,6 +28,7 @@ Run `--check-config` against the saved file and correct what it reports. These a
 ## Files other software reads
 
 - Each delivered event has an `event_id` in `metadata.json`; metadata written before that has none and stays valid.
+- Disk `strategy: "ALL"` now writes non-best event frames at JPEG quality 85 (instead of re-encoding raw arrays at quality 95); `best.jpg` and `clean.jpg` are still encoded from the raw best frame.
 - A person's review is the optional `review` object in `metadata.json` (`validated`, `source`, `reviewed_at`), written by the web application. `validated` stays the validator's own result.
 - Status records for the launcher (`--status-json`) and live pictures (`--live-preview`) are versioned protocols between the detector and the web application of the same release. Deploy both from one release.
 

@@ -206,3 +206,61 @@ def test_each_file_flushes_before_the_next_file_is_read(tmp_path):
         ended.extend(event.source for event in pipeline.process(batch))
     assert ended == [str(first)]
     assert pipeline.finish() == []
+
+
+def test_run_application_compresses_non_best_window_frames_end_to_end(
+    tmp_path, monkeypatch
+):
+    recorded_events = []
+
+    class InspectingExporter(DiskExporter):
+        def export(self, result):
+            recorded_events.append(result.event)
+            super().export(result)
+
+    monkeypatch.setattr("aidetector.bootstrap.DiskExporter", InspectingExporter)
+    monkeypatch.setattr(
+        "aidetector.bootstrap.inference_runtime",
+        lambda *args: nullcontext(InferenceOptions()),
+    )
+    monkeypatch.setattr(
+        "aidetector.adapters.inference.yolo.open_detector",
+        lambda *args, **kwargs: nullcontext(ScheduledDetector()),
+    )
+    write_video(tmp_path / "input.avi")
+    (tmp_path / "test.pt").write_bytes(b"stand-in")
+    config = Config.model_validate(
+        {
+            "detectors": [
+                {
+                    "detection": {"source": "input.avi", "frames_width": 64},
+                    "yolo": {
+                        "model": "test.pt",
+                        "frames_min": 3,
+                        "time_max": 10,
+                        "timeout": 2,
+                        "include_trailing_time": 0.2,
+                    },
+                    "exporters": {"disk": {"directory": "calving", "strategy": "ALL"}},
+                }
+            ]
+        }
+    )
+
+    run_application(config, tmp_path, tmp_path)
+
+    [event] = recorded_events
+    assert len(event.observations) == 5
+    assert event.best.image is not None
+    assert event.best.encoded_image is None
+    non_best = [item for item in event.observations if item is not event.best]
+    assert all(
+        item.image is None
+        and item.encoded_image is not None
+        and item.encoded_image.startswith(b"\xff\xd8")
+        for item in non_best
+    )
+    [directory] = (tmp_path / "detections/calving/unvalidated").iterdir()
+    assert (directory / "best.jpg").is_file()
+    assert (directory / "clean.jpg").is_file()
+    assert (directory / "video.mp4").is_file()

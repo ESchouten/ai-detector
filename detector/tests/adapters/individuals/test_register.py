@@ -9,8 +9,11 @@ import cv2
 import numpy as np
 import pytest
 
+from aidetector.adapters.individuals import crops as crops_module
+from aidetector.adapters.individuals import readers as readers_module
 from aidetector.adapters.individuals import register as register_module
 from aidetector.adapters.individuals import tracking as tracking_module
+from aidetector.adapters.individuals import visits as visits_module
 from aidetector.adapters.individuals.embedding import EmbeddingModel, model_key
 from aidetector.adapters.individuals.exits import ExitFinder
 from aidetector.adapters.individuals.places import ProviderPlace
@@ -2564,7 +2567,7 @@ def test_later_unlike_and_alike_of_ignore_zero_and_non_finite_rows(tmp_path):
     good_a = np.array([1.0, 0.0, 0.0, 0.0], np.float32)
     good_b = np.array([0.95, 0.3122499, 0.0, 0.0], np.float32)
     zero = np.zeros(4, np.float32)
-    sighting = tracking_module._Sighting("a" * 32, good_a[None], False)
+    sighting = crops_module.Sighting("a" * 32, good_a[None], False)
     later = tracking_module._Later()
     assert not later.add(zero, sighting, [])
     assert not later.add(np.array([np.nan, 0.0, 0.0, 0.0], np.float32), sighting, [])
@@ -2586,16 +2589,15 @@ def test_later_unlike_and_alike_of_ignore_zero_and_non_finite_rows(tmp_path):
     register = register_of(tmp_path)
     register.model = same_model  # type: ignore[assignment]
     register.likeness = alike_model  # type: ignore[assignment]
-    identifier = TrackIdentifier(register)
-    visit = tracking_module._Visit(register.rules)
+    visit = visits_module.Visit(register.rules)
     img = np.full((32, 32, 3), 120, np.uint8)
     for sec in range(3):
         visit.pictures.append(
-            tracking_module._Seen(1024, datetime(2026, 10, 1, 12, 0, sec), img, ())
+            crops_module.Seen(1024, datetime(2026, 10, 1, 12, 0, sec), img, ())
         )
     # Row 1 has a zero `same` vector: skipped without aborting row 2. Row 2 has
     # a zero `alike` vector: skipped instead of being kept as "novel".
-    kept = identifier._unlike("412", visit)
+    kept = visits_module.select_unlike(register, "412", visit)
     assert len(kept) == 1
     assert np.allclose(kept[0].vector, good_a)
 
@@ -2662,12 +2664,12 @@ def test_gray_wait_false_keeps_previous_gallery_and_avoids_colour_fallback(
     # must not match against the colour gallery.
     assert register.gray(known1, wait=False) is None
     identifier = TrackIdentifier(register)
-    mono_sighting = tracking_module._Sighting(
+    mono_sighting = crops_module.Sighting(
         "c" * 32, np.array([[1.0, 0.0, 0.0, 0.0]], np.float32), True
     )
     from concurrent.futures import Future, ThreadPoolExecutor
 
-    done: Future[tracking_module._Sighting | None] = Future()
+    done: Future[crops_module.Sighting | None] = Future()
     done.set_result(mono_sighting)
     track = tracking_module._Track("cow", datetime(2026, 10, 3, 12, 0, 0))
     track.sighting = done
@@ -2703,7 +2705,7 @@ def test_keep_records_monochrome_flag_on_sighting(tmp_path):
     register = register_of(tmp_path)
     identifier = TrackIdentifier(register)
     gray_img = np.full((32, 32, 3), 90, np.uint8)
-    seen = tracking_module._Seen(1024, datetime(2026, 10, 1, 12, 0, 0), gray_img, ())
+    seen = crops_module.Seen(1024, datetime(2026, 10, 1, 12, 0, 0), gray_img, ())
     saved = identifier._keep(SOURCE, 7, "cow", seen.moment, [seen], None)
     assert saved is not None
     record = SightingRecord.model_validate_json(
@@ -3047,7 +3049,6 @@ def test_monochrome_sightings_stay_out_of_colour_gallery_and_keep_gray_matching(
 
 def test_visit_beside_gate_skips_frames_closer_to_cooccurring_neighbour(tmp_path):
     register = register_of(tmp_path)
-    identifier = TrackIdentifier(register)
     # Two distinct red/green-ish colours whose cosine stays above same_min (0.3)
     # so `same_min` alone would not cut the switch, while the neighbour is green.
     own_img, bridge_img, other_img = (
@@ -3057,26 +3058,30 @@ def test_visit_beside_gate_skips_frames_closer_to_cooccurring_neighbour(tmp_path
     assert register.model is not None
     other_vec = register.model.embed([other_img])
 
-    visit = tracking_module._Visit(register.rules, track_id=1)
+    visit = visits_module.Visit(register.rules, track_id=1)
     t0 = datetime(2026, 10, 1, 12, 0, 0)
     visit.pictures = [
-        tracking_module._Seen(3600, t0, own_img, ()),
-        tracking_module._Seen(3600, t0 + timedelta(seconds=1), bridge_img, ()),
-        tracking_module._Seen(3600, t0 + timedelta(seconds=2), other_img, ()),
+        crops_module.Seen(3600, t0, own_img, ()),
+        crops_module.Seen(3600, t0 + timedelta(seconds=1), bridge_img, ()),
+        crops_module.Seen(3600, t0 + timedelta(seconds=2), other_img, ()),
     ]
     # Without beside vectors, all three frames pass same_min.
-    without_beside = identifier._unlike("412", visit)
+    without_beside = visits_module.select_unlike(register, "412", visit)
     assert len(without_beside) == 3
 
     # With the neighbour's colour sighting beside, the neighbour-like frame is skipped
     # while own frames (including the closer bridge frame) are kept.
-    with_beside = identifier._unlike("412", visit, beside={False: [other_vec]})
+    with_beside = visits_module.select_unlike(
+        register, "412", visit, beside={False: [other_vec]}
+    )
     assert len(with_beside) == 2
     assert np.array_equal(with_beside[0].picture, own_img)
     assert not any(np.array_equal(seen.picture, other_img) for seen in with_beside)
 
     # Cross-modality neighbour (monochrome=True) does not filter colour visit frames.
-    cross_mode = identifier._unlike("412", visit, beside={True: [other_vec]})
+    cross_mode = visits_module.select_unlike(
+        register, "412", visit, beside={True: [other_vec]}
+    )
     assert len(cross_mode) == len(without_beside)
     register.close()
 
@@ -3084,12 +3089,13 @@ def test_visit_beside_gate_skips_frames_closer_to_cooccurring_neighbour(tmp_path
     no_model_dir = tmp_path / "no-model"
     no_model_dir.mkdir()
     no_model_register = register_of(no_model_dir, recognising=False)
-    no_model_id = TrackIdentifier(no_model_register)
-    nm_visit = tracking_module._Visit(no_model_register.rules, track_id=1)
+    nm_visit = visits_module.Visit(no_model_register.rules, track_id=1)
     nm_visit.pictures = list(visit.pictures)
     assert len(
-        no_model_id._unlike("412", nm_visit, beside={False: [other_vec]})
-    ) == len(no_model_id._unlike("412", nm_visit))
+        visits_module.select_unlike(
+            no_model_register, "412", nm_visit, beside={False: [other_vec]}
+        )
+    ) == len(visits_module.select_unlike(no_model_register, "412", nm_visit))
     no_model_register.close()
 
 
@@ -3147,7 +3153,7 @@ def test_twilight_visit_keeps_opening_modality_and_vectors_of_skips_quarantined(
                 [
                     np.array(
                         [0.6, 0.8, 0.0]
-                        if register_module._is_monochrome(image)
+                        if crops_module.is_monochrome(image)
                         else [1.0, 0.0, 0.0],
                         np.float32,
                     )
@@ -3158,16 +3164,15 @@ def test_twilight_visit_keeps_opening_modality_and_vectors_of_skips_quarantined(
     register = register_of(tmp_path)
     register.model = TwilightModel()  # type: ignore[assignment]
     register.likeness = TwilightModel()  # type: ignore[assignment]
-    identifier = TrackIdentifier(register)
     colour_img = np.full((60, 60, 3), (20, 120, 220), np.uint8)
     mono_img = np.full((60, 60, 3), 120, np.uint8)
     t0 = datetime(2026, 10, 1, 18, 0, 0)
-    visit = tracking_module._Visit(register.rules, track_id=1)
+    visit = visits_module.Visit(register.rules, track_id=1)
     visit.pictures = [
-        tracking_module._Seen(3600, t0, colour_img, ()),
-        tracking_module._Seen(3600, t0 + timedelta(seconds=1), mono_img, ()),
+        crops_module.Seen(3600, t0, colour_img, ()),
+        crops_module.Seen(3600, t0 + timedelta(seconds=1), mono_img, ()),
     ]
-    kept = identifier._unlike("412", visit)
+    kept = visits_module.select_unlike(register, "412", visit)
     assert len(kept) == 1
     assert np.array_equal(kept[0].picture, colour_img)
 
@@ -3210,18 +3215,18 @@ def test_twilight_visit_keeps_opening_modality_and_vectors_of_skips_quarantined(
     assert len(kept_mono) == 1
     with register._lock:
         register._known = replace(known, quarantined=frozenset({sid_clean, sid_bad}))
-    visit_colour_again = tracking_module._Visit(register.rules, track_id=2)
-    visit_colour_again.pictures = [tracking_module._Seen(3600, t0, colour_img, ())]
-    assert len(identifier._unlike("412", visit_colour_again)) == 1
+    visit_colour_again = visits_module.Visit(register.rules, track_id=2)
+    visit_colour_again.pictures = [crops_module.Seen(3600, t0, colour_img, ())]
+    assert len(visits_module.select_unlike(register, "412", visit_colour_again)) == 1
     register.close()
 
 
 def _done_sighting(sid: str, vectors: np.ndarray, *, whole: bool = True) -> object:
     from concurrent.futures import Future
 
-    future: Future[tracking_module._Sighting | None] = Future()
+    future: Future[crops_module.Sighting | None] = Future()
     future.set_result(
-        tracking_module._Sighting(sid, vectors, monochrome=False, whole=whole)
+        crops_module.Sighting(sid, vectors, monochrome=False, whole=whole)
     )
     return future
 
@@ -3236,7 +3241,7 @@ def test_visit_beside_gate_carries_across_handover_and_ignores_same_name(tmp_pat
     assert register.model is not None
     t0 = datetime(2026, 10, 1, 12, 0, 0)
     seen_frames = [
-        tracking_module._Seen(3600, t0 + timedelta(seconds=i), img, ())
+        crops_module.Seen(3600, t0 + timedelta(seconds=i), img, ())
         for i, img in enumerate((own_img, bridge_img, other_img))
     ]
 
@@ -3249,7 +3254,7 @@ def test_visit_beside_gate_carries_across_handover_and_ignores_same_name(tmp_pat
     t_old.beside.update({20, 21})
     t_old.sighting = _done_sighting("c" * 32, register.model.embed([bridge_img]))  # type: ignore[assignment]
     t_old.provided = Given(name="412", by="agrigate")
-    old_visit = tracking_module._Visit(register.rules, track_id=10)
+    old_visit = visits_module.Visit(register.rules, track_id=10)
     old_visit.pictures = [seen_frames[0]]
     t_old.leaving = (t0, old_visit)
 
@@ -3290,7 +3295,7 @@ def test_visit_beside_gate_carries_across_handover_and_ignores_same_name(tmp_pat
 
     # Same given name on neighbour track 20 is NOT treated as a distinct neighbour.
     t_other.provided = Given(name="412", by="agrigate")
-    same_visit = tracking_module._Visit(register.rules, track_id=12)
+    same_visit = visits_module.Visit(register.rules, track_id=12)
     same_visit.pictures = list(seen_frames)
     t_same = tracking_module._Track("cow", t0 + timedelta(seconds=5), track_id=12)
     t_same.beside.add(20)
@@ -4044,9 +4049,9 @@ def test_look_later_filters_only_whole_same_modality_distinct_neighbours(tmp_pat
         t_other = tracking_module._Track("cow", t0, track_id=2)
         from concurrent.futures import Future
 
-        fut: Future[tracking_module._Sighting | None] = Future()
+        fut: Future[crops_module.Sighting | None] = Future()
         fut.set_result(
-            tracking_module._Sighting(
+            crops_module.Sighting(
                 "2" * 32, other_vec, monochrome=neighbour_mono, whole=neighbour_whole
             )
         )
@@ -4506,7 +4511,7 @@ def test_out_of_gallery_given_name_never_reserves_a_gallery_identity(tmp_path):
             ),
         ]
     )
-    known = replace(register_module._NOTHING_KNOWN, gallery=gallery, threshold=0.35)
+    known = replace(register_module.NOTHING_KNOWN, gallery=gallery, threshold=0.35)
     t0 = datetime(2026, 10, 1, 12, 0, 0)
 
     # Track 1 has external name "C" (not in gallery) and visually looks like "A".
@@ -4514,13 +4519,13 @@ def test_out_of_gallery_given_name_never_reserves_a_gallery_identity(tmp_path):
     t_ext = tracking_module._Track("cow", t0, track_id=1)
     t_ext.provided = Given(name="C", by="agrigate")
     t_ext.beside.add(2)
-    s_ext = tracking_module._Sighting(
+    s_ext = crops_module.Sighting(
         "a" * 32, np.asarray([[1.0, 0.0, 0.0]], np.float32), False
     )
 
     t_other = tracking_module._Track("cow", t0, track_id=2)
     t_other.beside.add(1)
-    s_other = tracking_module._Sighting(
+    s_other = crops_module.Sighting(
         "b" * 32, np.asarray([[0.9, 0.4, 0.0]], np.float32), False
     )
 
@@ -4839,7 +4844,7 @@ def test_ocr_reads_min_requires_distinct_pictures_even_with_duplicate_finds():
     r1 = Reading((0, 0, 20, 20), crop, "5359", (0.91, 0.91, 0.91, 0.91))
     r2 = Reading((10, 0, 30, 20), crop, "53596", (0.99, 0.99, 0.99, 0.99, 0.10))
 
-    readings = register_module._Readings()
+    readings = readers_module.Readings()
     # Two matching finds in one frame must count once (not satisfy reads_min=2)
     # and select the stronger extracted-name reading (r2).
     readings.add([r1, r2], pic, rules)
@@ -4912,7 +4917,7 @@ def test_take_over_rejects_cross_modality_mixed_visit_unusable_and_duplicate_ts(
                 # Special colour sentinel (blue=10, green=20, red=30) -> unusable zero vector.
                 if int(img[30, 30, 0]) == 10 and int(img[30, 30, 2]) == 30:
                     out.append(np.array([0.0, 0.0, 0.0], np.float32))
-                elif register_module._is_monochrome(img):
+                elif crops_module.is_monochrome(img):
                     # High cosine (0.95) with colour [1, 0, 0], so ONLY modality
                     # filtering prevents false cross-modal takeover.
                     out.append(np.array([0.95, 0.31225, 0.0], np.float32))
@@ -4952,7 +4957,7 @@ def test_take_over_rejects_cross_modality_mixed_visit_unusable_and_duplicate_ts(
         old = tracking_module._Track("cow", t0, track_id=10)
         old.box = BoundingBox(40, 40, 100, 100, "cow", 0.9, 10)
         old.provided = Given(name="412", by="agrigate")
-        visit = tracking_module._Visit(reg.rules, track_id=10)
+        visit = visits_module.Visit(reg.rules, track_id=10)
         visit.pictures = list(visit_pics)
         old.leaving = (t0, visit)
         new = tracking_module._Track("cow", t0 + timedelta(seconds=1), track_id=11)
@@ -4978,36 +4983,34 @@ def test_take_over_rejects_cross_modality_mixed_visit_unusable_and_duplicate_ts(
         return new.given is not None
 
     # 0. Positive control: matching colour visit transfers cleanly.
-    assert attempt([tracking_module._Seen(3600, t0, blue_img, ())], blue_frame)
+    assert attempt([crops_module.Seen(3600, t0, blue_img, ())], blue_frame)
 
     # 1. Mixed-modality visit: red opening (-1.0) + grey crop (+0.95 to blue) rejected.
     assert not attempt(
         [
-            tracking_module._Seen(3600, t0, red_img, ()),
-            tracking_module._Seen(3600, t0 + timedelta(seconds=1), mono_img, ()),
+            crops_module.Seen(3600, t0, red_img, ()),
+            crops_module.Seen(3600, t0 + timedelta(seconds=1), mono_img, ()),
         ],
         blue_frame,
     )
 
     # 2. Pure cross-modality (colour visit -> mono new track) blocked despite 0.95 sim.
-    assert not attempt([tracking_module._Seen(3600, t0, blue_img, ())], mono_frame)
+    assert not attempt([crops_module.Seen(3600, t0, blue_img, ())], mono_frame)
 
     # 3. Pre-masking modality check: mono visit must NOT transfer to colour crop whose
     # foreground inside outline is grey (becomes mono only after masking).
     assert not attempt(
-        [tracking_module._Seen(3600, t0, mono_img, ())],
+        [crops_module.Seen(3600, t0, mono_img, ())],
         grey_fg_colour_bg,
         use_box=inner_box,
     )
 
     # 4. Unusable zero vector (same colour modality!) rejected safely.
-    assert not attempt(
-        [tracking_module._Seen(3600, t0, blue_img, ())], zero_colour_frame
-    )
+    assert not attempt([crops_module.Seen(3600, t0, blue_img, ())], zero_colour_frame)
 
     # 5. Duplicate-timestamp re-observation of old blocks queued handover even at +1.0 sim.
     assert not attempt(
-        [tracking_module._Seen(3600, t0, blue_img, ())], blue_frame, bump_seen=True
+        [crops_module.Seen(3600, t0, blue_img, ())], blue_frame, bump_seen=True
     )
     reg.close()
 
@@ -5069,16 +5072,16 @@ def test_cross_modality_exclusivity_blocks_claimed_name_without_boosting_rival(
             ),
         ]
     )
-    known = replace(register_module._NOTHING_KNOWN, gallery=gallery, threshold=0.35)
+    known = replace(register_module.NOTHING_KNOWN, gallery=gallery, threshold=0.35)
     t_col = tracking_module._Track("cow", t0, track_id=1)
     t_col.provided = Given(name="A", by="agrigate")
     t_col.beside.add(2)
-    s_col = tracking_module._Sighting(
+    s_col = crops_module.Sighting(
         "a" * 32, np.asarray([[1.0, 0.0, 0.0]], np.float32), False
     )
     t_mono = tracking_module._Track("cow", t0, track_id=2)
     t_mono.beside.add(1)
-    s_mono = tracking_module._Sighting(
+    s_mono = crops_module.Sighting(
         "b" * 32, np.asarray([[0.9, 0.6, 0.0]], np.float32), True
     )
     t_mono.compared = (gallery, 0, np.asarray([0.90, 0.60], np.float32))

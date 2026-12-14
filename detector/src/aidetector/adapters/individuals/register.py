@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import re
 import shutil
 import tempfile
 from collections import defaultdict
@@ -21,9 +20,18 @@ import numpy as np
 from numpy.typing import NDArray
 from pydantic import ValidationError
 
+from aidetector.adapters.individuals.crops import (
+    Image,
+    is_monochrome,
+    masked,
+    model_pictures,
+    padded,
+    raw_pictures,
+    to_gray,
+)
 from aidetector.adapters.individuals.embedding import EmbeddingModel
 from aidetector.adapters.individuals.passages import GrayCache, PassageLog
-from aidetector.adapters.individuals.readers import Reader, Reading
+from aidetector.adapters.individuals.readers import Reader, Readings
 from aidetector.adapters.individuals.records import (
     CameraSeen,
     ExitsFile,
@@ -34,8 +42,6 @@ from aidetector.adapters.individuals.records import (
     NamesFile,
     PlacesFile,
     ProvidedFile,
-    ReadCrop,
-    ReadRecord,
     ReadsRecord,
     SeenFile,
     SightingRecord,
@@ -59,26 +65,10 @@ from aidetector.adapters.individuals.scoring import (
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import IdentificationUnavailable
-from aidetector.configuration import IndividualsConfig, ReaderConfig
+from aidetector.configuration import IndividualsConfig
 
 logger = logging.getLogger(__name__)
-Image = NDArray[np.uint8]
-Outline = tuple[tuple[int, int], ...]
 SIGHTING_CROPS = QUERY_CROPS_MAX
-# Kept pictures are shrunk to this longest side; embedding models take less.
-SIDE_MAX = 512
-# Outside an outline is painted this grey for the model, as in the pictures the
-# models were tested on; people see the pictures whole, with the outline drawn.
-BACKGROUND = 127
-# Monochrome infrared frames carry zero colour (allowing small JPEG rounding).
-# Dark infrared foregrounds are brightened by multiplicative gain so black coats
-# stay black while dim white coats separate from the grey background.
-MONOCHROME_DIFF = 2
-IR_PERCENTILE = 95
-IR_DARK_MAX = 180.0
-IR_TARGET = 210.0
-IR_FLOOR = 30.0
-IR_GAIN_MAX = 3.0
 # Until at least CROSS_DAY_SHARE of asking (individual, calendar-day)
 # appearances belong to individuals seen on two or more calendar days (with at
 # least two such individuals when two or more asking individuals exist), group
@@ -119,6 +109,15 @@ _ColourKey = tuple[str, tuple[tuple[str, str, bool, bool, int, int], ...]]
 
 
 @dataclass(frozen=True)
+class _NamesState:
+    names: dict[str, str]
+    provided: frozenset[str]
+    confirmed: frozenset[str]
+    discarded: frozenset[str]
+    unnamed: frozenset[str]
+
+
+@dataclass(frozen=True)
 class Known:
     signature: tuple[int, int, int] | None
     names: dict[str, str]
@@ -149,7 +148,7 @@ class Known:
     unnamed: frozenset[str] = frozenset()
 
 
-_NOTHING_KNOWN = Known(None, {}, Gallery.of(()), None)
+NOTHING_KNOWN = Known(None, {}, Gallery.of(()), None)
 
 
 def _comparable(vectors: NDArray[np.floating]) -> bool:
@@ -159,56 +158,6 @@ def _comparable(vectors: NDArray[np.floating]) -> bool:
         return False
     usable = usable_rows(vectors)
     return bool(usable.any() and np.linalg.norm(vectors[usable].mean(axis=0)) > 0)
-
-
-def _is_monochrome(picture: Image) -> bool:
-    """Whether a BGR picture carries no colour, such as night infrared."""
-    if picture.size == 0 or picture.ndim != 3:
-        return True
-    b, g, r = cv2.split(picture)
-    return (
-        int(cv2.absdiff(b, g).max()) <= MONOCHROME_DIFF
-        and int(cv2.absdiff(g, r).max()) <= MONOCHROME_DIFF
-    )
-
-
-def _to_gray(picture: Image) -> Image:
-    """A 3-channel greyscale copy of a BGR picture, preserving grey background."""
-    gray = cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
-    return np.asarray(cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR), np.uint8)
-
-
-def _ir_gain(picture: Image, mask: Image | None) -> Image:
-    """Brighten a dark monochrome infrared crop inside `mask` with a
-    multiplicative gain so black coats remain dark while dim white coats lift
-    above the grey mask background."""
-    gray = cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
-    pixels = gray if mask is None else gray[mask > 0]
-    if pixels.size == 0:
-        return picture
-    p95 = float(np.percentile(pixels, IR_PERCENTILE))
-    if p95 >= IR_DARK_MAX:
-        return picture
-    gain = min(IR_GAIN_MAX, IR_TARGET / max(p95, IR_FLOOR))
-    lifted = np.clip(gray.astype(np.float32) * gain, 0, 255).astype(np.uint8)
-    return np.asarray(cv2.cvtColor(lifted, cv2.COLOR_GRAY2BGR), np.uint8)
-
-
-def _masked(picture: Image, outline: Sequence[Sequence[int]]) -> Image:
-    """What the model sees: everything outside the outline grey, so neighbours
-    in the box do not count towards this individual, and dark monochrome
-    infrared foregrounds brightened by multiplicative gain."""
-    inside: Image | None = None
-    if outline:
-        inside = np.zeros(picture.shape[:2], np.uint8)
-        cv2.drawContours(inside, [np.asarray(outline, np.int32)], -1, 255, cv2.FILLED)
-    if _is_monochrome(picture):
-        picture = _ir_gain(picture, inside)
-    if inside is None:
-        return picture
-    masked = picture.copy()
-    masked[inside == 0] = BACKGROUND
-    return masked
 
 
 def _session_length(sightings: Iterable[tuple[str, str, bool]]) -> int:
@@ -464,139 +413,16 @@ def _save_npy(stored: Path, array: NDArray[np.floating]) -> None:
         raise
 
 
-def _padded(picture: Image) -> Image:
-    """A picture in a grey square, so the likeness model, which takes square
-    pictures, sees the individual in its own proportions."""
-    height, width = picture.shape[:2]
-    side = max(height, width)
-    padded = np.full((side, side, 3), BACKGROUND, np.uint8)
-    top, left = (side - height) // 2, (side - width) // 2
-    padded[top : top + height, left : left + width] = picture
-    return padded
-
-
-def _raw_pictures(folder: Path, record: SightingRecord) -> list[Image]:
-    images: list[Image] = []
-    for index in range(1, record.crops + 1):
-        image = cv2.imread(str(folder / f"crop-{index}.jpg"))
-        if image is None:
-            raise IdentificationUnavailable(
-                f"Pictures of sighting {record.id} cannot be read"
-            )
-        images.append(np.asarray(image, np.uint8))
-    return images
-
-
-def _model_pictures(folder: Path, record: SightingRecord) -> list[Image]:
-    """A saved sighting's pictures as the models see them."""
-    images = _raw_pictures(folder, record)
-    outlines = record.outlines or [[]] * record.crops
-    return [
-        _masked(image, outline) for image, outline in zip(images, outlines, strict=True)
-    ]
-
-
-@dataclass(frozen=True)
-class _Sure:
-    """A reading the reader was sure of, in the picture it was on."""
-
-    reading: Reading
-    picture: Image
-    times: int = 1
-    score: float = 0.0
-
-
-def _best_frame_readings(
-    readings: Sequence[Reading], rules: ReaderConfig
-) -> dict[str, tuple[Reading, float]]:
-    """Strongest qualifying reading and extracted-name score per name in one frame."""
-    frame_best: dict[str, tuple[Reading, float]] = {}
-    for reading in readings:
-        start, end = 0, len(reading.text)
-        if rules.pattern is not None:
-            match = re.fullmatch(rules.pattern, reading.text)
-            if match is None:
-                continue
-            # The part that is the name; the reader need not be sure of
-            # the rest, such as a small check digit printed after it.
-            if match.re.groups:
-                start, end = match.span(1)
-        name = reading.text[start:end]
-        if not name:
-            continue
-        score = float(min(reading.sure[start:end], default=0.0))
-        if score < rules.confidence:
-            continue
-        prev = frame_best.get(name)
-        if prev is None or score > prev[1]:
-            frame_best[name] = (reading, score)
-    return frame_best
-
-
-class _Readings:
-    """What one reader read on a track's pictures. Filled on the readers'
-    thread."""
-
-    def __init__(self) -> None:
-        self.crops: list[Reading] = []
-        self.sure: dict[str, _Sure] = {}
-        self.name: str | None = None
-        self.kept: datetime | None = None
-        self.unkept = False
-
-    def add(
-        self, readings: Sequence[Reading], picture: Image, rules: ReaderConfig
-    ) -> None:
-        """Count the names the reader is sure of (at most once per picture),
-        each with its surest reading, and keep the tallest finds."""
-        for name, (reading, score) in _best_frame_readings(readings, rules).items():
-            sure = self.sure.get(name)
-            if sure is None:
-                self.sure[name] = _Sure(reading, picture, 1, score)
-            elif score > sure.score:
-                self.sure[name] = _Sure(reading, picture, sure.times + 1, score)
-            else:
-                self.sure[name] = replace(sure, times=sure.times + 1)
-        if not readings:
-            return
-        self.unkept = True
-        self.crops = sorted(
-            [*self.crops, *readings],
-            key=lambda reading: reading.crop.shape[0],
-            reverse=True,
-        )[: rules.kept_max]
-        agreed = [
-            name for name, sure in self.sure.items() if sure.times >= rules.reads_min
-        ]
-        self.name = max(agreed, key=lambda name: self.sure[name].times, default=None)
-
-    def record(self, reader: str) -> tuple[ReadRecord, dict[str, Image]]:
-        """What to keep in the sighting's folder: the record and its pictures."""
-        pictures = {
-            f"read-{reader}-{index}.jpg": reading.crop
-            for index, reading in enumerate(self.crops, 1)
-        }
-        crops = [
-            ReadCrop(read=reading.text, confidence=round(reading.confidence, 3))
-            for reading in self.crops
-        ]
-        if self.name is None:
-            return ReadRecord(crops=crops), pictures
-        sure = self.sure[self.name]
-        scale = min(1.0, SIDE_MAX / max(sure.picture.shape[:2]))
-        picture = sure.picture
-        if scale < 1:
-            size = (
-                max(1, round(picture.shape[1] * scale)),
-                max(1, round(picture.shape[0] * scale)),
-            )
-            picture = cv2.resize(picture, size, interpolation=cv2.INTER_AREA)
-        pictures |= {
-            f"read-{reader}-picture.jpg": picture,
-            f"read-{reader}-found.jpg": sure.reading.crop,
-        }
-        x1, y1, x2, y2 = (round(value * scale) for value in sure.reading.box)
-        return ReadRecord(name=self.name, box=(x1, y1, x2, y2), crops=crops), pictures
+def _write_json(path: Path, payload: str) -> None:
+    """Atomically write UTF-8 JSON to `path` via a sibling temporary file."""
+    pending = path.with_suffix(f".{uuid4().hex}.tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        pending.write_text(payload, encoding="utf-8")
+        pending.replace(path)
+    except OSError:
+        pending.unlink(missing_ok=True)
+        raise
 
 
 class _Spare:
@@ -684,7 +510,7 @@ class Register:
                 ", ".join(self.readers),
             )
         self._lock = Lock()
-        self._known = _NOTHING_KNOWN
+        self._known = NOTHING_KNOWN
         # The names tracks had when their pictures were kept, oldest first;
         # read from provided.json once.
         self._provided: dict[str, Given] | None = None
@@ -693,7 +519,7 @@ class Register:
         self._work = ThreadPoolExecutor(1, thread_name_prefix="individuals")
         # Pictures that can be skipped: a track's later ones, on the register's
         # thread, and those the readers read, on their own.
-        self.sides = _Spare(self._work, _report_failure)
+        self.sides = _Spare(self._work, report_failure)
         self._reading = ThreadPoolExecutor(1, thread_name_prefix="individuals-read")
         self.reading = _Spare(self._reading, _report_reading_failure)
         # The later pictures of named sightings, and parsed records/embeddings
@@ -771,7 +597,7 @@ class Register:
                 )
                 mono = False
                 break
-            if not _is_monochrome(np.asarray(image, np.uint8)):
+            if not is_monochrome(np.asarray(image, np.uint8)):
                 mono = False
                 break
         self._monochrome[record.id] = mono
@@ -793,7 +619,7 @@ class Register:
                     "Rebuilding unreadable embeddings of sighting %s", record.id
                 )
         if vectors is None:
-            vectors = model.embed(_model_pictures(sighting, record))
+            vectors = model.embed(model_pictures(sighting, record))
             _save_npy(stored, vectors)
         self._cached_vectors[record.id] = vectors
         self._cache_rev += 1
@@ -827,15 +653,15 @@ class Register:
                 vectors = self._vectors(model, folder, record)
             result = (vectors, True)
         else:
-            images = _raw_pictures(folder, record)
-            if all(_is_monochrome(image) for image in images):
+            images = raw_pictures(folder, record)
+            if all(is_monochrome(image) for image in images):
                 with self._lock:
                     vectors = self._vectors(model, folder, record)
                 result = (vectors, True)
             else:
                 outlines = record.outlines or [[]] * record.crops
                 grays = [
-                    _to_gray(_masked(image, outline))
+                    to_gray(masked(image, outline))
                     for image, outline in zip(images, outlines, strict=True)
                 ]
                 vectors = np.concatenate(
@@ -1080,25 +906,9 @@ class Register:
                 rows.append(row)
         return rows, monochrome_count
 
-    def _load(self) -> Known:
-        path = self.directory / "names.json"
-        given = self._provided_names()
-        try:
-            status = path.stat()
-        except FileNotFoundError:
-            status = None
-        if status is None and not given:
-            return _NOTHING_KNOWN
-        stamp = (0, 0) if status is None else (status.st_mtime_ns, status.st_size)
-        signature = (*stamp, self._richer)
-        if signature == self._known.signature:
-            return self._known
-        file = (
-            NamesFile()
-            if status is None
-            else NamesFile.model_validate_json(path.read_bytes())
-        )
-        # A person's own name for a sighting, or none, comes before a provider's.
+    @staticmethod
+    def _parse_names_state(file: NamesFile, given: Mapping[str, Given]) -> _NamesState:
+        """Merge person and provider namings (person names take precedence)."""
         provided = {
             sighting: said.name
             for sighting, said in given.items()
@@ -1107,36 +917,23 @@ class Register:
         names = provided | file.names
         unnamed = frozenset(file.unnamed)
         discarded = frozenset(file.discarded) - names.keys()
-        if discarded - self._known.discarded:
-            with self._tidying:
-                self._dirty = True
         provided_confirmed = frozenset(
             sighting
             for sighting, said in given.items()
             if sighting in provided and said.confirmed
         )
         confirmed = (frozenset(file.confirmed) | provided_confirmed) & names.keys()
-        model = self.model
-        if model is None:
-            return Known(
-                signature,
-                names,
-                Gallery.of(()),
-                None,
-                provided=frozenset(provided),
-                confirmed=confirmed,
-                discarded=discarded,
-                unnamed=unnamed,
-            )
-        self._prune_caches(names)
-        rows, monochrome_count = self._colour_rows(model, names)
-        provided_ids = frozenset(provided)
-        later_by_id = {
-            sighting_id: self._later_vectors(model.key, sighting_id)
-            for sighting_id, _, _, _ in rows
-        }
-        colour_key: _ColourKey = (
-            model.key,
+        return _NamesState(names, frozenset(provided), confirmed, discarded, unnamed)
+
+    def _colour_key(
+        self,
+        model_key: str,
+        rows: Sequence[tuple[str, str, SightingRecord, NDArray[np.float32]]],
+        confirmed: frozenset[str],
+        provided_ids: frozenset[str],
+    ) -> _ColourKey:
+        return (
+            model_key,
             tuple(
                 sorted(
                     (
@@ -1151,26 +948,18 @@ class Register:
                 )
             ),
         )
-        gray_suspects = tuple(
-            item for item in self._gray_suspects if item.id in provided_ids
-        )
-        gray_quarantined = self._gray_outliers & provided_ids
-        if self._known.colour_key == colour_key:
-            return Known(
-                signature,
-                names,
-                self._known.gallery,
-                self._known.threshold,
-                provided_ids,
-                confirmed,
-                discarded,
-                _merge_suspects(self._known.colour_suspects, gray_suspects),
-                self._known.colour_quarantined | gray_quarantined,
-                self._known.colour_quarantined,
-                self._known.colour_suspects,
-                colour_key,
-                unnamed,
-            )
+
+    def _build_colour_known(
+        self,
+        signature: tuple[int, int, int],
+        state: _NamesState,
+        colour_key: _ColourKey,
+        rows: Sequence[tuple[str, str, SightingRecord, NDArray[np.float32]]],
+        later_by_id: Mapping[str, NDArray[np.float32] | None],
+        monochrome_count: int,
+        gray_suspects: tuple[SuspectSighting, ...],
+        gray_quarantined: frozenset[str],
+    ) -> Known:
         raw_named = _thin_later(
             [
                 NamedSighting(
@@ -1179,13 +968,13 @@ class Register:
                     record.seen[:10],
                     vectors,
                     later_by_id[sighting_id],
-                    sighting_id not in confirmed,
+                    sighting_id not in state.confirmed,
                 )
                 for sighting_id, name, record, vectors in rows
             ]
         )
         seen_by_id = {sighting_id: record.seen for sighting_id, _, record, _ in rows}
-        clean_named, outliers = _quarantine(raw_named, provided_ids)
+        clean_named, outliers = _quarantine(raw_named, state.provided)
         named = _calibration_sightings(clean_named, seen_by_id)
         # Centre on the clean named sightings so live scores match calibration.
         gallery = Gallery.of(named)
@@ -1195,7 +984,7 @@ class Register:
         colour_suspects = _to_suspect_records(
             find_suspects(
                 named,
-                provided_ids,
+                state.provided,
                 gallery,
                 None if async_threshold else threshold,
                 outliers,
@@ -1218,29 +1007,99 @@ class Register:
             f"{' until recalculated' if async_threshold else ''}",
         )
         _log_unset_threshold("colour", calibration, named, self.precision)
-        suspects = _merge_suspects(colour_suspects, gray_suspects)
         colour_quarantined = frozenset(item.id for item in outliers)
-        quarantined = colour_quarantined | gray_quarantined
         known = Known(
             signature,
-            names,
+            state.names,
             gallery,
             threshold,
-            provided_ids,
-            confirmed,
-            discarded,
-            suspects,
-            quarantined,
+            state.provided,
+            state.confirmed,
+            state.discarded,
+            _merge_suspects(colour_suspects, gray_suspects),
+            colour_quarantined | gray_quarantined,
             colour_quarantined,
             colour_suspects,
             colour_key,
-            unnamed,
+            state.unnamed,
         )
         if async_threshold:
             self._thresholds.submit(
                 self._set_threshold, known, named, outliers
             ).add_done_callback(_report_threshold_failure)
         return known
+
+    def _load(self) -> Known:
+        path = self.directory / "names.json"
+        given = self._provided_names()
+        try:
+            status = path.stat()
+        except FileNotFoundError:
+            status = None
+        if status is None and not given:
+            return NOTHING_KNOWN
+        stamp = (0, 0) if status is None else (status.st_mtime_ns, status.st_size)
+        signature = (*stamp, self._richer)
+        if signature == self._known.signature:
+            return self._known
+        file = (
+            NamesFile()
+            if status is None
+            else NamesFile.model_validate_json(path.read_bytes())
+        )
+        state = self._parse_names_state(file, given)
+        if state.discarded - self._known.discarded:
+            with self._tidying:
+                self._dirty = True
+        model = self.model
+        if model is None:
+            return Known(
+                signature,
+                state.names,
+                Gallery.of(()),
+                None,
+                provided=state.provided,
+                confirmed=state.confirmed,
+                discarded=state.discarded,
+                unnamed=state.unnamed,
+            )
+        self._prune_caches(state.names)
+        rows, monochrome_count = self._colour_rows(model, state.names)
+        later_by_id = {
+            sighting_id: self._later_vectors(model.key, sighting_id)
+            for sighting_id, _, _, _ in rows
+        }
+        colour_key = self._colour_key(model.key, rows, state.confirmed, state.provided)
+        gray_suspects = tuple(
+            item for item in self._gray_suspects if item.id in state.provided
+        )
+        gray_quarantined = self._gray_outliers & state.provided
+        if self._known.colour_key == colour_key:
+            return Known(
+                signature,
+                state.names,
+                self._known.gallery,
+                self._known.threshold,
+                state.provided,
+                state.confirmed,
+                state.discarded,
+                _merge_suspects(self._known.colour_suspects, gray_suspects),
+                self._known.colour_quarantined | gray_quarantined,
+                self._known.colour_quarantined,
+                self._known.colour_suspects,
+                colour_key,
+                state.unnamed,
+            )
+        return self._build_colour_known(
+            signature,
+            state,
+            colour_key,
+            rows,
+            later_by_id,
+            monochrome_count,
+            gray_suspects,
+            gray_quarantined,
+        )
 
     def _named_row(
         self,
@@ -1401,12 +1260,10 @@ class Register:
                 ) from error
 
     def _keep_provided(self, provided: Mapping[str, Given]) -> None:
-        path = self.directory / "provided.json"
-        pending = path.with_suffix(f".{uuid4().hex}.tmp")
-        pending.write_text(
-            ProvidedFile(names=dict(provided)).model_dump_json(), encoding="utf-8"
+        _write_json(
+            self.directory / "provided.json",
+            ProvidedFile(names=dict(provided)).model_dump_json(),
         )
-        pending.replace(path)
 
     def findings(self) -> dict[str, dict[str, Finding]]:
         """Per camera source and place, what was kept of finding its exit."""
@@ -1428,16 +1285,13 @@ class Register:
         exit once found: for the next run, and for the web application to
         show. Only this place's is written, over the file as it is now: a
         person may have had another's taken out to have it found again."""
-        path = self.directory / "exits.json"
-        pending = path.with_suffix(f".{uuid4().hex}.tmp")
         try:
             exits = self.findings()
             exits.setdefault(source, {})[place] = finding
-            self.directory.mkdir(parents=True, exist_ok=True)
-            pending.write_text(
-                ExitsFile(exits=exits).model_dump_json(), encoding="utf-8"
+            _write_json(
+                self.directory / "exits.json",
+                ExitsFile(exits=exits).model_dump_json(),
             )
-            pending.replace(path)
         except OSError as error:
             raise IdentificationUnavailable(
                 f"Cannot keep where a place lets its individuals out: {error}"
@@ -1451,15 +1305,12 @@ class Register:
             place: Tally(left=left, named=named)
             for place, (left, named) in tallies.items()
         }
-        path = self.directory / "places.json"
-        pending = path.with_suffix(f".{uuid4().hex}.tmp")
         try:
             # The first tally comes before the first sighting makes the folder.
-            self.directory.mkdir(parents=True, exist_ok=True)
-            pending.write_text(
-                PlacesFile(places=self._tallies).model_dump_json(), encoding="utf-8"
+            _write_json(
+                self.directory / "places.json",
+                PlacesFile(places=self._tallies).model_dump_json(),
             )
-            pending.replace(path)
         except OSError as error:
             raise IdentificationUnavailable(
                 f"Cannot keep how a place's naming goes: {error}"
@@ -1472,7 +1323,7 @@ class Register:
         return np.concatenate(
             [
                 self.likeness.embed(
-                    [_padded(picture) for picture in pictures[start : start + BATCH]]
+                    [padded(picture) for picture in pictures[start : start + BATCH]]
                 )
                 for start in range(0, len(pictures), BATCH)
             ]
@@ -1512,7 +1363,7 @@ class Register:
                     "Rebuilding unreadable likeness pictures of sighting %s", sighting
                 )
         if vectors is None:
-            vectors = self.alike(_model_pictures(folder, record)).astype(np.float32)
+            vectors = self.alike(model_pictures(folder, record)).astype(np.float32)
             _save_npy(stored, vectors)
         if vectors.ndim != 2 or not len(vectors):
             return None
@@ -1626,13 +1477,9 @@ class Register:
         self._seen.last = {
             name: entry for name, entry in self._seen.last.items() if name in valid
         }
-        pending = path.with_suffix(f".{uuid4().hex}.tmp")
         try:
-            self.directory.mkdir(parents=True, exist_ok=True)
-            pending.write_text(self._seen.model_dump_json(), encoding="utf-8")
-            pending.replace(path)
+            _write_json(path, self._seen.model_dump_json())
         except OSError as error:
-            pending.unlink(missing_ok=True)
             raise IdentificationUnavailable(
                 f"Cannot keep which individuals are seen: {error}"
             ) from error
@@ -1779,7 +1626,7 @@ class Register:
                 self._later_rev[sighting] = self._cache_rev
                 self._richer += 1
 
-    def keep_readings(self, sighting: str, readings: Mapping[str, _Readings]) -> None:
+    def keep_readings(self, sighting: str, readings: Mapping[str, Readings]) -> None:
         """Replace what the readers read for a sighting; a sighting removed
         meanwhile keeps nothing."""
         folder = self.sightings / sighting
@@ -1856,7 +1703,7 @@ class Register:
             self._reading.shutdown()
 
 
-def _reporting(what: str) -> Callable[[Future], None]:
+def reporting(what: str) -> Callable[[Future], None]:
     def report(future: Future) -> None:
         error = future.exception()
         if isinstance(error, IdentificationUnavailable):
@@ -1867,7 +1714,7 @@ def _reporting(what: str) -> Callable[[Future], None]:
     return report
 
 
-_report_failure = _reporting("Saving a sighting")
-_report_reading_failure = _reporting("Reading a name")
-_report_threshold_failure = _reporting("Setting the naming threshold")
-_report_passage_failure = _reporting("Logging a passage")
+report_failure = reporting("Saving a sighting")
+_report_reading_failure = reporting("Reading a name")
+_report_threshold_failure = reporting("Setting the naming threshold")
+_report_passage_failure = reporting("Logging a passage")

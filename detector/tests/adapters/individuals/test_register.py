@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from aidetector.adapters.individuals import register as register_module
+from aidetector.adapters.individuals import tracking as tracking_module
 from aidetector.adapters.individuals.embedding import EmbeddingModel, model_key
 from aidetector.adapters.individuals.exits import ExitFinder
 from aidetector.adapters.individuals.places import ProviderPlace
@@ -21,12 +22,12 @@ from aidetector.adapters.individuals.records import (
     ReadsRecord,
     SightingRecord,
 )
-from aidetector.adapters.individuals.register import (
+from aidetector.adapters.individuals.register import Register
+from aidetector.adapters.individuals.scoring import Gallery
+from aidetector.adapters.individuals.tracking import (
     InsideIdentifier,
-    Register,
     TrackIdentifier,
 )
-from aidetector.adapters.individuals.scoring import Gallery
 from aidetector.application.ports import IdentificationUnavailable, camera_id
 from aidetector.configuration import (
     DepartureConfig,
@@ -396,7 +397,7 @@ def watch(identifier, seconds, cows, start=0):
 def test_a_track_watched_live_is_saved_in_the_background_and_named_at_once(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
     register = register_of(tmp_path)
     identifier = TrackIdentifier(register)
     watch(identifier, 3, [(1, "412", PLACES[0])])
@@ -665,8 +666,8 @@ def later(register, individual):
 def test_a_saved_track_goes_on_teaching_what_its_individual_looks_like(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
-    monkeypatch.setattr(register_module, "KEEPING", 10)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "KEEPING", 10)
     register = register_of(tmp_path)
     identifier = TrackIdentifier(register)
     # Saved after 4 seconds; then a picture every 2, written every 10.
@@ -697,7 +698,7 @@ def test_a_saved_track_goes_on_teaching_what_its_individual_looks_like(
 def test_a_track_that_jumps_to_its_neighbour_teaches_nothing_wrong(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(register_module, "KEEPING", 5)
+    monkeypatch.setattr(tracking_module, "KEEPING", 5)
     register = register_of(tmp_path)
     identifier = TrackIdentifier(register)
     watch_waiting(identifier, 8, [(1, "412", PLACES[0]), (2, "233", PLACES[1])])
@@ -712,7 +713,7 @@ def test_a_track_that_jumps_to_its_neighbour_teaches_nothing_wrong(
 
 
 def test_a_side_unlike_the_first_pictures_is_still_her(tmp_path, monkeypatch):
-    monkeypatch.setattr(register_module, "KEEPING", 5)
+    monkeypatch.setattr(tracking_module, "KEEPING", 5)
     register = register_of(tmp_path)
     identifier = TrackIdentifier(register)
     watch_waiting(identifier, 8, [(1, "412", PLACES[0])])
@@ -725,9 +726,9 @@ def test_a_side_unlike_the_first_pictures_is_still_her(tmp_path, monkeypatch):
 
 
 def test_later_pictures_stay_spread_over_a_long_track(tmp_path, monkeypatch):
-    monkeypatch.setattr(register_module, "LATER", 1.0)
-    monkeypatch.setattr(register_module, "LATER_MAX", 4)
-    monkeypatch.setattr(register_module, "KEEPING", 5)
+    monkeypatch.setattr(tracking_module, "LATER", 1.0)
+    monkeypatch.setattr(tracking_module, "LATER_MAX", 4)
+    monkeypatch.setattr(tracking_module, "KEEPING", 5)
     register = register_of(tmp_path)
     identifier = TrackIdentifier(register)
     watch_waiting(identifier, 40, [(1, "412", PLACES[0])])
@@ -739,7 +740,7 @@ def test_later_pictures_stay_spread_over_a_long_track(tmp_path, monkeypatch):
 
 def test_later_pictures_wait_while_the_model_is_busy(tmp_path, monkeypatch):
     monkeypatch.setattr(register_module, "WAITING_MAX", 0)
-    monkeypatch.setattr(register_module, "KEEPING", 5)
+    monkeypatch.setattr(tracking_module, "KEEPING", 5)
     register = register_of(tmp_path)
     identifier = TrackIdentifier(register)
     watch_waiting(identifier, 20, [(1, "412", PLACES[0])])
@@ -778,7 +779,7 @@ def tags_of(register, individual, reader="ear-tag"):
 def test_the_number_on_a_tracks_tag_is_its_name_once_two_pictures_agree(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
     register = register_of(tmp_path, tags="5359")
     identifier = TrackIdentifier(register)
     # Saved after 4 seconds, and her tag read on the next picture.
@@ -823,7 +824,7 @@ def test_the_number_on_a_tracks_tag_is_its_name_once_two_pictures_agree(
 def test_a_number_read_is_her_name_before_it_is_among_those_compared_against(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
     register = register_of(tmp_path, tags="5359")
     identifier = TrackIdentifier(register)
     watch(identifier, 6, [(2, "233", PLACES[2])])
@@ -834,7 +835,7 @@ def test_a_number_read_is_her_name_before_it_is_among_those_compared_against(
     named = identifier.identity(SOURCE, 2)
     assert named is not None and named.name == "233"
     # From here on live pictures compare against 233 alone.
-    monkeypatch.setattr(register_module, "LOOKING", 3600)
+    monkeypatch.setattr(tracking_module, "LOOKING", 3600)
 
     watch_tagged(identifier, 8, start=10)
     register.flush()
@@ -879,7 +880,7 @@ def test_the_name_is_the_part_of_a_read_that_the_pattern_marks(tmp_path):
 
 
 def test_what_does_not_match_a_readers_pattern_names_nobody(tmp_path, monkeypatch):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
     # Two readers are shown the same pictures: one takes any read, the other
     # only two letters and two digits.
     readers = {"number": {"pattern": None}, "plate": {"pattern": "[a-z]{2}\\d{2}"}}
@@ -904,7 +905,7 @@ def test_what_does_not_match_a_readers_pattern_names_nobody(tmp_path, monkeypatc
 def test_tag_pictures_are_written_now_and_then_and_only_the_tallest_kept(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(register_module, "KEEPING", 4)
+    monkeypatch.setattr(tracking_module, "KEEPING", 4)
     register = register_of(tmp_path, tags="5359", readers={"ear-tag": {"kept_max": 3}})
     identifier = TrackIdentifier(register)
 
@@ -1082,7 +1083,7 @@ def test_what_a_place_counts_to_find_its_exit_is_kept_for_the_next_run(tmp_path)
 def test_a_track_that_leaves_a_providers_place_is_kept_under_the_providers_name(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
     register = register_of(tmp_path)
     identifier = at_robot(register, "412", "412")
     visit(identifier, 1, 1, "412")
@@ -1323,7 +1324,7 @@ def lost(identifier, day, track, new, coat, last=PLACES[1], place=PLACES[1]):
 def test_a_new_track_where_a_followed_one_was_lost_goes_on_under_its_name(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
     register = register_of(tmp_path)
     identifier = at_robot(register, "412", "233", "87", "15", "16", "17")
     x1, y1, x2, y2 = PLACES[1]
@@ -1350,7 +1351,7 @@ def test_a_new_track_where_a_followed_one_was_lost_goes_on_under_its_name(
 def test_without_a_model_that_recognises_a_new_track_is_not_taken_for_a_lost_one(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
     register = register_of(tmp_path, recognising=False)
     identifier = at_robot(register, "412")
 
@@ -1462,7 +1463,7 @@ def test_without_a_model_a_track_goes_by_the_name_a_provider_or_a_person_gave_it
 ):
     clock = [0.0]
     monkeypatch.setattr(register_module, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(register_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
     register = register_of(tmp_path, recognising=False)
     identifier = at_robot(register, "412")
     visit(identifier, 1, 1, "412")
@@ -1503,7 +1504,7 @@ def test_without_a_model_a_track_goes_by_the_name_a_provider_or_a_person_gave_it
 def test_without_a_model_the_number_on_a_tag_is_the_tracks_name_all_the_same(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
     register = register_of(tmp_path, tags="5359", recognising=False)
     identifier = TrackIdentifier(register)
     watch_tagged(identifier, 8)
@@ -1522,7 +1523,7 @@ def test_without_a_model_the_number_on_a_tag_is_the_tracks_name_all_the_same(
 def test_a_track_a_person_names_is_followed_like_one_a_provider_named(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
     register = register_of(tmp_path)
     identifier = TrackIdentifier(register)
     watch(identifier, 6, [(1, "412", PLACES[0])])
@@ -1549,7 +1550,7 @@ def test_a_track_a_person_names_is_followed_like_one_a_provider_named(
 def test_a_persons_word_stands_above_a_providers_and_the_last_provider_above_the_first(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
     register = register_of(tmp_path, tags="2330", pictures={"visit": {"time_max": 3}})
     robot = ProviderPlace("Robot 1", Robot("412"), DEPARTURE, ROBOT_EXIT)
     identifier = TrackIdentifier(register, {SOURCE: [robot]})
@@ -1598,7 +1599,7 @@ def test_a_persons_word_stands_above_a_providers_and_the_last_provider_above_the
 def test_provider_named_sightings_set_a_threshold_and_recognise_across_the_barn(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
     register = register_of(tmp_path)
     for day in (1, 2):
         saved = TrackIdentifier(register).identify(
@@ -2088,7 +2089,7 @@ def test_gray_unset_threshold_logs_cross_hour_blocker_on_day_one(tmp_path, caplo
 
 
 def test_live_track_uses_later_pictures_when_cow_turns(tmp_path, monkeypatch):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
     register = register_of(tmp_path)
     day1 = [(1, "412", PLACES[0]), (2, "233", PLACES[1]), (3, "87", PLACES[2])]
     day2 = [
@@ -2221,7 +2222,7 @@ def test_infrared_monochrome_track_uses_gain_and_grayscale_gallery(tmp_path):
 def test_repeated_refusal_cancels_unsaved_and_saved_bar_stub_but_keeps_person_name(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
 
     class RefusalRobot:
         name = "agrigate"
@@ -2286,7 +2287,7 @@ def test_repeated_refusal_cancels_unsaved_and_saved_bar_stub_but_keeps_person_na
 def test_seen_json_tracks_recognised_cows_last_seen_and_prunes_removed_names(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
     register = register_of(tmp_path)
     for day in (1, 2):
         saved = TrackIdentifier(register).identify(
@@ -2341,7 +2342,7 @@ def test_seen_json_tracks_recognised_cows_last_seen_and_prunes_removed_names(
 def test_provider_outlier_is_quarantined_and_written_to_seen_suspects(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
     register = register_of(tmp_path)
     for day in (1, 2, 3):
         saved = TrackIdentifier(register).identify(
@@ -2443,7 +2444,7 @@ def test_later_vectors_are_thinned_per_name_in_memory_without_altering_disk(tmp_
 
 
 def test_refusal_cancellation_follows_take_over_handoff(tmp_path, monkeypatch):
-    monkeypatch.setattr(register_module, "LOOKING", 0)
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
 
     class RefusalRobot:
         name = "agrigate"
@@ -2555,8 +2556,8 @@ def test_later_unlike_and_alike_of_ignore_zero_and_non_finite_rows(tmp_path):
     good_a = np.array([1.0, 0.0, 0.0, 0.0], np.float32)
     good_b = np.array([0.95, 0.3122499, 0.0, 0.0], np.float32)
     zero = np.zeros(4, np.float32)
-    sighting = register_module._Sighting("a" * 32, good_a[None], False)
-    later = register_module._Later()
+    sighting = tracking_module._Sighting("a" * 32, good_a[None], False)
+    later = tracking_module._Later()
     assert not later.add(zero, sighting, [])
     assert not later.add(np.array([np.nan, 0.0, 0.0, 0.0], np.float32), sighting, [])
     assert later.add(good_b, sighting, [])
@@ -2578,11 +2579,11 @@ def test_later_unlike_and_alike_of_ignore_zero_and_non_finite_rows(tmp_path):
     register.model = same_model  # type: ignore[assignment]
     register.likeness = alike_model  # type: ignore[assignment]
     identifier = TrackIdentifier(register)
-    visit = register_module._Visit(register.rules)
+    visit = tracking_module._Visit(register.rules)
     img = np.full((32, 32, 3), 120, np.uint8)
     for sec in range(3):
         visit.pictures.append(
-            register_module._Seen(1024, datetime(2026, 10, 1, 12, 0, sec), img, ())
+            tracking_module._Seen(1024, datetime(2026, 10, 1, 12, 0, sec), img, ())
         )
     # Row 1 has a zero `same` vector: skipped without aborting row 2. Row 2 has
     # a zero `alike` vector: skipped instead of being kept as "novel".
@@ -2653,14 +2654,14 @@ def test_gray_wait_false_keeps_previous_gallery_and_avoids_colour_fallback(
     # must not match against the colour gallery.
     assert register.gray(known1, wait=False) is None
     identifier = TrackIdentifier(register)
-    mono_sighting = register_module._Sighting(
+    mono_sighting = tracking_module._Sighting(
         "c" * 32, np.array([[1.0, 0.0, 0.0, 0.0]], np.float32), True
     )
     from concurrent.futures import Future, ThreadPoolExecutor
 
-    done: Future[register_module._Sighting | None] = Future()
+    done: Future[tracking_module._Sighting | None] = Future()
     done.set_result(mono_sighting)
-    track = register_module._Track("cow", datetime(2026, 10, 3, 12, 0, 0))
+    track = tracking_module._Track("cow", datetime(2026, 10, 3, 12, 0, 0))
     track.sighting = done
     identifier._tracks[SOURCE] = {1: track}
     decided = identifier._decided(
@@ -2694,7 +2695,7 @@ def test_keep_records_monochrome_flag_on_sighting(tmp_path):
     register = register_of(tmp_path)
     identifier = TrackIdentifier(register)
     gray_img = np.full((32, 32, 3), 90, np.uint8)
-    seen = register_module._Seen(1024, datetime(2026, 10, 1, 12, 0, 0), gray_img, ())
+    seen = tracking_module._Seen(1024, datetime(2026, 10, 1, 12, 0, 0), gray_img, ())
     saved = identifier._keep(SOURCE, 7, "cow", seen.moment, [seen], None)
     assert saved is not None
     record = SightingRecord.model_validate_json(
@@ -3048,12 +3049,12 @@ def test_visit_beside_gate_skips_frames_closer_to_cooccurring_neighbour(tmp_path
     assert register.model is not None
     other_vec = register.model.embed([other_img])
 
-    visit = register_module._Visit(register.rules, track_id=1)
+    visit = tracking_module._Visit(register.rules, track_id=1)
     t0 = datetime(2026, 10, 1, 12, 0, 0)
     visit.pictures = [
-        register_module._Seen(3600, t0, own_img, ()),
-        register_module._Seen(3600, t0 + timedelta(seconds=1), bridge_img, ()),
-        register_module._Seen(3600, t0 + timedelta(seconds=2), other_img, ()),
+        tracking_module._Seen(3600, t0, own_img, ()),
+        tracking_module._Seen(3600, t0 + timedelta(seconds=1), bridge_img, ()),
+        tracking_module._Seen(3600, t0 + timedelta(seconds=2), other_img, ()),
     ]
     # Without beside vectors, all three frames pass same_min.
     without_beside = identifier._unlike("412", visit)
@@ -3076,7 +3077,7 @@ def test_visit_beside_gate_skips_frames_closer_to_cooccurring_neighbour(tmp_path
     no_model_dir.mkdir()
     no_model_register = register_of(no_model_dir, recognising=False)
     no_model_id = TrackIdentifier(no_model_register)
-    nm_visit = register_module._Visit(no_model_register.rules, track_id=1)
+    nm_visit = tracking_module._Visit(no_model_register.rules, track_id=1)
     nm_visit.pictures = list(visit.pictures)
     assert len(
         no_model_id._unlike("412", nm_visit, beside={False: [other_vec]})
@@ -3153,10 +3154,10 @@ def test_twilight_visit_keeps_opening_modality_and_vectors_of_skips_quarantined(
     colour_img = np.full((60, 60, 3), (20, 120, 220), np.uint8)
     mono_img = np.full((60, 60, 3), 120, np.uint8)
     t0 = datetime(2026, 10, 1, 18, 0, 0)
-    visit = register_module._Visit(register.rules, track_id=1)
+    visit = tracking_module._Visit(register.rules, track_id=1)
     visit.pictures = [
-        register_module._Seen(3600, t0, colour_img, ()),
-        register_module._Seen(3600, t0 + timedelta(seconds=1), mono_img, ()),
+        tracking_module._Seen(3600, t0, colour_img, ()),
+        tracking_module._Seen(3600, t0 + timedelta(seconds=1), mono_img, ()),
     ]
     kept = identifier._unlike("412", visit)
     assert len(kept) == 1
@@ -3198,9 +3199,9 @@ def test_twilight_visit_keeps_opening_modality_and_vectors_of_skips_quarantined(
 def _done_sighting(sid: str, vectors: np.ndarray, *, whole: bool = True) -> object:
     from concurrent.futures import Future
 
-    future: Future[register_module._Sighting | None] = Future()
+    future: Future[tracking_module._Sighting | None] = Future()
     future.set_result(
-        register_module._Sighting(sid, vectors, monochrome=False, whole=whole)
+        tracking_module._Sighting(sid, vectors, monochrome=False, whole=whole)
     )
     return future
 
@@ -3215,7 +3216,7 @@ def test_visit_beside_gate_carries_across_handover_and_ignores_same_name(tmp_pat
     assert register.model is not None
     t0 = datetime(2026, 10, 1, 12, 0, 0)
     seen_frames = [
-        register_module._Seen(3600, t0 + timedelta(seconds=i), img, ())
+        tracking_module._Seen(3600, t0 + timedelta(seconds=i), img, ())
         for i, img in enumerate((own_img, bridge_img, other_img))
     ]
 
@@ -3223,22 +3224,22 @@ def test_visit_beside_gate_carries_across_handover_and_ignores_same_name(tmp_pat
     # `bridge_img` and is added to `t_new.beside` so `crops == 2` only holds
     # when `- visit.own_tracks` excludes it. Track 20 (`whole=True`) drops
     # `other_img`, while partial track 21 (`whole=False`) is ignored.
-    t_old = register_module._Track("cow", t0, track_id=10)
+    t_old = tracking_module._Track("cow", t0, track_id=10)
     t_old.box = BoundingBox(40, 40, 100, 100, "cow", 0.9, 10)
     t_old.beside.update({20, 21})
     t_old.sighting = _done_sighting("c" * 32, register.model.embed([bridge_img]))  # type: ignore[assignment]
     t_old.provided = Given(name="412", by="agrigate")
-    old_visit = register_module._Visit(register.rules, track_id=10)
+    old_visit = tracking_module._Visit(register.rules, track_id=10)
     old_visit.pictures = [seen_frames[0]]
     t_old.leaving = (t0, old_visit)
 
-    t_other = register_module._Track("cow", t0, track_id=20)
+    t_other = tracking_module._Track("cow", t0, track_id=20)
     t_other.sighting = _done_sighting("d" * 32, register.model.embed([other_img]))  # type: ignore[assignment]
-    t_partial = register_module._Track("cow", t0, track_id=21)
+    t_partial = tracking_module._Track("cow", t0, track_id=21)
     t_partial.sighting = _done_sighting(  # type: ignore[assignment]
         "e" * 32, register.model.embed([bridge_img]), whole=False
     )
-    t_new = register_module._Track("cow", t0 + timedelta(seconds=1), track_id=11)
+    t_new = tracking_module._Track("cow", t0 + timedelta(seconds=1), track_id=11)
     t_new.beside.add(10)
     tracks = {10: t_old, 11: t_new, 20: t_other, 21: t_partial}
     identifier._tracks[SOURCE] = tracks
@@ -3269,9 +3270,9 @@ def test_visit_beside_gate_carries_across_handover_and_ignores_same_name(tmp_pat
 
     # Same given name on neighbour track 20 is NOT treated as a distinct neighbour.
     t_other.provided = Given(name="412", by="agrigate")
-    same_visit = register_module._Visit(register.rules, track_id=12)
+    same_visit = tracking_module._Visit(register.rules, track_id=12)
     same_visit.pictures = list(seen_frames)
-    t_same = register_module._Track("cow", t0 + timedelta(seconds=5), track_id=12)
+    t_same = tracking_module._Track("cow", t0 + timedelta(seconds=5), track_id=12)
     t_same.beside.add(20)
     t_same.provided = Given(name="412", by="agrigate")
     t_same.leaving = (t0 + timedelta(seconds=5), same_visit)
@@ -3675,7 +3676,7 @@ def test_carry_over_survives_unrelated_names_reload_for_model_and_multihop(tmp_p
     )
     with register._lock:
         register._known = replace(register._refresh(), threshold=0.95)
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     assert identifier.identity(SOURCE, 2).name == "412"  # type: ignore[union-attr]
     assert identifier.identity(SOURCE, 11).name == "412"  # type: ignore[union-attr]
     assert identifier.identity(SOURCE, 12).name == "412"  # type: ignore[union-attr]
@@ -3752,7 +3753,7 @@ def test_carry_over_ignores_stale_cancelled_cache_and_superseded_or_beside_carri
     )
     with register._lock:
         register._known = replace(register._refresh(), threshold=0.45)
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     assert identifier.identity(SOURCE, 11).name == "233"  # type: ignore[union-attr]
     _observe_span(identifier, cursor, range(16, 22), [(12, (0, 100, 255), spot)])
     register.flush()
@@ -3792,16 +3793,16 @@ def test_carry_over_handles_confirm_cancel_and_hop_cap(tmp_path):
     _write_names(register, {ind1.sighting: "412"})
     register.known()  # refreshes register.latest ahead of identifier._known
     identifier.identity(SOURCE, 2)  # must NOT eagerly clear on stale Known!
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     assert identifier.identity(SOURCE, 2).name == "412"  # type: ignore[union-attr]
     with register._lock:
         register._known = replace(register._known, threshold=None)
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     assert identifier.identity(SOURCE, 2).name == "412"  # type: ignore[union-attr]
     _observe_span(identifier, start, [620], [(2, TURNED, spot)])
     register.flush()
     _write_names(register, {}, unnamed=[ind1.sighting])
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     assert identifier.identity(SOURCE, 2).name is None  # type: ignore[union-attr]
 
     # Hop cap (hops 1..4 pass, hop 5 blocked) + rename/cancel clears downstream chain.
@@ -3861,7 +3862,7 @@ def test_carry_over_drops_on_chain_step_model_mismatch(tmp_path):
     )
     with register._lock:
         register._known = replace(register._refresh(), threshold=0.45)
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     assert identifier.identity(SOURCE, 21).name == "233"  # type: ignore[union-attr]
     assert identifier.identity(SOURCE, 22).name is None  # type: ignore[union-attr]
     register.close()
@@ -3884,7 +3885,7 @@ def test_carry_over_retraction_never_revives_after_forgetting(tmp_path):
     assert identifier.identity(SOURCE, 2).name == "412"  # type: ignore[union-attr]
     with register._lock:
         register._known = replace(register._known, threshold=None)
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     assert identifier.identity(SOURCE, 2).name is None  # type: ignore[union-attr]
     # Advance past FORGOTTEN (600s) keeping track 2 alive so track 1 is forgotten.
     _observe_span(identifier, start, [620], [(2, TURNED, spot)])
@@ -3896,7 +3897,7 @@ def test_carry_over_retraction_never_revives_after_forgetting(tmp_path):
     cursor = start + timedelta(minutes=15)
     with register._lock:
         register._known = replace(register._refresh(), threshold=0.95)
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     _observe_span(identifier, cursor, range(0, 6), [(5, "412", spot)])
     register.flush()
     assert identifier.identity(SOURCE, 5).name == "412"  # type: ignore[union-attr]
@@ -3906,7 +3907,7 @@ def test_carry_over_retraction_never_revives_after_forgetting(tmp_path):
     register.flush()
     assert identifier.identity(SOURCE, 6).name == "412"  # type: ignore[union-attr]
     _write_names(register, {}, unnamed=["1" * 32])
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     assert identifier.identity(SOURCE, 6).name is None  # type: ignore[union-attr]
     register.close()
 
@@ -3927,14 +3928,14 @@ def test_carry_over_tracks_origin_sighting_across_provider_and_person_overlap(tm
     _observe_span(identifier, start, range(10, 16), [(2, TURNED, spot)])
     register.flush()
     _write_names(register, {sid1: "412"})
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     assert identifier.identity(SOURCE, 2).name == "412"  # type: ignore[union-attr]
     with identifier._lock:
         identifier._cancel_provided(SOURCE, identifier._tracks[SOURCE], 1, "agrigate")
     _observe_span(identifier, start, [620], [(2, TURNED, spot)])
     register.flush()
     _write_names(register, {}, unnamed=[sid1])
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     assert identifier.identity(SOURCE, 2).name is None  # type: ignore[union-attr]
 
     # Person names origin -> provider adds same name -> person unnames -> carry STAYS.
@@ -3943,13 +3944,13 @@ def test_carry_over_tracks_origin_sighting_across_provider_and_person_overlap(tm
     register.flush()
     sid10 = identifier.identity(SOURCE, 10).sighting  # type: ignore[union-attr]
     _write_names(register, {sid10: "412"})
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     assert identifier.identity(SOURCE, 10).name == "412"  # type: ignore[union-attr]
     _observe_span(identifier, cursor, range(10, 16), [(11, TURNED, spot)])
     register.flush()
     _give(identifier, 10, "412", cursor + timedelta(seconds=16))
     _write_names(register, {}, unnamed=[sid10])
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     assert identifier.identity(SOURCE, 11).name == "412"  # type: ignore[union-attr]
     register.close()
 
@@ -3967,7 +3968,7 @@ def test_carry_over_forgetting_tracks_person_unname_and_place_delete(tmp_path):
     register.flush()
     sid10 = identifier.identity(SOURCE, 10).sighting  # type: ignore[union-attr]
     _write_names(register, {sid10: "412"})
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     assert identifier.identity(SOURCE, 10).name == "412"  # type: ignore[union-attr]
     _observe_span(identifier, start, range(10, 16), [(11, TURNED, spot)])
     register.flush()
@@ -3975,7 +3976,7 @@ def test_carry_over_forgetting_tracks_person_unname_and_place_delete(tmp_path):
     _observe_span(identifier, start, [620], [(11, TURNED, spot)])
     register.flush()
     _write_names(register, {}, unnamed=[sid10])
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     assert "412" in register.known().names.values()
     assert identifier.identity(SOURCE, 11).name is None  # type: ignore[union-attr]
 
@@ -3990,14 +3991,14 @@ def test_carry_over_forgetting_tracks_person_unname_and_place_delete(tmp_path):
     _observe_span(identifier, cursor, range(10, 16), [(21, TURNED, spot)])
     register.flush()
     _write_names(register, {}, discarded=[sid20])
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     assert identifier.identity(SOURCE, 21).name == "412"  # type: ignore[union-attr]
     _observe_span(identifier, cursor, [620], [(21, TURNED, spot)])
     register.flush()
     _write_names(register, {}, unnamed=["1" * 32], discarded=[sid20])
     _observe_span(identifier, cursor, [621], [(21, TURNED, spot)])
     register.flush()
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     assert identifier.identity(SOURCE, 21).name is None  # type: ignore[union-attr]
     assert "412" not in _seen_names(register)
     register.close()
@@ -4016,16 +4017,16 @@ def test_look_later_filters_only_whole_same_modality_distinct_neighbours(tmp_pat
     def run_look_later(
         *, neighbour_whole: bool, neighbour_mono: bool, neighbour_name: str | None
     ) -> int:
-        t_own = register_module._Track("cow", t0, track_id=1)
+        t_own = tracking_module._Track("cow", t0, track_id=1)
         t_own.sighting = _done_sighting("1" * 32, own_vec, whole=True)  # type: ignore[assignment]
         t_own.provided = Given(name="412", by="agrigate")
         t_own.beside.add(2)
-        t_other = register_module._Track("cow", t0, track_id=2)
+        t_other = tracking_module._Track("cow", t0, track_id=2)
         from concurrent.futures import Future
 
-        fut: Future[register_module._Sighting | None] = Future()
+        fut: Future[tracking_module._Sighting | None] = Future()
         fut.set_result(
-            register_module._Sighting(
+            tracking_module._Sighting(
                 "2" * 32, other_vec, monochrome=neighbour_mono, whole=neighbour_whole
             )
         )
@@ -4073,7 +4074,7 @@ def test_look_later_skips_edge_and_outline_covered_boxes_without_starving_obliqu
     t0 = datetime(2026, 10, 1, 12, 0, 0)
     own_img = np.full((60, 60, 3), (0, 20, 250), np.uint8)
     own_vec = register.model.embed([own_img])
-    track = register_module._Track("cow", t0, track_id=1)
+    track = tracking_module._Track("cow", t0, track_id=1)
     track.sighting = _done_sighting("1" * 32, own_vec, whole=True)  # type: ignore[assignment]
     tracks = {1: track}
     frame = np.full((240, 320, 3), BARN, np.uint8)
@@ -4180,7 +4181,7 @@ def test_build_gray_enforces_native_ir_floor_even_when_ir_is_minority_of_asked_m
 def test_live_colour_hysteresis_holds_live_only_and_resets_on_gallery_change(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(register_module, "LATER", 1.0)
+    monkeypatch.setattr(tracking_module, "LATER", 1.0)
     register = register_of(tmp_path)
     _seed_high_threshold(register, threshold=1.31)
     identifier = TrackIdentifier(register)
@@ -4211,7 +4212,7 @@ def test_live_colour_hysteresis_holds_live_only_and_resets_on_gallery_change(
     # sub-threshold score is evaluated freshly against the new gallery.
     with register._lock:
         register._known = replace(register._known, threshold=1.31)
-    identifier._looked = -register_module.LOOKING
+    identifier._looked = -tracking_module.LOOKING
     after_refresh = identifier.identity(SOURCE, 30)
     assert after_refresh is not None and after_refresh.name is None
 
@@ -4266,7 +4267,7 @@ def test_monochrome_ir_tracks_do_not_use_live_hysteresis(tmp_path):
     fresh_gal = replace(g_gal)
     with ir_reg._gray_lock:
         ir_reg._gray_cache = (known_ir.signature, fresh_gal, ir_thr)
-    ir_ident._looked = -register_module.LOOKING
+    ir_ident._looked = -tracking_module.LOOKING
     first_ir = ir_ident.identity(SOURCE, 40)
     assert first_ir is not None and first_ir.name == "412"
 

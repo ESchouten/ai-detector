@@ -18,7 +18,13 @@ individuals/
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+)
 
 SightingId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
 
@@ -108,6 +114,19 @@ class Given(BaseModel):
     # Who gave it: a `person`, or an identity provider by its name, such as
     # `agrigate`, or a reader by its name, such as `ear-tag`.
     by: str
+    # True when this name came solely from a person confirming the detector's
+    # own guess, so follow-up sightings from the same track never ask in
+    # threshold calibration either.
+    confirmed: bool = False
+
+    @model_serializer(mode="wrap")
+    def _omit_unconfirmed(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, object]:
+        data = dict(handler(self))
+        if not self.confirmed:
+            data.pop("confirmed", None)
+        return data
 
 
 class ProvidedFile(BaseModel):

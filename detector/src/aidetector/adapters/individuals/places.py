@@ -94,10 +94,16 @@ class ProviderPlace:
         # Since when the place is watched, and when it named a track.
         self._since: datetime | None = None
         self._named: list[datetime] = []
-        # The last track named by a refusal at an exit: cancelled if the same
-        # individual is refused again within `repeat_max`.
+        # The last track named by a refusal at an exit (plus its stay object so
+        # a later track reusing the same ID is not re-armed): cancelled if the
+        # same individual is refused again within `repeat_max`.
         self._last_refusal: tuple[datetime, str, int] | None = None
+        self._last_refusal_stay: _Stay | None = None
         self._cancelled: list[int] = []
+
+    def forget(self, track_id: int) -> None:
+        """Drop per-track exit state when a tracker ID is retired or reused."""
+        self._stays.pop(track_id, None)
 
     @property
     def peers(self) -> tuple[str, ...]:
@@ -218,9 +224,24 @@ class ProviderPlace:
             if out is not None:
                 out_at, name, kind = out
                 self._named_until = out_at
-                self._last_refusal = (
-                    (out_at, name, track_id) if kind == "refused" else None
-                )
+                if not name:
+                    self._last_refusal = None
+                    self._last_refusal_stay = None
+                    logger.info(
+                        "Track %d came out of %s unnamed: the place did not identify "
+                        "it (%s, %+.1fs)",
+                        track_id,
+                        self.name,
+                        kind,
+                        (stay.came - out_at).total_seconds(),
+                    )
+                    return None
+                if kind == "refused":
+                    self._last_refusal = (out_at, name, track_id)
+                    self._last_refusal_stay = stay
+                else:
+                    self._last_refusal = None
+                    self._last_refusal_stay = None
                 logger.info(
                     "Track %d came out of %s: %s (%s, %+.1fs)",
                     track_id,
@@ -237,9 +258,9 @@ class ProviderPlace:
     def _let_out(
         self, came: datetime, late: datetime
     ) -> tuple[datetime, str, str] | None:
-        """When the place let out the one that came out at `came`, who, and
-        the event kind: nobody that already named a track, or from too long
-        before."""
+        """When the place let out the one that came out at `came`, who (empty
+        when the place did not identify it), and the event kind: nobody that
+        already named a track, or from too long before."""
         outs = self.provider.left(
             self.name,
             max(self._named_until, came - timedelta(seconds=self.rules.named_max)),
@@ -247,7 +268,7 @@ class ProviderPlace:
         before = [out for out in outs if out[0] <= came]
         if before and self.provider.named(self.name, before[-1][0], came) is None:
             out_at, name, kind = before[-1]
-            if not self._seen_elsewhere(out_at, came, name):
+            if not name or not self._seen_elsewhere(out_at, came, name):
                 return before[-1]
             self._named_until = out_at
             logger.info(
@@ -271,14 +292,17 @@ class ProviderPlace:
         if self._last_refusal is None or self.exit is None:
             return
         last_at, last_name, last_track = self._last_refusal
+        last_stay = self._last_refusal_stay
         later = self.provider.left(self.name, last_at)
         if not later:
             if (now - last_at).total_seconds() > self.rules.repeat_max:
                 self._last_refusal = None
+                self._last_refusal_stay = None
             return
         next_at, next_name, next_kind = later[0]
         gap = (next_at - last_at).total_seconds()
         self._last_refusal = None
+        self._last_refusal_stay = None
         if (
             next_kind == "refused"
             and next_name == last_name
@@ -287,11 +311,12 @@ class ProviderPlace:
             self._cancelled.append(last_track)
             if self._named:
                 self._named.pop()
-            # If the same track is still standing over the exit, let the newer
-            # refusal name it once it actually leaves.
+            # If the same track generation is still standing over the exit, let
+            # the newer refusal name it once it actually leaves.
             if (
                 (box := boxes.get(last_track)) is not None
                 and (stay := self._stays.get(last_track)) is not None
+                and (last_stay is None or stay is last_stay)
                 and self._over_exit(last_track, box, outlines)
             ):
                 stay.left = False

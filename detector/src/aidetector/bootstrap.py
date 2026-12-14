@@ -21,12 +21,8 @@ from aidetector.adapters.individuals.embedding import (
 from aidetector.adapters.individuals.exits import ExitFinder
 from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.readers import Reader, TextReader
-from aidetector.adapters.individuals.register import (
-    SIGHTING_CROPS,
-    InsideIdentifier,
-    Register,
-    TrackIdentifier,
-)
+from aidetector.adapters.individuals.register import SIGHTING_CROPS, Register
+from aidetector.adapters.individuals.tracking import InsideIdentifier, TrackIdentifier
 from aidetector.adapters.inference.model_assets import resolve_model_path
 from aidetector.adapters.inference.onnx import ModelRequirements, inference_runtime
 from aidetector.adapters.live_preview import LivePreview

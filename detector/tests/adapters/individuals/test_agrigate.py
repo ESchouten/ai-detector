@@ -171,3 +171,21 @@ def test_out_of_order_events_are_kept_oldest_first(farm):
             (at(120), "412", "visitEnded"),
         ]
         assert agrigate.identified("Robot 1", LONG_AGO) == at(30)
+
+
+def test_unnamed_departures_are_included_in_left_in_order(farm):
+    farm.happen("visitEnded", "73", at(10))
+    farm.happen("visitEnded", "", at(50))
+    farm.happen("refused", "", at(80))
+    farm.happen("visitEnded", "412", at(120))
+    agrigate = Agrigate(AgrigateConfig(url=farm.url))
+    with agrigate.following():
+        wait_for(lambda: len(agrigate.left("Robot 1", LONG_AGO)) == 4)
+        assert agrigate.left("Robot 1", LONG_AGO) == [
+            (at(10), "73", "visitEnded"),
+            (at(50), "", "visitEnded"),
+            (at(80), "", "refused"),
+            (at(120), "412", "visitEnded"),
+        ]
+        # Unnamed events do not count as named identifications.
+        assert agrigate.named("Robot 1", at(10), at(100)) is None

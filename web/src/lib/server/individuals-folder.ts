@@ -32,6 +32,7 @@ interface NamesFile {
 interface Given {
 	name: string;
 	by: string;
+	confirmed?: boolean;
 }
 
 /** The names sightings came with, which the detector writes. */
@@ -369,7 +370,7 @@ export class IndividualsFolder {
 						id,
 						name: given.name,
 						source: given.by,
-						confirmed: id in own && confirmed.has(id),
+						confirmed: id in own ? confirmed.has(id) : Boolean(provided[id]?.confirmed),
 						monochrome: record.monochrome ?? null
 					}
 				);

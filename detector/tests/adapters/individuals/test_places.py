@@ -369,17 +369,18 @@ def test_exit_uses_outline_when_supplied_without_per_frame_box_fallback():
     assert ref_place._stays[1].left is True
 
 
-def test_open_places_watches_only_whitelisted_camera_place_pairs(monkeypatch):
+def test_open_places_watches_only_whitelisted_camera_place_pairs(monkeypatch, tmp_path):
     kept = {
         "cam-1": {"Robot 1": Finding(exit=(0.4, 0.4))},
         "cam-2": {"Robot 2": Finding(exit=(0.6, 0.2))},
     }
+    log_directories = []
 
     class StubAgrigate:
         name = "agrigate"
 
-        def __init__(self, _settings):
-            pass
+        def __init__(self, _settings, log_directory=None):
+            log_directories.append(log_directory)
 
         def following(self):
             return nullcontext()
@@ -397,7 +398,7 @@ def test_open_places_watches_only_whitelisted_camera_place_pairs(monkeypatch):
             return None
 
     monkeypatch.setattr(bootstrap, "Agrigate", StubAgrigate)
-    register = SimpleNamespace(findings=lambda: kept)
+    register = SimpleNamespace(findings=lambda: kept, directory=tmp_path)
 
     def open_with(exits):
         raw = cow()
@@ -439,6 +440,9 @@ def test_open_places_watches_only_whitelisted_camera_place_pairs(monkeypatch):
     assert [(p.name, p.exit, p.finding is not None) for p in opened["cam-2"]] == [
         ("Robot 1", None, True)
     ]
+    assert log_directories and all(
+        directory == tmp_path for directory in log_directories
+    )
 
 
 def test_unnamed_departure_blocks_earlier_and_later_namings_and_breaks_refusal():

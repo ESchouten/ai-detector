@@ -195,3 +195,67 @@ def test_overlapping_context_does_not_discard_later_matches_in_the_same_batch():
 )
 def test_enclosing_region_covers_every_box_without_a_class_label(boxes, expected):
     assert BoundingBox.enclosing(boxes) == expected
+
+
+def test_assembler_compresses_non_best_frames_on_admission_and_keeps_best_raw():
+    import gc
+    from weakref import ref
+
+    calls = []
+
+    def compress(image):
+        calls.append(int(image[0, 0, 0]))
+        return bytes([image[0, 0, 0]]) * 16
+
+    events = EventAssembler(EventPolicy(min_frames=2), compress_image=compress)
+
+    # Idle batches without a match never spend CPU compressing frames.
+    idle = np.full((16, 16, 3), 1, dtype=np.uint8)
+    assert events.observe("camera", (Observation(START, idle, {}),)) == []
+    assert calls == []
+
+    first_ctx = np.full((16, 16, 3), 10, dtype=np.uint8)
+    first_match = np.full((16, 16, 3), 20, dtype=np.uint8)
+    tied_match = np.full((16, 16, 3), 30, dtype=np.uint8)
+    better_match = np.full((16, 16, 3), 40, dtype=np.uint8)
+    trailing_ctx = np.full((16, 16, 3), 50, dtype=np.uint8)
+    first_match_ref = ref(first_match)
+
+    events.observe(
+        "camera",
+        (
+            Observation(START + timedelta(seconds=1), first_ctx, {}),
+            Observation(START + timedelta(seconds=2), first_match, {"cow": 0.8}),
+        ),
+    )
+    # Context frame was compressed; opening match remains raw as current best.
+    assert calls == [10]
+
+    # Tied score keeps the first best raw and compresses the incoming frame.
+    events.observe(
+        "camera",
+        (Observation(START + timedelta(seconds=3), tied_match, {"cow": 0.8}),),
+    )
+    assert calls == [10, 30]
+
+    # Higher score promotes the new best and compresses + releases the old best.
+    events.observe(
+        "camera",
+        (
+            Observation(START + timedelta(seconds=4), better_match, {"cow": 0.95}),
+            Observation(START + timedelta(seconds=5), trailing_ctx, {}),
+        ),
+    )
+    assert calls == [10, 30, 20, 50]
+
+    del first_match
+    gc.collect()
+    assert first_match_ref() is None
+
+    [event] = events.finish()
+    assert event.best.image is better_match
+    assert event.best.encoded_image is None
+    non_best = [item for item in event.observations if item is not event.best]
+    assert all(
+        item.image is None and item.encoded_image is not None for item in non_best
+    )

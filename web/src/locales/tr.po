@@ -1304,10 +1304,10 @@ msgstr "Mevcut bağlantıyı koru"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
-#: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Saving…"
 msgstr "Kaydediliyor…"
@@ -2370,7 +2370,7 @@ msgstr "Kayıtlar yüklenemedi."
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
 #: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Recordings"
 msgstr "Kayıtlar"
 
@@ -3765,14 +3765,14 @@ msgid "Name sightings from one more day"
 msgstr "Bir günün daha gözlemlerini adlandırın"
 
 #: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "# sighting"
 msgid_plural "# sightings"
 msgstr[0] "# gözlem"
 msgstr[1] "# gözlem"
 
 #. 0: identity.name
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Not {0}: remove the name from this picture"
 msgstr "{0} değil: bu fotoğraftaki adı kaldır"
 
@@ -3781,7 +3781,7 @@ msgid "Looks most like"
 msgstr "En çok benzediği"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Name or number"
 msgstr "Ad veya numara"
 
@@ -3798,11 +3798,11 @@ msgstr "Kimlikler"
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
 #: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "No identities named yet."
 msgstr "Henüz adlandırılmış kimlik yok."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Named identities"
 msgstr "Adlandırılmış kimlikler"
 
@@ -4143,7 +4143,7 @@ msgid "Name these on more days"
 msgstr "Bunları daha fazla günde adlandırın"
 
 #: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "# day"
 msgid_plural "# days"
 msgstr[0] "# gün"
@@ -4433,41 +4433,41 @@ msgstr "Tekrar deneyin."
 msgid "Could not delete"
 msgstr "Silinemedi"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete…"
 msgstr "Sil…"
 
 #. 0: identity.name
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete {0}?"
 msgstr "{0} silinsin mi?"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Its name and all its pictures are deleted for good. When it is named again, by you or an identity provider, it starts anew."
 msgstr "Adı ve tüm resimleri kalıcı olarak silinir. Sizden veya bir kimlik sağlayıcısından yeniden ad alırsa baştan başlar."
 
-#: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Keep"
 msgstr "Sakla"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete"
 msgstr "Sil"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete all identities…"
 msgstr "Tüm kimlikleri sil…"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete all identities?"
 msgstr "Tüm kimlikler silinsin mi?"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Every name and all pictures kept under the names are deleted for good. Whoever is named again, by you or an identity provider, starts anew."
 msgstr "Her ad ve adların altında saklanan tüm resimler kalıcı olarak silinir. Sizden veya bir kimlik sağlayıcısından yeniden ad alan baştan başlar."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete all"
 msgstr "Tümünü sil"
 
@@ -4475,7 +4475,7 @@ msgstr "Tümünü sil"
 msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
 msgstr "Adlandırılmış gözlemler ilk gün en az üç saati veya iki günü kapsayana kadar bildirimler yalnızca ad önerir. Ondan sonra emin olunan kimlikleri yazar."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/across-cameras.svelte
 #: src/routes/(admin)/storage/+page.svelte
 #: src/routes/(admin)/streams/+page.svelte
 msgid "# unnamed"
@@ -4483,11 +4483,11 @@ msgid_plural "# unnamed"
 msgstr[0] "# adsız"
 msgstr[1] "# adsız"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/across-cameras.svelte
 msgid "None seen"
 msgstr "Görülen yok"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/across-cameras.svelte
 msgid "Waiting for pictures"
 msgstr "Görüntü bekleniyor"
 
@@ -4499,53 +4499,53 @@ msgstr[0] "# çıkış"
 msgstr[1] "# çıkış"
 
 #. 0: recentMoment(entry.updated)
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/across-cameras.svelte
 msgid "Last updated {0}"
 msgstr "Son güncelleme {0}"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Check these names"
 msgstr "Bu adları kontrol et"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "These automatic names look like another individual."
 msgstr "Bu otomatik adlar başka bir hayvana benziyor."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "· Held out of matching until checked."
 msgstr "· Kontrol edilene kadar tanımadan hariç tutulur."
 
 #. 0: suspect.given; 1: suspect.suggested
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Named {0} automatically, looks like {1}."
 msgstr "Otomatik ad: {0}, ancak {1} gibi görünüyor."
 
 #. 0: suspect.suggested
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Change to {0}"
 msgstr "Değiştir: {0}"
 
 #. 0: suspect.given
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Keep as {0}"
 msgstr "Koru: {0}"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Remove name"
 msgstr "Adı kaldır"
 
-#: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Find by name or number"
 msgstr "Ad veya numaraya göre ara"
 
 #. 0: activeCamera
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "On {0} now"
 msgstr "Şu an burada: {0}"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "No matching identities."
 msgstr "Eşleşen kimlik yok."
 
@@ -4571,7 +4571,7 @@ msgstr "Bu kimlik artık mevcut değil. Sayfayı yenileyin."
 msgid "Names from an identity provider or reader cannot be renamed."
 msgstr "Bir kimlik sağlayıcıdan veya okuyucudan gelen adlar yeniden adlandırılamaz."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Could not rename the identity. Try again."
 msgstr "Kimlik yeniden adlandırılamadı. Tekrar deneyin."
 
@@ -4579,29 +4579,29 @@ msgstr "Kimlik yeniden adlandırılamadı. Tekrar deneyin."
 msgid "Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise."
 msgstr "Canlı görüntüden, bir kayıttan veya bir kimlik sağlayıcıdan bireye bir ad ya da numara verin; uyarılar daha sonra tanıdığı kimliklerin adını gösterir."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Rename…"
 msgstr "Yeniden adlandır…"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Both become one identity with all their pictures. Recordings made before keep the old name."
 msgstr "İkisi tüm fotoğraflarıyla tek bir kimlik olur. Daha önce alınan kayıtlar eski adı korur."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Recordings made before keep the old name."
 msgstr "Daha önce alınan kayıtlar eski adı korur."
 
-#. 0: renaming
-#: src/routes/(admin)/identities/+page.svelte
+#. 0: name
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Rename {0}"
 msgstr "{0} adını değiştir"
 
 #. 0: mergeTarget
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Merge with {0}"
 msgstr "{0} ile birleştir"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Rename"
 msgstr "Yeniden adlandır"
 
@@ -4663,7 +4663,7 @@ msgstr "Bu kimlik ön ayarı konumlarda kimseyi adlandırmaz."
 msgid "Nobody has a name yet. Tap one in the live picture."
 msgstr "Henüz kimsenin adı yok. Canlı görüntüde birine dokunun."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/across-cameras.svelte
 msgid "Across cameras"
 msgstr "Tüm kameralarda"
 

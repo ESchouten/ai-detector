@@ -22,6 +22,7 @@ from numpy.typing import NDArray
 from pydantic import ValidationError
 
 from aidetector.adapters.individuals.embedding import EmbeddingModel
+from aidetector.adapters.individuals.passages import GrayCache, PassageLog
 from aidetector.adapters.individuals.readers import Reader, Reading
 from aidetector.adapters.individuals.records import (
     CameraSeen,
@@ -712,9 +713,7 @@ class Register:
             1, thread_name_prefix="individuals-threshold"
         )
         self._gray_lock = Lock()
-        self._gray_cache: (
-            tuple[tuple[int, int, int] | None, Gallery, float | None] | None
-        ) = None
+        self._gray_cache: GrayCache | None = None
         self._gray_pending: tuple[int, int, int] | None = None
         # Latest greyscale-gallery flags (guarded by `self._lock`) so daytime
         # reloads caused by new colour namings do not drop them from seen.json.
@@ -722,6 +721,8 @@ class Register:
         self._gray_suspects: tuple[SuspectSighting, ...] = ()
         # Live snapshot persisted to seen.json; read lazily once on first write.
         self._seen: SeenFile | None = None
+        # Append-only causal pre-label passage evaluation log (`passages.jsonl`).
+        self.passages = PassageLog(self.directory)
         self._tidying = Lock()
         self._started = monotonic()
         self._tidied = self._started
@@ -929,7 +930,12 @@ class Register:
                         suspects=merged_suspects,
                         quarantined=merged_quarantined,
                     )
-        self._gray_cache = (known.signature, gallery, threshold)
+        self._gray_cache = (
+            known.signature,
+            gallery,
+            threshold,
+            frozenset(known.names),
+        )
         logger.info(
             "Infrared greyscale gallery: %d individual(s) from %d sighting(s); "
             "naming threshold %s",
@@ -986,6 +992,32 @@ class Register:
         None until a monochrome track has triggered building the gallery."""
         cached = self._gray_cache
         return None if cached is None else GraySeen(threshold=cached[2])
+
+    def cached_gray(self, known: Known) -> GrayCache | None:
+        """Latest cached greyscale `(signature, gallery, threshold, sighting_ids)`
+        without blocking on `_gray_lock`; None when no model, no names or unbuilt."""
+        if self.model is None or not known.names:
+            return None
+        return self._gray_cache
+
+    def submit_passage(self, job: Callable[[], object]) -> bool:
+        """Submit a passage scoring/logging job onto `_work` with bounded
+        pending accounting so slow disk I/O never grows memory unboundedly."""
+        if not self.passages.try_acquire():
+            return False
+
+        def run() -> None:
+            try:
+                job()
+            finally:
+                self.passages.release()
+
+        try:
+            self._work.submit(run).add_done_callback(_report_passage_failure)
+        except RuntimeError:
+            self.passages.release()
+            return False
+        return True
 
     def _later_vectors(self, model: str, sighting: str) -> NDArray[np.float32] | None:
         """A named sighting's later pictures as embeddings, read once."""
@@ -1838,3 +1870,4 @@ def _reporting(what: str) -> Callable[[Future], None]:
 _report_failure = _reporting("Saving a sighting")
 _report_reading_failure = _reporting("Reading a name")
 _report_threshold_failure = _reporting("Setting the naming threshold")
+_report_passage_failure = _reporting("Logging a passage")

@@ -22,17 +22,21 @@ does. Of those it reads the ones the configuration allows.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import Any, Protocol
 
 import cv2
 import numpy as np
 from numpy.typing import NDArray
 
+from aidetector.adapters.individuals.crops import SIDE_MAX, Image
 from aidetector.adapters.individuals.embedding import processor_session
+from aidetector.adapters.individuals.records import ReadCrop, ReadRecord
 from aidetector.configuration import ReaderConfig
 
-Image = NDArray[np.uint8]
 Box = tuple[int, int, int, int]
 # The grey Ultralytics pads a picture with to make it square.
 PADDING = 114
@@ -198,3 +202,115 @@ class TextReader:
                 text, sure = self._text.read(shown, line)
             readings.append(Reading(box, crop, text, sure))
         return readings
+
+
+@dataclass(frozen=True)
+class _Sure:
+    """A reading the reader was sure of, in the picture it was on."""
+
+    reading: Reading
+    picture: Image
+    times: int = 1
+    score: float = 0.0
+
+
+def _best_frame_readings(
+    readings: Sequence[Reading], rules: ReaderConfig
+) -> dict[str, tuple[Reading, float]]:
+    """Strongest qualifying reading and extracted-name score per name in one frame."""
+    frame_best: dict[str, tuple[Reading, float]] = {}
+    for reading in readings:
+        start, end = 0, len(reading.text)
+        if rules.pattern is not None:
+            match = re.fullmatch(rules.pattern, reading.text)
+            if match is None:
+                continue
+            # The part that is the name; the reader need not be sure of
+            # the rest, such as a small check digit printed after it.
+            if match.re.groups:
+                start, end = match.span(1)
+        name = reading.text[start:end]
+        if not name:
+            continue
+        score = float(min(reading.sure[start:end], default=0.0))
+        if score < rules.confidence:
+            continue
+        prev = frame_best.get(name)
+        if prev is None or score > prev[1]:
+            frame_best[name] = (reading, score)
+    return frame_best
+
+
+class Readings:
+    """What one reader read on a track's pictures. Filled on the readers'
+    thread."""
+
+    def __init__(self) -> None:
+        self.crops: list[Reading] = []
+        self.sure: dict[str, _Sure] = {}
+        self.name: str | None = None
+        self.kept: datetime | None = None
+        self.unkept = False
+
+    def add(
+        self, readings: Sequence[Reading], picture: Image, rules: ReaderConfig
+    ) -> None:
+        """Count the names the reader is sure of (at most once per picture),
+        each with its surest reading, and keep the tallest finds."""
+        for name, (reading, score) in _best_frame_readings(readings, rules).items():
+            sure = self.sure.get(name)
+            if sure is None:
+                self.sure[name] = _Sure(reading, picture, 1, score)
+            elif score > sure.score:
+                self.sure[name] = _Sure(reading, picture, sure.times + 1, score)
+            else:
+                self.sure[name] = replace(sure, times=sure.times + 1)
+        if not readings:
+            return
+        self.unkept = True
+        self.crops = sorted(
+            [*self.crops, *readings],
+            key=lambda reading: reading.crop.shape[0],
+            reverse=True,
+        )[: rules.kept_max]
+        agreed = [
+            name for name, sure in self.sure.items() if sure.times >= rules.reads_min
+        ]
+        self.name = max(agreed, key=lambda name: self.sure[name].times, default=None)
+
+    def record(self, reader: str) -> tuple[ReadRecord, dict[str, Image]]:
+        """What to keep in the sighting's folder: the record and its pictures."""
+        pictures = {
+            f"read-{reader}-{index}.jpg": reading.crop
+            for index, reading in enumerate(self.crops, 1)
+        }
+        crops = [
+            ReadCrop(read=reading.text, confidence=round(reading.confidence, 3))
+            for reading in self.crops
+        ]
+        if self.name is None:
+            return ReadRecord(crops=crops), pictures
+        sure = self.sure[self.name]
+        scale = min(1.0, SIDE_MAX / max(sure.picture.shape[:2]))
+        picture = sure.picture
+        if scale < 1:
+            size = (
+                max(1, round(picture.shape[1] * scale)),
+                max(1, round(picture.shape[0] * scale)),
+            )
+            picture = cv2.resize(picture, size, interpolation=cv2.INTER_AREA)
+        pictures |= {
+            f"read-{reader}-picture.jpg": picture,
+            f"read-{reader}-found.jpg": sure.reading.crop,
+        }
+        x1, y1, x2, y2 = (round(value * scale) for value in sure.reading.box)
+        return ReadRecord(name=self.name, box=(x1, y1, x2, y2), crops=crops), pictures
+
+
+def worn(reading: Reading, outline: NDArray[np.int32]) -> bool:
+    """Whether a find is on the individual with this outline: its middle is
+    within the outline or no further from it than half the find's height,
+    since a segmentation model may leave what hangs on it, such as a tag, out."""
+    x1, y1, x2, y2 = reading.box
+    centre = ((x1 + x2) / 2, (y1 + y2) / 2)
+    return cv2.pointPolygonTest(outline, centre, measureDist=True) >= (y1 - y2) / 2

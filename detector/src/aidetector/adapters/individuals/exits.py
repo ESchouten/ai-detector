@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 from collections import deque
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from math import ceil, hypot
 from typing import Protocol
@@ -248,6 +249,24 @@ def _recent_exit(counts: Finding, rules: FindingConfig) -> Point | None:
     return None
 
 
+def _single_component(cells: Sequence[int], columns: int) -> bool:
+    """Whether all qualifying grid cells form one 8-connected cluster."""
+    remaining = {(cell % columns, cell // columns) for cell in cells}
+    stack = [next(iter(remaining))]
+    remaining.remove(stack[0])
+    while stack:
+        col, row = stack.pop()
+        for dc in (-1, 0, 1):
+            for dr in (-1, 0, 1):
+                if dc == 0 and dr == 0:
+                    continue
+                neighbour = (col + dc, row + dr)
+                if neighbour in remaining:
+                    remaining.remove(neighbour)
+                    stack.append(neighbour)
+    return not remaining
+
+
 def _exit(counts: Finding, rules: FindingConfig) -> Point | None:
     """The middle of the cells where a track was first seen in enough of the
     times the place let one out, and far more often then than otherwise."""
@@ -267,7 +286,7 @@ def _exit(counts: Finding, rules: FindingConfig) -> Point | None:
         and counts.inside[cell] / counts.seconds_inside
         >= rules.contrast_min * (counts.outside[cell] + 1) / counts.seconds_outside
     ]
-    if not cells:
+    if not cells or not _single_component(cells, rules.columns):
         return None
     columns = [cell % rules.columns for cell in cells]
     rows = [cell // rules.columns for cell in cells]

@@ -50,6 +50,7 @@ from aidetector.adapters.individuals.scoring import (
     Decision,
     Gallery,
     decide_together,
+    runner_up_margin,
     usable_rows,
 )
 from aidetector.application.ports import IdentificationUnavailable, camera_id
@@ -268,10 +269,11 @@ class _Pictures:
         self.count = count
         self._clear: list[_Seen] = []
         self._other: list[_Seen] = []
+        self._moments: set[datetime] = set()
 
     def add(self, observation: Observation, box: BoundingBox) -> None:
         width, height = box.x2 - box.x1, box.y2 - box.y1
-        if min(width, height) < SIDE_MIN:
+        if min(width, height) < SIDE_MIN or observation.date in self._moments:
             return
         frame_height, frame_width = observation.image.shape[:2]
         clear = (
@@ -287,6 +289,7 @@ class _Pictures:
         # Only the best `room` can be chosen, so only those are cut out.
         if len(kept) == room and width * height <= kept[-1].area:
             return
+        self._moments.add(observation.date)
         kept.append(
             _Seen(width * height, observation.date, *_cut(observation.image, box))
         )
@@ -510,6 +513,7 @@ class _Track:
         self.label = label
         self.first = seen
         self.last = seen
+        self.seen_count = 0
         self.pictures = _Pictures()
         self.sighting: Future[_Sighting | None] | None = None
         # Where it was and when, oldest first.
@@ -532,6 +536,8 @@ class _Track:
         # spoke last.
         self.person: Given | None = None
         self.provided: Given | None = None
+        # Sighting ID named by an OCR reader on this track (for explicit unname).
+        self.read_sighting: str | None = None
         # Live-only identity carried from a vanished named track (never written
         # to provided.json, delivered events, or used to start a visit), and a
         # one-shot flag set when carry waited on an unsaved co-occurring rival.
@@ -569,8 +575,18 @@ class _Track:
 
     @property
     def given(self) -> Given | None:
-        """Its name: a person's word stands above a provider's."""
-        return self.person or self.provided
+        """Its name: a person's word stands above a provider's, except that an
+        independent same-name provider confirmation clears `confirmed`."""
+        if self.person is None:
+            return self.provided
+        if (
+            self.person.confirmed
+            and self.provided is not None
+            and self.provided.name == self.person.name
+            and not self.provided.confirmed
+        ):
+            return self.person.model_copy(update={"confirmed": False})
+        return self.person
 
     @property
     def saved(self) -> _Sighting | None:
@@ -590,49 +606,85 @@ def _decide(
     threshold: float | None,
     gallery: Gallery | None = None,
     held: Mapping[int, str] | None = None,
+    blocked_by_id: Mapping[int, Collection[str]] | None = None,
 ) -> dict[int, Individual]:
     names = (known.gallery if gallery is None else gallery).names
     if not names:
         return {
-            track_id: _called(Individual(track_id, track.label, sighting.id), track)
+            track_id: _called(
+                Individual(track_id, track.label, sighting.id), track.given
+            )
             for track_id, (track, sighting) in saved.items()
         }
-    order = list(saved)
-    position = {track_id: index for index, track_id in enumerate(order)}
     number = {name: index for index, name in enumerate(names)}
-    given = []
-    previous = []
-    for track_id in order:
-        track, _ = saved[track_id]
-        given.append(None if track.given is None else number.get(track.given.name))
-        prev = None if held is None else held.get(track_id)
-        previous.append(None if prev is None else number.get(prev))
-    decisions = decide_together(
-        [similarities(track, sighting) for track, sighting in saved.values()],
-        [
-            {position[other] for other in track.beside if other in position}
-            for track, _ in saved.values()
-        ],
-        given,
-        threshold,
-        held=previous,
-        release=HOLD_MARGIN,
-    )
-    return {
-        track_id: _called(
-            _individual(track_id, track.label, sighting, names, decision, number),
-            track,
+    in_play: list[int] = []
+    resolved: dict[int, Individual] = {}
+    for track_id, (track, sighting) in saved.items():
+        if track.given is not None and track.given.name not in number:
+            # An externally named track whose name is not yet in the gallery
+            # must never compete for or reserve another gallery identity.
+            decision = Decision(runner_up_margin(similarities(track, sighting)), False)
+            resolved[track_id] = _called(
+                _individual(track_id, track.label, sighting, names, decision, None),
+                track.given,
+            )
+        else:
+            in_play.append(track_id)
+    if in_play:
+        # Sort canonically by generation timestamp, track ID and sighting ID so
+        # equal-margin exclusivity never depends on dict or event ordering.
+        in_play.sort(
+            key=lambda tid: (
+                saved[tid][0].first,
+                -1 if saved[tid][0].id is None else saved[tid][0].id,
+                saved[tid][1].id,
+            )
         )
-        for (track_id, (track, sighting)), decision, number in zip(
-            saved.items(), decisions, given, strict=True
+        position = {tid: index for index, tid in enumerate(in_play)}
+        given = [
+            None
+            if (track_given := saved[tid][0].given) is None
+            else number[track_given.name]
+            for tid in in_play
+        ]
+        previous = [
+            None
+            if held is None or (prev := held.get(tid)) is None
+            else number.get(prev)
+            for tid in in_play
+        ]
+        blocked = (
+            None
+            if blocked_by_id is None
+            else [
+                {number[name] for name in blocked_by_id.get(tid, ()) if name in number}
+                for tid in in_play
+            ]
         )
-    }
+        decisions = decide_together(
+            [similarities(*saved[tid]) for tid in in_play],
+            [
+                {position[other] for other in saved[tid][0].beside if other in position}
+                for tid in in_play
+            ],
+            given,
+            threshold,
+            held=previous,
+            release=HOLD_MARGIN,
+            blocked=blocked,
+        )
+        for tid, decision, given_index in zip(in_play, decisions, given, strict=True):
+            track, sighting = saved[tid]
+            resolved[tid] = _called(
+                _individual(tid, track.label, sighting, names, decision, given_index),
+                track.given,
+            )
+    return {tid: resolved[tid] for tid in saved}
 
 
-def _called(individual: Individual, track: _Track) -> Individual:
+def _called(individual: Individual, given: Given | None) -> Individual:
     """A track goes by the name it was given, also where there is nothing to
     compare it with, or that name is not yet among those compared against."""
-    given = track.given
     if given is None or individual.name == given.name:
         return individual
     others = (c for c in individual.candidates if c.name != given.name)
@@ -647,6 +699,7 @@ _CarryCandidate = tuple[
     _CarryIdent | None,
     _Sighting,
     datetime,
+    int,
     tuple[float, float],
     float,
 ]
@@ -752,6 +805,7 @@ def _pick_carry(
         _CarryIdent,
         _Sighting,
         datetime,
+        int,
         tuple[float, float],
         float,
     ]
@@ -782,8 +836,18 @@ def _pick_carry(
     )
     if runner_up is not None and best_alike - runner_up < CARRY_MARGIN_MIN:
         return None
-    _, old_id, old, _, old_saved, old_last, old_center, gap = best
-    return best_alike, old_id, old, ident, old_saved, old_last, old_center, gap
+    _, old_id, old, _, old_saved, old_last, old_seen, old_center, gap = best
+    return (
+        best_alike,
+        old_id,
+        old,
+        ident,
+        old_saved,
+        old_last,
+        old_seen,
+        old_center,
+        gap,
+    )
 
 
 @dataclass(frozen=True)
@@ -792,7 +856,7 @@ class _Naming:
 
     known: Known
     together: int
-    saved: frozenset[int]
+    saved: frozenset[tuple[int, str, int]]
     gray: Gallery | None
     individuals: dict[int, Individual]
     live: dict[int, Individual]
@@ -870,6 +934,9 @@ class TrackIdentifier:
         # Per source, old_track_id -> new_track_id after followed-track handover,
         # so repeated-refusal cancellation follows tracker breaks.
         self._handed_to: dict[str, dict[int, int]] = {}
+        # Per (source, place, track_id), exact track generation and Given named
+        # by that place so repeat refusals never touch an unrelated later track.
+        self._place_tracks: dict[tuple[str, str, int], tuple[_Track, Given]] = {}
         # Per source, how often its tracks have to be decided again: one was
         # first seen beside another, or came by another name.
         self._together: dict[str, int] = {}
@@ -1062,7 +1129,7 @@ class TrackIdentifier:
             else same[clear]
         )
         rules = self.register.rules
-        kept = self.register.kept_of(name)
+        kept = self.register.kept_of(name, visit_mono)
         unlike: list[_Seen] = []
         for index, vector in zip(clear, alike, strict=True):
             if not _is_usable_vector(vector):
@@ -1099,8 +1166,22 @@ class TrackIdentifier:
         track.asked = track.kept = track.last
         return track.sighting
 
+    def _ensure_saved(
+        self, source: str, track_id: int, track: _Track, event_id: str | None = None
+    ) -> Future[_Sighting | None] | None:
+        """Submit `track`'s sighting once it has at least one crop."""
+        if track.sighting is not None:
+            return track.sighting
+        if not track.pictures.any:
+            return None
+        return self._save(source, track_id, track, event_id)
+
     def _name_departures(
-        self, source: str, tracks: dict[int, _Track], observation: Observation
+        self,
+        source: str,
+        tracks: dict[int, _Track],
+        observation: Observation,
+        active: Collection[int] | None = None,
     ) -> None:
         """Give each track that has just left a place the name an identity
         provider gave there, and start following it."""
@@ -1108,7 +1189,11 @@ class TrackIdentifier:
         if not places:
             return
         height, width = observation.image.shape[:2]
-        tracked = list(_tracked(observation, self.register.labels))
+        tracked = [
+            item
+            for item in _tracked(observation, self.register.labels)
+            if active is None or item[0] in active
+        ]
         boxes = {
             track_id: (box.x1 / width, box.y1 / height, box.x2 / width, box.y2 / height)
             for track_id, _, box in tracked
@@ -1127,9 +1212,23 @@ class TrackIdentifier:
         for place in places:
             departures = place.departures(observation.date, boxes, outlines)
             for track_id in place.take_cancelled():
-                self._cancel_provided(source, tracks, track_id, place.provider.name)
+                origin = self._place_tracks.pop((source, place.name, track_id), None)
+                if origin is not None:
+                    target, expected = origin
+                    self._cancel_provided(
+                        source,
+                        tracks,
+                        track_id,
+                        place.provider.name,
+                        target=target,
+                        expected=expected,
+                    )
             for track_id, name in departures.items():
                 given = Given(name=name, by=place.provider.name)
+                self._place_tracks[(source, place.name, track_id)] = (
+                    tracks[track_id],
+                    given,
+                )
                 self._name(source, tracks[track_id], given, observation.date)
             finding = place.finding
             if (
@@ -1175,30 +1274,59 @@ class TrackIdentifier:
             self._together[source] = self._together.get(source, 0) + 1
 
     def _cancel_provided(
-        self, source: str, tracks: Mapping[int, _Track], track_id: int, by: str
+        self,
+        source: str,
+        tracks: Mapping[int, _Track],
+        track_id: int,
+        by: str,
+        *,
+        target: _Track | None = None,
+        expected: Given | None = None,
     ) -> None:
         """Undo a repeated-refusal provider naming on `track_id` (following any
         `_take_over` handoff chain), dropping any unsaved visit and removing
         already-saved bar-stub sightings unless a person has named it."""
         links = self._handed_to.get(source, {})
         visited: set[int] = set()
-        while track_id in links and track_id not in visited:
-            visited.add(track_id)
-            track_id = links[track_id]
-        track = tracks.get(track_id)
-        if track is None or track.provided is None or track.provided.by != by:
+        current_id = track_id
+        while current_id in links and current_id not in visited:
+            visited.add(current_id)
+            current_id = links[current_id]
+        track = tracks.get(current_id)
+        if target is not None and track is not target:
+            track = target
+            active_id = next(
+                (tid for tid, candidate in tracks.items() if candidate is target), None
+            )
+        else:
+            active_id = current_id if track is not None else None
+        if (
+            track is None
+            or track.provided is None
+            or track.provided.by != by
+            or (expected is not None and track.provided is not expected)
+        ):
             return
         track.provided = None
         if track.person is not None:
-            self._clear_carried_from(
-                source,
-                tracks,
-                track_id,
-                keep=track.person.name,
-                person_sighting=None if track.saved is None else track.saved.id,
-            )
+            if active_id is not None:
+                self._clear_carried_from(
+                    source,
+                    tracks,
+                    active_id,
+                    keep=track.person.name,
+                    person_sighting=None if track.saved is None else track.saved.id,
+                )
+            if track.person.confirmed:
+                # Independent provider evidence was withdrawn; mark any follow-up
+                # sightings from this track confirmed-only so they cannot ask in
+                # calibration (runs on the FIFO register thread after queued saves).
+                self.register.submit(
+                    lambda: self.register.mark_confirmed(list(track.named))
+                ).add_done_callback(_report_failure)
             return
-        self._clear_carried_from(source, tracks, track_id)
+        if active_id is not None:
+            self._clear_carried_from(source, tracks, active_id)
         self._together[source] = self._together.get(source, 0) + 1
         track.leaving = None
 
@@ -1228,6 +1356,7 @@ class TrackIdentifier:
             track.person = given
         else:
             track.provided = given
+            track.read_sighting = read
         after = track.given
         if after is not None:
             track.carried = None
@@ -1353,12 +1482,14 @@ class TrackIdentifier:
         reach = rules.lost_distance_max * hypot(width, height)
         nearest: tuple[float, int, _Track, tuple[datetime, _Visit]] | None = None
         for track_id, old in tracks.items():
+            gap = (observation.date - old.last).total_seconds()
             if (
                 track_id in seen
                 or old.box is None
                 or old.leaving is None
                 or not old.leaving[1].pictures
-                or (observation.date - old.last).total_seconds() > rules.lost_max
+                or gap < 0.0
+                or gap > rules.lost_max
             ):
                 continue
             distance = hypot(
@@ -1370,40 +1501,89 @@ class TrackIdentifier:
             return
         _, old_id, old, leaving = nearest
         last = old.last
-        picture = _masked(*_cut(observation.image, box))
+        seen_count = old.seen_count
+        raw_picture, outline = _cut(observation.image, box)
+        new_mono = _is_monochrome(raw_picture)
+        picture = _masked(raw_picture, outline)
+        self.register.submit(
+            partial(
+                self._complete_take_over,
+                source,
+                old_id,
+                old,
+                new_id,
+                track,
+                leaving,
+                last,
+                seen_count,
+                picture,
+                new_mono,
+                rules.lost_same_min,
+            )
+        ).add_done_callback(_report_failure)
 
-        def take_over() -> None:
-            _, before = leaving[1].same(self.register.same)
-            alike = float((before @ self.register.same([picture])[0]).max())
-            with self._lock:
-                given = old.given
-                # Only while the lost one is still lost and followed, and
-                # nobody named the new one meanwhile.
-                same = (
-                    alike >= rules.lost_same_min
-                    and given is not None
-                    and old.leaving is leaving
-                    and old.last == last
-                    and track.given is None
-                )
-                if same:
-                    leaving[1].own_tracks.add(new_id)
-                    leaving[1].beside |= old.beside
-                    track.person, track.provided = old.person, old.provided
-                    track.leaving, track.named = leaving, old.named
-                    old.person = old.provided = old.leaving = None
-                    old.named = []
-                    self._handed_to.setdefault(source, {})[old_id] = new_id
-                    self._together[source] = self._together.get(source, 0) + 1
-            if given is not None:
-                logger.info(
-                    "A new track where %s was lost %s (likeness %.2f)",
-                    given.name,
-                    "goes on under its name" if same else "is not taken for it",
-                    alike,
-                )
-
-        self.register.submit(take_over).add_done_callback(_report_failure)
+    def _complete_take_over(
+        self,
+        source: str,
+        old_id: int,
+        old: _Track,
+        new_id: int,
+        track: _Track,
+        leaving: tuple[datetime, _Visit],
+        last: datetime,
+        seen_count: int,
+        picture: Image,
+        new_mono: bool,
+        lost_same_min: float,
+    ) -> None:
+        pictures, before = leaving[1].same(self.register.same)
+        if not pictures or _is_monochrome(pictures[0].picture) != new_mono:
+            return
+        same_mod = np.fromiter(
+            (_is_monochrome(seen.picture) == new_mono for seen in pictures),
+            dtype=bool,
+            count=len(pictures),
+        )
+        probe = self.register.same([picture])[0]
+        usable = same_mod & usable_rows(before)
+        if not usable.any() or not _is_usable_vector(probe):
+            return
+        alike = float((before[usable] @ probe).max())
+        with self._lock:
+            tracks = self._tracks.get(source, {})
+            given = old.given
+            # Only while the lost one is still lost and followed, and
+            # nobody named the new one meanwhile.
+            same = (
+                alike >= lost_same_min
+                and given is not None
+                and tracks.get(old_id) is old
+                and tracks.get(new_id) is track
+                and old.leaving is leaving
+                and old.last == last
+                and old.seen_count == seen_count
+                and track.given is None
+            )
+            if same:
+                leaving[1].own_tracks.add(new_id)
+                leaving[1].beside |= old.beside
+                track.person, track.provided = old.person, old.provided
+                track.read_sighting = old.read_sighting
+                track.leaving, track.named = leaving, old.named
+                old.person = old.provided = old.read_sighting = old.leaving = None
+                old.named = []
+                for key, (place_track, place_given) in list(self._place_tracks.items()):
+                    if key[0] == source and place_track is old:
+                        self._place_tracks[key] = (track, place_given)
+                self._handed_to.setdefault(source, {})[old_id] = new_id
+                self._together[source] = self._together.get(source, 0) + 1
+        if given is not None:
+            logger.info(
+                "A new track where %s was lost %s (likeness %.2f)",
+                given.name,
+                "goes on under its name" if same else "is not taken for it",
+                alike,
+            )
 
     @staticmethod
     def _track_identity(
@@ -1526,7 +1706,17 @@ class TrackIdentifier:
                 continue
             ident = self._track_identity(old_id, old, tracks, naming)
             candidates.append(
-                (dist, old_id, old, ident, old_saved, old.last, old.last_center, gap)
+                (
+                    dist,
+                    old_id,
+                    old,
+                    ident,
+                    old_saved,
+                    old.last,
+                    old.seen_count,
+                    old.last_center,
+                    gap,
+                )
             )
         return candidates
 
@@ -1629,7 +1819,17 @@ class TrackIdentifier:
         picked = _pick_carry(sighting, candidates)
         if picked is None:
             return
-        best_alike, old_id, old, ident, old_saved, old_last, old_center, gap = picked
+        (
+            best_alike,
+            old_id,
+            old,
+            ident,
+            old_saved,
+            old_last,
+            old_seen,
+            old_center,
+            gap,
+        ) = picked
         with self._lock:
             tracks = self._tracks.get(source, {})
             has_pending, saved_rivals = self._carry_rivals(
@@ -1656,11 +1856,14 @@ class TrackIdentifier:
                 track.carry_retry = True
                 return
             if (
-                track.given is not None
+                tracks.get(new_id) is not track
+                or tracks.get(old_id) is not old
+                or track.given is not None
                 or track.carried is not None
                 or old_id in self._claimed_parents(tracks)
                 or old_id in self._handed_to.get(source, {})
                 or old.last != old_last
+                or old.seen_count != old_seen
                 or old.last_center != old_center
                 or old_id in track.beside
                 or self._track_identity(old_id, old, tracks, naming) != ident
@@ -1820,15 +2023,132 @@ class TrackIdentifier:
                 tracks[track_id].beside |= beside
                 self._together[source] = self._together.get(source, 0) + 1
 
+    def _flush_track_data(self, source: str, track_id: int, track: _Track) -> None:
+        """Flush a track's unsaved sighting, visit, and later vectors before
+        retiring or forgetting it, holding `_lock`."""
+        self._follow(source, track_id, track)
+        if track.sighting is None:
+            self._ensure_saved(source, track_id, track)
+        elif track.later.unkept:
+            self._keep_later(track)
+
+    def _drop_track_refs(
+        self,
+        source: str,
+        tracks: Mapping[int, _Track],
+        track_id: int,
+        *,
+        clear_carried: bool,
+    ) -> None:
+        """Remove stale references to a retired or forgotten `track_id`, holding `_lock`."""
+        for place in self._places.get(source, ()):
+            place.forget(track_id)
+        for other in tracks.values():
+            other.beside.discard(track_id)
+            if (
+                clear_carried
+                and other.carried is not None
+                and track_id in other.carried.chain
+            ):
+                other.carried = None
+        if links := self._handed_to.get(source):
+            self._handed_to[source] = {
+                src: dst
+                for src, dst in links.items()
+                if src != track_id and dst != track_id
+            }
+        if (naming := self._named.get(source)) is not None and (
+            track_id in naming.model_names
+            or track_id in naming.individuals
+            or track_id in naming.live
+        ):
+            self._named[source] = replace(
+                naming,
+                model_names={
+                    tid: name
+                    for tid, name in naming.model_names.items()
+                    if tid != track_id
+                },
+            )
+        self._together[source] = self._together.get(source, 0) + 1
+
+    def _expire_forgotten(
+        self,
+        source: str,
+        tracks: dict[int, _Track],
+        now: datetime,
+        *,
+        prune_places: bool = True,
+    ) -> None:
+        """Flush and remove tracks unseen for at least `FORGOTTEN`, holding `_lock`."""
+        for track_id, track in list(tracks.items()):
+            if (now - track.last).total_seconds() >= FORGOTTEN:
+                self._flush_track_data(source, track_id, track)
+                del tracks[track_id]
+                self._drop_track_refs(source, tracks, track_id, clear_carried=False)
+        if prune_places and self._place_tracks:
+            place_keep = max(
+                FORGOTTEN,
+                max(
+                    (place.rules.repeat_max for place in self._places.get(source, ())),
+                    default=0.0,
+                )
+                + 60.0,
+            )
+            for key, (owner, _) in list(self._place_tracks.items()):
+                if (
+                    key[0] == source
+                    and (now - owner.last).total_seconds() >= place_keep
+                ):
+                    del self._place_tracks[key]
+
+    def _active_track(
+        self,
+        source: str,
+        tracks: dict[int, _Track],
+        seen: set[int],
+        track_id: int,
+        label: str,
+        observation: Observation,
+        box: BoundingBox,
+        center: tuple[float, float],
+        inside: bool,
+    ) -> _Track:
+        """Return the current `_Track` for `track_id`, retiring any old generation
+        after a gap of at least `GONE`, holding `_lock`."""
+        now = observation.date
+        track = tracks.get(track_id)
+        if track is not None:
+            gap = (now - track.last).total_seconds()
+            if gap >= GONE:
+                self._flush_track_data(source, track_id, track)
+                del tracks[track_id]
+                self._drop_track_refs(source, tracks, track_id, clear_carried=True)
+                track = None
+            elif gap >= self.register.rules.visit.end_away:
+                self._follow(source, track_id, track)
+        if track is None:
+            track = tracks[track_id] = _Track(label, now, track_id)
+            if inside and not self._over_exit(source, observation, box):
+                track.born = center
+            self._take_over(source, tracks, seen, track_id, track, observation, box)
+        return track
+
     def observe(self, source: str, observation: Observation) -> None:
         """Watch an observation's tracks; cheap enough to call for every one."""
         now = observation.date
         with self._lock:
             tracks = self._tracks.setdefault(source, {})
-            tracked = list(_tracked(observation, self.register.labels))
+            self._expire_forgotten(source, tracks, now, prune_places=False)
+            tracked = [
+                item
+                for item in _tracked(observation, self.register.labels)
+                if (prev := tracks.get(item[0])) is None or now >= prev.last
+            ]
             seen = {track_id for track_id, _, _ in tracked}
             height, width = observation.image.shape[:2]
             diag = hypot(width, height)
+            active_frame: list[tuple[int, _Track, BoundingBox, bool]] = []
             for track_id, label, box in tracked:
                 cx = (box.x1 + box.x2) / (2 * diag)
                 cy = (box.y1 + box.y2) / (2 * diag)
@@ -1838,15 +2158,19 @@ class TrackIdentifier:
                     and box.x2 < width - EDGE
                     and box.y2 < height - EDGE
                 )
-                track = tracks.get(track_id)
-                if track is None:
-                    track = tracks[track_id] = _Track(label, now, track_id)
-                    if inside and not self._over_exit(source, observation, box):
-                        track.born = (cx, cy)
-                    self._take_over(
-                        source, tracks, seen, track_id, track, observation, box
-                    )
+                track = self._active_track(
+                    source,
+                    tracks,
+                    seen,
+                    track_id,
+                    label,
+                    observation,
+                    box,
+                    (cx, cy),
+                    inside,
+                )
                 track.last = now
+                track.seen_count += 1
                 track.box = box
                 track.last_center = (cx, cy) if inside else None
                 if (
@@ -1854,17 +2178,20 @@ class TrackIdentifier:
                     or (now - track.places[-1][0]).total_seconds() >= PLACED
                 ):
                     track.places.append((now, _places(observation, [box])[0]))
-                if track.sighting is None:
+                was_saved = track.sighting is not None
+                if not was_saved:
                     track.pictures.add(observation, box)
                     since = (now - track.first).total_seconds()
                     # One coming in from the edge waits for a whole picture.
                     if since >= SETTLED and (track.pictures.whole or since >= PARTIAL):
-                        self._save(source, track_id, track)
-                else:
+                        self._ensure_saved(source, track_id, track)
+                active_frame.append((track_id, track, box, was_saved))
+            self._seen_together(source, tracks, seen)
+            for track_id, track, box, was_saved in active_frame:
+                if was_saved:
                     self._look_again(source, tracks, track, observation, box)
                 self._follow(source, track_id, track, observation, box)
-            self._seen_together(source, tracks, seen)
-            self._name_departures(source, tracks, observation)
+            self._name_departures(source, tracks, observation, seen)
             self._keep_up(source, tracks, now)
             self._seen_soon(source, tracks, now)
             active_sightings = [
@@ -2006,23 +2333,16 @@ class TrackIdentifier:
     def _keep_up(self, source: str, tracks: dict[int, _Track], now: datetime) -> None:
         """Save what is left of the tracks that have gone, forget those long
         gone, and keep the others' later pictures now and then."""
-        forgot = False
+        self._expire_forgotten(source, tracks, now)
         for track_id, track in list(tracks.items()):
             away = (now - track.last).total_seconds()
             if away >= self.register.rules.visit.end_away:
                 self._follow(source, track_id, track)
-            if away >= FORGOTTEN:
-                del tracks[track_id]
-                forgot = True
-            elif away >= GONE and track.sighting is None:
-                self._save(source, track_id, track)
+            if away >= GONE and track.sighting is None:
+                self._ensure_saved(source, track_id, track)
             elif track.later.unkept and (now - track.kept).total_seconds() >= KEEPING:
                 track.kept = now
                 self._keep_later(track)
-        if forgot and (links := self._handed_to.get(source)):
-            self._handed_to[source] = {
-                src: dst for src, dst in links.items() if dst in tracks
-            }
 
     def _latest_known(self) -> Known:
         if monotonic() - self._looked >= LOOKING:
@@ -2052,6 +2372,121 @@ class TrackIdentifier:
                 if track is not None and track.carried is carried:
                     track.carried = None
 
+    def _sync_heard_locked(
+        self, source: str, tracks: Mapping[int, _Track], latest: Known
+    ) -> None:
+        """Sync person names, confirmations, and explicit OCR unnames from
+        `latest` onto active tracks, holding `_lock`."""
+        self._heard[source] = latest
+        for track in tracks.values():
+            if (
+                track.read_sighting is not None
+                and track.read_sighting in latest.unnamed
+                and track.provided is not None
+                and track.provided.by in self.register.readers
+            ):
+                track.provided = None
+                track.read_sighting = None
+                if track.person is None:
+                    track.leaving = None
+                    if track.id is not None:
+                        self._clear_carried_from(source, tracks, track.id)
+                self._together[source] = self._together.get(source, 0) + 1
+            if (sighting := track.saved) is None:
+                continue
+            name = (
+                None
+                if sighting.id in latest.provided
+                else latest.names.get(sighting.id)
+            )
+            given = (
+                None
+                if name is None
+                else Given(
+                    name=name,
+                    by=PERSON,
+                    confirmed=sighting.id in latest.confirmed,
+                )
+            )
+            self._name(source, track, given, track.last)
+
+    def _decide_modalities(
+        self,
+        saved: dict[int, tuple[_Track, _Sighting]],
+        known: Known,
+        gray: tuple[Gallery, float | None] | None,
+        beside: Mapping[int, frozenset[int]],
+        *,
+        held: Mapping[int, str] | None = None,
+    ) -> dict[int, Individual]:
+        """Decide colour and monochrome tracks with cross-modality veto-only
+        exclusivity: monochrome given names block co-occurring colour tracks,
+        and colour given or recognised names block co-occurring monochrome tracks."""
+        mono = {k: v for k, v in saved.items() if v[1].monochrome}
+        color = (
+            saved
+            if not mono
+            else {k: v for k, v in saved.items() if not v[1].monochrome}
+        )
+        individuals: dict[int, Individual] = {}
+        if color:
+            blocked_color = (
+                None
+                if not mono
+                else {
+                    tid: {
+                        g.name
+                        for other in beside.get(tid, ())
+                        if other in mono and (g := mono[other][0].given) is not None
+                    }
+                    for tid in color
+                }
+            )
+            individuals |= _decide(
+                color,
+                known,
+                lambda track, sighting: track.similarities(known, sighting),
+                known.threshold,
+                held=held,
+                blocked_by_id=blocked_color,
+            )
+        if mono:
+            blocked_mono = (
+                None
+                if not color
+                else {
+                    tid: {
+                        ind.name
+                        for other in beside.get(tid, ())
+                        if (ind := individuals.get(other)) is not None
+                        and ind.name is not None
+                    }
+                    for tid in mono
+                }
+            )
+            if gray is None:
+                individuals |= _decide(
+                    mono,
+                    known,
+                    lambda _track, _sighting: np.empty(0, np.float32),
+                    None,
+                    gallery=_NOTHING_KNOWN.gallery,
+                    blocked_by_id=blocked_mono,
+                )
+            else:
+                g_gallery, g_threshold = gray
+                individuals |= _decide(
+                    mono,
+                    known,
+                    lambda track, sighting: track.similarities(
+                        known, sighting, g_gallery
+                    ),
+                    g_threshold,
+                    gallery=g_gallery,
+                    blocked_by_id=blocked_mono,
+                )
+        return individuals
+
     def _decided(
         self,
         source: str,
@@ -2067,17 +2502,7 @@ class TrackIdentifier:
         with self._lock:
             tracks = dict(self._tracks.get(source, {}))
             if self._heard.get(source) is not (latest := self.register.latest):
-                self._heard[source] = latest
-                for track in tracks.values():
-                    if (sighting := track.saved) is None:
-                        continue
-                    name = (
-                        None
-                        if sighting.id in latest.provided
-                        else latest.names.get(sighting.id)
-                    )
-                    given = None if name is None else Given(name=name, by=PERSON)
-                    self._name(source, track, given, track.last)
+                self._sync_heard_locked(source, tracks, latest)
             heard = self._heard.get(source)
             beside = {tid: frozenset(track.beside) for tid, track in tracks.items()}
             together = self._together.get(source, 0)
@@ -2086,51 +2511,23 @@ class TrackIdentifier:
             for track_id, track in tracks.items()
             if (sighting := track.saved) is not None
         }
-        mono = {k: v for k, v in saved.items() if v[1].monochrome}
-        gray = self.register.gray(known, wait=wait_gray) if mono else None
+        cache_key = frozenset(
+            (track_id, sighting.id, track.later.revision)
+            for track_id, (track, sighting) in saved.items()
+        )
+        has_mono = any(sighting.monochrome for _, sighting in saved.values())
+        gray = self.register.gray(known, wait=wait_gray) if has_mono else None
         gray_gallery = None if gray is None else gray[0]
         naming = self._named.get(source)
         if (
             naming is not None
             and naming.known is known
             and naming.together == together
-            and naming.saved == frozenset(saved)
+            and naming.saved == cache_key
             and naming.gray is gray_gallery
         ):
             return naming.live if include_carried else naming.individuals
-        color = (
-            saved
-            if not mono
-            else {k: v for k, v in saved.items() if not v[1].monochrome}
-        )
-        individuals: dict[int, Individual] = {}
-        if color:
-            individuals |= _decide(
-                color,
-                known,
-                lambda track, sighting: track.similarities(known, sighting),
-                known.threshold,
-            )
-        if mono:
-            if gray is None:
-                individuals |= _decide(
-                    mono,
-                    known,
-                    lambda _track, _sighting: np.empty(0, np.float32),
-                    None,
-                    gallery=_NOTHING_KNOWN.gallery,
-                )
-            else:
-                g_gallery, g_threshold = gray
-                individuals |= _decide(
-                    mono,
-                    known,
-                    lambda track, sighting: track.similarities(
-                        known, sighting, g_gallery
-                    ),
-                    g_threshold,
-                    gallery=g_gallery,
-                )
+        individuals = self._decide_modalities(saved, known, gray, beside)
         # Live-only hysteresis for colour tracks while `known` stays unchanged;
         # delivered events (`individuals`) always require the full threshold.
         prev_colour_held = (
@@ -2138,17 +2535,12 @@ class TrackIdentifier:
             if naming is not None and naming.known is known and naming.model_names
             else None
         )
-        if color and prev_colour_held:
-            live_base = dict(individuals)
-            live_base |= _decide(
-                color,
-                known,
-                lambda track, sighting: track.similarities(known, sighting),
-                known.threshold,
-                held=prev_colour_held,
-            )
-        else:
-            live_base = individuals
+        has_color = any(not sighting.monochrome for _, sighting in saved.values())
+        live_base = (
+            self._decide_modalities(saved, known, gray, beside, held=prev_colour_held)
+            if has_color and prev_colour_held
+            else individuals
+        )
         model_names = {
             track_id: ind.name
             for track_id, ind in live_base.items()
@@ -2158,15 +2550,21 @@ class TrackIdentifier:
             live_base, saved, tracks, known, model_names, beside
         )
         self._clear_invalid_carried(source, invalid, known, heard)
-        self._named[source] = _Naming(
+        published = _Naming(
             known,
             together,
-            frozenset(saved),
+            cache_key,
             gray_gallery,
             individuals,
             live,
             model_names,
         )
+        with self._lock:
+            current_tracks = self._tracks.get(source, {})
+            if self._together.get(source, 0) == together and all(
+                current_tracks.get(tid) is track for tid, (track, _) in saved.items()
+            ):
+                self._named[source] = published
         return live if include_carried else individuals
 
     def identity(self, source: str, track_id: int) -> Individual | None:
@@ -2183,14 +2581,19 @@ class TrackIdentifier:
         return self._decided(source, known, include_carried=True).get(track_id)
 
     def _event_tracks(self, event: DetectionEvent) -> dict[int, _Track]:
-        """The event's tracks, in the order they appear. Those live pictures
-        never showed, such as ones seen only between them, come from the event."""
+        """The event's tracks, in the order they appear (preferring scored
+        observations when present). Tracks live pictures never showed come from
+        the event."""
+        scored_only = any(obs.confidence for obs in event.observations)
+        observations = [
+            obs for obs in event.observations if not scored_only or obs.confidence
+        ]
         with self._lock:
             watched = set(self._tracks.get(event.source, {}))
         order: dict[int, None] = {}
         fresh: dict[int, _Track] = {}
         pictures = []
-        for observation in event.observations:
+        for observation in observations:
             seen = set()
             for track_id, label, box in _tracked(observation, self.register.labels):
                 seen.add(track_id)
@@ -2211,14 +2614,19 @@ class TrackIdentifier:
             return {track_id: tracks[track_id] for track_id in order}
 
     def _inside(self, event: DetectionEvent) -> dict[int, _Track]:
-        """The watched tracks that were inside another detector's event, the
-        ones most often inside first."""
+        """The watched tracks that were inside another detector's event
+        (using scored observations when present), most often inside first."""
         with self._lock:
             tracks = dict(self._tracks.get(event.source, {}))
             places = {
                 track_id: tuple(track.places) for track_id, track in tracks.items()
             }
-        boxed = [observation for observation in event.observations if observation.boxes]
+        scored_only = any(obs.confidence for obs in event.observations)
+        boxed = [
+            observation
+            for observation in event.observations
+            if observation.boxes and (not scored_only or observation.confidence)
+        ]
         there = dict.fromkeys(places, 0)
         inside = dict.fromkeys(places, 0)
         for observation in boxed:
@@ -2278,11 +2686,10 @@ class TrackIdentifier:
         started = perf_counter()
         with self._lock:
             pending = [
-                (
-                    track_id,
-                    track.sighting or self._save(source, track_id, track, event_id),
-                )
+                (track_id, future)
                 for track_id, track in tracks.items()
+                if (future := self._ensure_saved(source, track_id, track, event_id))
+                is not None
             ]
         saved = {
             track_id: sighting

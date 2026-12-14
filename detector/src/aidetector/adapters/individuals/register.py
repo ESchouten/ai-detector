@@ -44,6 +44,7 @@ from aidetector.adapters.individuals.records import (
 from aidetector.adapters.individuals.scoring import (
     QUERY_CROPS_MAX,
     Calibration,
+    CalibrationAnswer,
     Gallery,
     NamedSighting,
     Outlier,
@@ -143,14 +144,11 @@ class Known:
     # Immutable fingerprint of the colour sightings and model that built
     # `gallery`, letting pure-infrared reloads reuse the colour gallery and threshold.
     colour_key: _ColourKey | None = None
+    # Provider-named sightings explicitly unnamed by a person in names.json.
+    unnamed: frozenset[str] = frozenset()
 
 
 _NOTHING_KNOWN = Known(None, {}, Gallery.of(()), None)
-
-
-def _mean(vectors: NDArray[np.float32]) -> NDArray[np.float32]:
-    mean = vectors[usable_rows(vectors)].mean(axis=0)
-    return mean / np.linalg.norm(mean)
 
 
 def _comparable(vectors: NDArray[np.floating]) -> bool:
@@ -330,16 +328,61 @@ def _quarantine(
     return [sighting for sighting in raw if sighting.id not in dropped], outliers
 
 
+def _joint_threshold(
+    pooled: Sequence[CalibrationAnswer],
+    mono: Sequence[CalibrationAnswer],
+    precision: float,
+    floor: float,
+) -> float | None:
+    """Lowest candidate score at or above `floor` where both `pooled` and
+    `mono` answers reach at least `precision` with at least one accepted answer
+    each, sweeping descending in tied-score groups."""
+    if not pooled or not mono:
+        return None
+    p_sorted = sorted(pooled, key=lambda item: item.score, reverse=True)
+    m_sorted = sorted(mono, key=lambda item: item.score, reverse=True)
+    cuts = sorted(
+        {item.score for item in p_sorted} | {item.score for item in m_sorted},
+        reverse=True,
+    )
+    p_idx = p_acc = p_ok = 0
+    m_idx = m_acc = m_ok = 0
+    best: float | None = None
+    for cut in cuts:
+        while p_idx < len(p_sorted) and p_sorted[p_idx].score >= cut:
+            item = p_sorted[p_idx]
+            p_acc += 1
+            if not item.stranger and item.predicted == item.given:
+                p_ok += 1
+            p_idx += 1
+        while m_idx < len(m_sorted) and m_sorted[m_idx].score >= cut:
+            item = m_sorted[m_idx]
+            m_acc += 1
+            if not item.stranger and item.predicted == item.given:
+                m_ok += 1
+            m_idx += 1
+        if cut < floor:
+            break
+        if (
+            p_acc > 0
+            and m_acc > 0
+            and p_ok / p_acc >= precision
+            and m_ok / m_acc >= precision
+        ):
+            best = float(cut)
+    return best
+
+
 def _gray_threshold(
     calibration: Calibration,
     calibration_named: Sequence[NamedSighting],
     monochrome_ids: Collection[str],
     precision: float,
-) -> tuple[float | None, Calibration, str]:
-    """Enforce `precision` on natively monochrome infrared queries alone once
-    at least `GRAY_MONO_ASK_MIN` distinct native IR asking sightings exist in
-    `calibration_named`, preventing easier grey-converted daytime sightings
-    from masking IR errors even when IR is a small minority of `ASKED_MAX`."""
+) -> tuple[float | None, Calibration | None, str]:
+    """Enforce `precision` on natively monochrome infrared queries alongside
+    pooled greyscale queries once at least `GRAY_MONO_ASK_MIN` distinct native
+    IR asking sightings exist in `calibration_named`, preventing easier
+    grey-converted daytime sightings from masking IR errors."""
     threshold = calibration.threshold
     if threshold is None or not monochrome_ids:
         return threshold, calibration, "infrared"
@@ -358,11 +401,24 @@ def _gray_threshold(
         for sighting in calibration_named
     ]
     mono_calibration = calibrate(mono_named, precision)
-    if not mono_calibration.answers:
-        return threshold, calibration, "infrared"
-    if mono_calibration.threshold is None:
+    if not mono_calibration.answers or mono_calibration.threshold is None:
         return None, mono_calibration, "native infrared"
-    return max(threshold, mono_calibration.threshold), calibration, "infrared"
+    joint = _joint_threshold(
+        calibration.answers,
+        mono_calibration.answers,
+        precision,
+        max(threshold, mono_calibration.threshold),
+    )
+    if joint is None:
+        logger.info(
+            "No common infrared threshold reached %.1f%% precision on both pooled "
+            "(min %.3f) and native infrared (min %.3f) calibration answers",
+            precision * 100,
+            threshold,
+            mono_calibration.threshold,
+        )
+        return None, None, "infrared"
+    return joint, calibration, "infrared"
 
 
 def _log_unset_threshold(
@@ -446,6 +502,34 @@ class _Sure:
     reading: Reading
     picture: Image
     times: int = 1
+    score: float = 0.0
+
+
+def _best_frame_readings(
+    readings: Sequence[Reading], rules: ReaderConfig
+) -> dict[str, tuple[Reading, float]]:
+    """Strongest qualifying reading and extracted-name score per name in one frame."""
+    frame_best: dict[str, tuple[Reading, float]] = {}
+    for reading in readings:
+        start, end = 0, len(reading.text)
+        if rules.pattern is not None:
+            match = re.fullmatch(rules.pattern, reading.text)
+            if match is None:
+                continue
+            # The part that is the name; the reader need not be sure of
+            # the rest, such as a small check digit printed after it.
+            if match.re.groups:
+                start, end = match.span(1)
+        name = reading.text[start:end]
+        if not name:
+            continue
+        score = float(min(reading.sure[start:end], default=0.0))
+        if score < rules.confidence:
+            continue
+        prev = frame_best.get(name)
+        if prev is None or score > prev[1]:
+            frame_best[name] = (reading, score)
+    return frame_best
 
 
 class _Readings:
@@ -462,26 +546,14 @@ class _Readings:
     def add(
         self, readings: Sequence[Reading], picture: Image, rules: ReaderConfig
     ) -> None:
-        """Count the names the reader is sure of, each with its surest
-        reading, and keep the tallest finds."""
-        for reading in readings:
-            start, end = 0, len(reading.text)
-            if rules.pattern is not None:
-                match = re.fullmatch(rules.pattern, reading.text)
-                if match is None:
-                    continue
-                # The part that is the name; the reader need not be sure of
-                # the rest, such as a small check digit printed after it.
-                if match.re.groups:
-                    start, end = match.span(1)
-            name = reading.text[start:end]
-            if not name or min(reading.sure[start:end]) < rules.confidence:
-                continue
+        """Count the names the reader is sure of (at most once per picture),
+        each with its surest reading, and keep the tallest finds."""
+        for name, (reading, score) in _best_frame_readings(readings, rules).items():
             sure = self.sure.get(name)
             if sure is None:
-                self.sure[name] = _Sure(reading, picture)
-            elif reading.confidence > sure.reading.confidence:
-                self.sure[name] = _Sure(reading, picture, sure.times + 1)
+                self.sure[name] = _Sure(reading, picture, 1, score)
+            elif score > sure.score:
+                self.sure[name] = _Sure(reading, picture, sure.times + 1, score)
             else:
                 self.sure[name] = replace(sure, times=sure.times + 1)
         if not readings:
@@ -793,7 +865,6 @@ class Register:
         named: list[NamedSighting] = []
         seen_by_id: dict[str, str] = {}
         monochrome_ids: set[str] = set()
-        means: list[NDArray[np.float32]] = []
         for sighting_id, name, record in rows:
             try:
                 vectors, monochrome = self._gray_vectors(model, record)
@@ -818,12 +889,11 @@ class Register:
                     sighting_id not in known.confirmed,
                 )
             )
-            means.append(_mean(vectors))
         raw_named = _thin_later(named)
         clean_named, outliers = _quarantine(raw_named, known.provided, "infrared ")
         calibration_named = _calibration_sightings(clean_named, seen_by_id)
-        centre = np.mean(means, axis=0) if means else None
-        gallery = Gallery.of(clean_named, centre)
+        # Centre on the clean named sightings so live IR scores match calibration.
+        gallery = Gallery.of(clean_named)
         calibration = calibrate(calibration_named, self.precision)
         threshold, logged_calibration, log_kind = _gray_threshold(
             calibration, calibration_named, monochrome_ids, self.precision
@@ -1003,10 +1073,17 @@ class Register:
             if sighting not in file.names and sighting not in file.unnamed
         }
         names = provided | file.names
+        unnamed = frozenset(file.unnamed)
         discarded = frozenset(file.discarded) - names.keys()
         if discarded - self._known.discarded:
             with self._tidying:
                 self._dirty = True
+        provided_confirmed = frozenset(
+            sighting
+            for sighting, said in given.items()
+            if sighting in provided and said.confirmed
+        )
+        confirmed = (frozenset(file.confirmed) | provided_confirmed) & names.keys()
         model = self.model
         if model is None:
             return Known(
@@ -1015,9 +1092,10 @@ class Register:
                 Gallery.of(()),
                 None,
                 provided=frozenset(provided),
+                confirmed=confirmed,
                 discarded=discarded,
+                unnamed=unnamed,
             )
-        confirmed = frozenset(file.confirmed) & names.keys()
         self._prune_caches(names)
         rows, monochrome_count = self._colour_rows(model, names)
         provided_ids = frozenset(provided)
@@ -1059,6 +1137,7 @@ class Register:
                 self._known.colour_quarantined,
                 self._known.colour_suspects,
                 colour_key,
+                unnamed,
             )
         raw_named = _thin_later(
             [
@@ -1080,9 +1159,7 @@ class Register:
         gallery = Gallery.of(named)
         async_threshold = len(named) > SYNC_THRESHOLD_MAX
         calibration = None if async_threshold else calibrate(named, self.precision)
-        threshold = (
-            self._known.threshold if calibration is None else calibration.threshold
-        )
+        threshold = None if calibration is None else calibration.threshold
         colour_suspects = _to_suspect_records(
             find_suspects(
                 named,
@@ -1125,6 +1202,7 @@ class Register:
             colour_quarantined,
             colour_suspects,
             colour_key,
+            unnamed,
         )
         if async_threshold:
             self._thresholds.submit(
@@ -1415,15 +1493,26 @@ class Register:
             )
         return vectors[usable] if usable.any() else None
 
-    def kept_of(self, name: str) -> list[NDArray[np.float32]]:
+    def kept_of(
+        self, name: str, monochrome: bool | None = None
+    ) -> list[NDArray[np.float32]]:
         """Every picture kept under a name as the likeness model sees it, per
-        sighting."""
+        sighting, skipping quarantined sightings and optionally restricting to
+        one colour or monochrome modality."""
         with self._lock:
-            named = [
-                sighting
-                for sighting, called in self._refresh().names.items()
-                if called == name
-            ]
+            known = self._refresh()
+            named: list[str] = []
+            for sighting_id, called in known.names.items():
+                if called != name or sighting_id in known.quarantined:
+                    continue
+                if monochrome is not None:
+                    record = self._record(sighting_id)
+                    if (
+                        record is None
+                        or self._is_monochrome_record(record) != monochrome
+                    ):
+                        continue
+                named.append(sighting_id)
         seen = (self.alike_of(sighting) for sighting in named)
         return [vectors for vectors in seen if vectors is not None]
 
@@ -1482,7 +1571,12 @@ class Register:
                 self._seen = SeenFile()
         self._seen.threshold = threshold
         self._seen.gray = gray
-        self._seen.cameras[cam] = camera_seen
+        existing_cam = self._seen.cameras.get(cam)
+        if existing_cam is None or (
+            datetime.fromisoformat(camera_seen.updated)
+            >= datetime.fromisoformat(existing_cam.updated)
+        ):
+            self._seen.cameras[cam] = camera_seen
         self._seen.suspects = list(suspects)
         self._seen.quarantined = sorted(set(quarantined))
         for ind in camera_seen.individuals:
@@ -1542,6 +1636,30 @@ class Register:
             except (OSError, ValidationError) as error:
                 raise IdentificationUnavailable(
                     f"Cannot remove cancelled sightings: {error}"
+                ) from error
+            self._richer += 1
+
+    def mark_confirmed(self, sightings: Collection[str]) -> None:
+        """Mark already-saved provider-side sightings as confirmed-only so they
+        do not ask in calibration once their independent provider naming is
+        withdrawn."""
+        if not sightings:
+            return
+        with self._lock:
+            provided = self._provided_names()
+            changed = False
+            for sighting in sightings:
+                entry = provided.get(sighting)
+                if entry is not None and not entry.confirmed:
+                    provided[sighting] = entry.model_copy(update={"confirmed": True})
+                    changed = True
+            if not changed:
+                return
+            try:
+                self._keep_provided(provided)
+            except OSError as error:
+                raise IdentificationUnavailable(
+                    f"Cannot mark confirmed sightings: {error}"
                 ) from error
             self._richer += 1
 
@@ -1687,6 +1805,8 @@ class Register:
             self._work.submit(lambda: None).result()
         self._thresholds.submit(lambda: None).result()
         self._reading.submit(lambda: None).result()
+        # Drain any `provide`/`rename` jobs submitted by finished reader tasks.
+        self._work.submit(lambda: None).result()
         with self._tidying:
             self._dirty = False
             self._tidied = monotonic()

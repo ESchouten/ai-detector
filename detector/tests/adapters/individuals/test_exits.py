@@ -292,3 +292,31 @@ def test_exit_finder_logs_slow_down_when_nothing_shows(caplog):
     assert "it let out 10," in looking[9]
     assert "it let out 20," in looking[10]
     assert "it let out 60," in looking[14]
+
+
+def test_disconnected_qualifying_clusters_abstain_instead_of_taking_midpoint():
+    from aidetector.adapters.individuals.exits import _exit
+
+    cells = FINDING.columns * FINDING.rows
+    counts = Finding(
+        windows=20,
+        hits=[0] * cells,
+        inside=[0] * cells,
+        outside=[0] * cells,
+        seconds_inside=100.0,
+        seconds_outside=1000.0,
+    )
+    # Two far-apart qualifying cells must not place an exit in empty space between them.
+    left_cell = 4 * FINDING.columns + 4
+    right_cell = 18 * FINDING.columns + 26
+    for cell in (left_cell, right_cell):
+        counts.hits[cell] = 15
+        counts.inside[cell] = 15
+    assert _exit(counts, FINDING) is None
+
+    # A single 8-connected cluster (including diagonal neighbours) still yields its midpoint.
+    counts.hits[right_cell] = counts.inside[right_cell] = 0
+    diag_cell = 5 * FINDING.columns + 5
+    counts.hits[diag_cell] = 15
+    counts.inside[diag_cell] = 15
+    assert _exit(counts, FINDING) == (5.0 / FINDING.columns, 5.0 / FINDING.rows)

@@ -171,12 +171,13 @@ class Agrigate:
 
     def left(self, place: str, after: datetime) -> list[tuple[datetime, str, str]]:
         """When the place let an animal out, served or refused, later than
-        `after`, which animal, and the event kind, oldest first."""
+        `after`, which animal (empty when unnamed), and the event kind, oldest
+        first."""
         with self._lock:
             return [
                 (one.at, one.name, one.kind)
                 for one in self._said.get(place.lower(), ())
-                if one.kind in _ENDS and one.name and one.at > after
+                if one.kind in _ENDS and one.at > after
             ]
 
     def identified(self, place: str, after: datetime) -> datetime | None:

@@ -439,3 +439,60 @@ def test_open_places_watches_only_whitelisted_camera_place_pairs(monkeypatch):
     assert [(p.name, p.exit, p.finding is not None) for p in opened["cam-2"]] == [
         ("Robot 1", None, True)
     ]
+
+
+def test_unnamed_departure_blocks_earlier_and_later_namings_and_breaks_refusal():
+    # An unnamed let-out right before the track arrived blocks an unclaimed
+    # earlier named let-out (73) and also blocks a later named let-out (88).
+    robot = Robot(
+        out=[
+            (10, "73", "visitEnded"),
+            (129, "", "visitEnded"),
+            (135, "88", "visitEnded"),
+            (150, "", "visitEnded"),
+            (160, "91", "visitEnded"),
+        ]
+    )
+    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
+    assert walk(place, [{1: COMING}] * 8, start=130) == {}
+    # After the unnamed departure is consumed, the next track gets 88.
+    assert walk(place, [{2: COMING}] * 4, start=140) == {2: (142, "88")}
+    # Physical departures since watching started (including unnamed 150, excluding
+    # the unsettled latest 160) are counted in tally().
+    assert place.tally() == (2, 1)
+
+    # An unnamed departure arriving shortly after `came` (within early_max)
+    # terminates waiting so a later named cow cannot steal the track.
+    after_robot = Robot(out=[(12, "", "visitEnded"), (16, "99", "visitEnded")])
+    after_place = ProviderPlace("Robot 1", after_robot, RULES, EXIT)
+    assert walk(after_place, [{1: COMING}] * 10, start=10) == {}
+
+    # An unnamed departure between two refusals of the same cow breaks the
+    # repeated-refusal cancellation chain.
+    chain_robot = Robot(
+        out=[(10, "61", "refused"), (20, "", "visitEnded"), (30, "61", "refused")]
+    )
+    chain_place = ProviderPlace("Robot 1", chain_robot, RULES, EXIT)
+    assert walk(chain_place, [{1: COMING}] * 4, start=10) == {1: (12, "61")}
+    walk(chain_place, [{1: COMING}] * 4, start=31)
+    assert chain_place.take_cancelled() == []
+
+
+def test_forget_prevents_reused_track_id_from_being_rearmed_on_refusal():
+    robot = Robot(out=[(10, "61", "refused"), (25, "61", "refused")])
+    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
+    over_exit = ((0.6, 0.15), (0.8, 0.15), (0.8, 0.35), (0.6, 0.35))
+    for second in range(10, 13):
+        place.departures(at(second), {1: COMING}, {1: over_exit})
+    assert place._stays[1].left is True
+
+    # Retire track 1 before ID 1 reappears as a fresh track.
+    place.forget(1)
+    assert 1 not in place._stays
+    place.departures(at(20), {1: COMING}, {1: over_exit})
+    new_stay = place._stays[1]
+    new_stay.left = True
+    place.departures(at(26), {1: COMING}, {1: over_exit})
+    # Repeated refusal still cancels the old track ID, without re-arming the new stay.
+    assert place.take_cancelled() == [1]
+    assert new_stay.left is True

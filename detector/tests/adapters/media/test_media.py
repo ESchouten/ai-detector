@@ -2,8 +2,6 @@ import gc
 import subprocess
 import sys
 from datetime import datetime, timedelta
-from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock
 from weakref import ref
 
@@ -251,35 +249,93 @@ def test_preferred_aspect_ratio_never_cuts_off_the_detected_region():
     assert crop.shape == (100, 160, 3)
 
 
-@pytest.mark.parametrize("limit", [600, 1])
-def test_video_size_limit_reuses_the_input_and_bounds_encoding_attempts(
-    monkeypatch, limit
-):
-    attempts, inputs = [], []
+def _stand_in_for_ffmpeg(monkeypatch, script, *arguments):
+    """Start this script wherever FFmpeg would start, with FFmpeg's command after it."""
+    children = []
+    start = subprocess.Popen
 
-    def encode(command, *, stdin, **kwargs):
-        scale = command[command.index("-vf") + 1]
-        width = int(scale.split("=")[1].split(":")[0])
-        attempts.append(width)
-        inputs.append(stdin.read())
-        Path(command[-1]).write_bytes(b"x" * (width * 3))
-        return SimpleNamespace(returncode=0, stderr=b"")
+    def start_script(command, **options):
+        process = start([sys.executable, "-c", script, *arguments, *command], **options)
+        children.append(process)
+        return process
 
-    monkeypatch.setattr("aidetector.adapters.media.video.subprocess.run", encode)
-    frame = Observation(
-        datetime(2026, 1, 1), np.zeros((240, 320, 3), dtype=np.uint8), {}
+    monkeypatch.setattr(
+        "aidetector.adapters.media.video.subprocess.Popen", start_script
     )
+    return children
+
+
+def _clip(count):
+    started = datetime(2026, 1, 1)
+    return tuple(
+        Observation(
+            started + timedelta(seconds=index),
+            np.full((240, 320, 3), index * 20, dtype=np.uint8),
+            {},
+        )
+        for index in range(count)
+    )
+
+
+@pytest.mark.parametrize("limit", [600, 1])
+def test_video_size_limit_feeds_every_attempt_the_whole_clip_and_bounds_attempts(
+    monkeypatch, tmp_path, limit
+):
+    # Keeps what it is fed and answers with a file three bytes per pixel of width.
+    script = """
+import sys
+from pathlib import Path
+records, *command = sys.argv[1:]
+scale = command[command.index("-vf") + 1]
+width = int(scale.split("=")[1].split(":")[0])
+fed = sys.stdin.buffer.read()
+attempt = len(list(Path(records).iterdir()))
+(Path(records) / f"{attempt:02d}-{width}").write_bytes(fed)
+Path(command[-1]).write_bytes(b"x" * (width * 3))
+"""
+    _stand_in_for_ffmpeg(monkeypatch, script, str(tmp_path))
+    clip = _clip(2)
     if limit == 1:
         with pytest.raises(MediaError, match="cannot fit"):
-            encode_video((frame,), width=None, crf=28, padding=0.1, data_max=limit)
+            encode_video(clip, width=None, crf=28, padding=0.1, data_max=limit)
     else:
         assert (
-            len(encode_video((frame,), width=None, crf=28, padding=0.1, data_max=limit))
+            len(encode_video(clip, width=None, crf=28, padding=0.1, data_max=limit))
             <= limit
         )
+    records = sorted(tmp_path.iterdir())
+    attempts = [int(record.name.split("-")[1]) for record in records]
     assert 1 < len(attempts) < 20
     assert attempts[-1] < attempts[0]
-    assert all(raw == frame.image.tobytes() for raw in inputs)
+    whole = b"".join(frame.image.tobytes() for frame in clip)
+    assert all(record.read_bytes() == whole for record in records)
+
+
+def test_ffmpeg_that_refuses_the_clip_reports_its_own_diagnostic():
+    with pytest.raises(MediaError, match="FFmpeg encoding failed: .*crf"):
+        encode_video(_clip(3), width=None, crf=-5, padding=0.1)
+
+
+def test_ffmpeg_that_stops_reading_is_stopped_at_the_time_limit(monkeypatch):
+    children = _stand_in_for_ffmpeg(monkeypatch, "import time; time.sleep(60)")
+    monkeypatch.setattr("aidetector.adapters.media.video.ENCODING_TIMEOUT", 0.2)
+    with pytest.raises(MediaError, match="could not finish"):
+        # More than a pipe holds, so feeding waits on the reader.
+        encode_video(_clip(8), width=None, crf=28, padding=0.1)
+    assert len(children) == 1 and children[0].returncode
+
+
+def test_frame_that_cannot_be_prepared_stops_ffmpeg_and_is_the_error(monkeypatch):
+    # Reads the whole clip and would then keep the event waiting.
+    children = _stand_in_for_ffmpeg(
+        monkeypatch, "import sys, time; sys.stdin.buffer.read(); time.sleep(60)"
+    )
+    unreadable = Observation(
+        datetime(2026, 1, 1, 0, 0, 9), None, {}, encoded_image=b"not-a-jpeg"
+    )
+    with pytest.raises(MediaError, match="JPEG decoding failed"):
+        encode_video((*_clip(1), unreadable), width=None, crf=28, padding=0.1)
+    assert len(children) == 1 and children[0].returncode
 
 
 def test_video_temporary_storage_errors_are_media_failures(monkeypatch):

@@ -209,7 +209,7 @@ Fallback is finite and specific. Provider errors and invalid answers move to the
 
 `EventDelivery` applies each destination's `ExportPolicy` before calling its exporter, so calling an adapter directly would bypass confidence and rejection filtering. Destinations are attempted independently. Expected failures are recorded; an unexpected one stops the worker after the others have been attempted.
 
-Media is encoded once per requested variant and shared between destinations; the cache weakly references its event and is dropped with it. Video decodes JPEG-compressed window frames one at a time and writes incrementally to temporary input rather than holding a second clip in memory. Disk events get unique directories and become visible only when media and metadata are complete; strategy `"ALL"` writes already-compressed frame JPEGs directly. Raw pixels are never modified by overlays.
+Media is encoded once per requested variant and shared between destinations; the cache weakly references its event and is dropped with it. Video decodes JPEG-compressed window frames one at a time and pipes each to FFmpeg as it is prepared, so a second clip is neither held in memory nor written to disk; an attempt to fit a size limit prepares the frames again. Disk events get unique directories and become visible only when media and metadata are complete; strategy `"ALL"` writes already-compressed frame JPEGs directly. Raw pixels are never modified by overlays.
 
 ## Configuration boundary
 

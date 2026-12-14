@@ -6,9 +6,11 @@ import sys
 import tempfile
 from bisect import bisect_left
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from itertools import chain
 from pathlib import Path
+from threading import Event, Timer
+from typing import IO, cast
 
 import cv2
 from imageio_ffmpeg import get_ffmpeg_exe
@@ -22,6 +24,8 @@ from aidetector.adapters.media.images import (
     observation_image,
 )
 from aidetector.domain.models import BoundingBox, Observation
+
+ENCODING_TIMEOUT = 120.0
 
 
 def _center(box: BoundingBox) -> tuple[float, float]:
@@ -99,79 +103,97 @@ def _video_frames(
         yield frame if frame is not None else raw
 
 
-@dataclass(frozen=True)
-class _RawVideo:
-    path: Path
-    width: int
-    height: int
-    fps: float
-
-    @classmethod
-    def from_frames(
-        cls, path: Path, frames: Iterator[Image], fps: float
-    ) -> "_RawVideo":
-        first = next(frames)
-        height, width = first.shape[:2]
-        # Spool once so every encoding attempt can stream the same input without
-        # retaining another full clip of transformed arrays in memory.
-        with path.open("wb") as raw:
-            for frame in chain((first,), frames):
-                if frame.shape[:2] != (height, width):
-                    frame = cv2.resize(frame, (width, height))
-                raw.write(frame.tobytes())
-        return cls(path, width, height, fps)
-
-    def encode(self, executable: str, output: Path, *, width: int, crf: int) -> bytes:
-        command = [
-            executable,
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-y",
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "bgr24",
-            "-s",
-            f"{self.width}x{self.height}",
-            "-r",
-            str(self.fps),
-            "-i",
-            "-",
-            "-c:v",
-            "libx264",
-            "-crf",
-            str(crf),
-            "-preset",
-            "fast",
-            "-vf",
-            f"scale={width}:-2",
-            "-pix_fmt",
-            "yuv420p",
-            "-movflags",
-            "+faststart",
-            "-an",
-            str(output),
-        ]
+def _encode(
+    executable: str,
+    frames: Iterator[Image],
+    size: tuple[int, int],
+    fps: float,
+    output: Path,
+    *,
+    width: int,
+    crf: int,
+) -> bytes:
+    """Hand FFmpeg each frame as it is prepared: no raw clip is held or stored."""
+    command = [
+        executable,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "bgr24",
+        "-s",
+        f"{size[0]}x{size[1]}",
+        "-r",
+        str(fps),
+        "-i",
+        "-",
+        "-c:v",
+        "libx264",
+        "-crf",
+        str(crf),
+        "-preset",
+        "fast",
+        "-vf",
+        f"scale={width}:-2",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        "-an",
+        str(output),
+    ]
+    expired = Event()
+    # A file, not a pipe: FFmpeg never waits on its diagnostics while it is fed.
+    with output.with_suffix(".log").open("w+b") as diagnostics:
         try:
-            with self.path.open("rb") as raw:
-                process = subprocess.run(
-                    command,
-                    stdin=raw,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.PIPE,
-                    timeout=120,
-                    check=False,
-                    creationflags=subprocess.CREATE_NO_WINDOW
-                    if sys.platform == "win32"
-                    else 0,
-                )
-        except (OSError, subprocess.TimeoutExpired) as error:
+            with subprocess.Popen(
+                command,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=diagnostics,
+                creationflags=subprocess.CREATE_NO_WINDOW
+                if sys.platform == "win32"
+                else 0,
+            ) as process:
+
+                def expire() -> None:
+                    expired.set()
+                    process.kill()
+
+                watchdog = Timer(ENCODING_TIMEOUT, expire)
+                watchdog.start()
+                try:
+                    # The annotation covers every choice of input; this one is a pipe.
+                    _feed(cast(IO[bytes], process.stdin), frames, size)
+                    process.wait()
+                finally:
+                    watchdog.cancel()
+                    process.kill()
+        except OSError as error:
             raise MediaError("FFmpeg could not finish encoding the event") from error
         if process.returncode:
-            diagnostic = process.stderr.decode("utf-8", errors="replace").strip()
+            if expired.is_set():
+                raise MediaError("FFmpeg could not finish encoding the event")
+            diagnostics.seek(0)
+            diagnostic = diagnostics.read().decode("utf-8", errors="replace").strip()
             raise MediaError(f"FFmpeg encoding failed: {diagnostic}")
-        return output.read_bytes()
+    return output.read_bytes()
+
+
+def _feed(stdin: IO[bytes], frames: Iterator[Image], size: tuple[int, int]) -> None:
+    try:
+        with stdin:
+            for frame in frames:
+                if frame.shape[1::-1] != size:
+                    frame = cv2.resize(frame, size)
+                stdin.write(frame.tobytes())
+    except OSError:
+        # FFmpeg stopped reading, and reads to the end unless it fails or is
+        # stopped: its exit status tells.
+        pass
 
 
 def _encoding_attempts(width: int, crf: int) -> Iterator[tuple[int, int]]:
@@ -201,17 +223,27 @@ def encode_video(
     duration = (observations[-1].date - observations[0].date).total_seconds()
     fps = (len(observations) - 1) / duration if duration > 0 else 1.0
     frames = _video_frames(observations, plot, padding)
+    first = next(frames)
+    height, source_width = first.shape[:2]
     try:
         with tempfile.TemporaryDirectory(prefix="aidetector-media-") as directory:
-            raw = _RawVideo.from_frames(Path(directory) / "frames.bgr", frames, fps)
             output = Path(directory) / "video.mp4"
-            target_width = even_width(min(width or raw.width, raw.width))
+            target_width = even_width(min(width or source_width, source_width))
             for candidate_width, candidate_crf in _encoding_attempts(target_width, crf):
-                encoded = raw.encode(
-                    executable, output, width=candidate_width, crf=candidate_crf
+                encoded = _encode(
+                    executable,
+                    chain((first,), frames),
+                    (source_width, height),
+                    fps,
+                    output,
+                    width=candidate_width,
+                    crf=candidate_crf,
                 )
                 if data_max is None or len(encoded) <= data_max:
                     return encoded
+                # Another attempt prepares the frames again: no clip is kept for it.
+                frames = _video_frames(observations, plot, padding)
+                first = next(frames)
     except OSError as error:
         raise MediaError("Cannot prepare or read video data") from error
     raise MediaError("MP4 cannot fit the configured size limit")

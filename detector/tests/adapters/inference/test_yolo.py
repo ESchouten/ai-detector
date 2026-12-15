@@ -182,6 +182,9 @@ def test_detector_batches_active_sources_without_tracking(confidence, classes, m
     assert model.calls[0]["batch"] == 2
     assert model.calls[0]["classes"] == classes
     assert model.calls[0]["conf"] == minimum
+    # Held, whatever the SDK's own defaults become.
+    held = {"iou": 0.7, "max_det": 300, "retina_masks": False}
+    assert model.calls[0].items() >= held.items()
     assert "persist" not in model.calls[0]
     assert len(model.calls) == 1
     assert model.calls[0]["source"][0] is latest.image

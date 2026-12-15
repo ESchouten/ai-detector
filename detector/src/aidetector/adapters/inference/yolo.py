@@ -15,6 +15,7 @@ from ultralytics.engine.results import Boxes, Results
 from ultralytics.utils import YAML
 from ultralytics.utils.checks import check_yaml
 
+from aidetector.adapters.inference.export_settings import MAX_DETECTIONS
 from aidetector.adapters.inference.model_assets import (
     MODEL_DOWNLOAD_HELP,
     ultralytics_path,
@@ -123,6 +124,13 @@ SUMMARY_SECONDS = 30
 TRACKER = "tracktrack.yaml"
 
 
+# Named for the same reason: what the confidence thresholds were chosen with and
+# what the speed was measured at. Newer SDKs suppress more of two overlapping
+# boxes, allow more boxes and return outlines at the picture's size instead of the
+# model's, which takes a third more time.
+SDK_SETTINGS = {"iou": 0.7, "max_det": MAX_DETECTIONS, "retina_masks": False}
+
+
 def fixed_camera_tracker(directory: pathlib.Path) -> str:
     """The tracker's settings for a camera that stands still, as the file its
     SDK takes them in: the SDK's own, without the correction for a moving
@@ -158,6 +166,7 @@ class YoloDetector:
             "imgsz": config.imgsz,
             "rect": options.rectangular,
             "verbose": logger.isEnabledFor(logging.DEBUG),
+            **SDK_SETTINGS,
         }
         self._last_frames: dict[str, NDArray[np.uint8]] = {}
         # One line per batch would push everything else out of the log within a

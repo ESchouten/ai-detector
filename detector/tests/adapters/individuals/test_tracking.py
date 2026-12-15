@@ -1287,7 +1287,10 @@ def test_a_misread_of_no_animal_does_not_outvote_her_number():
 
 def test_a_reader_reads_only_on_its_cameras(tmp_path, monkeypatch):
     monkeypatch.setattr(tracking_module, "LOOKING", 0)
-    readers = {"ear-tag": {"cameras": ["another camera"]}, "here": {"cameras": [SOURCE]}}
+    readers = {
+        "ear-tag": {"cameras": ["another camera"]},
+        "here": {"cameras": [SOURCE]},
+    }
     register = register_of(tmp_path, tags="5359", readers=readers)
     identifier = TrackIdentifier(register)
     watch_tagged(identifier, 12)
@@ -1297,6 +1300,62 @@ def test_a_reader_reads_only_on_its_cameras(tmp_path, monkeypatch):
     assert provided(register, "here") == {read.sighting: "5359"}
     record, _ = tags_of(register, read, "here")
     assert record.name == "5359"
-    assert "ear-tag" not in json.loads(
-        (register.sightings / read.sighting / "reads.json").read_text()
-    )["readers"]
+    assert (
+        "ear-tag"
+        not in json.loads(
+            (register.sightings / read.sighting / "reads.json").read_text()
+        )["readers"]
+    )
+
+
+# Light yellow: the test finder takes it for white, and it is a tag's yellow.
+YELLOW_TAG = (190, 255, 255)
+WHOLE_PICTURE = {"ear-tag": {"lines": None, "whole_picture": True, "interval": 0}}
+
+
+def _watch_yellow(identifier, seconds, beside=None):
+    """A cow with a yellow tag, and maybe another whose box the tag is in."""
+    for second in range(seconds):
+        cows = [(1, "412", (60, 40, 260, 200))]
+        if beside is not None:
+            cows.append((2, "7", beside))
+        seen = observation(1, second, cows)
+        seen.image[50:100, 70:100] = YELLOW_TAG
+        identifier.observe(SOURCE, seen)
+        identifier.register.flush()
+
+
+def test_a_tag_found_in_the_whole_picture_names_the_cow_it_hangs_on(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
+    register = register_of(tmp_path, tags="5359", readers=WHOLE_PICTURE)
+    identifier = TrackIdentifier(register)
+    _watch_yellow(identifier, 12)
+    register.flush()
+    read = identifier.identity(SOURCE, 1)
+    assert read is not None and read.name == "5359"
+    assert provided(register, "ear-tag") == {read.sighting: "5359"}
+
+
+def test_a_tag_within_another_cows_box_names_neither(tmp_path, monkeypatch):
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
+    register = register_of(tmp_path, tags="5359", readers=WHOLE_PICTURE)
+    identifier = TrackIdentifier(register)
+    # The other cow stands against her, its box over her tag.
+    _watch_yellow(identifier, 12, beside=(0, 30, 110, 120))
+    register.flush()
+    for track in (1, 2):
+        read = identifier.identity(SOURCE, track)
+        assert read is None or read.name is None
+    assert not (register.directory / "provided.json").exists()
+
+
+def test_a_find_belongs_to_the_one_box_it_is_worn_in_with_nobody_near():
+    tag = Reading((70, 50, 100, 100), np.zeros((1, 1, 3), np.uint8), "5359", ())
+    hers = BoundingBox(60, 40, 260, 200, "cow", 0.9, 1)
+    assert tracking_module._owner(tag, [hers], 0.1) is hers
+    # Another a little apart, but near enough with its margin.
+    near = BoundingBox(100, 40, 300, 200, "cow", 0.9, 2)
+    assert tracking_module._owner(tag, [hers, near], 0.1) is None
+    assert tracking_module._owner(tag, [hers, near], 0.0) is hers

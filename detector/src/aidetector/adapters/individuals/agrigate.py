@@ -339,6 +339,8 @@ class Herd:
         self._animals: list[tuple[str, str, str]] = []
         self._due = 0.0
         self._failure: str | None = None
+        self._tags: dict[str, str] = {}
+        self._tags_of: list[tuple[str, str, str]] | None = None
 
     def _ask(self) -> list[tuple[str, str, str]]:
         try:
@@ -386,6 +388,26 @@ class Herd:
                 self._failure = None
                 self._due = time.monotonic() + HERD_KEPT
             return self._animals
+
+    def tags(self) -> dict[str, str]:
+        """The number each animal's tag carries, her work number or else the
+        four characters before her life number's check digit, with her number;
+        only those one animal carries. The same mapping until the herd is
+        asked again."""
+        known = self._known()
+        if known is not self._tags_of:
+            carried: dict[str, set[str]] = {}
+            for number, work, life in known:
+                tag = work or life[-4:]
+                if tag:
+                    carried.setdefault(tag, set()).add(number)
+            self._tags = {
+                tag: numbers.pop()
+                for tag, numbers in carried.items()
+                if len(numbers) == 1
+            }
+            self._tags_of = known
+        return self._tags
 
     def name_of(self, read: str) -> str | None:
         """The number of the one animal whose work number this is, or whose

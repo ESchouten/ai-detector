@@ -163,7 +163,8 @@ def _individuals_models(
             raise RuntimeError(message)
         return path
 
-    # Opened before the inference runtime: they run on the processor.
+    # Opened before the inference runtime: they run on the processor, but for
+    # readers of yellow tags, which open again on the accelerator.
     pictures = file(config.pictures.model)
     likeness = EmbeddingModel(
         pictures, model_key(pictures), config.pictures.size, processor=True
@@ -179,9 +180,11 @@ def _individuals_models(
         name: TextReader(
             rules,
             file(rules.finder),
-            file(rules.lines),
+            None if rules.lines is None else file(rules.lines),
             file(rules.reader),
             herd.name_of if herd is not None and rules.herd else None,
+            herd.tags if herd is not None and rules.herd else None,
+            accelerated=True,
         )
         for name, rules in config.providers.readers.items()
     }

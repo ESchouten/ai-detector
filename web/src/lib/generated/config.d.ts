@@ -155,9 +155,9 @@ export type Token2 = string | null;
  */
 export type Finder = string;
 /**
- * ONNX model that finds the lines of text on what was found, as a path or an http(s) URL ending in .onnx.
+ * ONNX model that finds the lines of text on what was found, as a path or an http(s) URL ending in .onnx. Without it, what was found is a yellow tag, as cows wear: it is straightened on its yellow and read the four ways up, on four strips of it, since the large digits sit lowest; in an infrared picture, without colour, the finds are the light patches a tag gives. Then, with `herd`, a read the reader is not sure of is the animal whose number fits its characters best, when that is at least ten in a hundred and thirty times likelier than the next.
  */
-export type Lines = string;
+export type Lines = string | null;
 /**
  * ONNX model that reads a line of text, as a path or an http(s) URL ending in .onnx.
  */
@@ -199,7 +199,7 @@ export type LineMargin = number;
  */
 export type Confidence4 = number;
 /**
- * Pictures a name must be read on so, to be the individual's name.
+ * Pictures a name must be read on so, to be the individual's name. Reading yellow tags with `herd`, two are enough when the reader was sure of one of them by itself, and one when the digits it is sure of fit only one animal.
  */
 export type ReadsMin = number;
 /**
@@ -210,6 +210,10 @@ export type KeptMax = number;
  * Count only a read that is the number of one animal of the herd Agrigate's farm service knows, and name her by her number there, the number its places name her by, so that a reader and a place never give one individual two names. A read is an animal's when it is her work number, or the end of her life number without its last character, the check digit, such as the four digits on a Dutch ear tag. A read that is no animal's, or more than one's, does not count. Requires `agrigate`.
  */
 export type Herd = boolean;
+/**
+ * Look for what carries a name in the whole picture, every `interval` seconds per camera, rather than in each individual's, and give a find to the one individual it hangs on; a find on two, or within another's box, is nobody's. The finder then sees the whole camera picture, so the detector keeps it at the camera's own width (`frames_width`) for the reader to see the characters sharp.
+ */
+export type WholePicture = boolean;
 /**
  * The camera sources this reader reads on, of those whose detector follows the individuals; all of them unless given. An empty list reads on none, so the reader is off.
  */
@@ -537,7 +541,7 @@ export interface Readers {
  */
 export interface ReaderConfig {
 	finder: Finder;
-	lines: Lines;
+	lines?: Lines;
 	reader: Reader;
 	characters?: Characters;
 	pattern?: Pattern;
@@ -551,6 +555,7 @@ export interface ReaderConfig {
 	reads_min: ReadsMin;
 	kept_max: KeptMax;
 	herd?: Herd;
+	whole_picture?: WholePicture;
 	cameras?: Cameras;
 }
 /**

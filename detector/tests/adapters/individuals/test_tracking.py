@@ -1235,3 +1235,51 @@ def test_individual_filters_non_positive_suggestions_and_decide_uses_beside_snap
     assert snap[1].name == "A"
     assert snap[2].name is None and snap[2].candidates == ()
     reg.close()
+
+
+def test_a_read_of_the_herds_number_names_her_as_the_herd_does(tmp_path, monkeypatch):
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
+    # Her ear tag says 5359; the herd and its robots call her 45.
+    register = register_of(tmp_path, tags="5359", herd={"5359": "45"}.get)
+    identifier = TrackIdentifier(register)
+    watch_tagged(identifier, 12)
+    register.flush()
+    read = identifier.identity(SOURCE, 1)
+    assert read is not None and read.name == "45"
+    record, _ = tags_of(register, read)
+    assert record.name == "45"
+    assert {crop.read for crop in record.crops} == {"5359"}
+    assert provided(register, "ear-tag") == {read.sighting: "45"}
+
+
+def test_a_read_that_is_no_animal_of_the_herd_names_nobody(tmp_path, monkeypatch):
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
+    register = register_of(tmp_path, tags="5359", herd={"2467": "45"}.get)
+    identifier = TrackIdentifier(register)
+    watch_tagged(identifier, 12)
+    register.flush()
+    read = identifier.identity(SOURCE, 1)
+    assert read is not None and read.name is None
+    assert not (register.directory / "provided.json").exists()
+
+
+def test_a_misread_of_no_animal_does_not_outvote_her_number():
+    rules = ReaderConfig(
+        **{
+            **READER_RULES,
+            "finder": "stub-f.onnx",
+            "lines": "stub-l.onnx",
+            "reader": "stub-r.onnx",
+            "reads_min": 2,
+        }
+    )
+    pic = np.zeros((60, 60, 3), np.uint8)
+    crop = np.zeros((20, 20, 3), np.uint8)
+    sure = (0.95,) * 4
+    herd = {"5359": "12"}.get
+    readings = readers_module.Readings()
+    # Read wrongly as 5369 three times, rightly twice: only hers counts.
+    for text in ("5369", "5359", "5369", "5369", "5359"):
+        readings.add([Reading((0, 0, 20, 20), crop, text, sure)], pic, rules, herd)
+    assert readings.name == "12"
+    assert set(readings.sure) == {"12"}

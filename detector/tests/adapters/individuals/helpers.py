@@ -103,6 +103,7 @@ def register_of(
     recognising=True,
     readers=None,
     recorded=None,
+    herd=None,
     **settings,
 ):
     path = tmp_path / ("model.onnx" if metadata is None else "other.onnx")
@@ -132,7 +133,7 @@ def register_of(
         ),
         config,
         {
-            name: TextReader(rules, rules.finder, rules.lines, rules.reader)
+            name: TextReader(rules, rules.finder, rules.lines, rules.reader, herd)
             for name, rules in config.providers.readers.items()
         },
         recorded=recorded,

@@ -27,6 +27,7 @@ from aidetector.adapters.individuals.crops import (
 )
 from aidetector.adapters.individuals.register import Register
 from aidetector.adapters.individuals.scoring import usable_rows
+from aidetector.adapters.media.images import observation_image
 from aidetector.configuration import PicturesConfig, VisitConfig
 from aidetector.domain.models import BoundingBox, Observation
 
@@ -60,7 +61,7 @@ class Visit:
         """What keeps a picture from showing the individual at all, if
         anything."""
         rules = self.rules.visit
-        frame_height, frame_width = observation.image.shape[:2]
+        frame_height, frame_width = observation_image(observation).shape[:2]
         width, height = box.x2 - box.x1, box.y2 - box.y1
         edges = (
             (box.x1 <= EDGE)
@@ -106,7 +107,7 @@ class Visit:
             Seen(
                 width * height,
                 observation.date,
-                *cut(observation.image, box),
+                *cut(observation_image(observation), box),
                 clear=crowded is None,
             )
         )
@@ -263,7 +264,7 @@ def nearest_lost_visit[TVisitTrack: _VisitTrackLike](
     rules: VisitConfig,
 ) -> tuple[int, TVisitTrack, tuple[datetime, Visit]] | None:
     """Nearest recently lost followed track within `rules.lost_distance_max`."""
-    height, width = observation.image.shape[:2]
+    height, width = observation_image(observation).shape[:2]
     x, y = (box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2
     reach = rules.lost_distance_max * hypot(width, height)
     nearest: tuple[float, int, TVisitTrack, tuple[datetime, Visit]] | None = None

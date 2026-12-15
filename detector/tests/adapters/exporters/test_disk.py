@@ -325,3 +325,48 @@ def test_recorded_sightings_caches_valid_entries_ignores_damaged_and_evicts(
     monkeypatch.setattr(Path, "iterdir", fail_iterdir)
     with pytest.raises(PermissionError):
         reader()
+
+
+def test_all_strategy_reuses_compressed_frames_without_reencoding(
+    tmp_path, monkeypatch
+):
+    from unittest.mock import Mock
+
+    from aidetector.adapters.media.images import encode_jpeg
+
+    started = datetime(2026, 1, 1)
+    raw_first = np.full((24, 32, 3), 40, dtype=np.uint8)
+    raw_best = np.full((24, 32, 3), 180, dtype=np.uint8)
+    preencoded = encode_jpeg(raw_first, quality=85)
+
+    observations = (
+        Observation(started, None, {}, encoded_image=preencoded),
+        Observation(started + timedelta(seconds=1), raw_best, {"cow": 0.95}),
+    )
+    result = EventResult(
+        DetectionEvent("camera", observations),
+        ValidationResult(ValidationStatus.APPROVED),
+        id="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    )
+
+    encoder = Mock(wraps=encode_jpeg)
+    monkeypatch.setattr("aidetector.adapters.exporters.disk.encode_jpeg", encoder)
+    DiskExporter(DiskConfig(strategy="ALL"), tmp_path, EventMedia()).export(result)
+
+    [directory] = (tmp_path / "cow/approved").iterdir()
+    assert {path.name for path in directory.iterdir()} == {
+        "2026-01-01T00-00-00.000000_0.jpg",
+        "2026-01-01T00-00-01.000000_1.jpg",
+        "best.jpg",
+        "clean.jpg",
+        "video.mp4",
+        "metadata.json",
+    }
+    assert (directory / "2026-01-01T00-00-00.000000_0.jpg").read_bytes() == preencoded
+    # Only the single raw observation was JPEG-encoded by DiskExporter.
+    assert encoder.call_count == 1
+    metadata = EventMetadata.model_validate_json(
+        (directory / "metadata.json").read_text()
+    )
+    assert metadata.detections == 2
+    assert metadata.duration == 1

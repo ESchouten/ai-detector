@@ -14,6 +14,7 @@ from aidetector.domain.models import BoundingBox, Individual, Observation
 
 Image = NDArray[np.uint8]
 _ASPECT_RATIO = 16 / 9
+EVENT_FRAME_JPEG_QUALITY = 85
 
 
 def even_width(value: int) -> int:
@@ -61,6 +62,25 @@ def _named(individual: Individual) -> str | None:
     return unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
 
 
+def decode_jpeg(data: bytes) -> Image:
+    buffer = np.frombuffer(data, dtype=np.uint8)
+    try:
+        decoded = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
+    except cv2.error as error:
+        raise MediaError("JPEG decoding failed") from error
+    if decoded is None:
+        raise MediaError("JPEG decoding failed")
+    return decoded
+
+
+def observation_image(observation: Observation) -> Image:
+    if observation.image is not None:
+        return observation.image
+    if observation.encoded_image is not None:
+        return decode_jpeg(observation.encoded_image)
+    raise MediaError("Observation has no image data")
+
+
 def draw_boxes(
     observation: Observation,
     boxes: Sequence[BoundingBox] | None = None,
@@ -73,11 +93,15 @@ def draw_boxes(
         if individual.place is not None and (label := _named(individual))
     ]
     if not boxes and not named:
-        return observation.image
+        return observation_image(observation)
 
     from ultralytics.utils.plotting import Annotator
 
-    image = observation.image.copy()
+    image = (
+        observation.image.copy()
+        if observation.image is not None
+        else observation_image(observation)
+    )
     height, width = image.shape[:2]
     # Keep OpenCV drawing; non-ASCII constructor examples trigger font lookup.
     annotator = Annotator(image, pil=False)
@@ -117,7 +141,9 @@ def crop_observation(
     region = region or observation.enclosing_box
     if region is None:
         return None
-    image = draw_boxes(observation, plot_boxes) if plot else observation.image
+    image = (
+        draw_boxes(observation, plot_boxes) if plot else observation_image(observation)
+    )
     height, width = image.shape[:2]
     pad_x = round(max(1, region.x2 - region.x1) * padding)
     pad_y = round(max(1, region.y2 - region.y1) * padding)

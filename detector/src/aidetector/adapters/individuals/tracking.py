@@ -83,6 +83,7 @@ from aidetector.adapters.individuals.visits import (
     select_unlike,
     take_over_likeness,
 )
+from aidetector.adapters.media.images import observation_image
 from aidetector.application.ports import IdentificationUnavailable, camera_id
 from aidetector.domain.models import (
     BoundingBox,
@@ -190,7 +191,8 @@ class _Pictures:
         width, height = box.x2 - box.x1, box.y2 - box.y1
         if min(width, height) < SIDE_MIN or observation.date in self._moments:
             return
-        frame_height, frame_width = observation.image.shape[:2]
+        image = observation_image(observation)
+        frame_height, frame_width = image.shape[:2]
         clear = (
             box.x1 > EDGE
             and box.y1 > EDGE
@@ -205,9 +207,7 @@ class _Pictures:
         if len(kept) == room and width * height <= kept[-1].area:
             return
         self._moments.add(observation.date)
-        kept.append(
-            Seen(width * height, observation.date, *cut(observation.image, box))
-        )
+        kept.append(Seen(width * height, observation.date, *cut(image, box)))
         kept.sort(key=lambda seen: seen.area, reverse=True)
         del kept[room:]
 
@@ -507,8 +507,8 @@ class _Naming:
     model_names: dict[int, str]
 
 
-def _places(observation: Observation, boxes: Sequence[BoundingBox]) -> list[Place]:
-    height, width = observation.image.shape[:2]
+def _places(image: Image, boxes: Sequence[BoundingBox]) -> list[Place]:
+    height, width = image.shape[:2]
     return [
         (box.x1 / width, box.y1 / height, box.x2 / width, box.y2 / height)
         for box in boxes
@@ -701,7 +701,7 @@ class TrackIdentifier:
         places = self._places.get(source)
         if not places:
             return
-        height, width = observation.image.shape[:2]
+        height, width = observation_image(observation).shape[:2]
         tracked = [
             item
             for item in _tracked(observation, self.register.labels)
@@ -1002,7 +1002,7 @@ class TrackIdentifier:
     def _over_exit(
         self, source: str, observation: Observation, box: BoundingBox
     ) -> bool:
-        height, width = observation.image.shape[:2]
+        height, width = observation_image(observation).shape[:2]
         left, top, right, bottom = (
             box.x1 / width,
             box.y1 / height,
@@ -1041,7 +1041,7 @@ class TrackIdentifier:
         old_id, old, leaving = nearest
         last = old.last
         seen_count = old.seen_count
-        raw_picture, outline = cut(observation.image, box)
+        raw_picture, outline = cut(observation_image(observation), box)
         new_mono = is_monochrome(raw_picture)
         picture = masked(raw_picture, outline)
         self.register.submit(
@@ -1267,7 +1267,7 @@ class TrackIdentifier:
         track.asked = observation.date
         if not is_clear_outline(observation, box):
             return
-        picture, outline = cut(observation.image, box)
+        picture, outline = cut(observation_image(observation), box)
         others = [tracks[other] for other in track.beside if other in tracks]
 
         def embed() -> None:
@@ -1316,10 +1316,11 @@ class TrackIdentifier:
         ):
             return
         moment = track.looked[name] = observation.date
+        image = observation_image(observation)
         left, top, right, bottom = around(
-            observation.image, (box.x1, box.y1, box.x2, box.y2), reader.rules.margin
+            image, (box.x1, box.y1, box.x2, box.y2), reader.rules.margin
         )
-        picture = observation.image[top:bottom, left:right].copy()
+        picture = image[top:bottom, left:right].copy()
         outline = np.asarray(box.outline, np.int32).reshape(-1, 2) - (left, top)
         pre_known = self.register.latest
         pre_gray = self.register.cached_gray(pre_known)
@@ -1542,7 +1543,8 @@ class TrackIdentifier:
                 if (prev := tracks.get(item[0])) is None or now >= prev.last
             ]
             seen = {track_id for track_id, _, _ in tracked}
-            height, width = observation.image.shape[:2]
+            image = observation_image(observation)
+            height, width = image.shape[:2]
             diag = hypot(width, height)
             active_frame: list[tuple[int, _Track, BoundingBox, bool]] = []
             for track_id, label, box in tracked:
@@ -1573,7 +1575,7 @@ class TrackIdentifier:
                     not track.places
                     or (now - track.places[-1][0]).total_seconds() >= PLACED
                 ):
-                    track.places.append((now, _places(observation, [box])[0]))
+                    track.places.append((now, _places(image, [box])[0]))
                 was_saved = track.sighting is not None
                 if not was_saved:
                     track.pictures.add(observation, box)
@@ -2028,8 +2030,10 @@ class TrackIdentifier:
         ]
         there = dict.fromkeys(places, 0)
         inside = dict.fromkeys(places, 0)
+        # Frames of one source are one size, and the best is kept as it came.
+        frame = observation_image(event.best)
         for observation in boxed:
-            boxes = _places(observation, observation.boxes)
+            boxes = _places(frame, observation.boxes)
             for track_id, kept in places.items():
                 place = _place_at(kept, observation.date)
                 if place is None:

@@ -8,7 +8,7 @@ from aidetector.application.ports import (
     ignore_status,
 )
 from aidetector.domain.events import EventAssembler
-from aidetector.domain.models import DetectionEvent, Observation
+from aidetector.domain.models import CompressImage, DetectionEvent, Observation
 from aidetector.domain.policy import EventPolicy
 
 _DEFAULT_POLICY = EventPolicy()
@@ -24,9 +24,10 @@ class DetectionPipeline:
         report_status: ReportStatus = ignore_status,
         publish_observation: PublishObservation = ignore_observation,
         assemble_events: bool = True,
+        compress_image: CompressImage | None = None,
     ):
         self.detector = detector
-        self.events = EventAssembler(policy)
+        self.events = EventAssembler(policy, compress_image=compress_image)
         self.report_status = report_status
         self.publish_observation = publish_observation
         self.assemble_events = assemble_events

@@ -12,6 +12,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from aidetector.adapters.individuals.records import SightingRecord
+from aidetector.adapters.media.images import observation_image
 from aidetector.application.ports import IdentificationUnavailable
 from aidetector.domain.models import BoundingBox, Observation
 
@@ -177,7 +178,7 @@ def is_clear_outline(observation: Observation, box: BoundingBox) -> bool:
     """Whether `box` lies strictly inside frame edges and has at most `COVERED`
     of its area under other boxes' outlines (avoiding starving oblique
     neighbours whose boxes overlap before their bodies do)."""
-    frame_height, frame_width = observation.image.shape[:2]
+    frame_height, frame_width = observation_image(observation).shape[:2]
     if (
         box.x1 <= EDGE
         or box.y1 <= EDGE

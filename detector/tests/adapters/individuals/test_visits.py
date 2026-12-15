@@ -130,7 +130,7 @@ def test_what_a_place_counts_to_find_its_exit_is_kept_for_the_next_run(tmp_path)
     identifier = TrackIdentifier(register, {SOURCE: places})
     # She is first seen a second after the place let her out. What the place
     # counted is kept once it cannot say any more about her.
-    for second in range(40):
+    for second in range(45):
         cows = [(1, "412", PLACES[1])] if second > 10 else []
         identifier.observe(SOURCE, observation(1, second, cows))
     register.flush()

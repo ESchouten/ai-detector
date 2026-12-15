@@ -173,8 +173,8 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 | --------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `inside_min`                | `2`   | Seconds a track must still be followed after its outline came over the exit before it counts as having come out                                                      |
 | `named_max`                 | `360` | Seconds before it came over the exit from which the provider's word counts                                                                                           |
-| `appeared_max`              | `2`   | Seconds after it was first seen within which one whose box stays over the exit until its outline reaches it counts as first seen there                               |
-| `early_max`                 | `15`  | Seconds one that came out waits for the place to say that it let it out                                                                                              |
+| `appeared_max`              | `12`  | Seconds after it was first seen within which one whose box stays over the exit until its outline reaches it counts as first seen there                               |
+| `early_max`                 | `20`  | Seconds one that came out waits for the place to say that it let it out                                                                                              |
 | `repeat_max`                | `60`  | Seconds within which a repeated refusal of the same individual cancels the earlier refused track's naming and removes its stub sighting                              |
 
 `providers.finding` holds the numbers by which the point where an individual comes out of a provider's place is found by itself, on a camera whose exit is set to `"auto"`, all required:

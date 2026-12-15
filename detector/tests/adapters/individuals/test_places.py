@@ -83,10 +83,11 @@ def test_with_an_exit_the_track_first_seen_there_is_who_the_place_let_out():
     assert walk(place, [{1: COMING}] * 4, start=3) == {1: (5, "73")}
     # One that crosses the exit in less has it as soon, wherever she is then.
     assert walk(place, [{5: COMING}] + [{5: OUTSIDE}] * 3, start=11) == {5: (13, "412")}
-    # One that comes into the exit from elsewhere did not come out of the
-    # place, and the name is still there for the one that does.
-    steps = [{3: OUTSIDE}] * 4 + [{3: COMING}] * 4 + [{3: COMING, 4: COMING}] * 3
-    assert walk(place, steps, start=21) == {4: (31, "87")}
+    # One that comes into the exit from elsewhere, longer after she was first
+    # seen than appeared_max (12 s), did not come out of the place, and the
+    # name is still there for the one that does.
+    steps = [{3: OUTSIDE}] * 13 + [{3: COMING}] * 4 + [{3: COMING, 4: COMING}] * 3
+    assert walk(place, steps, start=21) == {4: (40, "87")}
 
 
 def test_a_track_first_seen_just_beside_the_exit_a_moment_before_came_out_too():
@@ -114,17 +115,17 @@ def test_a_track_that_comes_out_before_the_place_says_so_waits_for_its_word():
     assert walk(place, [{1: COMING}] * 5, start=3) == {}
     robot.out.append((at(8), "73", "visitEnded"))
     assert walk(place, [{1: COMING}] * 3, start=8) == {1: (8, "73")}
-    # One that came out within early_max (15 s) before the let-out still gets it.
+    # One that came out within early_max (20 s) before the let-out still gets it.
     robot.said.append((at(15), "15"))
     assert walk(place, [{4: COMING}] * 13, start=16) == {}
     robot.out.append((at(29), "15", "visitEnded"))
     assert walk(place, [{4: COMING}] * 2, start=29) == {4: (29, "15")}
     # One that came out longer before the place lets the next out is not her.
     robot.said.append((at(40), "412"))
-    assert walk(place, [{2: COMING}] * 17, start=41) == {}
-    robot.out.append((at(58), "412", "visitEnded"))
-    assert walk(place, [{2: COMING}] * 3, start=58) == {}
-    assert walk(place, [{3: COMING}] * 3, start=61) == {3: (63, "412")}
+    assert walk(place, [{2: COMING}] * 22, start=41) == {}
+    robot.out.append((at(63), "412", "visitEnded"))
+    assert walk(place, [{2: COMING}] * 3, start=63) == {}
+    assert walk(place, [{3: COMING}] * 3, start=66) == {3: (68, "412")}
 
 
 def test_whom_a_place_let_out_is_not_who_comes_out_once_it_has_named_the_next():
@@ -289,7 +290,7 @@ def test_stale_let_out_dropped_when_seen_at_another_watched_place():
     assert place._last_refusal == (at(10), "80", 99)
 
     # Drops stale let-out when named() at peer and falls through to a future
-    # let-out inside early_max (15 s).
+    # let-out inside early_max (20 s).
     provider_fallthrough = MultiRobot(
         {"Robot 1": [(10, "80", "visitEnded"), (44, "73", "visitEnded")]},
         {"Robot 2": [(20, "80")]},
@@ -349,12 +350,13 @@ def test_exit_uses_outline_when_supplied_without_per_frame_box_fallback():
     assert named == {1: "45"}
 
     # Leaving the exit before the outline covers it disarms an empty-corner birth
-    # so walking over the exit later cannot claim a let-out.
-    wandered = ProviderPlace("Robot 1", Robot(out=[(15, "45")]), RULES, EXIT)
+    # so walking over the exit later than appeared_max (12 s) after it was first
+    # seen cannot claim a let-out.
+    wandered = ProviderPlace("Robot 1", Robot(out=[(24, "45")]), RULES, EXIT)
     wander_named = {}
-    for second in range(10, 19):
-        cur_box = OUTSIDE if second == 12 else COMING
-        outline = over_exit if second >= 14 else corner_miss
+    for second in range(10, 28):
+        cur_box = OUTSIDE if 12 <= second < 23 else COMING
+        outline = over_exit if second >= 23 else corner_miss
         wander_named |= wandered.departures(at(second), {1: cur_box}, {1: outline})
     assert wander_named == {}
 

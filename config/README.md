@@ -111,8 +111,8 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
       "departure": {
         "inside_min": 2,
         "named_max": 360,
-        "appeared_max": 2,
-        "early_max": 15,
+        "appeared_max": 12,
+        "early_max": 20,
         "repeat_max": 60
       },
       "finding": {

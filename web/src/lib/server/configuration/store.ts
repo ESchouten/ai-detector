@@ -31,6 +31,7 @@ import {
 	removeCamera,
 	saveCamera
 } from './cameras.ts';
+import { chooseReaderCameras, fitReaders } from './readers.ts';
 import { SettingsFiles, type SettingsPaths } from './settings-files.ts';
 import { saveDetector, deleteDetector } from './detectors.ts';
 import { saveTelegram, deleteTelegram, saveAlerts } from './telegrams.ts';
@@ -326,6 +327,7 @@ export class ConfigurationStore {
 			const providers = config.individuals.providers;
 			if (!input) {
 				if (providers) delete providers.agrigate;
+				fitReaders(config.individuals!);
 				return;
 			}
 			if (!providers?.departure || !providers.finding)
@@ -335,6 +337,19 @@ export class ConfigurationStore {
 				url: input.url,
 				token: input.token || null
 			};
+			fitReaders(config.individuals!);
+		});
+	}
+
+	/** Read tags on these cameras of those that follow the individuals; on none turns reading off. */
+	saveReaderCameras(cameras: string[]): Promise<void> {
+		return this.update((document) => {
+			const sources = cameras.map((id) => {
+				const source = document.app.streams.find((stream) => stream.id === id)?.source;
+				if (!source) throw new ConfigurationError('This camera no longer exists.');
+				return source;
+			});
+			chooseReaderCameras(document, sources);
 		});
 	}
 

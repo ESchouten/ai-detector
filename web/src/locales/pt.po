@@ -199,6 +199,7 @@ msgstr "Abra o painel via localhost no computador em que o AI Detector está rod
 #: src/lib/remote/identities.remote.ts
 #: src/lib/remote/identities.remote.ts
 #: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
 #: src/lib/server/cameras/relocation.ts
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/installation-import/metadata.ts
@@ -585,6 +586,8 @@ msgstr "Cada conexão de IA precisa de um nome único."
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/cameras.ts
+#: src/lib/server/configuration/readers.ts
+#: src/lib/server/configuration/store.ts
 #: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "Esta câmera não existe mais."
@@ -4443,6 +4446,7 @@ msgid "Find it by itself"
 msgstr "Encontrar automaticamente"
 
 #: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/tag-readers.svelte
 msgid "Try again."
 msgstr "Tente novamente."
 
@@ -4750,3 +4754,81 @@ msgstr "Procurando onde os indivíduos saem de {0} nesta câmera: {1} até agora
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "Toque onde um indivíduo sai de {0}, logo depois do portão. O indivíduo que a câmera vê primeiro ali recebe o nome dado por {1}. <0/>"
+
+#: src/lib/server/configuration/readers.ts
+msgid "This identity preset reads no tags."
+msgstr "Esta predefinição não lê brincos."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "The number on an ear tag is looked up in the herd, and the cow gets her number there, the same as at the robot."
+msgstr "O número do brinco é procurado no rebanho, e a vaca recebe o número dela de lá, o mesmo do robô."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "The number on an ear tag becomes the cow’s name."
+msgstr "O número do brinco passa a ser o nome da vaca."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Ear tags"
+msgstr "Brincos"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Ear tags are not read on any camera."
+msgstr "Os brincos não são lidos em nenhuma câmera."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Read ear tags on"
+msgstr "Ler brincos em"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Agrigate refuses the token, so the herd is not known and no ear tag names a cow."
+msgstr "O Agrigate recusa o token, então o rebanho não é conhecido e nenhum brinco dá nome a uma vaca."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Agrigate does not answer, so the herd is not known and no ear tag names a cow."
+msgstr "O Agrigate não responde, então o rebanho não é conhecido e nenhum brinco dá nome a uma vaca."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# cow of the herd read"
+msgid_plural "# cows of the herd read"
+msgstr[0] "# vaca do rebanho lida"
+msgstr[1] "# vacas do rebanho lidas"
+msgstr[2] "# vacas do rebanho lidas"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# not yet"
+msgid_plural "# not yet"
+msgstr[0] "# ainda não"
+msgstr[1] "# ainda não"
+msgstr[2] "# ainda não"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# ear tag read"
+msgid_plural "# ear tags read"
+msgstr[0] "# brinco lido"
+msgstr[1] "# brincos lidos"
+msgstr[2] "# brincos lidos"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Find by number or ear tag"
+msgstr "Buscar por número ou brinco"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Read on # sighting"
+msgid_plural "Read on # sightings"
+msgstr[0] "Lido em # avistamento"
+msgstr[1] "Lido em # avistamentos"
+msgstr[2] "Lido em # avistamentos"
+
+#. 0: plural(item.count, ['Read on # sighting', 'Read on # sightings']); 1: recentMoment( item.latest.seen )
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "{0}, last {1}"
+msgstr "{0}, última vez {1}"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Not read yet"
+msgstr "Ainda não lido"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "No ear tag has been read yet."
+msgstr "Nenhum brinco foi lido ainda."

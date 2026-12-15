@@ -26,12 +26,15 @@ def allow_local_connections(monkeypatch: pytest.MonkeyPatch) -> None:
 
 class FarmService:
     """Answers /api/identity/events as the farm service does: at once when
-    there is news, and otherwise when some comes or the service closes."""
+    there is news, and otherwise when some comes or the service closes; and
+    /api/cow/animals with `animals`."""
 
     def __init__(self, token: str = ""):
         self.token = token
         self.url = ""
         self.asked: list[int] = []
+        self.animals: list[dict] = []
+        self.herd_asked = 0
         self._events: list[dict] = []
         self._last = 0
         self._news = Condition()
@@ -85,6 +88,10 @@ class FarmService:
                     not service.token
                     or self.headers.get("Authorization") == f"Bearer {service.token}"
                 )
+                if url.path == "/api/cow/animals" and allowed:
+                    service.herd_asked += 1
+                    self._send({"animals": service.animals})
+                    return
                 if url.path != "/api/identity/events" or not allowed:
                     self.send_response(401 if not allowed else 404)
                     self.send_header("Content-Length", "0")
@@ -92,7 +99,10 @@ class FarmService:
                     return
                 query = parse_qs(url.query)
                 assert query["wait"] == ["30"]
-                body = json.dumps(service._answer(int(query["after"][0]))).encode()
+                self._send(service._answer(int(query["after"][0])))
+
+            def _send(self, answer):
+                body = json.dumps(answer).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))

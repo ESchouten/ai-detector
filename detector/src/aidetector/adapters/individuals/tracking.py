@@ -1340,6 +1340,7 @@ class TrackIdentifier:
                 ],
                 picture,
                 reader.rules,
+                reader.herd,
             )
             # The name it is sure of is the track's name, as a provider's is.
             if readings.name is not None and readings.name != before:
@@ -1399,6 +1400,9 @@ class TrackIdentifier:
         if (now - track.asked).total_seconds() >= track.later.spacing:
             self._look_later(source, tracks, track, observation, box)
         for name, reader in self.register.readers.items():
+            cameras = reader.rules.cameras
+            if cameras is not None and source not in cameras:
+                continue
             looked = track.looked.get(name, track.first)
             if (now - looked).total_seconds() >= reader.rules.interval:
                 self._read(source, name, reader, track, observation, box)

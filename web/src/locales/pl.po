@@ -199,6 +199,7 @@ msgstr "Aby zaimportować pliki, otwórz panel localhost na komputerze, na któr
 #: src/lib/remote/identities.remote.ts
 #: src/lib/remote/identities.remote.ts
 #: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
 #: src/lib/server/cameras/relocation.ts
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/installation-import/metadata.ts
@@ -585,6 +586,8 @@ msgstr "Każde połączenie AI musi mieć unikalną nazwę."
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/cameras.ts
+#: src/lib/server/configuration/readers.ts
+#: src/lib/server/configuration/store.ts
 #: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "Ta kamera już nie istnieje."
@@ -4460,6 +4463,7 @@ msgid "Find it by itself"
 msgstr "Znajdź samoczynnie"
 
 #: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/tag-readers.svelte
 msgid "Try again."
 msgstr "Spróbuj ponownie."
 
@@ -4770,3 +4774,85 @@ msgstr "Szukanie miejsca, w którym osobniki wychodzą z: {0} na tej kamerze: do
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "Dotknij miejsca, w którym osobnik wychodzi z: {0}, tuż za bramką. Osobnik, którego kamera po raz pierwszy zobaczy w tym miejscu, dostaje nazwę podaną przez: {1}. <0/>"
+
+#: src/lib/server/configuration/readers.ts
+msgid "This identity preset reads no tags."
+msgstr "To ustawienie wstępne nie odczytuje kolczyków."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "The number on an ear tag is looked up in the herd, and the cow gets her number there, the same as at the robot."
+msgstr "Numer z kolczyka jest wyszukiwany w stadzie, a krowa dostaje swój numer stamtąd, taki sam jak przy robocie."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "The number on an ear tag becomes the cow’s name."
+msgstr "Numer z kolczyka staje się nazwą krowy."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Ear tags"
+msgstr "Kolczyki"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Ear tags are not read on any camera."
+msgstr "Kolczyki nie są odczytywane na żadnej kamerze."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Read ear tags on"
+msgstr "Odczytuj kolczyki na"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Agrigate refuses the token, so the herd is not known and no ear tag names a cow."
+msgstr "Agrigate odrzuca token, więc stado nie jest znane i żaden kolczyk nie nadaje krowie nazwy."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Agrigate does not answer, so the herd is not known and no ear tag names a cow."
+msgstr "Agrigate nie odpowiada, więc stado nie jest znane i żaden kolczyk nie nadaje krowie nazwy."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# cow of the herd read"
+msgid_plural "# cows of the herd read"
+msgstr[0] "# krowa ze stada odczytana"
+msgstr[1] "# krowy ze stada odczytane"
+msgstr[2] "# krów ze stada odczytanych"
+msgstr[3] "# krowy ze stada odczytane"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# not yet"
+msgid_plural "# not yet"
+msgstr[0] "# jeszcze nie"
+msgstr[1] "# jeszcze nie"
+msgstr[2] "# jeszcze nie"
+msgstr[3] "# jeszcze nie"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# ear tag read"
+msgid_plural "# ear tags read"
+msgstr[0] "# kolczyk odczytany"
+msgstr[1] "# kolczyki odczytane"
+msgstr[2] "# kolczyków odczytanych"
+msgstr[3] "# kolczyka odczytane"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Find by number or ear tag"
+msgstr "Szukaj po numerze lub kolczyku"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Read on # sighting"
+msgid_plural "Read on # sightings"
+msgstr[0] "Odczytano w # obserwacji"
+msgstr[1] "Odczytano w # obserwacjach"
+msgstr[2] "Odczytano w # obserwacjach"
+msgstr[3] "Odczytano w # obserwacji"
+
+#. 0: plural(item.count, ['Read on # sighting', 'Read on # sightings']); 1: recentMoment( item.latest.seen )
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "{0}, last {1}"
+msgstr "{0}, ostatnio {1}"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Not read yet"
+msgstr "Jeszcze nie odczytano"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "No ear tag has been read yet."
+msgstr "Nie odczytano jeszcze żadnego kolczyka."

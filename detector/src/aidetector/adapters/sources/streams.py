@@ -65,6 +65,11 @@ class StreamSource:
         self._closed = False
         self._error: Exception | None = None
 
+    def wants(self, source: str, sampled_at: float) -> bool:
+        """Whether publish() would keep a frame of this source sampled now."""
+        with self._condition:
+            return not self._closed and sampled_at >= self._next_keep[source]
+
     def publish(self, source: str, frame: CapturedFrame, sampled_at: float) -> None:
         with self._condition:
             if self._closed or sampled_at < self._next_keep[source]:
@@ -221,62 +226,7 @@ class StreamPool:
                         monotonic() - started,
                     )
                 else:
-                    first_frame = True
-                    measured_at = monotonic()
-                    reads = 0
-                    read_seconds = publish_seconds = 0.0
-                    while not self._stop.is_set():
-                        read_started = monotonic()
-                        available, image = capture.read()
-                        sampled_at = monotonic()
-                        if not available:
-                            self.report_status(
-                                StatusEvent(
-                                    "offline",
-                                    source,
-                                    "Camera connection was lost. Reconnecting…",
-                                )
-                            )
-                            logger.warning(
-                                "Stream %d [%s] disconnected after %.2fs; reconnecting",
-                                index + 1,
-                                identity,
-                                monotonic() - started,
-                            )
-                            break
-                        if first_frame:
-                            logger.info(
-                                "Stream %d [%s] connected in %.2fs: receiving %dx%d frames; dtype=%s",
-                                index + 1,
-                                identity,
-                                monotonic() - started,
-                                image.shape[1],
-                                image.shape[0],
-                                image.dtype,
-                            )
-                            first_frame = False
-                        frame = CapturedFrame(Frame(datetime.now(), image))
-                        self.report_status(StatusEvent("frame", source))
-                        for subscriber in self._subscribers[source]:
-                            subscriber.publish(source, frame, sampled_at)
-                        published_at = monotonic()
-                        reads += 1
-                        read_seconds += sampled_at - read_started
-                        publish_seconds += published_at - sampled_at
-                        if published_at - measured_at >= 30:
-                            logger.info(
-                                "Stream %d [%s]: %.1f decoded frames/s; "
-                                "read (including camera wait)=%.1fms/frame; "
-                                "resize/publish=%.1fms/frame",
-                                index + 1,
-                                identity,
-                                reads / (published_at - measured_at),
-                                read_seconds * 1000 / reads,
-                                publish_seconds * 1000 / reads,
-                            )
-                            measured_at = published_at
-                            reads = 0
-                            read_seconds = publish_seconds = 0.0
+                    self._read(index, identity, source, capture, started)
             except cv2.error as error:
                 self.report_status(
                     StatusEvent(
@@ -296,6 +246,88 @@ class StreamPool:
                     capture.release()
             self._stop.wait(1)
         logger.info("Stream %d [%s] stopped", index + 1, identity)
+
+    def _read(
+        self,
+        index: int,
+        identity: str,
+        source: str,
+        capture: cv2.VideoCapture,
+        started: float,
+    ) -> None:
+        """Decode every frame, but convert only the frames a subscription keeps.
+
+        grab() decodes, which later frames of the stream depend on. retrieve()
+        converts the decoded picture to BGR, which at camera resolutions costs
+        more than decoding; it is skipped when no subscription would keep it.
+        """
+        subscribers = self._subscribers[source]
+        first_frame = True
+        measured_at = monotonic()
+        reads = converted = 0
+        read_seconds = publish_seconds = 0.0
+        while not self._stop.is_set():
+            read_started = monotonic()
+            available = capture.grab()
+            sampled_at = monotonic()
+            image = None
+            if available and (
+                first_frame
+                or any(
+                    subscriber.wants(source, sampled_at) for subscriber in subscribers
+                )
+            ):
+                available, image = capture.retrieve()
+            if not available:
+                self.report_status(
+                    StatusEvent(
+                        "offline", source, "Camera connection was lost. Reconnecting…"
+                    )
+                )
+                logger.warning(
+                    "Stream %d [%s] disconnected after %.2fs; reconnecting",
+                    index + 1,
+                    identity,
+                    monotonic() - started,
+                )
+                return
+            reads += 1
+            read_seconds += sampled_at - read_started
+            self.report_status(StatusEvent("frame", source))
+            if image is None:
+                continue
+            if first_frame:
+                logger.info(
+                    "Stream %d [%s] connected in %.2fs: receiving %dx%d frames; dtype=%s",
+                    index + 1,
+                    identity,
+                    monotonic() - started,
+                    image.shape[1],
+                    image.shape[0],
+                    image.dtype,
+                )
+                first_frame = False
+            frame = CapturedFrame(Frame(datetime.now(), image))
+            for subscriber in subscribers:
+                subscriber.publish(source, frame, sampled_at)
+            published_at = monotonic()
+            converted += 1
+            publish_seconds += published_at - sampled_at
+            if published_at - measured_at >= 30:
+                logger.info(
+                    "Stream %d [%s]: %.1f decoded frames/s, %.1f converted; "
+                    "decode (including camera wait)=%.1fms/frame; "
+                    "convert/resize/publish=%.1fms/converted frame",
+                    index + 1,
+                    identity,
+                    reads / (published_at - measured_at),
+                    converted / (published_at - measured_at),
+                    read_seconds * 1000 / reads,
+                    publish_seconds * 1000 / converted,
+                )
+                measured_at = published_at
+                reads = converted = 0
+                read_seconds = publish_seconds = 0.0
 
     def close(self) -> None:
         self._stop.set()

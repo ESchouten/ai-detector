@@ -27,18 +27,25 @@ class Camera:
         self.opened = Event()
         self.opens = 0
         self.releases = 0
+        self.retrieved = []
+        self._decoded = None
 
     def isOpened(self):
         return True
 
-    def read(self):
+    def grab(self):
         item = self.inputs.get(timeout=5)
         while isinstance(item, Event):
             item.set()
             item = self.inputs.get(timeout=5)
         if isinstance(item, Exception):
             raise item
-        return (False, None) if item is None else (True, item)
+        self._decoded = item
+        return item is not None
+
+    def retrieve(self):
+        self.retrieved.append(int(self._decoded[0, 0, 0]))
+        return True, self._decoded
 
     def release(self):
         self.releases += 1
@@ -105,6 +112,24 @@ def test_capture_status_tracks_decoded_frames_and_disconnects(cameras):
         camera.finish()
         assert offline.wait(3), "A failed capture read did not report disconnection"
         assert reports[-1].kind == "offline"
+
+
+def test_frames_no_subscription_keeps_are_decoded_but_not_converted(
+    cameras, monkeypatch
+):
+    now = [0.0]
+    monkeypatch.setattr("aidetector.adapters.sources.streams.monotonic", lambda: now[0])
+    streams = StreamPool()
+    sampled = streams.subscribe(("0",), width=1280, retention=1, interval=2.5)
+    batches = sampled.batches()
+    camera = cameras["0"]
+    with running(streams, cameras):
+        for second, value in enumerate(range(1, 7)):
+            now[0] = float(second)
+            camera.send(value)
+            camera.flush()
+        assert pixels(next(batches), "0") == [4]
+    assert camera.retrieved == [1, 4]
 
 
 def test_one_camera_feeds_fast_and_slow_detectors_without_consuming_each_others_frames(

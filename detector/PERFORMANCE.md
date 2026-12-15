@@ -1,6 +1,6 @@
 # Measuring inference without trading away detection quality
 
-Speed comparisons are only meaningful when detection settings stay fixed. Raising `detection.interval`, lowering `imgsz`, choosing a smaller model or changing `frames_min` all change which events are found. Live capture reads continuously, and each inference batch scores only the newest retained frame of each camera; older frames are event context.
+Speed comparisons are only meaningful when detection settings stay fixed. Raising `detection.interval`, lowering `imgsz`, choosing a smaller model or changing `frames_min` all change which events are found. Live capture decodes continuously but converts a frame to a picture only when a detector keeps it, and each inference batch scores only the newest retained frame of each camera; older frames are event context. A detector keeps `frame_retention` frames per `interval`, so with `interval: 0` it keeps every frame, and lowering `frame_retention` reduces conversion work when the event video does not need every frame.
 
 The automatic TensorRT route has functional checks but has not been benchmarked or qualified for detection quality. Background engine building shares the GPU with monitoring and affects timings, so measure both during and after it.
 

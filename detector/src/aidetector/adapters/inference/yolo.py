@@ -4,6 +4,7 @@ import logging
 import pathlib
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
+from datetime import datetime
 from time import perf_counter
 from typing import TYPE_CHECKING, Any, cast
 
@@ -12,8 +13,6 @@ from numpy.typing import NDArray
 from ultralytics import YOLO
 from ultralytics.data.loaders import LoadStreams, SourceTypes
 from ultralytics.engine.results import Boxes, Results
-from ultralytics.utils import YAML
-from ultralytics.utils.checks import check_yaml
 
 from aidetector.adapters.inference.model_assets import (
     MODEL_DOWNLOAD_HELP,
@@ -36,11 +35,15 @@ if TYPE_CHECKING:
 
 
 class InMemoryStreamBatch(LoadStreams):
-    """Ultralytics loader adapter that gives every tracker a stable source slot."""
+    """Ultralytics loader adapter that gives every tracker a stable source slot
+    and the rate its source runs at, in frames a second."""
 
-    def __init__(self, paths: list[str], images: list[NDArray[np.uint8]]):
+    def __init__(
+        self, paths: list[str], images: list[NDArray[np.uint8]], fps: list[float]
+    ):
         self.sources = paths
         self.images = images
+        self.fps = fps
         self.bs = len(images)
         self.mode = "stream"
         self.source_type = SourceTypes(stream=True)
@@ -118,21 +121,14 @@ def map_observations(
 SUMMARY_SECONDS = 30
 
 # Named, so an Ultralytics upgrade cannot change it unnoticed: individuals are
-# recognised per track, and on a barn camera this one breaks a track four to
-# five times less often than the others.
-TRACKER = "tracktrack.yaml"
+# recognised per track. Ultralytics Tracker tells neighbours apart by what the
+# detection model itself sees of them, and reckons in seconds, so the batch
+# tells it the rate of each source.
+TRACKER = "ultralytics-tracker.yaml"
 
-
-def fixed_camera_tracker(directory: pathlib.Path) -> str:
-    """The tracker's settings for a camera that stands still, as the file its
-    SDK takes them in: the SDK's own, without the correction for a moving
-    camera. That correction takes most of the tracker's time on every frame
-    and changes nothing where the camera does not move."""
-    settings = YAML.load(check_yaml(TRACKER))
-    settings["gmc_method"] = "none"
-    path = directory / TRACKER
-    YAML.save(path, settings)
-    return str(path)
+# The rate of a source whose frame is given again: next to no time has passed.
+# The SDK takes rates below 1000 frames a second.
+REPEATED = 999.0
 
 
 class YoloDetector:
@@ -157,9 +153,13 @@ class YoloDetector:
             "classes": list(self.classes),
             "imgsz": config.imgsz,
             "rect": options.rectangular,
+            # Outlines at the model's size. At the picture's size, the SDK's
+            # default, they are finer but cost time on every frame.
+            "retina_masks": False,
             "verbose": logger.isEnabledFor(logging.DEBUG),
         }
         self._last_frames: dict[str, NDArray[np.uint8]] = {}
+        self._last_dates: dict[str, datetime] = {}
         # One line per batch would push everything else out of the log within a
         # day, so routine timing is summarised.
         self._summarised_at = perf_counter()
@@ -173,11 +173,19 @@ class YoloDetector:
         if self.tracking:
             sources = self.sources
             placeholder = np.zeros_like(next(iter(frames.values()))[-1].image)
+            rates = [REPEATED] * len(sources)
             for source, batch in frames.items():
                 self._last_frames[source] = batch[-1].image
+                date = batch[-1].date
+                previous = self._last_dates.get(source, date)
+                self._last_dates[source] = date
+                if date > previous:
+                    rates[sources.index(source)] = min(
+                        1 / (date - previous).total_seconds(), REPEATED
+                    )
             images = [self._last_frames.get(source, placeholder) for source in sources]
             source_batch = InMemoryStreamBatch(
-                [f"source-{index}" for index in range(len(sources))], images
+                [f"source-{index}" for index in range(len(sources))], images, rates
             )
             results = list(
                 self.model.track(
@@ -301,7 +309,6 @@ def open_detector(
     """
     loaded: YOLO | None = None
     detector: YoloDetector | None = None
-    tracker = fixed_camera_tracker(cache_directory) if config.tracking else TRACKER
     try:
         with _restore_path_classes():
             model_path = config.model
@@ -309,7 +316,7 @@ def open_detector(
                 engine = engines.prepare(config, onnx, len(sources), options)
                 if engine is not None:
                     loaded = _load_prepared_engine(
-                        engine, config.task, options, tracker, report_status
+                        engine, config.task, options, report_status
                     )
             if build_type != "cuda" and model_path.endswith(".pt"):
                 from aidetector.adapters.inference.prepared_models import (
@@ -333,7 +340,7 @@ def open_detector(
             if loaded is None:
                 loaded = _load_model(model_path, config.task, report_status)
             if loaded.predictor is None:
-                initialize_predictor(loaded, options, tracker, report_status)
+                initialize_predictor(loaded, options, report_status)
         detector = YoloDetector(loaded, config, sources, options, areas, outlined)
         yield detector
     finally:
@@ -347,14 +354,13 @@ def _load_prepared_engine(
     path: pathlib.Path,
     task: str,
     options: InferenceOptions,
-    tracker: str,
     report_status: ReportStatus,
 ) -> YOLO | None:
     from aidetector.adapters.inference.prepared_engines import reject_engine
 
     model = _load_model(str(path), task, report_status)
     try:
-        initialize_predictor(model, options, tracker, report_status)
+        initialize_predictor(model, options, report_status)
         return model
     except (RuntimeError, ImportError, OSError) as error:
         model.predictor = None
@@ -384,7 +390,7 @@ def _load_model(path: str, task: str, report_status: ReportStatus) -> YOLO:
 
 
 def initialize_predictor(
-    model: YOLO, options: InferenceOptions, tracker: str, report_status: ReportStatus
+    model: YOLO, options: InferenceOptions, report_status: ReportStatus
 ) -> None:
     """Initialize the SDK backend once."""
     # Ultralytics' .names property otherwise creates a temporary second backend.
@@ -399,7 +405,7 @@ def initialize_predictor(
     overrides["nms"] = False
     # The tracker's settings are among what the backend is built with, so they
     # are named here and not with each prediction.
-    overrides["tracker"] = tracker
+    overrides["tracker"] = TRACKER
     model.predictor = model._smart_load("predictor")(
         overrides=overrides, _callbacks=model.callbacks
     )

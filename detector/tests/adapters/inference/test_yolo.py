@@ -11,8 +11,6 @@ import onnxruntime as ort
 import pytest
 from ultralytics import YOLO
 from ultralytics.engine.results import Results
-from ultralytics.utils import YAML
-from ultralytics.utils.checks import check_yaml
 
 from aidetector.adapters.inference import yolo
 from aidetector.adapters.inference.onnx import (
@@ -23,7 +21,6 @@ from aidetector.adapters.inference.onnx import (
 from aidetector.adapters.inference.yolo import (
     InMemoryStreamBatch,
     YoloDetector,
-    fixed_camera_tracker,
     map_observations,
     open_detector,
     resolve_classes,
@@ -213,16 +210,22 @@ def test_tracking_preserves_source_slots_when_camera_is_temporarily_absent():
     assert all(call["persist"] and call["batch"] == 2 for call in model.calls)
 
 
-def test_the_tracker_for_a_fixed_camera_is_the_sdks_own_without_motion_correction(
-    tmp_path,
-):
-    own = YAML.load(check_yaml("tracktrack.yaml"))
-    assert own["tracker_type"] == "tracktrack"
-    assert own["gmc_method"] != "none"
-
-    settings = YAML.load(fixed_camera_tracker(tmp_path))
-
-    assert settings == own | {"gmc_method": "none"}
+def test_tracking_tells_the_tracker_how_fast_each_source_runs():
+    model = Model()
+    detector = YoloDetector(
+        model,
+        YoloConfig(model="model.onnx", tracking=True),
+        ("one", "two"),
+        InferenceOptions(),
+    )
+    detector.detect({"one": (frame(0),), "two": (frame(0),)})
+    detector.detect({"one": (frame(0.1), frame(0.5))})
+    detector.detect({"one": (frame(0.5),), "two": (frame(4),)})
+    first, second, third = (call["source"].fps for call in model.calls)
+    # A first frame and a frame given again take next to no time.
+    assert first == [yolo.REPEATED, yolo.REPEATED]
+    assert second == [pytest.approx(2), yolo.REPEATED]
+    assert third == [yolo.REPEATED, pytest.approx(0.25)]
 
 
 def test_unknown_model_class_fails_with_available_names():
@@ -331,16 +334,15 @@ def test_real_onnx_yolo_batching_tracking_and_session_lifetime(
             second = detector.detect({"1": (later,)})
             assert set(first) == {"0", "1"}
             assert set(second) == {"1"}
-            assert first["0"][0].confidence == {"cow": pytest.approx(0.9)}
+            # The tracker shows an object from the second frame it is seen in.
+            seen = {"cow": pytest.approx(0.9)}
+            assert first["0"][0].confidence == ({} if tracking else seen)
+            assert second["1"][0].confidence == seen
             assert second["1"][0].date == later.date
             assert second["1"][0].boxes[0].x1 == 10
             assert (second["1"][0].boxes[0].track_id is not None) is tracking
-            # Tracking follows the settings for a fixed camera, and naming them
-            # builds no second backend.
-            assert (
-                detector.model.predictor.args.tracker
-                == str(tmp_path / "tracktrack.yaml")
-            ) is tracking
+            # Naming the tracker builds no second backend.
+            assert detector.model.predictor.args.tracker == yolo.TRACKER
             assert len(sessions) == 1
             assert "ONNX model providers: ['CPUExecutionProvider']" in caplog.text
             assert "image tensor processing: cpu; I/O binding: False" in caplog.text

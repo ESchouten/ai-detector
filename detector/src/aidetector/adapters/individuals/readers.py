@@ -23,7 +23,7 @@ does. Of those it reads the ones the configuration allows.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Protocol
@@ -38,6 +38,9 @@ from aidetector.adapters.individuals.records import ReadCrop, ReadRecord
 from aidetector.configuration import ReaderConfig
 
 Box = tuple[int, int, int, int]
+# Who a read name is, such as the herd's number for an ear tag's; None when
+# nobody, so the read does not count.
+Herd = Callable[[str], str | None]
 # The grey Ultralytics pads a picture with to make it square.
 PADDING = 114
 
@@ -64,6 +67,8 @@ class Reader(Protocol):
     `rules` say how often the register looks and what it believes."""
 
     rules: ReaderConfig
+    # With `rules.herd`, who a read is; otherwise None.
+    herd: Herd | None
 
     def read(self, image: Image) -> list[Reading]: ...
 
@@ -169,8 +174,16 @@ class TextReader:
     configuration, and the three others the models' files.
     """
 
-    def __init__(self, rules: ReaderConfig, finder: str, lines: str, reader: str):
+    def __init__(
+        self,
+        rules: ReaderConfig,
+        finder: str,
+        lines: str,
+        reader: str,
+        herd: Herd | None = None,
+    ):
         self.rules = rules
+        self.herd = herd
         self._finder = _Detector(finder)
         self._lines = _Detector(lines)
         self._text = _Text(reader, rules.line_margin, rules.characters)
@@ -215,9 +228,10 @@ class _Sure:
 
 
 def _best_frame_readings(
-    readings: Sequence[Reading], rules: ReaderConfig
+    readings: Sequence[Reading], rules: ReaderConfig, herd: Herd | None = None
 ) -> dict[str, tuple[Reading, float]]:
-    """Strongest qualifying reading and extracted-name score per name in one frame."""
+    """Strongest qualifying reading and extracted-name score per name in one
+    frame; with a herd, per the name the herd knows the read by."""
     frame_best: dict[str, tuple[Reading, float]] = {}
     for reading in readings:
         start, end = 0, len(reading.text)
@@ -235,6 +249,11 @@ def _best_frame_readings(
         score = float(min(reading.sure[start:end], default=0.0))
         if score < rules.confidence:
             continue
+        if herd is not None:
+            known = herd(name)
+            if known is None:
+                continue
+            name = known
         prev = frame_best.get(name)
         if prev is None or score > prev[1]:
             frame_best[name] = (reading, score)
@@ -253,11 +272,16 @@ class Readings:
         self.unkept = False
 
     def add(
-        self, readings: Sequence[Reading], picture: Image, rules: ReaderConfig
+        self,
+        readings: Sequence[Reading],
+        picture: Image,
+        rules: ReaderConfig,
+        herd: Herd | None = None,
     ) -> None:
         """Count the names the reader is sure of (at most once per picture),
         each with its surest reading, and keep the tallest finds."""
-        for name, (reading, score) in _best_frame_readings(readings, rules).items():
+        frame = _best_frame_readings(readings, rules, herd)
+        for name, (reading, score) in frame.items():
             sure = self.sure.get(name)
             if sure is None:
                 self.sure[name] = _Sure(reading, picture, 1, score)

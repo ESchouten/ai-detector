@@ -434,6 +434,17 @@ class ReaderConfig(_ConfigModel):
         description="The tallest finds of a track that are kept as pictures, to "
         "train a reader with."
     )
+    herd: bool = Field(
+        default=False,
+        description="Count only a read that is the number of one animal of the "
+        "herd Agrigate's farm service knows, and name her by her number there, "
+        "the number its places name her by, so that a reader and a place never "
+        "give one individual two names. A read is an animal's when it is her "
+        "work number, or the end of her life number without its last "
+        "character, the check digit, such as the four digits on a Dutch ear "
+        "tag. A read that is no animal's, or more than one's, does not count. "
+        "Requires `agrigate`.",
+    )
 
     @field_validator("pattern")
     @classmethod
@@ -618,6 +629,14 @@ class ProvidersConfig(_ConfigModel):
         if taken := {"person", "agrigate"} & value.keys():
             raise ValueError(f"A reader cannot be called {min(taken)}")
         return value
+
+    @model_validator(mode="after")
+    def herd_from_agrigate(self) -> ProvidersConfig:
+        if self.agrigate is None and any(
+            reader.herd for reader in self.readers.values()
+        ):
+            raise ValueError("A reader that reads the herd's numbers needs agrigate")
+        return self
 
     @model_validator(mode="after")
     def place_rules_complete(self) -> ProvidersConfig:

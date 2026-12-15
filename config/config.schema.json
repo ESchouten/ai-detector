@@ -838,6 +838,12 @@
           "exclusiveMinimum": 0,
           "title": "Kept Max",
           "type": "integer"
+        },
+        "herd": {
+          "default": false,
+          "description": "Count only a read that is the number of one animal of the herd Agrigate's farm service knows, and name her by her number there, the number its places name her by, so that a reader and a place never give one individual two names. A read is an animal's when it is her work number, or the end of her life number without its last character, the check digit, such as the four digits on a Dutch ear tag. A read that is no animal's, or more than one's, does not count. Requires `agrigate`.",
+          "title": "Herd",
+          "type": "boolean"
         }
       },
       "required": [

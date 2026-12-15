@@ -1340,6 +1340,7 @@ class TrackIdentifier:
                 ],
                 picture,
                 reader.rules,
+                reader.herd,
             )
             # The name it is sure of is the track's name, as a provider's is.
             if readings.name is not None and readings.name != before:

@@ -326,8 +326,8 @@ def test_an_identity_provider_has_an_address_and_places_in_camera_pictures():
 def test_individuals_are_followed_with_or_without_a_model():
     assert IndividualsConfig(**cow(model=None)).model is None
     assert IndividualsConfig(**cow()).model == (
-        "https://github.com/jh1410/koe-reid-model/releases/download/v3/"
-        "koe_reid_v3_b1_lb127.onnx"
+        "https://github.com/jh1410/koe-reid-model/releases/download/v5/"
+        "koe_reid_v5_cls768_b1_lb127.onnx"
     )
 
 

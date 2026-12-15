@@ -311,10 +311,9 @@ def test_an_identity_provider_has_an_address_and_places_in_camera_pictures():
     assert list(agrigate.exits["barn.mp4"]) == ["Robot 2"]
     with pytest.raises(ValidationError):
         configured({"exits": {"barn.mp4": {"Robot 2": (0.5, 0.4, 0.3)}}})
-    # An earlier version marked an area there.
-    legacy = {"barn.mp4": {"Robot 1": triangle}}
-    _, agrigate = configured({"exits": legacy})
-    assert agrigate.exits == legacy
+    # Only a point: an area, as an earlier version marked there, is no exit.
+    with pytest.raises(ValidationError):
+        configured({"exits": {"barn.mp4": {"Robot 1": triangle}}})
     # "auto" enables automatic exit finding on a camera; booleans, null, and
     # other strings are rejected.
     _, agrigate = configured({"exits": {"barn.mp4": {"Robot 2": "auto"}}})

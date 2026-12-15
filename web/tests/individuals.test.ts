@@ -7,7 +7,6 @@ import { unzipSync } from 'fflate';
 import * as v from 'valibot';
 import {
 	buildProviderPlaces,
-	exitPoint,
 	identityInput,
 	placeCameraMode,
 	placeInput
@@ -506,17 +505,6 @@ test('where the detector found a place’s exit is read, and taken out to have i
 		version: 1,
 		exits: { 'rtsp://192.168.1.41/barn': { 'Robot 2': counting } }
 	});
-});
-
-test('where an individual comes out is the point as marked, or the middle of an area an earlier version marked', () => {
-	assert.deepEqual(exitPoint([0.45, 0.4]), [0.45, 0.4]);
-	const box: [number, number][] = [
-		[0.25, 0.25],
-		[0.75, 0.25],
-		[0.75, 0.75],
-		[0.25, 0.75]
-	];
-	assert.deepEqual(exitPoint(box), [0.5, 0.5]);
 });
 
 test('identities are turned on from a preset and follow it, while Agrigate stays the installation’s own', async (t) => {

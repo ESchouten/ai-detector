@@ -549,16 +549,13 @@ class AgrigateConfig(_ConfigModel):
         repr=False,
         description="The farm service's token, when it asks for one.",
     )
-    exits: dict[
-        NonEmptyString, dict[NonEmptyString, Point | Area | Literal["auto"]]
-    ] = Field(
+    exits: dict[NonEmptyString, dict[NonEmptyString, Point | Literal["auto"]]] = Field(
         default_factory=dict,
         repr=False,
         description="Per camera source, the places watched on that camera and "
         "where an individual comes out of each: a point as x, y fractions of "
-        "the picture's width and height, 'auto' to find that point by itself "
-        "(`providers.finding`), or an area (as an earlier version marked, "
-        "whose middle is used). Only places listed here are watched on a "
+        "the picture's width and height, or 'auto' to find that point by itself "
+        "(`providers.finding`). Only places listed here are watched on a "
         "camera. The individual first seen with its outline over the exit "
         "point gets the place's name for it.",
     )

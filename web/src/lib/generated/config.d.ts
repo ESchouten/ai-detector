@@ -499,7 +499,7 @@ export interface AgrigateConfig {
 	exits?: Exits;
 }
 /**
- * Per camera source, the places watched on that camera and where an individual comes out of each: a point as x, y fractions of the picture's width and height, 'auto' to find that point by itself (`providers.finding`), or an area (as an earlier version marked, whose middle is used). Only places listed here are watched on a camera. The individual first seen with its outline over the exit point gets the place's name for it.
+ * Per camera source, the places watched on that camera and where an individual comes out of each: a point as x, y fractions of the picture's width and height, or 'auto' to find that point by itself (`providers.finding`). Only places listed here are watched on a camera. The individual first seen with its outline over the exit point gets the place's name for it.
  */
 export interface Exits {
 	/**
@@ -511,10 +511,7 @@ export interface Exits {
 		 * This interface was referenced by `undefined`'s JSON-Schema definition
 		 * via the `patternProperty` "\S".
 		 */
-		[k: string]:
-			| [number, number]
-			| [[number, number], [number, number], [number, number], ...[number, number][]]
-			| 'auto';
+		[k: string]: [number, number] | 'auto';
 	};
 }
 /**

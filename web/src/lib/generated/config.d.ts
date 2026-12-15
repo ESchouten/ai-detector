@@ -207,6 +207,10 @@ export type ReadsMin = number;
  */
 export type KeptMax = number;
 /**
+ * Count only a read that is the number of one animal of the herd Agrigate's farm service knows, and name her by her number there, the number its places name her by, so that a reader and a place never give one individual two names. A read is an animal's when it is her work number, or the end of her life number without its last character, the check digit, such as the four digits on a Dutch ear tag. A read that is no animal's, or more than one's, does not count. Requires `agrigate`.
+ */
+export type Herd = boolean;
+/**
  * Seconds a track must still be followed after its outline came over the exit before it counts as having come out.
  */
 export type InsideMin = number;
@@ -542,6 +546,7 @@ export interface ReaderConfig {
 	confidence: Confidence4;
 	reads_min: ReadsMin;
 	kept_max: KeptMax;
+	herd?: Herd;
 }
 /**
  * When an individual has come out of a place where an identity provider

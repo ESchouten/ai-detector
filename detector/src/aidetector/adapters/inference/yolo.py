@@ -127,7 +127,7 @@ TRACKER = "tracktrack.yaml"
 # Named for the same reason: what the confidence thresholds were chosen with and
 # what the speed was measured at. Newer SDKs suppress more of two overlapping
 # boxes, allow more boxes and return outlines at the picture's size instead of the
-# model's, which takes a third more time.
+# model's, which takes more time on every frame.
 SDK_SETTINGS = {"iou": 0.7, "max_det": MAX_DETECTIONS, "retina_masks": False}
 
 

@@ -24,6 +24,9 @@ class BoundingBox:
     label: str | None = None
     confidence: float | None = None
     track_id: int | None = None
+    # The object's outline from a segmentation model, as image-space points;
+    # only for classes whose pictures are kept to recognise individuals.
+    outline: tuple[tuple[int, int], ...] = ()
 
     @classmethod
     def enclosing(cls, boxes: Sequence[BoundingBox]) -> BoundingBox | None:
@@ -132,9 +135,57 @@ class ValidationResult:
 
 
 @dataclass(frozen=True)
+class Candidate:
+    """A named individual and how much a tracked object resembles it."""
+
+    name: str
+    score: float
+
+
+@dataclass(frozen=True)
+class Individual:
+    """One tracked object of an event, compared with the named individuals.
+
+    Candidates are ordered best first and can be empty even with named
+    sightings. An explicit name takes priority; automatic recognition
+    requires positive similarity and a positive margin reaching the
+    installation's threshold. `sighting` names the saved pictures of this
+    track that a person can name. `place` is where it was in the event's best
+    picture, as fractions of its width and height.
+    """
+
+    track_id: int
+    label: str
+    sighting: str
+    candidates: tuple[Candidate, ...] = ()
+    recognised: bool = False
+    place: tuple[float, float, float, float] | None = None
+
+    @property
+    def name(self) -> str | None:
+        return self.candidates[0].name if self.recognised else None
+
+
+@dataclass(frozen=True)
+class Identification:
+    """The individuals of an event, or why they could not be recognised."""
+
+    individuals: tuple[Individual, ...] = ()
+    error: str | None = None
+
+
+@dataclass(frozen=True)
 class EventResult:
-    """An event and its verification outcome, independent of delivery."""
+    """An event and its verification outcome, independent of delivery.
+
+    `identification` is None when no individuals were looked for.
+    """
 
     event: DetectionEvent
     validation: ValidationResult
     id: str
+    identification: Identification | None = None
+
+    @property
+    def individuals(self) -> tuple[Individual, ...]:
+        return () if self.identification is None else self.identification.individuals

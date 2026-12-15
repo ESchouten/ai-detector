@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { readdir, rm, statfs } from 'node:fs/promises';
+import { lstat, readdir, rm, statfs } from 'node:fs/promises';
 import path from 'node:path';
 import type { Config } from '../schema.ts';
 import { archivePath, type DetectionArchive } from './archive.ts';
+import { identityModels } from './configuration/published-presets.ts';
 import { isMissingFile } from './json-file.ts';
 
 /** Free space where recordings go; before the first one, the folder they will be made in. */
@@ -15,6 +16,37 @@ export async function diskSpace(directory: string) {
 	const available = bsize * bavail;
 	const total = bsize * blocks;
 	return { available, total, low: available < Math.max(2 * 1024 ** 3, total * 0.05) };
+}
+
+/** Total size in bytes of regular files under `directory`, skipping symbolic links, or null if absent. */
+export async function folderSize(directory: string): Promise<number | null> {
+	let entries;
+	try {
+		entries = await readdir(directory, { withFileTypes: true });
+	} catch (error) {
+		if (isMissingFile(error)) return null;
+		throw error;
+	}
+	let total = 0;
+	const stack = entries.map((entry) => ({ entry, full: path.join(directory, entry.name) }));
+	while (stack.length) {
+		const current = stack.pop()!;
+		if (current.entry.isSymbolicLink()) continue;
+		try {
+			if (current.entry.isDirectory()) {
+				const children = await readdir(current.full, { withFileTypes: true });
+				for (const child of children)
+					stack.push({ entry: child, full: path.join(current.full, child.name) });
+			} else if (current.entry.isFile()) {
+				const info = await lstat(current.full);
+				if (info.isFile()) total += info.size;
+			}
+		} catch (error) {
+			if (isMissingFile(error)) continue;
+			throw error;
+		}
+	}
+	return total;
 }
 
 export async function recordingCleanup(archive: DetectionArchive, before: string) {
@@ -61,10 +93,14 @@ export async function removeRecordings(
 /** Called only while monitoring is paused. Originals referenced by settings are preserved. */
 export async function clearModelCache(directory: string, config: Config): Promise<void> {
 	const models = path.join(directory, 'models');
+	const referenced = [
+		...config.detectors
+			.map((detector) => detector.yolo?.model)
+			.filter((model): model is string => typeof model === 'string' && model.length > 0),
+		...identityModels(config.individuals)
+	];
 	const retained = new Set(
-		config.detectors.flatMap((detector) => {
-			const model = detector.yolo?.model;
-			if (!model) return [];
+		referenced.flatMap((model) => {
 			const relative = path.relative(models, path.resolve(directory, model));
 			return [
 				createHash('sha256').update(model).digest('hex').slice(0, 16),

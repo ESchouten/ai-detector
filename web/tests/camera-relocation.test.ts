@@ -13,7 +13,7 @@ import { phoneAlarmExporter } from '../src/lib/phone-alarm.ts';
 import { CameraRelocation, relocationNotices } from '../src/lib/server/cameras/relocation.ts';
 import { cameraSetupStatus } from '../src/lib/server/configuration/camera-setup.ts';
 import { sourceKey } from '../src/lib/server/source-key.ts';
-import { addMonitoredCamera, settingsStore } from './support/configuration.ts';
+import { addMonitoredCamera, fakeRuntime, settingsStore } from './support/configuration.ts';
 import { server } from './support/http.ts';
 
 const verifiedAt = '2026-10-23T12:00:00.000Z';
@@ -82,7 +82,11 @@ test('ONVIF identity keeps the serial number exactly as the camera writes it', a
 });
 
 test('relocating a camera moves its detectors, ONVIF address and finished setup along', async (t) => {
-	const { store } = await settingsStore(t);
+	// What is kept per camera address outside the settings hears of the move before it is applied.
+	const { calls, runtime } = fakeRuntime();
+	const { store } = await settingsStore(t, runtime, undefined, async (from, to) => {
+		calls.push(`${from} > ${to}`);
+	});
 	const source = 'rtsp://farm:secret@192.168.1.23/live';
 	const connection = { address: 'http://192.168.1.23/onvif/device_service', profileToken: 'main' };
 	await addMonitoredCamera(store, { label: 'Pen', source, connection }, 'cow-catcher', verifiedAt);
@@ -105,6 +109,7 @@ test('relocating a camera moves its detectors, ONVIF address and finished setup 
 	assert.deepEqual(saved.app.streams[0].device, { mac: 'a4:14:37:0b:2c:9e' });
 	assert.deepEqual(saved.config.detectors[0].detection.source, [moved]);
 	assert.deepEqual(cameraSetupStatus(saved, camera.id), before);
+	assert.deepEqual(calls.slice(-3), [`${source} > ${moved}`, 'validate', 'apply']);
 
 	// A camera someone changed meanwhile stays as they left it.
 	assert.deepEqual(
@@ -114,6 +119,7 @@ test('relocating a camera moves its detectors, ONVIF address and finished setup 
 	// Its identity belongs to the address it was learned at.
 	await store.saveCamera({ id: camera.id, label: 'Pen', source: 'rtsp://192.168.1.60/live' });
 	assert.equal((await store.read()).app.streams[0].device, undefined);
+	assert.deepEqual(calls.slice(-3), [`${moved} > rtsp://192.168.1.60/live`, 'validate', 'apply']);
 });
 
 function settings(overrides: Partial<Configuration['app']> = {}): Configuration {

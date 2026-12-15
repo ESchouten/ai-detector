@@ -124,6 +124,10 @@ test('closing and reopening the application resumes enabled detection', posixOnl
 	await first.start();
 	await first.stop(false);
 	assert.match(await first.log.read(), /Stop requested: Application shutdown/);
+	// A change of settings that was still waiting does not start the closed application's detector.
+	await first.apply();
+	assert.equal(first.status().phase, 'stopped');
+	assert.equal(await readFile(path.join(directory, 'starts.txt'), 'utf8'), 'started\n');
 	await second.initialize();
 	await waitFor(() => second.status().phase === 'running');
 });

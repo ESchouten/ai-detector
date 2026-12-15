@@ -688,6 +688,47 @@ def test_onnx_models_and_an_explicit_provider_stay_with_onnx_runtime(
     assert calls[0]["providers"] == [("CPUExecutionProvider", {})]
 
 
+def test_core_ml_keeps_one_compiled_copy_per_model_file_and_says_when_it_compiles(
+    monkeypatch, tmp_path, caplog
+):
+    kept = []
+
+    def compile_model(*args, **kwargs):
+        options = dict(kwargs["providers"])["CoreMLExecutionProvider"]
+        folder = Path(options["ModelCacheDirectory"])
+        (folder / "compiled.mlmodelc").write_bytes(b"compiled")
+        kept.append(folder)
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(
+        ort,
+        "get_available_providers",
+        lambda: ["CoreMLExecutionProvider", "CPUExecutionProvider"],
+    )
+    monkeypatch.setattr(ort, "InferenceSession", compile_model)
+    caplog.set_level(logging.INFO)
+    first, second = tmp_path / "first.onnx", tmp_path / "second.onnx"
+    first.write_bytes(b"one model")
+    second.write_bytes(b"another model")
+    models = (ModelRequirements(str(first), image_size=224, batch_size=1),)
+    with inference_runtime(OnnxConfig(), models, "default", cache=tmp_path / "cache"):
+        for path in (first, second, first):
+            ort.InferenceSession(str(path))
+        first.write_bytes(b"a newer model")
+        ort.InferenceSession(str(first))
+
+    assert kept[0] == kept[2] != kept[1]
+    assert kept[3] != kept[0]
+    assert not kept[0].exists()
+    assert kept[1].is_dir() and kept[3].is_dir()
+    assert all(tmp_path / "cache" in folder.parents for folder in kept)
+    assert [
+        record.args[0]
+        for record in caplog.records
+        if "Core ML is compiling" in record.msg
+    ] == ["first.onnx", "second.onnx", "first.onnx"]
+
+
 def test_unavailable_explicit_onnx_provider_is_not_replaced_by_core_ml(
     monkeypatch, cpu_provider_only
 ):

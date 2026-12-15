@@ -4,6 +4,7 @@ import logging
 import pathlib
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
+from datetime import datetime
 from time import perf_counter
 from typing import TYPE_CHECKING, Any, cast
 
@@ -13,6 +14,7 @@ from ultralytics import YOLO
 from ultralytics.data.loaders import LoadStreams, SourceTypes
 from ultralytics.engine.results import Boxes, Results
 
+from aidetector.adapters.inference.export_settings import MAX_DETECTIONS
 from aidetector.adapters.inference.model_assets import (
     MODEL_DOWNLOAD_HELP,
     ultralytics_path,
@@ -34,11 +36,15 @@ if TYPE_CHECKING:
 
 
 class InMemoryStreamBatch(LoadStreams):
-    """Ultralytics loader adapter that gives every tracker a stable source slot."""
+    """Ultralytics loader adapter that gives every tracker a stable source slot
+    and the rate its source runs at, in frames a second."""
 
-    def __init__(self, paths: list[str], images: list[NDArray[np.uint8]]):
+    def __init__(
+        self, paths: list[str], images: list[NDArray[np.uint8]], fps: list[float]
+    ):
         self.sources = paths
         self.images = images
+        self.fps = fps
         self.bs = len(images)
         self.mode = "stream"
         self.source_type = SourceTypes(stream=True)
@@ -67,14 +73,20 @@ def map_observations(
     frames: tuple[Frame, ...],
     classes: dict[int, tuple[str, float]],
     area: Area | None = None,
+    outlined: frozenset[str] = frozenset(),
 ) -> tuple[Observation, ...]:
-    """Map the boxes that count: of a watched class, and centred in the area if any."""
+    """Map the boxes that count: of a watched class, and centred in the area if any.
+
+    Tracked boxes of `outlined` classes carry the outline a segmentation model found.
+    """
     height, width = frames[-1].image.shape[:2]
     boxes: list[BoundingBox] = []
     confidences: dict[str, float] = {}
+    # Tracing every mask costs time on each frame, so only when asked.
+    outlines = result.masks.xy if outlined and result.masks is not None else None
     # Detect and segment results always have boxes; the SDK annotation spans all tasks.
     # Transfer once: reading individual GPU scalars repeatedly synchronizes MPS/CUDA.
-    for box in cast(Boxes, result.boxes).cpu():
+    for index, box in enumerate(cast(Boxes, result.boxes).cpu()):
         class_id = int(box.cls.item())
         configured = classes.get(class_id)
         if configured is None:
@@ -89,7 +101,11 @@ def map_observations(
         ):
             continue
         track_id = int(box.id.item()) if box.id is not None else None
-        boxes.append(BoundingBox(x1, y1, x2, y2, name, score, track_id))
+        outline: tuple[tuple[int, int], ...] = ()
+        if outlines is not None and track_id is not None and name in outlined:
+            points = np.rint(outlines[index]).astype(int).tolist()
+            outline = tuple((x, y) for x, y in points)
+        boxes.append(BoundingBox(x1, y1, x2, y2, name, score, track_id, outline))
         confidences[name] = max(confidences.get(name, 0), score)
     detected_boxes = tuple(boxes)
     context = tuple(
@@ -105,6 +121,22 @@ def map_observations(
 
 SUMMARY_SECONDS = 30
 
+# Named, so an Ultralytics upgrade cannot change it unnoticed: individuals are
+# recognised per track. Ultralytics Tracker tells neighbours apart by what the
+# detection model itself sees of them, and reckons in seconds, so the batch
+# tells it the rate of each source.
+TRACKER = "ultralytics-tracker.yaml"
+
+# The rate of a source whose frame is given again: next to no time has passed.
+# The SDK takes rates below 1000 frames a second.
+REPEATED = 999.0
+
+# Named for the same reason: what the confidence thresholds were chosen with and
+# what the speed was measured at. Newer SDKs suppress more of two overlapping
+# boxes, allow more boxes and return outlines at the picture's size instead of the
+# model's, which takes more time on every frame.
+SDK_SETTINGS = {"iou": 0.7, "max_det": MAX_DETECTIONS, "retina_masks": False}
+
 
 class YoloDetector:
     def __init__(
@@ -114,9 +146,12 @@ class YoloDetector:
         sources: tuple[str, ...],
         options: InferenceOptions,
         areas: Mapping[str, Area] | None = None,
+        outlined: frozenset[str] = frozenset(),
     ):
         self.model = model
         self.tracking = config.tracking
+        # Individuals are named per track, so only tracked boxes need outlines.
+        self.outlined = outlined if config.tracking else frozenset()
         self.sources = sources
         self.areas = areas or {}
         self.classes = resolve_classes(model.names, config.confidence)
@@ -126,8 +161,10 @@ class YoloDetector:
             "imgsz": config.imgsz,
             "rect": options.rectangular,
             "verbose": logger.isEnabledFor(logging.DEBUG),
+            **SDK_SETTINGS,
         }
         self._last_frames: dict[str, NDArray[np.uint8]] = {}
+        self._last_dates: dict[str, datetime] = {}
         # One line per batch would push everything else out of the log within a
         # day, so routine timing is summarised.
         self._summarised_at = perf_counter()
@@ -141,11 +178,19 @@ class YoloDetector:
         if self.tracking:
             sources = self.sources
             placeholder = np.zeros_like(next(iter(frames.values()))[-1].image)
+            rates = [REPEATED] * len(sources)
             for source, batch in frames.items():
                 self._last_frames[source] = batch[-1].image
+                date = batch[-1].date
+                previous = self._last_dates.get(source, date)
+                self._last_dates[source] = date
+                if date > previous:
+                    rates[sources.index(source)] = min(
+                        1 / (date - previous).total_seconds(), REPEATED
+                    )
             images = [self._last_frames.get(source, placeholder) for source in sources]
             source_batch = InMemoryStreamBatch(
-                [f"source-{index}" for index in range(len(sources))], images
+                [f"source-{index}" for index in range(len(sources))], images, rates
             )
             results = list(
                 self.model.track(
@@ -173,7 +218,11 @@ class YoloDetector:
         predicted = perf_counter()
         mapped = {
             source: map_observations(
-                result, frames[source], self.classes, self.areas.get(source)
+                result,
+                frames[source],
+                self.classes,
+                self.areas.get(source),
+                self.outlined,
             )
             for source, result in zip(sources, results, strict=True)
             if source in frames
@@ -256,8 +305,13 @@ def open_detector(
     report_status: ReportStatus = ignore_status,
     engines: EnginePreparation | None = None,
     areas: Mapping[str, Area] | None = None,
+    outlined: frozenset[str] = frozenset(),
 ) -> Generator[YoloDetector]:
-    """Prepare inference and own its model and tracking frames until shutdown."""
+    """Prepare inference and own its model and tracking frames until shutdown.
+
+    Tracked boxes of `outlined` classes carry their outline when the model
+    segments.
+    """
     loaded: YOLO | None = None
     detector: YoloDetector | None = None
     try:
@@ -292,7 +346,7 @@ def open_detector(
                 loaded = _load_model(model_path, config.task, report_status)
             if loaded.predictor is None:
                 initialize_predictor(loaded, options, report_status)
-        detector = YoloDetector(loaded, config, sources, options, areas)
+        detector = YoloDetector(loaded, config, sources, options, areas, outlined)
         yield detector
     finally:
         if detector is not None:
@@ -354,6 +408,9 @@ def initialize_predictor(
     # The head without suppression, where a model has one: what its confidence
     # thresholds were chosen with. The SDK does not pick it by itself.
     overrides["nms"] = False
+    # The tracker's settings are among what the backend is built with, so they
+    # are named here and not with each prediction.
+    overrides["tracker"] = TRACKER
     model.predictor = model._smart_load("predictor")(
         overrides=overrides, _callbacks=model.callbacks
     )

@@ -5,6 +5,7 @@ import type {
 	Config,
 	Configuration,
 	DetectorPreset,
+	IdentityPreset,
 	LlmConnection,
 	LoadedConfiguration,
 	PairedDevice
@@ -22,6 +23,7 @@ import {
 	telegramInput,
 	heartbeatInput
 } from '../../configuration.ts';
+import type { placeInput, providerInput } from '../../individuals.ts';
 import {
 	identifyCameras,
 	relocateCameras,
@@ -36,7 +38,15 @@ import { saveLlm, deleteLlm } from './llms.ts';
 import { savePhoneAlarm, deletePhoneAlarm } from './phone-alarm.ts';
 import { replaceConnections, replaceDetectorConfig, settingsRevision } from './advanced.ts';
 import { recordArchiveCheck, finishCameraSetup } from './camera-setup.ts';
-import { followPresets, forgetChangedPresets } from './followed-presets.ts';
+import {
+	applyIdentity,
+	followedIdentity,
+	followPresets,
+	forgetChangedPresets,
+	newerIdentity,
+	refitIdentity,
+	type Watched
+} from './followed-presets.ts';
 import type { SettingsDocument } from '../../advanced-settings.ts';
 
 interface Runtime {
@@ -54,6 +64,21 @@ interface LanguageSource {
 	saved(language: Locale | undefined): void;
 }
 
+/** What is marked per camera and place, with this place's mark on this camera, or without it for `null`. */
+function markedPlaces<Marks extends Record<string, Record<string, unknown>>>(
+	kept: Marks | undefined,
+	source: string,
+	place: string,
+	mark: unknown
+): Marks {
+	const marks = { ...kept?.[source] };
+	delete marks[place];
+	if (mark !== null) marks[place] = mark;
+	const marked: Record<string, Record<string, unknown>> = { ...kept, [source]: marks };
+	if (!Object.keys(marks).length) delete marked[source];
+	return marked as Marks;
+}
+
 /**
  * The settings of this installation and everything that may change them. Changes run one at a
  * time: read, change, check with the detector, save, then apply to the running detector.
@@ -63,15 +88,19 @@ export class ConfigurationStore {
 	private readonly files: SettingsFiles;
 	private runtime: () => Runtime | null;
 	private language?: LanguageSource;
+	private moved?: (from: string, to: string) => Promise<void>;
 
+	/** `moved` is told of a camera's old and new address before a change of it is saved. */
 	constructor(
 		files: SettingsPaths,
 		runtime: () => Runtime | null = () => null,
-		language?: LanguageSource
+		language?: LanguageSource,
+		moved?: (from: string, to: string) => Promise<void>
 	) {
 		this.files = new SettingsFiles(files);
 		this.runtime = runtime;
 		this.language = language;
+		this.moved = moved;
 	}
 
 	private async load(): Promise<LoadedConfiguration> {
@@ -158,7 +187,8 @@ export class ConfigurationStore {
 		});
 	}
 
-	private async persist(input: Configuration): Promise<void> {
+	/** With `restart` the detector starts again even when its settings stayed as they were. */
+	private async persist(input: Configuration, restart = false): Promise<void> {
 		const { config, app } = identifyCameras(normalizeConfiguration(input.config, input.app));
 		this.keepLanguage(app);
 		const previous = await this.files.savedConfig();
@@ -168,7 +198,7 @@ export class ConfigurationStore {
 		if (configChanged && config.detectors.length) await runtime?.validate(config);
 		await this.save({ config, app }, configChanged);
 		await this.files.remember({ config, app });
-		if (configChanged) await this.applySaved(config);
+		if (configChanged || restart) await this.applySaved(config);
 	}
 
 	private async applySaved(config: Config): Promise<void> {
@@ -184,11 +214,19 @@ export class ConfigurationStore {
 		}
 	}
 
-	private update<T>(change: (document: LoadedConfiguration) => T | Promise<T>): Promise<T> {
+	private update<T>(
+		change: (document: LoadedConfiguration) => T | Promise<T>,
+		restart = false
+	): Promise<T> {
 		return this.enqueue(async () => {
 			const document = await this.load();
+			const sources = new Map(document.app.streams.map(({ id, source }) => [id, source]));
 			const result = await change(document);
-			await this.persist(document);
+			for (const { id, source } of document.app.streams) {
+				const from = sources.get(id);
+				if (from !== undefined && from !== source) await this.moved?.(from, source);
+			}
+			await this.persist(document, restart);
 			return result;
 		});
 	}
@@ -280,6 +318,41 @@ export class ConfigurationStore {
 		});
 	}
 
+	/** Connect Agrigate, change its address or token, or turn it off with `null`; other providers stay. */
+	saveIdentityProvider(input: v.InferOutput<typeof providerInput>): Promise<void> {
+		return this.update(({ config }) => {
+			if (!config.individuals)
+				throw new ConfigurationError('Turn on identities before connecting an identity provider.');
+			const providers = config.individuals.providers;
+			if (!input) {
+				if (providers) delete providers.agrigate;
+				return;
+			}
+			if (!providers?.departure || !providers.finding)
+				throw new ConfigurationError('This identity preset names nobody at places.');
+			providers.agrigate = {
+				...providers.agrigate,
+				url: input.url,
+				token: input.token || null
+			};
+		});
+	}
+
+	/**
+	 * Mark where an individual comes out of a place of the identity provider in a camera's picture,
+	 * pass `'auto'` to find it automatically on that camera (forcing a detector restart because the
+	 * detector reads `exits.json` only on startup), or pass `null` to turn this camera off.
+	 */
+	savePlace({ camera, place, exit }: v.InferInput<typeof placeInput>): Promise<void> {
+		return this.update(({ config, app }) => {
+			const agrigate = config.individuals?.providers?.agrigate;
+			const source = app.streams.find((stream) => stream.id === camera)?.source;
+			if (!agrigate || !source) throw new ConfigurationError('This camera no longer exists.');
+			agrigate.exits = markedPlaces(agrigate.exits, source, place, exit);
+			if (!Object.keys(agrigate.exits).length) delete agrigate.exits;
+		}, exit === 'auto');
+	}
+
 	/** `presets` give the Telegram settings of a detector that follows one. */
 	saveDetector(
 		input: v.InferOutput<typeof detectorInput>,
@@ -298,6 +371,61 @@ export class ConfigurationStore {
 			const updated = followPresets(document, presets);
 			if (updated.length) await this.persist(document);
 			return updated;
+		});
+	}
+
+	/** Turn identities on as a preset sets them, or off with `null`. */
+	/**
+	 * Turn identities on as a preset sets them, or off with `null`. `watched` are the cameras its
+	 * detector follows individuals on; without them it stays on the ones it has. Without
+	 * `autoUpdate` identities that follow the preset already keep the settings they have, now and
+	 * when the preset gets newer ones.
+	 */
+	saveIdentity(preset: IdentityPreset | null, watched?: Watched, autoUpdate = true): Promise<void> {
+		return this.update((document) => {
+			const known = (source: string) => document.app.streams.some((item) => item.source === source);
+			applyIdentity(
+				document,
+				preset && !autoUpdate ? followedIdentity(document, preset) : preset,
+				watched && { ...watched, source: watched.source.filter(known) },
+				autoUpdate
+			);
+		});
+	}
+
+	/** Give identities that follow this preset its current settings; says whether they changed. */
+	followIdentity(preset: IdentityPreset): Promise<boolean> {
+		return this.enqueue(async () => {
+			const document = await this.load();
+			if (!newerIdentity(document, [preset])) return false;
+			applyIdentity(document, preset);
+			await this.persist(document);
+			return true;
+		});
+	}
+
+	/**
+	 * When the saved settings cannot be read, give identities that follow one of `presets` its
+	 * settings again; says whether that made them readable. A newer version may ask for other
+	 * identity settings than the one that saved them. The files as they were are kept beside them.
+	 */
+	refitIdentity(presets: () => Promise<IdentityPreset[]>): Promise<boolean> {
+		return this.enqueue(async () => {
+			try {
+				await this.load();
+				return false;
+			} catch (error) {
+				if (!(error instanceof ConfigurationError)) throw error;
+			}
+			const document = refitIdentity(
+				await this.files.savedConfig(),
+				await this.files.savedApp(),
+				await presets()
+			);
+			if (!document) return false;
+			await this.files.setAside();
+			await this.save(identifyCameras(document));
+			return true;
 		});
 	}
 

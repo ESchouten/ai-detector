@@ -8,6 +8,11 @@ from typing import Any, Literal
 from aidetector.adapters.inference.onnx import InferenceOptions
 from aidetector.configuration import OnnxConfig, YoloConfig
 
+# How many objects a picture can hold. Named, as the settings in `yolo` are, so an
+# Ultralytics upgrade cannot change it unnoticed: a model without suppression is
+# converted with this number built in.
+MAX_DETECTIONS = 300
+
 
 def export_arguments(
     config: YoloConfig,
@@ -27,7 +32,15 @@ def export_arguments(
         # The head without suppression, where a model has one: what its confidence
         # thresholds were chosen with. The SDK does not pick it by itself.
         "nms": False,
+        "max_det": MAX_DETECTIONS,
+        **_tracker_features(config),
     }
+
+
+def _tracker_features(config: YoloConfig) -> dict[str, Any]:
+    # The tracker tells neighbours apart by the model's finest feature map,
+    # which a converted model only returns when it was converted to.
+    return {"embed": 1} if config.tracking else {}
 
 
 def core_ml_arguments(config: YoloConfig) -> dict[str, Any]:
@@ -38,6 +51,8 @@ def core_ml_arguments(config: YoloConfig) -> dict[str, Any]:
         "quantize": 16,
         "imgsz": config.imgsz,
         "nms": False,
+        "max_det": MAX_DETECTIONS,
+        **_tracker_features(config),
     }
 
 

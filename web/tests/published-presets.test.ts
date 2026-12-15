@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import {
+	identityAvailable,
 	modelAvailable,
 	publishedPresets,
 	withPublished
 } from '../src/lib/server/configuration/published-presets.ts';
+import { cowIndividuals, readerRules } from './support/configuration.ts';
+import { temporaryDirectory } from './support/files.ts';
 
 const folder = 'https://presets.example.test/folder';
 const signal = () => AbortSignal.timeout(5000);
@@ -93,4 +99,72 @@ test('a model counts as available only when its address answers; a bare name is 
 	});
 	assert.equal(await modelAvailable(detector(model), signal()), false);
 	assert.equal(await modelAvailable(detector('yolo11n.pt'), signal()), true);
+});
+
+test('an identity counts as available only when every model it names answers', async (t) => {
+	const at = (name: string) => `https://models.example.test/${name}.onnx`;
+	publish(
+		t,
+		Object.fromEntries(['herd', 'likeness', 'finder', 'lines'].map((name) => [at(name), 'weights']))
+	);
+	const tag = (reader: string) => ({
+		finder: at('finder'),
+		lines: at('lines'),
+		reader,
+		...readerRules
+	});
+	const identity = (reader: string, model = 'yolo26m-seg.pt', likeness = at('likeness')) => {
+		const base = cowIndividuals({
+			model: at('herd'),
+			providers: { readers: { 'ear-tag': tag(reader) } }
+		});
+		return {
+			individuals: { ...base, pictures: { ...base.pictures, model: likeness } },
+			detector: { detection: { source: [] }, yolo: { model } }
+		};
+	};
+	assert.equal(await identityAvailable(identity('reader.onnx'), signal()), true);
+	assert.equal(await identityAvailable(identity(at('reader')), signal()), false);
+	// The likeness model (`pictures.model`) counts too.
+	assert.equal(
+		await identityAvailable(
+			identity('reader.onnx', 'yolo26m-seg.pt', at('missing-dinov2')),
+			signal()
+		),
+		false
+	);
+	// The model of the detector it brings counts too.
+	assert.equal(await identityAvailable(identity('reader.onnx', at('missing')), signal()), false);
+});
+
+test('cached URL models count as available offline without network probes', async (t) => {
+	const directory = await temporaryDirectory(t, 'detector-cached-models-');
+	const at = (name: string) => `https://models.example.test/${name}.onnx`;
+	const cache = async (url: string, content = 'weights') => {
+		const key = createHash('sha256').update(url).digest('hex').slice(0, 16);
+		const file = path.posix.basename(new URL(url).pathname);
+		await mkdir(path.join(directory, 'models', key), { recursive: true });
+		await writeFile(path.join(directory, 'models', key, file), content);
+	};
+	const asked = publish(t, {});
+	const base = cowIndividuals({ model: at('herd') });
+	const preset = {
+		individuals: { ...base, pictures: { ...base.pictures, model: at('likeness') } },
+		detector: { detection: { source: [] }, yolo: { model: 'https://models.example.test/seg.pt' } }
+	};
+	await cache(at('herd'));
+	await cache(at('likeness'));
+	await cache('https://models.example.test/seg.pt');
+
+	assert.equal(await identityAvailable(preset, signal(), directory), true);
+	assert.equal(await modelAvailable(preset.detector, signal(), directory), true);
+	assert.equal(asked.length, 0);
+
+	// An empty cached file is ignored and falls back to the network probe.
+	await cache(at('likeness'), '');
+	assert.equal(await identityAvailable(preset, signal(), directory), false);
+	assert.deepEqual(
+		asked.map((entry) => entry.url),
+		[at('likeness')]
+	);
 });

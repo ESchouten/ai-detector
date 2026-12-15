@@ -78,6 +78,39 @@ def test_tracker_ids_are_preserved_without_changing_context_frame_scores():
     assert observations[1].boxes[0].track_id == 7
 
 
+def test_tracked_boxes_of_outlined_classes_carry_their_segmentation_outline():
+    import torch
+
+    masks = torch.zeros((3, 64, 64))
+    masks[0, 22:38, 12:28] = 1
+    masks[1, 22:38, 36:48] = 1
+    masks[2, 22:38, 12:28] = 1
+    segmented = Results(
+        orig_img=np.zeros((64, 64, 3), dtype=np.uint8),
+        path="frame.jpg",
+        names={0: "cow", 1: "horse"},
+        boxes=np.asarray(
+            [
+                [10, 20, 30, 40, 7, 0.8, 0],
+                [35, 20, 50, 40, 8, 0.8, 1],
+                [10, 20, 30, 40, 9, 0.8, 0],
+            ],
+            dtype=np.float32,
+        ),
+        masks=masks,
+    )
+    classes = {0: ("cow", 0.5), 1: ("horse", 0.5)}
+
+    [cow, horse, _] = map_observations(
+        segmented, (frame(),), classes, outlined=frozenset({"cow"})
+    )[0].boxes
+    xs, ys = zip(*cow.outline, strict=True)
+    assert (min(xs), min(ys), max(xs), max(ys)) == (12, 22, 27, 37)
+    assert horse.outline == ()
+    unrequested = map_observations(segmented, (frame(),), classes)[0].boxes
+    assert all(box.outline == () for box in unrequested)
+
+
 def test_no_boxes_still_produce_unscored_observations_for_trailing_footage():
     observations = map_observations(result(), (frame(0), frame(1)), {0: ("cow", 0.5)})
     assert len(observations) == 2
@@ -146,6 +179,9 @@ def test_detector_batches_active_sources_without_tracking(confidence, classes, m
     assert model.calls[0]["batch"] == 2
     assert model.calls[0]["classes"] == classes
     assert model.calls[0]["conf"] == minimum
+    # Held, whatever the SDK's own defaults become.
+    held = {"iou": 0.7, "max_det": 300, "retina_masks": False}
+    assert model.calls[0].items() >= held.items()
     assert "persist" not in model.calls[0]
     assert len(model.calls) == 1
     assert model.calls[0]["source"][0] is latest.image
@@ -175,6 +211,24 @@ def test_tracking_preserves_source_slots_when_camera_is_temporarily_absent():
     assert second_batch.images[0] is first_frame.image
     assert second_batch.images[1] is second_frame.image
     assert all(call["persist"] and call["batch"] == 2 for call in model.calls)
+
+
+def test_tracking_tells_the_tracker_how_fast_each_source_runs():
+    model = Model()
+    detector = YoloDetector(
+        model,
+        YoloConfig(model="model.onnx", tracking=True),
+        ("one", "two"),
+        InferenceOptions(),
+    )
+    detector.detect({"one": (frame(0),), "two": (frame(0),)})
+    detector.detect({"one": (frame(0.1), frame(0.5))})
+    detector.detect({"one": (frame(0.5),), "two": (frame(4),)})
+    first, second, third = (call["source"].fps for call in model.calls)
+    # A first frame and a frame given again take next to no time.
+    assert first == [yolo.REPEATED, yolo.REPEATED]
+    assert second == [pytest.approx(2), yolo.REPEATED]
+    assert third == [yolo.REPEATED, pytest.approx(0.25)]
 
 
 def test_unknown_model_class_fails_with_available_names():
@@ -283,10 +337,15 @@ def test_real_onnx_yolo_batching_tracking_and_session_lifetime(
             second = detector.detect({"1": (later,)})
             assert set(first) == {"0", "1"}
             assert set(second) == {"1"}
-            assert first["0"][0].confidence == {"cow": pytest.approx(0.9)}
+            # The tracker shows an object from the second frame it is seen in.
+            seen = {"cow": pytest.approx(0.9)}
+            assert first["0"][0].confidence == ({} if tracking else seen)
+            assert second["1"][0].confidence == seen
             assert second["1"][0].date == later.date
             assert second["1"][0].boxes[0].x1 == 10
             assert (second["1"][0].boxes[0].track_id is not None) is tracking
+            # Naming the tracker builds no second backend.
+            assert detector.model.predictor.args.tracker == yolo.TRACKER
             assert len(sessions) == 1
             assert "ONNX model providers: ['CPUExecutionProvider']" in caplog.text
             assert "image tensor processing: cpu; I/O binding: False" in caplog.text

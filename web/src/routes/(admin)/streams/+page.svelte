@@ -1,26 +1,48 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { Cctv, Plus } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Empty from '$lib/components/ui/empty';
 	import CameraPicture from '$lib/components/camera-picture.svelte';
 	import FilterChips from '$lib/components/filter-chips.svelte';
+	import LiveNaming from '$lib/components/live-naming.svelte';
 	import MonitoringBanner from '$lib/components/monitoring-banner.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
 	import Pill from '$lib/components/pill.svelte';
 	import StatusDot from '$lib/components/status-dot.svelte';
+	import { plural } from '$lib/format';
+	import { isSeenFresh } from '$lib/individuals';
+	import type { Identity } from '$lib/live-preview';
 	import { cameraStatusBadge } from '$lib/monitoring';
 	import { getCameras } from '$lib/remote/camera.remote';
 	import { getDetectorPresets } from '$lib/remote/detector.remote';
+	import { getSeenAcross } from '$lib/remote/identities.remote';
 	import { useRuntimeStatus } from '$lib/hooks/runtime-status.svelte';
 	import CameraHistory from './camera-history.svelte';
 	const cameras = $derived(await getCameras());
 	const { presets } = await getDetectorPresets();
+	const seenAcross = $derived(await getSeenAcross());
+	const seenByCamera = $derived(new Map(seenAcross.cameras.map((entry) => [entry.id, entry])));
 	const monitor = useRuntimeStatus();
 	const runtime = $derived(monitor.runtime);
 	const stale = $derived(monitor.stale);
 	const dots = { ok: 'ok', warn: 'warn', bad: 'bad', neutral: 'idle' } as const;
 	let view = $state<'live' | 'history'>('live');
+	// The individual whose pill was tapped, to say who it is.
+	let naming = $state<Identity | null>(null);
+	let now = $state(Date.now());
+	const SEEN_REFRESH = 5_000;
+	onMount(() => {
+		const timer = setInterval(() => {
+			now = Date.now();
+			if (view !== 'live' || naming || document.hidden) return;
+			void getSeenAcross()
+				.refresh()
+				.catch(() => undefined);
+		}, SEEN_REFRESH);
+		return () => clearInterval(timer);
+	});
 </script>
 
 <section class="page">
@@ -52,12 +74,19 @@
 		<ul class="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
 			{#each cameras as camera (camera.id)}
 				{@const status = runtime.cameras.find((item) => item.id === camera.id)}
+				{@const cameraSeen = seenByCamera.get(camera.id)}
 				{@const badge = camera.monitored
 					? cameraStatusBadge(status, runtime, stale)
 					: { label: 'Live view only', tone: 'neutral' as const }}
 				<li class="flex min-w-0 flex-col gap-2">
 					<div class="group relative">
-						<CameraPicture id={camera.id} label={camera.label} monitored={camera.monitored}>
+						<CameraPicture
+							id={camera.id}
+							label={camera.label}
+							monitored={camera.monitored}
+							onpill={(box) => (naming = box.identity)}
+							selected={naming?.sighting}
+						>
 							{#snippet caption()}
 								<div
 									class="flex w-full min-w-0 flex-wrap items-end justify-between gap-x-3 gap-y-1.5"
@@ -85,6 +114,21 @@
 							aria-label={`Open ${camera.label}`}
 						></a>
 					</div>
+					{#if camera.monitored && cameraSeen && isSeenFresh(cameraSeen.updated, now) && (cameraSeen.individuals.length || cameraSeen.unnamed > 0)}
+						<div class="flex flex-wrap items-center gap-1.5">
+							{#each cameraSeen.individuals as individual (individual.name)}
+								<Pill tone="neutral">{individual.name}</Pill>
+							{/each}
+							{#if cameraSeen.unnamed > 0}
+								<span class="text-xs text-muted-foreground">
+									{cameraSeen.individuals.length ? '+' : ''}{plural(cameraSeen.unnamed, [
+										'# unnamed',
+										'# unnamed'
+									])}
+								</span>
+							{/if}
+						</div>
+					{/if}
 					{#if status?.error}
 						<p role="alert" class="text-sm break-words text-danger-foreground">{status.error}</p>
 					{/if}
@@ -96,6 +140,7 @@
 				</li>
 			{/each}
 		</ul>
+		<LiveNaming bind:identity={naming} />
 	{:else}
 		<Empty.Root class="border border-dashed">
 			<Empty.Header>

@@ -379,3 +379,83 @@ test('missing media and unsupported resources return 404', async (t) => {
 		);
 	}
 });
+
+test('filtering by individual honors live name overrides, ignores candidates, paginates, and survives review updates', async (t) => {
+	const { root, archive } = await fixture(t);
+	const event_id = 'e'.repeat(32);
+	async function writeRecording(
+		ts: string,
+		individuals: {
+			track: number;
+			label: string;
+			sighting: string;
+			name: string | null;
+			candidates: { name: string; score: number }[];
+		}[],
+		extra: Record<string, unknown> = {}
+	) {
+		const folder = path.join(root, 'cow', 'approved', ts);
+		await mkdir(folder, { recursive: true });
+		await writeFile(
+			path.join(folder, 'metadata.json'),
+			JSON.stringify({ ...metadata, timestamp: ts, individuals, ...extra })
+		);
+	}
+	const sRecorded = '1'.repeat(32);
+	const sRenamed = '2'.repeat(32);
+	const sNamedLater = '3'.repeat(32);
+	const sCandidate = '4'.repeat(32);
+	const sDeleted = '5'.repeat(32);
+	await writeRecording(
+		'2026-09-22T12-00-00.000000',
+		[{ track: 1, label: 'cow', sighting: sRecorded, name: 'Bella', candidates: [] }],
+		{ event_id }
+	);
+	await writeRecording('2026-09-22T11-00-00.000000', [
+		{ track: 2, label: 'cow', sighting: sRenamed, name: 'Bella', candidates: [] }
+	]);
+	await writeRecording('2026-09-22T10-30-00.000000', [
+		{ track: 3, label: 'cow', sighting: sNamedLater, name: null, candidates: [] }
+	]);
+	await writeRecording('2026-09-22T09-30-00.000000', [
+		{ track: 4, label: 'cow', sighting: sDeleted, name: 'Bella', candidates: [] }
+	]);
+	await writeRecording('2026-09-22T09-00-00.000000', [
+		{
+			track: 5,
+			label: 'cow',
+			sighting: sCandidate,
+			name: null,
+			candidates: [{ name: 'Bella', score: 0.42 }]
+		}
+	]);
+	const overrides: Record<string, string | null> = {
+		[sRenamed]: 'Clara',
+		[sNamedLater]: 'Bella',
+		[sDeleted]: null
+	};
+	const nameOf = (id: string) => (Object.hasOwn(overrides, id) ? overrides[id] : undefined);
+	const first = await archive.page({ individual: 'Bella', offset: 0, limit: 1 }, nameOf);
+	const second = await archive.page(
+		{ individual: 'Bella', offset: first.nextOffset, limit: 2 },
+		nameOf
+	);
+	assert.equal(first.hasMore, true);
+	assert.equal(second.hasMore, false);
+	assert.deepEqual(
+		[...first.items, ...second.items].map((item) => item.timestamp),
+		['2026-09-22T12-00-00.000000', '2026-09-22T10-30-00.000000']
+	);
+	assert.deepEqual(
+		(await archive.locations({ individual: 'Clara' }, nameOf)).map((item) => item.timestamp),
+		['2026-09-22T11-00-00.000000']
+	);
+	// Updating a review via saveReview must keep cached individuals intact.
+	assert.equal(await archive.reviewEvent(event_id, false, 'telegram'), true);
+	assert.deepEqual(
+		(await archive.locations({ stage: 'rejected', individual: 'Bella' }, nameOf)).map(
+			(item) => item.timestamp
+		),
+		['2026-09-22T12-00-00.000000']
+	);
+});

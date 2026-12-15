@@ -26,7 +26,8 @@ function diagnosticRedactor(...documents: unknown[]) {
 		if (value && typeof value === 'object')
 			return Object.fromEntries(
 				Object.entries(value).map(([key, item]) => [
-					key,
+					// A camera's address names its detection area and its places.
+					sanitizeTextForLogs(key),
 					settings(
 						item,
 						// Whoever has the health check's or a webhook's address can ping it.
@@ -43,13 +44,78 @@ function diagnosticRedactor(...documents: unknown[]) {
 	}
 	const redacted = documents.map((document) => settings(document));
 	const ordered = Array.from(secrets).sort((a, b) => b.length - a.length);
-	return {
-		documents: redacted,
-		text(value: string) {
-			for (const secret of ordered) value = value.replaceAll(secret, '***');
-			return sanitizeTextForLogs(stripVTControlCharacters(value));
+	function text(input: string): string {
+		for (const secret of ordered) input = input.replaceAll(secret, '***');
+		return sanitizeTextForLogs(stripVTControlCharacters(input));
+	}
+	function value(item: unknown): unknown {
+		if (typeof item === 'string') return text(item);
+		if (Array.isArray(item)) return item.map(value);
+		if (item && typeof item === 'object')
+			return Object.fromEntries(
+				Object.entries(item).map(([key, entry]) => [text(key), value(entry)])
+			);
+		return item;
+	}
+	return { documents: redacted, text, value };
+}
+
+type DiagnosticRedactor = ReturnType<typeof diagnosticRedactor>;
+
+const INDIVIDUAL_JSON_FILES = ['exits.json', 'places.json'] as const;
+const INDIVIDUAL_JSONL_FILES = [
+	'agrigate.jsonl',
+	'agrigate.jsonl.1',
+	'passages.jsonl',
+	'passages.jsonl.1'
+] as const;
+
+function redactJsonl(content: string, redact: DiagnosticRedactor): string {
+	return content
+		.split(/\r?\n/)
+		.map((line) => {
+			if (!line) return '';
+			try {
+				return JSON.stringify(redact.value(JSON.parse(line)));
+			} catch {
+				return redact.text(line);
+			}
+		})
+		.join('\n');
+}
+
+async function* individualDiagnosticFiles(
+	directory: string,
+	redact: DiagnosticRedactor
+): AsyncGenerator<ZipEntry> {
+	const individuals = path.join(directory, 'individuals');
+	for (const name of INDIVIDUAL_JSON_FILES) {
+		try {
+			const raw = await readFile(path.join(individuals, name), 'utf8');
+			yield {
+				name: `individuals/${name}`,
+				content: JSON.stringify(redact.value(JSON.parse(raw)), null, 2)
+			};
+		} catch (error) {
+			if (!isMissingFile(error))
+				yield {
+					name: `individuals/${name}`,
+					content: JSON.stringify({ unreadable: (error as Error).name }, null, 2)
+				};
 		}
-	};
+	}
+	for (const name of INDIVIDUAL_JSONL_FILES) {
+		try {
+			const content = await readFile(path.join(individuals, name), 'utf8');
+			yield { name: `individuals/${name}`, content: redactJsonl(content, redact) };
+		} catch (error) {
+			if (!isMissingFile(error))
+				yield {
+					name: `individuals/${name}`,
+					content: JSON.stringify({ unreadable: (error as Error).name })
+				};
+		}
+	}
 }
 
 async function entries(directory: string) {
@@ -111,6 +177,8 @@ export async function* diagnosticFiles(
 			content: redact.text(await readFile(path.join(directory, 'logs', entry.name), 'utf8'))
 		};
 	}
+	// Individual exit-finding, provider and causal passage diagnostics (never images or sightings).
+	yield* individualDiagnosticFiles(directory, redact);
 	// TensorRT engines and the models Windows ML compiled: the eight latest build logs of each.
 	for (const [folder, name] of [
 		['tensorrt', 'tensorrt'],

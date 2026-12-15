@@ -400,3 +400,27 @@ def test_place_provider_rules_are_optional_paired_and_required_for_agrigate():
 
     connected = IndividualsConfig(**(base | {"providers": full | {"agrigate": {}}}))
     assert connected.providers.agrigate is not None
+
+
+def test_a_reader_reads_the_herds_numbers_only_with_agrigate():
+    tag = {"finder": "finder.onnx", "lines": "lines.onnx", "reader": "reader.onnx"}
+    tag |= READER_RULES | {"herd": True}
+    base = cow()
+    full = base["providers"]
+    with pytest.raises(ValidationError):
+        IndividualsConfig(
+            **(base | {"providers": full | {"readers": {"ear-tag": tag}}})
+        )
+    herd = IndividualsConfig(
+        **(base | {"providers": full | {"agrigate": {}, "readers": {"ear-tag": tag}}})
+    )
+    assert herd.providers.readers["ear-tag"].herd
+    # Without it, a reader names by what it reads, as before.
+    tag["herd"] = False
+    assert (
+        not IndividualsConfig(
+            **(base | {"providers": full | {"readers": {"ear-tag": tag}}})
+        )
+        .providers.readers["ear-tag"]
+        .herd
+    )

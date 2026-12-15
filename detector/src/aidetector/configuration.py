@@ -382,9 +382,16 @@ class ReaderConfig(_ConfigModel):
         "carries its name, such as a tag, as a path or an http(s) URL ending "
         "in .onnx."
     )
-    lines: OnnxFile = Field(
+    lines: OnnxFile | None = Field(
+        default=None,
         description="ONNX model that finds the lines of text on what was found, "
-        "as a path or an http(s) URL ending in .onnx."
+        "as a path or an http(s) URL ending in .onnx. Without it, what was found "
+        "is a yellow tag, as cows wear: it is straightened on its yellow and read "
+        "the four ways up, on four strips of it, since the large digits sit "
+        "lowest; in an infrared picture, without colour, the finds are the light "
+        "patches a tag gives. Then, with `herd`, a read the reader is not sure "
+        "of is the animal whose number fits its characters best, when that is "
+        "at least ten in a hundred and thirty times likelier than the next.",
     )
     reader: OnnxFile = Field(
         description="ONNX model that reads a line of text, as a path or an "
@@ -428,11 +435,40 @@ class ReaderConfig(_ConfigModel):
         "is least sure of, for the read to count."
     )
     reads_min: PositiveInt = Field(
-        description="Pictures a name must be read on so, to be the individual's name."
+        description="Pictures a name must be read on so, to be the individual's "
+        "name. Reading yellow tags with `herd`, two are enough when the reader "
+        "was sure of one of them by itself, and one when the digits it is sure "
+        "of fit only one animal."
     )
     kept_max: PositiveInt = Field(
         description="The tallest finds of a track that are kept as pictures, to "
         "train a reader with."
+    )
+    herd: bool = Field(
+        default=False,
+        description="Count only a read that is the number of one animal of the "
+        "herd Agrigate's farm service knows, and name her by her number there, "
+        "the number its places name her by, so that a reader and a place never "
+        "give one individual two names. A read is an animal's when it is her "
+        "work number, or the end of her life number without its last "
+        "character, the check digit, such as the four digits on a Dutch ear "
+        "tag. A read that is no animal's, or more than one's, does not count. "
+        "Requires `agrigate`.",
+    )
+    whole_picture: bool = Field(
+        default=False,
+        description="Look for what carries a name in the whole picture, every "
+        "`interval` seconds per camera, rather than in each individual's, and "
+        "give a find to the one individual it hangs on; a find on two, or "
+        "within another's box, is nobody's. The finder then sees the whole "
+        "camera picture, so the detector keeps it at the camera's own width "
+        "(`frames_width`) for the reader to see the characters sharp.",
+    )
+    cameras: list[NonEmptyString] | None = Field(
+        default=None,
+        description="The camera sources this reader reads on, of those whose "
+        "detector follows the individuals; all of them unless given. An empty "
+        "list reads on none, so the reader is off.",
     )
 
     @field_validator("pattern")
@@ -618,6 +654,14 @@ class ProvidersConfig(_ConfigModel):
         if taken := {"person", "agrigate"} & value.keys():
             raise ValueError(f"A reader cannot be called {min(taken)}")
         return value
+
+    @model_validator(mode="after")
+    def herd_from_agrigate(self) -> ProvidersConfig:
+        if self.agrigate is None and any(
+            reader.herd for reader in self.readers.values()
+        ):
+            raise ValueError("A reader that reads the herd's numbers needs agrigate")
+        return self
 
     @model_validator(mode="after")
     def place_rules_complete(self) -> ProvidersConfig:

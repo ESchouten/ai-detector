@@ -13,7 +13,7 @@ from aidetector.adapters.exporters.disk import DiskExporter
 from aidetector.adapters.exporters.telegram import TelegramExporter
 from aidetector.adapters.exporters.webhook import WebhookExporter
 from aidetector.adapters.health import Healthcheck
-from aidetector.adapters.individuals.agrigate import Agrigate
+from aidetector.adapters.individuals.agrigate import Agrigate, Herd
 from aidetector.adapters.individuals.embedding import (
     EmbeddingModel,
     input_size,
@@ -163,14 +163,28 @@ def _individuals_models(
             raise RuntimeError(message)
         return path
 
-    # Opened before the inference runtime: they run on the processor.
+    # Opened before the inference runtime: they run on the processor, but for
+    # readers of yellow tags, which open again on the accelerator.
     pictures = file(config.pictures.model)
     likeness = EmbeddingModel(
         pictures, model_key(pictures), config.pictures.size, processor=True
     )
+    farm = config.providers.agrigate
+    herd = (
+        Herd(farm)
+        if farm is not None
+        and any(rules.herd for rules in config.providers.readers.values())
+        else None
+    )
     readers: dict[str, Reader] = {
         name: TextReader(
-            rules, file(rules.finder), file(rules.lines), file(rules.reader)
+            rules,
+            file(rules.finder),
+            None if rules.lines is None else file(rules.lines),
+            file(rules.reader),
+            herd.name_of if herd is not None and rules.herd else None,
+            herd.tags if herd is not None and rules.herd else None,
+            accelerated=True,
         )
         for name, rules in config.providers.readers.items()
     }

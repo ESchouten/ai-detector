@@ -344,6 +344,30 @@ const fraction = v.pipe(v.number(), v.minValue(0), v.maxValue(1));
 const areaInput = v.array(v.tuple([fraction, fraction]));
 
 /** Where an individual comes out of a place, in a camera's picture. */
+/** The cameras, of those that follow the individuals, that tags are read on; none turns reading off. */
+export const readerCamerasInput = v.array(v.pipe(v.string(), v.minLength(1)));
+
+/**
+ * An individual a reader names: with the herd an animal of it and the number on her tag, without it
+ * a number read; with how many sightings carry the name and the newest of them.
+ */
+export interface ReadName {
+	name: string;
+	tag: string | null;
+	count: number;
+	latest: Sighting | null;
+}
+
+/** What the Identities page shows of the readers of tags, when a reader is set. */
+export interface ReadersPanel {
+	cameras: { id: string; label: string; reading: boolean }[];
+	/** Whether reads are the herd's numbers, as when Agrigate is connected. */
+	herd: boolean;
+	/** Why the herd is not known, when it is asked for. */
+	problem: ProviderProblem | null;
+	names: ReadName[];
+}
+
 export const placeInput = v.object({
 	camera: v.string(),
 	place: v.pipe(v.string(), v.trim(), v.minLength(1)),

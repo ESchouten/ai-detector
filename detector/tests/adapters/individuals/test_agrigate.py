@@ -6,7 +6,7 @@ from time import monotonic, sleep
 import pytest
 
 from aidetector.adapters.individuals import agrigate as agrigate_module
-from aidetector.adapters.individuals.agrigate import Agrigate
+from aidetector.adapters.individuals.agrigate import Agrigate, Herd
 from aidetector.configuration import AgrigateConfig
 from tests.support.farm_service import FarmService, allow_local_connections
 
@@ -280,3 +280,58 @@ def test_event_log_rotates_and_io_errors_do_not_break_polling(tmp_path, caplog):
         (at(10), "73", "visitEnded"),
     ]
     assert caplog.text.count("Cannot write Agrigate log") == 1
+
+
+def animal(number, life="", work=""):
+    return {"number": number, "name": "", "lifeNumber": life, "workNumber": work}
+
+
+def test_a_read_is_the_number_of_the_one_animal_whose_life_number_ends_in_it(farm):
+    farm.animals = [
+        animal("45", "NL 673122467 5"),
+        animal("12", "NL 673125359 1"),
+        animal("7", "DE 0123456789", work="88"),
+        animal("31", "NL 100005359 4"),
+        animal("", "NL 999990001 2"),
+    ]
+    herd = Herd(AgrigateConfig(url=farm.url))
+    # The four digits before the check digit, as on a Dutch ear tag.
+    assert herd.name_of("2467") == "45"
+    # The whole life number but its check digit, or a work number, too.
+    assert herd.name_of("6731224675") is None
+    assert herd.name_of("673122467") == "45"
+    assert herd.name_of("88") == "7"
+    # No animal's, or more than one's, is nobody's.
+    assert herd.name_of("2468") is None
+    assert herd.name_of("5359") is None
+    # Too short to be the end of a life number, and an animal without a number.
+    assert herd.name_of("67") is None
+    assert herd.name_of("0001") is None
+    assert farm.herd_asked == 1
+
+
+def test_the_herd_is_asked_again_when_it_is_old_and_not_while_it_refuses(
+    caplog, monkeypatch
+):
+    caplog.set_level(logging.INFO)
+    farm = FarmService(token="farm-secret")
+    farm.animals = [animal("45", "NL 673122467 5")]
+    with farm.serving():
+        refused = Herd(AgrigateConfig(url=farm.url, token="other"))
+        assert refused.name_of("2467") is None
+        assert refused.name_of("2467") is None
+        herd = Herd(AgrigateConfig(url=farm.url, token="farm-secret"))
+        assert herd.name_of("2467") == "45"
+        # Known for a while: a calf named 46 since is not asked for yet.
+        farm.animals = [animal("46", "NL 673122467 5")]
+        assert herd.name_of("2467") == "45"
+        monkeypatch.setattr(agrigate_module, "HERD_KEPT", 0)
+        fresh = Herd(AgrigateConfig(url=farm.url, token="farm-secret"))
+        assert fresh.name_of("2467") == "46"
+        farm.animals = [animal("47", "NL 673122467 5")]
+        assert fresh.name_of("2467") == "47"
+    # The refused one waits before it asks again, and says so once.
+    assert farm.herd_asked == 3
+    assert caplog.text.count("it refuses the token") == 1
+    assert "Agrigate knows 1 animals" in caplog.text
+    assert "farm-secret" not in caplog.text

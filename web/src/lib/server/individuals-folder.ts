@@ -217,6 +217,35 @@ export class IndividualsFolder {
 	}
 
 	/**
+	 * Per name the given readers read, how many sightings carry it and the newest of them; a name a
+	 * person took off or changed is not theirs any more.
+	 */
+	async readNames(readers: string[]): Promise<Map<string, { count: number; latest: Sighting }>> {
+		const { own, provided, discarded } = await this.#given();
+		const counts = new Map<string, number>();
+		for (const [id, given] of Object.entries(provided)) {
+			if (id in own || discarded.has(id) || !readers.includes(given.by)) continue;
+			counts.set(given.name, (counts.get(given.name) ?? 0) + 1);
+		}
+		const readOnly = Object.fromEntries(
+			Object.entries(provided).filter(([, given]) => readers.includes(given.by))
+		);
+		const latest = await this.#latestForNames(
+			new Set(counts.keys()),
+			{},
+			readOnly,
+			new Set([...discarded, ...Object.keys(own)]),
+			new Set()
+		);
+		return new Map(
+			[...latest].map(([name, sighting]) => [
+				name,
+				{ count: counts.get(name) ?? 0, latest: sighting }
+			])
+		);
+	}
+
+	/**
 	 * Suspect provider-named sightings still awaiting review, skipping any already named,
 	 * unnamed, or discarded by a person, each paired with a reference sighting of the suggested
 	 * individual when one exists.

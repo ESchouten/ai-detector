@@ -11,7 +11,7 @@ import {
 	placeCameraMode,
 	placeInput
 } from '../src/lib/individuals.ts';
-import { agrigatePlaces } from '../src/lib/server/agrigate.ts';
+import { agrigateHerd, agrigatePlaces } from '../src/lib/server/agrigate.ts';
 import {
 	identityVersion,
 	newerIdentity,
@@ -421,6 +421,8 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 	});
 	await store.saveIdentityProvider(connection);
 	assert.deepEqual(await agrigate(), { url: connection.url, token: null });
+	// The reader reads the herd's numbers then, so a tag and a robot give a cow one name.
+	assert.equal((await store.read()).config.individuals?.providers?.readers?.['ear-tag'].herd, true);
 
 	const [camera] = (await store.read()).app.streams;
 	const exit: [number, number] = [0.45, 0.4];
@@ -538,7 +540,12 @@ test('identities are turned on from a preset and follow it, while Agrigate stays
 	saved = await store.read();
 	assert.deepEqual(saved.config.individuals, {
 		...newer.individuals,
-		providers: { departure, finding, readers, agrigate }
+		providers: {
+			departure,
+			finding,
+			readers: { 'ear-tag': { ...readers['ear-tag'], herd: true } },
+			agrigate
+		}
 	});
 	assert.equal(saved.app.identity?.presetVersion, identityVersion(newer.individuals));
 	assert.equal(await store.followIdentity(newer), false);
@@ -1231,4 +1238,142 @@ test('overview reports hasColour and namingNotice handles day, night and IR-only
 	);
 	assert.equal(namingNotice(true, irOnly, { threshold: null, gray: { threshold: 0.28 } }), null);
 	assert.equal(namingNotice(true, mixed, { threshold: 0.3, gray: { threshold: 0.28 } }), null);
+});
+
+test('the herd is listed by number with the number on each ear tag, or it is said why not', async (t) => {
+	let answer: () => Response = () =>
+		Response.json({
+			animals: [
+				{ number: '45', lifeNumber: 'NL 673122467 5', workNumber: '' },
+				{ number: '7', lifeNumber: 'DE 0123456789', workNumber: '88' },
+				{ number: '112', lifeNumber: 'NL 100005359 4' },
+				{ number: '', lifeNumber: 'NL 999990001 2' },
+				{ number: '12', lifeNumber: null }
+			]
+		});
+	const requests: string[] = [];
+	t.mock.method(globalThis, 'fetch', async (url: string) => {
+		requests.push(url);
+		return answer();
+	});
+	assert.deepEqual(await agrigateHerd({ url: 'http://farm.local:8099/' }), [
+		{ number: '7', tag: '88' },
+		{ number: '12', tag: '' },
+		{ number: '45', tag: '2467' },
+		{ number: '112', tag: '5359' }
+	]);
+	assert.deepEqual(requests, ['http://farm.local:8099/api/cow/animals']);
+	answer = () => Response.json({}, { status: 401 });
+	assert.equal(await agrigateHerd({}), 'token');
+	answer = () => {
+		throw new TypeError('fetch failed');
+	};
+	assert.equal(await agrigateHerd({}), 'unreachable');
+});
+
+test('who a reader named is counted per name with the newest sighting, unless a person changed it', async (t) => {
+	const directory = await temporaryDirectory(t, 'individuals-');
+	const folder = new IndividualsFolder(directory);
+	await sighting(directory, id('1'), '2026-10-01T12:00:00');
+	await sighting(directory, id('2'), '2026-10-02T12:00:00');
+	await sighting(directory, id('3'), '2026-10-03T12:00:00');
+	await sighting(directory, id('4'), '2026-10-04T12:00:00');
+	const given = (name: string, by: string) => ({ name, by });
+	await writeFile(
+		path.join(directory, 'provided.json'),
+		JSON.stringify({
+			version: 1,
+			names: {
+				[id('1')]: given('45', 'ear-tag'),
+				[id('2')]: given('45', 'ear-tag'),
+				[id('3')]: given('12', 'ear-tag'),
+				[id('4')]: given('45', 'agrigate')
+			}
+		})
+	);
+	const read = async () =>
+		Object.fromEntries(
+			[...(await folder.readNames(['ear-tag']))].map(([name, { count, latest }]) => [
+				name,
+				[count, latest.id]
+			])
+		);
+	assert.deepEqual(await read(), { '45': [2, id('2')], '12': [1, id('3')] });
+	await folder.name([id('2')], '46');
+	await folder.unname([id('3')]);
+	assert.deepEqual(await read(), { '45': [1, id('1')] });
+});
+
+test('ear tags are read on the cameras chosen, and read as the herd’s numbers while Agrigate is connected', async (t) => {
+	const { files, store } = await settingsStore(t);
+	const sources = ['rtsp://camera.local/barn', 'rtsp://camera.local/exit'];
+	const detector = {
+		detection: { source: sources },
+		yolo: { model: 'cows-seg.onnx', task: 'segment', tracking: true }
+	};
+	const reader = {
+		finder: 'finder.onnx',
+		lines: 'lines.onnx',
+		reader: 'reader.onnx',
+		...readerRules
+	};
+	await writeJson(files.config, {
+		detectors: [detector],
+		individuals: cowIndividuals({ providers: { readers: { 'ear-tag': reader } } })
+	});
+	await writeJson(files.app, {});
+	const tags = async () => (await store.read()).config.individuals?.providers?.readers?.['ear-tag'];
+	const [barn, exit] = (await store.read()).app.streams;
+
+	await store.saveReaderCameras([barn.id]);
+	assert.deepEqual((await tags())?.cameras, [sources[0]]);
+	await store.saveReaderCameras([]);
+	assert.deepEqual((await tags())?.cameras, []);
+	// On every camera is the default, which a camera added later follows too.
+	await store.saveReaderCameras([exit.id, barn.id]);
+	assert.equal('cameras' in (await tags())!, false);
+	await assert.rejects(store.saveReaderCameras(['removed']), /no longer exists/);
+
+	await store.saveIdentityProvider({ url: 'http://192.168.1.20:8099', token: '' });
+	assert.equal((await tags())?.herd, true);
+	await store.saveReaderCameras([barn.id]);
+	const moved = 'rtsp://camera.local/moved';
+	await store.saveCamera({ id: barn.id, source: moved, label: 'Barn' });
+	assert.deepEqual((await tags())?.cameras, [moved]);
+	await store.saveIdentityProvider(null);
+	assert.deepEqual(await tags(), { ...reader, cameras: [moved] });
+});
+
+test('what an installation chose of its readers is its own, kept when the preset gets newer settings', async (t) => {
+	const { files, store } = await settingsStore(t);
+	const sources = ['rtsp://camera.local/barn', 'rtsp://camera.local/exit'];
+	await writeJson(files.config, { detectors: [] });
+	await writeJson(files.app, {});
+	for (const source of sources) await store.saveCamera({ source, label: source.slice(-4) });
+	const reader = {
+		finder: 'finder.onnx',
+		lines: 'lines.onnx',
+		reader: 'reader.onnx',
+		...readerRules
+	};
+	const preset = (confidence: number) =>
+		identityFromFile('cow.json', {
+			individuals: cowIndividuals({
+				providers: { readers: { 'ear-tag': { ...reader, confidence } } }
+			}),
+			detector: { yolo: { model: 'cows-seg.onnx', task: 'segment', tracking: true } }
+		});
+	const cow = preset(0.9);
+	await store.saveIdentity(cow, { source: sources });
+	await store.saveIdentityProvider({ url: 'http://192.168.1.20:8099', token: '' });
+	const [barn] = (await store.read()).app.streams;
+	await store.saveReaderCameras([barn.id]);
+	// Choosing cameras and connecting Agrigate is not a change to what the preset set.
+	assert.equal(newerIdentity(await store.read(), [cow]), undefined);
+
+	const newer = preset(0.95);
+	assert.equal(await store.followIdentity(newer), true);
+	assert.deepEqual((await store.read()).config.individuals?.providers?.readers, {
+		'ear-tag': { ...reader, confidence: 0.95, herd: true, cameras: [sources[0]] }
+	});
 });

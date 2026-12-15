@@ -50,7 +50,13 @@ from aidetector.adapters.individuals.passages import (
     new_passage_id,
 )
 from aidetector.adapters.individuals.places import ProviderPlace
-from aidetector.adapters.individuals.readers import Reader, Readings, around, worn
+from aidetector.adapters.individuals.readers import (
+    Reader,
+    Reading,
+    Readings,
+    around,
+    worn,
+)
 from aidetector.adapters.individuals.records import (
     CameraSeen,
     Finding,
@@ -536,6 +542,32 @@ def _place_at(places: Sequence[tuple[datetime, Place]], date: datetime) -> Place
     return near[1]
 
 
+def _owner(
+    reading: Reading, everyone: Sequence[BoundingBox], margin: float
+) -> BoundingBox | None:
+    """The one individual a find in the whole picture hangs on: worn by exactly
+    one, and within no other's box with its margin, since a tag of one cow
+    standing against another is within both."""
+    cx = (reading.box[0] + reading.box[2]) / 2
+    cy = (reading.box[1] + reading.box[3]) / 2
+    wearing, near = [], 0
+    for box in everyone:
+        across, down = margin * (box.x2 - box.x1), margin * (box.y2 - box.y1)
+        if (
+            box.x1 - across <= cx < box.x2 + across
+            and box.y1 - down <= cy < box.y2 + down
+        ):
+            near += 1
+        outline = np.asarray(box.outline, np.int32).reshape(-1, 2)
+        if (
+            worn(reading, outline)
+            if len(outline) >= 3
+            else box.x1 <= cx < box.x2 and box.y1 <= cy < box.y2
+        ):
+            wearing.append(box)
+    return wearing[0] if len(wearing) == 1 and near == 1 else None
+
+
 class TrackIdentifier:
     """One detector's view of the register; its tracker's IDs mean nothing elsewhere.
 
@@ -573,6 +605,8 @@ class TrackIdentifier:
         # Per source and place, what was last kept of finding its exit.
         self._findings: dict[tuple[str, str], Finding] = {}
         self._tracks: dict[str, dict[int, _Track]] = {}
+        # When each reader last searched each camera's whole picture.
+        self._scanned: dict[tuple[str, str], datetime] = {}
         # Per source, what was last written of how its places' naming goes.
         self._tallies: dict[str, dict[str, tuple[int, int]]] = {}
         # Per source, old_track_id -> new_track_id after followed-track handover,
@@ -1306,15 +1340,18 @@ class TrackIdentifier:
         track: _Track,
         observation: Observation,
         box: BoundingBox,
-    ) -> None:
+        defer: bool = False,
+    ):
         """Read one more picture of a saved track, at the size the camera gave
         it and with a margin, since a box leaves out what sticks out, such as
-        ears, when the readers have time."""
-        if (
-            min(box.x2 - box.x1, box.y2 - box.y1) < SIDE_MIN
-            or not self.register.reading.free
+        ears, when the readers have time.
+
+        With `defer`, return the reading step instead of
+        submitting it; it then takes the finds in the whole picture."""
+        if min(box.x2 - box.x1, box.y2 - box.y1) < SIDE_MIN or (
+            not defer and not self.register.reading.free
         ):
-            return
+            return None
         moment = track.looked[name] = observation.date
         image = observation_image(observation)
         left, top, right, bottom = around(
@@ -1327,19 +1364,38 @@ class TrackIdentifier:
         pre_later = tuple(track.later.vectors)
         pre_labelled = track.given is not None
 
-        def read() -> None:
+        def read(whole: list | None = None) -> None:
             if (sighting := track.saved) is None:
                 return
             readings = track.readings.setdefault(name, Readings())
             before = readings.name
+            if whole is None:
+                found = reader.read(picture)
+            else:
+                # Finds in the whole picture, moved into this track's picture.
+                found = [
+                    replace(
+                        reading,
+                        box=(
+                            reading.box[0] - left,
+                            reading.box[1] - top,
+                            reading.box[2] - left,
+                            reading.box[3] - top,
+                        ),
+                    )
+                    for reading in whole
+                    if left <= (reading.box[0] + reading.box[2]) / 2 < right
+                    and top <= (reading.box[1] + reading.box[3]) / 2 < bottom
+                ]
             readings.add(
                 [
                     reading
-                    for reading in reader.read(picture)
+                    for reading in found
                     if not len(outline) or worn(reading, outline)
                 ],
                 picture,
                 reader.rules,
+                reader.herd,
             )
             # The name it is sure of is the track's name, as a provider's is.
             if readings.name is not None and readings.name != before:
@@ -1384,6 +1440,66 @@ class TrackIdentifier:
                 self.register.keep_readings(sighting.id, track.readings)
 
         self.register.reading.submit(read)
+        return None
+
+    def _scan_whole(
+        self,
+        source: str,
+        observation: Observation,
+        saved: list[tuple[_Track, BoundingBox]],
+        everyone: list[BoundingBox],
+    ) -> None:
+        """Readers with `whole_picture` look for what carries a name in the
+        whole picture, every `interval` seconds per camera, when they have
+        time, and give each find to the one track it hangs on."""
+        now = observation.date
+        for name, reader in self.register.readers.items():
+            cameras = reader.rules.cameras
+            if not reader.rules.whole_picture or (
+                cameras is not None and source not in cameras
+            ):
+                continue
+            last = self._scanned.get((source, name))
+            if (
+                not saved
+                or (
+                    last is not None
+                    and (now - last).total_seconds() < reader.rules.interval
+                )
+                or not self.register.reading.free
+            ):
+                continue
+            self._scanned[(source, name)] = now
+            self.register.reading.submit(
+                partial(self._scan, source, name, reader, observation, saved, everyone)
+            )
+
+    def _scan(
+        self,
+        source: str,
+        name: str,
+        reader: Reader,
+        observation: Observation,
+        saved: list[tuple[_Track, BoundingBox]],
+        everyone: list[BoundingBox],
+    ) -> None:
+        """Search a whole picture, on the readers' thread; only a track a find
+        hangs on gets a reading step, so the others cost nothing."""
+        whole = reader.read(observation_image(observation))
+        owners = [
+            (reading, _owner(reading, everyone, reader.rules.margin))
+            for reading in whole
+        ]
+        for track, box in saved:
+            mine = [reading for reading, owner in owners if owner is box]
+            if not mine:
+                continue
+            with self._lock:
+                step = self._read(
+                    source, name, reader, track, observation, box, defer=True
+                )
+            if step is not None:
+                step(mine)
 
     def _look_again(
         self,
@@ -1399,6 +1515,11 @@ class TrackIdentifier:
         if (now - track.asked).total_seconds() >= track.later.spacing:
             self._look_later(source, tracks, track, observation, box)
         for name, reader in self.register.readers.items():
+            cameras = reader.rules.cameras
+            if cameras is not None and source not in cameras:
+                continue
+            if reader.rules.whole_picture:
+                continue
             looked = track.looked.get(name, track.first)
             if (now - looked).total_seconds() >= reader.rules.interval:
                 self._read(source, name, reader, track, observation, box)
@@ -1589,6 +1710,16 @@ class TrackIdentifier:
                 if was_saved:
                     self._look_again(source, tracks, track, observation, box)
                 self._follow(source, track_id, track, observation, box)
+            self._scan_whole(
+                source,
+                observation,
+                [
+                    (track, box)
+                    for _, track, box, was_saved in active_frame
+                    if was_saved
+                ],
+                [box for _, _, box, _ in active_frame],
+            )
             self._name_departures(source, tracks, observation, seen)
             self._keep_up(source, tracks, now)
             self._seen_soon(source, tracks, now)

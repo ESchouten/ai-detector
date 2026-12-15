@@ -84,6 +84,7 @@ def test_conversion_passes_the_onnx_format_and_settings_to_the_sdk(
             "simplify": True,
             "opset": 19,
             "nms": False,
+            "max_det": 300,
         }
     ]
 
@@ -212,7 +213,14 @@ def test_core_ml_package_is_reused_and_kept_apart_from_onnx_and_other_converters
     assert (first / "Manifest.json").is_file()
     assert not first.with_suffix(".pt").exists()
     assert calls == [
-        {"format": "coreml", "batch": 1, "quantize": 16, "imgsz": 64, "nms": False}
+        {
+            "format": "coreml",
+            "batch": 1,
+            "quantize": 16,
+            "imgsz": 64,
+            "nms": False,
+            "max_det": 300,
+        }
     ]
     assert prepare_onnx(config, OnnxConfig(), 1, InferenceOptions(), cache).parent != (
         first.parent

@@ -26,6 +26,7 @@ from aidetector.adapters.individuals.tracking import (
     InsideIdentifier,
     TrackIdentifier,
 )
+from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import camera_id
 from aidetector.configuration import (
     ReaderConfig,
@@ -255,6 +256,35 @@ def test_a_long_event_names_a_track_that_was_inside_for_a_part_of_it(tmp_path):
         mounting(0, (20, 40, 200, 100), seconds=20), "e" * 32
     )
     assert [individual.track_id for individual in individuals] == [2, 5, 1]
+
+
+def test_an_events_compressed_frames_are_read_all_the_same(tmp_path):
+    def held(event):
+        """As the detector keeps an event: every frame but the best compressed."""
+        best = event.best
+        return replace(
+            event,
+            observations=tuple(
+                item
+                if item is best
+                else item.with_encoded_image(encode_jpeg(item.image))
+                for item in event.observations
+            ),
+        )
+
+    register = register_of(tmp_path)
+    follower = TrackIdentifier(register)
+    watch(follower, 6, whole_register()[:2])
+    register.flush()
+
+    inside = InsideIdentifier({SOURCE: follower}).identify(
+        held(mounting(2, (20, 40, 200, 100))), "e" * 32
+    )
+    assert [individual.track_id for individual in inside] == [1, 2]
+
+    # A track live pictures never showed is cut out of the event's frames.
+    [_, _, fresh] = follower.identify(held(event(1, whole_register()[:3])), "f" * 32)
+    assert [picture.shape for picture in pictures(register, fresh)] == 3 * [(60, 60, 3)]
 
 
 def test_a_track_coming_in_from_the_edge_waits_for_a_whole_picture(tmp_path):

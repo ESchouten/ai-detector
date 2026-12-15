@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import numpy as np
     from numpy.typing import NDArray
+
+type CompressImage = Callable[[NDArray[np.uint8]], bytes]
 
 
 @dataclass(frozen=True)
@@ -64,13 +66,16 @@ class Observation:
     """A frame with class scores and display boxes; context may be unscored.
 
     Image pixels follow Frame's borrowed read-only uint8 H×W×3 BGR contract.
+    While held in an event window, non-best observations may store compressed
+    JPEG bytes in ``encoded_image`` (with ``image=None``).
     Class scores are also borrowed read-only.
     """
 
     date: datetime
-    image: NDArray[np.uint8]
+    image: NDArray[np.uint8] | None
     confidence: Mapping[str, float]
     boxes: tuple[BoundingBox, ...] = ()
+    encoded_image: bytes | None = None
 
     @property
     def enclosing_box(self) -> BoundingBox | None:
@@ -79,6 +84,9 @@ class Observation:
     @property
     def score(self) -> float:
         return max(self.confidence.values(), default=0.0)
+
+    def with_encoded_image(self, encoded: bytes) -> Observation:
+        return replace(self, image=None, encoded_image=encoded)
 
 
 @dataclass(frozen=True)

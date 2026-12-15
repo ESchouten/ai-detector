@@ -195,6 +195,7 @@ class LivePreview:
     def _write_frame(
         self, source_key: str, rule_id: str, source: str, observation: Observation
     ) -> None:
+        assert observation.image is not None
         height, width = observation.image.shape[:2]
         identities = self._identities.get(rule_id)
         record = {

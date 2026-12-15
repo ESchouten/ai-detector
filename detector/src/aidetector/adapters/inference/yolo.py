@@ -14,6 +14,7 @@ from ultralytics import YOLO
 from ultralytics.data.loaders import LoadStreams, SourceTypes
 from ultralytics.engine.results import Boxes, Results
 
+from aidetector.adapters.inference.export_settings import MAX_DETECTIONS
 from aidetector.adapters.inference.model_assets import (
     MODEL_DOWNLOAD_HELP,
     ultralytics_path,
@@ -130,6 +131,12 @@ TRACKER = "ultralytics-tracker.yaml"
 # The SDK takes rates below 1000 frames a second.
 REPEATED = 999.0
 
+# Named for the same reason: what the confidence thresholds were chosen with and
+# what the speed was measured at. Newer SDKs suppress more of two overlapping
+# boxes, allow more boxes and return outlines at the picture's size instead of the
+# model's, which takes more time on every frame.
+SDK_SETTINGS = {"iou": 0.7, "max_det": MAX_DETECTIONS, "retina_masks": False}
+
 
 class YoloDetector:
     def __init__(
@@ -153,10 +160,8 @@ class YoloDetector:
             "classes": list(self.classes),
             "imgsz": config.imgsz,
             "rect": options.rectangular,
-            # Outlines at the model's size. At the picture's size, the SDK's
-            # default, they are finer but cost time on every frame.
-            "retina_masks": False,
             "verbose": logger.isEnabledFor(logging.DEBUG),
+            **SDK_SETTINGS,
         }
         self._last_frames: dict[str, NDArray[np.uint8]] = {}
         self._last_dates: dict[str, datetime] = {}

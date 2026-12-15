@@ -26,7 +26,7 @@
           "title": "Token"
         },
         "exits": {
-          "description": "Per camera source, the places watched on that camera and where an individual comes out of each: a point as x, y fractions of the picture's width and height, 'auto' to find that point by itself (`providers.finding`), or an area (as an earlier version marked, whose middle is used). Only places listed here are watched on a camera. The individual first seen with its outline over the exit point gets the place's name for it.",
+          "description": "Per camera source, the places watched on that camera and where an individual comes out of each: a point as x, y fractions of the picture's width and height, or 'auto' to find that point by itself (`providers.finding`). Only places listed here are watched on a camera. The individual first seen with its outline over the exit point gets the place's name for it.",
           "patternProperties": {
             "\\S": {
               "patternProperties": {
@@ -40,21 +40,6 @@
                       },
                       "maxItems": 2,
                       "minItems": 2,
-                      "type": "array"
-                    },
-                    {
-                      "description": "Polygon corners as x, y fractions of the picture's width and height.",
-                      "items": {
-                        "items": {
-                          "maximum": 1,
-                          "minimum": 0,
-                          "type": "number"
-                        },
-                        "maxItems": 2,
-                        "minItems": 2,
-                        "type": "array"
-                      },
-                      "minItems": 3,
                       "type": "array"
                     },
                     {

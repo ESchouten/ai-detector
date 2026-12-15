@@ -321,11 +321,10 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
                         # Nothing answers there: who is where stays unknown.
                         "agrigate": {
                             "url": "http://127.0.0.1:9",
-                            # Robot 1's exit is an area, as an earlier version
-                            # marked it; Robot 2 is marked by its exit point.
+                            # Each place is marked by its exit point.
                             "exits": {
                                 str(source): {
-                                    "Robot 1": [[0, 0], [0, 1], [1, 1]],
+                                    "Robot 1": [1 / 3, 2 / 3],
                                     "Robot 2": [0.5, 0.5],
                                 }
                             },

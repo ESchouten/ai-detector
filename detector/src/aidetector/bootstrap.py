@@ -43,13 +43,11 @@ from aidetector.application.ports import (
     ignore_status,
 )
 from aidetector.configuration import (
-    Area,
     Config,
     DetectorConfig,
     ExportersConfig,
     IndividualsConfig,
     OnnxConfig,
-    Point,
     SourceConfig,
     source_kind,
 )
@@ -254,8 +252,8 @@ def _open_places(
     kept = register.findings()
 
     def build(name: str, configured: str, source: str) -> ProviderPlace:
-        configured_exit = exits.get(configured, {}).get(name)
-        if configured_exit == "auto":
+        marked = exits[configured][name]
+        if marked == "auto":
             saved = kept.get(source, {}).get(name)
             if saved is not None and saved.exit is not None:
                 exit_point, finder = saved.exit, None
@@ -263,7 +261,8 @@ def _open_places(
                 exit_point = None
                 finder = ExitFinder(name, provider, finding, rules.early_max, saved)
         else:
-            exit_point, finder = _exit(configured_exit), None
+            x, y = marked
+            exit_point, finder = (x, y), None
         return ProviderPlace(
             name,
             provider,
@@ -276,18 +275,6 @@ def _open_places(
     return lambda configured, source: [
         build(name, configured, source) for name in exits.get(configured, {})
     ]
-
-
-def _exit(marked: Point | Area | None) -> tuple[float, float] | None:
-    """The point where an individual comes out of a place: as marked, or the
-    middle of the area an earlier version marked."""
-    if marked is None:
-        return None
-    corners = [corner for corner in marked if isinstance(corner, tuple)] or [
-        tuple(number for number in marked if not isinstance(number, tuple))
-    ]
-    xs, ys = zip(*corners, strict=True)
-    return sum(xs) / len(xs), sum(ys) / len(ys)
 
 
 def _identifier(

@@ -292,7 +292,7 @@ export function buildProviderPlaces({
 }: {
 	known: readonly KnownProviderPlace[];
 	streams: readonly { id: string; source: string }[];
-	exits?: Record<string, Record<string, PicturePoint | PicturePoint[] | 'auto'>>;
+	exits?: Record<string, Record<string, PicturePoint | 'auto'>>;
 	foundExits: Record<string, Record<string, PicturePoint>>;
 	findingProgress: Record<string, Record<string, number>>;
 	tallies: Record<string, Record<string, PlaceTally>>;
@@ -304,7 +304,7 @@ export function buildProviderPlaces({
 	for (const camera of streams) {
 		for (const [name, value] of Object.entries(exits?.[camera.source] ?? {})) {
 			if (value === 'auto') (auto[name] ??= {})[camera.id] = true;
-			else getOrCreatePlace(byName, name).exits[camera.id] = exitPoint(value);
+			else getOrCreatePlace(byName, name).exits[camera.id] = value;
 		}
 	}
 	attachAutoState(byName, auto, streams, foundExits, findingProgress);
@@ -353,17 +353,6 @@ export const placeInput = v.object({
 
 /** A point in a picture, as fractions of its width and height. */
 export type PicturePoint = [number, number];
-
-/**
- * Where an individual comes out of a place: the point as marked, or the middle of the area an
- * earlier version marked, which is how the detector reads it.
- */
-export function exitPoint(marked: PicturePoint | PicturePoint[]): PicturePoint {
-	const corners = (typeof marked[0] === 'number' ? [marked] : marked) as PicturePoint[];
-	const middle = (axis: 0 | 1) =>
-		corners.reduce((sum, corner) => sum + corner[axis], 0) / corners.length;
-	return [middle(0), middle(1)];
-}
 
 /** The identity preset to turn on, in one of its modes, and the cameras its detector watches. */
 export const identityInput = v.object({

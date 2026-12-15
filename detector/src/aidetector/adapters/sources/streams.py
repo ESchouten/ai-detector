@@ -1,4 +1,5 @@
 import logging
+import math
 from collections import deque
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -22,6 +23,24 @@ from aidetector.domain.models import Frame
 
 logger = logging.getLogger(__name__)
 _CAPTURE_TIMEOUT_MS = 10000
+# Longest a detector waits, after the first of its cameras delivers a sample,
+# for the others that are due at the same moment, so one inference batch takes
+# them together. Never more than half the sampling interval.
+GATHER_SECONDS = 0.1
+
+
+def next_moment(instant: float, step: float) -> float:
+    """The first multiple of `step` after `instant`.
+
+    Sampling at multiples of the interval, instead of an interval after each
+    camera's own last sample, makes a detector's cameras due at the same
+    moments, so their samples reach inference together.
+    """
+    if step <= 0:
+        return instant
+    # The small allowance keeps a sample taken at a multiple, such as 0.3 for
+    # 0.1, from naming that same moment as its next.
+    return (math.floor(instant / step + 1e-9) + 1) * step
 
 
 class CapturedFrame:
@@ -65,13 +84,20 @@ class StreamSource:
         self._closed = False
         self._error: Exception | None = None
 
+    def wants(self, source: str, sampled_at: float) -> bool:
+        """Whether publish() would keep a frame of this source sampled now."""
+        with self._condition:
+            return not self._closed and sampled_at >= self._next_keep[source]
+
     def publish(self, source: str, frame: CapturedFrame, sampled_at: float) -> None:
         with self._condition:
             if self._closed or sampled_at < self._next_keep[source]:
                 return
             # Frames between samples are kept, evenly spread up to the retention,
             # so an event video stays smooth when an interval is set.
-            self._next_keep[source] = sampled_at + self.interval / self.retention
+            self._next_keep[source] = next_moment(
+                sampled_at, self.interval / self.retention
+            )
         # Shrunk outside the lock: the detector's other cameras do not wait for it.
         kept = frame.at_width(self.width)
         with self._condition:
@@ -79,7 +105,7 @@ class StreamSource:
             between.append(kept)
             if sampled_at < self._next_sample[source]:
                 return
-            self._next_sample[source] = sampled_at + self.interval
+            self._next_sample[source] = next_moment(sampled_at, self.interval)
             self._frames.setdefault(source, deque(maxlen=self.retention)).extend(
                 between
             )
@@ -108,6 +134,11 @@ class StreamSource:
                         raise self._error
                     if self._closed:
                         return
+                    self._gather()
+                    if self._error is not None:
+                        raise self._error
+                    if self._closed:
+                        return
                     snapshot = {
                         source: tuple(frames) for source, frames in self._frames.items()
                     }
@@ -119,6 +150,29 @@ class StreamSource:
                 yield SourceBatch(snapshot, advance_to)
         finally:
             self.close()
+
+    def _awaited(self) -> list[str]:
+        """Cameras whose sample for the moment the delivered ones were taken
+        at is still to come. A camera that also missed the moment before is
+        left out, so one that is offline does not hold the others up."""
+        latest = max(self._next_sample[source] for source in self._frames)
+        return [
+            source
+            for source in self.sources
+            if source not in self._frames
+            and latest - 2 * self.interval < self._next_sample[source] < latest
+        ]
+
+    def _gather(self) -> None:
+        """With the lock held and a sample delivered, wait briefly for the
+        detector's other cameras due at the same moment."""
+        # Waiting for a sample can also end on its timeout with none delivered.
+        if self.interval <= 0 or len(self.sources) < 2 or not self._frames:
+            return
+        self._condition.wait_for(
+            lambda: self._closed or self._error is not None or not self._awaited(),
+            timeout=min(GATHER_SECONDS, self.interval / 2),
+        )
 
     def close(self) -> None:
         with self._condition:
@@ -221,62 +275,7 @@ class StreamPool:
                         monotonic() - started,
                     )
                 else:
-                    first_frame = True
-                    measured_at = monotonic()
-                    reads = 0
-                    read_seconds = publish_seconds = 0.0
-                    while not self._stop.is_set():
-                        read_started = monotonic()
-                        available, image = capture.read()
-                        sampled_at = monotonic()
-                        if not available:
-                            self.report_status(
-                                StatusEvent(
-                                    "offline",
-                                    source,
-                                    "Camera connection was lost. Reconnecting…",
-                                )
-                            )
-                            logger.warning(
-                                "Stream %d [%s] disconnected after %.2fs; reconnecting",
-                                index + 1,
-                                identity,
-                                monotonic() - started,
-                            )
-                            break
-                        if first_frame:
-                            logger.info(
-                                "Stream %d [%s] connected in %.2fs: receiving %dx%d frames; dtype=%s",
-                                index + 1,
-                                identity,
-                                monotonic() - started,
-                                image.shape[1],
-                                image.shape[0],
-                                image.dtype,
-                            )
-                            first_frame = False
-                        frame = CapturedFrame(Frame(datetime.now(), image))
-                        self.report_status(StatusEvent("frame", source))
-                        for subscriber in self._subscribers[source]:
-                            subscriber.publish(source, frame, sampled_at)
-                        published_at = monotonic()
-                        reads += 1
-                        read_seconds += sampled_at - read_started
-                        publish_seconds += published_at - sampled_at
-                        if published_at - measured_at >= 30:
-                            logger.info(
-                                "Stream %d [%s]: %.1f decoded frames/s; "
-                                "read (including camera wait)=%.1fms/frame; "
-                                "resize/publish=%.1fms/frame",
-                                index + 1,
-                                identity,
-                                reads / (published_at - measured_at),
-                                read_seconds * 1000 / reads,
-                                publish_seconds * 1000 / reads,
-                            )
-                            measured_at = published_at
-                            reads = 0
-                            read_seconds = publish_seconds = 0.0
+                    self._read(index, identity, source, capture, started)
             except cv2.error as error:
                 self.report_status(
                     StatusEvent(
@@ -296,6 +295,88 @@ class StreamPool:
                     capture.release()
             self._stop.wait(1)
         logger.info("Stream %d [%s] stopped", index + 1, identity)
+
+    def _read(
+        self,
+        index: int,
+        identity: str,
+        source: str,
+        capture: cv2.VideoCapture,
+        started: float,
+    ) -> None:
+        """Decode every frame, but convert only the frames a subscription keeps.
+
+        grab() decodes, which later frames of the stream depend on. retrieve()
+        converts the decoded picture to BGR, which at camera resolutions costs
+        more than decoding; it is skipped when no subscription would keep it.
+        """
+        subscribers = self._subscribers[source]
+        first_frame = True
+        measured_at = monotonic()
+        reads = converted = 0
+        read_seconds = publish_seconds = 0.0
+        while not self._stop.is_set():
+            read_started = monotonic()
+            available = capture.grab()
+            sampled_at = monotonic()
+            image = None
+            if available and (
+                first_frame
+                or any(
+                    subscriber.wants(source, sampled_at) for subscriber in subscribers
+                )
+            ):
+                available, image = capture.retrieve()
+            if not available:
+                self.report_status(
+                    StatusEvent(
+                        "offline", source, "Camera connection was lost. Reconnecting…"
+                    )
+                )
+                logger.warning(
+                    "Stream %d [%s] disconnected after %.2fs; reconnecting",
+                    index + 1,
+                    identity,
+                    monotonic() - started,
+                )
+                return
+            reads += 1
+            read_seconds += sampled_at - read_started
+            self.report_status(StatusEvent("frame", source))
+            if image is None:
+                continue
+            if first_frame:
+                logger.info(
+                    "Stream %d [%s] connected in %.2fs: receiving %dx%d frames; dtype=%s",
+                    index + 1,
+                    identity,
+                    monotonic() - started,
+                    image.shape[1],
+                    image.shape[0],
+                    image.dtype,
+                )
+                first_frame = False
+            frame = CapturedFrame(Frame(datetime.now(), image))
+            for subscriber in subscribers:
+                subscriber.publish(source, frame, sampled_at)
+            published_at = monotonic()
+            converted += 1
+            publish_seconds += published_at - sampled_at
+            if published_at - measured_at >= 30:
+                logger.info(
+                    "Stream %d [%s]: %.1f decoded frames/s, %.1f converted; "
+                    "decode (including camera wait)=%.1fms/frame; "
+                    "convert/resize/publish=%.1fms/converted frame",
+                    index + 1,
+                    identity,
+                    reads / (published_at - measured_at),
+                    converted / (published_at - measured_at),
+                    read_seconds * 1000 / reads,
+                    publish_seconds * 1000 / converted,
+                )
+                measured_at = published_at
+                reads = converted = 0
+                read_seconds = publish_seconds = 0.0
 
     def close(self) -> None:
         self._stop.set()

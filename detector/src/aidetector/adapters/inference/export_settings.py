@@ -33,7 +33,14 @@ def export_arguments(
         # thresholds were chosen with. The SDK does not pick it by itself.
         "nms": False,
         "max_det": MAX_DETECTIONS,
+        **_tracker_features(config),
     }
+
+
+def _tracker_features(config: YoloConfig) -> dict[str, Any]:
+    # The tracker tells neighbours apart by the model's finest feature map,
+    # which a converted model only returns when it was converted to.
+    return {"embed": 1} if config.tracking else {}
 
 
 def core_ml_arguments(config: YoloConfig) -> dict[str, Any]:
@@ -45,6 +52,7 @@ def core_ml_arguments(config: YoloConfig) -> dict[str, Any]:
         "imgsz": config.imgsz,
         "nms": False,
         "max_det": MAX_DETECTIONS,
+        **_tracker_features(config),
     }
 
 

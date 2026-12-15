@@ -3,6 +3,7 @@
 import json
 from dataclasses import replace
 from datetime import datetime, timedelta
+from threading import Event
 
 import cv2
 import numpy as np
@@ -696,6 +697,35 @@ def test_seen_json_tracks_recognised_cows_last_seen_and_prunes_removed_names(
     register.flush()
     seen = json.loads((register.directory / "seen.json").read_text())
     assert set(seen["last"]) == {"15"}
+
+
+def test_seen_json_names_tracks_saved_while_its_update_waited(tmp_path, monkeypatch):
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
+    register = register_of(tmp_path)
+    for day in (1, 2):
+        saved = TrackIdentifier(register).identify(
+            event(day, whole_register()), f"{day}" * 32
+        )
+        for ind, cow_name in zip(saved, COATS, strict=True):
+            register.provide(ind.sighting, Given(name=cow_name, by="agrigate"))
+    identifier = TrackIdentifier(register)
+    register.flush()
+
+    # The register's thread is busy, so the first update of seen.json is still
+    # waiting when the tracks are saved, by work that waits behind it.
+    busy = Event()
+    register.submit(lambda: busy.wait(30))
+    for s in range(6):
+        identifier.observe(
+            SOURCE,
+            observation(3, s, [(1, "87", PLACES[0]), (2, "15", PLACES[1])]),
+        )
+    busy.set()
+    register.flush()
+
+    seen = json.loads((register.directory / "seen.json").read_text())
+    individuals = seen["cameras"][camera_id(SOURCE)]["individuals"]
+    assert [individual["name"] for individual in individuals] == ["15", "87"]
 
 
 def test_seen_soon_refreshes_when_async_threshold_updates_same_signature(tmp_path):

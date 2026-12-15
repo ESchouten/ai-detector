@@ -88,7 +88,7 @@ All options are in [`config.schema.json`](../config/config.schema.json). Sources
 | `timeout`               | `5`                                                                | Inactivity limit since the last match; `0` disables it                                                                             |
 | `include_trailing_time` | `1`                                                                | Maximum trailing context after the last match                                                                                      |
 | `cooldown`              | `0`                                                                | Per-source cooldown after acceptance, in seconds or a class map                                                                    |
-| `tracking`              | `false`                                                            | Persistent Ultralytics tracking, with its TrackTrack tracker for a camera that stands still                                        |
+| `tracking`              | `false`                                                            | Persistent Ultralytics tracking, with its Ultralytics Tracker: an object counts from the second or third picture it is in          |
 
 - Standard names such as `yolo11n.pt` are downloaded by Ultralytics; model URLs are downloaded once into the cache. Prepared ONNX models, TensorRT engines and Windows ML compiled models are cached under `models/prepared/`, which can be deleted while detection is stopped. See [inference backends](ARCHITECTURE.md#inference-backends).
 - An event needs `frames_min` observations containing a class outside its cooldown. Each observation counts once; context and observations containing only classes still in cooldown do not count. Approved and deliberately unvalidated events start cooldown for the classes outside cooldown, using each class's best qualifying observation. A class still in cooldown keeps its previous timer; rejected and failed events do not start cooldown.
@@ -173,8 +173,8 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 | --------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `inside_min`                | `2`   | Seconds a track must still be followed after its outline came over the exit before it counts as having come out                                                      |
 | `named_max`                 | `360` | Seconds before it came over the exit from which the provider's word counts                                                                                           |
-| `appeared_max`              | `2`   | Seconds after it was first seen within which one whose box stays over the exit until its outline reaches it counts as first seen there                               |
-| `early_max`                 | `15`  | Seconds one that came out waits for the place to say that it let it out                                                                                              |
+| `appeared_max`              | `12`  | Seconds after it was first seen within which one whose box stays over the exit until its outline reaches it counts as first seen there                               |
+| `early_max`                 | `20`  | Seconds one that came out waits for the place to say that it let it out                                                                                              |
 | `repeat_max`                | `60`  | Seconds within which a repeated refusal of the same individual cancels the earlier refused track's naming and removes its stub sighting                              |
 
 `providers.finding` holds the numbers by which the point where an individual comes out of a provider's place is found by itself, on a camera whose exit is set to `"auto"`, all required:

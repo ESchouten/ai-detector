@@ -13,6 +13,7 @@ import pytest
 
 from aidetector.cli import main
 from tests.support.individuals import READER_RULES, cow
+from tests.support.media import write_still_video
 from tests.support.status import status_records
 
 SOURCE = Path(__file__).resolve().parents[1] / "src"
@@ -241,9 +242,9 @@ def test_launcher_inference_status_follows_real_onnx_prediction(
 ):
     from tests.support.onnx_model import write_detection_model
 
-    source = tmp_path / "input.png"
+    source = tmp_path / "input.avi"
     model = tmp_path / "model.onnx"
-    assert cv2.imwrite(str(source), np.zeros((64, 64, 3), dtype=np.uint8))
+    write_still_video(source, np.zeros((64, 64, 3), dtype=np.uint8))
     write_detection_model(model)
     (tmp_path / "config.json").write_text(
         json.dumps(
@@ -293,10 +294,10 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
         write_reader_models,
     )
 
-    source = tmp_path / "input.png"
+    source = tmp_path / "input.avi"
     image = np.full((64, 64, 3), 90, dtype=np.uint8)
     image[6:58, 6:58] = (40, 160, 200)
-    assert cv2.imwrite(str(source), image)
+    write_still_video(source, image)
     write_detection_model(tmp_path / "model.onnx", box=(6, 6, 58, 58), segment=True)
     write_embedding_model(tmp_path / "herd.onnx")
     write_embedding_model(tmp_path / "likeness.onnx", size=None)
@@ -386,10 +387,10 @@ def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
 ):
     from tests.support.onnx_model import write_detection_model, write_embedding_model
 
-    source = tmp_path / "input.png"
+    source = tmp_path / "input.avi"
     image = np.full((64, 64, 3), 90, dtype=np.uint8)
     image[6:58, 6:58] = (40, 160, 200)
-    assert cv2.imwrite(str(source), image)
+    write_still_video(source, image)
     write_detection_model(tmp_path / "model.onnx", box=(6, 6, 58, 58), segment=True)
     write_embedding_model(tmp_path / "likeness.onnx", size=None)
     (tmp_path / "config.json").write_text(

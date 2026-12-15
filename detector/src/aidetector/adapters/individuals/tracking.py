@@ -1649,7 +1649,9 @@ class TrackIdentifier:
                 if now is None:
                     self._seen_dirty.discard(source)
                     return
-                self._seen_dirty.discard(source)
+                # A change marked while this waited its turn stays marked: the
+                # sightings it is about are saved by work that waits behind
+                # this, so they are written by the update that follows.
                 tracks = dict(self._tracks.get(source, {}))
             known = self.register.known()
             decided = self._decided(

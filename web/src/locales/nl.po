@@ -199,6 +199,7 @@ msgstr "Open het dashboard via localhost op de computer waarop AI Detector draai
 #: src/lib/remote/identities.remote.ts
 #: src/lib/remote/identities.remote.ts
 #: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
 #: src/lib/server/cameras/relocation.ts
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/installation-import/metadata.ts
@@ -585,6 +586,8 @@ msgstr "Elke AI-verbinding heeft een eigen naam nodig."
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/cameras.ts
+#: src/lib/server/configuration/readers.ts
+#: src/lib/server/configuration/store.ts
 #: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "Deze camera bestaat niet meer."
@@ -4426,6 +4429,7 @@ msgid "Find it by itself"
 msgstr "Vanzelf laten vinden"
 
 #: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/tag-readers.svelte
 msgid "Try again."
 msgstr "Probeer het opnieuw."
 
@@ -4730,3 +4734,77 @@ msgstr "Zoeken waar individuen uit {0} komen op deze camera: tot nu toe {1}. Tik
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "Tik aan waar een individu uit {0} komt, net buiten het hek. Het individu dat de camera daar voor het eerst ziet, krijgt de naam die {1} gaf. <0/>"
+
+#: src/lib/server/configuration/readers.ts
+msgid "This identity preset reads no tags."
+msgstr "Deze voorinstelling leest geen oormerken."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "The number on an ear tag is looked up in the herd, and the cow gets her number there, the same as at the robot."
+msgstr "Het nummer op een oormerk wordt opgezocht in de kudde, en de koe krijgt haar nummer daaruit, hetzelfde als bij de robot."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "The number on an ear tag becomes the cow’s name."
+msgstr "Het nummer op een oormerk wordt de naam van de koe."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Ear tags"
+msgstr "Oormerken"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Ear tags are not read on any camera."
+msgstr "Op geen enkele camera worden oormerken gelezen."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Read ear tags on"
+msgstr "Oormerken lezen op"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Agrigate refuses the token, so the herd is not known and no ear tag names a cow."
+msgstr "Agrigate weigert het token. De kudde is dus niet bekend en geen oormerk geeft een koe een naam."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Agrigate does not answer, so the herd is not known and no ear tag names a cow."
+msgstr "Agrigate antwoordt niet. De kudde is dus niet bekend en geen oormerk geeft een koe een naam."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# cow of the herd read"
+msgid_plural "# cows of the herd read"
+msgstr[0] "# koe van de kudde gelezen"
+msgstr[1] "# koeien van de kudde gelezen"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# not yet"
+msgid_plural "# not yet"
+msgstr[0] "# nog niet"
+msgstr[1] "# nog niet"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# ear tag read"
+msgid_plural "# ear tags read"
+msgstr[0] "# oormerk gelezen"
+msgstr[1] "# oormerken gelezen"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Find by number or ear tag"
+msgstr "Zoek op nummer of oormerk"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Read on # sighting"
+msgid_plural "Read on # sightings"
+msgstr[0] "Gelezen bij # waarneming"
+msgstr[1] "Gelezen bij # waarnemingen"
+
+#. 0: plural(item.count, ['Read on # sighting', 'Read on # sightings']); 1: recentMoment( item.latest.seen )
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "{0}, last {1}"
+msgstr "{0}, laatst {1}"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Not read yet"
+msgstr "Nog niet gelezen"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "No ear tag has been read yet."
+msgstr "Er is nog geen oormerk gelezen."

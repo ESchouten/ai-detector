@@ -445,6 +445,12 @@ class ReaderConfig(_ConfigModel):
         "tag. A read that is no animal's, or more than one's, does not count. "
         "Requires `agrigate`.",
     )
+    cameras: list[NonEmptyString] | None = Field(
+        default=None,
+        description="The camera sources this reader reads on, of those whose "
+        "detector follows the individuals; all of them unless given. An empty "
+        "list reads on none, so the reader is off.",
+    )
 
     @field_validator("pattern")
     @classmethod

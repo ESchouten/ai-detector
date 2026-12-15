@@ -199,6 +199,7 @@ msgstr "Dosyaları içe aktarmak için AI Detector’ın çalıştığı bilgisa
 #: src/lib/remote/identities.remote.ts
 #: src/lib/remote/identities.remote.ts
 #: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
 #: src/lib/server/cameras/relocation.ts
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/installation-import/metadata.ts
@@ -585,6 +586,8 @@ msgstr "Her yapay zekâ bağlantısının farklı bir adı olmalı."
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/cameras.ts
+#: src/lib/server/configuration/readers.ts
+#: src/lib/server/configuration/store.ts
 #: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "Bu kamera artık mevcut değil."
@@ -4426,6 +4429,7 @@ msgid "Find it by itself"
 msgstr "Kendiliğinden bulunsun"
 
 #: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/tag-readers.svelte
 msgid "Try again."
 msgstr "Tekrar deneyin."
 
@@ -4730,3 +4734,77 @@ msgstr "Bu kamerada bireylerin {0} adlı yerden çıktığı nokta aranıyor: ş
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "Bir bireyin {0} adlı yerden çıktığı noktaya, kapısının hemen dışına dokunun. Kameranın orada ilk kez gördüğü birey, {1} tarafından verilen adı alır. <0/>"
+
+#: src/lib/server/configuration/readers.ts
+msgid "This identity preset reads no tags."
+msgstr "Bu hazır ayar kulak küpesi okumaz."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "The number on an ear tag is looked up in the herd, and the cow gets her number there, the same as at the robot."
+msgstr "Kulak küpesindeki numara sürüde aranır ve inek oradaki numarasını alır, robottakiyle aynı."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "The number on an ear tag becomes the cow’s name."
+msgstr "Kulak küpesindeki numara ineğin adı olur."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Ear tags"
+msgstr "Kulak küpeleri"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Ear tags are not read on any camera."
+msgstr "Hiçbir kamerada kulak küpesi okunmuyor."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Read ear tags on"
+msgstr "Kulak küpelerinin okunduğu kameralar"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Agrigate refuses the token, so the herd is not known and no ear tag names a cow."
+msgstr "Agrigate belirteci reddediyor; bu yüzden sürü bilinmiyor ve hiçbir kulak küpesi bir ineğe ad vermiyor."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Agrigate does not answer, so the herd is not known and no ear tag names a cow."
+msgstr "Agrigate yanıt vermiyor; bu yüzden sürü bilinmiyor ve hiçbir kulak küpesi bir ineğe ad vermiyor."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# cow of the herd read"
+msgid_plural "# cows of the herd read"
+msgstr[0] "sürüden # inek okundu"
+msgstr[1] "sürüden # inek okundu"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# not yet"
+msgid_plural "# not yet"
+msgstr[0] "# henüz değil"
+msgstr[1] "# henüz değil"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# ear tag read"
+msgid_plural "# ear tags read"
+msgstr[0] "# kulak küpesi okundu"
+msgstr[1] "# kulak küpesi okundu"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Find by number or ear tag"
+msgstr "Numara veya kulak küpesiyle bul"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Read on # sighting"
+msgid_plural "Read on # sightings"
+msgstr[0] "# gözlemde okundu"
+msgstr[1] "# gözlemde okundu"
+
+#. 0: plural(item.count, ['Read on # sighting', 'Read on # sightings']); 1: recentMoment( item.latest.seen )
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "{0}, last {1}"
+msgstr "{0}, son: {1}"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Not read yet"
+msgstr "Henüz okunmadı"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "No ear tag has been read yet."
+msgstr "Henüz hiçbir kulak küpesi okunmadı."

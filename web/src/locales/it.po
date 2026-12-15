@@ -199,6 +199,7 @@ msgstr "Per importare i file, apri la dashboard localhost sul computer su cui è
 #: src/lib/remote/identities.remote.ts
 #: src/lib/remote/identities.remote.ts
 #: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
 #: src/lib/server/cameras/relocation.ts
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/installation-import/metadata.ts
@@ -585,6 +586,8 @@ msgstr "Ogni connessione IA deve avere un nome univoco."
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/cameras.ts
+#: src/lib/server/configuration/readers.ts
+#: src/lib/server/configuration/store.ts
 #: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "Questa telecamera non esiste più."
@@ -4443,6 +4446,7 @@ msgid "Find it by itself"
 msgstr "Fallo trovare da solo"
 
 #: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/tag-readers.svelte
 msgid "Try again."
 msgstr "Riprova."
 
@@ -4750,3 +4754,81 @@ msgstr "Ricerca del punto da cui gli individui escono da {0} su questa telecamer
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "Tocca il punto da cui un individuo esce da {0}, appena fuori dal cancello. L’individuo che la telecamera vede lì per la prima volta riceve il nome dato da {1}. <0/>"
+
+#: src/lib/server/configuration/readers.ts
+msgid "This identity preset reads no tags."
+msgstr "Questa preimpostazione non legge le marche auricolari."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "The number on an ear tag is looked up in the herd, and the cow gets her number there, the same as at the robot."
+msgstr "Il numero della marca auricolare viene cercato nella mandria e la vacca riceve il suo numero da lì, lo stesso del robot."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "The number on an ear tag becomes the cow’s name."
+msgstr "Il numero della marca auricolare diventa il nome della vacca."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Ear tags"
+msgstr "Marche auricolari"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Ear tags are not read on any camera."
+msgstr "Le marche auricolari non vengono lette su nessuna telecamera."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Read ear tags on"
+msgstr "Leggi le marche auricolari su"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Agrigate refuses the token, so the herd is not known and no ear tag names a cow."
+msgstr "Agrigate rifiuta il token, quindi la mandria non è nota e nessuna marca auricolare dà un nome a una vacca."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Agrigate does not answer, so the herd is not known and no ear tag names a cow."
+msgstr "Agrigate non risponde, quindi la mandria non è nota e nessuna marca auricolare dà un nome a una vacca."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# cow of the herd read"
+msgid_plural "# cows of the herd read"
+msgstr[0] "# vacca della mandria letta"
+msgstr[1] "# vacche della mandria lette"
+msgstr[2] "# vacche della mandria lette"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# not yet"
+msgid_plural "# not yet"
+msgstr[0] "# non ancora"
+msgstr[1] "# non ancora"
+msgstr[2] "# non ancora"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# ear tag read"
+msgid_plural "# ear tags read"
+msgstr[0] "# marca auricolare letta"
+msgstr[1] "# marche auricolari lette"
+msgstr[2] "# marche auricolari lette"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Find by number or ear tag"
+msgstr "Cerca per numero o marca auricolare"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Read on # sighting"
+msgid_plural "Read on # sightings"
+msgstr[0] "Letta in # avvistamento"
+msgstr[1] "Letta in # avvistamenti"
+msgstr[2] "Letta in # avvistamenti"
+
+#. 0: plural(item.count, ['Read on # sighting', 'Read on # sightings']); 1: recentMoment( item.latest.seen )
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "{0}, last {1}"
+msgstr "{0}, ultima volta {1}"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Not read yet"
+msgstr "Non ancora letta"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "No ear tag has been read yet."
+msgstr "Non è stata ancora letta nessuna marca auricolare."

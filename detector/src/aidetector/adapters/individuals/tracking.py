@@ -1400,6 +1400,9 @@ class TrackIdentifier:
         if (now - track.asked).total_seconds() >= track.later.spacing:
             self._look_later(source, tracks, track, observation, box)
         for name, reader in self.register.readers.items():
+            cameras = reader.rules.cameras
+            if cameras is not None and source not in cameras:
+                continue
             looked = track.looked.get(name, track.first)
             if (now - looked).total_seconds() >= reader.rules.interval:
                 self._read(source, name, reader, track, observation, box)

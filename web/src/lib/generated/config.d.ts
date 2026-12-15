@@ -211,6 +211,10 @@ export type KeptMax = number;
  */
 export type Herd = boolean;
 /**
+ * The camera sources this reader reads on, of those whose detector follows the individuals; all of them unless given. An empty list reads on none, so the reader is off.
+ */
+export type Cameras = string[] | null;
+/**
  * Seconds a track must still be followed after its outline came over the exit before it counts as having come out.
  */
 export type InsideMin = number;
@@ -547,6 +551,7 @@ export interface ReaderConfig {
 	reads_min: ReadsMin;
 	kept_max: KeptMax;
 	herd?: Herd;
+	cameras?: Cameras;
 }
 /**
  * When an individual has come out of a place where an identity provider

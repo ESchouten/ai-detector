@@ -1283,3 +1283,20 @@ def test_a_misread_of_no_animal_does_not_outvote_her_number():
         readings.add([Reading((0, 0, 20, 20), crop, text, sure)], pic, rules, herd)
     assert readings.name == "12"
     assert set(readings.sure) == {"12"}
+
+
+def test_a_reader_reads_only_on_its_cameras(tmp_path, monkeypatch):
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
+    readers = {"ear-tag": {"cameras": ["another camera"]}, "here": {"cameras": [SOURCE]}}
+    register = register_of(tmp_path, tags="5359", readers=readers)
+    identifier = TrackIdentifier(register)
+    watch_tagged(identifier, 12)
+    register.flush()
+    read = identifier.identity(SOURCE, 1)
+    assert read is not None and read.name == "5359"
+    assert provided(register, "here") == {read.sighting: "5359"}
+    record, _ = tags_of(register, read, "here")
+    assert record.name == "5359"
+    assert "ear-tag" not in json.loads(
+        (register.sightings / read.sighting / "reads.json").read_text()
+    )["readers"]

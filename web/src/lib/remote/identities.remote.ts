@@ -8,16 +8,20 @@ import {
 	individualNameInput,
 	placeInput,
 	providerInput,
+	readerCamerasInput,
 	renameIdentityInput,
 	sightingIdInput,
+	type ReadName,
+	type ReadersPanel,
 	type SeenAcross
 } from '$lib/individuals';
 import { ConfigurationError } from '$lib/configuration';
-import { agrigatePlaces } from '$lib/server/agrigate';
+import { agrigateHerd, agrigatePlaces } from '$lib/server/agrigate';
 import { DATA_DIRECTORY } from '$lib/server/application-paths';
 import { configuration } from '$lib/server/configuration';
 import { sourceKey } from '$lib/server/source-key';
 import { identityDetector, type Watched } from '$lib/server/configuration/followed-presets';
+import { followedSources } from '$lib/server/configuration/readers';
 import { presetChoices, presetFile } from '$lib/server/configuration/preset-files';
 import { readIdentities } from '$lib/server/configuration/presets';
 import { identityAvailable } from '$lib/server/configuration/published-presets';
@@ -220,6 +224,58 @@ export const getIdentityProvider = query(async () => {
 		places
 	};
 });
+
+/**
+ * The readers of tags: the cameras they read on, and who they named. With Agrigate every animal of
+ * the herd is listed with the number on her tag, read or not yet; without it the numbers read.
+ */
+export const getReaders = query(async (): Promise<ReadersPanel | null> => {
+	const document = await configuration.read();
+	const providers = document.config.individuals?.providers;
+	const readers = providers?.readers ?? {};
+	const names = Object.keys(readers);
+	if (!names.length) return null;
+	const reading = new Set(
+		Object.values(readers).flatMap((reader) => reader.cameras ?? followedSources(document))
+	);
+	const followed = new Set(followedSources(document));
+	const cameras = document.app.streams
+		.filter((stream) => followed.has(stream.source))
+		.map((stream) => ({
+			id: stream.id,
+			label: stream.label ?? 'Camera',
+			reading: reading.has(stream.source)
+		}));
+	const read = await individuals.readNames(names);
+	const agrigate = providers?.agrigate;
+	if (!agrigate) {
+		const listed: ReadName[] = [...read].map(([name, { count, latest }]) => ({
+			name,
+			tag: null,
+			count,
+			latest
+		}));
+		listed.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+		return { cameras, herd: false, problem: null, names: listed };
+	}
+	const herd = await agrigateHerd(agrigate);
+	const animals = Array.isArray(herd) ? herd : [];
+	return {
+		cameras,
+		herd: true,
+		problem: Array.isArray(herd) ? null : herd,
+		names: animals.map(({ number, tag }) => ({
+			name: number,
+			tag: tag || null,
+			count: read.get(number)?.count ?? 0,
+			latest: read.get(number)?.latest ?? null
+		}))
+	};
+});
+
+export const saveReaderCameras = command(readerCamerasInput, (cameras) =>
+	configurationAction(() => configuration.saveReaderCameras(cameras))
+);
 
 export const saveIdentityProvider = command(providerInput, (input) =>
 	configurationAction(() => configuration.saveIdentityProvider(input))

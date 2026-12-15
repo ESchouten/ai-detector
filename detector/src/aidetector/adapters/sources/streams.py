@@ -1,4 +1,5 @@
 import logging
+import math
 from collections import deque
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -22,6 +23,24 @@ from aidetector.domain.models import Frame
 
 logger = logging.getLogger(__name__)
 _CAPTURE_TIMEOUT_MS = 10000
+# Longest a detector waits, after the first of its cameras delivers a sample,
+# for the others that are due at the same moment, so one inference batch takes
+# them together. Never more than half the sampling interval.
+GATHER_SECONDS = 0.1
+
+
+def next_moment(instant: float, step: float) -> float:
+    """The first multiple of `step` after `instant`.
+
+    Sampling at multiples of the interval, instead of an interval after each
+    camera's own last sample, makes a detector's cameras due at the same
+    moments, so their samples reach inference together.
+    """
+    if step <= 0:
+        return instant
+    # The small allowance keeps a sample taken at a multiple, such as 0.3 for
+    # 0.1, from naming that same moment as its next.
+    return (math.floor(instant / step + 1e-9) + 1) * step
 
 
 class CapturedFrame:
@@ -76,7 +95,9 @@ class StreamSource:
                 return
             # Frames between samples are kept, evenly spread up to the retention,
             # so an event video stays smooth when an interval is set.
-            self._next_keep[source] = sampled_at + self.interval / self.retention
+            self._next_keep[source] = next_moment(
+                sampled_at, self.interval / self.retention
+            )
         # Shrunk outside the lock: the detector's other cameras do not wait for it.
         kept = frame.at_width(self.width)
         with self._condition:
@@ -84,7 +105,7 @@ class StreamSource:
             between.append(kept)
             if sampled_at < self._next_sample[source]:
                 return
-            self._next_sample[source] = sampled_at + self.interval
+            self._next_sample[source] = next_moment(sampled_at, self.interval)
             self._frames.setdefault(source, deque(maxlen=self.retention)).extend(
                 between
             )
@@ -113,6 +134,11 @@ class StreamSource:
                         raise self._error
                     if self._closed:
                         return
+                    self._gather()
+                    if self._error is not None:
+                        raise self._error
+                    if self._closed:
+                        return
                     snapshot = {
                         source: tuple(frames) for source, frames in self._frames.items()
                     }
@@ -124,6 +150,29 @@ class StreamSource:
                 yield SourceBatch(snapshot, advance_to)
         finally:
             self.close()
+
+    def _awaited(self) -> list[str]:
+        """Cameras whose sample for the moment the delivered ones were taken
+        at is still to come. A camera that also missed the moment before is
+        left out, so one that is offline does not hold the others up."""
+        latest = max(self._next_sample[source] for source in self._frames)
+        return [
+            source
+            for source in self.sources
+            if source not in self._frames
+            and latest - 2 * self.interval < self._next_sample[source] < latest
+        ]
+
+    def _gather(self) -> None:
+        """With the lock held and a sample delivered, wait briefly for the
+        detector's other cameras due at the same moment."""
+        # Waiting for a sample can also end on its timeout with none delivered.
+        if self.interval <= 0 or len(self.sources) < 2 or not self._frames:
+            return
+        self._condition.wait_for(
+            lambda: self._closed or self._error is not None or not self._awaited(),
+            timeout=min(GATHER_SECONDS, self.interval / 2),
+        )
 
     def close(self) -> None:
         with self._condition:

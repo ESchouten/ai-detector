@@ -1,4 +1,5 @@
 import json
+import math
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -11,6 +12,7 @@ import pytest
 
 from aidetector.adapters.exporters.disk import DiskExporter
 from aidetector.adapters.media.images import shrink_image
+from aidetector.adapters.sources import streams
 from aidetector.adapters.sources.streams import CapturedFrame, StreamPool, StreamSource
 from aidetector.application.ports import camera_id
 from aidetector.bootstrap import run_application
@@ -124,7 +126,7 @@ def test_frames_no_subscription_keeps_are_decoded_but_not_converted(
     batches = sampled.batches()
     camera = cameras["0"]
     with running(streams, cameras):
-        for second, value in enumerate(range(1, 7)):
+        for second, value in enumerate(range(1, 6)):
             now[0] = float(second)
             camera.send(value)
             camera.flush()
@@ -252,6 +254,97 @@ def test_sampling_one_camera_does_not_suppress_another_camera():
     batch = next(source.batches())
     assert set(batch.frames) == {"0", "1"}
     assert len(batch.frames["0"]) == len(batch.frames["1"]) == 1
+
+
+def _publish_at(source: StreamSource, camera: str, instant: float) -> None:
+    source.publish(
+        camera,
+        CapturedFrame(
+            Frame(
+                datetime(2026, 1, 1) + timedelta(seconds=instant),
+                np.zeros((8, 8, 3), dtype=np.uint8),
+            )
+        ),
+        instant,
+    )
+
+
+def test_cameras_are_sampled_at_the_same_moments_whatever_their_phase():
+    source = StreamSource(("0", "1"), width=8, retention=1, interval=0.2)
+    sampled: dict[str, list[float]] = {"0": [], "1": []}
+    batches = source.batches()
+    # Two cameras at 15 frames a second, a third of a frame apart.
+    for step in range(45):
+        for camera, phase in (("0", 0.01), ("1", 0.033)):
+            _publish_at(source, camera, phase + step / 15)
+        if step % 5 == 4:
+            batch = next(batches)
+            for camera, frames in batch.frames.items():
+                sampled[camera] += [
+                    (frame.date - datetime(2026, 1, 1)).total_seconds()
+                    for frame in frames
+                ]
+    # Each sample is the first frame on or after a multiple of the interval,
+    # so the cameras never drift apart, as they did when each one sampled an
+    # interval after its own last sample.
+    for camera in sampled:
+        assert all(
+            0 <= instant - 0.2 * math.floor(instant / 0.2 + 1e-9) < 1 / 15
+            for instant in sampled[camera]
+        ), (camera, sampled[camera])
+    assert len(sampled["0"]) == len(sampled["1"]) == 9
+    source.close()
+
+
+def test_a_batch_waits_briefly_for_the_other_cameras_due_at_the_same_moment(
+    monkeypatch,
+):
+    monkeypatch.setattr(streams, "GATHER_SECONDS", 50)
+    source = StreamSource(("0", "1"), width=8, retention=1, interval=100)
+    batches = source.batches()
+    _publish_at(source, "0", 0)
+    _publish_at(source, "1", 0)
+    assert set(next(batches).frames) == {"0", "1"}
+    _publish_at(source, "0", 100)
+    with ThreadPoolExecutor(1) as pool:
+        waiting = pool.submit(lambda: next(batches))
+        # Camera 1 delivers its sample for the same moment while the batch
+        # waits; without waiting it would go to inference on its own.
+        _publish_at(source, "1", 101)
+        assert set(waiting.result(timeout=40).frames) == {"0", "1"}
+    source.close()
+
+
+def test_a_wait_that_ends_without_any_sample_gives_an_empty_batch(monkeypatch):
+    waits = []
+
+    def wait_for(predicate, timeout=None):
+        # The wait for a first sample times out with nothing delivered.
+        waits.append(timeout)
+        return predicate()
+
+    source = StreamSource(("0", "1"), width=8, retention=1, interval=0.2)
+    monkeypatch.setattr(source._condition, "wait_for", wait_for)
+    batch = next(source.batches())
+    assert batch.frames == {}
+    assert waits == [0.5]
+    source.close()
+
+
+def test_a_camera_that_missed_two_moments_does_not_hold_the_others_up(monkeypatch):
+    monkeypatch.setattr(streams, "GATHER_SECONDS", 3600)
+    source = StreamSource(("0", "1"), width=8, retention=3, interval=100)
+    batches = source.batches()
+    _publish_at(source, "0", 0)
+    _publish_at(source, "1", 0)
+    next(batches)
+    for instant in (100, 200, 300):
+        _publish_at(source, "0", instant)
+    with ThreadPoolExecutor(1) as pool:
+        assert set(pool.submit(lambda: next(batches)).result(timeout=20).frames) == {
+            "0"
+        }
+    source.close()
 
 
 def test_resized_frames_are_shared_by_width_without_changing_pixels(cameras):

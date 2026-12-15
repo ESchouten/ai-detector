@@ -18,6 +18,7 @@ import cv2
 import numpy as np
 
 from tests.support.https import enable_https
+from tests.support.media import write_still_video
 from tests.support.onnx_model import write_detection_model
 from tests.support.status import status_records
 
@@ -175,8 +176,8 @@ def verify(
             YOLO("yolo11n.yaml").save(model)
         else:
             write_detection_model(model)
-        for name in ("one.png", "two.png"):
-            assert cv2.imwrite(str(root / name), np.zeros((64, 64, 3), dtype=np.uint8))
+        for name in ("one.avi", "two.avi"):
+            write_still_video(root / name, np.zeros((64, 64, 3), dtype=np.uint8))
         server = ThreadingHTTPServer(("127.0.0.1", 0), LocalService)
         enable_https(server, root / "server-ca.pem")
         thread = Thread(target=server.serve_forever, daemon=True)
@@ -194,7 +195,7 @@ def verify(
             },
             "detectors": [
                 {
-                    "detection": {"source": ["one.png", "two.png"]},
+                    "detection": {"source": ["one.avi", "two.avi"]},
                     "yolo": {
                         "model": f"{base_url}/{model.name}",
                         "confidence": {"cow": 0.5} if model_format == "onnx" else 0,

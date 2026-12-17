@@ -2192,10 +2192,51 @@ class TrackIdentifier:
             if pictures >= often and 2 * pictures >= there[track_id]
         }
 
+    def _nearby_watched(self, event: DetectionEvent) -> dict[int, _Track]:
+        """Watched cow tracks close to a two-stage event's best-frame boxes
+        (e.g. a cow beside a calf or both cows in a mounting)."""
+        best = event.best
+        if not best.boxes:
+            return {}
+        frame = observation_image(best)
+        event_places = _places(frame, best.boxes)
+        if not event_places:
+            return {}
+        with self._lock:
+            tracks = dict(self._tracks.get(event.source, {}))
+            places = {
+                track_id: _place_at(tuple(track.places), best.date)
+                for track_id, track in tracks.items()
+            }
+        margin = 0.12
+        nearby: dict[int, _Track] = {}
+        for track_id, place in places.items():
+            if place is None:
+                continue
+            px1, py1, px2, py2 = place
+            for ex1, ey1, ex2, ey2 in event_places:
+                pad_x = max(margin, (ex2 - ex1) * 0.5)
+                pad_y = max(margin, (ey2 - ey1) * 0.5)
+                if (
+                    px2 >= ex1 - pad_x
+                    and px1 <= ex2 + pad_x
+                    and py2 >= ey1 - pad_y
+                    and py1 <= ey2 + pad_y
+                ):
+                    nearby[track_id] = tracks[track_id]
+                    break
+        return nearby
+
     def identify(self, event: DetectionEvent, event_id: str) -> tuple[Individual, ...]:
         tracks = self._event_tracks(event)
         if not tracks:
             tracks = self._inside(event)
+        if any(
+            box.label is not None and box.label not in self.register.labels
+            for box in event.best.boxes
+        ):
+            for track_id, track in self._nearby_watched(event).items():
+                tracks.setdefault(track_id, track)
         return self._placed(
             event, tracks, self._identify(event.source, tracks, event_id)
         )

@@ -56,8 +56,8 @@ def _named(individual: Individual) -> str | None:
     if individual.name is not None:
         name = individual.name
     elif individual.candidates:
-        top = [candidate.name for candidate in individual.candidates[:2]]
-        name = f"{'/'.join(top)}?"
+        top = [candidate.name for candidate in individual.candidates[:3]]
+        name = f"{' / '.join(top)}?"
     else:
         return None
     return unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
@@ -156,6 +156,157 @@ def _draw_translucent_box(
     )
 
 
+def _near_any_box(
+    cow_box: tuple[int, int, int, int],
+    targets: Sequence[BoundingBox],
+    width: int,
+    height: int,
+) -> bool:
+    """Whether `cow_box` overlaps or lies close to any target YOLO box."""
+    cx1, cy1, cx2, cy2 = cow_box
+    margin_x = round(width * 0.10)
+    margin_y = round(height * 0.10)
+    for target in targets:
+        tw = max(1, target.x2 - target.x1)
+        th = max(1, target.y2 - target.y1)
+        pad_x = max(margin_x, round(tw * 0.6))
+        pad_y = max(margin_y, round(th * 0.6))
+        if (
+            cx2 >= target.x1 - pad_x
+            and cx1 <= target.x2 + pad_x
+            and cy2 >= target.y1 - pad_y
+            and cy1 <= target.y2 + pad_y
+        ):
+            return True
+    return False
+
+
+def _box_distance_sq(
+    cow_box: tuple[int, int, int, int],
+    targets: Sequence[BoundingBox],
+) -> float:
+    ccx = (cow_box[0] + cow_box[2]) / 2.0
+    ccy = (cow_box[1] + cow_box[3]) / 2.0
+    return min(
+        (ccx - (t.x1 + t.x2) / 2.0) ** 2 + (ccy - (t.y1 + t.y2) / 2.0) ** 2
+        for t in targets
+    )
+
+
+def _draw_id_balloon(
+    image: Image,
+    anchor_x: int,
+    anchor_y: int,
+    text: str,
+    *,
+    recognised: bool,
+    placed: list[tuple[int, int, int, int]],
+) -> None:
+    """Draw a Web-UI-style ID speech balloon: blue with check when recognised,
+    amber with `?` and candidate numbers when uncertain."""
+    height, width = image.shape[:2]
+    scale = max(0.45, min(1.35, min(width, height) / 950.0))
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    font_scale = max(0.42, 0.72 * scale)
+    thickness = max(1, round(1.8 * scale))
+    display = text[:-1] if (not recognised and text.endswith("?")) else text
+    (tw, th), _ = cv2.getTextSize(display, font, font_scale, thickness)
+    pad_x = max(5, round(10 * scale))
+    pad_y = max(4, round(7 * scale))
+    badge_w = max(th + 6, round(26 * scale))
+    pill_h = th + 2 * pad_y
+    left_w = tw + 2 * pad_x
+    total_w = left_w + badge_w
+    tail_h = max(4, round(8 * scale))
+
+    # Place balloon just above (or inside top of) the cow box, nudging if overlapping
+    bx1 = max(2, min(width - total_w - 2, anchor_x - total_w // 2))
+    by2 = anchor_y - tail_h
+    if by2 - pill_h < 2:
+        by2 = min(height - 2, anchor_y + pill_h + 2)
+    by1 = max(2, by2 - pill_h)
+    by2 = min(height - 2, by1 + pill_h)
+
+    def _overlaps(y1: int, y2: int) -> bool:
+        return any(
+            bx1 < ox2 and bx1 + total_w > ox1 and y1 < oy2 and y2 > oy1
+            for ox1, oy1, ox2, oy2 in placed
+        )
+
+    if _overlaps(by1, by2):
+        step = pill_h + max(4, round(5 * scale))
+        for k in (-1, 1, -2, 2, -3, 3):
+            ny1 = max(2, min(height - pill_h - 2, by1 + k * step))
+            ny2 = ny1 + pill_h
+            if not _overlaps(ny1, ny2):
+                by1, by2 = ny1, ny2
+                break
+
+    placed.append((bx1, by1, bx1 + total_w, by2))
+
+    # Colours in BGR: Tailwind blue-600 (#2563EB) vs amber-400 (#FBBF24)
+    badge_color = (235, 99, 37) if recognised else (36, 191, 251)
+    overlay = image.copy()
+
+    # Pointer triangle pointing toward anchor
+    tip_x = max(bx1 + 6, min(bx1 + total_w - 6, anchor_x))
+    if by2 < anchor_y:
+        tip_y = min(height - 1, by2 + tail_h)
+        tri = np.array(
+            [[tip_x - tail_h // 2, by2], [tip_x + tail_h // 2, by2], [tip_x, tip_y]],
+            dtype=np.int32,
+        )
+        cv2.fillConvexPoly(overlay, tri, (255, 255, 255), lineType=cv2.LINE_AA)
+
+    # Left white section (cow number(s)) + right coloured status section
+    split_x = bx1 + left_w
+    bx2 = bx1 + total_w
+    cv2.rectangle(overlay, (bx1, by1), (split_x, by2), (255, 255, 255), -1)
+    cv2.rectangle(overlay, (split_x, by1), (bx2, by2), badge_color, -1)
+    cv2.rectangle(
+        overlay, (bx1, by1), (bx2, by2), badge_color, max(1, round(1.5 * scale)), cv2.LINE_AA
+    )
+
+    # Blend slightly translucent so cow details remain visible behind the badge
+    cv2.addWeighted(overlay, 0.88, image, 0.12, 0.0, dst=image)
+
+    # Crisp dark number text on white pill
+    text_y = by1 + (pill_h + th) // 2
+    cv2.putText(
+        image,
+        display,
+        (bx1 + pad_x, text_y),
+        font,
+        font_scale,
+        (30, 30, 30),
+        thickness=thickness,
+        lineType=cv2.LINE_AA,
+    )
+
+    # Right badge glyph: white checkmark for recognised, dark `?` for uncertain
+    mid_x = split_x + badge_w // 2
+    mid_y = (by1 + by2) // 2
+    if recognised:
+        r = max(3, round(5 * scale))
+        p1 = (mid_x - r, mid_y)
+        p2 = (mid_x - r // 3, mid_y + r)
+        p3 = (mid_x + r + 1, mid_y - r)
+        cv2.line(image, p1, p2, (255, 255, 255), thickness + 1, cv2.LINE_AA)
+        cv2.line(image, p2, p3, (255, 255, 255), thickness + 1, cv2.LINE_AA)
+    else:
+        (qw, qh), _ = cv2.getTextSize("?", font, font_scale, thickness)
+        cv2.putText(
+            image,
+            "?",
+            (mid_x - qw // 2, mid_y + qh // 2),
+            font,
+            font_scale,
+            (25, 25, 25),
+            thickness=thickness,
+            lineType=cv2.LINE_AA,
+        )
+
+
 def draw_boxes(
     observation: Observation,
     boxes: Sequence[BoundingBox] | None = None,
@@ -163,12 +314,17 @@ def draw_boxes(
     extra_boxes: Sequence[BoundingBox] = (),
 ) -> Image:
     boxes = observation.boxes if boxes is None else boxes
-    named = [
-        (individual.place, label)
+    box_by_track = {
+        box.track_id: (box.x1, box.y1, box.x2, box.y2)
+        for box in boxes
+        if box.track_id is not None
+    }
+    has_named = any(
+        (individual.place is not None or individual.track_id in box_by_track)
+        and _named(individual)
         for individual in individuals
-        if individual.place is not None and (label := _named(individual))
-    ]
-    if not boxes and not extra_boxes and not named:
+    )
+    if not boxes and not extra_boxes and not has_named:
         return observation_image(observation)
 
     image = (
@@ -178,83 +334,20 @@ def draw_boxes(
     )
     height, width = image.shape[:2]
 
-    # 1. Primary detection boxes (translucent interior; when paired with verifier
-    # `extra_boxes`, distinguish Stage-2 DINOv2 boxes in cyan from YOLO boxes in orange).
-    by_track = {
-        individual.track_id: label
-        for individual in individuals
-        if (label := _named(individual))
-    }
-    drawn_tracks: set[int] = set()
-    two_layer = bool(extra_boxes)
-    primary_color = (230, 170, 20) if two_layer else (255, 0, 0)
-    primary_border_alpha = 0.80 if two_layer else 1.0
-    for box in boxes:
-        x1, y1 = max(0, box.x1), max(0, box.y1)
-        x2, y2 = min(width - 1, box.x2), min(height - 1, box.y2)
-        if x2 <= x1 or y2 <= y1:
-            continue
-        if box.label is not None and box.confidence is not None:
-            prefix = "DINO: " if two_layer and ":" not in box.label else ""
-            label = f"{prefix}{box.label} {box.confidence:.0%}"
-        else:
-            label = ""
-        if box.track_id is not None and box.track_id in by_track:
-            cow_label = by_track[box.track_id]
-            label = f"{label} | {cow_label}" if label else cow_label
-            drawn_tracks.add(box.track_id)
-        _draw_translucent_box(
-            image,
-            x1,
-            y1,
-            x2,
-            y2,
-            label,
-            color=primary_color,
-            fill_alpha=0.14,
-            border_alpha=primary_border_alpha,
-            pill_alpha=0.72,
-            label_position="top",
-        )
-
-    # 2. YOLO verifier boxes (translucent warm orange/red)
-    for box in extra_boxes:
-        x1, y1 = max(0, box.x1), max(0, box.y1)
-        x2, y2 = min(width - 1, box.x2), min(height - 1, box.y2)
-        if x2 <= x1 or y2 <= y1:
-            continue
-        if box.label is not None and box.confidence is not None:
-            prefix = "" if ":" in box.label else "YOLO: "
-            label = f"{prefix}{box.label} {box.confidence:.0%}"
-        else:
-            label = ""
-        _draw_translucent_box(
-            image,
-            x1,
-            y1,
-            x2,
-            y2,
-            label,
-            color=(30, 110, 255),
-            fill_alpha=0.20,
-            border_alpha=0.85,
-            pill_alpha=0.78,
-            label_position="bottom",
-        )
-
-    # 3. Recognised/suggested cow identities not already included in a detection box label
-    remaining_named = [
-        (individual.place, label)
-        for individual in individuals
-        if individual.track_id not in drawn_tracks
-        and individual.place is not None
-        and (label := _named(individual))
-    ]
-    for (left, top, right, bottom), label in remaining_named:
-        x1, y1 = max(0, round(left * width)), max(0, round(top * height))
-        x2 = min(width - 1, round(right * width))
-        y2 = min(height - 1, round(bottom * height))
-        if x2 > x1 and y2 > y1:
+    # When YOLO verifier `extra_boxes` are present (two-stage DINOv2 + YOLO),
+    # draw only the YOLO detection box (no bulky full-cow box) plus ID balloons
+    # for the cow(s) near that YOLO box.
+    if extra_boxes:
+        for box in extra_boxes:
+            x1, y1 = max(0, box.x1), max(0, box.y1)
+            x2, y2 = min(width - 1, box.x2), min(height - 1, box.y2)
+            if x2 <= x1 or y2 <= y1:
+                continue
+            if box.label is not None and box.confidence is not None:
+                prefix = "" if ":" in box.label else "YOLO: "
+                label = f"{prefix}{box.label} {box.confidence:.0%}"
+            else:
+                label = ""
             _draw_translucent_box(
                 image,
                 x1,
@@ -262,12 +355,87 @@ def draw_boxes(
                 x2,
                 y2,
                 label,
-                color=(0, 195, 240),
-                fill_alpha=0.10,
-                border_alpha=0.78,
-                pill_alpha=0.75,
+                color=(30, 110, 255),
+                fill_alpha=0.16,
+                border_alpha=0.88,
+                pill_alpha=0.78,
                 label_position="bottom",
             )
+    else:
+        for box in boxes:
+            x1, y1 = max(0, box.x1), max(0, box.y1)
+            x2, y2 = min(width - 1, box.x2), min(height - 1, box.y2)
+            if x2 <= x1 or y2 <= y1:
+                continue
+            if box.label is not None and box.confidence is not None:
+                label = f"{box.label} {box.confidence:.0%}"
+            else:
+                label = ""
+            _draw_translucent_box(
+                image,
+                x1,
+                y1,
+                x2,
+                y2,
+                label,
+                color=(255, 0, 0),
+                fill_alpha=0.14,
+                border_alpha=1.0,
+                pill_alpha=0.72,
+                label_position="top",
+            )
+
+    # Resolve pixel bounding boxes for each named/candidate individual.
+    cow_items: list[tuple[tuple[int, int, int, int], str, bool]] = []
+    for individual in individuals:
+        label = _named(individual)
+        if not label:
+            continue
+        if individual.place is not None:
+            left, top, right, bottom = individual.place
+            cow_box = (
+                max(0, round(left * width)),
+                max(0, round(top * height)),
+                min(width - 1, round(right * width)),
+                min(height - 1, round(bottom * height)),
+            )
+        elif individual.track_id in box_by_track:
+            bx1, by1, bx2, by2 = box_by_track[individual.track_id]
+            cow_box = (
+                max(0, bx1),
+                max(0, by1),
+                min(width - 1, bx2),
+                min(height - 1, by2),
+            )
+        else:
+            continue
+        if cow_box[2] > cow_box[0] and cow_box[3] > cow_box[1]:
+            cow_items.append((cow_box, label, individual.name is not None))
+
+    if extra_boxes and cow_items:
+        nearby = [
+            item
+            for item in cow_items
+            if _near_any_box(item[0], extra_boxes, width, height)
+        ]
+        cow_items = (
+            nearby
+            if nearby
+            else [min(cow_items, key=lambda item: _box_distance_sq(item[0], extra_boxes))]
+        )
+
+    placed: list[tuple[int, int, int, int]] = []
+    for (cx1, cy1, cx2, _cy2), label, recognised in sorted(
+        cow_items, key=lambda item: item[0][1]
+    ):
+        _draw_id_balloon(
+            image,
+            (cx1 + cx2) // 2,
+            cy1 + 2,
+            label,
+            recognised=recognised,
+            placed=placed,
+        )
     return image
 
 

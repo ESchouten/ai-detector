@@ -14,6 +14,7 @@ export type Y1 = number;
 export type X2 = number;
 export type Y2 = number;
 export type ValidationError = string | null;
+export type VerificationNote = string | null;
 export type Individuals = IndividualMetadata[] | null;
 export type Track = number;
 export type Label = string;
@@ -40,6 +41,7 @@ export interface EventMetadata {
 	duration: Duration;
 	crop?: CropMetadata | null;
 	validation_error?: ValidationError;
+	verification_note?: VerificationNote;
 	individuals?: Individuals;
 	individuals_error?: IndividualsError;
 	review?: ManualReview | null;

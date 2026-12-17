@@ -30,10 +30,44 @@ def confidence_matches(
 
 @dataclass(frozen=True)
 class EventPolicy:
-    min_frames: int = 3
-    max_duration: float = 60
-    inactivity_timeout: float = 5
+    min_frames: int | dict[str, int] = 3
+    max_duration: float | dict[str, float] = 60
+    inactivity_timeout: float | dict[str, float] = 5
     trailing_time: float = 1
+
+    @property
+    def per_class(self) -> bool:
+        return (
+            isinstance(self.min_frames, dict)
+            or isinstance(self.max_duration, dict)
+            or isinstance(self.inactivity_timeout, dict)
+        )
+
+    def min_frames_for(self, name: str) -> int:
+        if isinstance(self.min_frames, dict):
+            return self.min_frames.get(name, min(self.min_frames.values(), default=3))
+        return self.min_frames
+
+    def max_duration_for(self, name: str) -> float:
+        if isinstance(self.max_duration, dict):
+            return self.max_duration.get(
+                name, max(self.max_duration.values(), default=60.0)
+            )
+        return self.max_duration
+
+    def inactivity_timeout_for(self, name: str) -> float:
+        if isinstance(self.inactivity_timeout, dict):
+            return self.inactivity_timeout.get(
+                name, max(self.inactivity_timeout.values(), default=5.0)
+            )
+        return self.inactivity_timeout
+
+    def class_rule(self, name: str) -> tuple[int, float, float]:
+        return (
+            self.min_frames_for(name),
+            self.max_duration_for(name),
+            self.inactivity_timeout_for(name),
+        )
 
 
 @dataclass(frozen=True)
@@ -53,7 +87,12 @@ class ExportPolicy:
 
 
 class Cooldown:
-    def __init__(self, seconds: float | dict[str, float] = 0, *, min_frames: int = 1):
+    def __init__(
+        self,
+        seconds: float | dict[str, float] = 0,
+        *,
+        min_frames: int | dict[str, int] = 1,
+    ):
         self.seconds = seconds
         self.min_frames = min_frames
         self._last_accepted: dict[tuple[str, str], datetime] = {}
@@ -67,9 +106,22 @@ class Cooldown:
         )
         return previous is None or (date - previous).total_seconds() >= duration
 
+    def _min_frames_for_event(self, event: DetectionEvent) -> int:
+        if not isinstance(self.min_frames, dict):
+            return self.min_frames
+        present = {
+            name
+            for observation in event.observations
+            for name in observation.confidence
+        }
+        if not present:
+            return 1
+        return min(self.min_frames.get(name, 1) for name in present)
+
     def allows(self, event: DetectionEvent) -> bool:
         if not any(observation.confidence for observation in event.observations):
             return True
+        required = self._min_frames_for_event(event)
         return (
             sum(
                 any(
@@ -78,7 +130,7 @@ class Cooldown:
                 )
                 for observation in event.observations
             )
-            >= self.min_frames
+            >= required
         )
 
     def record(self, result: EventResult) -> None:

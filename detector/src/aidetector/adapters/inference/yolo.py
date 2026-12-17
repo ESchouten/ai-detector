@@ -3,11 +3,13 @@ from __future__ import annotations
 import logging
 import pathlib
 from collections.abc import Generator, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime
 from time import perf_counter
 from typing import TYPE_CHECKING, Any, cast
 
+import cv2
 import numpy as np
 from numpy.typing import NDArray
 from ultralytics import YOLO
@@ -15,6 +17,7 @@ from ultralytics.data.loaders import LoadStreams, SourceTypes
 from ultralytics.engine.results import Boxes, Results
 
 from aidetector.adapters.inference.export_settings import MAX_DETECTIONS
+from aidetector.adapters.inference.fast_tracker import FastByteTracker
 from aidetector.adapters.inference.model_assets import (
     MODEL_DOWNLOAD_HELP,
     ultralytics_path,
@@ -68,45 +71,144 @@ class InMemoryStreamBatch(LoadStreams):
         pass
 
 
+def _to_numpy(arr: Any) -> NDArray[Any]:
+    if hasattr(arr, "cpu"):
+        return cast(NDArray[Any], arr.cpu().numpy())
+    return np.asarray(arr)
+
+
+def _contours_from_u8_masks(
+    small: NDArray[np.uint8],
+    orig_shape: tuple[int, int],
+    scale_x: float,
+    scale_y: float,
+) -> list[tuple[tuple[int, int], ...]]:
+    """Pure-CPU contour + polygon extraction from already-transferred uint8 masks."""
+    oh, ow = orig_shape
+    mh, mw = small.shape[1], small.shape[2]
+    gain = min(mh / oh, mw / ow)
+    pad_x = (mw - ow * gain) / 2.0
+    pad_y = (mh - oh * gain) / 2.0
+    inv_x = scale_x / gain
+    inv_y = scale_y / gain
+    simplify = oh >= 128
+    outlines: list[tuple[tuple[int, int], ...]] = []
+    for mask in small:
+        cnts = cv2.findContours(
+            np.ascontiguousarray(mask), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+        )[0]
+        if not cnts:
+            outlines.append(())
+            continue
+        best = max(cnts, key=len)
+        if simplify and len(best) > 8:
+            best = cv2.approxPolyDP(best, 1.0, closed=True)
+        pts = best.reshape(-1, 2)
+        xs = np.rint((pts[:, 0] - pad_x) * inv_x).astype(int)
+        ys = np.rint((pts[:, 1] - pad_y) * inv_y).astype(int)
+        outlines.append(tuple(zip(xs.tolist(), ys.tolist(), strict=True)))
+    return outlines
+
+
+def _extract_outlines_fast(
+    result: Results, scale_x: float, scale_y: float
+) -> list[tuple[tuple[int, int], ...]] | None:
+    """Extract full-res outlines from `result.masks.data` (stride-2 for >=256px)."""
+    masks = result.masks
+    if masks is None or len(masks.data) == 0:
+        return None
+    data = masks.data
+    if data.shape[1] >= 256:
+        small = data[:, ::2, ::2].byte().cpu().numpy()
+    else:
+        small = data.byte().cpu().numpy()
+    return _contours_from_u8_masks(small, result.orig_shape, scale_x, scale_y)
+
+
 def map_observations(
     result: Results,
     frames: tuple[Frame, ...],
     classes: dict[int, tuple[str, float]],
     area: Area | None = None,
     outlined: frozenset[str] = frozenset(),
+    scale_x: float = 1.0,
+    scale_y: float = 1.0,
+    track_ids: NDArray[np.int64] | None = None,
+    box_arrays: tuple[NDArray[np.float32], NDArray[np.float32], NDArray[np.int64]] | None = None,
+    precomputed_outlines: list[tuple[tuple[int, int], ...]] | None = None,
 ) -> tuple[Observation, ...]:
     """Map the boxes that count: of a watched class, and centred in the area if any.
 
     Tracked boxes of `outlined` classes carry the outline a segmentation model found.
+    When Stage 1 ran on a pre-shrunk frame, `scale_x`/`scale_y` map coordinates cleanly
+    back to the full original `frames[-1].image` resolution.
     """
     height, width = frames[-1].image.shape[:2]
     boxes: list[BoundingBox] = []
     confidences: dict[str, float] = {}
-    # Tracing every mask costs time on each frame, so only when asked.
-    outlines = result.masks.xy if outlined and result.masks is not None else None
-    # Detect and segment results always have boxes; the SDK annotation spans all tasks.
-    # Transfer once: reading individual GPU scalars repeatedly synchronizes MPS/CUDA.
-    for index, box in enumerate(cast(Boxes, result.boxes).cpu()):
-        class_id = int(box.cls.item())
-        configured = classes.get(class_id)
-        if configured is None:
-            continue
-        name, threshold = configured
-        score = float(box.conf.item())
-        if score < threshold:
-            continue
-        x1, y1, x2, y2 = map(int, box.xyxy[0])
-        if area is not None and not inside(
-            area, (x1 + x2) / 2 / width, (y1 + y2) / 2 / height
-        ):
-            continue
-        track_id = int(box.id.item()) if box.id is not None else None
-        outline: tuple[tuple[int, int], ...] = ()
-        if outlines is not None and track_id is not None and name in outlined:
-            points = np.rint(outlines[index]).astype(int).tolist()
-            outline = tuple((x, y) for x, y in points)
-        boxes.append(BoundingBox(x1, y1, x2, y2, name, score, track_id, outline))
-        confidences[name] = max(confidences.get(name, 0), score)
+    raw_boxes = cast(Boxes, result.boxes)
+    if len(raw_boxes) > 0:
+        if box_arrays is not None:
+            xyxy_np, conf_np, cls_np = box_arrays
+        else:
+            xyxy_np = _to_numpy(raw_boxes.xyxy).astype(np.float32, copy=False)
+            conf_np = _to_numpy(raw_boxes.conf).astype(np.float32, copy=False)
+            cls_np = _to_numpy(raw_boxes.cls).astype(np.int64, copy=False)
+        id_np = (
+            track_ids
+            if track_ids is not None
+            else (
+                _to_numpy(raw_boxes.id).astype(np.int64, copy=False)
+                if raw_boxes.id is not None
+                else None
+            )
+        )
+        # Fast stride-2 contour extraction when `result.masks.data` is a tensor,
+        # falling back to `result.masks.xy` for mocks/non-tensor masks.
+        fast_outlines = precomputed_outlines
+        fallback_outlines = None
+        if fast_outlines is None and outlined and result.masks is not None:
+            if hasattr(result.masks, "data") and hasattr(result.masks.data, "byte"):
+                fast_outlines = _extract_outlines_fast(result, scale_x, scale_y)
+            else:
+                fallback_outlines = result.masks.xy
+        for index in range(len(cls_np)):
+            class_id = int(cls_np[index])
+            configured = classes.get(class_id)
+            if configured is None:
+                continue
+            name, threshold = configured
+            score = float(conf_np[index])
+            if score < threshold:
+                continue
+            rx1, ry1, rx2, ry2 = xyxy_np[index]
+            x1 = max(0, min(width - 1, int(round(float(rx1) * scale_x))))
+            y1 = max(0, min(height - 1, int(round(float(ry1) * scale_y))))
+            x2 = max(0, min(width, int(round(float(rx2) * scale_x))))
+            y2 = max(0, min(height, int(round(float(ry2) * scale_y))))
+            if area is not None and not inside(
+                area, (x1 + x2) / 2 / width, (y1 + y2) / 2 / height
+            ):
+                continue
+            raw_tid = int(id_np[index]) if id_np is not None else -1
+            track_id = raw_tid if raw_tid >= 0 else None
+            outline: tuple[tuple[int, int], ...] = ()
+            if track_id is not None and name in outlined:
+                if fast_outlines is not None:
+                    outline = fast_outlines[index]
+                elif fallback_outlines is not None:
+                    pts = fallback_outlines[index]
+                    if len(pts):
+                        if scale_x != 1.0 or scale_y != 1.0:
+                            scaled = np.empty_like(pts)
+                            scaled[:, 0] = pts[:, 0] * scale_x
+                            scaled[:, 1] = pts[:, 1] * scale_y
+                            points = np.rint(scaled).astype(int).tolist()
+                        else:
+                            points = np.rint(pts).astype(int).tolist()
+                        outline = tuple((x, y) for x, y in points)
+            boxes.append(BoundingBox(x1, y1, x2, y2, name, score, track_id, outline))
+            confidences[name] = max(confidences.get(name, 0), score)
     detected_boxes = tuple(boxes)
     context = tuple(
         Observation(frame.date, frame.image, {}, boxes=detected_boxes)
@@ -150,6 +252,7 @@ class YoloDetector:
     ):
         self.model = model
         self.tracking = config.tracking
+        self.fast_tracker = bool(config.tracking and config.fast_tracker)
         # Individuals are named per track, so only tracked boxes need outlines.
         self.outlined = outlined if config.tracking else frozenset()
         self.sources = sources
@@ -164,7 +267,28 @@ class YoloDetector:
             **SDK_SETTINGS,
         }
         self._last_frames: dict[str, NDArray[np.uint8]] = {}
+        self._last_scales: dict[str, tuple[float, float]] = {}
         self._last_dates: dict[str, datetime] = {}
+        self._imgsz = int(config.imgsz)
+        self._min_conf = float(self._arguments["conf"])
+        self._trackers: dict[str, FastByteTracker] = (
+            {
+                src: FastByteTracker(
+                    high_thresh=max(0.45, self._min_conf),
+                    low_thresh=min(0.10, self._min_conf),
+                    new_track_thresh=max(0.45, self._min_conf),
+                    fuse_score=False,
+                )
+                for src in sources
+            }
+            if self.fast_tracker
+            else {}
+        )
+        self._resize_pool: ThreadPoolExecutor | None = (
+            ThreadPoolExecutor(max_workers=4, thread_name_prefix="stage1-resize")
+            if self.fast_tracker and len(sources) >= 3
+            else None
+        )
         # One line per batch would push everything else out of the log within a
         # day, so routine timing is summarised.
         self._summarised_at = perf_counter()
@@ -173,8 +297,154 @@ class YoloDetector:
         self._busy_ms = 0.0
         self._slowest_ms = 0.0
 
-    def detect(self, frames: Frames) -> dict[str, tuple[Observation, ...]]:
-        started = perf_counter()
+    def close(self) -> None:
+        self._last_frames.clear()
+        if self._resize_pool is not None:
+            self._resize_pool.shutdown(wait=False)
+            self._resize_pool = None
+
+    def _shrink_for_stage1(
+        self, image: NDArray[np.uint8]
+    ) -> tuple[NDArray[np.uint8], float, float]:
+        h, w = image.shape[:2]
+        max_side = max(h, w)
+        if max_side <= self._imgsz:
+            return image, 1.0, 1.0
+        scale = self._imgsz / max_side
+        nw = max(32, int(round(w * scale)))
+        nh = max(32, int(round(h * scale)))
+        small = cv2.resize(image, (nw, nh), interpolation=cv2.INTER_LINEAR)
+        return np.asarray(small, dtype=np.uint8), w / nw, h / nh
+
+    def _precompute_outlines(
+        self,
+        results: list[Results],
+        scales: list[tuple[float, float]],
+    ) -> list[list[tuple[tuple[int, int], ...]] | None]:
+        precomputed_all: list[list[tuple[tuple[int, int], ...]] | None] = [
+            None
+        ] * len(results)
+        if not (self.outlined and len(results) >= 3 and self._resize_pool is not None):
+            return precomputed_all
+        contour_jobs: list[
+            tuple[int, NDArray[np.uint8], tuple[int, int], float, float]
+        ] = []
+        for idx, (result, (sx, sy)) in enumerate(zip(results, scales, strict=True)):
+            masks = result.masks
+            if (
+                masks is not None
+                and len(cast(Boxes, result.boxes)) > 0
+                and hasattr(masks, "data")
+                and hasattr(masks.data, "byte")
+                and len(masks.data) > 0
+            ):
+                data = masks.data
+                small_u8 = (
+                    data[:, ::2, ::2].byte().cpu().numpy()
+                    if data.shape[1] >= 256
+                    else data.byte().cpu().numpy()
+                )
+                contour_jobs.append((idx, small_u8, result.orig_shape, sx, sy))
+        if contour_jobs:
+            extracted = list(
+                self._resize_pool.map(
+                    lambda job: _contours_from_u8_masks(job[1], job[2], job[3], job[4]),
+                    contour_jobs,
+                )
+            )
+            for (idx, *_), outlines in zip(contour_jobs, extracted, strict=True):
+                precomputed_all[idx] = outlines
+        return precomputed_all
+
+    def _detect_fast(
+        self, frames: Frames
+    ) -> tuple[
+        dict[str, tuple[Observation, ...]],
+        list[NDArray[np.uint8]],
+        list[Results],
+        float,
+    ]:
+        sources = tuple(frames)
+        raw_images = [frames[source][-1].image for source in sources]
+        if self._resize_pool is not None and len(raw_images) >= 3:
+            shrunk = list(self._resize_pool.map(self._shrink_for_stage1, raw_images))
+        else:
+            shrunk = [self._shrink_for_stage1(im) for im in raw_images]
+        images = [item[0] for item in shrunk]
+        scales = [(item[1], item[2]) for item in shrunk]
+        # Direct batched `predict()` runs ONLY the active sources (no dummy-frame
+        # padding for slower/reconnecting cameras) and skips Ultralytics' slow
+        # Python `STrack` loop (~250 ms/batch -> ~2 ms/batch via FastByteTracker).
+        results = cast(
+            list[Results],
+            list(
+                self.model.predict(
+                    source=images, batch=len(images), **self._arguments
+                )
+            ),
+        )
+        predicted = perf_counter()
+        precomputed_all = self._precompute_outlines(results, scales)
+        mapped: dict[str, tuple[Observation, ...]] = {}
+        for source, result, (sx, sy), pre_outlines in zip(
+            sources, results, scales, precomputed_all, strict=True
+        ):
+            raw_boxes = cast(Boxes, result.boxes)
+            box_arrays = None
+            if len(raw_boxes) > 0:
+                box_arrays = (
+                    _to_numpy(raw_boxes.xyxy).astype(np.float32, copy=False),
+                    _to_numpy(raw_boxes.conf).astype(np.float32, copy=False),
+                    _to_numpy(raw_boxes.cls).astype(np.int64, copy=False),
+                )
+            trk = self._trackers.get(source)
+            if trk is None:
+                trk = self._trackers[source] = FastByteTracker(
+                    high_thresh=max(0.45, self._min_conf),
+                    low_thresh=min(0.10, self._min_conf),
+                    new_track_thresh=max(0.45, self._min_conf),
+                    fuse_score=False,
+                )
+            date = frames[source][-1].date
+            prev_date = self._last_dates.get(source)
+            self._last_dates[source] = date
+            dt = (
+                max(0.0, (date - prev_date).total_seconds())
+                if prev_date is not None
+                else 0.2
+            )
+            if box_arrays is not None:
+                tids = trk.update(box_arrays[0], box_arrays[1], box_arrays[2], dt=dt)
+            else:
+                trk.update(
+                    np.empty((0, 4), dtype=np.float32),
+                    np.empty((0,), dtype=np.float32),
+                    np.empty((0,), dtype=np.int64),
+                    dt=dt,
+                )
+                tids = np.empty((0,), dtype=np.int64)
+            mapped[source] = map_observations(
+                result,
+                frames[source],
+                self.classes,
+                self.areas.get(source),
+                self.outlined,
+                scale_x=sx,
+                scale_y=sy,
+                track_ids=tids,
+                box_arrays=box_arrays,
+                precomputed_outlines=pre_outlines,
+            )
+        return mapped, images, results, predicted
+
+    def _detect_standard(
+        self, frames: Frames
+    ) -> tuple[
+        dict[str, tuple[Observation, ...]],
+        list[NDArray[np.uint8]],
+        list[Results],
+        float,
+    ]:
         if self.tracking:
             sources = self.sources
             placeholder = np.zeros_like(next(iter(frames.values()))[-1].image)
@@ -194,19 +464,17 @@ class YoloDetector:
             )
             results = list(
                 self.model.track(
-                    # The SDK annotation omits LoadStreams instances, which its
-                    # loader dispatch accepts. Keep the mismatch at this boundary.
                     source=cast(Any, source_batch),
                     persist=True,
                     stream=True,
                     batch=len(sources),
+                    tracker=TRACKER,
                     **self._arguments,
                 )
             )
         else:
             sources = tuple(frames)
             images = [frames[source][-1].image for source in sources]
-            # Only a request for embeddings returns tensors instead of results.
             results = cast(
                 list[Results],
                 list(
@@ -227,6 +495,14 @@ class YoloDetector:
             for source, result in zip(sources, results, strict=True)
             if source in frames
         }
+        return mapped, images, results, predicted
+
+    def detect(self, frames: Frames) -> dict[str, tuple[Observation, ...]]:
+        started = perf_counter()
+        if self.fast_tracker:
+            mapped, images, results, predicted = self._detect_fast(frames)
+        else:
+            mapped, images, results, predicted = self._detect_standard(frames)
         mapping_ms = (perf_counter() - predicted) * 1000
         elapsed_ms = (perf_counter() - started) * 1000
         logger.debug(
@@ -350,7 +626,7 @@ def open_detector(
         yield detector
     finally:
         if detector is not None:
-            detector._last_frames.clear()
+            detector.close()
         if loaded is not None:
             loaded.predictor = None
 

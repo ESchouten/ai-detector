@@ -112,6 +112,11 @@
 						<span aria-hidden="true">·</span>
 						<span>{clipLength(entry.duration)}</span>
 					</span>
+					{#if entry.verification_note}
+						<span class="block text-xs font-medium text-foreground/80"
+							>{entry.verification_note}</span
+						>
+					{/if}
 					{#if verdict?.failure}<span class="block break-words">{verdict.failure}</span>{/if}
 				</Dialog.Description>
 			</Dialog.Header>

@@ -21,8 +21,25 @@ export type Confidence =
 			[k: string]: number;
 	  };
 export type Tracking = boolean;
-export type TimeMax = number;
-export type Timeout = number;
+export type FastTracker = boolean;
+export type TimeMax =
+	| number
+	| {
+			/**
+			 * This interface was referenced by `undefined`'s JSON-Schema definition
+			 * via the `patternProperty` "\S".
+			 */
+			[k: string]: number;
+	  };
+export type Timeout =
+	| number
+	| {
+			/**
+			 * This interface was referenced by `undefined`'s JSON-Schema definition
+			 * via the `patternProperty` "\S".
+			 */
+			[k: string]: number;
+	  };
 export type Cooldown =
 	| number
 	| {
@@ -33,11 +50,58 @@ export type Cooldown =
 			[k: string]: number;
 	  };
 export type IncludeTrailingTime = number;
-export type FramesMin = number;
+export type FramesMin =
+	| number
+	| {
+			/**
+			 * This interface was referenced by `undefined`'s JSON-Schema definition
+			 * via the `patternProperty` "\S".
+			 */
+			[k: string]: number;
+	  };
 export type Imgsz = number;
+export type Classifier = ClassifierConfig | ClassifierConfig[] | null;
+export type Model1 = string;
+export type Confidence1 =
+	| number
+	| {
+			/**
+			 * This interface was referenced by `undefined`'s JSON-Schema definition
+			 * via the `patternProperty` "\S".
+			 */
+			[k: string]: number;
+	  };
+export type Padding = number;
+export type MinBoxPx = number;
+export type Interval1 = number;
+export type Sources = string | string[] | null;
+export type Enabled = boolean;
+export type NegThreshold = number;
+export type PosThreshold = number;
+export type Margin = number;
+export type SameCameraBonus = number;
+export type Yolo = YoloVerifierRule | YoloVerifierRule[] | null;
+export type Model2 = string;
+export type Classes = string | string[] | null;
+export type ConfirmClasses = string | string[] | null;
+export type Confidence2 =
+	| number
+	| {
+			/**
+			 * This interface was referenced by `undefined`'s JSON-Schema definition
+			 * via the `patternProperty` "\S".
+			 */
+			[k: string]: number;
+	  };
+export type Imgsz1 = number;
+export type MaxFrames = number;
+export type MinHits = number;
+export type HighConfidence = number;
+export type OverlapPadding = number;
+export type AllowAnywhere = string | string[] | null;
 export type Vlm = VLMConfig | VLMConfig[] | null;
 export type Prompt = string;
-export type Model1 = string | string[];
+export type Model3 = string | string[];
 export type Key = string | null;
 export type Url = string | null;
 export type Strategy = 'IMAGE' | 'VIDEO';
@@ -45,7 +109,7 @@ export type CropPadding = number;
 export type Timeout1 = number;
 export type Attempts = number;
 export type Disk = DiskConfig | DiskConfig[] | null;
-export type Confidence1 =
+export type Confidence3 =
 	| number
 	| {
 			/**
@@ -63,7 +127,7 @@ export type ExportRejected = boolean;
 export type Directory = string | null;
 export type Strategy1 = 'ALL' | 'BEST';
 export type Telegram = TelegramConfig | TelegramConfig[] | null;
-export type Confidence2 =
+export type Confidence4 =
 	| number
 	| {
 			/**
@@ -95,7 +159,7 @@ export type Headers1 = {
 	[k: string]: string;
 } | null;
 export type Body = string | null;
-export type Confidence3 =
+export type Confidence5 =
 	| number
 	| {
 			/**
@@ -129,11 +193,11 @@ export type Headers2 = {
 	[k: string]: string;
 } | null;
 export type Body1 = string | null;
-export type Interval1 = number;
+export type Interval2 = number;
 /**
  * ONNX embedding model that recognises individuals, as a path or an http(s) URL ending in .onnx. Without one, an individual has the name a person or a provider gave it for as long as it is tracked.
  */
-export type Model2 = string | null;
+export type Model4 = string | null;
 /**
  * Detection classes whose tracked objects are individuals.
  */
@@ -173,7 +237,7 @@ export type Pattern = string | null;
 /**
  * Seconds between two looks at a track's picture.
  */
-export type Interval2 = number;
+export type Interval3 = number;
 /**
  * Pixels high what the finder found has to be; smaller characters read as noise.
  */
@@ -189,7 +253,7 @@ export type LinesConfidence = number;
 /**
  * Share of its size kept around an individual's box and around what the finder found, so what sticks out of a box, such as an ear, and what hangs tilted are whole.
  */
-export type Margin = number;
+export type Margin1 = number;
 /**
  * Share of its size kept around a line of text.
  */
@@ -197,7 +261,7 @@ export type LineMargin = number;
 /**
  * How sure the reader must be of the character of a name it is least sure of, for the read to count.
  */
-export type Confidence4 = number;
+export type Confidence6 = number;
 /**
  * Pictures a name must be read on so, to be the individual's name. Reading yellow tags with `herd`, two are enough when the reader was sure of one of them by itself, and one when the digits it is sure of fit only one animal.
  */
@@ -293,7 +357,7 @@ export type MovedMax = number;
 /**
  * ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It runs on the processor and need not know the individuals; the numbers below belong to it.
  */
-export type Model3 = string;
+export type Model5 = string;
 /**
  * Side, in pixels, of the square pictures the model is given, for a model that takes pictures of any size.
  */
@@ -305,7 +369,7 @@ export type TimeMax1 = number;
 /**
  * Seconds between two pictures.
  */
-export type Interval3 = number;
+export type Interval4 = number;
 /**
  * A picture that is less like every picture taken before it than this, as cosine likeness, is taken to show another individual, which the tracker went on with: it and those after it are not kept. The model that recognises says how alike they are, and without one the pictures' model.
  */
@@ -353,15 +417,28 @@ export interface Config {
 export interface DetectorConfig {
 	detection: SourceConfig;
 	yolo?: YoloConfig | null;
+	classifier?: Classifier;
+	verifier?: VerifierConfig | null;
 	vlm?: Vlm;
 	exporters?: ExportersConfig | null;
 }
 export interface SourceConfig {
 	source: Source;
 	interval?: Interval;
+	source_intervals?: SourceIntervals;
 	frame_retention?: FrameRetention;
 	frames_width?: FramesWidth;
 	areas?: Areas;
+}
+/**
+ * Optional per-source sampling interval overrides (seconds).
+ */
+export interface SourceIntervals {
+	/**
+	 * This interface was referenced by `SourceIntervals`'s JSON-Schema definition
+	 * via the `patternProperty` "\S".
+	 */
+	[k: string]: number;
 }
 /**
  * Per source, the area a detection's box centre must lie in to count.
@@ -382,6 +459,7 @@ export interface YoloConfig {
 	task?: Task;
 	confidence?: Confidence;
 	tracking?: Tracking;
+	fast_tracker?: FastTracker;
 	time_max?: TimeMax;
 	timeout?: Timeout;
 	cooldown?: Cooldown;
@@ -389,9 +467,52 @@ export interface YoloConfig {
 	frames_min?: FramesMin;
 	imgsz?: Imgsz;
 }
+/**
+ * Optional second-stage ONNX/TensorRT multi-label classifier run on padded crops of Stage-1 YOLO boxes.
+ */
+export interface ClassifierConfig {
+	model: Model1;
+	confidence?: Confidence1;
+	padding?: Padding;
+	min_box_px?: MinBoxPx;
+	interval?: Interval1;
+	sources?: Sources;
+}
+/**
+ * Local post-event verification combining farmer fingerprint memory and YOLO confirmation.
+ */
+export interface VerifierConfig {
+	fingerprint?: FingerprintConfig;
+	yolo?: Yolo;
+}
+/**
+ * Prototype cosine-similarity memory learned from farmer thumbs-up/down reviews.
+ */
+export interface FingerprintConfig {
+	enabled?: Enabled;
+	neg_threshold?: NegThreshold;
+	pos_threshold?: PosThreshold;
+	margin?: Margin;
+	same_camera_bonus?: SameCameraBonus;
+}
+/**
+ * Verify completed classifier events on peak frames using a specialist YOLO model.
+ */
+export interface YoloVerifierRule {
+	model: Model2;
+	classes?: Classes;
+	confirm_classes?: ConfirmClasses;
+	confidence?: Confidence2;
+	imgsz?: Imgsz1;
+	max_frames?: MaxFrames;
+	min_hits?: MinHits;
+	high_confidence?: HighConfidence;
+	overlap_padding?: OverlapPadding;
+	allow_anywhere?: AllowAnywhere;
+}
 export interface VLMConfig {
 	prompt: Prompt;
-	model?: Model1;
+	model?: Model3;
 	key?: Key;
 	url?: Url;
 	headers?: Headers;
@@ -409,14 +530,14 @@ export interface ExportersConfig {
 	webhook?: Webhook;
 }
 export interface DiskConfig {
-	confidence?: Confidence1;
+	confidence?: Confidence3;
 	crop_padding?: CropPadding1;
 	export_rejected?: ExportRejected;
 	directory?: Directory;
 	strategy?: Strategy1;
 }
 export interface TelegramConfig {
-	confidence?: Confidence2;
+	confidence?: Confidence4;
 	crop_padding?: CropPadding2;
 	export_rejected?: ExportRejected1;
 	include_image?: IncludeImage;
@@ -447,7 +568,7 @@ export interface WebhookConfig {
 	timeout?: Timeout3;
 	headers?: Headers1;
 	body?: Body;
-	confidence?: Confidence3;
+	confidence?: Confidence5;
 	crop_padding?: CropPadding3;
 	export_rejected?: ExportRejected2;
 	include_image?: IncludeImage1;
@@ -471,13 +592,13 @@ export interface HealthcheckConfig {
 	timeout?: Timeout4;
 	headers?: Headers2;
 	body?: Body1;
-	interval?: Interval1;
+	interval?: Interval2;
 }
 /**
  * Follow individuals of tracked classes and say who each is, in every detector.
  */
 export interface IndividualsConfig {
-	model?: Model2;
+	model?: Model4;
 	labels: Labels;
 	precision?: Precision;
 	providers?: ProvidersConfig;
@@ -545,13 +666,13 @@ export interface ReaderConfig {
 	reader: Reader;
 	characters?: Characters;
 	pattern?: Pattern;
-	interval: Interval2;
+	interval: Interval3;
 	height_min: HeightMin;
 	finder_confidence: FinderConfidence;
 	lines_confidence: LinesConfidence;
-	margin: Margin;
+	margin: Margin1;
 	line_margin: LineMargin;
-	confidence: Confidence4;
+	confidence: Confidence6;
 	reads_min: ReadsMin;
 	kept_max: KeptMax;
 	herd?: Herd;
@@ -593,7 +714,7 @@ export interface FindingConfig {
  * Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are.
  */
 export interface PicturesConfig {
-	model: Model3;
+	model: Model5;
 	size?: Size;
 	visit: VisitConfig;
 	alike_max: AlikeMax;
@@ -604,7 +725,7 @@ export interface PicturesConfig {
  */
 export interface VisitConfig {
 	time_max: TimeMax1;
-	interval: Interval3;
+	interval: Interval4;
 	same_min: SameMin;
 	area_min: AreaMin;
 	edge_area_min: EdgeAreaMin;

@@ -81,10 +81,85 @@ def observation_image(observation: Observation) -> Image:
     raise MediaError("Observation has no image data")
 
 
+def _draw_translucent_box(
+    image: Image,
+    x1: int,
+    y1: int,
+    x2: int,
+    y2: int,
+    label: str,
+    color: tuple[int, int, int],
+    *,
+    fill_alpha: float = 0.16,
+    border_alpha: float = 0.80,
+    pill_alpha: float = 0.72,
+    label_position: str = "top",
+) -> None:
+    height, width = image.shape[:2]
+    lw = max(2, round(0.002 * (height + width) / 2))
+
+    # Translucent interior fill
+    if fill_alpha > 0:
+        roi = image[y1:y2, x1:x2]
+        if roi.size > 0:
+            tint = np.empty_like(roi)
+            tint[:] = color
+            cv2.addWeighted(tint, fill_alpha, roi, 1.0 - fill_alpha, 0.0, dst=roi)
+
+    # Crisp border (solid when border_alpha >= 1.0, translucent otherwise)
+    if border_alpha >= 1.0:
+        cv2.rectangle(image, (x1, y1), (x2, y2), color, thickness=lw, lineType=cv2.LINE_AA)
+    else:
+        border_layer = image.copy()
+        cv2.rectangle(
+            border_layer, (x1, y1), (x2, y2), color, thickness=lw, lineType=cv2.LINE_AA
+        )
+        cv2.addWeighted(
+            border_layer, border_alpha, image, 1.0 - border_alpha, 0.0, dst=image
+        )
+
+    if not label:
+        return
+
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    tf = max(1, lw - 1)
+    font_scale = max(0.55, lw / 3.0)
+    (tw, th), baseline = cv2.getTextSize(label, font, font_scale, tf)
+    pad_x, pad_y = 6, 4
+    box_w = tw + pad_x * 2
+    box_h = th + baseline + pad_y * 2
+
+    if label_position == "bottom":
+        py1 = min(height - box_h, y2 - box_h) if (y2 + box_h > height) else y2
+        py1 = max(0, py1)
+    else:
+        py1 = y1 - box_h if y1 - box_h >= 0 else y1
+    px1 = max(0, min(width - box_w, x1))
+    px2 = min(width, px1 + box_w)
+    py2 = min(height, py1 + box_h)
+
+    pill_roi = image[py1:py2, px1:px2]
+    if pill_roi.size > 0:
+        pill_bg = np.empty_like(pill_roi)
+        pill_bg[:] = color
+        cv2.addWeighted(pill_bg, pill_alpha, pill_roi, 1.0 - pill_alpha, 0.0, dst=pill_roi)
+    cv2.putText(
+        image,
+        label,
+        (px1 + pad_x, py1 + pad_y + th),
+        font,
+        font_scale,
+        (255, 255, 255),
+        thickness=tf,
+        lineType=cv2.LINE_AA,
+    )
+
+
 def draw_boxes(
     observation: Observation,
     boxes: Sequence[BoundingBox] | None = None,
     individuals: Sequence[Individual] = (),
+    extra_boxes: Sequence[BoundingBox] = (),
 ) -> Image:
     boxes = observation.boxes if boxes is None else boxes
     named = [
@@ -92,36 +167,89 @@ def draw_boxes(
         for individual in individuals
         if individual.place is not None and (label := _named(individual))
     ]
-    if not boxes and not named:
+    if not boxes and not extra_boxes and not named:
         return observation_image(observation)
-
-    from ultralytics.utils.plotting import Annotator
 
     image = (
         observation.image.copy()
         if observation.image is not None
-        else observation_image(observation)
+        else observation_image(observation).copy()
     )
     height, width = image.shape[:2]
-    # Keep OpenCV drawing; non-ASCII constructor examples trigger font lookup.
-    annotator = Annotator(image, pil=False)
+
+    # 1. Primary detection boxes (translucent interior; when paired with verifier
+    # `extra_boxes`, distinguish Stage-2 DINOv2 boxes in cyan from YOLO boxes in orange).
+    two_layer = bool(extra_boxes)
+    primary_color = (230, 170, 20) if two_layer else (255, 0, 0)
+    primary_border_alpha = 0.80 if two_layer else 1.0
     for box in boxes:
         x1, y1 = max(0, box.x1), max(0, box.y1)
         x2, y2 = min(width - 1, box.x2), min(height - 1, box.y2)
         if x2 <= x1 or y2 <= y1:
             continue
-        label = (
-            f"{box.label} {box.confidence:.0%}"
-            if box.label is not None and box.confidence is not None
-            else ""
+        if box.label is not None and box.confidence is not None:
+            prefix = "DINO: " if two_layer and ":" not in box.label else ""
+            label = f"{prefix}{box.label} {box.confidence:.0%}"
+        else:
+            label = ""
+        _draw_translucent_box(
+            image,
+            x1,
+            y1,
+            x2,
+            y2,
+            label,
+            color=primary_color,
+            fill_alpha=0.14,
+            border_alpha=primary_border_alpha,
+            pill_alpha=0.72,
+            label_position="top",
         )
-        annotator.box_label((x1, y1, x2, y2), label, color=(255, 0, 0))
+
+    # 2. YOLO verifier boxes (translucent warm orange/red)
+    for box in extra_boxes:
+        x1, y1 = max(0, box.x1), max(0, box.y1)
+        x2, y2 = min(width - 1, box.x2), min(height - 1, box.y2)
+        if x2 <= x1 or y2 <= y1:
+            continue
+        if box.label is not None and box.confidence is not None:
+            prefix = "" if ":" in box.label else "YOLO: "
+            label = f"{prefix}{box.label} {box.confidence:.0%}"
+        else:
+            label = ""
+        _draw_translucent_box(
+            image,
+            x1,
+            y1,
+            x2,
+            y2,
+            label,
+            color=(30, 110, 255),
+            fill_alpha=0.20,
+            border_alpha=0.85,
+            pill_alpha=0.78,
+            label_position="bottom",
+        )
+
+    # 3. Recognised cow identities (translucent gold/yellow)
     for (left, top, right, bottom), label in named:
         x1, y1 = max(0, round(left * width)), max(0, round(top * height))
         x2 = min(width - 1, round(right * width))
         y2 = min(height - 1, round(bottom * height))
         if x2 > x1 and y2 > y1:
-            annotator.box_label((x1, y1, x2, y2), label, color=(0, 200, 255))
+            _draw_translucent_box(
+                image,
+                x1,
+                y1,
+                x2,
+                y2,
+                label,
+                color=(0, 195, 240),
+                fill_alpha=0.10,
+                border_alpha=0.78,
+                pill_alpha=0.75,
+                label_position="bottom",
+            )
     return image
 
 

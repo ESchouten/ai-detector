@@ -65,6 +65,88 @@
       "title": "AgrigateConfig",
       "type": "object"
     },
+    "ClassifierConfig": {
+      "additionalProperties": false,
+      "description": "Optional second-stage ONNX/TensorRT multi-label classifier run on padded crops of Stage-1 YOLO boxes.",
+      "properties": {
+        "model": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model",
+          "type": "string"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
+          "default": 0.5,
+          "title": "Confidence"
+        },
+        "padding": {
+          "default": 0.25,
+          "minimum": 0,
+          "title": "Padding",
+          "type": "number"
+        },
+        "min_box_px": {
+          "default": 24,
+          "exclusiveMinimum": 0,
+          "title": "Min Box Px",
+          "type": "integer"
+        },
+        "interval": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Interval",
+          "type": "number"
+        },
+        "sources": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": [],
+          "title": "Sources"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "title": "ClassifierConfig",
+      "type": "object"
+    },
     "DepartureConfig": {
       "additionalProperties": false,
       "description": "When an individual has come out of a place where an identity provider\nsays who is, and whether the provider's word is about it.",
@@ -120,6 +202,35 @@
           "anyOf": [
             {
               "$ref": "#/$defs/YoloConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "classifier": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClassifierConfig"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/ClassifierConfig"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": [],
+          "title": "Classifier"
+        },
+        "verifier": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VerifierConfig"
             },
             {
               "type": "null"
@@ -393,6 +504,47 @@
         "moved_max"
       ],
       "title": "FindingConfig",
+      "type": "object"
+    },
+    "FingerprintConfig": {
+      "additionalProperties": false,
+      "description": "Prototype cosine-similarity memory learned from farmer thumbs-up/down reviews.",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "neg_threshold": {
+          "default": 0.88,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Neg Threshold",
+          "type": "number"
+        },
+        "pos_threshold": {
+          "default": 0.88,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Pos Threshold",
+          "type": "number"
+        },
+        "margin": {
+          "default": 0.04,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Margin",
+          "type": "number"
+        },
+        "same_camera_bonus": {
+          "default": 0.03,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Same Camera Bonus",
+          "type": "number"
+        }
+      },
+      "title": "FingerprintConfig",
       "type": "object"
     },
     "HealthcheckConfig": {
@@ -923,6 +1075,20 @@
           "title": "Interval",
           "type": "number"
         },
+        "source_intervals": {
+          "description": "Optional per-source sampling interval overrides (seconds).",
+          "patternProperties": {
+            "\\S": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Source Intervals",
+          "type": "object"
+        },
         "frame_retention": {
           "default": 15,
           "exclusiveMinimum": 0,
@@ -1213,6 +1379,35 @@
         ]
       },
       "title": "VLMConfig",
+      "type": "object"
+    },
+    "VerifierConfig": {
+      "additionalProperties": false,
+      "description": "Local post-event verification combining farmer fingerprint memory and YOLO confirmation.",
+      "properties": {
+        "fingerprint": {
+          "$ref": "#/$defs/FingerprintConfig"
+        },
+        "yolo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/YoloVerifierRule"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/YoloVerifierRule"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": [],
+          "title": "Yolo"
+        }
+      },
+      "title": "VerifierConfig",
       "type": "object"
     },
     "VisitConfig": {
@@ -1527,17 +1722,55 @@
           "title": "Tracking",
           "type": "boolean"
         },
+        "fast_tracker": {
+          "default": false,
+          "title": "Fast Tracker",
+          "type": "boolean"
+        },
         "time_max": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "patternProperties": {
+                "\\S": {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
           "default": 60,
-          "exclusiveMinimum": 0,
-          "title": "Time Max",
-          "type": "number"
+          "title": "Time Max"
         },
         "timeout": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
           "default": 5,
-          "minimum": 0,
-          "title": "Timeout",
-          "type": "number"
+          "title": "Timeout"
         },
         "cooldown": {
           "anyOf": [
@@ -1569,10 +1802,26 @@
           "type": "number"
         },
         "frames_min": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "patternProperties": {
+                "\\S": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
           "default": 3,
-          "exclusiveMinimum": 0,
-          "title": "Frames Min",
-          "type": "integer"
+          "title": "Frames Min"
         },
         "imgsz": {
           "default": 640,
@@ -1585,6 +1834,145 @@
         "model"
       ],
       "title": "YoloConfig",
+      "type": "object"
+    },
+    "YoloVerifierRule": {
+      "additionalProperties": false,
+      "description": "Verify completed classifier events on peak frames using a specialist YOLO model.",
+      "properties": {
+        "model": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model",
+          "type": "string"
+        },
+        "classes": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": [],
+          "title": "Classes"
+        },
+        "confirm_classes": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": [],
+          "title": "Confirm Classes"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
+          "default": 0.35,
+          "title": "Confidence"
+        },
+        "imgsz": {
+          "default": 640,
+          "exclusiveMinimum": 0,
+          "title": "Imgsz",
+          "type": "integer"
+        },
+        "max_frames": {
+          "default": 5,
+          "exclusiveMinimum": 0,
+          "title": "Max Frames",
+          "type": "integer"
+        },
+        "min_hits": {
+          "default": 2,
+          "exclusiveMinimum": 0,
+          "title": "Min Hits",
+          "type": "integer"
+        },
+        "high_confidence": {
+          "default": 0.55,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "High Confidence",
+          "type": "number"
+        },
+        "overlap_padding": {
+          "default": 0.35,
+          "minimum": 0,
+          "title": "Overlap Padding",
+          "type": "number"
+        },
+        "allow_anywhere": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": [],
+          "title": "Allow Anywhere"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "title": "YoloVerifierRule",
       "type": "object"
     }
   },

@@ -539,6 +539,7 @@ class Register:
             1, thread_name_prefix="individuals-threshold"
         )
         self._gray_lock = Lock()
+        self._gray_state_lock = Lock()
         self._gray_cache: GrayCache | None = None
         self._gray_pending: tuple[int, int, int] | None = None
         # Latest greyscale-gallery flags (guarded by `self._lock`) so daytime
@@ -676,7 +677,12 @@ class Register:
             self._cached_gray[record.id] = result
         return result
 
-    def _build_gray(self, known: Known) -> tuple[Gallery, float | None]:
+    def _build_gray(
+        self,
+        known: Known,
+        *,
+        cancelled: Callable[[], bool] | None = None,
+    ) -> tuple[Gallery, float | None]:
         """Build the greyscale gallery and threshold for `known`, caller holding
         `self._gray_lock` (and never `self._lock`)."""
         model = self.model
@@ -721,7 +727,13 @@ class Register:
         calibration_named = _calibration_sightings(clean_named, seen_by_id)
         # Centre on the clean named sightings so live IR scores match calibration.
         gallery = Gallery.of(clean_named)
-        calibration = calibrate(calibration_named, self.precision)
+        calibration = (
+            calibrate(calibration_named, self.precision)
+            if cancelled is None
+            else calibrate(calibration_named, self.precision, cancelled=cancelled)
+        )
+        if cancelled is not None and cancelled():
+            return gallery, None
         threshold, logged_calibration, log_kind = _gray_threshold(
             calibration, calibration_named, monochrome_ids, self.precision
         )
@@ -772,15 +784,19 @@ class Register:
         return gallery, threshold
 
     def _refresh_gray(self, known: Known) -> None:
-        with self._gray_lock:
-            try:
+        try:
+            with self._gray_lock:
                 if self._known.signature != known.signature or (
                     self._gray_cache is not None
                     and self._gray_cache[0] == known.signature
                 ):
                     return
-                self._build_gray(known)
-            finally:
+                self._build_gray(
+                    known,
+                    cancelled=lambda: self._known.signature != known.signature,
+                )
+        finally:
+            with self._gray_state_lock:
                 if self._gray_pending == known.signature:
                     self._gray_pending = None
 
@@ -791,26 +807,31 @@ class Register:
         tracks against colour and infrared sightings alike. Built lazily on
         first infrared query; for large galleries with `wait=False`, refreshed in
         the background while returning the last greyscale gallery when one is
-        already cached (never falling back to the colour gallery)."""
+        already cached (never falling back to the colour gallery and never
+        blocking live preview or seen.json updates on `_gray_lock`)."""
         if self.model is None or not known.names:
             with self._gray_lock:
                 self._gray_cache = None
+            with self._gray_state_lock:
+                self._gray_pending = None
             with self._lock:
                 self._gray_outliers = frozenset()
                 self._gray_suspects = ()
             return None
-        with self._gray_lock:
-            if self._gray_cache is not None and self._gray_cache[0] == known.signature:
-                return self._gray_cache[1], self._gray_cache[2]
-            if not wait and len(known.names) > SYNC_THRESHOLD_MAX:
+        cached = self._gray_cache
+        if cached is not None and cached[0] == known.signature:
+            return cached[1], cached[2]
+        if not wait and len(known.names) > SYNC_THRESHOLD_MAX:
+            with self._gray_state_lock:
                 if self._gray_pending != known.signature:
                     self._gray_pending = known.signature
                     self._thresholds.submit(
                         self._refresh_gray, known
                     ).add_done_callback(_report_threshold_failure)
-                if self._gray_cache is not None:
-                    return self._gray_cache[1], self._gray_cache[2]
-                return None
+            return (cached[1], cached[2]) if cached is not None else None
+        with self._gray_lock:
+            if self._gray_cache is not None and self._gray_cache[0] == known.signature:
+                return self._gray_cache[1], self._gray_cache[2]
             return self._build_gray(known)
 
     def gray_seen(self) -> GraySeen | None:
@@ -1128,7 +1149,14 @@ class Register:
         with self._lock:
             if self._known.gallery is not known.gallery:
                 return
-        calibration = calibrate(named, self.precision)
+        calibration = calibrate(
+            named,
+            self.precision,
+            cancelled=lambda: self._known.gallery is not known.gallery,
+        )
+        with self._lock:
+            if self._known.gallery is not known.gallery:
+                return
         threshold = calibration.threshold
         colour_suspects = _to_suspect_records(
             find_suspects(

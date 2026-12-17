@@ -220,6 +220,18 @@
       "default": null,
       "title": "Validation Error"
     },
+    "verification_note": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Verification Note"
+    },
     "individuals": {
       "anyOf": [
         {

@@ -131,11 +131,12 @@ class YoloConfig(_ConfigModel):
     task: Literal["detect", "segment"] = "detect"
     confidence: Probability | ProbabilityMap = 0
     tracking: bool = False
-    time_max: PositiveDuration = 60
-    timeout: Duration = 5
+    fast_tracker: bool = False
+    time_max: PositiveDuration | dict[NonEmptyString, PositiveDuration] = 60
+    timeout: Duration | DurationMap = 5
     cooldown: Duration | DurationMap = 0
     include_trailing_time: Duration = 1
-    frames_min: PositiveInt = 3
+    frames_min: PositiveInt | dict[NonEmptyString, PositiveInt] = 3
     imgsz: PositiveInt = 640
 
     @property
@@ -147,6 +148,11 @@ class YoloConfig(_ConfigModel):
 class SourceConfig(_ConfigModel):
     source: Annotated[tuple[NonEmptyString, ...], Field(min_length=1, repr=False)]
     interval: Duration = 0
+    source_intervals: dict[NonEmptyString, Duration] = Field(
+        default_factory=dict,
+        repr=False,
+        description="Optional per-source sampling interval overrides (seconds).",
+    )
     frame_retention: PositiveInt = 15
     frames_width: Annotated[int, Field(ge=2)] = 1280
     areas: dict[NonEmptyString, Area] = Field(
@@ -337,11 +343,125 @@ class HealthcheckConfig(HttpConfig):
     timeout: PositiveDuration = 5
 
 
+def _onnx_file(value: str) -> str:
+    url = urlsplit(value)
+    path = url.path if url.scheme in {"http", "https"} else value
+    if Path(path).suffix.lower() != ".onnx":
+        raise ValueError("Model must be an ONNX file (.onnx)")
+    return value
+
+
+OnnxFile = Annotated[NonEmptyString, AfterValidator(_onnx_file)]
+
+
+class ClassifierConfig(_ConfigModel):
+    """Optional second-stage ONNX/TensorRT multi-label classifier run on padded crops of Stage-1 YOLO boxes."""
+
+    model: OnnxFile
+    confidence: Probability | ProbabilityMap = 0.5
+    padding: PaddingRatio = 0.25
+    min_box_px: PositiveInt = 24
+    interval: Duration = 0
+    sources: tuple[NonEmptyString, ...] = Field(default=(), repr=False)
+
+    @field_validator(
+        "sources",
+        mode="before",
+        json_schema_input_type=NonEmptyString | list[NonEmptyString] | None,
+    )
+    @classmethod
+    def normalize_sources(cls, value: object) -> object:
+        return _sequence(value)
+
+
+class YoloVerifierRule(_ConfigModel):
+    """Verify completed classifier events on peak frames using a specialist YOLO model."""
+
+    model: NonEmptyString
+    classes: tuple[NonEmptyString, ...] = ()
+    confirm_classes: tuple[NonEmptyString, ...] = ()
+    confidence: Probability | ProbabilityMap = 0.35
+    imgsz: PositiveInt = 640
+    max_frames: PositiveInt = 5
+    min_hits: PositiveInt = 2
+    high_confidence: Probability = 0.55
+    overlap_padding: PaddingRatio = 0.35
+    allow_anywhere: tuple[NonEmptyString, ...] = ()
+
+    @field_validator(
+        "classes",
+        "confirm_classes",
+        "allow_anywhere",
+        mode="before",
+        json_schema_input_type=NonEmptyString | list[NonEmptyString] | None,
+    )
+    @classmethod
+    def normalize_label_lists(cls, value: object) -> object:
+        return _sequence(value)
+
+
+class FingerprintConfig(_ConfigModel):
+    """Prototype cosine-similarity memory learned from farmer thumbs-up/down reviews."""
+
+    enabled: bool = True
+    neg_threshold: Probability = 0.88
+    pos_threshold: Probability = 0.88
+    margin: Probability = 0.04
+    same_camera_bonus: Probability = 0.03
+
+
+class VerifierConfig(_ConfigModel):
+    """Local post-event verification combining farmer fingerprint memory and YOLO confirmation."""
+
+    fingerprint: FingerprintConfig = Field(default_factory=FingerprintConfig)
+    yolo: tuple[YoloVerifierRule, ...] = ()
+
+    @field_validator(
+        "yolo",
+        mode="before",
+        json_schema_input_type=YoloVerifierRule | list[YoloVerifierRule] | None,
+    )
+    @classmethod
+    def normalize_yolo_rules(cls, value: object) -> object:
+        return _sequence(value)
+
+
 class DetectorConfig(_ConfigModel):
     detection: SourceConfig
     yolo: YoloConfig | None = None
+    classifier: tuple[ClassifierConfig, ...] = ()
+    verifier: VerifierConfig | None = None
     vlm: tuple[VLMConfig, ...] = ()
     exporters: ExportersConfig = Field(default_factory=ExportersConfig)
+
+    @field_validator(
+        "classifier",
+        mode="before",
+        json_schema_input_type=ClassifierConfig | list[ClassifierConfig] | None,
+    )
+    @classmethod
+    def normalize_classifier(cls, value: object) -> object:
+        return _sequence(value)
+
+    @model_validator(mode="after")
+    def classifier_needs_yolo(self) -> DetectorConfig:
+        if self.classifier and self.yolo is None:
+            raise ValueError("A two-stage classifier requires a yolo detector")
+        for clf in self.classifier:
+            if clf.sources and not set(clf.sources) <= set(self.detection.source):
+                raise ValueError(
+                    "Classifier sources must belong to the detector's sources"
+                )
+        if (
+            self.classifier
+            and self.yolo is not None
+            and self.yolo.tracking
+            and "fast_tracker" not in self.yolo.model_fields_set
+        ):
+            return self.model_copy(
+                update={"yolo": self.yolo.model_copy(update={"fast_tracker": True})}
+            )
+        return self
 
     @property
     def active_vlm(self) -> tuple[VLMConfig, ...]:
@@ -360,17 +480,6 @@ class DetectorConfig(_ConfigModel):
     @classmethod
     def normalize_exporters(cls, value: object) -> object:
         return {} if value is None else value
-
-
-def _onnx_file(value: str) -> str:
-    url = urlsplit(value)
-    path = url.path if url.scheme in {"http", "https"} else value
-    if Path(path).suffix.lower() != ".onnx":
-        raise ValueError("A model for recognising individuals must be an ONNX file")
-    return value
-
-
-OnnxFile = Annotated[NonEmptyString, AfterValidator(_onnx_file)]
 
 
 class ReaderConfig(_ConfigModel):

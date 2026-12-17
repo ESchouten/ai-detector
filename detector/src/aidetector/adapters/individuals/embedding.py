@@ -97,7 +97,10 @@ def processor_session(path: str) -> Any:
     import onnxruntime as ort
 
     options = ort.SessionOptions()
-    # Camera capture and the detectors need the processor between runs.
+    # Keep background CPU readers/embedders polite so they never starve camera
+    # capture or the main GPU inference loop across all cores.
+    options.intra_op_num_threads = 2
+    options.inter_op_num_threads = 1
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")
     options.add_session_config_entry("session.inter_op.allow_spinning", "0")
     factory = getattr(ort.InferenceSession, "__wrapped__", ort.InferenceSession)

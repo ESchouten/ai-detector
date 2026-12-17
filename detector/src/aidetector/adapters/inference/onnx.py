@@ -504,6 +504,14 @@ def _device_options(
 def _provider_options(
     name: str, model: Any, cache: Path | None, ort: Any
 ) -> dict[str, str]:
+    if name == "TensorrtExecutionProvider":
+        opts: dict[str, str] = {"trt_fp16_enable": "1"}
+        if cache is not None:
+            trt_cache = cache / "ort-trt"
+            trt_cache.mkdir(parents=True, exist_ok=True)
+            opts["trt_engine_cache_enable"] = "1"
+            opts["trt_engine_cache_path"] = str(trt_cache)
+        return opts
     if name != "CoreMLExecutionProvider":
         return {}
     options = {

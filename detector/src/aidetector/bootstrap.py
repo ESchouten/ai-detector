@@ -4,7 +4,7 @@ from contextlib import ExitStack
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
-from threading import Event
+from threading import Event, Thread
 from urllib.parse import urlsplit
 
 from aidetector.adapters.diagnostics import log_detector_configuration
@@ -51,7 +51,7 @@ from aidetector.configuration import (
     SourceConfig,
     source_kind,
 )
-from aidetector.domain.models import Observation
+from aidetector.domain.models import DetectionEvent, Observation
 from aidetector.domain.policy import Cooldown, EventPolicy, ExportPolicy
 from aidetector.runtime import DetectorWorker, RunStats, run_detectors
 from aidetector.version import TYPE
@@ -91,6 +91,7 @@ def build_source(
         width=settings.frames_width,
         retention=settings.frame_retention,
         interval=settings.interval,
+        source_intervals=settings.source_intervals or None,
     )
 
 
@@ -106,14 +107,22 @@ def _resolved_sources(settings: SourceConfig, directory: Path) -> tuple[str, ...
 
 
 def build_destinations(
-    config: ExportersConfig, directory: Path, media: EventMedia
+    config: ExportersConfig,
+    directory: Path,
+    media: EventMedia,
+    fingerprint_provider: Callable[[DetectionEvent], dict | None] | None = None,
 ) -> tuple[Destination, ...]:
     destinations: list[Destination] = []
     for index, settings in enumerate(config.disk):
         destinations.append(
             Destination(
                 f"disk-{index + 1}",
-                DiskExporter(settings, directory / "detections", media),
+                DiskExporter(
+                    settings,
+                    directory / "detections",
+                    media,
+                    fingerprint_provider=fingerprint_provider,
+                ),
                 ExportPolicy(
                     settings.confidence,
                     settings.export_rejected,
@@ -378,6 +387,18 @@ def run_application(
     prefer_tensorrt: bool = False,
 ) -> tuple[RunStats, ...]:
     """Construct workers and own their shared captures, models and providers."""
+    try:
+        import cv2
+
+        cv2.setNumThreads(2)
+    except Exception:
+        pass
+    try:
+        import torch
+
+        torch.set_num_threads(4)
+    except Exception:
+        pass
     for index, settings in enumerate(config.detectors, start=1):
         log_detector_configuration(
             index, settings, _resolved_sources(settings.detection, config_directory)
@@ -430,6 +451,7 @@ def run_application(
         streams = StreamPool(report_status)
         preview = LivePreview(data_directory / "live") if live_preview else None
         compress_frame = partial(encode_jpeg, quality=EVENT_FRAME_JPEG_QUALITY)
+        shared_classifiers: dict[str, object] = {}
         workers: list[DetectorWorker] = []
         for index, settings in enumerate(config.detectors, start=1):
             logger.info(
@@ -444,6 +466,15 @@ def run_application(
                 settings.detection, config_directory, streams, report_status
             )
             resources.callback(source.close)
+            identifier = _identifier(
+                register,
+                settings,
+                source.sources,
+                followers,
+                followed,
+                places,
+                resources,
+            )
             detector: ObjectDetector | None = None
             event_policy = EventPolicy()
             if settings.yolo is not None:
@@ -487,6 +518,68 @@ def run_application(
                         },
                     )
                 )
+                if settings.classifier:
+                    from aidetector.adapters.inference.classifier import (
+                        AsyncObservationHook,
+                        TwoStageDetector,
+                        open_classifier,
+                    )
+
+                    source_map = dict(
+                        zip(settings.detection.source, source.sources, strict=True)
+                    )
+                    stages = []
+                    for clf_cfg in settings.classifier:
+                        classifier_path = resolve_model_path(
+                            clf_cfg.model,
+                            config_directory,
+                            data_directory / "models",
+                            rule_status,
+                        )
+                        shared = shared_classifiers.get(classifier_path)
+                        if shared is None:
+                            shared = open_classifier(
+                                classifier_path,
+                                prefer_tensorrt=prefer_tensorrt and build_type == "cuda",
+                                cache_directory=data_directory
+                                / "models"
+                                / "prepared"
+                                / "classifiers",
+                            )
+                            shared_classifiers[classifier_path] = shared
+                        src_filter = (
+                            frozenset(source_map[s] for s in clf_cfg.sources)
+                            if clf_cfg.sources
+                            else None
+                        )
+                        stages.append((shared, clf_cfg, src_filter))
+                    preview_publish = (
+                        preview.observer(
+                            f"detector-{index}",
+                            source.sources,
+                            identifier if isinstance(identifier, TrackIdentifier) else None,
+                        )
+                        if preview is not None
+                        else None
+                    )
+                    async_stage1 = (
+                        AsyncObservationHook(
+                            identifier.observe,
+                            name=f"detector-{index}-identities",
+                        )
+                        if isinstance(identifier, TrackIdentifier)
+                        else None
+                    )
+                    if async_stage1 is not None:
+                        resources.callback(async_stage1.close)
+                    detector = TwoStageDetector(
+                        detector,
+                        stages,
+                        on_stage1=async_stage1,
+                        on_preview=preview_publish,
+                        overlap_stage2=True,
+                    )
+                    resources.callback(detector.close)
                 event_policy = EventPolicy(
                     min_frames=settings.yolo.frames_min,
                     max_duration=settings.yolo.time_max,
@@ -499,16 +592,66 @@ def run_application(
                 from aidetector.adapters.vlm import VlmValidator
 
                 validator = VlmValidator(settings.active_vlm, media)
-            identifier = _identifier(
-                register,
-                settings,
-                source.sources,
-                followers,
-                followed,
-                places,
-                resources,
+            fingerprint_provider: Callable[[DetectionEvent], dict | None] | None = None
+            if settings.verifier is not None:
+                from aidetector.adapters.inference.classifier import TwoStageDetector
+                from aidetector.adapters.inference.verifier import (
+                    CompositeEventValidator,
+                    FingerprintBank,
+                    YoloEventValidator,
+                )
+
+                fp_bank: FingerprintBank | None = None
+                if isinstance(detector, TwoStageDetector):
+                    fp_bank = FingerprintBank(
+                        data_directory / "detections",
+                        data_directory / "fingerprints_status.json",
+                        detector.stage_for_label,
+                    )
+                    fp_bank.sync(force=True)
+                    fp_stop = Event()
+
+                    def _sync_fingerprints(bank=fp_bank, stopped=fp_stop) -> None:
+                        while not stopped.wait(5.0):
+                            try:
+                                bank.sync(force=False)
+                            except Exception:
+                                logger.exception("FingerprintBank background sync failed")
+
+                    fp_thread = Thread(
+                        target=_sync_fingerprints,
+                        name=f"detector-{index}-fingerprints",
+                        daemon=True,
+                    )
+                    fp_thread.start()
+                    resources.callback(fp_stop.set)
+                    fingerprint_provider = fp_bank.get_for_export
+
+                yolo_val: YoloEventValidator | None = None
+                if settings.verifier.yolo:
+                    resolved_models = {
+                        rule.model: resolve_model_path(
+                            rule.model,
+                            config_directory,
+                            data_directory / "models",
+                            rule_status,
+                        )
+                        for rule in settings.verifier.yolo
+                    }
+                    yolo_val = YoloEventValidator(settings.verifier.yolo, resolved_models)
+
+                validator = CompositeEventValidator(
+                    settings.verifier,
+                    fp_bank,
+                    yolo_val,
+                    fallback=validator,
+                )
+            destinations = build_destinations(
+                settings.exporters,
+                data_directory,
+                media,
+                fingerprint_provider=fingerprint_provider,
             )
-            destinations = build_destinations(settings.exporters, data_directory, media)
             # A live detector without destinations or validation (such as the
             # identities follower) has nothing to deliver, so do not retain full
             # frames in event windows for `yolo.time_max`.
@@ -516,7 +659,9 @@ def run_application(
                 detector,
                 event_policy,
                 rule_status,
-                _publisher(
+                ignore_observation
+                if settings.classifier
+                else _publisher(
                     preview,
                     f"detector-{index}",
                     source.sources,

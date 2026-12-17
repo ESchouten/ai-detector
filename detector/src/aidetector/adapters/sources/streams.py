@@ -1,7 +1,7 @@
 import logging
 import math
 from collections import deque
-from collections.abc import Generator
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from datetime import datetime
 from threading import Condition, Event, Thread
@@ -70,12 +70,23 @@ class StreamSource:
     """One detector's bounded subscription to shared live captures."""
 
     def __init__(
-        self, sources: tuple[str, ...], width: int, retention: int, interval: float
+        self,
+        sources: tuple[str, ...],
+        width: int,
+        retention: int,
+        interval: float,
+        source_intervals: Mapping[str, float] | None = None,
     ):
         self.sources = sources
         self.width = width
         self.retention = retention
         self.interval = interval
+        self._source_intervals: dict[str, float] = {
+            source: float(source_intervals[source])
+            if source_intervals is not None and source in source_intervals
+            else float(interval)
+            for source in sources
+        }
         self._condition = Condition()
         self._frames: dict[str, deque[Frame]] = {}
         self._between: dict[str, deque[Frame]] = {}
@@ -90,13 +101,14 @@ class StreamSource:
             return not self._closed and sampled_at >= self._next_keep[source]
 
     def publish(self, source: str, frame: CapturedFrame, sampled_at: float) -> None:
+        src_interval = self._source_intervals[source]
         with self._condition:
             if self._closed or sampled_at < self._next_keep[source]:
                 return
             # Frames between samples are kept, evenly spread up to the retention,
             # so an event video stays smooth when an interval is set.
             self._next_keep[source] = next_moment(
-                sampled_at, self.interval / self.retention
+                sampled_at, src_interval / self.retention
             )
         # Shrunk outside the lock: the detector's other cameras do not wait for it.
         kept = frame.at_width(self.width)
@@ -105,7 +117,7 @@ class StreamSource:
             between.append(kept)
             if sampled_at < self._next_sample[source]:
                 return
-            self._next_sample[source] = next_moment(sampled_at, self.interval)
+            self._next_sample[source] = next_moment(sampled_at, src_interval)
             self._frames.setdefault(source, deque(maxlen=self.retention)).extend(
                 between
             )
@@ -192,9 +204,16 @@ class StreamPool:
         self._threads: list[Thread] = []
 
     def subscribe(
-        self, sources: tuple[str, ...], width: int, retention: int, interval: float
+        self,
+        sources: tuple[str, ...],
+        width: int,
+        retention: int,
+        interval: float,
+        source_intervals: Mapping[str, float] | None = None,
     ) -> StreamSource:
-        subscription = StreamSource(sources, width, retention, interval)
+        subscription = StreamSource(
+            sources, width, retention, interval, source_intervals=source_intervals
+        )
         for source in sources:
             self._subscribers.setdefault(source, []).append(subscription)
         return subscription

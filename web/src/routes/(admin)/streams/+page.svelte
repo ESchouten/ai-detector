@@ -13,7 +13,7 @@
 	import StatusDot from '$lib/components/status-dot.svelte';
 	import { plural } from '$lib/format';
 	import { isSeenFresh } from '$lib/individuals';
-	import type { Identity } from '$lib/live-preview';
+	import type { Identity, OverlayMode } from '$lib/live-preview';
 	import { cameraStatusBadge } from '$lib/monitoring';
 	import { getCameras } from '$lib/remote/camera.remote';
 	import { getDetectorPresets } from '$lib/remote/detector.remote';
@@ -29,11 +29,29 @@
 	const stale = $derived(monitor.stale);
 	const dots = { ok: 'ok', warn: 'warn', bad: 'bad', neutral: 'idle' } as const;
 	let view = $state<'live' | 'history'>('live');
+	const OVERLAY_STORAGE_KEY = 'aidetector.cameraOverlayMode';
+	let overlayMode = $state<OverlayMode>('compact');
 	// The individual whose pill was tapped, to say who it is.
 	let naming = $state<Identity | null>(null);
 	let now = $state(Date.now());
 	const SEEN_REFRESH = 5_000;
+	function setOverlayMode(next: OverlayMode) {
+		overlayMode = next;
+		try {
+			window.localStorage.setItem(OVERLAY_STORAGE_KEY, next);
+		} catch {
+			// Ignore storage errors in private browsing.
+		}
+	}
 	onMount(() => {
+		try {
+			const saved = window.localStorage.getItem(OVERLAY_STORAGE_KEY);
+			if (saved === 'compact' || saved === 'recognised' || saved === 'full' || saved === 'off') {
+				overlayMode = saved;
+			}
+		} catch {
+			// Ignore storage errors in private browsing.
+		}
 		const timer = setInterval(() => {
 			now = Date.now();
 			if (view !== 'live' || naming || document.hidden) return;
@@ -57,16 +75,32 @@
 	</PageHeader>
 	<MonitoringBanner />
 	{#if cameras.length}
-		<FilterChips
-			label="View"
-			required
-			value={view}
-			options={[
-				{ value: 'live', label: 'Live' },
-				{ value: 'history', label: 'History' }
-			]}
-			onChange={(value) => (view = value ?? 'live')}
-		/>
+		<div class="flex flex-wrap items-center justify-between gap-2">
+			<FilterChips
+				label="View"
+				required
+				value={view}
+				options={[
+					{ value: 'live', label: 'Live' },
+					{ value: 'history', label: 'History' }
+				]}
+				onChange={(value) => (view = value ?? 'live')}
+			/>
+			{#if view === 'live'}
+				<FilterChips
+					label="Overlay"
+					required
+					value={overlayMode}
+					options={[
+						{ value: 'compact', label: /* @wc-ignore */ 'Compact' },
+						{ value: 'recognised', label: /* @wc-ignore */ 'Recognised' },
+						{ value: 'full', label: /* @wc-ignore */ 'Full' },
+						{ value: 'off', label: /* @wc-ignore */ 'Off' }
+					]}
+					onChange={(value) => setOverlayMode(value ?? 'compact')}
+				/>
+			{/if}
+		</div>
 	{/if}
 	{#if cameras.length && view === 'history'}
 		<CameraHistory />
@@ -86,6 +120,7 @@
 							monitored={camera.monitored}
 							onpill={(box) => (naming = box.identity)}
 							selected={naming?.sighting}
+							{overlayMode}
 						>
 							{#snippet caption()}
 								<div

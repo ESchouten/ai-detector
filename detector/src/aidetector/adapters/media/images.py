@@ -51,12 +51,13 @@ def encode_jpeg(image: Image, quality: int = 95) -> bytes:
 
 
 def _named(individual: Individual) -> str | None:
-    """Who an individual is, or the likeliest name as a question, in letters
+    """Who an individual is, or its likeliest name(s) as a question, in letters
     OpenCV can draw."""
     if individual.name is not None:
         name = individual.name
     elif individual.candidates:
-        name = f"{individual.candidates[0].name}?"
+        top = [candidate.name for candidate in individual.candidates[:2]]
+        name = f"{'/'.join(top)}?"
     else:
         return None
     return unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
@@ -179,6 +180,12 @@ def draw_boxes(
 
     # 1. Primary detection boxes (translucent interior; when paired with verifier
     # `extra_boxes`, distinguish Stage-2 DINOv2 boxes in cyan from YOLO boxes in orange).
+    by_track = {
+        individual.track_id: label
+        for individual in individuals
+        if (label := _named(individual))
+    }
+    drawn_tracks: set[int] = set()
     two_layer = bool(extra_boxes)
     primary_color = (230, 170, 20) if two_layer else (255, 0, 0)
     primary_border_alpha = 0.80 if two_layer else 1.0
@@ -192,6 +199,10 @@ def draw_boxes(
             label = f"{prefix}{box.label} {box.confidence:.0%}"
         else:
             label = ""
+        if box.track_id is not None and box.track_id in by_track:
+            cow_label = by_track[box.track_id]
+            label = f"{label} | {cow_label}" if label else cow_label
+            drawn_tracks.add(box.track_id)
         _draw_translucent_box(
             image,
             x1,
@@ -231,8 +242,15 @@ def draw_boxes(
             label_position="bottom",
         )
 
-    # 3. Recognised cow identities (translucent gold/yellow)
-    for (left, top, right, bottom), label in named:
+    # 3. Recognised/suggested cow identities not already included in a detection box label
+    remaining_named = [
+        (individual.place, label)
+        for individual in individuals
+        if individual.track_id not in drawn_tracks
+        and individual.place is not None
+        and (label := _named(individual))
+    ]
+    for (left, top, right, bottom), label in remaining_named:
         x1, y1 = max(0, round(left * width)), max(0, round(top * height))
         x2 = min(width - 1, round(right * width))
         y2 = min(height - 1, round(bottom * height))

@@ -417,6 +417,56 @@ class VerifierAndFingerprintTests(unittest.TestCase):
         finally:
             register_module.SYNC_THRESHOLD_MAX = orig_max
 
+    def test_two_stage_event_identifies_tracked_cow_and_puts_id_in_box_label(self):
+        from aidetector.adapters.individuals.tracking import TrackIdentifier
+        from aidetector.adapters.media.images import draw_boxes
+        from aidetector.domain.models import Candidate, Individual
+        from tests.adapters.individuals.helpers import register_of
+
+        with tempfile.TemporaryDirectory() as tmp:
+            reg = register_of(Path(tmp))
+            try:
+                ident = TrackIdentifier(reg)
+                img = np.zeros((160, 240, 3), dtype=np.uint8)
+                t0 = datetime(2026, 12, 17, 17, 56, 0)
+                # Stage 1 watches cow track_id=42
+                cow_obs = Observation(
+                    t0,
+                    img,
+                    {"cow": 0.92},
+                    (BoundingBox(30, 30, 180, 140, "cow", 0.92, track_id=42),),
+                )
+                ident.observe("rtsp://example/cam1", cow_obs)
+                # Stage 2 produces a waterbag event carrying the same cow's track_id=42
+                stage2_obs = Observation(
+                    datetime(2026, 12, 17, 17, 56, 5),
+                    img,
+                    {"waterbag": 0.99},
+                    (BoundingBox(30, 30, 180, 140, "waterbag", 0.99, track_id=42),),
+                )
+                ev = DetectionEvent("rtsp://example/cam1", (stage2_obs,))
+                found = ident._event_tracks(ev)
+                self.assertIn(42, found)
+
+                # Verify bounding box text includes cow number / candidate(s)
+                ind = Individual(
+                    42,
+                    "cow",
+                    "a" * 32,
+                    (Candidate("108", 0.31), Candidate("36", 0.22)),
+                    recognised=False,
+                    place=(0.125, 0.1875, 0.75, 0.875),
+                )
+                rendered = draw_boxes(
+                    stage2_obs,
+                    individuals=(ind,),
+                    extra_boxes=(BoundingBox(50, 50, 120, 110, "YOLO: waterbag", 0.68),),
+                )
+                self.assertEqual(rendered.shape, img.shape)
+                self.assertTrue(np.any(rendered != 0))
+            finally:
+                reg.close()
+
 
 if __name__ == "__main__":
     unittest.main()

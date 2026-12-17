@@ -999,8 +999,17 @@ class Register:
         # Centre on the clean named sightings so live scores match calibration.
         gallery = Gallery.of(named)
         async_threshold = len(named) > SYNC_THRESHOLD_MAX
+        reuse_threshold = (
+            async_threshold
+            and self._known.threshold is not None
+            and set(gallery.names) == set(self._known.gallery.names)
+        )
         calibration = None if async_threshold else calibrate(named, self.precision)
-        threshold = None if calibration is None else calibration.threshold
+        threshold = (
+            self._known.threshold
+            if reuse_threshold
+            else (None if calibration is None else calibration.threshold)
+        )
         colour_suspects = _to_suspect_records(
             find_suspects(
                 named,
@@ -1024,7 +1033,7 @@ class Register:
             if monochrome_count
             else "",
             f"{'not set yet' if threshold is None else f'{threshold:.3f}'}"
-            f"{' until recalculated' if async_threshold else ''}",
+            f"{' (recalculating in background)' if reuse_threshold else (' until recalculated' if async_threshold else '')}",
         )
         _log_unset_threshold("colour", calibration, named, self.precision)
         colour_quarantined = frozenset(item.id for item in outliers)

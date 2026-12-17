@@ -2129,15 +2129,24 @@ class TrackIdentifier:
         pictures = []
         for observation in observations:
             seen = set()
-            for track_id, label, box in _tracked(observation, self.register.labels):
-                seen.add(track_id)
-                order[track_id] = None
-                if track_id not in watched:
-                    track = fresh.setdefault(
-                        track_id, _Track(label, observation.date, track_id)
-                    )
-                    track.last = observation.date
-                    track.pictures.add(observation, box)
+            for box in observation.boxes:
+                if box.track_id is None:
+                    continue
+                if box.label in self.register.labels:
+                    seen.add(box.track_id)
+                    order[box.track_id] = None
+                    if box.track_id not in watched:
+                        track = fresh.setdefault(
+                            box.track_id,
+                            _Track(box.label, observation.date, box.track_id),
+                        )
+                        track.last = observation.date
+                        track.pictures.add(observation, box)
+                elif box.track_id in watched:
+                    # Two-stage classifier events carry the Stage-1 individual's
+                    # track_id under a behaviour label (e.g. waterbag, legs, mount).
+                    seen.add(box.track_id)
+                    order[box.track_id] = None
             pictures.append(seen)
         with self._lock:
             tracks = self._tracks.setdefault(event.source, {})
@@ -2185,6 +2194,8 @@ class TrackIdentifier:
 
     def identify(self, event: DetectionEvent, event_id: str) -> tuple[Individual, ...]:
         tracks = self._event_tracks(event)
+        if not tracks:
+            tracks = self._inside(event)
         return self._placed(
             event, tracks, self._identify(event.source, tracks, event_id)
         )

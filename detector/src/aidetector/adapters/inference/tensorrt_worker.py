@@ -31,6 +31,9 @@ def build_and_test(request: dict) -> None:
     from aidetector.configuration import OnnxConfig
 
     logger.info("TensorRT preparation: inference libraries ready")
+    # Stack snapshots read the main thread without the GIL; during the
+    # Python-heavy export one crashed the helper (access violation in onnxslim).
+    faulthandler.cancel_dump_traceback_later()
     arguments = request["export"]
     checkpoint = request["checkpoint"]
     requirements = (
@@ -96,7 +99,7 @@ def run_helper(request_path: Path) -> int:
     try:
         logger.info("TensorRT helper started; pid=%d", os.getpid())
         logger.info(
-            "Python thread stacks are recorded every %.0fs while preparation runs; a snapshot alone does not indicate a failure",
+            "Python thread stacks are recorded every %.0fs until the inference libraries are loaded; a snapshot alone does not indicate a failure",
             TRACE_INTERVAL,
         )
         build_and_test(json.loads(request_path.read_text(encoding="utf-8")))

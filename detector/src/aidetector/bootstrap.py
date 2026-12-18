@@ -396,7 +396,7 @@ def run_application(
     try:
         import torch
 
-        torch.set_num_threads(4)
+        torch.set_num_threads(2)
     except Exception:
         pass
     for index, settings in enumerate(config.detectors, start=1):

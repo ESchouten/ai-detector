@@ -195,16 +195,18 @@ def _box_distance_sq(
 
 def _draw_id_balloon(
     image: Image,
-    anchor_x: int,
-    anchor_y: int,
+    cow_box: tuple[int, int, int, int],
     text: str,
     *,
     recognised: bool,
     placed: list[tuple[int, int, int, int]],
 ) -> None:
-    """Draw a Web-UI-style ID speech balloon: blue with check when recognised,
-    amber with `?` and candidate numbers when uncertain."""
+    """Draw a rounded-pill ID balloon that never overlaps YOLO boxes or other
+    balloons, connected by a clean leader line to the centre of the cow."""
     height, width = image.shape[:2]
+    cx1, cy1, cx2, cy2 = cow_box
+    cow_cx = (cx1 + cx2) // 2
+    cow_cy = (cy1 + cy2) // 2
     scale = max(0.45, min(1.35, min(width, height) / 950.0))
     font = cv2.FONT_HERSHEY_SIMPLEX
     font_scale = max(0.42, 0.72 * scale)
@@ -214,44 +216,87 @@ def _draw_id_balloon(
     pad_x = max(5, round(10 * scale))
     pad_y = max(4, round(7 * scale))
     badge_w = max(th + 6, round(26 * scale))
-    pill_h = th + 2 * pad_y
+    radius = max(4, (th + 2 * pad_y) // 2)
+    pill_h = 2 * radius
     left_w = tw + 2 * pad_x
     total_w = left_w + badge_w
-    tail_h = max(4, round(8 * scale))
+    gap = max(8, round(14 * scale))
 
-    # Place balloon just above (or inside top of) the cow box, nudging if overlapping
-    bx1 = max(2, min(width - total_w - 2, anchor_x - total_w // 2))
-    by2 = anchor_y - tail_h
-    if by2 - pill_h < 2:
-        by2 = min(height - 2, anchor_y + pill_h + 2)
-    by1 = max(2, by2 - pill_h)
-    by2 = min(height - 2, by1 + pill_h)
+    def _clamp_box(x1: int, y1: int) -> tuple[int, int, int, int]:
+        x1 = max(2, min(width - total_w - 2, x1))
+        y1 = max(2, min(height - pill_h - 2, y1))
+        return x1, y1, x1 + total_w, y1 + pill_h
 
-    def _overlaps(y1: int, y2: int) -> bool:
+    def _overlaps(box: tuple[int, int, int, int]) -> bool:
+        ax1, ay1, ax2, ay2 = box
         return any(
-            bx1 < ox2 and bx1 + total_w > ox1 and y1 < oy2 and y2 > oy1
+            ax1 < ox2 and ax2 > ox1 and ay1 < oy2 and ay2 > oy1
             for ox1, oy1, ox2, oy2 in placed
         )
 
-    if _overlaps(by1, by2):
-        step = pill_h + max(4, round(5 * scale))
-        for k in (-1, 1, -2, 2, -3, 3):
-            ny1 = max(2, min(height - pill_h - 2, by1 + k * step))
-            ny2 = ny1 + pill_h
-            if not _overlaps(ny1, ny2):
-                by1, by2 = ny1, ny2
-                break
-
-    placed.append((bx1, by1, bx1 + total_w, by2))
+    # Candidate positions around the cow: prefer just above, then sides / shifted
+    # rows / below, picking the closest clear spot that does not cover any YOLO box.
+    step_y = pill_h + max(6, round(8 * scale))
+    step_x = total_w // 2 + max(10, round(14 * scale))
+    candidates = [
+        _clamp_box(cow_cx - total_w // 2, cy1 - pill_h - gap),
+        _clamp_box(cow_cx - total_w // 2, cy1 + 2),
+        _clamp_box(cow_cx - total_w // 2 - step_x, cy1 - pill_h - gap),
+        _clamp_box(cow_cx - total_w // 2 + step_x, cy1 - pill_h - gap),
+        _clamp_box(cx1 - total_w - gap, cow_cy - pill_h // 2),
+        _clamp_box(cx2 + gap, cow_cy - pill_h // 2),
+        _clamp_box(cow_cx - total_w // 2, cy1 - pill_h - gap - step_y),
+        _clamp_box(cow_cx - total_w // 2 - step_x, cy1 - pill_h - gap - step_y),
+        _clamp_box(cow_cx - total_w // 2 + step_x, cy1 - pill_h - gap - step_y),
+        _clamp_box(cow_cx - total_w // 2, cy2 + gap),
+        _clamp_box(cow_cx - total_w // 2 - step_x, cy2 + gap),
+        _clamp_box(cow_cx - total_w // 2 + step_x, cy2 + gap),
+        _clamp_box(cx1 - total_w - gap, cy1 - pill_h - gap),
+        _clamp_box(cx2 + gap, cy1 - pill_h - gap),
+        _clamp_box(cow_cx - total_w // 2, cy1 - pill_h - gap - 2 * step_y),
+    ]
+    chosen = next((cand for cand in candidates if not _overlaps(cand)), candidates[0])
+    bx1, by1, bx2, by2 = chosen
+    placed.append((bx1 - 4, by1 - 4, bx2 + 4, by2 + 4))
 
     # Colours in BGR: Tailwind blue-600 (#2563EB) vs amber-400 (#FBBF24)
     badge_color = (235, 99, 37) if recognised else (36, 191, 251)
-    bx2 = bx1 + total_w
-    # Ensure odd/even height aligns cleanly with capsule radius
-    radius = max(4, (by2 - by1) // 2)
-    by2 = by1 + 2 * radius
     cy = by1 + radius
     split_x = max(bx1 + radius, min(bx2 - radius, bx1 + left_w))
+
+    # Clean leader line from nearest point on the pill to the centre of the cow
+    # (only when image is large enough that a leader line looks crisp).
+    if min(width, height) >= 240:
+        start_x = max(bx1 + radius, min(bx2 - radius, cow_cx))
+        start_y = by2 if cow_cy >= by2 else (by1 if cow_cy <= by1 else cy)
+        if (cow_cx - start_x) ** 2 + (cow_cy - start_y) ** 2 >= (10 * scale) ** 2:
+            line_layer = image.copy()
+            lw = max(1, round(1.8 * scale))
+            # Subtle dark halo + crisp white line so it reads on both bright and dark fur
+            cv2.line(
+                line_layer,
+                (start_x, start_y),
+                (cow_cx, cow_cy),
+                (20, 20, 20),
+                lw + 2,
+                cv2.LINE_AA,
+            )
+            cv2.line(
+                line_layer,
+                (start_x, start_y),
+                (cow_cx, cow_cy),
+                (255, 255, 255),
+                lw,
+                cv2.LINE_AA,
+            )
+            dot_r = max(3, round(4.5 * scale))
+            cv2.circle(
+                line_layer, (cow_cx, cow_cy), dot_r + 1, (255, 255, 255), -1, cv2.LINE_AA
+            )
+            cv2.circle(
+                line_layer, (cow_cx, cow_cy), dot_r - 1, badge_color, -1, cv2.LINE_AA
+            )
+            cv2.addWeighted(line_layer, 0.85, image, 0.15, 0.0, dst=image)
 
     # Soft drop shadow behind capsule
     shadow = image.copy()
@@ -259,26 +304,15 @@ def _draw_id_balloon(
     cv2.circle(shadow, (bx1 + radius, sh_y), radius, (0, 0, 0), -1, cv2.LINE_AA)
     cv2.circle(shadow, (bx2 - radius, sh_y), radius, (0, 0, 0), -1, cv2.LINE_AA)
     cv2.rectangle(
-        shadow, (bx1 + radius, sh_y - radius), (bx2 - radius, sh_y + radius), (0, 0, 0), -1
+        shadow,
+        (bx1 + radius, sh_y - radius),
+        (bx2 - radius, sh_y + radius),
+        (0, 0, 0),
+        -1,
     )
     cv2.addWeighted(shadow, 0.28, image, 0.72, 0.0, dst=image)
 
     overlay = image.copy()
-
-    # Speech-bubble pointer triangle (matching identity-pills.svelte style)
-    tip_x = max(bx1 + radius, min(bx2 - radius, anchor_x))
-    if by2 < anchor_y:
-        tip_y = min(height - 1, by2 + tail_h)
-        tail_color = (255, 255, 255) if tip_x <= split_x else badge_color
-        tri = np.array(
-            [
-                [max(bx1 + 2, tip_x - tail_h // 2), by2 - 1],
-                [min(bx2 - 2, tip_x + tail_h), by2 - 1],
-                [tip_x, tip_y],
-            ],
-            dtype=np.int32,
-        )
-        cv2.fillConvexPoly(overlay, tri, tail_color, lineType=cv2.LINE_AA)
 
     # Rounded-full capsule: coloured right cap first, then white left half so the
     # vertical seam at `split_x` is razor-straight while both outer ends are round.
@@ -446,14 +480,24 @@ def draw_boxes(
             else [min(cow_items, key=lambda item: _box_distance_sq(item[0], extra_boxes))]
         )
 
+    # Reserve all YOLO verifier boxes (including their bottom label pill) so ID
+    # balloons never overlap the YOLO detection box.
     placed: list[tuple[int, int, int, int]] = []
-    for (cx1, cy1, cx2, _cy2), label, recognised in sorted(
-        cow_items, key=lambda item: item[0][1]
-    ):
+    if extra_boxes:
+        label_pad = max(24, round(0.035 * height))
+        for box in extra_boxes:
+            placed.append(
+                (
+                    max(0, box.x1 - 6),
+                    max(0, box.y1 - 6),
+                    min(width - 1, box.x2 + 6),
+                    min(height - 1, box.y2 + label_pad),
+                )
+            )
+    for cow_box, label, recognised in sorted(cow_items, key=lambda item: item[0][1]):
         _draw_id_balloon(
             image,
-            (cx1 + cx2) // 2,
-            cy1 + 2,
+            cow_box,
             label,
             recognised=recognised,
             placed=placed,

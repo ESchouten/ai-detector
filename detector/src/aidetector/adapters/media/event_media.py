@@ -11,7 +11,7 @@ from aidetector.adapters.media.images import (
 )
 from aidetector.adapters.media.video import encode_video
 from aidetector.configuration import MediaConfig
-from aidetector.domain.models import DetectionEvent, Individual
+from aidetector.domain.models import BoundingBox, DetectionEvent, Individual
 
 ImageKind = Literal["original", "annotated", "crop"]
 
@@ -23,6 +23,7 @@ class _ImageKey:
     crop_padding: float | None
     annotate_crop: bool | None
     individuals: tuple[Individual, ...]
+    extra_boxes: tuple[BoundingBox, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -71,6 +72,7 @@ class EventMedia:
         data_max: int | None = None,
         plot_crop: bool = True,
         individuals: tuple[Individual, ...] = (),
+        extra_boxes: tuple[BoundingBox, ...] = (),
     ) -> bytes: ...
 
     @overload
@@ -82,6 +84,7 @@ class EventMedia:
         data_max: int | None = None,
         plot_crop: bool = True,
         individuals: tuple[Individual, ...] = (),
+        extra_boxes: tuple[BoundingBox, ...] = (),
     ) -> bytes | None: ...
 
     def image(
@@ -92,9 +95,10 @@ class EventMedia:
         data_max: int | None = None,
         plot_crop: bool = True,
         individuals: tuple[Individual, ...] = (),
+        extra_boxes: tuple[BoundingBox, ...] = (),
     ) -> bytes | None:
         """An encoded picture of the event's best observation. The annotated
-        one also shows the individuals, each by name where it was."""
+        one also shows the individuals and any verifier boxes."""
         self._use(event)
         key = _ImageKey(
             kind,
@@ -102,13 +106,16 @@ class EventMedia:
             crop_padding=padding if kind == "crop" else None,
             annotate_crop=plot_crop if kind == "crop" else None,
             individuals=individuals if kind == "annotated" else (),
+            extra_boxes=extra_boxes if kind == "annotated" else (),
         )
         if key not in self._images:
             best = event.best
             if kind == "original":
                 image = observation_image(best)
             elif kind == "annotated":
-                image = draw_boxes(best, individuals=individuals)
+                image = draw_boxes(
+                    best, individuals=individuals, extra_boxes=extra_boxes
+                )
             else:
                 image = crop_observation(best, padding=padding, plot=plot_crop)
             if image is None:
@@ -162,6 +169,7 @@ class EventMedia:
         image_max: int | None = None,
         video_max: int | None = None,
         individuals: tuple[Individual, ...] = (),
+        extra_boxes: tuple[BoundingBox, ...] = (),
     ) -> list[Attachment]:
         attachments: list[Attachment] = []
         timestamp = event.best.date.isoformat(timespec="milliseconds").replace(":", "-")
@@ -177,6 +185,7 @@ class EventMedia:
                     config.crop_padding,
                     image_max,
                     individuals=individuals,
+                    extra_boxes=extra_boxes,
                 )
                 if content is not None:
                     attachments.append(

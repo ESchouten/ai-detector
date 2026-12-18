@@ -48,6 +48,9 @@ export type CameraOverlayFrame = LivePreviewFrame & { cameraId: string };
 
 export type DetectionBox = LivePreviewFrame['boxes'][number];
 
+/** How much detection and identity overlay is drawn over live camera pictures. */
+export type OverlayMode = 'compact' | 'recognised' | 'full' | 'off';
+
 /** The points to draw around a box: its outline, or else its corners. */
 export function boxOutline(box: DetectionBox): string {
 	const points =

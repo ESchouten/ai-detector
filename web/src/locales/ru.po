@@ -199,6 +199,7 @@ msgstr "Чтобы импортировать файлы, откройте па�
 #: src/lib/remote/identities.remote.ts
 #: src/lib/remote/identities.remote.ts
 #: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
 #: src/lib/server/cameras/relocation.ts
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/installation-import/metadata.ts
@@ -585,6 +586,8 @@ msgstr "У каждого подключения к ИИ должно быть �
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/cameras.ts
+#: src/lib/server/configuration/readers.ts
+#: src/lib/server/configuration/store.ts
 #: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "Этой камеры больше нет."
@@ -4460,6 +4463,7 @@ msgid "Find it by itself"
 msgstr "Найти автоматически"
 
 #: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/tag-readers.svelte
 msgid "Try again."
 msgstr "Попробуйте снова."
 
@@ -4770,3 +4774,85 @@ msgstr "Поиск места, где особи выходят из {0} на э
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "Коснитесь места, где особь выходит из {0}, сразу за воротами. Особь, которую камера впервые увидит там, получает имя от {1}. <0/>"
+
+#: src/lib/server/configuration/readers.ts
+msgid "This identity preset reads no tags."
+msgstr "Этот пресет не считывает бирки."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "The number on an ear tag is looked up in the herd, and the cow gets her number there, the same as at the robot."
+msgstr "Номер на бирке ищется в стаде, и корова получает свой номер оттуда, тот же, что у робота."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "The number on an ear tag becomes the cow’s name."
+msgstr "Номер на бирке становится именем коровы."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Ear tags"
+msgstr "Бирки"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Ear tags are not read on any camera."
+msgstr "Бирки не считываются ни на одной камере."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Read ear tags on"
+msgstr "Считывать бирки на"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Agrigate refuses the token, so the herd is not known and no ear tag names a cow."
+msgstr "Agrigate отклоняет токен, поэтому стадо неизвестно и ни одна бирка не даёт корове имя."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Agrigate does not answer, so the herd is not known and no ear tag names a cow."
+msgstr "Agrigate не отвечает, поэтому стадо неизвестно и ни одна бирка не даёт корове имя."
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# cow of the herd read"
+msgid_plural "# cows of the herd read"
+msgstr[0] "# корова стада считана"
+msgstr[1] "# коровы стада считаны"
+msgstr[2] "# коров стада считано"
+msgstr[3] "# коровы стада считано"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# not yet"
+msgid_plural "# not yet"
+msgstr[0] "# ещё нет"
+msgstr[1] "# ещё нет"
+msgstr[2] "# ещё нет"
+msgstr[3] "# ещё нет"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "# ear tag read"
+msgid_plural "# ear tags read"
+msgstr[0] "# бирка считана"
+msgstr[1] "# бирки считаны"
+msgstr[2] "# бирок считано"
+msgstr[3] "# бирки считано"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Find by number or ear tag"
+msgstr "Найти по номеру или бирке"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Read on # sighting"
+msgid_plural "Read on # sightings"
+msgstr[0] "Считана в # наблюдении"
+msgstr[1] "Считана в # наблюдениях"
+msgstr[2] "Считана в # наблюдениях"
+msgstr[3] "Считана в # наблюдения"
+
+#. 0: plural(item.count, ['Read on # sighting', 'Read on # sightings']); 1: recentMoment( item.latest.seen )
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "{0}, last {1}"
+msgstr "{0}, последний раз {1}"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "Not read yet"
+msgstr "Ещё не считана"
+
+#: src/routes/(admin)/identities/tag-readers.svelte
+msgid "No ear tag has been read yet."
+msgstr "Ещё не считана ни одна бирка."

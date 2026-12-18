@@ -131,11 +131,12 @@ class YoloConfig(_ConfigModel):
     task: Literal["detect", "segment"] = "detect"
     confidence: Probability | ProbabilityMap = 0
     tracking: bool = False
-    time_max: PositiveDuration = 60
-    timeout: Duration = 5
+    fast_tracker: bool = False
+    time_max: PositiveDuration | dict[NonEmptyString, PositiveDuration] = 60
+    timeout: Duration | DurationMap = 5
     cooldown: Duration | DurationMap = 0
     include_trailing_time: Duration = 1
-    frames_min: PositiveInt = 3
+    frames_min: PositiveInt | dict[NonEmptyString, PositiveInt] = 3
     imgsz: PositiveInt = 640
 
     @property
@@ -147,6 +148,11 @@ class YoloConfig(_ConfigModel):
 class SourceConfig(_ConfigModel):
     source: Annotated[tuple[NonEmptyString, ...], Field(min_length=1, repr=False)]
     interval: Duration = 0
+    source_intervals: dict[NonEmptyString, Duration] = Field(
+        default_factory=dict,
+        repr=False,
+        description="Optional per-source sampling interval overrides (seconds).",
+    )
     frame_retention: PositiveInt = 15
     frames_width: Annotated[int, Field(ge=2)] = 1280
     areas: dict[NonEmptyString, Area] = Field(
@@ -337,11 +343,125 @@ class HealthcheckConfig(HttpConfig):
     timeout: PositiveDuration = 5
 
 
+def _onnx_file(value: str) -> str:
+    url = urlsplit(value)
+    path = url.path if url.scheme in {"http", "https"} else value
+    if Path(path).suffix.lower() != ".onnx":
+        raise ValueError("Model must be an ONNX file (.onnx)")
+    return value
+
+
+OnnxFile = Annotated[NonEmptyString, AfterValidator(_onnx_file)]
+
+
+class ClassifierConfig(_ConfigModel):
+    """Optional second-stage ONNX/TensorRT multi-label classifier run on padded crops of Stage-1 YOLO boxes."""
+
+    model: OnnxFile
+    confidence: Probability | ProbabilityMap = 0.5
+    padding: PaddingRatio = 0.25
+    min_box_px: PositiveInt = 24
+    interval: Duration = 0
+    sources: tuple[NonEmptyString, ...] = Field(default=(), repr=False)
+
+    @field_validator(
+        "sources",
+        mode="before",
+        json_schema_input_type=NonEmptyString | list[NonEmptyString] | None,
+    )
+    @classmethod
+    def normalize_sources(cls, value: object) -> object:
+        return _sequence(value)
+
+
+class YoloVerifierRule(_ConfigModel):
+    """Verify completed classifier events on peak frames using a specialist YOLO model."""
+
+    model: NonEmptyString
+    classes: tuple[NonEmptyString, ...] = ()
+    confirm_classes: tuple[NonEmptyString, ...] = ()
+    confidence: Probability | ProbabilityMap = 0.35
+    imgsz: PositiveInt = 640
+    max_frames: PositiveInt = 5
+    min_hits: PositiveInt = 2
+    high_confidence: Probability = 0.55
+    overlap_padding: PaddingRatio = 0.35
+    allow_anywhere: tuple[NonEmptyString, ...] = ()
+
+    @field_validator(
+        "classes",
+        "confirm_classes",
+        "allow_anywhere",
+        mode="before",
+        json_schema_input_type=NonEmptyString | list[NonEmptyString] | None,
+    )
+    @classmethod
+    def normalize_label_lists(cls, value: object) -> object:
+        return _sequence(value)
+
+
+class FingerprintConfig(_ConfigModel):
+    """Prototype cosine-similarity memory learned from farmer thumbs-up/down reviews."""
+
+    enabled: bool = True
+    neg_threshold: Probability = 0.88
+    pos_threshold: Probability = 0.88
+    margin: Probability = 0.04
+    same_camera_bonus: Probability = 0.03
+
+
+class VerifierConfig(_ConfigModel):
+    """Local post-event verification combining farmer fingerprint memory and YOLO confirmation."""
+
+    fingerprint: FingerprintConfig = Field(default_factory=FingerprintConfig)
+    yolo: tuple[YoloVerifierRule, ...] = ()
+
+    @field_validator(
+        "yolo",
+        mode="before",
+        json_schema_input_type=YoloVerifierRule | list[YoloVerifierRule] | None,
+    )
+    @classmethod
+    def normalize_yolo_rules(cls, value: object) -> object:
+        return _sequence(value)
+
+
 class DetectorConfig(_ConfigModel):
     detection: SourceConfig
     yolo: YoloConfig | None = None
+    classifier: tuple[ClassifierConfig, ...] = ()
+    verifier: VerifierConfig | None = None
     vlm: tuple[VLMConfig, ...] = ()
     exporters: ExportersConfig = Field(default_factory=ExportersConfig)
+
+    @field_validator(
+        "classifier",
+        mode="before",
+        json_schema_input_type=ClassifierConfig | list[ClassifierConfig] | None,
+    )
+    @classmethod
+    def normalize_classifier(cls, value: object) -> object:
+        return _sequence(value)
+
+    @model_validator(mode="after")
+    def classifier_needs_yolo(self) -> DetectorConfig:
+        if self.classifier and self.yolo is None:
+            raise ValueError("A two-stage classifier requires a yolo detector")
+        for clf in self.classifier:
+            if clf.sources and not set(clf.sources) <= set(self.detection.source):
+                raise ValueError(
+                    "Classifier sources must belong to the detector's sources"
+                )
+        if (
+            self.classifier
+            and self.yolo is not None
+            and self.yolo.tracking
+            and "fast_tracker" not in self.yolo.model_fields_set
+        ):
+            return self.model_copy(
+                update={"yolo": self.yolo.model_copy(update={"fast_tracker": True})}
+            )
+        return self
 
     @property
     def active_vlm(self) -> tuple[VLMConfig, ...]:
@@ -362,17 +482,6 @@ class DetectorConfig(_ConfigModel):
         return {} if value is None else value
 
 
-def _onnx_file(value: str) -> str:
-    url = urlsplit(value)
-    path = url.path if url.scheme in {"http", "https"} else value
-    if Path(path).suffix.lower() != ".onnx":
-        raise ValueError("A model for recognising individuals must be an ONNX file")
-    return value
-
-
-OnnxFile = Annotated[NonEmptyString, AfterValidator(_onnx_file)]
-
-
 class ReaderConfig(_ConfigModel):
     """Read the name an individual carries on itself in characters, such as
     the number on the tag it wears, which is then its name."""
@@ -382,9 +491,16 @@ class ReaderConfig(_ConfigModel):
         "carries its name, such as a tag, as a path or an http(s) URL ending "
         "in .onnx."
     )
-    lines: OnnxFile = Field(
+    lines: OnnxFile | None = Field(
+        default=None,
         description="ONNX model that finds the lines of text on what was found, "
-        "as a path or an http(s) URL ending in .onnx."
+        "as a path or an http(s) URL ending in .onnx. Without it, what was found "
+        "is a yellow tag, as cows wear: it is straightened on its yellow and read "
+        "the four ways up, on four strips of it, since the large digits sit "
+        "lowest; in an infrared picture, without colour, the finds are the light "
+        "patches a tag gives. Then, with `herd`, a read the reader is not sure "
+        "of is the animal whose number fits its characters best, when that is "
+        "at least ten in a hundred and thirty times likelier than the next.",
     )
     reader: OnnxFile = Field(
         description="ONNX model that reads a line of text, as a path or an "
@@ -428,11 +544,40 @@ class ReaderConfig(_ConfigModel):
         "is least sure of, for the read to count."
     )
     reads_min: PositiveInt = Field(
-        description="Pictures a name must be read on so, to be the individual's name."
+        description="Pictures a name must be read on so, to be the individual's "
+        "name. Reading yellow tags with `herd`, two are enough when the reader "
+        "was sure of one of them by itself, and one when the digits it is sure "
+        "of fit only one animal."
     )
     kept_max: PositiveInt = Field(
         description="The tallest finds of a track that are kept as pictures, to "
         "train a reader with."
+    )
+    herd: bool = Field(
+        default=False,
+        description="Count only a read that is the number of one animal of the "
+        "herd Agrigate's farm service knows, and name her by her number there, "
+        "the number its places name her by, so that a reader and a place never "
+        "give one individual two names. A read is an animal's when it is her "
+        "work number, or the end of her life number without its last "
+        "character, the check digit, such as the four digits on a Dutch ear "
+        "tag. A read that is no animal's, or more than one's, does not count. "
+        "Requires `agrigate`.",
+    )
+    whole_picture: bool = Field(
+        default=False,
+        description="Look for what carries a name in the whole picture, every "
+        "`interval` seconds per camera, rather than in each individual's, and "
+        "give a find to the one individual it hangs on; a find on two, or "
+        "within another's box, is nobody's. The finder then sees the whole "
+        "camera picture, so the detector keeps it at the camera's own width "
+        "(`frames_width`) for the reader to see the characters sharp.",
+    )
+    cameras: list[NonEmptyString] | None = Field(
+        default=None,
+        description="The camera sources this reader reads on, of those whose "
+        "detector follows the individuals; all of them unless given. An empty "
+        "list reads on none, so the reader is off.",
     )
 
     @field_validator("pattern")
@@ -618,6 +763,14 @@ class ProvidersConfig(_ConfigModel):
         if taken := {"person", "agrigate"} & value.keys():
             raise ValueError(f"A reader cannot be called {min(taken)}")
         return value
+
+    @model_validator(mode="after")
+    def herd_from_agrigate(self) -> ProvidersConfig:
+        if self.agrigate is None and any(
+            reader.herd for reader in self.readers.values()
+        ):
+            raise ValueError("A reader that reads the herd's numbers needs agrigate")
+        return self
 
     @model_validator(mode="after")
     def place_rules_complete(self) -> ProvidersConfig:

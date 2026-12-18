@@ -5,13 +5,15 @@
 		detectionBoxLabel,
 		showsPill,
 		type DetectionBox,
-		type LivePreviewFrame
+		type LivePreviewFrame,
+		type OverlayMode
 	} from '$lib/live-preview';
 	let {
 		frame,
 		displayWidth,
 		onselect,
-		selected
+		selected,
+		mode = 'full'
 	}: {
 		frame: LivePreviewFrame;
 		displayWidth: number;
@@ -19,12 +21,18 @@
 		onselect?: (box: DetectionBox) => void;
 		/** The sighting being named; its outline stands out. */
 		selected?: string;
+		mode?: OverlayMode;
 	} = $props();
 	const fontSize = $derived(Math.max(14, (frame.image.width / Math.max(1, displayWidth)) * 12));
 	const color = $derived(`oklch(0.8 0.14 ${badgeHue(frame.rulePreset ?? frame.ruleLabel)})`);
+	// On live cameras in Compact/Recognised mode (when not in interactive naming),
+	// hide bounding boxes and segmentation outlines so only clean ID pills remain.
+	const visibleBoxes = $derived(
+		mode === 'off' ? [] : !onselect && mode !== 'full' ? [] : frame.boxes
+	);
 </script>
 
-{#each frame.boxes as box, index (index)}
+{#each visibleBoxes as box, index (index)}
 	{@const chosen = selected !== undefined && box.identity?.sighting === selected}
 	{#if onselect && box.identity}
 		<polygon

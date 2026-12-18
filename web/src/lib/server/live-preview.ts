@@ -1,4 +1,4 @@
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import * as v from 'valibot';
 import writeFileAtomic from 'write-file-atomic';
@@ -258,6 +258,145 @@ export function createCameraOverlayStream(
 		},
 		cancel() {
 			return close(true);
+		}
+	});
+}
+
+const SHARED_PICTURE_POLL_MS = 200;
+const SHARED_PICTURE_MAX_AGE_MS = 6000;
+const SHARED_PICTURE_FALLBACK_WAIT_MS = 2500;
+
+async function readFreshPicture(
+	picturePath: string,
+	lastMtime: number
+): Promise<{ fresh: boolean; mtime?: number; bytes?: Uint8Array }> {
+	try {
+		const info = await stat(picturePath);
+		if (Date.now() - info.mtimeMs > SHARED_PICTURE_MAX_AGE_MS) return { fresh: false };
+		if (info.mtimeMs === lastMtime) return { fresh: true };
+		const bytes = await readFile(picturePath);
+		if (bytes.length === 0) return { fresh: true };
+		return {
+			fresh: true,
+			mtime: info.mtimeMs,
+			bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+		};
+	} catch {
+		return { fresh: false };
+	}
+}
+
+function waitAbortable(ms: number, signal: AbortSignal): Promise<void> {
+	return new Promise<void>((resolve) => {
+		const timer = setTimeout(resolve, ms);
+		signal.addEventListener(
+			'abort',
+			() => {
+				clearTimeout(timer);
+				resolve();
+			},
+			{ once: true }
+		);
+	});
+}
+
+/**
+ * Stream live preview JPEGs already written by the running detector under `live/pictures/`,
+ * avoiding spawning a second FFmpeg RTSP decoder per camera. Falls back transparently to the
+ * provided FFmpeg preview stream when the detector is stopped or does not monitor this camera.
+ */
+export function createSharedPictureStream(
+	directory: string,
+	sourceKey: string,
+	fallback: (signal: AbortSignal) => ReadableStream<Uint8Array>,
+	signal: AbortSignal
+): ReadableStream<Uint8Array> {
+	const closed = new AbortController();
+	const ended = AbortSignal.any([signal, closed.signal]);
+	let releaseLease: (() => Promise<void>) | undefined;
+	let fallbackReader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+	let stopped = false;
+
+	const cleanup = async () => {
+		if (stopped) return;
+		stopped = true;
+		closed.abort();
+		if (fallbackReader) {
+			try {
+				await fallbackReader.cancel();
+			} catch {
+				// Ignore cancellation errors on shutdown.
+			}
+			fallbackReader = undefined;
+		}
+		if (releaseLease) {
+			const release = releaseLease;
+			releaseLease = undefined;
+			await release();
+		}
+	};
+
+	return new ReadableStream<Uint8Array>({
+		start(controller) {
+			const picturePath = path.join(directory, 'pictures', `${sourceKey}.jpg`);
+			const lease = acquireLease(path.join(directory, 'leases', `${sourceKey}.json`));
+			releaseLease = lease.release;
+
+			const pipeFallback = async () => {
+				if (ended.aborted) return;
+				const reader = fallback(ended).getReader();
+				fallbackReader = reader;
+				try {
+					while (!ended.aborted) {
+						const { value, done } = await reader.read();
+						if (done || ended.aborted) break;
+						controller.enqueue(value);
+					}
+					if (!ended.aborted) controller.close();
+				} catch (error) {
+					if (!ended.aborted) controller.error(error);
+				} finally {
+					await cleanup();
+				}
+			};
+
+			const run = async () => {
+				try {
+					const session = await readSession(directory).catch(() => null);
+					if (!session || Date.now() - Date.parse(session.updatedAt) > SHARED_PICTURE_MAX_AGE_MS) {
+						await pipeFallback();
+						return;
+					}
+					let lastMtime = 0;
+					let staleSince = Date.now();
+					while (!ended.aborted) {
+						const sample = await readFreshPicture(picturePath, lastMtime);
+						if (sample.fresh) staleSince = Date.now();
+						if (sample.bytes && sample.mtime && !ended.aborted) {
+							lastMtime = sample.mtime;
+							controller.enqueue(sample.bytes);
+						} else if (Date.now() - staleSince > SHARED_PICTURE_FALLBACK_WAIT_MS) {
+							await pipeFallback();
+							return;
+						}
+						await waitAbortable(SHARED_PICTURE_POLL_MS, ended);
+					}
+				} finally {
+					if (!fallbackReader) await cleanup();
+				}
+			};
+
+			ended.addEventListener(
+				'abort',
+				() => {
+					void cleanup();
+				},
+				{ once: true }
+			);
+			void run();
+		},
+		cancel() {
+			return cleanup();
 		}
 	});
 }

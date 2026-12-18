@@ -15,6 +15,7 @@ places at once.
 from __future__ import annotations
 
 import hashlib
+import sys
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -129,6 +130,24 @@ def _centred_l2(vectors: Vectors, centre: NDArray[np.float64]) -> Vectors:
     return out
 
 
+def _eigh(
+    matrix: NDArray[np.float64],
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Symmetric eigendecomposition in float64.
+
+    When PyTorch is already loaded in the process, its CPU LAPACK backend (MKL)
+    avoids OpenBLAS multi-thread lockup on 768x768 matrices while matching
+    NumPy's float64 eigenvalues to ~1e-12.
+    """
+    torch = sys.modules.get("torch")
+    if torch is not None:
+        values, vectors = torch.linalg.eigh(
+            torch.from_numpy(np.ascontiguousarray(matrix))
+        )
+        return values.numpy(), vectors.numpy()
+    return np.linalg.eigh(matrix)
+
+
 @dataclass(frozen=True)
 class Adaptation:
     """The embedding adapted to one installation, learnt from its sightings.
@@ -205,7 +224,7 @@ class Adaptation:
         deviations = np.concatenate(parts)
         rows_count, dims = deviations.shape
         if rows_count >= dims:
-            values, axes = np.linalg.eigh(deviations.T @ deviations)
+            values, axes = _eigh(deviations.T @ deviations)
             top = float(values[-1]) if values.size else 0.0
             if top <= 0.0:
                 return None
@@ -215,7 +234,7 @@ class Adaptation:
             variance = values[kept] / rows_count
             directions = axes[:, kept]
         else:
-            values, left = np.linalg.eigh(deviations @ deviations.T)
+            values, left = _eigh(deviations @ deviations.T)
             top = float(values[-1]) if values.size else 0.0
             if top <= 0.0:
                 return None
@@ -1286,6 +1305,7 @@ def calibrate(
     precision: float,
     seed: int = 1,
     compare: Callable[[NamedSighting, Gallery], NDArray[np.float32]] = by_embedding,
+    cancelled: Callable[[], bool] | None = None,
 ) -> Calibration:
     """Compute the self-set naming threshold together with the fold answers
     scored to choose it (see `self_set_threshold`)."""
@@ -1302,8 +1322,10 @@ def calibrate(
     evaluated = _sample_by_hash(asking_sessions, SESSIONS_MAX, lambda session: session)
     per_session = max(1, ASKED_MAX // len(evaluated))
     centre = _centre(sightings)
-    answers: list[CalibrationAnswer] = []
-    for session in evaluated:
+
+    def _run_session(session: str) -> list[CalibrationAnswer] | None:
+        if cancelled is not None and cancelled():
+            return None
         queries = [
             _as_query(sighting)
             for sighting in _sample_by_hash(
@@ -1318,7 +1340,7 @@ def calibrate(
         ]
         gallery = [sighting for sighting in sightings if sighting.session != session]
         if len({known.name for known in gallery}) < 2:
-            continue
+            return []
         candidates = sorted(
             {query.name for query in queries} & {known.name for known in gallery}
         )
@@ -1326,12 +1348,15 @@ def calibrate(
         # Reuse their answers in original draw order and weight; a custom
         # comparison still runs for every draw.
         scored: dict[frozenset[str], list[CalibrationAnswer]] = {}
+        session_answers: list[CalibrationAnswer] = []
         for strangers in _withheld_folds(candidates, seed, session):
+            if cancelled is not None and cancelled():
+                return None
             if (
                 compare is by_embedding
                 and (cached := scored.get(strangers)) is not None
             ):
-                answers.extend(cached)
+                session_answers.extend(cached)
                 continue
             known = Gallery.of(
                 [sighting for sighting in gallery if sighting.name not in strangers],
@@ -1340,7 +1365,17 @@ def calibrate(
             fold = _score_fold(queries, known, compare) if known.names else []
             if compare is by_embedding:
                 scored[strangers] = fold
-            answers.extend(fold)
+            session_answers.extend(fold)
+        return session_answers
+
+    answers: list[CalibrationAnswer] = []
+    # Run sequentially on the dedicated background threshold thread so
+    # calibration never saturates CPU cores or stalls live camera pipelines.
+    for session in evaluated:
+        part = _run_session(session)
+        if part is None:
+            return Calibration(None)
+        answers.extend(part)
     if not answers:
         return Calibration(None)
     threshold = threshold_for(

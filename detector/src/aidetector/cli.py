@@ -186,6 +186,10 @@ def _run(
             # PyInstaller selects a fresh temporary font cache on every launch.
             # Matplotlib stores bundled font paths relatively, so reuse is safe.
             os.environ["MPLCONFIGDIR"] = str(directory / "cache" / "matplotlib")
+        # Cap BLAS/OpenMP pools before NumPy/PyTorch load so background identity
+        # calibration stays light on CPU and never starves live camera capture.
+        for var in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+            os.environ.setdefault(var, "2")
         log_environment()
         logger.info(
             "Execution settings: provider=%s; windows_ml=%s; opset=%d; live_preview=%s; launcher_control=%s; health=%s",

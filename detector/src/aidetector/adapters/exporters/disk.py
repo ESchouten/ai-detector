@@ -1,6 +1,9 @@
 import errno
+import json
 import re
 import tempfile
+import time
+from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
 
@@ -10,7 +13,7 @@ from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import DeliveryError
 from aidetector.configuration import DiskConfig
-from aidetector.domain.models import EventResult, ValidationStatus
+from aidetector.domain.models import DetectionEvent, EventResult, ValidationStatus
 
 
 def _publish_event(pending: Path, destination: Path, result: EventResult) -> None:
@@ -24,20 +27,33 @@ def _publish_event(pending: Path, destination: Path, result: EventResult) -> Non
             metadata.model_dump_json(), encoding="utf-8"
         )
         if not target.exists():
-            try:
-                pending.rename(target)
-                return
-            except OSError as error:
-                if error.errno not in (errno.EEXIST, errno.ENOTEMPTY):
-                    raise
+            for attempt in range(8):
+                try:
+                    pending.rename(target)
+                    return
+                except PermissionError:
+                    if attempt == 7:
+                        raise
+                    time.sleep(0.25 * (attempt + 1))
+                except OSError as error:
+                    if error.errno not in (errno.EEXIST, errno.ENOTEMPTY):
+                        raise
+                    break
         event_time += timedelta(microseconds=1)
 
 
 class DiskExporter:
-    def __init__(self, config: DiskConfig, root: Path, media: EventMedia):
+    def __init__(
+        self,
+        config: DiskConfig,
+        root: Path,
+        media: EventMedia,
+        fingerprint_provider: Callable[[DetectionEvent], dict | None] | None = None,
+    ):
         self.config = config
         self.root = root
         self.media = media
+        self._fingerprint_provider = fingerprint_provider
 
     def export(self, result: EventResult) -> None:
         try:
@@ -82,13 +98,24 @@ class DiskExporter:
                 ("original", "clean.jpg"),
             ):
                 (pending / filename).write_bytes(
-                    self.media.image(event, kind, individuals=result.individuals)
+                    self.media.image(
+                        event,
+                        kind,
+                        individuals=result.individuals,
+                        extra_boxes=result.validation.boxes,
+                    )
                 )
             (pending / "video.mp4").write_bytes(
                 self.media.video(
                     event, width=1280, crf=28, padding=self.config.crop_padding
                 )
             )
+            if self._fingerprint_provider is not None:
+                fp_record = self._fingerprint_provider(event)
+                if fp_record is not None:
+                    (pending / "fingerprint.json").write_text(
+                        json.dumps(fp_record, ensure_ascii=False), encoding="utf-8"
+                    )
 
             # Whole directories are published atomically, so readers never see
             # an event whose metadata or video is still being written.

@@ -38,9 +38,10 @@ def export_arguments(
 
 
 def _tracker_features(config: YoloConfig) -> dict[str, Any]:
-    # The tracker tells neighbours apart by the model's finest feature map,
-    # which a converted model only returns when it was converted to.
-    return {"embed": 1} if config.tracking else {}
+    # Ultralytics Tracker tells neighbours apart by the model's finest feature
+    # map, whereas FastByteTracker associates directly on detection boxes so
+    # TensorRT can skip exporting and transferring the heavy `embed=1` tensor.
+    return {"embed": 1} if config.tracking and not config.fast_tracker else {}
 
 
 def core_ml_arguments(config: YoloConfig) -> dict[str, Any]:

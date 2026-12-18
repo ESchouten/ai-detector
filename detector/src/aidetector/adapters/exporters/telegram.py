@@ -29,8 +29,9 @@ def _names(result: EventResult) -> str:
 def _caption(result: EventResult) -> str:
     validated = result.validation.validated
     status = " ✅" if validated is True else " ❌" if validated is False else ""
+    detail = f"\n{result.validation.detail}" if result.validation.detail else ""
     return (
-        f"{result.event.best.score:.0%}{status}\n"
+        f"{result.event.best.score:.0%}{status}{detail}\n"
         f"{round(result.event.duration)} second(s){_names(result)}"
     )
 
@@ -83,6 +84,7 @@ class TelegramExporter:
                 image_max=10_000_000,
                 video_max=12_000_000,
                 individuals=result.individuals,
+                extra_boxes=result.validation.boxes,
             )
         except MediaError as error:
             raise DeliveryError(str(error)) from error

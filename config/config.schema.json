@@ -65,6 +65,88 @@
       "title": "AgrigateConfig",
       "type": "object"
     },
+    "ClassifierConfig": {
+      "additionalProperties": false,
+      "description": "Optional second-stage ONNX/TensorRT multi-label classifier run on padded crops of Stage-1 YOLO boxes.",
+      "properties": {
+        "model": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model",
+          "type": "string"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
+          "default": 0.5,
+          "title": "Confidence"
+        },
+        "padding": {
+          "default": 0.25,
+          "minimum": 0,
+          "title": "Padding",
+          "type": "number"
+        },
+        "min_box_px": {
+          "default": 24,
+          "exclusiveMinimum": 0,
+          "title": "Min Box Px",
+          "type": "integer"
+        },
+        "interval": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Interval",
+          "type": "number"
+        },
+        "sources": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": [],
+          "title": "Sources"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "title": "ClassifierConfig",
+      "type": "object"
+    },
     "DepartureConfig": {
       "additionalProperties": false,
       "description": "When an individual has come out of a place where an identity provider\nsays who is, and whether the provider's word is about it.",
@@ -120,6 +202,35 @@
           "anyOf": [
             {
               "$ref": "#/$defs/YoloConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "classifier": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClassifierConfig"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/ClassifierConfig"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": [],
+          "title": "Classifier"
+        },
+        "verifier": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VerifierConfig"
             },
             {
               "type": "null"
@@ -393,6 +504,47 @@
         "moved_max"
       ],
       "title": "FindingConfig",
+      "type": "object"
+    },
+    "FingerprintConfig": {
+      "additionalProperties": false,
+      "description": "Prototype cosine-similarity memory learned from farmer thumbs-up/down reviews.",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "neg_threshold": {
+          "default": 0.88,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Neg Threshold",
+          "type": "number"
+        },
+        "pos_threshold": {
+          "default": 0.88,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Pos Threshold",
+          "type": "number"
+        },
+        "margin": {
+          "default": 0.04,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Margin",
+          "type": "number"
+        },
+        "same_camera_bonus": {
+          "default": 0.03,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Same Camera Bonus",
+          "type": "number"
+        }
+      },
+      "title": "FingerprintConfig",
       "type": "object"
     },
     "HealthcheckConfig": {
@@ -737,11 +889,19 @@
           "type": "string"
         },
         "lines": {
-          "description": "ONNX model that finds the lines of text on what was found, as a path or an http(s) URL ending in .onnx.",
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Lines",
-          "type": "string"
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ONNX model that finds the lines of text on what was found, as a path or an http(s) URL ending in .onnx. Without it, what was found is a yellow tag, as cows wear: it is straightened on its yellow and read the four ways up, on four strips of it, since the large digits sit lowest; in an infrared picture, without colour, the finds are the light patches a tag gives. Then, with `herd`, a read the reader is not sure of is the animal whose number fits its characters best, when that is at least ten in a hundred and thirty times likelier than the next.",
+          "title": "Lines"
         },
         "reader": {
           "description": "ONNX model that reads a line of text, as a path or an http(s) URL ending in .onnx.",
@@ -828,7 +988,7 @@
           "type": "number"
         },
         "reads_min": {
-          "description": "Pictures a name must be read on so, to be the individual's name.",
+          "description": "Pictures a name must be read on so, to be the individual's name. Reading yellow tags with `herd`, two are enough when the reader was sure of one of them by itself, and one when the digits it is sure of fit only one animal.",
           "exclusiveMinimum": 0,
           "title": "Reads Min",
           "type": "integer"
@@ -838,11 +998,40 @@
           "exclusiveMinimum": 0,
           "title": "Kept Max",
           "type": "integer"
+        },
+        "herd": {
+          "default": false,
+          "description": "Count only a read that is the number of one animal of the herd Agrigate's farm service knows, and name her by her number there, the number its places name her by, so that a reader and a place never give one individual two names. A read is an animal's when it is her work number, or the end of her life number without its last character, the check digit, such as the four digits on a Dutch ear tag. A read that is no animal's, or more than one's, does not count. Requires `agrigate`.",
+          "title": "Herd",
+          "type": "boolean"
+        },
+        "whole_picture": {
+          "default": false,
+          "description": "Look for what carries a name in the whole picture, every `interval` seconds per camera, rather than in each individual's, and give a find to the one individual it hangs on; a find on two, or within another's box, is nobody's. The finder then sees the whole camera picture, so the detector keeps it at the camera's own width (`frames_width`) for the reader to see the characters sharp.",
+          "title": "Whole Picture",
+          "type": "boolean"
+        },
+        "cameras": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The camera sources this reader reads on, of those whose detector follows the individuals; all of them unless given. An empty list reads on none, so the reader is off.",
+          "title": "Cameras"
         }
       },
       "required": [
         "finder",
-        "lines",
         "reader",
         "interval",
         "height_min",
@@ -885,6 +1074,20 @@
           "minimum": 0,
           "title": "Interval",
           "type": "number"
+        },
+        "source_intervals": {
+          "description": "Optional per-source sampling interval overrides (seconds).",
+          "patternProperties": {
+            "\\S": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Source Intervals",
+          "type": "object"
         },
         "frame_retention": {
           "default": 15,
@@ -1176,6 +1379,35 @@
         ]
       },
       "title": "VLMConfig",
+      "type": "object"
+    },
+    "VerifierConfig": {
+      "additionalProperties": false,
+      "description": "Local post-event verification combining farmer fingerprint memory and YOLO confirmation.",
+      "properties": {
+        "fingerprint": {
+          "$ref": "#/$defs/FingerprintConfig"
+        },
+        "yolo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/YoloVerifierRule"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/YoloVerifierRule"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": [],
+          "title": "Yolo"
+        }
+      },
+      "title": "VerifierConfig",
       "type": "object"
     },
     "VisitConfig": {
@@ -1490,17 +1722,55 @@
           "title": "Tracking",
           "type": "boolean"
         },
+        "fast_tracker": {
+          "default": false,
+          "title": "Fast Tracker",
+          "type": "boolean"
+        },
         "time_max": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "patternProperties": {
+                "\\S": {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
           "default": 60,
-          "exclusiveMinimum": 0,
-          "title": "Time Max",
-          "type": "number"
+          "title": "Time Max"
         },
         "timeout": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
           "default": 5,
-          "minimum": 0,
-          "title": "Timeout",
-          "type": "number"
+          "title": "Timeout"
         },
         "cooldown": {
           "anyOf": [
@@ -1532,10 +1802,26 @@
           "type": "number"
         },
         "frames_min": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "patternProperties": {
+                "\\S": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
           "default": 3,
-          "exclusiveMinimum": 0,
-          "title": "Frames Min",
-          "type": "integer"
+          "title": "Frames Min"
         },
         "imgsz": {
           "default": 640,
@@ -1548,6 +1834,145 @@
         "model"
       ],
       "title": "YoloConfig",
+      "type": "object"
+    },
+    "YoloVerifierRule": {
+      "additionalProperties": false,
+      "description": "Verify completed classifier events on peak frames using a specialist YOLO model.",
+      "properties": {
+        "model": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model",
+          "type": "string"
+        },
+        "classes": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": [],
+          "title": "Classes"
+        },
+        "confirm_classes": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": [],
+          "title": "Confirm Classes"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
+          "default": 0.35,
+          "title": "Confidence"
+        },
+        "imgsz": {
+          "default": 640,
+          "exclusiveMinimum": 0,
+          "title": "Imgsz",
+          "type": "integer"
+        },
+        "max_frames": {
+          "default": 5,
+          "exclusiveMinimum": 0,
+          "title": "Max Frames",
+          "type": "integer"
+        },
+        "min_hits": {
+          "default": 2,
+          "exclusiveMinimum": 0,
+          "title": "Min Hits",
+          "type": "integer"
+        },
+        "high_confidence": {
+          "default": 0.55,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "High Confidence",
+          "type": "number"
+        },
+        "overlap_padding": {
+          "default": 0.35,
+          "minimum": 0,
+          "title": "Overlap Padding",
+          "type": "number"
+        },
+        "allow_anywhere": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": [],
+          "title": "Allow Anywhere"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "title": "YoloVerifierRule",
       "type": "object"
     }
   },

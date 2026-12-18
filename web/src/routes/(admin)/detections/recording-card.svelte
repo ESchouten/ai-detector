@@ -32,6 +32,12 @@
 			)
 			.filter((name) => name)
 	);
+	const classSummary = $derived(
+		Object.entries(entry.confidences ?? {})
+			.sort((a, b) => b[1] - a[1])
+			.map(([k, v]) => `${k} ${percent(v)}`)
+			.join(', ')
+	);
 </script>
 
 <article class="flex min-w-0 flex-col gap-2.5">
@@ -79,8 +85,11 @@
 			<!-- Separate pieces, so each is a whole phrase to translate; the gaps supply the spaces. -->
 			<p class="flex flex-wrap gap-x-1 text-xs text-muted-foreground">
 				{#if verdict}<span>{verdict.source}</span><span aria-hidden="true">·</span>{/if}
-				<span>{percent(entry.confidence)} confidence</span>
+				<span>{classSummary || `${percent(entry.confidence)} confidence`}</span>
 			</p>
+			{#if entry.verification_note}
+				<p class="text-xs text-muted-foreground">{entry.verification_note}</p>
+			{/if}
 			{#if individuals.length}
 				<p class="text-xs font-medium">{individuals.join(' · ')}</p>
 			{/if}

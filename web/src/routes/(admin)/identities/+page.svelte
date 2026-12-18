@@ -29,6 +29,7 @@
 	import NamedIdentities from './named-identities.svelte';
 	import RenameIdentityDialog from './rename-identity-dialog.svelte';
 	import SuspectNames from './suspect-names.svelte';
+	import TagReaders from './tag-readers.svelte';
 
 	let { data, form } = $props();
 	const overview = $derived(data.overview);
@@ -356,6 +357,8 @@
 	{/if}
 
 	{#if on && places}<IdentityProvider cameras={data.cameras} />{/if}
+
+	{#if on}<TagReaders />{/if}
 </section>
 
 <RenameIdentityDialog

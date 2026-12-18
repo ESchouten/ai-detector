@@ -124,6 +124,8 @@ class ValidationStatus(StrEnum):
 class ValidationResult:
     status: ValidationStatus
     error: str | None = None
+    detail: str | None = None
+    boxes: tuple[BoundingBox, ...] = ()
 
     @property
     def validated(self) -> bool | None:

@@ -65,6 +65,7 @@ class EventMetadata(BaseModel):
     duration: float = Field(ge=0)
     crop: CropMetadata | None = None
     validation_error: str | None = None
+    verification_note: str | None = None
     # Absent when individuals are not recognised for this event.
     individuals: list[IndividualMetadata] | None = None
     individuals_error: str | None = None
@@ -94,6 +95,7 @@ class EventMetadata(BaseModel):
             if box
             else None,
             validation_error=result.validation.error,
+            verification_note=result.validation.detail,
             individuals=None
             if identification is None or identification.error is not None
             else [

@@ -18,6 +18,7 @@ import type {
 	TelegramSettings
 } from '../../schema.ts';
 import { presetFile } from './preset-files.ts';
+import { fitReaders, presetReaders } from './readers.ts';
 
 /** Object keys in order, so that two spellings of the same settings are one version. */
 function ordered(_key: string, value: unknown): unknown {
@@ -49,10 +50,15 @@ export function forgetPreset(meta: DetectorMeta): void {
 
 /**
  * Names the settings an identity preset gives, with those of the detector it brings. Agrigate is
- * left out: its address, token and places are the installation's own, as a detector's cameras are.
+ * left out: its address, token and places are the installation's own, as a detector's cameras are,
+ * and so are the cameras a reader reads on and whether it reads the herd's numbers.
  */
 export function identityVersion(individuals: IndividualsConfig, detector?: DetectorConfig): string {
-	const providers = { ...individuals.providers, agrigate: undefined };
+	const providers = {
+		...individuals.providers,
+		agrigate: undefined,
+		readers: presetReaders(individuals.providers?.readers)
+	};
 	const settings = {
 		...individuals,
 		providers,
@@ -148,6 +154,7 @@ export function applyIdentity(
 ): void {
 	const { config, app } = document;
 	const before = takeIdentityDetector(document);
+	const readers = config.individuals?.providers?.readers;
 	const agrigate = config.individuals?.providers?.agrigate ?? app.agrigate;
 	delete app.agrigate;
 	delete app.identity;
@@ -158,6 +165,7 @@ export function applyIdentity(
 	}
 	const applied = individualsWithAgrigate(preset.individuals, agrigate);
 	config.individuals = applied.individuals;
+	fitReaders(config.individuals, readers);
 	if (applied.parked) app.agrigate = applied.parked;
 	app.identity = {
 		preset: preset.id,

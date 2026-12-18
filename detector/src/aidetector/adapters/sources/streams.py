@@ -1,7 +1,8 @@
 import logging
 import math
+import os
 from collections import deque
-from collections.abc import Generator
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from datetime import datetime
 from threading import Condition, Event, Thread
@@ -27,6 +28,27 @@ _CAPTURE_TIMEOUT_MS = 10000
 # for the others that are due at the same moment, so one inference batch takes
 # them together. Never more than half the sampling interval.
 GATHER_SECONDS = 0.1
+
+
+def _hw_decode_params() -> list[int]:
+    """Return OpenCV FFmpeg hardware-acceleration params when explicitly opted in.
+
+    Benchmarked on 11x 4MP RTSP streams: software decode with lazy retrieve() uses
+    less CPU/RAM/VRAM and avoids GPU readback stalls, while AIDETECTOR_HW_DECODE=1
+    remains available for CPU-constrained setups with fewer streams.
+    """
+    if os.environ.get("AIDETECTOR_HW_DECODE", "0").strip().lower() not in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    ):
+        return []
+    prop = getattr(cv2, "CAP_PROP_HW_ACCELERATION", None)
+    accel = getattr(cv2, "VIDEO_ACCELERATION_ANY", None)
+    if prop is None or accel is None:
+        return []
+    return [prop, accel]
 
 
 def next_moment(instant: float, step: float) -> float:
@@ -70,12 +92,23 @@ class StreamSource:
     """One detector's bounded subscription to shared live captures."""
 
     def __init__(
-        self, sources: tuple[str, ...], width: int, retention: int, interval: float
+        self,
+        sources: tuple[str, ...],
+        width: int,
+        retention: int,
+        interval: float,
+        source_intervals: Mapping[str, float] | None = None,
     ):
         self.sources = sources
         self.width = width
         self.retention = retention
         self.interval = interval
+        self._source_intervals: dict[str, float] = {
+            source: float(source_intervals[source])
+            if source_intervals is not None and source in source_intervals
+            else float(interval)
+            for source in sources
+        }
         self._condition = Condition()
         self._frames: dict[str, deque[Frame]] = {}
         self._between: dict[str, deque[Frame]] = {}
@@ -90,13 +123,14 @@ class StreamSource:
             return not self._closed and sampled_at >= self._next_keep[source]
 
     def publish(self, source: str, frame: CapturedFrame, sampled_at: float) -> None:
+        src_interval = self._source_intervals[source]
         with self._condition:
             if self._closed or sampled_at < self._next_keep[source]:
                 return
             # Frames between samples are kept, evenly spread up to the retention,
             # so an event video stays smooth when an interval is set.
             self._next_keep[source] = next_moment(
-                sampled_at, self.interval / self.retention
+                sampled_at, src_interval / self.retention
             )
         # Shrunk outside the lock: the detector's other cameras do not wait for it.
         kept = frame.at_width(self.width)
@@ -105,7 +139,7 @@ class StreamSource:
             between.append(kept)
             if sampled_at < self._next_sample[source]:
                 return
-            self._next_sample[source] = next_moment(sampled_at, self.interval)
+            self._next_sample[source] = next_moment(sampled_at, src_interval)
             self._frames.setdefault(source, deque(maxlen=self.retention)).extend(
                 between
             )
@@ -192,9 +226,16 @@ class StreamPool:
         self._threads: list[Thread] = []
 
     def subscribe(
-        self, sources: tuple[str, ...], width: int, retention: int, interval: float
+        self,
+        sources: tuple[str, ...],
+        width: int,
+        retention: int,
+        interval: float,
+        source_intervals: Mapping[str, float] | None = None,
     ) -> StreamSource:
-        subscription = StreamSource(sources, width, retention, interval)
+        subscription = StreamSource(
+            sources, width, retention, interval, source_intervals=source_intervals
+        )
         for source in sources:
             self._subscribers.setdefault(source, []).append(subscription)
         return subscription
@@ -257,6 +298,7 @@ class StreamPool:
                             # them. Live cameras need low latency over batch throughput.
                             cv2.CAP_PROP_N_THREADS,
                             1,
+                            *_hw_decode_params(),
                         ],
                     )
                 )
@@ -346,14 +388,18 @@ class StreamPool:
             if image is None:
                 continue
             if first_frame:
+                hw_prop = getattr(cv2, "CAP_PROP_HW_ACCELERATION", None)
+                get_prop = getattr(capture, "get", None)
+                hw_code = int(get_prop(hw_prop)) if (hw_prop is not None and callable(get_prop)) else 0
                 logger.info(
-                    "Stream %d [%s] connected in %.2fs: receiving %dx%d frames; dtype=%s",
+                    "Stream %d [%s] connected in %.2fs: receiving %dx%d frames; dtype=%s; hwaccel=%d",
                     index + 1,
                     identity,
                     monotonic() - started,
                     image.shape[1],
                     image.shape[0],
                     image.dtype,
+                    hw_code,
                 )
                 first_frame = False
             frame = CapturedFrame(Frame(datetime.now(), image))

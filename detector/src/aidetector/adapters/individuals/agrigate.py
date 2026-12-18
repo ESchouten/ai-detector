@@ -3,7 +3,8 @@
 The farm service (https://github.com/ESchouten/agrigate, docs/farm/API.md) reads
 the farm's own systems, such as its milking robots, and gives what happened at
 every place in one row: an animal identified, and where the place says so, its
-visit started or ended, or the animal refused.
+visit started or ended, or the animal refused. It also knows the herd: every
+animal's number and life number, which say whose number a reader read.
 """
 
 from __future__ import annotations
@@ -36,6 +37,9 @@ LATE = timedelta(seconds=2)
 # No visit takes longer, so one whose end was never told is over by then.
 VISIT_MAX = timedelta(minutes=20)
 _ENDS = {"visitEnded", "refused"}
+# Seconds the herd is known for before it is asked again, and after a failure.
+HERD_KEPT = 600
+HERD_RETRY = 60
 EVENT_LOG_FILE = "agrigate.jsonl"
 EVENT_LOG_ROTATED = "agrigate.jsonl.1"
 EVENT_LOG_MAX_BYTES = 5 * 1024 * 1024
@@ -314,3 +318,106 @@ class Agrigate:
                 ),
                 None,
             )
+
+
+def _life_digits(life_number: str) -> str:
+    """A life number's characters without its spaces and its check digit."""
+    return "".join(character for character in life_number if character.isalnum())[:-1]
+
+
+class Herd:
+    """The animals Agrigate's farm service knows, asked for when a read needs
+    them and again every `HERD_KEPT` seconds; until it answers, nobody."""
+
+    def __init__(self, config: AgrigateConfig):
+        self._url = config.url.rstrip("/") + "/api/cow/animals"
+        self._headers = (
+            {"Authorization": f"Bearer {config.token}"} if config.token else {}
+        )
+        self._lock = Lock()
+        # Each animal's number, work number and life number without check digit.
+        self._animals: list[tuple[str, str, str]] = []
+        self._due = 0.0
+        self._failure: str | None = None
+        self._tags: dict[str, str] = {}
+        self._tags_of: list[tuple[str, str, str]] | None = None
+
+    def _ask(self) -> list[tuple[str, str, str]]:
+        try:
+            response = requests.get(self._url, headers=self._headers, timeout=10)
+        except requests.RequestException as error:
+            # The request's own message can hold the address and its token.
+            raise _Unanswered(type(error).__name__) from error
+        if response.status_code >= 400:
+            raise _Unanswered(
+                "it refuses the token"
+                if response.status_code == 401
+                else f"status {response.status_code}"
+            )
+        try:
+            return [
+                (
+                    str(animal["number"]).strip(),
+                    str(animal.get("workNumber") or "").strip(),
+                    _life_digits(str(animal.get("lifeNumber") or "")),
+                )
+                for animal in response.json()["animals"]
+                if str(animal.get("number") or "").strip()
+            ]
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            raise _Unanswered("its answer is not understood") from error
+
+    def _known(self) -> list[tuple[str, str, str]]:
+        with self._lock:
+            if time.monotonic() < self._due:
+                return self._animals
+            try:
+                self._animals = self._ask()
+            except _Unanswered as error:
+                if str(error) != self._failure:
+                    logger.warning(
+                        "Agrigate does not say who is in the herd (%s); reads of "
+                        "the herd's numbers wait for it",
+                        error,
+                    )
+                    self._failure = str(error)
+                self._due = time.monotonic() + HERD_RETRY
+            else:
+                if self._failure is not None or not self._due:
+                    logger.info("Agrigate knows %d animals", len(self._animals))
+                self._failure = None
+                self._due = time.monotonic() + HERD_KEPT
+            return self._animals
+
+    def tags(self) -> dict[str, str]:
+        """The number each animal's tag carries, her work number or else the
+        four characters before her life number's check digit, with her number;
+        only those one animal carries. The same mapping until the herd is
+        asked again."""
+        known = self._known()
+        if known is not self._tags_of:
+            carried: dict[str, set[str]] = {}
+            for number, work, life in known:
+                tag = work or life[-4:]
+                if tag:
+                    carried.setdefault(tag, set()).add(number)
+            self._tags = {
+                tag: numbers.pop()
+                for tag, numbers in carried.items()
+                if len(numbers) == 1
+            }
+            self._tags_of = known
+        return self._tags
+
+    def name_of(self, read: str) -> str | None:
+        """The number of the one animal whose work number this is, or whose
+        life number ends in it before its check digit; nobody when it is no
+        animal's or more than one's."""
+        if not read:
+            return None
+        named = {
+            number
+            for number, work, life in self._known()
+            if read == work or (len(read) >= 4 and life.endswith(read))
+        }
+        return named.pop() if len(named) == 1 else None

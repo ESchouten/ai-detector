@@ -161,7 +161,8 @@ def prepare_engine(
     arguments["device"] = 0
     # The builder shares this GPU with monitoring. Limit its scratch workspace;
     # model weights and other allocations are additional to this SDK limit.
-    arguments["workspace"] = 2
+    # Large dynamic segmentation batches (e.g. batch=8 with embed) can need >2 GiB.
+    arguments["workspace"] = 4 if batch >= 4 else 2
     try:
         identity = engine_identity(source, config.task, arguments)
     except PackageNotFoundError as error:

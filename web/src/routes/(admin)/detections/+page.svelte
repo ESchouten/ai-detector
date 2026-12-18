@@ -72,6 +72,22 @@
 	let refreshError = $state(false);
 	let archiveWarnings = $state(0);
 	let viewing = $state<string | null>(null);
+	interface FingerprintStatus {
+		total_approved: number;
+		total_rejected: number;
+		by_label: Record<string, { approved: number; rejected: number }>;
+		recent_matches: { label: string; verdict: string; similarity: number; detail?: string }[];
+	}
+	let fingerprints = $state<FingerprintStatus | null>(null);
+
+	async function loadFingerprints() {
+		try {
+			const res = await fetch(resolve('/detections/fingerprints'));
+			if (res.ok) fingerprints = await res.json();
+		} catch {
+			// Ignore transient poll errors
+		}
+	}
 
 	const detectionsByDay = $derived.by(() => {
 		const days = new SvelteMap<string, Detection[]>();
@@ -104,6 +120,7 @@
 				? updated.review
 				: undefined
 		);
+		setTimeout(() => void loadFingerprints(), 5500);
 	}
 
 	function removed(gone: Detection) {
@@ -204,8 +221,10 @@
 	onMount(() => {
 		let active = true;
 		let timer: ReturnType<typeof setTimeout>;
+		void loadFingerprints();
 		async function refresh() {
 			if (!identities) await refreshRecordings();
+			void loadFingerprints();
 			if (active) timer = setTimeout(refresh, 10000);
 		}
 		timer = setTimeout(refresh, 10000);
@@ -330,6 +349,30 @@
 			/>
 		{/if}
 	</div>
+
+	{#if !identities && fingerprints}
+		<div
+			class="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border bg-card/60 px-3.5 py-2 text-xs text-muted-foreground"
+		>
+			<!-- @wc-ignore -->
+			<span class="font-medium text-foreground">Fingerprint memory</span>
+			<span class="tabular-nums"
+				>👍 {fingerprints.total_approved} · 👎 {fingerprints.total_rejected}</span
+			>
+			{#each Object.entries(fingerprints.by_label) as [lbl, counts] (lbl)}
+				<span class="rounded-md bg-muted px-2 py-0.5 tabular-nums"
+					>{lbl}: 👍{counts.approved} / 👎{counts.rejected}</span
+				>
+			{/each}
+			{#if fingerprints.recent_matches.length}
+				<!-- @wc-ignore -->
+				<span class="ml-auto text-foreground/80">
+					Latest match: {fingerprints.recent_matches[0].label} — {fingerprints.recent_matches[0]
+						.detail}
+				</span>
+			{/if}
+		</div>
+	{/if}
 
 	{#if hasNewRecordings}
 		<div class="sticky top-16 z-20 flex justify-center md:top-4">

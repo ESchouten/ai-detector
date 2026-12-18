@@ -6,7 +6,12 @@
 </script>
 
 <script lang="ts">
-	import { detectionBoxLabel, type CameraOverlayFrame, type DetectionBox } from '$lib/live-preview';
+	import {
+		detectionBoxLabel,
+		type CameraOverlayFrame,
+		type DetectionBox,
+		type OverlayMode
+	} from '$lib/live-preview';
 	import DetectionBoxes from './detection-boxes.svelte';
 	import IdentityPills from './identity-pills.svelte';
 	let {
@@ -14,7 +19,8 @@
 		label,
 		onselect,
 		onpill,
-		selected
+		selected,
+		mode = 'full'
 	}: {
 		id: string;
 		label: string;
@@ -24,6 +30,7 @@
 		onpill?: (box: DetectionBox) => void;
 		/** The sighting being named; its outline stands out. */
 		selected?: string;
+		mode?: OverlayMode;
 	} = $props();
 	let frames = $state<CameraOverlayFrame[]>([]);
 	let width = $state(0);
@@ -35,35 +42,39 @@
 	);
 </script>
 
-<div
-	class="pointer-events-none absolute inset-0"
-	bind:clientWidth={width}
-	bind:clientHeight={height}
->
-	{#each frames as frame (frame.ruleId)}
-		{#if frame.boxes.length}
-			<svg
-				viewBox={`0 0 ${frame.image.width} ${frame.image.height}`}
-				preserveAspectRatio="xMidYMid meet"
-				class="absolute inset-0 size-full"
-				role={onselect ? 'group' : 'img'}
-				aria-label={`${label} · ${frame.ruleLabel}: ${frame.boxes.map(detectionBoxLabel).join('; ')}`}
-			>
-				<DetectionBoxes
+{#if mode !== 'off'}
+	<div
+		class="pointer-events-none absolute inset-0"
+		bind:clientWidth={width}
+		bind:clientHeight={height}
+	>
+		{#each frames as frame (frame.ruleId)}
+			{#if frame.boxes.length}
+				<svg
+					viewBox={`0 0 ${frame.image.width} ${frame.image.height}`}
+					preserveAspectRatio="xMidYMid meet"
+					class="absolute inset-0 size-full"
+					role={onselect ? 'group' : 'img'}
+					aria-label={`${label} · ${frame.ruleLabel}: ${frame.boxes.map(detectionBoxLabel).join('; ')}`}
+				>
+					<DetectionBoxes
+						{frame}
+						displayWidth={Math.min(width, (height * frame.image.width) / frame.image.height)}
+						{onselect}
+						{selected}
+						{mode}
+					/>
+				</svg>
+				<IdentityPills
 					{frame}
-					displayWidth={Math.min(width, (height * frame.image.width) / frame.image.height)}
-					{onselect}
+					{width}
+					{height}
+					onselect={onselect ?? onpill}
+					naming={onselect !== undefined}
 					{selected}
+					{mode}
 				/>
-			</svg>
-			<IdentityPills
-				{frame}
-				{width}
-				{height}
-				onselect={onselect ?? onpill}
-				naming={onselect !== undefined}
-				{selected}
-			/>
-		{/if}
-	{/each}
-</div>
+			{/if}
+		{/each}
+	</div>
+{/if}

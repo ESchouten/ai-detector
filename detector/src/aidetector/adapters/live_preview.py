@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event, Lock, Thread
-from time import monotonic, time
+from time import monotonic, sleep, time
 from uuid import uuid4
 
 import cv2
@@ -19,8 +19,12 @@ from aidetector.domain.models import Individual, Observation
 
 logger = logging.getLogger(__name__)
 _FRAME_NAME = re.compile(r"[a-f0-9]{64}\.detector-[1-9]\d*\.(?:json|[a-f0-9]{32}\.tmp)")
+_PICTURE_NAME = re.compile(r"[a-f0-9]{64}\.(?:jpg|[a-f0-9]{32}\.tmp)")
 # Pixels an outline may stray from the segmentation's, to draw it with fewer points.
 OUTLINE_TOLERANCE = 2.0
+PREVIEW_PICTURE_WIDTH = 640
+PREVIEW_PICTURE_QUALITY = 78
+PREVIEW_PICTURE_INTERVAL = 0.35
 
 
 def _identity(individual: Individual | None) -> dict | None:
@@ -45,13 +49,34 @@ def _outline(points: tuple[tuple[int, int], ...]) -> list[list[int]]:
     return simple.reshape(-1, 2).tolist()
 
 
+def _replace_with_retry(temporary: Path, path: Path) -> None:
+    """Replace path with temporary, retrying briefly on Windows reader-lock collisions."""
+    for attempt in range(4):
+        try:
+            temporary.replace(path)
+            return
+        except PermissionError:
+            if attempt == 3:
+                raise
+            sleep(0.01)
+
+
 def _atomic_json(path: Path, record: dict) -> None:
     temporary = path.with_suffix(f".{uuid4().hex}.tmp")
     try:
         temporary.write_text(
             json.dumps(record, separators=(",", ":")), encoding="utf-8"
         )
-        temporary.replace(path)
+        _replace_with_retry(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _atomic_bytes(path: Path, payload: bytes) -> None:
+    temporary = path.with_suffix(f".{uuid4().hex}.tmp")
+    try:
+        temporary.write_bytes(payload)
+        _replace_with_retry(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -71,6 +96,7 @@ class LivePreview:
         self._stop = Event()
         self._failure: str | None = None
         self._heartbeat = 0.0
+        self._last_picture: dict[str, float] = {}
 
     def observer(
         self,
@@ -112,6 +138,11 @@ class LivePreview:
             frames.mkdir(parents=True, exist_ok=True)
             for file in frames.iterdir():
                 if _FRAME_NAME.fullmatch(file.name):
+                    file.unlink(missing_ok=True)
+            pictures = self.directory / "pictures"
+            pictures.mkdir(parents=True, exist_ok=True)
+            for file in pictures.iterdir():
+                if _PICTURE_NAME.fullmatch(file.name):
                     file.unlink(missing_ok=True)
             while not self._stop.is_set():
                 try:
@@ -230,3 +261,31 @@ class LivePreview:
             _atomic_json(
                 self.directory / "frames" / f"{source_key}.{rule_id}.json", record
             )
+            self._maybe_write_picture(source_key, observation.image)
+
+    def _maybe_write_picture(self, source_key: str, image: np.ndarray) -> None:
+        """Share a small JPEG of the already-decoded frame so the Web UI needs no extra FFmpeg."""
+        now = monotonic()
+        if now - self._last_picture.get(source_key, 0.0) < PREVIEW_PICTURE_INTERVAL:
+            return
+        height, width = image.shape[:2]
+        if width > PREVIEW_PICTURE_WIDTH:
+            new_height = max(2, int(round(height * (PREVIEW_PICTURE_WIDTH / width))))
+            small = cv2.resize(
+                image,
+                (PREVIEW_PICTURE_WIDTH, new_height),
+                interpolation=cv2.INTER_AREA,
+            )
+        else:
+            small = image
+        ok, encoded = cv2.imencode(
+            ".jpg",
+            small,
+            [int(cv2.IMWRITE_JPEG_QUALITY), PREVIEW_PICTURE_QUALITY],
+        )
+        if not ok:
+            return
+        _atomic_bytes(
+            self.directory / "pictures" / f"{source_key}.jpg", encoded.tobytes()
+        )
+        self._last_picture[source_key] = now

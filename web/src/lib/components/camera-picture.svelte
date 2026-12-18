@@ -8,7 +8,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import CameraDetections from './camera-detections.svelte';
-	import type { DetectionBox } from '$lib/live-preview';
+	import type { DetectionBox, OverlayMode } from '$lib/live-preview';
 	let {
 		id,
 		label,
@@ -18,7 +18,8 @@
 		onpill,
 		selected,
 		overlay,
-		ownShape = false
+		ownShape = false,
+		overlayMode = 'full'
 	}: {
 		id: string;
 		label: string;
@@ -35,6 +36,7 @@
 		overlay?: Snippet<[{ width: number; height: number }]>;
 		/** Gives the box the picture's own shape, so a picture to draw or tap on is as large as fits. */
 		ownShape?: boolean;
+		overlayMode?: OverlayMode;
 	} = $props();
 	let size = $state<{ width: number; height: number }>();
 	let failed = $state(false);
@@ -95,6 +97,7 @@
 			{onselect}
 			{onpill}
 			{selected}
+			mode={overlayMode}
 		/>{/if}
 	{#if active && !failed && !picture}
 		<p

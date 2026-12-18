@@ -25,13 +25,10 @@
 	} = $props();
 	const fontSize = $derived(Math.max(14, (frame.image.width / Math.max(1, displayWidth)) * 12));
 	const color = $derived(`oklch(0.8 0.14 ${badgeHue(frame.rulePreset ?? frame.ruleLabel)})`);
-	const quiet = $derived(mode === 'compact' || mode === 'recognised');
+	// On live cameras in Compact/Recognised mode (when not in interactive naming),
+	// hide bounding boxes and segmentation outlines so only clean ID pills remain.
 	const visibleBoxes = $derived(
-		mode === 'off'
-			? []
-			: mode === 'recognised'
-				? frame.boxes.filter((box) => box.identity?.name !== null || box.outline.length <= 2)
-				: frame.boxes
+		mode === 'off' ? [] : !onselect && mode !== 'full' ? [] : frame.boxes
 	);
 </script>
 
@@ -42,8 +39,7 @@
 			points={boxOutline(box)}
 			fill="transparent"
 			stroke={chosen ? 'white' : color}
-			stroke-width={chosen ? 4 : quiet ? 1.25 : 2}
-			stroke-opacity={chosen ? 1 : quiet ? 0.5 : 1}
+			stroke-width={chosen ? 4 : 2}
 			stroke-linejoin="round"
 			vector-effect="non-scaling-stroke"
 			role="button"
@@ -65,14 +61,13 @@
 			points={boxOutline(box)}
 			fill="none"
 			stroke={color}
-			stroke-width={quiet ? 1.25 : 2}
-			stroke-opacity={quiet ? 0.45 : 1}
+			stroke-width="2"
 			stroke-linejoin="round"
 			vector-effect="non-scaling-stroke"
 		/>
 	{/if}
-	<!-- While naming or in compact/recognised modes, hide unnamed `cow 87%` text clutter. -->
-	{#if !onselect && !showsPill(box) && (mode === 'full' || box.outline.length <= 2)}
+	<!-- While naming, an outline is tapped for its name and has no label. -->
+	{#if !onselect && !showsPill(box)}
 		<text
 			x={box.x1 + 4}
 			y={Math.max(fontSize + 3, box.y1 - 5)}

@@ -1,9 +1,13 @@
 import { error, type RequestHandler } from '@sveltejs/kit';
+import path from 'node:path';
+import { DATA_DIRECTORY } from '$lib/server/application-paths';
 import { configuration } from '$lib/server/configuration';
 import { createPictureStream } from '$lib/server/camera-pictures';
 import { cameraSoftwareMissing } from '$lib/server/cameras/connection';
 import { getFfmpegPathWithFallback } from '$lib/server/ffmpeg';
+import { createSharedPictureStream } from '$lib/server/live-preview';
 import { previews } from '$lib/server/preview-pool';
+import { sourceKey } from '$lib/server/source-key';
 
 export const GET: RequestHandler = async ({ url, request }) => {
 	const { app } = await configuration.read();
@@ -13,11 +17,26 @@ export const GET: RequestHandler = async ({ url, request }) => {
 		.map((camera) => ({ id: camera.id, source: camera.source }));
 	if (!cameras.length) error(404, 'Camera not found.');
 	const executable = await getFfmpegPathWithFallback();
-	if (!executable) error(503, cameraSoftwareMissing().message);
+	const liveDirectory = path.join(DATA_DIRECTORY, 'live');
 	return new Response(
 		createPictureStream(
 			cameras,
-			(source, signal) => previews.open(source, executable, signal),
+			(source, signal) =>
+				createSharedPictureStream(
+					liveDirectory,
+					sourceKey(source, DATA_DIRECTORY),
+					(fallbackSignal) => {
+						if (!executable) {
+							return new ReadableStream({
+								start(controller) {
+									controller.error(new Error(cameraSoftwareMissing().message));
+								}
+							});
+						}
+						return previews.open(source, executable, fallbackSignal);
+					},
+					signal
+				),
 			request.signal
 		),
 		{

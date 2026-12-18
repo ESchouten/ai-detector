@@ -467,6 +467,56 @@ class VerifierAndFingerprintTests(unittest.TestCase):
             finally:
                 reg.close()
 
+    def test_register_persists_and_reuses_threshold_cache_across_restarts(self):
+        from aidetector.adapters.individuals.register import THRESHOLDS_CACHE_FILE
+        from tests.adapters.individuals.helpers import register_of
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            reg1 = register_of(root)
+            try:
+                reg1._cached_colour_threshold = 0.3129
+                reg1._cached_colour_names = 80
+                reg1._cached_colour_at = 1_766_000_000.0
+                reg1._cached_gray_threshold = 0.5043
+                reg1._cached_gray_names = 80
+                reg1._cached_gray_at = 1_766_000_000.0
+                reg1._save_threshold_cache()
+                cache_path = reg1.directory / THRESHOLDS_CACHE_FILE
+                self.assertTrue(cache_path.is_file())
+            finally:
+                reg1.close()
+
+            # A fresh Register instance loads both cached thresholds immediately
+            reg2 = register_of(root)
+            try:
+                self.assertAlmostEqual(reg2._cached_colour_threshold, 0.3129, places=4)
+                self.assertAlmostEqual(reg2._cached_gray_threshold, 0.5043, places=4)
+                # Daytime same-size established herd skips recalibration
+                self.assertFalse(
+                    reg2._should_recalibrate(
+                        reg2._cached_colour_threshold,
+                        reg2._cached_colour_names,
+                        reg2._cached_colour_at,
+                        80,
+                        now_ts=1_766_000_060.0,
+                        local_now=datetime(2026, 12, 18, 14, 0, 0),
+                    )
+                )
+                # Nightly 03:00 window after >= 20h triggers recalibration
+                self.assertTrue(
+                    reg2._should_recalibrate(
+                        reg2._cached_colour_threshold,
+                        reg2._cached_colour_names,
+                        reg2._cached_colour_at,
+                        80,
+                        now_ts=1_766_000_000.0 + 21 * 3600,
+                        local_now=datetime(2026, 12, 19, 3, 15, 0),
+                    )
+                )
+            finally:
+                reg2.close()
+
 
 if __name__ == "__main__":
     unittest.main()

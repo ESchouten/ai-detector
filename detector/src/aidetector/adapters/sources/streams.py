@@ -1,5 +1,6 @@
 import logging
 import math
+import os
 from collections import deque
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
@@ -27,6 +28,27 @@ _CAPTURE_TIMEOUT_MS = 10000
 # for the others that are due at the same moment, so one inference batch takes
 # them together. Never more than half the sampling interval.
 GATHER_SECONDS = 0.1
+
+
+def _hw_decode_params() -> list[int]:
+    """Return OpenCV FFmpeg hardware-acceleration params when explicitly opted in.
+
+    Benchmarked on 11x 4MP RTSP streams: software decode with lazy retrieve() uses
+    less CPU/RAM/VRAM and avoids GPU readback stalls, while AIDETECTOR_HW_DECODE=1
+    remains available for CPU-constrained setups with fewer streams.
+    """
+    if os.environ.get("AIDETECTOR_HW_DECODE", "0").strip().lower() not in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    ):
+        return []
+    prop = getattr(cv2, "CAP_PROP_HW_ACCELERATION", None)
+    accel = getattr(cv2, "VIDEO_ACCELERATION_ANY", None)
+    if prop is None or accel is None:
+        return []
+    return [prop, accel]
 
 
 def next_moment(instant: float, step: float) -> float:
@@ -276,6 +298,7 @@ class StreamPool:
                             # them. Live cameras need low latency over batch throughput.
                             cv2.CAP_PROP_N_THREADS,
                             1,
+                            *_hw_decode_params(),
                         ],
                     )
                 )
@@ -365,14 +388,18 @@ class StreamPool:
             if image is None:
                 continue
             if first_frame:
+                hw_prop = getattr(cv2, "CAP_PROP_HW_ACCELERATION", None)
+                get_prop = getattr(capture, "get", None)
+                hw_code = int(get_prop(hw_prop)) if (hw_prop is not None and callable(get_prop)) else 0
                 logger.info(
-                    "Stream %d [%s] connected in %.2fs: receiving %dx%d frames; dtype=%s",
+                    "Stream %d [%s] connected in %.2fs: receiving %dx%d frames; dtype=%s; hwaccel=%d",
                     index + 1,
                     identity,
                     monotonic() - started,
                     image.shape[1],
                     image.shape[0],
                     image.dtype,
+                    hw_code,
                 )
                 first_frame = False
             frame = CapturedFrame(Frame(datetime.now(), image))

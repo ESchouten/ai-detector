@@ -47,6 +47,84 @@
       "title": "CropMetadata",
       "type": "object"
     },
+    "DinoReview": {
+      "additionalProperties": false,
+      "description": "Independent advice, kept even when it did not decide delivery.",
+      "properties": {
+        "decision": {
+          "enum": [
+            "likely_false",
+            "likely_real",
+            "uncertain",
+            "learning",
+            "unavailable"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "filtered": {
+          "default": false,
+          "title": "Filtered",
+          "type": "boolean"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "positives": {
+          "default": 0,
+          "title": "Positives",
+          "type": "integer"
+        },
+        "negatives": {
+          "default": 0,
+          "title": "Negatives",
+          "type": "integer"
+        },
+        "frames": {
+          "default": 0,
+          "title": "Frames",
+          "type": "integer"
+        },
+        "positive_similarity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Positive Similarity"
+        },
+        "negative_similarity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Negative Similarity"
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "title": "DinoReview",
+      "type": "object"
+    },
     "IndividualMetadata": {
       "additionalProperties": false,
       "description": "A tracked object of the event and the named individuals it resembles most.",
@@ -219,6 +297,17 @@
       ],
       "default": null,
       "title": "Validation Error"
+    },
+    "dino": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DinoReview"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "individuals": {
       "anyOf": [

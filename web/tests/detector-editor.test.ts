@@ -448,3 +448,28 @@ test('an area is kept per camera, by its id in the browser, and fewer than three
 	assert.deepEqual(next.detector.detection.areas, { [yard.source]: area });
 	assert.ok(followsPreset(next.detector, next.presetSettings));
 });
+
+test('local alert filtering is an explicit choice and keeps following the DINO preset', async () => {
+	const detector: DetectorConfig = {
+		detection: { source: [] },
+		yolo: { model: 'calving.pt' },
+		dino: { model: 'dinov2.onnx', mode: 'observe' }
+	};
+	const edit = choosePreset(blank(), { id: 'general', mode: 'dino', detector }, options, {
+		keepDelivery: false,
+		suggestConnection: true
+	});
+	assert.equal(edit.connection, '');
+	assert.equal(edit.detector.dino?.mode, 'observe');
+	edit.detector.dino!.mode = 'filter';
+	assert.ok(followsPreset(edit.detector, edit.presetSettings));
+	const { edit: restored } = await restoreDetectorChoices(
+		blank(),
+		detectorChoices(edit, options),
+		options,
+		{ keepDelivery: false },
+		async () => detector
+	);
+	assert.equal(restored.detector.dino?.mode, 'filter');
+	assert.ok(followsPreset(restored.detector, restored.presetSettings));
+});

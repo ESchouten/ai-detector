@@ -1,0 +1,38 @@
+{
+    "detection": {
+        "interval": 1
+    },
+    "yolo": {
+        "model": "https://github.com/CowCatcherAI/CalvingCatcherAI/releases/download/CalvingcatcherV1/calvingcatcherV11.pt",
+        "confidence": {
+            "waterbag": 0.65,
+            "legs": 0.65,
+            "head": 0.65,
+            "body": 0.65,
+            "calf": 0.85
+        },
+        "cooldown": {
+            "calf": 900,
+            "waterbag": 900,
+            "legs": 900,
+            "head": 900,
+            "body": 900
+        },
+        "frames_min": 10,
+        "timeout": 30
+    },
+    "exporters": {
+        "disk": {
+            "directory": "calvings"
+        },
+        "telegram": {
+            "include_video": false,
+            "include_plot": true
+        }
+    },
+    "dino": {
+        "model": "https://huggingface.co/onnx-community/dinov2-small/resolve/ef1fb1005bfd7768839d18080f7038b403506f87/onnx/model.onnx",
+        "size": 224,
+        "mode": "observe"
+    }
+}

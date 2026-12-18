@@ -71,9 +71,12 @@ test('bundled preset files preserve their models, options and recording destinat
 	assert.deepEqual(
 		presets.map(({ id }) => id),
 		[
+			'calving-catcher-tailup.dino',
 			'calving-catcher-tailup',
+			'calving-catcher.dino',
 			'calving-catcher',
 			'calving-catcher.low-power',
+			'cow-catcher.dino',
 			'cow-catcher',
 			'general'
 		]
@@ -81,6 +84,16 @@ test('bundled preset files preserve their models, options and recording destinat
 	for (const preset of presets) {
 		const raw = JSON.parse(await readFile(path.join(directory, `${preset.id}.json`), 'utf8'));
 		assert.deepEqual(preset.detector.yolo, raw.yolo);
+		assert.deepEqual(preset.detector.dino, raw.dino);
+		if (preset.id.endsWith('.dino')) {
+			const base = presets.find(({ id }) => id === preset.id.split('.')[0])!;
+			assert.deepEqual(preset.detector.yolo, base.detector.yolo);
+			assert.deepEqual(preset.detector.detection, base.detector.detection);
+			assert.deepEqual(preset.detector.exporters, base.detector.exporters);
+			assert.equal(preset.detector.dino?.mode, 'observe');
+			assert.equal(preset.detector.vlm, undefined);
+			assert.match(preset.detector.dino!.model, /dinov2-small/);
+		}
 		assert.deepEqual(preset.detector.exporters?.disk, [raw.exporters.disk]);
 		assert.deepEqual(preset.telegram, raw.exporters.telegram);
 		assert.deepEqual(preset.detector.detection, { ...raw.detection, source: [] });

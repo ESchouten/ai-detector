@@ -4730,3 +4730,62 @@ msgstr "Looking for where individuals come out of {0} on this camera: {1} so far
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
+
+#: src/lib/detections.ts
+msgid "Filtered by DINO"
+msgstr "Filtered by DINO"
+
+#: src/lib/detections.ts
+msgid "More reviews needed"
+msgstr "More reviews needed"
+
+#: src/lib/detections.ts
+msgid "Check unavailable"
+msgstr "Check unavailable"
+
+#: src/lib/detections.ts
+msgid "Likely false alarm"
+msgstr "Likely false alarm"
+
+#: src/lib/detections.ts
+msgid "Likely real event"
+msgstr "Likely real event"
+
+#: src/lib/detections.ts
+msgid "Inconclusive"
+msgstr "Inconclusive"
+
+#: src/lib/components/recording-viewer.svelte
+msgid "Reference recordings"
+msgstr "Reference recordings"
+
+#. 0: dinoAdvice(entry.dino)
+#. 0: dinoAdvice(entry.dino)
+#: src/lib/components/recording-viewer.svelte
+#: src/routes/(admin)/detections/recording-card.svelte
+msgid "DINOv2 · {0}"
+msgstr "DINOv2 · {0}"
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "False alarms flagged <0/>"
+msgstr "False alarms flagged <0/>"
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "Real events flagged by mistake <0/>"
+msgstr "Real events flagged by mistake <0/>"
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "DINOv2 · Reviewed recordings loaded here"
+msgstr "DINOv2 · Reviewed recordings loaded here"
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "DINOv2"
+msgstr "DINOv2"
+
+#: src/lib/components/detector-editor.svelte
+msgid "Filter alerts with DINOv2"
+msgstr "Filter alerts with DINOv2"
+
+#: src/lib/components/detector-editor.svelte
+msgid "DINOv2 compares detections locally with recordings you reviewed on this camera. Leave filtering off to check its advice first. Filtering can hide real events."
+msgstr "DINOv2 compares detections locally with recordings you reviewed on this camera. Leave filtering off to check its advice first. Filtering can hide real events."

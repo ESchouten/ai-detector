@@ -127,6 +127,17 @@
           ],
           "default": null
         },
+        "dino": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DinoConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "vlm": {
           "anyOf": [
             {
@@ -160,6 +171,59 @@
         "detection"
       ],
       "title": "DetectorConfig",
+      "type": "object"
+    },
+    "DinoConfig": {
+      "additionalProperties": false,
+      "description": "Compare local crops with previous manual reviews of the same class and camera.",
+      "properties": {
+        "model": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model",
+          "type": "string"
+        },
+        "size": {
+          "default": 224,
+          "exclusiveMinimum": 0,
+          "title": "Size",
+          "type": "integer"
+        },
+        "mode": {
+          "default": "observe",
+          "enum": [
+            "observe",
+            "filter"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "examples_min": {
+          "default": 3,
+          "maximum": 32,
+          "minimum": 1,
+          "title": "Examples Min",
+          "type": "integer"
+        },
+        "similarity_min": {
+          "default": 0.85,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Similarity Min",
+          "type": "number"
+        },
+        "margin_min": {
+          "default": 0.05,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Margin Min",
+          "type": "number"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "title": "DinoConfig",
       "type": "object"
     },
     "DiskConfig": {

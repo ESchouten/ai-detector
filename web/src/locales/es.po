@@ -4750,3 +4750,62 @@ msgstr "Buscando por dónde salen los individuos de {0} en esta cámara: {1} has
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "Toque donde un individuo sale de {0}, justo fuera de su puerta. El individuo que la cámara ve allí por primera vez recibe el nombre que dio {1}. <0/>"
+
+#: src/lib/detections.ts
+msgid "Filtered by DINO"
+msgstr "Filtrado por DINO"
+
+#: src/lib/detections.ts
+msgid "More reviews needed"
+msgstr "Se necesitan más revisiones"
+
+#: src/lib/detections.ts
+msgid "Check unavailable"
+msgstr "Comprobación no disponible"
+
+#: src/lib/detections.ts
+msgid "Likely false alarm"
+msgstr "Probable falsa alarma"
+
+#: src/lib/detections.ts
+msgid "Likely real event"
+msgstr "Probable evento real"
+
+#: src/lib/detections.ts
+msgid "Inconclusive"
+msgstr "Resultado no concluyente"
+
+#: src/lib/components/recording-viewer.svelte
+msgid "Reference recordings"
+msgstr "Grabaciones de referencia"
+
+#. 0: dinoAdvice(entry.dino)
+#. 0: dinoAdvice(entry.dino)
+#: src/lib/components/recording-viewer.svelte
+#: src/routes/(admin)/detections/recording-card.svelte
+msgid "DINOv2 · {0}"
+msgstr "DINOv2 · {0}"
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "False alarms flagged <0/>"
+msgstr "Falsas alarmas identificadas <0/>"
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "Real events flagged by mistake <0/>"
+msgstr "Eventos reales marcados por error <0/>"
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "DINOv2 · Reviewed recordings loaded here"
+msgstr "DINOv2 · Grabaciones revisadas de esta lista"
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "DINOv2"
+msgstr "DINOv2"
+
+#: src/lib/components/detector-editor.svelte
+msgid "Filter alerts with DINOv2"
+msgstr "Filtrar avisos con DINOv2"
+
+#: src/lib/components/detector-editor.svelte
+msgid "DINOv2 compares detections locally with recordings you reviewed on this camera. Leave filtering off to check its advice first. Filtering can hide real events."
+msgstr "DINOv2 compara las detecciones localmente con las grabaciones que has revisado de esta cámara. Deja el filtro desactivado para comprobar primero sus recomendaciones. El filtro puede ocultar eventos reales."

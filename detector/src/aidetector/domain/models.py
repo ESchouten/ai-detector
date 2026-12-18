@@ -4,7 +4,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     import numpy as np
@@ -121,9 +121,26 @@ class ValidationStatus(StrEnum):
 
 
 @dataclass(frozen=True)
+class DinoReview:
+    """Independent advice, kept even when it did not decide delivery."""
+
+    decision: Literal[
+        "likely_false", "likely_real", "uncertain", "learning", "unavailable"
+    ]
+    filtered: bool = False
+    label: str | None = None
+    positives: int = 0
+    negatives: int = 0
+    frames: int = 0
+    positive_similarity: float | None = None
+    negative_similarity: float | None = None
+
+
+@dataclass(frozen=True)
 class ValidationResult:
     status: ValidationStatus
     error: str | None = None
+    dino: DinoReview | None = None
 
     @property
     def validated(self) -> bool | None:

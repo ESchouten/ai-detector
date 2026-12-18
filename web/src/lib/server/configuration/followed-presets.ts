@@ -299,6 +299,9 @@ export function followPresets({ config, app }: Configuration, presets: DetectorP
 					source: saved.detection.source,
 					...(saved.detection.areas && { areas: saved.detection.areas })
 				},
+				...(preset.detector.dino && {
+					dino: { ...preset.detector.dino, mode: saved.dino?.mode ?? 'observe' }
+				}),
 				vlm: saved.vlm,
 				exporters: saved.exporters
 			},

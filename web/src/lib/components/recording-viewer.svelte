@@ -20,7 +20,13 @@
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import Pill from '$lib/components/pill.svelte';
-	import { categoryName, detectionKey, recordingVerdict, type Detection } from '$lib/detections';
+	import {
+		categoryName,
+		detectionKey,
+		dinoAdvice,
+		recordingVerdict,
+		type Detection
+	} from '$lib/detections';
 	import { clipLength, dayHeading, percent, timeOfDay } from '$lib/format';
 	import { removeDetection } from '$lib/remote/detections.remote';
 	import RecordingIndividuals from './recording-individuals.svelte';
@@ -126,6 +132,18 @@
 					<source src={recordingMedia(entry, 'video.mp4')} type="video/mp4" />
 					Your browser cannot play this video.
 				</video>
+				{#if entry.dino}
+					<div class="flex flex-wrap gap-x-4 gap-y-1 px-5 pt-4 text-sm">
+						<span class="font-semibold">DINOv2 · {dinoAdvice(entry.dino)}</span>
+						{#if entry.dino.label}
+							<span>{entry.dino.label}</span>
+							<span>Reference recordings</span>
+							<span class="tabular-nums"
+								>{entry.dino.positives ?? 0} ✓ · {entry.dino.negatives ?? 0} ✗</span
+							>
+						{/if}
+					</div>
+				{/if}
 				{#if entry.individuals_error}
 					<div class="px-5 pt-4 text-sm text-muted-foreground">
 						<p>Names could not be given to this recording.</p>

@@ -30,6 +30,8 @@ A second file named after a preset, with a mode before `.json`, is one of that p
 | Default         | `calving-catcher.json`           | second          | 10                               |
 | Low Power       | `calving-catcher.low-power.json` | 5 seconds       | 5                                |
 
+The **DINOv2** mode on Cow Catcher, Calving Catcher and Calving Catcher Tailup keeps the original detection and recording settings and uses local image comparisons. The installer can reuse the identity picture model. Start in observation mode to compare advice with manual reviews. The local filtering switch stays as chosen across preset updates. See [local DINOv2 checks](../detector/README.md#local-dinov2-checks) for the setup and evaluation procedure.
+
 A mode file without a preset of that name is an ordinary preset. Versions from before presets had modes list every mode file as a preset of its own.
 
 A preset contains only detector settings: model, watched classes, event rules and delivery defaults. Cameras are added first, and selecting them in the detector step supplies `detection.source`. Everything else follows the [configuration schema](config.schema.json).

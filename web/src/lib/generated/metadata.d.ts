@@ -14,9 +14,17 @@ export type Y1 = number;
 export type X2 = number;
 export type Y2 = number;
 export type ValidationError = string | null;
+export type Decision = 'likely_false' | 'likely_real' | 'uncertain' | 'learning' | 'unavailable';
+export type Filtered = boolean;
+export type Label = string | null;
+export type Positives = number;
+export type Negatives = number;
+export type Frames = number;
+export type PositiveSimilarity = number | null;
+export type NegativeSimilarity = number | null;
 export type Individuals = IndividualMetadata[] | null;
 export type Track = number;
-export type Label = string;
+export type Label1 = string;
 export type Sighting = string;
 export type Name = string | null;
 export type Name1 = string;
@@ -40,6 +48,7 @@ export interface EventMetadata {
 	duration: Duration;
 	crop?: CropMetadata | null;
 	validation_error?: ValidationError;
+	dino?: DinoReview | null;
 	individuals?: Individuals;
 	individuals_error?: IndividualsError;
 	review?: ManualReview | null;
@@ -55,11 +64,24 @@ export interface CropMetadata {
 	[k: string]: unknown;
 }
 /**
+ * Independent advice, kept even when it did not decide delivery.
+ */
+export interface DinoReview {
+	decision: Decision;
+	filtered?: Filtered;
+	label?: Label;
+	positives?: Positives;
+	negatives?: Negatives;
+	frames?: Frames;
+	positive_similarity?: PositiveSimilarity;
+	negative_similarity?: NegativeSimilarity;
+}
+/**
  * A tracked object of the event and the named individuals it resembles most.
  */
 export interface IndividualMetadata {
 	track: Track;
-	label: Label;
+	label: Label1;
 	sighting: Sighting;
 	name: Name;
 	candidates: Candidates;

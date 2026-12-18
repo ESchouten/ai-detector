@@ -15,6 +15,7 @@
 	import { STAGES } from '$lib/schema';
 	import {
 		categoryName,
+		dinoComparison,
 		detectionKey,
 		mergeDetections,
 		reviewedStage,
@@ -62,6 +63,7 @@
 	);
 
 	let entries = $state<Detection[]>([]);
+	const comparison = $derived(dinoComparison(entries));
 	let isLoading = $state(true);
 	let hasMore = $state(true);
 	let nextOffset = $state(0);
@@ -330,6 +332,23 @@
 			/>
 		{/if}
 	</div>
+
+	{#if !identities && comparison.falseAlarms.total + comparison.real.total > 0}
+		<section class="rounded-xl border bg-card px-4 py-3 text-sm">
+			<h2 class="font-semibold">DINOv2 · Reviewed recordings loaded here</h2>
+			<div class="mt-1 flex flex-wrap gap-x-6 gap-y-1 tabular-nums">
+				<span
+					>False alarms flagged <b
+						>{comparison.falseAlarms.flagged} / {comparison.falseAlarms.total}</b
+					></span
+				>
+				<span
+					>Real events flagged by mistake <b>{comparison.real.flagged} / {comparison.real.total}</b
+					></span
+				>
+			</div>
+		</section>
+	{/if}
 
 	{#if hasNewRecordings}
 		<div class="sticky top-16 z-20 flex justify-center md:top-4">

@@ -4770,3 +4770,62 @@ msgstr "Пошук місця, де особини виходять із {0} н�
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "Торкніться місця, де особина виходить із {0}, одразу за воротами. Особина, яку камера вперше побачить там, отримує ім’я від {1}. <0/>"
+
+#: src/lib/detections.ts
+msgid "Filtered by DINO"
+msgstr "Відфільтровано DINO"
+
+#: src/lib/detections.ts
+msgid "More reviews needed"
+msgstr "Потрібно більше оцінок"
+
+#: src/lib/detections.ts
+msgid "Check unavailable"
+msgstr "Перевірка недоступна"
+
+#: src/lib/detections.ts
+msgid "Likely false alarm"
+msgstr "Імовірно, хибна тривога"
+
+#: src/lib/detections.ts
+msgid "Likely real event"
+msgstr "Імовірно, реальна подія"
+
+#: src/lib/detections.ts
+msgid "Inconclusive"
+msgstr "Невизначений результат"
+
+#: src/lib/components/recording-viewer.svelte
+msgid "Reference recordings"
+msgstr "Еталонні записи"
+
+#. 0: dinoAdvice(entry.dino)
+#. 0: dinoAdvice(entry.dino)
+#: src/lib/components/recording-viewer.svelte
+#: src/routes/(admin)/detections/recording-card.svelte
+msgid "DINOv2 · {0}"
+msgstr "DINOv2 · {0}"
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "False alarms flagged <0/>"
+msgstr "Виявлені хибні тривоги <0/>"
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "Real events flagged by mistake <0/>"
+msgstr "Помилково позначені реальні події <0/>"
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "DINOv2 · Reviewed recordings loaded here"
+msgstr "DINOv2 · Перевірені записи в цьому списку"
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "DINOv2"
+msgstr "DINOv2"
+
+#: src/lib/components/detector-editor.svelte
+msgid "Filter alerts with DINOv2"
+msgstr "Фільтрувати сповіщення за допомогою DINOv2"
+
+#: src/lib/components/detector-editor.svelte
+msgid "DINOv2 compares detections locally with recordings you reviewed on this camera. Leave filtering off to check its advice first. Filtering can hide real events."
+msgstr "DINOv2 локально порівнює виявлені події з оціненими вами записами цієї камери. Спершу перевірте рекомендації з вимкненим фільтром. Фільтр може приховати справжні події."

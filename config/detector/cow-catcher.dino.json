@@ -1,0 +1,18 @@
+{
+    "yolo": {
+        "model": "https://github.com/CowCatcherAI/CowCatcherAI/releases/download/model-V16/cowcatcherV17.2.pt",
+        "confidence": 0.88,
+        "timeout": 6,
+        "time_max": 50
+    },
+    "exporters": {
+        "disk": {
+            "directory": "mounts"
+        }
+    },
+    "dino": {
+        "model": "https://huggingface.co/onnx-community/dinov2-small/resolve/ef1fb1005bfd7768839d18080f7038b403506f87/onnx/model.onnx",
+        "size": 224,
+        "mode": "observe"
+    }
+}

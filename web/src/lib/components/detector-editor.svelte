@@ -486,6 +486,26 @@
 			{/if}
 		</Field.Set>
 
+		{#if detector.dino && !detector.vlm?.some((step) => step.key != null)}
+			<div class="panel flex items-center justify-between gap-6 px-4 py-3.5">
+				<div class="flex min-w-0 flex-col gap-1">
+					<label class="text-sm font-medium" for="dino-filter">Filter alerts with DINOv2</label>
+					<p class="text-sm text-muted-foreground">
+						DINOv2 compares detections locally with recordings you reviewed on this camera. Leave
+						filtering off to check its advice first. Filtering can hide real events.
+					</p>
+				</div>
+				<Switch
+					id="dino-filter"
+					disabled={pending}
+					checked={detector.dino.mode === 'filter'}
+					onCheckedChange={(checked) => {
+						if (detector.dino) detector.dino.mode = checked ? 'filter' : 'observe';
+					}}
+				/>
+			</div>
+		{/if}
+
 		<DetectorVerification
 			bind:detector
 			bind:connectionLabel={llmLabel}

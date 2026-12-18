@@ -354,11 +354,40 @@ class HealthcheckConfig(HttpConfig):
     timeout: PositiveDuration = 5
 
 
+def _onnx_file(value: str) -> str:
+    url = urlsplit(value)
+    path = url.path if url.scheme in {"http", "https"} else value
+    if Path(path).suffix.lower() != ".onnx":
+        raise ValueError("The model must be an ONNX file")
+    return value
+
+
+OnnxFile = Annotated[NonEmptyString, AfterValidator(_onnx_file)]
+
+
+class DinoConfig(_ConfigModel):
+    """Compare local crops with previous manual reviews of the same class and camera."""
+
+    model: OnnxFile
+    size: PositiveInt = 224
+    mode: Literal["observe", "filter"] = "observe"
+    examples_min: Annotated[int, Field(ge=1, le=32)] = 3
+    similarity_min: Probability = 0.85
+    margin_min: Probability = 0.05
+
+
 class DetectorConfig(_ConfigModel):
     detection: SourceConfig
     yolo: YoloConfig | None = None
+    dino: DinoConfig | None = None
     vlm: tuple[VLMConfig, ...] = ()
     exporters: ExportersConfig = Field(default_factory=ExportersConfig)
+
+    @model_validator(mode="after")
+    def dino_needs_boxes(self) -> DetectorConfig:
+        if self.dino is not None and self.yolo is None:
+            raise ValueError("DINO event checks need YOLO detection boxes")
+        return self
 
     @property
     def active_vlm(self) -> tuple[VLMConfig, ...]:
@@ -377,17 +406,6 @@ class DetectorConfig(_ConfigModel):
     @classmethod
     def normalize_exporters(cls, value: object) -> object:
         return {} if value is None else value
-
-
-def _onnx_file(value: str) -> str:
-    url = urlsplit(value)
-    path = url.path if url.scheme in {"http", "https"} else value
-    if Path(path).suffix.lower() != ".onnx":
-        raise ValueError("A model for recognising individuals must be an ONNX file")
-    return value
-
-
-OnnxFile = Annotated[NonEmptyString, AfterValidator(_onnx_file)]
 
 
 class ReaderConfig(_ConfigModel):

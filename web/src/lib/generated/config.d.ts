@@ -39,9 +39,15 @@ export type Cooldown =
 export type IncludeTrailingTime = number;
 export type FramesMin = number;
 export type Imgsz = number;
+export type Model1 = string;
+export type Size = number;
+export type Mode = 'observe' | 'filter';
+export type ExamplesMin = number;
+export type SimilarityMin = number;
+export type MarginMin = number;
 export type Vlm = VLMConfig | VLMConfig[] | null;
 export type Prompt = string;
-export type Model1 = string | string[];
+export type Model2 = string | string[];
 export type Key = string | null;
 export type Url = string | null;
 export type Strategy = 'IMAGE' | 'VIDEO';
@@ -137,7 +143,7 @@ export type Interval1 = number;
 /**
  * ONNX embedding model that recognises individuals, as a path or an http(s) URL ending in .onnx. Without one, an individual has the name a person or a provider gave it for as long as it is tracked.
  */
-export type Model2 = string | null;
+export type Model3 = string | null;
 /**
  * Detection classes whose tracked objects are individuals.
  */
@@ -285,11 +291,11 @@ export type MovedMax = number;
 /**
  * ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It runs on the processor and need not know the individuals; the numbers below belong to it.
  */
-export type Model3 = string;
+export type Model4 = string;
 /**
  * Side, in pixels, of the square pictures the model is given, for a model that takes pictures of any size.
  */
-export type Size = number | null;
+export type Size1 = number | null;
 /**
  * Seconds it is followed after it came by a name.
  */
@@ -345,6 +351,7 @@ export interface Config {
 export interface DetectorConfig {
 	detection: SourceConfig;
 	yolo?: YoloConfig | null;
+	dino?: DinoConfig | null;
 	vlm?: Vlm;
 	exporters?: ExportersConfig | null;
 }
@@ -382,9 +389,20 @@ export interface YoloConfig {
 	frames_min?: FramesMin;
 	imgsz?: Imgsz;
 }
+/**
+ * Compare local crops with previous manual reviews of the same class and camera.
+ */
+export interface DinoConfig {
+	model: Model1;
+	size?: Size;
+	mode?: Mode;
+	examples_min?: ExamplesMin;
+	similarity_min?: SimilarityMin;
+	margin_min?: MarginMin;
+}
 export interface VLMConfig {
 	prompt: Prompt;
-	model?: Model1;
+	model?: Model2;
 	key?: Key;
 	url?: Url;
 	headers?: Headers;
@@ -470,7 +488,7 @@ export interface HealthcheckConfig {
  * Follow individuals of tracked classes and say who each is, in every detector.
  */
 export interface IndividualsConfig {
-	model?: Model2;
+	model?: Model3;
 	labels: Labels;
 	precision?: Precision;
 	providers?: ProvidersConfig;
@@ -583,8 +601,8 @@ export interface FindingConfig {
  * Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are.
  */
 export interface PicturesConfig {
-	model: Model3;
-	size?: Size;
+	model: Model4;
+	size?: Size1;
 	visit: VisitConfig;
 	alike_max: AlikeMax;
 }

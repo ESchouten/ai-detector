@@ -3,11 +3,13 @@ from collections.abc import Callable, Sequence
 from contextlib import ExitStack
 from dataclasses import replace
 from functools import partial
+from importlib import import_module
 from pathlib import Path
 from threading import Event
 from urllib.parse import urlsplit
 
 from aidetector.adapters.diagnostics import log_detector_configuration
+from aidetector.adapters.dino import DinoValidator
 from aidetector.adapters.exporters.archive_metadata import recorded_sightings
 from aidetector.adapters.exporters.disk import DiskExporter
 from aidetector.adapters.exporters.telegram import TelegramExporter
@@ -354,6 +356,78 @@ def _build_type(
     return "default", onnx
 
 
+def _dino_models(
+    config: Config,
+    config_directory: Path,
+    data_directory: Path,
+    likeness: EmbeddingModel | None,
+    report_status: ReportStatus,
+) -> dict[tuple[str, int | None], EmbeddingModel | None]:
+    # All event workers and picture selection share one CPU session per model and size.
+    embeddings: dict[tuple[str, int | None], EmbeddingModel | None] = {}
+    if config.individuals is not None:
+        pictures = config.individuals.pictures
+        embeddings[pictures.model, pictures.size] = likeness
+    for rule in config.detectors:
+        if rule.dino is None:
+            continue
+        key = (rule.dino.model, rule.dino.size)
+        if key in embeddings:
+            continue
+        ort = import_module("onnxruntime.capi.onnxruntime_pybind11_state")
+
+        try:
+            path = resolve_model_path(
+                rule.dino.model,
+                config_directory,
+                data_directory / "models",
+                report_status,
+            )
+            embeddings[key] = EmbeddingModel(
+                path, model_key(path), rule.dino.size, processor=True
+            )
+        except (
+            OSError,
+            ValueError,
+            RuntimeError,
+            ort.Fail,
+            ort.InvalidArgument,
+            ort.InvalidGraph,
+            ort.InvalidProtobuf,
+            ort.RuntimeException,
+            ort.NoSuchFile,
+            ort.NotImplemented,
+            ort.EPFail,
+        ) as error:
+            logger.warning(
+                "DINO could not start (%s). Continuing with the configured detection rules.",
+                type(error).__name__,
+            )
+            embeddings[key] = None
+    return embeddings
+
+
+def _validator(
+    settings: DetectorConfig,
+    media: EventMedia,
+    embeddings: dict[tuple[str, int | None], EmbeddingModel | None],
+    data_directory: Path,
+) -> EventValidator | None:
+    validator: EventValidator | None = None
+    if settings.active_vlm:
+        from aidetector.adapters.vlm import VlmValidator
+
+        validator = VlmValidator(settings.active_vlm, media)
+    if settings.dino is not None:
+        validator = DinoValidator(
+            settings.dino,
+            embeddings[settings.dino.model, settings.dino.size],
+            data_directory / "detections",
+            validator,
+        )
+    return validator
+
+
 def run_application(
     config: Config,
     config_directory: Path,
@@ -370,6 +444,9 @@ def run_application(
         )
     individuals_model, likeness, readers = _individuals_models(
         config.individuals, config_directory, data_directory, report_status
+    )
+    embeddings = _dino_models(
+        config, config_directory, data_directory, likeness, report_status
     )
     models = _model_requirements(config, individuals_model)
     build_type, onnx = _build_type(config.onnx, models)
@@ -480,11 +557,7 @@ def run_application(
                     trailing_time=settings.yolo.include_trailing_time,
                 )
             media = EventMedia()
-            validator: EventValidator | None = None
-            if settings.active_vlm:
-                from aidetector.adapters.vlm import VlmValidator
-
-                validator = VlmValidator(settings.active_vlm, media)
+            validator = _validator(settings, media, embeddings, data_directory)
             follower, identifier = _identifiers(
                 register,
                 settings,

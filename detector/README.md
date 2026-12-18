@@ -1,6 +1,6 @@
 # AI Detector: the detector
 
-The Python detector reads cameras or recorded media, groups YOLO observations into events, optionally verifies them with a vision language model, and delivers them to disk, Telegram or HTTP endpoints.
+The Python detector reads cameras or recorded media, groups YOLO observations into events, can compare them with local reviews or verify them with a vision language model, and delivers them to disk, Telegram or HTTP endpoints.
 
 Most people use it through the [complete application](../README.md). This guide is for running it by itself and for working on it. Read [MIGRATION.md](MIGRATION.md) before replacing an existing installation.
 
@@ -98,6 +98,17 @@ This mode uses one ByteTrack tracker per camera. A cow remains visible in the li
 - Standard names such as `yolo11n.pt` are downloaded by Ultralytics; model URLs are downloaded once into the cache. Prepared ONNX models, TensorRT engines and Windows ML compiled models are cached under `models/prepared/`, which can be deleted while detection is stopped. See [inference backends](ARCHITECTURE.md#inference-backends).
 - An event needs `frames_min` observations containing a class outside its cooldown. Each observation counts once; context and observations containing only classes still in cooldown do not count. Approved and deliberately unvalidated events start cooldown for the classes outside cooldown, using each class's best qualifying observation. A class still in cooldown keeps its previous timer; rejected and failed events do not start cooldown.
 - Without `yolo`, each sampled frame goes straight to the verifier and the exporters, and disk files it under `unclassified` unless `directory` is set.
+
+### Local DINOv2 checks
+
+1. Under **Identities**, choose **Cow** for YOLO26L segmentation and tracking, or **High Power** for YOLO26X. Select the barn cameras. Identity is optional for local checks.
+2. On the same cameras, choose **DINOv2** mode in **Cow Catcher** for mounting, **Calving Catcher** for calving details or **Calving Catcher Tailup** for a raised tail. Each uses its existing YOLO model and event rules. This mode uses local verification and has no API key or cloud prompt. Check the recipients and keep disk recording enabled.
+3. Leave **Filter alerts with DINOv2** off. Review both real events and false alarms in the web app or Telegram. DINOv2 needs at least three reviewed events of each kind per class and camera. Each recording shows the advice and reference counts. Changing or undoing a review affects future comparisons.
+4. In Recordings, load the period and category of interest with all outcomes visible. Compare false alarms flagged with real events flagged by mistake. The counts cover only loaded, manually reviewed events with three scored frames. Check a representative period including night footage before considering the filter. Review the rejected recordings regularly if you enable it. A missed alert may be a real event.
+
+A detector's optional `dino` block takes an ONNX image embedding `model` (path or URL) and `size` (224 by default). The bundled modes share DINOv2 Small with the identity picture selector. DINO compares each event box with some surrounding context to similar reviewed examples. It does not need a newly trained YOLO model. Scores are cosine similarities. They have no probability calibration.
+
+The default `mode` is `observe`. With `filter`, three different timestamps must each favour false alarms by more than `margin_min` (0.05) and reach `similarity_min` (0.85). These are initial settings for testing. Too few examples (`examples_min`, default 3 per side), conflicting evidence, multiple objects or unavailable comparisons leave normal alerts enabled. Filtered events follow the usual rejected-event settings, including disk retention by default. If a custom configuration also enables a VLM, it decides delivery and DINO remains advisory.
 
 ### Verification
 
@@ -275,7 +286,7 @@ That test follows one event from a temporary video to a real archive, with deter
 1. [CLI](src/aidetector/cli.py) and [bootstrap](src/aidetector/bootstrap.py): arguments, configuration, and construction of sources, models and destinations.
 2. [Runtime](src/aidetector/runtime.py): supervises processing and delivery, including failure and shutdown.
 3. [Pipeline](src/aidetector/application/pipeline.py) and [event assembler](src/aidetector/domain/events.py): batches become observations and events.
-4. [Delivery](src/aidetector/application/delivery.py): cooldown, verification, [individuals](src/aidetector/adapters/individuals/register.py) and destinations.
+4. [Delivery](src/aidetector/application/delivery.py): cooldown, [local DINO checks](src/aidetector/adapters/dino.py), verification, [individuals](src/aidetector/adapters/individuals/register.py) and destinations.
 5. [Disk archive](src/aidetector/adapters/exporters/disk.py): the files the web application reads.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) has the structure, the ownership rules and a table of [where each kind of change belongs](ARCHITECTURE.md#where-a-change-belongs). Read [AGENTS.md](AGENTS.md) before editing. A change to configuration or archive metadata needs regenerated schemas, and a note in [MIGRATION.md](MIGRATION.md) when someone upgrading must act.

@@ -928,3 +928,29 @@ test('the phone alarm rings for the chosen detectors, follows a renamed detector
 	assert.deepEqual(saved.config.detectors[0].exporters?.webhook, [hook]);
 	assert.deepEqual(saved.config.detectors[1].exporters?.webhook, []);
 });
+
+test('automatic DINO model updates keep the local decision to observe or filter', async (t) => {
+	const { store } = await fixture(t, { detectors: [] });
+	const presets = await readTestPresets();
+	const rule = presets.find(({ id }) => id === 'calving-catcher.dino')!.detector;
+	for (const mode of ['observe', 'filter'] as const) {
+		await store.saveDetector({
+			detector: {
+				...rule,
+				detection: { ...rule.detection, source: [source] },
+				dino: { ...rule.dino!, mode }
+			},
+			meta: { label: mode, preset: 'calving-catcher', mode: 'dino' }
+		});
+	}
+	rule.dino = { model: 'new.onnx', mode: 'filter' };
+	assert.deepEqual(await store.followPresets(presets), ['observe', 'filter']);
+	const { config } = await store.read();
+	assert.deepEqual(
+		config.detectors.map((rule) => rule.dino),
+		[
+			{ model: 'new.onnx', mode: 'observe' },
+			{ model: 'new.onnx', mode: 'filter' }
+		]
+	);
+});

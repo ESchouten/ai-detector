@@ -246,32 +246,54 @@ def _draw_id_balloon(
 
     # Colours in BGR: Tailwind blue-600 (#2563EB) vs amber-400 (#FBBF24)
     badge_color = (235, 99, 37) if recognised else (36, 191, 251)
+    bx2 = bx1 + total_w
+    # Ensure odd/even height aligns cleanly with capsule radius
+    radius = max(4, (by2 - by1) // 2)
+    by2 = by1 + 2 * radius
+    cy = by1 + radius
+    split_x = max(bx1 + radius, min(bx2 - radius, bx1 + left_w))
+
+    # Soft drop shadow behind capsule
+    shadow = image.copy()
+    sh_y = min(height - radius - 1, cy + max(2, round(2.5 * scale)))
+    cv2.circle(shadow, (bx1 + radius, sh_y), radius, (0, 0, 0), -1, cv2.LINE_AA)
+    cv2.circle(shadow, (bx2 - radius, sh_y), radius, (0, 0, 0), -1, cv2.LINE_AA)
+    cv2.rectangle(
+        shadow, (bx1 + radius, sh_y - radius), (bx2 - radius, sh_y + radius), (0, 0, 0), -1
+    )
+    cv2.addWeighted(shadow, 0.28, image, 0.72, 0.0, dst=image)
+
     overlay = image.copy()
 
-    # Pointer triangle pointing toward anchor
-    tip_x = max(bx1 + 6, min(bx1 + total_w - 6, anchor_x))
+    # Speech-bubble pointer triangle (matching identity-pills.svelte style)
+    tip_x = max(bx1 + radius, min(bx2 - radius, anchor_x))
     if by2 < anchor_y:
         tip_y = min(height - 1, by2 + tail_h)
+        tail_color = (255, 255, 255) if tip_x <= split_x else badge_color
         tri = np.array(
-            [[tip_x - tail_h // 2, by2], [tip_x + tail_h // 2, by2], [tip_x, tip_y]],
+            [
+                [max(bx1 + 2, tip_x - tail_h // 2), by2 - 1],
+                [min(bx2 - 2, tip_x + tail_h), by2 - 1],
+                [tip_x, tip_y],
+            ],
             dtype=np.int32,
         )
-        cv2.fillConvexPoly(overlay, tri, (255, 255, 255), lineType=cv2.LINE_AA)
+        cv2.fillConvexPoly(overlay, tri, tail_color, lineType=cv2.LINE_AA)
 
-    # Left white section (cow number(s)) + right coloured status section
-    split_x = bx1 + left_w
-    bx2 = bx1 + total_w
-    cv2.rectangle(overlay, (bx1, by1), (split_x, by2), (255, 255, 255), -1)
-    cv2.rectangle(overlay, (split_x, by1), (bx2, by2), badge_color, -1)
-    cv2.rectangle(
-        overlay, (bx1, by1), (bx2, by2), badge_color, max(1, round(1.5 * scale)), cv2.LINE_AA
-    )
+    # Rounded-full capsule: coloured right cap first, then white left half so the
+    # vertical seam at `split_x` is razor-straight while both outer ends are round.
+    cv2.circle(overlay, (bx2 - radius, cy), radius, badge_color, -1, cv2.LINE_AA)
+    if bx2 - radius > split_x:
+        cv2.rectangle(overlay, (split_x, by1), (bx2 - radius, by2), badge_color, -1)
+    cv2.circle(overlay, (bx1 + radius, cy), radius, (255, 255, 255), -1, cv2.LINE_AA)
+    if split_x > bx1 + radius:
+        cv2.rectangle(overlay, (bx1 + radius, by1), (split_x, by2), (255, 255, 255), -1)
 
-    # Blend slightly translucent so cow details remain visible behind the badge
-    cv2.addWeighted(overlay, 0.88, image, 0.12, 0.0, dst=image)
+    # Blend slightly translucent so cow details remain visible behind the pill
+    cv2.addWeighted(overlay, 0.92, image, 0.08, 0.0, dst=image)
 
     # Crisp dark number text on white pill
-    text_y = by1 + (pill_h + th) // 2
+    text_y = by1 + (2 * radius + th) // 2
     cv2.putText(
         image,
         display,
@@ -284,8 +306,8 @@ def _draw_id_balloon(
     )
 
     # Right badge glyph: white checkmark for recognised, dark `?` for uncertain
-    mid_x = split_x + badge_w // 2
-    mid_y = (by1 + by2) // 2
+    mid_x = split_x + (bx2 - split_x) // 2
+    mid_y = cy
     if recognised:
         r = max(3, round(5 * scale))
         p1 = (mid_x - r, mid_y)

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from aidetector.domain.models import (
     DetectionEvent,
+    DinoReview,
+    DinoRule,
+    DinoSample,
     EventResult,
     Observation,
     ValidationResult,
@@ -34,6 +37,37 @@ class EventPolicy:
     max_duration: float = 60
     inactivity_timeout: float = 5
     trailing_time: float = 1
+
+
+def score_dino(
+    review: DinoReview, rule: DinoRule, samples: tuple[DinoSample, ...]
+) -> DinoReview:
+    """Base the decision on every sampled frame. The averages are descriptive."""
+
+    def supports(match: float, other: float) -> bool:
+        return match >= rule.similarity_min and match - other > rule.margin_min
+
+    if not samples:
+        return replace(review, decision="unavailable")
+    false_alarm = all(
+        supports(s.negative_similarity, s.positive_similarity) for s in samples
+    )
+    real = all(supports(s.positive_similarity, s.negative_similarity) for s in samples)
+    return replace(
+        review,
+        decision="likely_false"
+        if false_alarm
+        else "likely_real"
+        if real
+        else "uncertain",
+        filtered=rule.mode == "filter"
+        and false_alarm
+        and len({s.offset_seconds for s in samples}) == 3,
+        frames=len(samples),
+        samples=samples,
+        positive_similarity=sum(s.positive_similarity for s in samples) / len(samples),
+        negative_similarity=sum(s.negative_similarity for s in samples) / len(samples),
+    )
 
 
 @dataclass(frozen=True)

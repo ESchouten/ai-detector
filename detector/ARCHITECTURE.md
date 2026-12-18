@@ -234,6 +234,8 @@ For a single object and class, the adapter samples the strongest, first and last
 
 Each side scores the mean cosine similarity of its three nearest examples (or all available if fewer). All sampled frames must agree at the configured similarity and margin. `DinoReview` records the advice separately from the delivery decision. The bundled cattle presets reject a likely false alarm only with agreement across three distinct timestamps. Ambiguous detections, insufficient references and expected local comparison errors leave the event eligible for delivery.
 
+The adapter constructs a `DinoRule` from the model key and settings and supplies one `DinoSample` per comparison to the domain function `score_dino`. The resulting review retains the rule and both full-precision similarities for each sample. Offsets in seconds identify the frames even when sampling starts with the strongest observation. Older records can omit the rule and samples.
+
 The four verification outcomes stay distinct everywhere. A configured VLM verifier that fails must never turn into an ordinary unvalidated notification; disk may archive such an event under `unvalidated` with the error recorded. The disk adapter, not the domain, maps outcomes onto the public `approved`, `rejected` and `unvalidated` folders.
 
 A verifier entry runs only when its `key` is not null; a non-null key requires a model. Python reads everything from `config.json` and never resolves the web application's shared connections: the web copies a connection into the detector's `vlm` settings when it saves. An explicitly empty key means an unauthenticated service and prevents environment-key lookup.

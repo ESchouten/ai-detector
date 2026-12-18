@@ -29,6 +29,8 @@ NOW = datetime(2026, 1, 2)
 
 
 class ByColour:
+    key = "test-encoder"
+
     def embed(self, images):
         colours = np.stack([image.mean(axis=(0, 1)) for image in images])
         # Treat JPEG colour bleed as noise so the reference directions are exact.
@@ -92,6 +94,13 @@ def test_dino_advice_preserves_delivery_and_archive(tmp_path):
     assert info.dino.decision == "likely_false"
     assert not info.dino.filtered
     assert info.dino.frames == 3
+    assert info.dino.rule.model_key == "test-encoder"
+    assert info.dino.rule.mode == "observe"
+    assert info.dino.rule.similarity_min == 0.85
+    assert info.dino.rule.margin_min == 0.05
+    assert info.dino.rule.examples_min == 3
+    assert sorted(s.offset_seconds for s in info.dino.samples) == [0, 2, 3]
+    assert all(s.negative_similarity == 1 for s in info.dino.samples)
     assert info.dino.positive_similarity == 0
     assert info.dino.negative_similarity == 1
     assert EventMetadata.model_validate_json(info.model_dump_json()).dino == info.dino
@@ -117,7 +126,10 @@ def test_filter_requires_agreement_and_does_not_consume_cooldown(tmp_path):
         delivery.deliver(event(True, True, True)).result.validation.dino.decision
         == "likely_real"
     )
-    assert gate.validate(event(True, False, False)).dino.decision == "uncertain"
+    mixed = gate.validate(event(True, False, False)).dino
+    assert mixed.decision == "uncertain"
+    assert not mixed.filtered
+    assert sorted(s.negative_similarity for s in mixed.samples) == [0, 1, 1]
     assert gate.validate(event(False, False)).status is ValidationStatus.UNVALIDATED
 
 
@@ -165,6 +177,8 @@ def test_missing_model_keeps_the_event_eligible(tmp_path):
     config = DinoConfig(model="local.onnx", mode="filter")
     result = DinoValidator(config, None, tmp_path).validate(event(False, False, False))
     assert result.dino.decision == "unavailable"
+    assert result.dino.label == "mounting"
+    assert not result.dino.samples
     assert result.status is ValidationStatus.UNVALIDATED
 
 
@@ -179,7 +193,10 @@ def test_live_comparison_uses_normalised_onnx_embeddings_and_skips_broken_refs(
     config = DinoConfig(model=path, mode="filter")
     model = EmbeddingModel(path, model_key(path), config.size, processor=True)
     check = DinoValidator(config, model, tmp_path)
-    assert check.validate(event(False, False, False)).dino.filtered
+    result = check.validate(event(False, False, False)).dino
+    assert result.filtered
+    assert result.rule.model_key == model_key(path) + "-224"
+    assert path not in repr(result)
     assert check.validate(event(True, True, True)).dino.decision == "likely_real"
     (paths[1].parent / "clean.jpg").write_bytes(b"broken")
     after_restart = DinoValidator(config, model, tmp_path)
@@ -196,6 +213,8 @@ def test_dino_requires_detector_boxes():
 
 def test_failed_inference_keeps_normal_delivery(tmp_path):
     class Broken:
+        key = "broken"
+
         def embed(self, images):
             raise RuntimeError("model unavailable")
 
@@ -205,4 +224,6 @@ def test_failed_inference_keeps_normal_delivery(tmp_path):
     )
     result = check.validate(event(False, False, False))
     assert result.dino.decision == "unavailable"
+    assert result.dino.label == "mounting"
+    assert not result.dino.samples
     assert result.status is ValidationStatus.UNVALIDATED

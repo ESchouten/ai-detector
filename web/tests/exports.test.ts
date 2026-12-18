@@ -380,3 +380,134 @@ test('DINO exports group the actual filter action separately from subsequent hum
 	const undone = await unzip(await exportRecordings(archive, {}, request));
 	assert.ok(undone[`detections/calvings/dino-filtered/unreviewed/${blocked}/clean.jpg`]);
 });
+
+test('DINO evaluation counts only manual outcomes and deduplicates events across categories', async (t) => {
+	const { archive, root } = await fixture(t);
+	const rule = {
+		model_key: 'embedding-224',
+		mode: 'filter',
+		examples_min: 3,
+		similarity_min: 0.85,
+		margin_min: 0.05
+	};
+	let index = 0;
+	async function add(
+		id: string | null,
+		filtered: boolean,
+		verdict: boolean | null,
+		changes: Record<string, unknown> = {}
+	) {
+		const timestamp = '2026-09-22T12-00-' + String(index++).padStart(2, '0');
+		const folder = await event(root, index === 2 ? 'copy' : 'calvings', 'rejected', timestamp);
+		const decision = filtered ? 'likely_false' : 'uncertain';
+		await writeFile(
+			path.join(folder, 'metadata.json'),
+			JSON.stringify({
+				...recordingMetadata(timestamp),
+				camera: 'aaaaaaaaaaaa',
+				event_id: id?.repeat(32) ?? null,
+				validated: false,
+				dino: { filtered, decision, label: 'legs', frames: 3, rule, ...changes },
+				review:
+					verdict === null
+						? null
+						: { validated: verdict, source: 'web', reviewed_at: '2026-09-22T12:30:00Z' }
+			})
+		);
+	}
+	await add('a', true, true);
+	await add('a', true, true);
+	await add('b', true, false);
+	await add('c', false, false);
+	await add('d', false, null, { decision: 'learning', frames: 0 });
+	await add('e', false, true, { rule: { ...rule, margin_min: 0.1 } });
+	await add('f', true, false);
+	await add('f', true, true);
+	await add(null, true, null);
+	await add('0', true, null, { label: 'head' });
+	await event(root, 'legacy', 'approved', '2026-09-22T12-00-15');
+	for (const filter of [{}, { content: 'photos' as const }]) {
+		const files = await unzip(
+			await exportRecordings(archive, filter, new Request('http://localhost/export'))
+		);
+		const report = JSON.parse(Buffer.from(files['dino-evaluation.json']).toString());
+		assert.equal(report.recordings, 10);
+		assert.equal(report.missing_event_id, 1);
+		assert.equal(report.duplicate_copies, 2);
+		assert.equal(report.conflicting_events, 1);
+		assert.equal(report.total.events, 6);
+		assert.equal(report.total.three_frames, 5);
+		assert.equal(report.total.decisions.learning, 1);
+		assert.deepEqual(report.total.filtered, { approved: 1, rejected: 1, unreviewed: 1 });
+		assert.deepEqual(report.total.passed, { approved: 1, rejected: 1, unreviewed: 1 });
+		assert.equal(report.groups.length, 3);
+		assert.ok(
+			report.groups.some(
+				(group: { events: number; label: string }) => group.events === 4 && group.label === 'legs'
+			)
+		);
+		assert.equal(Object.keys(files).filter((file) => file.endsWith('/metadata.json')).length, 11);
+	}
+});
+
+test('export snapshots use the same review for the folder, counts and metadata after a correction', async (t) => {
+	const { archive, root } = await fixture(t);
+	const timestamp = '2026-09-22T12-00-00';
+	const folder = await event(root, 'mounts', 'rejected', timestamp);
+	const data = {
+		...recordingMetadata(timestamp),
+		validated: false,
+		event_id: 'a'.repeat(32),
+		dino: { filtered: true, decision: 'likely_false', frames: 3, label: 'mounting' }
+	};
+	const file = path.join(folder, 'metadata.json');
+	await writeFile(file, JSON.stringify(data));
+	await archive.locations({});
+	const corrected = JSON.stringify({
+		...data,
+		review: { validated: true, source: 'web', reviewed_at: '2026-09-22T13:00:00Z' }
+	});
+	await writeFile(file, corrected);
+	const files = await unzip(
+		await exportRecordings(archive, {}, new Request('http://localhost/export'))
+	);
+	assert.equal(
+		Buffer.from(
+			files[`detections/mounts/dino-filtered/approved/${timestamp}/metadata.json`]
+		).toString(),
+		corrected
+	);
+	assert.equal(
+		JSON.parse(Buffer.from(files['dino-evaluation.json']).toString()).total.filtered.approved,
+		1
+	);
+});
+
+test('a damaged DINO record keeps its files but cannot contribute a cached training label', async (t) => {
+	const { archive, root } = await fixture(t);
+	const timestamp = '2026-09-22T12-00-00';
+	const folder = await event(root, 'mounts', 'rejected', timestamp);
+	const file = path.join(folder, 'metadata.json');
+	const data = {
+		...recordingMetadata(timestamp),
+		validated: false,
+		event_id: 'a'.repeat(32),
+		dino: { filtered: true, decision: 'likely_false', frames: 3, label: 'mounting' },
+		review: { validated: true, source: 'web', reviewed_at: '2026-09-22T13:00:00Z' }
+	};
+	await writeFile(file, JSON.stringify(data));
+	await archive.locations({});
+	for (const content of ['{', JSON.stringify({ ...data, validated: 42 })]) {
+		await writeFile(file, content);
+		const files = await unzip(
+			await exportRecordings(archive, {}, new Request('http://localhost/export'))
+		);
+		const prefix = `detections/mounts/dino-filtered/unreviewed/${timestamp}`;
+		assert.equal(Buffer.from(files[prefix + '/metadata.json']).toString(), content);
+		assert.ok(files[prefix + '/video.mp4']);
+		const report = JSON.parse(Buffer.from(files['dino-evaluation.json']).toString());
+		assert.equal(report.invalid_metadata, 1);
+		assert.equal(report.duplicate_copies, 0);
+		assert.equal(report.total.events, 0);
+	}
+});

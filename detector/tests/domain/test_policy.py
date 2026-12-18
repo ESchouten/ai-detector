@@ -191,3 +191,31 @@ def test_confidence_thresholds_include_equality_and_support_no_model():
     assert not confidence_matches({}, 0.1)
     assert confidence_matches({"cow": 0.8, "horse": 0.3}, {"cow": 0.8})
     assert not confidence_matches({"cow": 0.8}, {"horse": 0.5})
+
+
+@pytest.mark.parametrize(
+    "negative,positive,offset,decision,filtered",
+    [
+        (0.875, 0.5, 2, "likely_false", True),
+        (0.874, 0.5, 2, "uncertain", False),
+        (1.0, 0.875, 2, "uncertain", False),
+        (1.0, 0, 1, "likely_false", False),
+    ],
+)
+def test_dino_requires_three_distinct_times_and_each_frames_margin(
+    negative, positive, offset, decision, filtered
+):
+    from aidetector.domain.models import DinoReview, DinoRule, DinoSample
+    from aidetector.domain.policy import score_dino
+
+    rule = DinoRule("test", "filter", 3, 0.875, 0.125)
+    samples = (
+        DinoSample(0, 0, 1),
+        DinoSample(1, 0, 1),
+        DinoSample(offset, positive, negative),
+    )
+    result = score_dino(DinoReview("learning", rule=rule), rule, samples)
+    assert result.decision == decision
+    assert result.filtered is filtered
+    assert result.samples == samples
+    assert result.negative_similarity > rule.similarity_min

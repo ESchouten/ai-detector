@@ -109,6 +109,8 @@ For preset authors, the optional `dino` block takes an ONNX image embedding `mod
 
 A local rejection skips the VLM and ordinary alerts. Disk keeps the recording by default. During evaluation, check [recording exports](../web/README.md#recordings) for both suppressed false alarms and real events that were missed. The filter can make mistakes.
 
+In `metadata.json`, `dino.rule` identifies the embedding model and the settings used for that event. Each item in `dino.samples` gives the time in seconds from the start of the event and the similarities to confirmed events and false alarms. Inspect individual samples to see where frames disagreed. The averages alone cannot explain a rejection.
+
 ### Verification
 
 `vlm` takes one entry or an ordered list. Only entries with a non-null `key` run. Clearing the keys disables the VLM step and retains the prompts and models. The local check follows its preset independently.

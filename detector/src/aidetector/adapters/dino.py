@@ -30,16 +30,22 @@ from aidetector.domain.models import (
     BoundingBox,
     DetectionEvent,
     DinoReview,
+    DinoRule,
+    DinoSample,
     Observation,
     ValidationResult,
     ValidationStatus,
 )
+from aidetector.domain.policy import score_dino
 
 logger = logging.getLogger(__name__)
 type Vector = NDArray[np.float32]
 
 
 class Embedder(Protocol):
+    @property
+    def key(self) -> str: ...
+
     def embed(self, images: Sequence[Image]) -> Vector: ...
 
 
@@ -102,7 +108,13 @@ class DinoValidator:
         model: Embedder | None,
         archive: Path,
     ):
-        self.config = config
+        self.rule = DinoRule(
+            model_key=model.key if model else None,
+            mode=config.mode,
+            examples_min=config.examples_min,
+            similarity_min=config.similarity_min,
+            margin_min=config.margin_min,
+        )
         self.model = model
         self.archive = archive
         self.vectors: OrderedDict[str, Vector] = OrderedDict()
@@ -157,18 +169,18 @@ class DinoValidator:
                 break
         return positive, negative
 
-    def _review(self, event: DetectionEvent) -> DinoReview:
-        if self.model is None:
-            return DinoReview("unavailable")
-        selected = samples(event)
-        if not selected:
-            return DinoReview("uncertain")
-        label = next(iter(event.best.confidence))
-        positive, negative = self._examples(event, label)
-        result = DinoReview(
-            "learning", label=label, positives=len(positive), negatives=len(negative)
+    def _review(
+        self, event: DetectionEvent, selected: list[Observation], review: DinoReview
+    ) -> DinoReview:
+        assert self.model is not None and review.label is not None
+        positive, negative = self._examples(event, review.label)
+        result = replace(
+            review,
+            decision="learning",
+            positives=len(positive),
+            negatives=len(negative),
         )
-        if min(len(positive), len(negative)) < self.config.examples_min:
+        if min(len(positive), len(negative)) < self.rule.examples_min:
             return result
         vectors = self.model.embed(
             [_crop(observation_image(o), o.boxes[0]) for o in selected]
@@ -183,31 +195,27 @@ class DinoValidator:
 
         yes, no = similarities(positive), similarities(negative)
 
-        def supports(a: Vector, b: Vector) -> bool:
-            return bool(
-                (
-                    (a >= self.config.similarity_min) & (a - b > self.config.margin_min)
-                ).all()
-            )
-
-        result = replace(
-            result,
-            decision="uncertain",
-            frames=len(selected),
-            positive_similarity=float(yes.mean()),
-            negative_similarity=float(no.mean()),
+        scores = tuple(
+            DinoSample((o.date - event.start).total_seconds(), float(y), float(n))
+            for o, y, n in zip(selected, yes, no, strict=True)
         )
-        if supports(no, yes):
-            return replace(result, decision="likely_false")
-        if supports(yes, no):
-            return replace(result, decision="likely_real")
-        return result
+        return score_dino(result, self.rule, scores)
 
     def validate(self, event: DetectionEvent) -> ValidationResult:
+        selected = samples(event)
+        if not selected:
+            return ValidationResult(
+                ValidationStatus.UNVALIDATED,
+                dino=DinoReview("uncertain", rule=self.rule),
+            )
+        advice = DinoReview(
+            "unavailable", label=next(iter(event.best.confidence)), rule=self.rule
+        )
+        if self.model is None:
+            return ValidationResult(ValidationStatus.UNVALIDATED, dino=advice)
         ort = import_module("onnxruntime.capi.onnxruntime_pybind11_state")
-
         try:
-            advice = self._review(event)
+            advice = self._review(event, selected, advice)
         except (
             OSError,
             RuntimeError,
@@ -221,13 +229,9 @@ class DinoValidator:
             logger.warning(
                 "DINO event comparison unavailable (%s)", type(error).__name__
             )
-            advice = DinoReview("unavailable")
-        if (
-            self.config.mode == "filter"
-            and advice.decision == "likely_false"
-            and advice.frames == 3
-        ):
-            return ValidationResult(
-                ValidationStatus.REJECTED, dino=replace(advice, filtered=True)
-            )
-        return ValidationResult(ValidationStatus.UNVALIDATED, dino=advice)
+        status = (
+            ValidationStatus.REJECTED
+            if advice.filtered
+            else ValidationStatus.UNVALIDATED
+        )
+        return ValidationResult(status, dino=advice)

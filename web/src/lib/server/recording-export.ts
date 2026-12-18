@@ -1,8 +1,10 @@
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { RecordingExportFilter } from '../detections.ts';
+import { DinoEvaluation } from './dino-evaluation.ts';
 import {
 	archivePath,
+	dinoExportMetadata,
 	type ArchiveLocation,
 	type DetectionArchive,
 	type IndividualNameLookup
@@ -26,6 +28,47 @@ function exportFolder({ type, stage, review, dinoFiltered, timestamp }: ArchiveL
 	const outcome = dinoFiltered ? 'dino-filtered' : 'dino-passed';
 	const label = review ? (review.validated ? 'approved' : 'rejected') : 'unreviewed';
 	return path.posix.join('detections', type, outcome, label, timestamp);
+}
+
+function includeFile(name: string, photosOnly: boolean): boolean {
+	if (photosOnly) return PHOTO_FILES.has(name);
+	return name === 'metadata.json' || path.extname(name).toLowerCase() in MEDIA_TYPES;
+}
+
+// A review can change while the ZIP streams. Use the same metadata for the folder,
+// evaluation and file, even if an earlier archive listing still has the old review.
+async function* recording(
+	directory: string,
+	location: ArchiveLocation,
+	photosOnly: boolean,
+	collision: boolean,
+	evaluation: DinoEvaluation
+): AsyncGenerator<ZipEntry> {
+	const { type, archiveStage, timestamp } = location;
+	const folder = await archivePath(directory, type, archiveStage, timestamp);
+	const entries = (await readdir(folder, { withFileTypes: true })).filter(
+		(item) => item.isFile() && includeFile(item.name, photosOnly)
+	);
+	let content: string | undefined;
+	if (location.dinoFiltered !== undefined) {
+		if (entries.some((item) => item.name === 'metadata.json'))
+			content = await readFile(await archivePath(folder, 'metadata.json'), 'utf8');
+		const metadata = dinoExportMetadata(content);
+		evaluation.record(metadata);
+		location = {
+			...location,
+			review: metadata?.review ?? null,
+			dinoFiltered: metadata?.dino?.filtered ?? location.dinoFiltered
+		};
+	}
+	const name = exportFolder(location);
+	const target = collision ? name + '-' + archiveStage : name;
+	for (const entry of entries) {
+		const name = path.posix.join(target, entry.name);
+		if (entry.name === 'metadata.json' && content !== undefined) yield { name, content };
+		else
+			yield { name, file: await archivePath(directory, type, archiveStage, timestamp, entry.name) };
+	}
 }
 
 async function* recordingFiles(
@@ -54,30 +97,20 @@ the original images or video frames before using them to train a model.
 This export does not include application settings or camera login details.
 ` + (locations.some((item) => item.dinoFiltered !== undefined) ? '\n' + dinoNotice() + '\n' : '')
 	};
+	const evaluation = new DinoEvaluation();
+	// Two stages can contain the same timestamp and end up with the same human label.
+	const key = (item: ArchiveLocation) =>
+		item.dinoFiltered === undefined
+			? exportFolder(item)
+			: path.posix.join(item.type, item.timestamp);
 	const names = new Map<string, number>();
-	for (const location of locations) {
-		const name = exportFolder(location);
-		names.set(name, (names.get(name) ?? 0) + 1);
+	for (const item of locations) names.set(key(item), (names.get(key(item)) ?? 0) + 1);
+	for (const item of locations) {
+		yield* recording(directory, item, photosOnly, names.get(key(item))! > 1, evaluation);
 	}
-	for (const location of locations) {
-		const { type, archiveStage, timestamp } = location;
-		const folder = await archivePath(directory, type, archiveStage, timestamp);
-		// Reviews can bring equal timestamps in different archive stages into one ZIP folder.
-		const name = exportFolder(location);
-		const target = names.get(name)! > 1 ? name + '-' + archiveStage : name;
-		const entries = await readdir(folder, { withFileTypes: true });
-		for (const entry of entries) {
-			if (!entry.isFile() || (photosOnly && !PHOTO_FILES.has(entry.name))) continue;
-			if (
-				entry.name !== 'metadata.json' &&
-				!(path.extname(entry.name).toLowerCase() in MEDIA_TYPES)
-			)
-				continue;
-			yield {
-				name: path.posix.join(target, entry.name),
-				file: await archivePath(directory, type, archiveStage, timestamp, entry.name)
-			};
-		}
+	const report = evaluation.report();
+	if (report.recordings) {
+		yield { name: 'dino-evaluation.json', content: JSON.stringify(report, null, 2) + '\n' };
 	}
 }
 

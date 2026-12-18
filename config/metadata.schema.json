@@ -117,12 +117,102 @@
           ],
           "default": null,
           "title": "Negative Similarity"
+        },
+        "rule": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DinoRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "samples": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DinoSample"
+          },
+          "title": "Samples",
+          "type": "array"
         }
       },
       "required": [
         "decision"
       ],
       "title": "DinoReview",
+      "type": "object"
+    },
+    "DinoRule": {
+      "additionalProperties": false,
+      "description": "Identify the embedding space and thresholds used when the event occurred.",
+      "properties": {
+        "model_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Model Key"
+        },
+        "mode": {
+          "enum": [
+            "observe",
+            "filter"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "examples_min": {
+          "title": "Examples Min",
+          "type": "integer"
+        },
+        "similarity_min": {
+          "title": "Similarity Min",
+          "type": "number"
+        },
+        "margin_min": {
+          "title": "Margin Min",
+          "type": "number"
+        }
+      },
+      "required": [
+        "model_key",
+        "mode",
+        "examples_min",
+        "similarity_min",
+        "margin_min"
+      ],
+      "title": "DinoRule",
+      "type": "object"
+    },
+    "DinoSample": {
+      "additionalProperties": false,
+      "description": "Scores for one observation, timed from the start of the event.",
+      "properties": {
+        "offset_seconds": {
+          "title": "Offset Seconds",
+          "type": "number"
+        },
+        "positive_similarity": {
+          "title": "Positive Similarity",
+          "type": "number"
+        },
+        "negative_similarity": {
+          "title": "Negative Similarity",
+          "type": "number"
+        }
+      },
+      "required": [
+        "offset_seconds",
+        "positive_similarity",
+        "negative_similarity"
+      ],
+      "title": "DinoSample",
       "type": "object"
     },
     "IndividualMetadata": {

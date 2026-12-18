@@ -40,10 +40,20 @@ A detector watches the whole picture of each of its cameras. **Whole picture** o
 - Selecting a recording opens a viewer; the arrow keys step through recordings.
 - The thumbs record your own verdict. Pressing your choice again removes it and restores the AI check's result.
 - The chips filter by category and by result; pressing a chosen chip clears it.
+- Select **False alarm** to see whether DINOv2 or the VLM rejected a recording. The card and viewer keep that information alongside any manual confirmation. A manual correction to a real event moves the recording out of this filter.
 - The bin in the viewer deletes that recording from the computer, after asking once.
 - **Export** downloads a ZIP of the current selection, optionally between two dates. **Only the original photos** keeps the original images and metadata and leaves out video and annotated pictures.
 - Recordings with a local DINO decision use `detections/<category>/<dino-filtered or dino-passed>/<review>/<timestamp>/`. The first group stopped locally. The second continued to the next step, which can include a VLM that also rejects events. Each group separates human reviews into `approved`, `rejected` and `unreviewed`. For example, `dino-filtered/approved` contains events that DINO stopped and a person later confirmed. A correction updates the review group while preserving the original local decision.
 - Recordings without DINO keep `detections/<category>/<stage>/<timestamp>/`. In `metadata.json`, `review` records a person's verdict, `validated` the automatic outcome and `dino.filtered` the local action when available. Check unreviewed examples and annotate the original images before training.
+
+Both ZIP formats include `dino-evaluation.json` when the selection contains local decisions. Export **all results** for the period you want to measure. A filtered selection leaves out corrections that moved to another result. Check `total` for the whole selection and `groups` for each camera, class and rule. Older recordings without a saved rule are grouped separately.
+
+| Local action | A person confirmed the event                       | A person marked a false alarm                        |
+| ------------ | -------------------------------------------------- | ---------------------------------------------------- |
+| Stopped      | `filtered.approved` — missed events to investigate | `filtered.rejected` — false alarms prevented locally |
+| Continued    | `passed.approved` — real events allowed through    | `passed.rejected` — false alarms that passed DINO    |
+
+Each row also counts `unreviewed` recordings. A VLM verdict never counts as a human review. The report counts each event ID once and excludes invalid metadata, missing IDs and conflicting copies from the totals. All copies stay in the ZIP. Inspect the rule and individual frame scores in `metadata.json` when investigating missed events.
 
 ### Telegram alerts
 

@@ -4,7 +4,7 @@ What someone replacing an older detector, or reading its files from other softwa
 
 ## Training exports with local checks
 
-ZIP readers should accept `detections/<category>/<dino-filtered or dino-passed>/<approved, rejected or unreviewed>/<timestamp>/` for locally checked recordings. Only a human review assigns the label in these folders. Older recordings retain the previous ZIP layout. The detector's on-disk folders are unchanged. See [recording exports](../web/README.md#recordings).
+ZIP readers should accept `detections/<category>/<dino-filtered or dino-passed>/<approved, rejected or unreviewed>/<timestamp>/` for locally checked recordings. Only a human review assigns the label in these folders. ZIP readers should also allow an optional `dino-evaluation.json` at the root and optional `rule` and `samples` fields under `dino` in recording metadata. Older recordings retain the previous ZIP layout. The detector's on-disk folders are unchanged. See [recording exports](../web/README.md#recordings).
 
 ## What stays compatible
 

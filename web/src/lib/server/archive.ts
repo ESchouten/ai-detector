@@ -45,6 +45,18 @@ interface CachedSummary {
 	dinoFiltered?: boolean;
 }
 
+// Keep damaged files available for export, but never trust their labels for training.
+export function dinoExportMetadata(content: string | undefined): Metadata | undefined {
+	if (content === undefined) return;
+	try {
+		const value: unknown = JSON.parse(content);
+		if (validateMetadata(value) && value.dino?.filtered !== undefined) return value;
+	} catch (error) {
+		if (!(error instanceof SyntaxError)) throw error;
+	}
+	return undefined;
+}
+
 function dinoFiltered(value: unknown): boolean | undefined {
 	return value &&
 		typeof value === 'object' &&

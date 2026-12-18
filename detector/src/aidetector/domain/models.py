@@ -121,6 +121,26 @@ class ValidationStatus(StrEnum):
 
 
 @dataclass(frozen=True)
+class DinoRule:
+    """Identify the embedding space and thresholds used when the event occurred."""
+
+    model_key: str | None
+    mode: Literal["observe", "filter"]
+    examples_min: int
+    similarity_min: float
+    margin_min: float
+
+
+@dataclass(frozen=True)
+class DinoSample:
+    """Scores for one observation, timed from the start of the event."""
+
+    offset_seconds: float
+    positive_similarity: float
+    negative_similarity: float
+
+
+@dataclass(frozen=True)
 class DinoReview:
     """Independent advice, kept even when it did not decide delivery."""
 
@@ -134,6 +154,8 @@ class DinoReview:
     frames: int = 0
     positive_similarity: float | None = None
     negative_similarity: float | None = None
+    rule: DinoRule | None = None
+    samples: tuple[DinoSample, ...] = ()
 
 
 @dataclass(frozen=True)

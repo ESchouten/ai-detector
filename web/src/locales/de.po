@@ -4731,3 +4731,11 @@ msgstr "Tippen Sie dorthin, wo ein Individuum aus {0} herauskommt, direkt vor de
 #: src/lib/server/recording-export.ts
 msgid "For DINO recordings, dino-filtered means blocked locally and dino-passed means sent to the next step. Only human reviews determine approved or rejected. Check unreviewed examples before training."
 msgstr "Bei DINO-Aufnahmen bedeutet dino-filtered eine lokale Sperre und dino-passed die Weitergabe an den nächsten Schritt. Nur menschliche Bewertungen entscheiden über approved oder rejected. Prüfen Sie die Beispiele in unreviewed vor dem Training."
+
+#: src/lib/detections.ts
+msgid "Rejected by DINOv2"
+msgstr "Von DINOv2 abgelehnt"
+
+#: src/lib/detections.ts
+msgid "Rejected by VLM"
+msgstr "Vom VLM abgelehnt"

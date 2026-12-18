@@ -22,6 +22,15 @@ export type Negatives = number;
 export type Frames = number;
 export type PositiveSimilarity = number | null;
 export type NegativeSimilarity = number | null;
+export type ModelKey = string | null;
+export type Mode = 'observe' | 'filter';
+export type ExamplesMin = number;
+export type SimilarityMin = number;
+export type MarginMin = number;
+export type OffsetSeconds = number;
+export type PositiveSimilarity1 = number;
+export type NegativeSimilarity1 = number;
+export type Samples = DinoSample[];
 export type Individuals = IndividualMetadata[] | null;
 export type Track = number;
 export type Label1 = string;
@@ -75,6 +84,26 @@ export interface DinoReview {
 	frames?: Frames;
 	positive_similarity?: PositiveSimilarity;
 	negative_similarity?: NegativeSimilarity;
+	rule?: DinoRule | null;
+	samples?: Samples;
+}
+/**
+ * Identify the embedding space and thresholds used when the event occurred.
+ */
+export interface DinoRule {
+	model_key: ModelKey;
+	mode: Mode;
+	examples_min: ExamplesMin;
+	similarity_min: SimilarityMin;
+	margin_min: MarginMin;
+}
+/**
+ * Scores for one observation, timed from the start of the event.
+ */
+export interface DinoSample {
+	offset_seconds: OffsetSeconds;
+	positive_similarity: PositiveSimilarity1;
+	negative_similarity: NegativeSimilarity1;
 }
 /**
  * A tracked object of the event and the named individuals it resembles most.

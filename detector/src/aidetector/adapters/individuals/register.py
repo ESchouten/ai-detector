@@ -82,6 +82,11 @@ CROSS_DAY_SHARE = 0.5
 GRAY_MONO_ASK_MIN = 20
 # Above this many named sightings, recompute the naming threshold off the lock.
 SYNC_THRESHOLD_MAX = 50
+# Minimum interval between background threshold recalibrations when the herd's
+# set of named individuals is unchanged (avoids continuous CPU/RAM churn when
+# a milking robot adds a new sighting every few minutes).
+RECALIBRATE_MIN_INTERVAL = 1800.0
+RECALIBRATE_MIN_DELTA = 25
 # Pictures the likeness model is given at once.
 BATCH = 16
 # Maximum `later` vectors kept in memory per named individual; older/excess rows
@@ -542,6 +547,10 @@ class Register:
         self._gray_state_lock = Lock()
         self._gray_cache: GrayCache | None = None
         self._gray_pending: tuple[int, int, int] | None = None
+        self._last_colour_calibrated_at: float = 0.0
+        self._last_colour_calibrated_count: int = 0
+        self._last_gray_calibrated_at: float = 0.0
+        self._last_gray_calibrated_count: int = 0
         # Latest greyscale-gallery flags (guarded by `self._lock`) so daytime
         # reloads caused by new colour namings do not drop them from seen.json.
         self._gray_outliers: frozenset[str] = frozenset()
@@ -774,6 +783,8 @@ class Register:
             threshold,
             frozenset(known.names),
         )
+        self._last_gray_calibrated_at = monotonic()
+        self._last_gray_calibrated_count = len(clean_named)
         logger.info(
             "Infrared greyscale gallery: %d individual(s) from %d sighting(s); "
             "naming threshold %s",
@@ -822,6 +833,16 @@ class Register:
         if cached is not None and cached[0] == known.signature:
             return cached[1], cached[2]
         if not wait and len(known.names) > SYNC_THRESHOLD_MAX:
+            if (
+                cached is not None
+                and cached[2] is not None
+                and set(known.gallery.names) == set(cached[1].names)
+                and (monotonic() - self._last_gray_calibrated_at)
+                < RECALIBRATE_MIN_INTERVAL
+                and abs(len(known.names) - self._last_gray_calibrated_count)
+                < RECALIBRATE_MIN_DELTA
+            ):
+                return cached[1], cached[2]
             with self._gray_state_lock:
                 if self._gray_pending != known.signature:
                     self._gray_pending = known.signature
@@ -1004,6 +1025,13 @@ class Register:
             and self._known.threshold is not None
             and set(gallery.names) == set(self._known.gallery.names)
         )
+        needs_recalibrate = async_threshold and (
+            not reuse_threshold
+            or (monotonic() - self._last_colour_calibrated_at)
+            >= RECALIBRATE_MIN_INTERVAL
+            or abs(len(named) - self._last_colour_calibrated_count)
+            >= RECALIBRATE_MIN_DELTA
+        )
         calibration = None if async_threshold else calibrate(named, self.precision)
         threshold = (
             self._known.threshold
@@ -1033,7 +1061,7 @@ class Register:
             if monochrome_count
             else "",
             f"{'not set yet' if threshold is None else f'{threshold:.3f}'}"
-            f"{' (recalculating in background)' if reuse_threshold else (' until recalculated' if async_threshold else '')}",
+            f"{' (recalculating in background)' if (reuse_threshold and needs_recalibrate) else (' (reused)' if reuse_threshold else (' until recalculated' if async_threshold else ''))}",
         )
         _log_unset_threshold("colour", calibration, named, self.precision)
         colour_quarantined = frozenset(item.id for item in outliers)
@@ -1052,7 +1080,7 @@ class Register:
             colour_key,
             state.unnamed,
         )
-        if async_threshold:
+        if needs_recalibrate:
             self._thresholds.submit(
                 self._set_threshold, known, named, outliers
             ).add_done_callback(_report_threshold_failure)
@@ -1186,6 +1214,8 @@ class Register:
                 | (self._gray_outliers & self._known.provided),
                 colour_suspects=colour_suspects,
             )
+            self._last_colour_calibrated_at = monotonic()
+            self._last_colour_calibrated_count = len(named)
         logger.info(
             "Naming threshold updated to %s (%d sighting(s))",
             "not set yet" if threshold is None else f"{threshold:.3f}",

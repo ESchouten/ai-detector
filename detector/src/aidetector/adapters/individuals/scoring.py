@@ -18,7 +18,6 @@ import hashlib
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -1370,23 +1369,13 @@ def calibrate(
         return session_answers
 
     answers: list[CalibrationAnswer] = []
-    if compare is by_embedding and len(evaluated) > 1 and len(sightings) > 50:
-        workers = min(4, len(evaluated))
-        with ThreadPoolExecutor(
-            max_workers=workers, thread_name_prefix="calibrate"
-        ) as pool:
-            futures = [pool.submit(_run_session, session) for session in evaluated]
-            for future in futures:
-                part = future.result()
-                if part is None:
-                    return Calibration(None)
-                answers.extend(part)
-    else:
-        for session in evaluated:
-            part = _run_session(session)
-            if part is None:
-                return Calibration(None)
-            answers.extend(part)
+    # Run sequentially on the dedicated background threshold thread so
+    # calibration never saturates CPU cores or stalls live camera pipelines.
+    for session in evaluated:
+        part = _run_session(session)
+        if part is None:
+            return Calibration(None)
+        answers.extend(part)
     if not answers:
         return Calibration(None)
     threshold = threshold_for(

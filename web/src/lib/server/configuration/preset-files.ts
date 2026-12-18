@@ -6,7 +6,6 @@ import type { DetectorPreset, IdentityPreset, PresetInfo, TelegramSettings } fro
 
 /** A file name as people read it: `cow-catcher` is Cow Catcher, `low-power` is Low Power. */
 function readableName(id: string): string {
-	if (id === 'dino') return 'DINOv2';
 	return id
 		.split(/[-_.\s]+/)
 		.map((word) => word.charAt(0).toUpperCase() + word.slice(1))

@@ -1213,10 +1213,6 @@ msgid "Custom settings from JSON"
 msgstr "来自 JSON 的自定义设置"
 
 #: src/lib/components/detector-verification.svelte
-msgid "Off — alert on every detection"
-msgstr "关闭：每次检测都发送通知"
-
-#: src/lib/components/detector-verification.svelte
 msgid "Check detections with"
 msgstr "复核检测所用的连接"
 
@@ -1676,6 +1672,7 @@ msgstr "正在调用 {0}"
 msgid "Every {0} seconds while monitoring runs"
 msgstr "监控运行期间每 {0} 秒一次"
 
+#: src/lib/components/detector-verification.svelte
 #: src/lib/components/heartbeat-settings.svelte
 msgid "Off"
 msgstr "关闭"
@@ -4710,61 +4707,6 @@ msgstr "正在此摄像头上查找个体从 {0} 出来的位置：目前已计 
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "点按个体从 {0} 出来的位置，就在门外。摄像头在那里首次看到的个体会得到 {1} 给出的名字。<0/>"
 
-#: src/lib/detections.ts
-msgid "Filtered by DINO"
-msgstr "已由 DINO 过滤"
-
-#: src/lib/detections.ts
-msgid "More reviews needed"
-msgstr "需要更多审核结果"
-
-#: src/lib/detections.ts
-msgid "Check unavailable"
-msgstr "暂时无法检查"
-
-#: src/lib/detections.ts
-msgid "Likely false alarm"
-msgstr "可能是误报"
-
-#: src/lib/detections.ts
-msgid "Likely real event"
-msgstr "可能是真实事件"
-
-#: src/lib/detections.ts
-msgid "Inconclusive"
-msgstr "无法确定"
-
-#: src/lib/components/recording-viewer.svelte
-msgid "Reference recordings"
-msgstr "参考录像"
-
-#. 0: dinoAdvice(entry.dino)
-#. 0: dinoAdvice(entry.dino)
-#: src/lib/components/recording-viewer.svelte
-#: src/routes/(admin)/detections/recording-card.svelte
-msgid "DINOv2 · {0}"
-msgstr "DINOv2 · {0}"
-
-#: src/routes/(admin)/detections/+page.svelte
-msgid "False alarms flagged <0/>"
-msgstr "识别出的误报 <0/>"
-
-#: src/routes/(admin)/detections/+page.svelte
-msgid "Real events flagged by mistake <0/>"
-msgstr "被错误标记的真实事件 <0/>"
-
-#: src/routes/(admin)/detections/+page.svelte
-msgid "DINOv2 · Reviewed recordings loaded here"
-msgstr "DINOv2 · 当前列表中已审核的录像"
-
-#: src/lib/server/configuration/preset-files.ts
-msgid "DINOv2"
-msgstr "DINOv2"
-
-#: src/lib/components/detector-editor.svelte
-msgid "Filter alerts with DINOv2"
-msgstr "使用 DINOv2 过滤提醒"
-
-#: src/lib/components/detector-editor.svelte
-msgid "DINOv2 compares detections locally with recordings you reviewed on this camera. Leave filtering off to check its advice first. Filtering can hide real events."
-msgstr "DINOv2 会在本地将检测结果与您已审核的此摄像头录像进行比较。请先关闭过滤功能，检查其建议。过滤可能会隐藏真实事件。"
+#: src/lib/server/recording-export.ts
+msgid "For DINO recordings, dino-filtered means blocked locally and dino-passed means sent to the next step. Only human reviews determine approved or rejected. Check unreviewed examples before training."
+msgstr "在 DINO 录像中，dino-filtered 表示已在本地拦截，dino-passed 表示已进入下一步。只有人工审核才能将录像归为 approved 或 rejected。训练前请检查 unreviewed 中的样本。"

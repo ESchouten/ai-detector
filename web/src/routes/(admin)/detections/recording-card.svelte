@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Play } from '@lucide/svelte';
 	import Pill from '$lib/components/pill.svelte';
-	import { categoryName, dinoAdvice, recordingVerdict, type Detection } from '$lib/detections';
+	import { categoryName, recordingVerdict, type Detection } from '$lib/detections';
 	import { clipLength, oneOf, percent, timeOfDay } from '$lib/format';
 	import ReviewButtons from '$lib/components/review-buttons.svelte';
 	import { recordingMedia } from '$lib/components/recording-viewer.svelte';
@@ -81,11 +81,6 @@
 				{#if verdict}<span>{verdict.source}</span><span aria-hidden="true">·</span>{/if}
 				<span>{percent(entry.confidence)} confidence</span>
 			</p>
-			{#if entry.dino}
-				<p class="text-xs font-medium text-muted-foreground">
-					DINOv2 · {dinoAdvice(entry.dino)}
-				</p>
-			{/if}
 			{#if individuals.length}
 				<p class="text-xs font-medium">{individuals.join(' · ')}</p>
 			{/if}

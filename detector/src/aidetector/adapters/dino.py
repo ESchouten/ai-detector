@@ -1,7 +1,7 @@
 """Local event checks using the same embeddings as picture selection.
 
-Only a human review supplies a reference. Scores and recommendations are kept
-separate from delivery decisions so an installation can measure them first.
+Only human reviews supply references. The archive records whether this check
+actually stopped delivery, independent of later reviews or VLM decisions.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from pydantic import ValidationError
 from aidetector.adapters.exporters.archive_metadata import EventMetadata
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.images import Image, decode_jpeg, observation_image
-from aidetector.application.ports import EventValidator, camera_id
+from aidetector.application.ports import camera_id
 from aidetector.configuration import DinoConfig
 from aidetector.domain.models import (
     BoundingBox,
@@ -101,12 +101,10 @@ class DinoValidator:
         config: DinoConfig,
         model: Embedder | None,
         archive: Path,
-        validator: EventValidator | None = None,
     ):
         self.config = config
         self.model = model
         self.archive = archive
-        self.validator = validator
         self.vectors: OrderedDict[str, Vector] = OrderedDict()
 
     def _examples(
@@ -224,8 +222,6 @@ class DinoValidator:
                 "DINO event comparison unavailable (%s)", type(error).__name__
             )
             advice = DinoReview("unavailable")
-        if self.validator is not None:
-            return replace(self.validator.validate(event), dino=advice)
         if (
             self.config.mode == "filter"
             and advice.decision == "likely_false"

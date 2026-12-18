@@ -139,8 +139,6 @@ export function detectorSettings(detector: DetectorConfig) {
 	return {
 		...detector,
 		vlm: undefined,
-		// The user decides whether the local advice may suppress alerts.
-		dino: detector.dino ? { ...detector.dino, mode: undefined } : detector.dino,
 		exporters: undefined,
 		detection: { ...detector.detection, source: undefined, areas: undefined }
 	};

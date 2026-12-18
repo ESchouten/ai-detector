@@ -929,28 +929,20 @@ test('the phone alarm rings for the chosen detectors, follows a renamed detector
 	assert.deepEqual(saved.config.detectors[1].exporters?.webhook, []);
 });
 
-test('automatic DINO model updates keep the local decision to observe or filter', async (t) => {
+test('the preset controls local verification and preserves the installation’s VLM connection', async (t) => {
 	const { store } = await fixture(t, { detectors: [] });
 	const presets = await readTestPresets();
-	const rule = presets.find(({ id }) => id === 'calving-catcher.dino')!.detector;
-	for (const mode of ['observe', 'filter'] as const) {
-		await store.saveDetector({
-			detector: {
-				...rule,
-				detection: { ...rule.detection, source: [source] },
-				dino: { ...rule.dino!, mode }
-			},
-			meta: { label: mode, preset: 'calving-catcher', mode: 'dino' }
-		});
-	}
-	rule.dino = { model: 'new.onnx', mode: 'filter' };
-	assert.deepEqual(await store.followPresets(presets), ['observe', 'filter']);
-	const { config } = await store.read();
-	assert.deepEqual(
-		config.detectors.map((rule) => rule.dino),
-		[
-			{ model: 'new.onnx', mode: 'observe' },
-			{ model: 'new.onnx', mode: 'filter' }
-		]
-	);
+	const rule = presets.find(({ id }) => id === 'cow-catcher')!.detector;
+	const vlm = [{ key: 'fixture-key', prompt: 'Check the clip', model: ['test'] }];
+	await store.saveDetector({
+		detector: { ...rule, detection: { source: [source] }, dino: undefined, vlm },
+		meta: { label: 'Barn', preset: 'cow-catcher' }
+	});
+	assert.deepEqual(await store.followPresets(presets), ['Barn']);
+	const saved = (await store.read()).config.detectors[0];
+	assert.equal(saved.dino?.mode, 'filter');
+	assert.deepEqual(saved.vlm, vlm);
+	delete rule.dino;
+	assert.deepEqual(await store.followPresets(presets), ['Barn']);
+	assert.equal((await store.read()).config.detectors[0].dino, undefined);
 });

@@ -101,18 +101,17 @@ This mode uses one ByteTrack tracker per camera. A cow remains visible in the li
 
 ### Local DINOv2 checks
 
-1. Under **Identities**, choose **Cow** for YOLO26L segmentation and tracking, or **High Power** for YOLO26X. Select the barn cameras. Identity is optional for local checks.
-2. On the same cameras, choose **DINOv2** mode in **Cow Catcher** for mounting, **Calving Catcher** for calving details or **Calving Catcher Tailup** for a raised tail. Each uses its existing YOLO model and event rules. This mode uses local verification and has no API key or cloud prompt. Check the recipients and keep disk recording enabled.
-3. Leave **Filter alerts with DINOv2** off. Review both real events and false alarms in the web app or Telegram. DINOv2 needs at least three reviewed events of each kind per class and camera. Each recording shows the advice and reference counts. Changing or undoing a review affects future comparisons.
-4. In Recordings, load the period and category of interest with all outcomes visible. Compare false alarms flagged with real events flagged by mistake. The counts cover only loaded, manually reviewed events with three scored frames. Check a representative period including night footage before considering the filter. Review the rejected recordings regularly if you enable it. A missed alert may be a real event.
+**Cow Catcher**, **Calving Catcher** (including **Low Power**) and **Calving Catcher Tailup** include DINOv2 Small. The preset supplies this local check automatically. To track cows on the same cameras, choose **Cow** under **Identities** for YOLO26L segmentation or **High Power** for YOLO26X. The two features share the image embedding model. Either can run independently.
 
-A detector's optional `dino` block takes an ONNX image embedding `model` (path or URL) and `size` (224 by default). The bundled modes share DINOv2 Small with the identity picture selector. DINO compares each event box with some surrounding context to similar reviewed examples. It does not need a newly trained YOLO model. Scores are cosine similarities. They have no probability calibration.
+YOLO detections form an event before any verification runs. DINO compares crops with previous manual reviews from the same camera and class. Review both real events and false alarms in the web app or Telegram. DINO needs at least three examples of each kind by default. Corrections and undo affect subsequent comparisons. Multiple objects, insufficient reviews, disagreement and unavailable local checks all let the event continue.
 
-The default `mode` is `observe`. With `filter`, three different timestamps must each favour false alarms by more than `margin_min` (0.05) and reach `similarity_min` (0.85). These are initial settings for testing. Too few examples (`examples_min`, default 3 per side), conflicting evidence, multiple objects or unavailable comparisons leave normal alerts enabled. Filtered events follow the usual rejected-event settings, including disk retention by default. If a custom configuration also enables a VLM, it decides delivery and DINO remains advisory.
+For preset authors, the optional `dino` block takes an ONNX image embedding `model` (path or URL) and `size` (224 by default). In `filter` mode, three distinct timestamps must each favour false alarms by more than `margin_min` (0.05) and reach `similarity_min` (0.85). These are initial cosine similarity thresholds with no probability calibration. A custom preset can use `observe` (the default if omitted) to record comparisons only. `examples_min` sets the minimum per side.
+
+A local rejection skips the VLM and ordinary alerts. Disk keeps the recording by default. During evaluation, check [recording exports](../web/README.md#recordings) for both suppressed false alarms and real events that were missed. The filter can make mistakes.
 
 ### Verification
 
-`vlm` takes one entry or an ordered list. Only entries with a non-null `key` run; clearing the keys switches verification off and keeps prompts and models.
+`vlm` takes one entry or an ordered list. Only entries with a non-null `key` run. Clearing the keys disables the VLM step and retains the prompts and models. The local check follows its preset independently.
 
 | Field                 | Default             | Meaning                                                                                       |
 | --------------------- | ------------------- | --------------------------------------------------------------------------------------------- |
@@ -126,7 +125,7 @@ The default `mode` is `observe`. With `filter`, three different timestamps must 
 
 The answer must be exactly one Boolean field, `detected`; a valid negative answer is final. Transient failures retry, invalid answers and permanent errors move to the next model, and a media encoding failure moves to the next entry. Media sent for verification has no overlays.
 
-The outcomes are **approved**, **rejected**, **unvalidated** (no verifier) and **failed** (no verifier could answer). A failed verification sends no notification; disk can keep it under `unvalidated` with `validation_error`.
+The outcomes are **approved**, **rejected**, **unvalidated** (no final verdict) and **failed** (no verifier could answer). A failed verification sends no notification; disk can keep it under `unvalidated` with `validation_error`.
 
 ### Delivery
 

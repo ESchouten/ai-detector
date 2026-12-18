@@ -11,6 +11,7 @@ from aidetector.adapters.dino import DinoValidator
 from aidetector.adapters.exporters.archive_metadata import EventMetadata
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.delivery import EventDelivery
+from aidetector.application.pipeline import VerificationPipeline
 from aidetector.application.ports import camera_id
 from aidetector.configuration import DetectorConfig, DinoConfig
 from aidetector.domain.models import (
@@ -80,7 +81,9 @@ def test_dino_advice_preserves_delivery_and_archive(tmp_path):
     bank(tmp_path)
     sample = event(False, False, False, False)
     result = (
-        EventDelivery((), Cooldown(), validator(tmp_path, "observe"))
+        EventDelivery(
+            (), Cooldown(), VerificationPipeline(dino=validator(tmp_path, "observe"))
+        )
         .deliver(sample)
         .result
     )
@@ -98,7 +101,7 @@ def test_dino_advice_preserves_delivery_and_archive(tmp_path):
 def test_filter_requires_agreement_and_does_not_consume_cooldown(tmp_path):
     bank(tmp_path)
     gate = validator(tmp_path)
-    delivery = EventDelivery((), Cooldown(100), gate)
+    delivery = EventDelivery((), Cooldown(100), VerificationPipeline(dino=gate))
     sample = event(False, False, False)
     first, mid, last = sample.observations
     sample = replace(
@@ -158,21 +161,11 @@ def test_multi_object_or_multiple_classes_never_suppress(tmp_path):
         assert result.status is ValidationStatus.UNVALIDATED
 
 
-def test_unavailable_keeps_alerts_and_active_vlm_is_authoritative(tmp_path):
-    class Vlm:
-        def validate(self, event):
-            return ValidationResult(ValidationStatus.APPROVED)
-
-    bank(tmp_path)
+def test_missing_model_keeps_the_event_eligible(tmp_path):
     config = DinoConfig(model="local.onnx", mode="filter")
-    sample = event(False, False, False)
-    result = DinoValidator(config, None, tmp_path).validate(sample)
+    result = DinoValidator(config, None, tmp_path).validate(event(False, False, False))
     assert result.dino.decision == "unavailable"
     assert result.status is ValidationStatus.UNVALIDATED
-    result = DinoValidator(config, ByColour(), tmp_path, Vlm()).validate(sample)
-    assert not result.dino.filtered
-    assert result.dino.decision == "likely_false"
-    assert result.status is ValidationStatus.APPROVED
 
 
 def test_live_comparison_uses_normalised_onnx_embeddings_and_skips_broken_refs(

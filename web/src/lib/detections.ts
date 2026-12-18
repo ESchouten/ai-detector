@@ -149,27 +149,3 @@ export function mergeDetections(current: Detection[], incoming: Detection[]): De
 		...new Map([...current, ...incoming].map((entry) => [detectionKey(entry), entry])).values()
 	];
 }
-
-/** Only count a recommendation made before a manual verdict, once per event. */
-export function dinoComparison(entries: Pick<Detection, 'dino' | 'review' | 'event_id'>[]) {
-	const seen = new Set<string>();
-	const real = { flagged: 0, total: 0 };
-	const falseAlarms = { flagged: 0, total: 0 };
-	for (const { dino, review, event_id } of entries) {
-		if (!dino || !review || dino.frames !== 3 || !event_id || seen.has(event_id)) continue;
-		seen.add(event_id);
-		const group = review.validated ? real : falseAlarms;
-		group.total++;
-		if (dino.decision === 'likely_false') group.flagged++;
-	}
-	return { real, falseAlarms };
-}
-
-export function dinoAdvice(dino: NonNullable<Detection['dino']>): string {
-	if (dino.filtered) return 'Filtered by DINO';
-	if (dino.decision === 'learning') return 'More reviews needed';
-	if (dino.decision === 'unavailable') return 'Check unavailable';
-	if (dino.decision === 'likely_false') return 'Likely false alarm';
-	if (dino.decision === 'likely_real') return 'Likely real event';
-	return 'Inconclusive';
-}

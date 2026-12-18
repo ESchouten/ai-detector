@@ -34,9 +34,8 @@ from aidetector.adapters.media.images import EVENT_FRAME_JPEG_QUALITY, encode_jp
 from aidetector.adapters.sources.files import FileSource
 from aidetector.adapters.sources.streams import StreamPool, StreamSource
 from aidetector.application.delivery import Destination, EventDelivery
-from aidetector.application.pipeline import DetectionPipeline
+from aidetector.application.pipeline import DetectionPipeline, VerificationPipeline
 from aidetector.application.ports import (
-    EventValidator,
     ObjectDetector,
     PublishObservation,
     ReportStatus,
@@ -407,25 +406,25 @@ def _dino_models(
     return embeddings
 
 
-def _validator(
+def _verification(
     settings: DetectorConfig,
     media: EventMedia,
     embeddings: dict[tuple[str, int | None], EmbeddingModel | None],
     data_directory: Path,
-) -> EventValidator | None:
-    validator: EventValidator | None = None
-    if settings.active_vlm:
-        from aidetector.adapters.vlm import VlmValidator
-
-        validator = VlmValidator(settings.active_vlm, media)
+) -> VerificationPipeline:
+    dino = None
     if settings.dino is not None:
-        validator = DinoValidator(
+        dino = DinoValidator(
             settings.dino,
             embeddings[settings.dino.model, settings.dino.size],
             data_directory / "detections",
-            validator,
         )
-    return validator
+    vlm = None
+    if settings.active_vlm:
+        from aidetector.adapters.vlm import VlmValidator
+
+        vlm = VlmValidator(settings.active_vlm, media)
+    return VerificationPipeline(dino=dino, vlm=vlm)
 
 
 def run_application(
@@ -557,7 +556,7 @@ def run_application(
                     trailing_time=settings.yolo.include_trailing_time,
                 )
             media = EventMedia()
-            validator = _validator(settings, media, embeddings, data_directory)
+            verification = _verification(settings, media, embeddings, data_directory)
             follower, identifier = _identifiers(
                 register,
                 settings,
@@ -583,7 +582,7 @@ def run_application(
                 ),
                 assemble_events=bool(
                     destinations
-                    or validator is not None
+                    or verification.enabled
                     or source_kind(settings.detection.source[0]) != "stream"
                 ),
                 compress_image=compress_frame,
@@ -595,14 +594,14 @@ def run_application(
                     settings.yolo.cooldown if settings.yolo is not None else 0,
                     min_frames=event_policy.min_frames,
                 ),
-                validator,
+                verification,
                 rule_status,
                 identifier,
             )
             logger.info(
                 "Detector-%d ready: validation %s; destinations: %s",
                 index,
-                "enabled" if validator is not None else "disabled",
+                "enabled" if verification.enabled else "disabled",
                 ", ".join(destination.name for destination in delivery.destinations)
                 or "none",
             )

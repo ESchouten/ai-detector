@@ -16,6 +16,18 @@ function photosNotice(): string {
 	return 'This export holds the original photos only: pictures with boxes and video clips were left out.\n';
 }
 
+function dinoNotice(): string {
+	return 'For DINO recordings, dino-filtered means blocked locally and dino-passed means sent to the next step. Only human reviews determine approved or rejected. Check unreviewed examples before training.';
+}
+
+// A later manual correction must keep the original filter decision visible for training.
+function exportFolder({ type, stage, review, dinoFiltered, timestamp }: ArchiveLocation): string {
+	if (dinoFiltered === undefined) return path.posix.join('detections', type, stage, timestamp);
+	const outcome = dinoFiltered ? 'dino-filtered' : 'dino-passed';
+	const label = review ? (review.validated ? 'approved' : 'rejected') : 'unreviewed';
+	return path.posix.join('detections', type, outcome, label, timestamp);
+}
+
 async function* recordingFiles(
 	directory: string,
 	locations: ArchiveLocation[],
@@ -24,7 +36,8 @@ async function* recordingFiles(
 	if (photosOnly) yield { name: 'PHOTOS-ONLY.txt', content: photosNotice() };
 	yield {
 		name: 'README.txt',
-		content: `AI Detector recordings
+		content:
+			`AI Detector recordings
 
 ${locations.length} recorded events.
 
@@ -39,21 +52,19 @@ An accepted event is not a verified bounding-box annotation. Review and annotate
 the original images or video frames before using them to train a model.
 
 This export does not include application settings or camera login details.
-`
+` + (locations.some((item) => item.dinoFiltered !== undefined) ? '\n' + dinoNotice() + '\n' : '')
 	};
 	const names = new Map<string, number>();
-	for (const { type, stage, timestamp } of locations) {
-		const name = path.posix.join(type, stage, timestamp);
+	for (const location of locations) {
+		const name = exportFolder(location);
 		names.set(name, (names.get(name) ?? 0) + 1);
 	}
-	for (const { type, stage, archiveStage, timestamp } of locations) {
+	for (const location of locations) {
+		const { type, archiveStage, timestamp } = location;
 		const folder = await archivePath(directory, type, archiveStage, timestamp);
-		// Older archives can have the same timestamp in different stages. Reviewing must not overwrite either in the ZIP.
-		const uniqueTimestamp =
-			names.get(path.posix.join(type, stage, timestamp))! > 1
-				? `${timestamp}-${archiveStage}`
-				: timestamp;
-		const target = path.posix.join('detections', type, stage, uniqueTimestamp);
+		// Reviews can bring equal timestamps in different archive stages into one ZIP folder.
+		const name = exportFolder(location);
+		const target = names.get(name)! > 1 ? name + '-' + archiveStage : name;
 		const entries = await readdir(folder, { withFileTypes: true });
 		for (const entry of entries) {
 			if (!entry.isFile() || (photosOnly && !PHOTO_FILES.has(entry.name))) continue;

@@ -41,7 +41,9 @@ A detector watches the whole picture of each of its cameras. **Whole picture** o
 - The thumbs record your own verdict. Pressing your choice again removes it and restores the AI check's result.
 - The chips filter by category and by result; pressing a chosen chip clears it.
 - The bin in the viewer deletes that recording from the computer, after asking once.
-- **Export** downloads a ZIP of the current filter, optionally between two dates, laid out as `detections/<category>/<stage>/<timestamp>/` with images, clips and `metadata.json`. In that file `review` is the person's decision and `validated` the AI check's. **Only the original photos** leaves out videos and pictures with boxes, for a small ZIP to share with the people who train the model. A confirmed event is not a checked bounding box: annotate the original images before training a model with them.
+- **Export** downloads a ZIP of the current selection, optionally between two dates. **Only the original photos** keeps the original images and metadata and leaves out video and annotated pictures.
+- Recordings with a local DINO decision use `detections/<category>/<dino-filtered or dino-passed>/<review>/<timestamp>/`. The first group stopped locally. The second continued to the next step, which can include a VLM that also rejects events. Each group separates human reviews into `approved`, `rejected` and `unreviewed`. For example, `dino-filtered/approved` contains events that DINO stopped and a person later confirmed. A correction updates the review group while preserving the original local decision.
+- Recordings without DINO keep `detections/<category>/<stage>/<timestamp>/`. In `metadata.json`, `review` records a person's verdict, `validated` the automatic outcome and `dino.filtered` the local action when available. Check unreviewed examples and annotate the original images before training.
 
 ### Telegram alerts
 

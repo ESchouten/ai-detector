@@ -337,3 +337,46 @@ test('settings backup preserves cameras, detector options and alerts, and import
 	await waitFor(async () => (await importer.getStatus()).phase === 'complete');
 	assert.deepEqual(await restored.read(), expected);
 });
+
+test('DINO exports group the actual filter action separately from subsequent human labels', async (t) => {
+	const { root, archive } = await fixture(t);
+	const category = 'calvings';
+	const blocked = '2026-09-22T12-00-00';
+	const passed = '2026-09-22T12-01-00';
+	for (const [timestamp, filtered] of [
+		[blocked, true],
+		[passed, false]
+	] as const) {
+		// Both were rejected. Only the first was stopped by DINO.
+		const folder = await event(root, category, 'rejected', timestamp);
+		await writeFile(path.join(folder, 'clean.jpg'), 'original');
+		await writeFile(
+			path.join(folder, 'metadata.json'),
+			JSON.stringify({
+				...recordingMetadata(timestamp),
+				validated: false,
+				dino: { decision: filtered ? 'likely_false' : 'uncertain', filtered, frames: 3 }
+			})
+		);
+	}
+	const request = new Request('http://localhost/export');
+	const original = await unzip(await exportRecordings(archive, {}, request));
+	assert.ok(original[`detections/calvings/dino-filtered/unreviewed/${blocked}/video.mp4`]);
+	assert.ok(original[`detections/calvings/dino-passed/unreviewed/${passed}/video.mp4`]);
+	const address = { type: category, archiveStage: 'rejected' as const };
+	await archive.review({ ...address, timestamp: blocked }, true, 'web');
+	await archive.review({ ...address, timestamp: passed }, false, 'telegram');
+	const photos = await unzip(await exportRecordings(archive, { content: 'photos' }, request));
+	const corrected = `detections/calvings/dino-filtered/approved/${blocked}`;
+	assert.ok(photos[corrected + '/clean.jpg']);
+	const data = JSON.parse(Buffer.from(photos[corrected + '/metadata.json']).toString());
+	assert.equal(data.review.validated, true);
+	assert.equal(data.dino.filtered, true);
+	assert.equal(data.validated, false);
+	assert.ok(photos[`detections/calvings/dino-passed/rejected/${passed}/clean.jpg`]);
+	assert.equal(Object.keys(photos).filter((file) => file.endsWith('/clean.jpg')).length, 2);
+	assert.ok(!Object.keys(photos).some((file) => file.endsWith('.mp4')));
+	await archive.review({ ...address, timestamp: blocked }, null, 'web');
+	const undone = await unzip(await exportRecordings(archive, {}, request));
+	assert.ok(undone[`detections/calvings/dino-filtered/unreviewed/${blocked}/clean.jpg`]);
+});

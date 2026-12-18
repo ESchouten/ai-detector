@@ -10,8 +10,7 @@ const choicesSchema = v.object({
 	areas: v.optional(v.record(v.string(), v.array(v.tuple([v.number(), v.number()])))),
 	telegrams: v.array(v.string()),
 	connection: v.string(),
-	validatorEnabled: v.boolean(),
-	dinoFilter: v.optional(v.boolean())
+	validatorEnabled: v.boolean()
 });
 
 export type DetectorChoices = v.InferOutput<typeof choicesSchema>;

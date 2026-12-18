@@ -1213,10 +1213,6 @@ msgid "Custom settings from JSON"
 msgstr "JSON’dan özel ayarlar"
 
 #: src/lib/components/detector-verification.svelte
-msgid "Off — alert on every detection"
-msgstr "Kapalı — her algılamada bildirim"
-
-#: src/lib/components/detector-verification.svelte
 msgid "Check detections with"
 msgstr "Algılamaları şununla kontrol et"
 
@@ -1676,6 +1672,7 @@ msgstr "Çağrılan adres: {0}"
 msgid "Every {0} seconds while monitoring runs"
 msgstr "İzleme çalışırken her {0} saniyede bir"
 
+#: src/lib/components/detector-verification.svelte
 #: src/lib/components/heartbeat-settings.svelte
 msgid "Off"
 msgstr "Kapalı"
@@ -4731,61 +4728,6 @@ msgstr "Bu kamerada bireylerin {0} adlı yerden çıktığı nokta aranıyor: ş
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "Bir bireyin {0} adlı yerden çıktığı noktaya, kapısının hemen dışına dokunun. Kameranın orada ilk kez gördüğü birey, {1} tarafından verilen adı alır. <0/>"
 
-#: src/lib/detections.ts
-msgid "Filtered by DINO"
-msgstr "DINO tarafından filtrelendi"
-
-#: src/lib/detections.ts
-msgid "More reviews needed"
-msgstr "Daha fazla değerlendirme gerekli"
-
-#: src/lib/detections.ts
-msgid "Check unavailable"
-msgstr "Kontrol kullanılamıyor"
-
-#: src/lib/detections.ts
-msgid "Likely false alarm"
-msgstr "Muhtemelen yanlış alarm"
-
-#: src/lib/detections.ts
-msgid "Likely real event"
-msgstr "Muhtemelen gerçek olay"
-
-#: src/lib/detections.ts
-msgid "Inconclusive"
-msgstr "Sonuç belirsiz"
-
-#: src/lib/components/recording-viewer.svelte
-msgid "Reference recordings"
-msgstr "Referans kayıtları"
-
-#. 0: dinoAdvice(entry.dino)
-#. 0: dinoAdvice(entry.dino)
-#: src/lib/components/recording-viewer.svelte
-#: src/routes/(admin)/detections/recording-card.svelte
-msgid "DINOv2 · {0}"
-msgstr "DINOv2 · {0}"
-
-#: src/routes/(admin)/detections/+page.svelte
-msgid "False alarms flagged <0/>"
-msgstr "Belirlenen yanlış alarmlar <0/>"
-
-#: src/routes/(admin)/detections/+page.svelte
-msgid "Real events flagged by mistake <0/>"
-msgstr "Yanlışlıkla işaretlenen gerçek olaylar <0/>"
-
-#: src/routes/(admin)/detections/+page.svelte
-msgid "DINOv2 · Reviewed recordings loaded here"
-msgstr "DINOv2 · Bu listedeki değerlendirilmiş kayıtlar"
-
-#: src/lib/server/configuration/preset-files.ts
-msgid "DINOv2"
-msgstr "DINOv2"
-
-#: src/lib/components/detector-editor.svelte
-msgid "Filter alerts with DINOv2"
-msgstr "Uyarıları DINOv2 ile filtrele"
-
-#: src/lib/components/detector-editor.svelte
-msgid "DINOv2 compares detections locally with recordings you reviewed on this camera. Leave filtering off to check its advice first. Filtering can hide real events."
-msgstr "DINOv2 algılamaları bu kamerada değerlendirdiğiniz kayıtlarla yerel olarak karşılaştırır. Önerileri kontrol etmek için önce filtreyi kapalı tutun. Filtre gerçek olayları gizleyebilir."
+#: src/lib/server/recording-export.ts
+msgid "For DINO recordings, dino-filtered means blocked locally and dino-passed means sent to the next step. Only human reviews determine approved or rejected. Check unreviewed examples before training."
+msgstr "DINO kayıtlarında dino-filtered yerel olarak engellenenleri, dino-passed ise sonraki adıma geçenleri gösterir. approved veya rejected sınıflandırmasını yalnızca insan değerlendirmesi belirler. Eğitimden önce unreviewed klasöründeki örnekleri kontrol edin."

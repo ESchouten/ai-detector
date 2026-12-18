@@ -165,8 +165,7 @@ export function detectorChoices(
 			.filter((channel) => channels.some((item) => sameTelegram(item, channel)))
 			.map((channel) => channel.label),
 		connection: edit.connection,
-		validatorEnabled: !!edit.detector.vlm?.some((verifier) => verifier.key),
-		...(edit.detector.dino && { dinoFilter: edit.detector.dino.mode === 'filter' })
+		validatorEnabled: !!edit.detector.vlm?.some((verifier) => verifier.key)
 	};
 }
 
@@ -250,29 +249,6 @@ export function chooseConnection(
 export type DetectorEditProblem =
 	{ kind: 'preset' | 'question'; cause: unknown } | { kind: 'no-question' };
 
-function restoreLocalChoices(
-	detector: DetectorDraft,
-	choices: DetectorChoices,
-	options: DetectorOptions,
-	presetAvailable: boolean
-) {
-	if (presetAvailable && detector.dino && choices.dinoFilter !== undefined) {
-		detector.dino.mode = choices.dinoFilter ? 'filter' : 'observe';
-	}
-	const chosen = options.cameras.filter((camera) => choices.cameras.includes(camera.id));
-	detector.detection.source = chosen.map((camera) => camera.source);
-	detector.detection.areas = chosen.reduce<Areas | undefined>(
-		(areas, camera) => withArea(areas, camera.source, choices.areas?.[camera.id] ?? []),
-		undefined
-	);
-	for (const channel of options.telegrams)
-		detector.exporters.telegram = selectTelegram(
-			detector.exporters.telegram ?? [],
-			channel,
-			choices.telegrams.includes(channel.label)
-		);
-}
-
 /**
  * Bring an unfinished edit back from the choices kept in the browser. Cameras, recipients and
  * connections that no longer exist are left out. A preset or question that cannot be fetched is
@@ -298,7 +274,18 @@ export async function restoreDetectorChoices(
 		}
 	}
 	const detector = createDetectorDraft(edit.detector);
-	restoreLocalChoices(detector, choices, options, !problem);
+	const chosen = options.cameras.filter((camera) => choices.cameras.includes(camera.id));
+	detector.detection.source = chosen.map((camera) => camera.source);
+	detector.detection.areas = chosen.reduce<Areas | undefined>(
+		(areas, camera) => withArea(areas, camera.source, choices.areas?.[camera.id] ?? []),
+		undefined
+	);
+	for (const channel of options.telegrams)
+		detector.exporters.telegram = selectTelegram(
+			detector.exporters.telegram ?? [],
+			channel,
+			choices.telegrams.includes(channel.label)
+		);
 	edit = { ...edit, label: choices.label, detector };
 	const connection = options.connections.find((item) => item.label === choices.connection);
 	if (connection) {

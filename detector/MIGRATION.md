@@ -2,6 +2,10 @@
 
 What someone replacing an older detector, or reading its files from other software, needs to know or do. Changes that need no action are in the Git history, not here.
 
+## Training exports with local checks
+
+ZIP readers should accept `detections/<category>/<dino-filtered or dino-passed>/<approved, rejected or unreviewed>/<timestamp>/` for locally checked recordings. Only a human review assigns the label in these folders. Older recordings retain the previous ZIP layout. The detector's on-disk folders are unchanged. See [recording exports](../web/README.md#recordings).
+
 ## What stays compatible
 
 - `config.json` keeps its top-level `detectors`, `onnx` and `health`, and gains an optional `individuals`. Sources, VLM configurations, model names and exporters accept one value or a list.

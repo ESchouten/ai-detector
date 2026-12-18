@@ -1,6 +1,6 @@
 # Detector architecture
 
-The detector watches video sources, groups object observations into events, optionally verifies an event with a vision language model, and archives or delivers the result.
+The detector watches video sources, groups object observations into events, checks events locally and optionally with a vision language model, and archives or delivers the result.
 
 It is a small hexagonal application. Event decisions are isolated from I/O, and dependencies point inward, following the [Clean Architecture dependency rule](https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html). Application use cases (`DetectionPipeline.process`, `EventDelivery.deliver`) define the ports they need in `application/ports.py`; adapters implement them; bootstrap constructs everything explicitly. There is no injection framework and no interface per class: a protocol exists where there is a real I/O boundary, and event rules are ordinary functions and dataclasses.
 
@@ -20,7 +20,7 @@ cli -> bootstrap -> runtime + concrete adapters
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `domain`        | Frozen observation and event records, confidence rules, event windows, cooldown, verification outcomes. No I/O; time comes from the caller.                 |
 | `application`   | The order of inference, event assembly, verification and export, through narrow protocols.                                                                  |
-| `adapters`      | Video input, YOLO, VLM requests, recognising individuals, image and video encoding, event files, HTTP and Telegram, health pings, platform inference setup. |
+| `adapters`      | Video input, YOLO, DINO, VLM requests, recognising individuals, image and video encoding, event files, HTTP and Telegram, health pings, platform inference setup. |
 | `configuration` | Pydantic input models, normalization, file loading and schema production. Models do not inspect hardware or read files at import.                           |
 | `runtime`       | Execution and supervision: one aggregation owner and one ordered delivery worker per detector, plus the optional health monitor.                            |
 | `bootstrap`     | Turning validated configuration into policies and concrete integrations, and their cleanup scopes.                                                          |
@@ -59,7 +59,9 @@ flowchart LR
     Worker --> Delivery["EventDelivery"]
     Pipeline --> Detector["ObjectDetector<br/>Optional: YoloDetector"]
     Pipeline --> Assembler["EventAssembler"]
-    Delivery --> Validator["EventValidator<br/>Optional: VlmValidator"]
+    Delivery --> Checks["VerificationPipeline"]
+    Checks --> Local["DinoValidator (optional)"]
+    Checks --> External["VlmValidator (optional)"]
     Delivery --> Identifier["EventIdentifier<br/>Optional: TrackIdentifier"]
     Delivery --> Destinations["Destination<br/>Exporter and ExportPolicy"]
     Delivery --> Cooldown["Cooldown"]
@@ -213,11 +215,24 @@ With `yolo.track_only`, the YOLO adapter calls `predict` once for the active sou
 
 ## Verification and delivery
 
+```mermaid
+flowchart LR
+    Camera[Camera] --> YOLO[YOLO]
+    YOLO --> Events[Event assembly and cooldown]
+    Events --> DINO{Local DINO check}
+    DINO -->|Rejected| Archive[Archive by default]
+    DINO -->|Continue or absent| VLM{VLM check}
+    VLM -->|Rejected or failed| Archive
+    VLM -->|Approved or absent| Delivery[Identification and destinations]
+```
+
+The configuration keys `yolo`, `dino` and `vlm` name different inputs to a fixed sequence. `DetectionPipeline` processes frame batches and assembles events. Only eligible events enter `VerificationPipeline` on the ordered delivery worker. The two optional checks implement `EventValidator` independently. An unvalidated result continues to the next check. A rejection stops verification, and the delivery policies decide which destinations receive the event. The local decision stays attached even if a later VLM rejects the event or fails. The order of keys in JSON has no effect.
+
 The optional `DinoValidator` runs in the delivery worker after the event passes the frame and cooldown rules. Bootstrap shares one CPU embedding session per model and size across detectors and the identity picture selector. Local checks consume ordinary event boxes, so they work with the separate detector presets and with a future combined detector using `track_only`.
 
 For a single object and class, the adapter samples the strongest, first and last matching observations, using a middle observation if needed. Each crop has a 35% margin on each side, clipped to the image. References use the archived box and unannotated `clean.jpg`. From the 512 most recent archive folders, at most 32 distinct earlier events per side are selected by camera ID, class and human `review`. The archive is checked again for edits on each event. Each worker caches up to 512 vectors by event ID and releases the images. Automated verdicts never supply labels.
 
-Each side scores the mean cosine similarity of its three nearest examples (or all available if fewer). All sampled frames must agree at the configured similarity and margin. `DinoReview` records the advice separately from the delivery decision. With explicit filtering, only a likely false alarm with three scored timestamps can become rejected. Ambiguous detections, insufficient references and expected local comparison errors leave the event eligible for delivery. An active VLM always owns the verification outcome, including failures.
+Each side scores the mean cosine similarity of its three nearest examples (or all available if fewer). All sampled frames must agree at the configured similarity and margin. `DinoReview` records the advice separately from the delivery decision. The bundled cattle presets reject a likely false alarm only with agreement across three distinct timestamps. Ambiguous detections, insufficient references and expected local comparison errors leave the event eligible for delivery.
 
 The four verification outcomes stay distinct everywhere. A configured VLM verifier that fails must never turn into an ordinary unvalidated notification; disk may archive such an event under `unvalidated` with the error recorded. The disk adapter, not the domain, maps outcomes onto the public `approved`, `rejected` and `unvalidated` folders.
 

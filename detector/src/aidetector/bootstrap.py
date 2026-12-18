@@ -277,7 +277,7 @@ def _open_places(
     ]
 
 
-def _identifier(
+def _identifiers(
     register: Register | None,
     settings: DetectorConfig,
     sources: Sequence[str],
@@ -285,12 +285,10 @@ def _identifier(
     followed: frozenset[str],
     places: Callable[[str, str], list[ProviderPlace]],
     resources: ExitStack,
-) -> TrackIdentifier | InsideIdentifier | None:
-    """Who names a detector's events: the detector itself when it follows
-    individuals, and otherwise one that follows them on a source they share,
-    for the individuals inside the events' boxes."""
+) -> tuple[TrackIdentifier | None, TrackIdentifier | InsideIdentifier | None]:
+    """Choose who follows live tracks and who names individuals in events."""
     if register is None or settings.yolo is None:
-        return None
+        return None, None
     if settings.yolo.outlines_tracks:
         follower = TrackIdentifier(
             register,
@@ -306,10 +304,12 @@ def _identifier(
             followers.setdefault(source, follower)
         # After the register's own closing was registered, so before it runs.
         resources.callback(follower.close)
-        return follower
+        if settings.yolo.track_only is not None:
+            return follower, InsideIdentifier(dict.fromkeys(sources, follower))
+        return follower, follower
     if followed.intersection(settings.detection.source):
-        return InsideIdentifier(followers)
-    return None
+        return None, InsideIdentifier(followers)
+    return None, None
 
 
 def _publisher(
@@ -485,7 +485,7 @@ def run_application(
                 from aidetector.adapters.vlm import VlmValidator
 
                 validator = VlmValidator(settings.active_vlm, media)
-            identifier = _identifier(
+            follower, identifier = _identifiers(
                 register,
                 settings,
                 source.sources,
@@ -506,7 +506,7 @@ def run_application(
                     preview,
                     f"detector-{index}",
                     source.sources,
-                    identifier if isinstance(identifier, TrackIdentifier) else None,
+                    follower,
                 ),
                 assemble_events=bool(
                     destinations
@@ -514,6 +514,7 @@ def run_application(
                     or source_kind(settings.detection.source[0]) != "stream"
                 ),
                 compress_image=compress_frame,
+                track_only=settings.yolo.track_only if settings.yolo else None,
             )
             delivery = EventDelivery(
                 destinations,

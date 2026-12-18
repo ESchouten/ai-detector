@@ -204,6 +204,12 @@ flowchart TB
 - Approved and deliberately unvalidated results consume cooldown for classes outside cooldown, using each class's highest-confidence eligible observation (ties keep the first). Eligibility is determined against the previous timers before any timer is updated. Classes still in cooldown keep their timers; rejection and failed verification do not consume cooldown. The complete event and its context remain available to verification, media and exporters.
 - Consuming cooldown, a destination's eligibility and a successful delivery are three separate decisions. A failed exporter does not undo acceptance, which keeps the alert cadence when a destination is down.
 
+### Tracking one class alongside events
+
+With `yolo.track_only`, the YOLO adapter calls `predict` once for the active sources. A separate ByteTrack instance per source receives only the selected class. It advances on empty detections and pauses when that source is absent. Its IDs refer back to the original detections through the filtered indices, preserving the correspondence with masks. This mode uses boxes for association and omits the tracker's feature-map export. Without this option, tracking uses the Ultralytics Tracker described under resource ownership.
+
+`DetectionPipeline` publishes the complete observation to live view and the identity follower. Before event assembly it removes the selected class from scores and boxes, including context. This keeps tracks out of event crops, cooldowns and delivery. Bootstrap gives the delivery worker an `InsideIdentifier` backed by that same follower. The existing spatial rule can identify individuals inside a large event box. Small details do not inherit an identity just because an animal is nearby.
+
 ## Verification and delivery
 
 The four verification outcomes stay distinct everywhere. A configured verifier that fails must never turn into an ordinary unvalidated notification; disk may archive such an event under `unvalidated` with the error recorded. The disk adapter, not the domain, maps outcomes onto the public `approved`, `rejected` and `unvalidated` folders.

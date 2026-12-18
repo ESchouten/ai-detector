@@ -131,12 +131,29 @@ class YoloConfig(_ConfigModel):
     task: Literal["detect", "segment"] = "detect"
     confidence: Probability | ProbabilityMap = 0
     tracking: bool = False
+    track_only: NonEmptyString | None = Field(
+        default=None,
+        description="Track only this class with ByteTrack and reserve it for live "
+        "view and identity. Other selected classes trigger events without tracking.",
+    )
     time_max: PositiveDuration = 60
     timeout: Duration = 5
     cooldown: Duration | DurationMap = 0
     include_trailing_time: Duration = 1
     frames_min: PositiveInt = 3
     imgsz: PositiveInt = 640
+
+    @model_validator(mode="after")
+    def tracking_selection(self) -> YoloConfig:
+        if self.track_only is not None:
+            if not self.tracking:
+                raise ValueError("track_only requires tracking to be enabled")
+            if (
+                isinstance(self.confidence, dict)
+                and self.track_only not in self.confidence
+            ):
+                raise ValueError("track_only must be selected by the confidence map")
+        return self
 
     @property
     def outlines_tracks(self) -> bool:

@@ -21,6 +21,15 @@ from aidetector.configuration import (
 from tests.support.individuals import READER_RULES, cow
 
 
+def test_track_only_needs_tracking_and_a_selected_class():
+    with pytest.raises(ValidationError, match="requires tracking"):
+        YoloConfig(model="barn.pt", track_only="cow")
+    with pytest.raises(ValidationError, match="confidence map"):
+        YoloConfig(
+            model="barn.pt", tracking=True, track_only="cow", confidence={"legs": 0.6}
+        )
+
+
 def test_scalar_and_list_representations_normalize_at_boundary():
     one = DetectorConfig.model_validate(
         {

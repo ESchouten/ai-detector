@@ -1213,10 +1213,6 @@ msgid "Custom settings from JSON"
 msgstr "JSON’dan özel ayarlar"
 
 #: src/lib/components/detector-verification.svelte
-msgid "Off — alert on every detection"
-msgstr "Kapalı — her algılamada bildirim"
-
-#: src/lib/components/detector-verification.svelte
 msgid "Check detections with"
 msgstr "Algılamaları şununla kontrol et"
 
@@ -1676,6 +1672,7 @@ msgstr "Çağrılan adres: {0}"
 msgid "Every {0} seconds while monitoring runs"
 msgstr "İzleme çalışırken her {0} saniyede bir"
 
+#: src/lib/components/detector-verification.svelte
 #: src/lib/components/heartbeat-settings.svelte
 msgid "Off"
 msgstr "Kapalı"
@@ -4730,3 +4727,11 @@ msgstr "Bu kamerada bireylerin {0} adlı yerden çıktığı nokta aranıyor: ş
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "Bir bireyin {0} adlı yerden çıktığı noktaya, kapısının hemen dışına dokunun. Kameranın orada ilk kez gördüğü birey, {1} tarafından verilen adı alır. <0/>"
+
+#: src/lib/detections.ts
+msgid "Rejected by DINOv2"
+msgstr "DINOv2 tarafından reddedildi"
+
+#: src/lib/detections.ts
+msgid "Rejected by VLM"
+msgstr "VLM tarafından reddedildi"

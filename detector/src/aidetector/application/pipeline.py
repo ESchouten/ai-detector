@@ -1,14 +1,24 @@
+from dataclasses import dataclass, replace
+
 from aidetector.application.ports import (
+    EventValidator,
     ObjectDetector,
     PublishObservation,
     ReportStatus,
     SourceBatch,
     StatusEvent,
+    ValidationUnavailable,
     ignore_observation,
     ignore_status,
 )
 from aidetector.domain.events import EventAssembler
-from aidetector.domain.models import CompressImage, DetectionEvent, Observation
+from aidetector.domain.models import (
+    CompressImage,
+    DetectionEvent,
+    Observation,
+    ValidationResult,
+    ValidationStatus,
+)
 from aidetector.domain.policy import EventPolicy
 
 _DEFAULT_POLICY = EventPolicy()
@@ -61,3 +71,28 @@ class DetectionPipeline:
 
     def finish(self) -> list[DetectionEvent]:
         return self.events.finish()
+
+
+@dataclass(frozen=True, kw_only=True)
+class VerificationPipeline:
+    """Check completed events locally before any optional external verification."""
+
+    dino: EventValidator | None = None
+    vlm: EventValidator | None = None
+
+    @property
+    def enabled(self) -> bool:
+        return self.dino is not None or self.vlm is not None
+
+    def validate(self, event: DetectionEvent) -> ValidationResult:
+        result = ValidationResult(ValidationStatus.UNVALIDATED)
+        try:
+            if self.dino is not None:
+                result = self.dino.validate(event)
+            if result.status is ValidationStatus.UNVALIDATED and self.vlm is not None:
+                return replace(self.vlm.validate(event), dino=result.dino)
+        except ValidationUnavailable as error:
+            return ValidationResult(
+                ValidationStatus.FAILED, str(error), dino=result.dino
+            )
+        return result

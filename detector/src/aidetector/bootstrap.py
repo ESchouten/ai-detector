@@ -3,11 +3,14 @@ from collections.abc import Callable, Sequence
 from contextlib import ExitStack
 from dataclasses import replace
 from functools import partial
+from importlib import import_module
 from pathlib import Path
 from threading import Event
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from aidetector.adapters.diagnostics import log_detector_configuration
+from aidetector.adapters.dino import DinoValidator
 from aidetector.adapters.exporters.archive_metadata import recorded_sightings
 from aidetector.adapters.exporters.disk import DiskExporter
 from aidetector.adapters.exporters.telegram import TelegramExporter
@@ -32,9 +35,8 @@ from aidetector.adapters.media.images import EVENT_FRAME_JPEG_QUALITY, encode_jp
 from aidetector.adapters.sources.files import FileSource
 from aidetector.adapters.sources.streams import StreamPool, StreamSource
 from aidetector.application.delivery import Destination, EventDelivery
-from aidetector.application.pipeline import DetectionPipeline
+from aidetector.application.pipeline import DetectionPipeline, VerificationPipeline
 from aidetector.application.ports import (
-    EventValidator,
     ObjectDetector,
     PublishObservation,
     ReportStatus,
@@ -55,6 +57,9 @@ from aidetector.domain.models import Observation
 from aidetector.domain.policy import Cooldown, EventPolicy, ExportPolicy
 from aidetector.runtime import DetectorWorker, RunStats, run_detectors
 from aidetector.version import TYPE
+
+if TYPE_CHECKING:
+    from aidetector.adapters.inference.yolo import YoloDetector
 
 logger = logging.getLogger(__name__)
 
@@ -354,6 +359,89 @@ def _build_type(
     return "default", onnx
 
 
+def _dino_models(
+    config: Config,
+    config_directory: Path,
+    data_directory: Path,
+    likeness: EmbeddingModel | None,
+    report_status: ReportStatus,
+) -> dict[tuple[str, int | None], EmbeddingModel | None]:
+    # All event workers and picture selection share one CPU session per model and size.
+    embeddings: dict[tuple[str, int | None], EmbeddingModel | None] = {}
+    if config.individuals is not None:
+        pictures = config.individuals.pictures
+        embeddings[pictures.model, pictures.size] = likeness
+    for rule in config.detectors:
+        if rule.dino is None:
+            continue
+        key = (rule.dino.model, rule.dino.size)
+        if key in embeddings:
+            continue
+        ort = import_module("onnxruntime.capi.onnxruntime_pybind11_state")
+
+        try:
+            path = resolve_model_path(
+                rule.dino.model,
+                config_directory,
+                data_directory / "models",
+                report_status,
+            )
+            embeddings[key] = EmbeddingModel(
+                path, model_key(path), rule.dino.size, processor=True
+            )
+        except (
+            OSError,
+            ValueError,
+            RuntimeError,
+            ort.Fail,
+            ort.InvalidArgument,
+            ort.InvalidGraph,
+            ort.InvalidProtobuf,
+            ort.RuntimeException,
+            ort.NoSuchFile,
+            ort.NotImplemented,
+            ort.EPFail,
+        ) as error:
+            logger.warning(
+                "DINO could not start (%s: %s). Continuing with the configured detection rules.",
+                type(error).__name__,
+                error,
+            )
+            embeddings[key] = None
+    return embeddings
+
+
+def _event_labels(settings: DetectorConfig, detector: "YoloDetector") -> frozenset[str]:
+    """The classes a detector raises events for, which its local check judges."""
+    if settings.dino is None:
+        return frozenset()
+    return frozenset(name for name, _ in detector.classes.values())
+
+
+def _verification(
+    settings: DetectorConfig,
+    media: EventMedia,
+    embeddings: dict[tuple[str, int | None], EmbeddingModel | None],
+    data_directory: Path,
+    labels: frozenset[str],
+) -> VerificationPipeline:
+    dino = None
+    if settings.dino is not None:
+        dino = DinoValidator(
+            settings.dino,
+            embeddings[settings.dino.model, settings.dino.size],
+            data_directory / "detections",
+            settings.exporters.disk,
+            labels,
+        )
+    vlm = None
+    if settings.active_vlm:
+        from aidetector.adapters.vlm import VlmValidator
+
+        vlm = VlmValidator(settings.active_vlm, media)
+    return VerificationPipeline(dino=dino, vlm=vlm)
+
+
 def run_application(
     config: Config,
     config_directory: Path,
@@ -370,6 +458,9 @@ def run_application(
         )
     individuals_model, likeness, readers = _individuals_models(
         config.individuals, config_directory, data_directory, report_status
+    )
+    embeddings = _dino_models(
+        config, config_directory, data_directory, likeness, report_status
     )
     models = _model_requirements(config, individuals_model)
     build_type, onnx = _build_type(config.onnx, models)
@@ -431,6 +522,7 @@ def run_application(
             )
             resources.callback(source.close)
             detector: ObjectDetector | None = None
+            event_labels: frozenset[str] = frozenset()
             event_policy = EventPolicy()
             if settings.yolo is not None:
                 from aidetector.adapters.inference.yolo import open_detector
@@ -473,6 +565,7 @@ def run_application(
                         },
                     )
                 )
+                event_labels = _event_labels(settings, detector)
                 event_policy = EventPolicy(
                     min_frames=settings.yolo.frames_min,
                     max_duration=settings.yolo.time_max,
@@ -480,11 +573,9 @@ def run_application(
                     trailing_time=settings.yolo.include_trailing_time,
                 )
             media = EventMedia()
-            validator: EventValidator | None = None
-            if settings.active_vlm:
-                from aidetector.adapters.vlm import VlmValidator
-
-                validator = VlmValidator(settings.active_vlm, media)
+            verification = _verification(
+                settings, media, embeddings, data_directory, event_labels
+            )
             identifier = _identifier(
                 register,
                 settings,
@@ -510,7 +601,7 @@ def run_application(
                 ),
                 assemble_events=bool(
                     destinations
-                    or validator is not None
+                    or verification.enabled
                     or source_kind(settings.detection.source[0]) != "stream"
                 ),
                 compress_image=compress_frame,
@@ -521,14 +612,14 @@ def run_application(
                     settings.yolo.cooldown if settings.yolo is not None else 0,
                     min_frames=event_policy.min_frames,
                 ),
-                validator,
+                verification,
                 rule_status,
                 identifier,
             )
             logger.info(
                 "Detector-%d ready: validation %s; destinations: %s",
                 index,
-                "enabled" if validator is not None else "disabled",
+                "enabled" if verification.enabled else "disabled",
                 ", ".join(destination.name for destination in delivery.destinations)
                 or "none",
             )

@@ -1,6 +1,6 @@
 # AI Detector: the detector
 
-The Python detector reads cameras or recorded media, groups YOLO observations into events, optionally verifies them with a vision language model, and delivers them to disk, Telegram or HTTP endpoints.
+The Python detector reads cameras or recorded media, groups YOLO observations into events, can compare them with local reviews or verify them with a vision language model, and delivers them to disk, Telegram or HTTP endpoints.
 
 Most people use it through the [complete application](../README.md). This guide is for running it by itself and for working on it. Read [MIGRATION.md](MIGRATION.md) before replacing an existing installation.
 
@@ -94,9 +94,34 @@ All options are in [`config.schema.json`](../config/config.schema.json). Sources
 - An event needs `frames_min` observations containing a class outside its cooldown. Each observation counts once; context and observations containing only classes still in cooldown do not count. Approved and deliberately unvalidated events start cooldown for the classes outside cooldown, using each class's best qualifying observation. A class still in cooldown keeps its previous timer; rejected and failed events do not start cooldown.
 - Without `yolo`, each sampled frame goes straight to the verifier and the exporters, and disk files it under `unclassified` unless `directory` is set.
 
+### Local DINOv2 checks
+
+**Cow Catcher**, **Calving Catcher** (including **Low Power**) and **Calving Catcher Tailup** include a local check with an image model, which the preset supplies automatically. YOLO detections form an event before any verification runs. The check then looks at the strongest picture of every class in the event and at its first and last picture with a box, and judges every box in them. A local rejection skips the VLM and ordinary alerts. Disk keeps the recording by default.
+
+**A model trained with the detector.** A model trained on the same footage as the YOLO model judges each box by itself, from the first event on. A box counts as real when any class the detector raises alerts for reaches its `confidence` (0.5 by default, or a value per class; a class left out of such a map is not judged). So one sign of a calving taken for another still counts. The event is stopped only when every box in at least three pictures was judged and none counts as real. A box of a class the model does not name is never held against the event.
+
+Such a model is one ONNX file:
+
+| Part                                | Contract                                                                                                                                    |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Input                               | Float32 RGB pictures as N×3×H×W. With an open height and width, pictures are squares of `size`.                                             |
+| Output `scores`                     | N×C, one probability from 0 to 1 per name, not logits. Sigmoid is preferred: softmax divides a real event over classes that look alike.     |
+| Output `embedding`                  | N×D, or N×T×D with the picture's embedding first.                                                                                           |
+| Metadata `names`                    | A JSON list of the C class names, spelled as the YOLO model's. Other names, such as `background`, are allowed and never make an event real. |
+| Metadata `margin`                   | The share of a box's width and height added on each side of the pictures it was trained with, clipped to the frame. 0.35 without it.        |
+| Metadata `mean`, `std`, `letterbox` | As for [models that recognise individuals](ARCHITECTURE.md#individuals): ImageNet's normalisation and a stretched picture without them.     |
+
+Train it on what the detector will show it: the labelled boxes of the YOLO training set as examples of their class, and the boxes the trained YOLO model finds that match no label as examples of nothing, all cut out with the same margin. A model that breaks the contract is refused at startup with a warning, and detection continues without the check.
+
+**The camera's own reviews.** Any model's embeddings also compare a box with previous manual reviews from the same camera in the same recordings folder, whatever class they had. That needs at least three confirmed events and three false alarms (`examples_min`), and pictures with a single box. When every sampled picture favours one side by more than `margin_min` (0.05) and reaches `similarity_min` (0.85), the reviews decide, before the model: a farm can correct the model in both directions. These are initial cosine similarity thresholds with no probability calibration. Corrections and undo affect subsequent comparisons. A model without `names`, such as plain DINOv2 Small, only compares with reviews.
+
+A custom preset can use `"mode": "observe"` (the default if omitted) to record what the check would do without stopping anything; the bundled presets use `filter`. During evaluation, check [recording exports](../web/README.md#recordings) for both suppressed false alarms and real events that were missed. The filter can make mistakes.
+
+In `metadata.json`, `dino.source` says whether the `model` or the camera's `reviews` decided, and `dino.rule` identifies the model and the settings used for that event. Each item in `dino.samples` is one box: its time in seconds from the start of the event, its class, the model's `scores` and the similarities to confirmed events and false alarms. Inspect individual samples to see why an event was stopped.
+
 ### Verification
 
-`vlm` takes one entry or an ordered list. Only entries with a non-null `key` run; clearing the keys switches verification off and keeps prompts and models.
+`vlm` takes one entry or an ordered list. Only entries with a non-null `key` run. Clearing the keys disables the VLM step and retains the prompts and models. The local check follows its preset independently.
 
 | Field                 | Default             | Meaning                                                                                       |
 | --------------------- | ------------------- | --------------------------------------------------------------------------------------------- |
@@ -110,7 +135,7 @@ All options are in [`config.schema.json`](../config/config.schema.json). Sources
 
 The answer must be exactly one Boolean field, `detected`; a valid negative answer is final. Transient failures retry, invalid answers and permanent errors move to the next model, and a media encoding failure moves to the next entry. Media sent for verification has no overlays.
 
-The outcomes are **approved**, **rejected**, **unvalidated** (no verifier) and **failed** (no verifier could answer). A failed verification sends no notification; disk can keep it under `unvalidated` with `validation_error`.
+The outcomes are **approved**, **rejected**, **unvalidated** (no final verdict) and **failed** (no verifier could answer). A failed verification sends no notification; disk can keep it under `unvalidated` with `validation_error`.
 
 ### Delivery
 
@@ -270,7 +295,7 @@ That test follows one event from a temporary video to a real archive, with deter
 1. [CLI](src/aidetector/cli.py) and [bootstrap](src/aidetector/bootstrap.py): arguments, configuration, and construction of sources, models and destinations.
 2. [Runtime](src/aidetector/runtime.py): supervises processing and delivery, including failure and shutdown.
 3. [Pipeline](src/aidetector/application/pipeline.py) and [event assembler](src/aidetector/domain/events.py): batches become observations and events.
-4. [Delivery](src/aidetector/application/delivery.py): cooldown, verification, [individuals](src/aidetector/adapters/individuals/register.py) and destinations.
+4. [Delivery](src/aidetector/application/delivery.py): cooldown, [local DINO checks](src/aidetector/adapters/dino.py), verification, [individuals](src/aidetector/adapters/individuals/register.py) and destinations.
 5. [Disk archive](src/aidetector/adapters/exporters/disk.py): the files the web application reads.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) has the structure, the ownership rules and a table of [where each kind of change belongs](ARCHITECTURE.md#where-a-change-belongs). Read [AGENTS.md](AGENTS.md) before editing. A change to configuration or archive metadata needs regenerated schemas, and a note in [MIGRATION.md](MIGRATION.md) when someone upgrading must act.

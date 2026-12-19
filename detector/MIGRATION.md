@@ -2,6 +2,10 @@
 
 What someone replacing an older detector, or reading its files from other software, needs to know or do. Changes that need no action are in the Git history, not here.
 
+## Recordings with local checks
+
+Readers of `metadata.json` should allow an optional `dino` object, with the local check's decision, its `rule` and one entry per judged box in `samples`. Readers of an export ZIP should allow an optional `dino-evaluation.json` at its root. The folders on disk and in the ZIP are unchanged. See [recording exports](../web/README.md#recordings).
+
 ## What stays compatible
 
 - `config.json` keeps its top-level `detectors`, `onnx` and `health`, and gains an optional `individuals`. Sources, VLM configurations, model names and exporters accept one value or a list.

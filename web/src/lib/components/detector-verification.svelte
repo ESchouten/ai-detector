@@ -63,7 +63,7 @@
 					onchange={(event) => choose(event.currentTarget.value)}
 					{disabled}
 				>
-					<NativeSelect.Option value="">Off — alert on every detection</NativeSelect.Option>
+					<NativeSelect.Option value="">Off</NativeSelect.Option>
 					{#if active && !selected}
 						<NativeSelect.Option value="custom">Custom settings from JSON</NativeSelect.Option>
 					{/if}

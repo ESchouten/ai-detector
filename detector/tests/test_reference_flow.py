@@ -11,7 +11,7 @@ from aidetector.adapters.inference.onnx import InferenceOptions
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.sources.files import FileSource
 from aidetector.application.delivery import Destination, EventDelivery
-from aidetector.application.pipeline import DetectionPipeline
+from aidetector.application.pipeline import DetectionPipeline, VerificationPipeline
 from aidetector.bootstrap import run_application
 from aidetector.configuration import Config, DiskConfig
 from aidetector.domain.models import (
@@ -124,7 +124,7 @@ def test_video_to_validated_archive_uses_real_media_and_flushes_at_eof(
     delivery = EventDelivery(
         (Destination("disk", exporter, ExportPolicy()),),
         Cooldown(),
-        ApprovingValidator(),
+        VerificationPipeline(vlm=ApprovingValidator()),
     )
     completed = []
     try:

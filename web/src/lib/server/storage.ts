@@ -95,7 +95,7 @@ export async function clearModelCache(directory: string, config: Config): Promis
 	const models = path.join(directory, 'models');
 	const referenced = [
 		...config.detectors
-			.map((detector) => detector.yolo?.model)
+			.flatMap((detector) => [detector.yolo?.model, detector.dino?.model])
 			.filter((model): model is string => typeof model === 'string' && model.length > 0),
 		...identityModels(config.individuals)
 	];

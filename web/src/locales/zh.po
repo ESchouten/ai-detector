@@ -1213,10 +1213,6 @@ msgid "Custom settings from JSON"
 msgstr "来自 JSON 的自定义设置"
 
 #: src/lib/components/detector-verification.svelte
-msgid "Off — alert on every detection"
-msgstr "关闭：每次检测都发送通知"
-
-#: src/lib/components/detector-verification.svelte
 msgid "Check detections with"
 msgstr "复核检测所用的连接"
 
@@ -1676,6 +1672,7 @@ msgstr "正在调用 {0}"
 msgid "Every {0} seconds while monitoring runs"
 msgstr "监控运行期间每 {0} 秒一次"
 
+#: src/lib/components/detector-verification.svelte
 #: src/lib/components/heartbeat-settings.svelte
 msgid "Off"
 msgstr "关闭"
@@ -4709,3 +4706,11 @@ msgstr "正在此摄像头上查找个体从 {0} 出来的位置：目前已计 
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "点按个体从 {0} 出来的位置，就在门外。摄像头在那里首次看到的个体会得到 {1} 给出的名字。<0/>"
+
+#: src/lib/detections.ts
+msgid "Rejected by DINOv2"
+msgstr "已被 DINOv2 拒绝"
+
+#: src/lib/detections.ts
+msgid "Rejected by VLM"
+msgstr "已被 VLM 拒绝"

@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from aidetector.application.delivery import Destination, EventDelivery
+from aidetector.application.pipeline import VerificationPipeline
 from aidetector.application.ports import (
     DeliveryError,
     IdentificationUnavailable,
@@ -81,7 +82,7 @@ def test_connection_failures_and_recovery_report_status_without_exposing_credent
             ),
         ),
         Cooldown(),
-        validator,
+        VerificationPipeline(vlm=validator),
         statuses.append,
     )
     delivery.deliver(event())
@@ -127,7 +128,7 @@ def test_export_filters_combine_confidence_and_rejection_policy(
     delivery = EventDelivery(
         (Destination("disk", exporter, ExportPolicy(threshold, rejected)),),
         Cooldown(),
-        Validator(ValidationStatus.REJECTED),
+        VerificationPipeline(vlm=Validator(ValidationStatus.REJECTED)),
     )
     delivery.deliver(event())
     assert len(exporter.results) == exports
@@ -136,7 +137,7 @@ def test_export_filters_combine_confidence_and_rejection_policy(
 def test_cooldown_prevents_repeated_validation_calls(caplog):
     caplog.set_level("INFO")
     validator = Validator(ValidationStatus.APPROVED)
-    delivery = EventDelivery((), Cooldown(10), validator)
+    delivery = EventDelivery((), Cooldown(10), VerificationPipeline(vlm=validator))
     assert delivery.deliver(event(0)).result is not None
     assert delivery.deliver(event(9)).result is None
     assert delivery.deliver(event(10)).result is not None
@@ -160,7 +161,7 @@ def test_a_single_new_class_does_not_notify_during_another_class_cooldown(
             Destination("telegram", telegram, ExportPolicy()),
         ),
         Cooldown({"calf": 43200, "legs": 1800}, min_frames=10),
-        validator,
+        VerificationPipeline(vlm=validator),
     )
 
     def calving(second, legs_frames):
@@ -197,7 +198,7 @@ def test_a_single_new_class_does_not_notify_during_another_class_cooldown(
 )
 def test_rejection_or_unavailable_validation_does_not_consume_cooldown(outcome):
     validator = Validator(outcome)
-    delivery = EventDelivery((), Cooldown(10), validator)
+    delivery = EventDelivery((), Cooldown(10), VerificationPipeline(vlm=validator))
     delivery.deliver(event(0))
     delivery.deliver(event(1))
     assert validator.calls == 2
@@ -208,7 +209,9 @@ def test_delivery_failure_does_not_undo_acceptance_cooldown(verified):
     exporter = RecordingExporter(DeliveryError("HTTP status 503"))
     validator = Validator(ValidationStatus.APPROVED) if verified else None
     delivery = EventDelivery(
-        (Destination("webhook", exporter, ExportPolicy()),), Cooldown(10), validator
+        (Destination("webhook", exporter, ExportPolicy()),),
+        Cooldown(10),
+        VerificationPipeline(vlm=validator),
     )
 
     first = delivery.deliver(event(0))
@@ -227,7 +230,11 @@ def test_failed_validation_is_archived_but_does_not_notify():
             Destination("webhook", notification, ExportPolicy(export_rejected=True)),
         ),
         Cooldown(),
-        Validator(ValidationUnavailable("All configured models are unavailable")),
+        VerificationPipeline(
+            vlm=Validator(
+                ValidationUnavailable("All configured models are unavailable")
+            )
+        ),
     )
     assert delivery.deliver(event()).failures == 0
     assert notification.results == []
@@ -332,7 +339,7 @@ def test_rejected_events_are_not_identified():
     delivery = EventDelivery(
         (Destination("disk", exporter, ExportPolicy(export_rejected=True)),),
         Cooldown(),
-        Validator(ValidationStatus.REJECTED),
+        VerificationPipeline(vlm=Validator(ValidationStatus.REJECTED)),
         identifier=identifier,
     )
     delivery.deliver(event())
@@ -364,3 +371,47 @@ def test_a_fault_in_recognising_individuals_still_delivers_the_event(caplog):
         error="Recognising individuals failed: broken numbers"
     )
     assert "Traceback" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "decision, filtered, outcome",
+    [
+        ("likely_false", True, ValidationStatus.REJECTED),
+        ("likely_false", False, ValidationStatus.APPROVED),
+        ("learning", False, ValidationStatus.APPROVED),
+        ("uncertain", False, ValidationStatus.REJECTED),
+        ("unavailable", False, ValidationStatus.APPROVED),
+        ("likely_real", False, ValidationStatus.FAILED),
+    ],
+)
+def test_verification_runs_dino_before_vlm_and_keeps_each_result(
+    decision, filtered, outcome
+):
+    from aidetector.domain.models import DinoReview
+
+    steps = []
+    review = DinoReview(decision, filtered=filtered)
+    sample = event()
+
+    class Dino:
+        def validate(self, candidate):
+            assert candidate is sample
+            steps.append("dino")
+            return ValidationResult(
+                ValidationStatus.REJECTED if filtered else ValidationStatus.UNVALIDATED,
+                dino=review,
+            )
+
+    class Vlm:
+        def validate(self, candidate):
+            assert candidate is sample
+            steps.append("vlm")
+            if outcome is ValidationStatus.FAILED:
+                raise ValidationUnavailable("offline")
+            return ValidationResult(outcome)
+
+    result = VerificationPipeline(dino=Dino(), vlm=Vlm()).validate(sample)
+    assert steps == (["dino"] if filtered else ["dino", "vlm"])
+    assert result.status is outcome
+    assert result.dino == review
+    assert result.error == ("offline" if outcome is ValidationStatus.FAILED else None)

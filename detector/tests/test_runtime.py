@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from aidetector.application.delivery import Destination, EventDelivery
-from aidetector.application.pipeline import DetectionPipeline
+from aidetector.application.pipeline import DetectionPipeline, VerificationPipeline
 from aidetector.application.ports import (
     DeliveryError,
     SourceBatch,
@@ -159,7 +159,7 @@ def test_validation_failures_are_counted_without_stopping_later_events():
     detector = DetectorWorker(
         FiniteSource(3),
         DetectionPipeline(),
-        EventDelivery((), Cooldown(), UnavailableValidator()),
+        EventDelivery((), Cooldown(), VerificationPipeline(vlm=UnavailableValidator())),
     )
     stats = detector.run()
     assert stats.events == stats.validation_failures == 3

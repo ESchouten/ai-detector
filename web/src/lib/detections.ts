@@ -114,25 +114,36 @@ export const detectionFilterInput = v.object({
 export type DetectionFilter = v.InferOutput<typeof detectionFilterInput>;
 
 interface Verdict {
+	/** The original automatic rejection, when a person subsequently confirmed it. */
+	original?: string;
 	/** Who decided: the validator, or a person here or in Telegram. */
 	source: string;
 	/** Why the AI check gave no answer. */
 	failure?: string;
 }
 
-/** The outcome shown on a recording; unreviewed recordings have none. */
-export function recordingVerdict(
-	entry: Pick<Detection, 'stage' | 'review' | 'validation_error'>
-): Verdict | null {
+type VerdictInput = Pick<
+	Detection,
+	'stage' | 'review' | 'validation_error' | 'validated' | 'archiveStage' | 'dino'
+>;
+
+function rejectionSource(entry: VerdictInput): string | undefined {
+	if (entry.stage !== 'rejected' || entry.archiveStage !== 'rejected' || entry.validated !== false)
+		return;
+	if (entry.dino?.filtered) return 'Rejected by DINOv2';
+	return 'Rejected by VLM';
+}
+
+/** Only the false alarm view distinguishes the local check from later verification. */
+export function recordingVerdict(entry: VerdictInput, showRejectionSource = false): Verdict | null {
 	if (!entry.review && entry.validation_error)
 		return { source: 'Not checked', failure: entry.validation_error };
 	if (entry.stage === 'unvalidated') return null;
+	const original = showRejectionSource ? rejectionSource(entry) : undefined;
+	if (!entry.review) return { source: original ?? 'Checked by AI' };
 	return {
-		source: !entry.review
-			? 'Checked by AI'
-			: entry.review.source === 'telegram'
-				? 'Reviewed in Telegram'
-				: 'Reviewed by you'
+		source: entry.review.source === 'telegram' ? 'Reviewed in Telegram' : 'Reviewed by you',
+		...(original && { original })
 	};
 }
 

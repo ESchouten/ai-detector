@@ -105,7 +105,11 @@ export function modelAvailable(
 	signal: AbortSignal,
 	directory?: string
 ): Promise<boolean> {
-	return downloadable(detector.yolo?.model, signal, directory);
+	return Promise.all(
+		[detector.yolo?.model, detector.dino?.model].map((model) =>
+			downloadable(model, signal, directory)
+		)
+	).then((available) => available.every(Boolean));
 }
 
 /** Whether every model an identity preset names can be downloaded now (or is already cached). */
@@ -114,7 +118,7 @@ export async function identityAvailable(
 	signal: AbortSignal,
 	directory?: string
 ): Promise<boolean> {
-	const models = [...identityModels(individuals), detector?.yolo?.model];
+	const models = [...identityModels(individuals), detector?.yolo?.model, detector?.dino?.model];
 	return (await Promise.all(models.map((item) => downloadable(item, signal, directory)))).every(
 		Boolean
 	);

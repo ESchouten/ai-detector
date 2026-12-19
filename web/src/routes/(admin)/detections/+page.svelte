@@ -388,6 +388,7 @@
 					<div class="grid gap-x-4 gap-y-7 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
 						{#each recordings as entry (detectionKey(entry))}
 							<RecordingCard
+								showRejectionSource={stage === 'rejected'}
 								{entry}
 								colorSeed={recordingPresets[entry.type]}
 								onOpen={() => (viewing = detectionKey(entry))}
@@ -421,6 +422,7 @@
 </section>
 
 <RecordingViewer
+	showRejectionSource={stage === 'rejected'}
 	{entries}
 	bind:selected={viewing}
 	colorSeeds={recordingPresets}

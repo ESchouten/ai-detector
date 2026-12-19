@@ -1213,10 +1213,6 @@ msgid "Custom settings from JSON"
 msgstr "Własne ustawienia z JSON"
 
 #: src/lib/components/detector-verification.svelte
-msgid "Off — alert on every detection"
-msgstr "Wyłączona – powiadamiaj o każdym wykryciu"
-
-#: src/lib/components/detector-verification.svelte
 msgid "Check detections with"
 msgstr "Sprawdzaj wykrycia za pomocą"
 
@@ -1676,6 +1672,7 @@ msgstr "Wywoływany adres: {0}"
 msgid "Every {0} seconds while monitoring runs"
 msgstr "Co {0} s podczas monitorowania"
 
+#: src/lib/components/detector-verification.svelte
 #: src/lib/components/heartbeat-settings.svelte
 msgid "Off"
 msgstr "Wyłączony"
@@ -4770,3 +4767,11 @@ msgstr "Szukanie miejsca, w którym osobniki wychodzą z: {0} na tej kamerze: do
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "Dotknij miejsca, w którym osobnik wychodzi z: {0}, tuż za bramką. Osobnik, którego kamera po raz pierwszy zobaczy w tym miejscu, dostaje nazwę podaną przez: {1}. <0/>"
+
+#: src/lib/detections.ts
+msgid "Rejected by DINOv2"
+msgstr "Odrzucone przez DINOv2"
+
+#: src/lib/detections.ts
+msgid "Rejected by VLM"
+msgstr "Odrzucone przez VLM"

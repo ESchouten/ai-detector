@@ -21,6 +21,21 @@ from aidetector.configuration import (
 from tests.support.individuals import READER_RULES, cow
 
 
+def test_tracking_is_one_value_for_every_class_or_a_value_per_class():
+    assert YoloConfig(model="barn.pt").followed == frozenset()
+    # Every class followed, as before: none is kept out of events.
+    assert YoloConfig(model="barn.pt", tracking=True).followed == frozenset()
+    mixed = YoloConfig(
+        model="barn.pt", task="segment", tracking={"cow": True, "mounting": False}
+    )
+    assert mixed.followed == {"cow"}
+    assert mixed.outlines_tracks
+    with pytest.raises(ValidationError, match="at least one class"):
+        YoloConfig(model="barn.pt", tracking={"cow": False})
+    with pytest.raises(ValidationError, match="confidence map"):
+        YoloConfig(model="barn.pt", tracking={"cow": True}, confidence={"legs": 0.6})
+
+
 def test_scalar_and_list_representations_normalize_at_boundary():
     one = DetectorConfig.model_validate(
         {

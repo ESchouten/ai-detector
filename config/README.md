@@ -30,6 +30,8 @@ A second file named after a preset, with a mode before `.json`, is one of that p
 | Default         | `calving-catcher.json`           | second          | 10                               |
 | Low Power       | `calving-catcher.low-power.json` | 5 seconds       | 5                                |
 
+A preset may include a `dino` block; no bundled preset has one yet. The preset controls local filtering independently of the optional VLM connection. The detector processes `yolo` first, then checks eligible events with `dino`, then calls the configured `vlm` only for events that continued. See [local DINOv2 checks](../detector/README.md#local-dinov2-checks).
+
 A mode file without a preset of that name is an ordinary preset. Versions from before presets had modes list every mode file as a preset of its own.
 
 A preset contains only detector settings: model, watched classes, event rules and delivery defaults. Cameras are added first, and selecting them in the detector step supplies `detection.source`. Everything else follows the [configuration schema](config.schema.json).

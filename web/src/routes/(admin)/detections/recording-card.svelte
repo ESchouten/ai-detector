@@ -7,17 +7,19 @@
 	import { recordingMedia } from '$lib/components/recording-viewer.svelte';
 
 	let {
+		showRejectionSource = false,
 		entry,
 		colorSeed,
 		onOpen,
 		onReview
 	}: {
+		showRejectionSource?: boolean;
 		entry: Detection;
 		colorSeed?: string;
 		onOpen: () => void;
 		onReview: (entry: Detection) => void;
 	} = $props();
-	const verdict = $derived(recordingVerdict(entry));
+	const verdict = $derived(recordingVerdict(entry, showRejectionSource));
 	const time = $derived(timeOfDay(entry.start));
 	const dismissed = $derived(entry.stage === 'rejected');
 	// A recognised individual by name, otherwise the names it resembles most.
@@ -79,6 +81,7 @@
 			<!-- Separate pieces, so each is a whole phrase to translate; the gaps supply the spaces. -->
 			<p class="flex flex-wrap gap-x-1 text-xs text-muted-foreground">
 				{#if verdict}<span>{verdict.source}</span><span aria-hidden="true">·</span>{/if}
+				{#if verdict?.original}<span>{verdict.original}</span><span aria-hidden="true">·</span>{/if}
 				<span>{percent(entry.confidence)} confidence</span>
 			</p>
 			{#if individuals.length}

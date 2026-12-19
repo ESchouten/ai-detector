@@ -191,3 +191,89 @@ def test_confidence_thresholds_include_equality_and_support_no_model():
     assert not confidence_matches({}, 0.1)
     assert confidence_matches({"cow": 0.8, "horse": 0.3}, {"cow": 0.8})
     assert not confidence_matches({"cow": 0.8}, {"horse": 0.5})
+
+
+@pytest.mark.parametrize(
+    "negative,positive,offset,decision,filtered",
+    [
+        (0.875, 0.5, 2, "likely_false", True),
+        (0.874, 0.5, 2, "uncertain", False),
+        (1.0, 0.875, 2, "uncertain", False),
+        (1.0, 0, 1, "likely_false", False),
+    ],
+)
+def test_dino_requires_three_distinct_times_and_each_frames_margin(
+    negative, positive, offset, decision, filtered
+):
+    from aidetector.domain.models import DinoReview, DinoRule, DinoSample
+    from aidetector.domain.policy import score_dino
+
+    rule = DinoRule("test", "filter", {}, 3, 0.875, 0.125)
+    samples = (
+        DinoSample(0, "mounting", {}, 0, 1),
+        DinoSample(1, "mounting", {}, 0, 1),
+        DinoSample(offset, "mounting", {}, positive, negative),
+    )
+    result = score_dino(DinoReview("learning", rule=rule), rule, samples)
+    assert result.decision == decision
+    assert result.filtered is filtered
+    assert result.source == (None if decision == "uncertain" else "reviews")
+    assert result.samples == samples
+    assert result.negative_similarity > rule.similarity_min
+
+
+@pytest.mark.parametrize(
+    "scores,similarities,decision,source",
+    [
+        # Below every class's confidence in every box: false.
+        ([{"a": 0.49, "b": 0.69}] * 3, None, "likely_false", "model"),
+        # A confidence is reached from the value itself, by any class, once.
+        (
+            [{"a": 0.49, "b": 0.7}, {"a": 0, "b": 0}, {"a": 0, "b": 0}],
+            None,
+            "likely_real",
+            "model",
+        ),
+        (
+            [{"a": 0.5, "b": 0}, {"a": 0, "b": 0}, {"a": 0, "b": 0}],
+            None,
+            "likely_real",
+            "model",
+        ),
+        # A box the model could not judge is not held against the event.
+        ([{"a": 0, "b": 0}, {}, {"a": 0, "b": 0}], None, "learning", None),
+        ([{"a": 0.9, "b": 0}, {}, {}], None, "likely_real", "model"),
+        # Clear reviews go before the model, either way.
+        ([{"a": 0.9, "b": 0}] * 3, (0, 1), "likely_false", "reviews"),
+        ([{"a": 0, "b": 0}] * 3, (1, 0), "likely_real", "reviews"),
+        # Unclear reviews leave it to the model, and say so without one.
+        ([{"a": 0, "b": 0}] * 3, (0.9, 0.9), "likely_false", "model"),
+        ([{}] * 3, (0.9, 0.9), "uncertain", None),
+    ],
+)
+def test_dino_model_judges_every_box_and_clear_reviews_go_first(
+    scores, similarities, decision, source
+):
+    from aidetector.domain.models import DinoReview, DinoRule, DinoSample
+    from aidetector.domain.policy import score_dino
+
+    rule = DinoRule("test", "filter", {"a": 0.5, "b": 0.7}, 3, 0.875, 0.125)
+    samples = tuple(
+        DinoSample(offset, "a", judged, *(similarities or (None, None)))
+        for offset, judged in enumerate(scores)
+    )
+    result = score_dino(DinoReview("learning", rule=rule), rule, samples)
+    assert (result.decision, result.source) == (decision, source)
+    assert result.filtered is (decision == "likely_false")
+    assert (result.positive_similarity is None) is (similarities is None)
+    observed = score_dino(
+        DinoReview("learning"),
+        DinoRule("test", "observe", rule.confidence, 3, 0.875, 0.125),
+        samples,
+    )
+    assert (observed.decision, observed.filtered) == (decision, False)
+    # Two boxes of one picture are one moment, not the three a filter needs.
+    crowded = tuple(
+        DinoSample(min(s.offset_seconds, 1), "a", s.scores) for s in samples
+    )
+    assert not score_dino(DinoReview("learning"), rule, crowded).filtered

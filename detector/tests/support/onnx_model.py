@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import onnx
 from onnx import TensorProto, helper, numpy_helper
@@ -7,16 +9,22 @@ MASKS = 32
 PROTOTYPES = 16
 
 
-def write_detection_model(path, box=(10, 10, 40, 50), segment=False):
+def write_detection_model(path, box=(10, 10, 40, 50), segment=False, *, detail=None):
     """A real, tiny ONNX graph with Ultralytics' exported detection contract.
 
     Segmenting, the box's mask fills the box.
     """
-    row = [*box, 0.9, 0, *([1.0] * MASKS if segment else [])]
+    coefficients = [1.0] * MASKS if segment else []
+    rows = [[*box, 0.9, 0, *coefficients]]
+    names = {0: "cow"}
+    if detail is not None:
+        names[1], detail_box = detail
+        rows.insert(0, [*detail_box, 0.95, 1, *coefficients])
+    shape = [len(rows), len(rows[0])]
     initializers = [
         numpy_helper.from_array(np.array([0], dtype=np.int64), "batch_index"),
-        numpy_helper.from_array(np.array([1, len(row)], dtype=np.int64), "box_shape"),
-        numpy_helper.from_array(np.array([[row]], dtype=np.float32), "box"),
+        numpy_helper.from_array(np.array(shape, dtype=np.int64), "box_shape"),
+        numpy_helper.from_array(np.array([rows], dtype=np.float32), "box"),
     ]
     nodes = [
         helper.make_node("Shape", ["images"], ["input_shape"]),
@@ -25,9 +33,7 @@ def write_detection_model(path, box=(10, 10, 40, 50), segment=False):
         helper.make_node("Expand", ["box", "output_shape"], ["output0"]),
     ]
     outputs = [
-        helper.make_tensor_value_info(
-            "output0", TensorProto.FLOAT, ["batch", 1, len(row)]
-        )
+        helper.make_tensor_value_info("output0", TensorProto.FLOAT, ["batch", *shape])
     ]
     if segment:
         shape = [1, MASKS, PROTOTYPES, PROTOTYPES]
@@ -67,7 +73,7 @@ def write_detection_model(path, box=(10, 10, 40, 50), segment=False):
             "stride": "32",
             "batch": "2",
             "imgsz": "[64, 64]",
-            "names": "{0: 'cow'}",
+            "names": str(names),
             "end2end": "True",
             "args": "{'dynamic': True}",
         },
@@ -117,6 +123,50 @@ def write_embedding_model(path, size=32, metadata=None):
     )
     if metadata:
         helper.set_model_props(model, metadata)
+    onnx.checker.check_model(model)
+    onnx.save(model, path)
+
+
+def write_event_model(
+    path, names, *, size=32, scale=1.0, outputs=("embedding", "scores"), **metadata
+):
+    """A real, tiny model that also judges a picture: its embedding is the
+    mean of every colour channel, and the score of each name the mean of the
+    channel in its place, red first. It takes pictures as they are, from 0 to
+    1, so a picture of one colour scores 1 for that colour's class."""
+    graph = helper.make_graph(
+        [
+            helper.make_node(
+                "ReduceMean", ["images"], [outputs[0]], axes=[2, 3], keepdims=0
+            ),
+            helper.make_node("Gather", [outputs[0], "places"], ["shares"], axis=1),
+            helper.make_node("Mul", ["shares", "scale"], [outputs[1]]),
+        ],
+        "event-contract",
+        [
+            helper.make_tensor_value_info(
+                "images", TensorProto.FLOAT, ["batch", 3, size, size]
+            )
+        ],
+        [
+            helper.make_tensor_value_info(outputs[0], TensorProto.FLOAT, ["batch", 3]),
+            helper.make_tensor_value_info(
+                outputs[1], TensorProto.FLOAT, ["batch", len(names)]
+            ),
+        ],
+        initializer=[
+            numpy_helper.from_array(np.arange(len(names), dtype=np.int64), "places"),
+            numpy_helper.from_array(np.array(scale, np.float32), "scale"),
+        ],
+    )
+    model = helper.make_model(
+        graph, opset_imports=[helper.make_opsetid("", 13)], ir_version=9
+    )
+    helper.set_model_props(
+        model,
+        {"names": json.dumps(names), "mean": "0,0,0", "std": "1,1,1"}
+        | {key: str(value) for key, value in metadata.items()},
+    )
     onnx.checker.check_model(model)
     onnx.save(model, path)
 

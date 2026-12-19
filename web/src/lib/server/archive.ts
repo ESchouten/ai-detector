@@ -42,6 +42,28 @@ interface CachedSummary {
 	checked: number;
 	review: ManualReview | null;
 	individuals: RecordedIndividual[];
+	dinoFiltered?: boolean;
+}
+
+// Keep damaged files available for export, but never trust their labels for training.
+export function dinoExportMetadata(content: string | undefined): Metadata | undefined {
+	if (content === undefined) return;
+	try {
+		const value: unknown = JSON.parse(content);
+		if (validateMetadata(value) && value.dino?.filtered !== undefined) return value;
+	} catch (error) {
+		if (!(error instanceof SyntaxError)) throw error;
+	}
+	return undefined;
+}
+
+function dinoFiltered(value: unknown): boolean | undefined {
+	return value &&
+		typeof value === 'object' &&
+		'filtered' in value &&
+		typeof value.filtered === 'boolean'
+		? value.filtered
+		: undefined;
 }
 
 function parseIndividuals(value: unknown): RecordedIndividual[] {
@@ -65,6 +87,7 @@ export async function archivePath(root: string, ...segments: string[]): Promise<
 }
 
 export interface ArchiveLocation {
+	dinoFiltered?: boolean;
 	type: string;
 	stage: Stage;
 	archiveStage: Stage;
@@ -218,7 +241,12 @@ export class DetectionArchive {
 					})
 				)
 					continue;
-				locations.push({ ...address, stage: effectiveStage, review });
+				locations.push({
+					...address,
+					stage: effectiveStage,
+					review,
+					dinoFiltered: summary.dinoFiltered
+				});
 			}
 		}
 		return locations;
@@ -253,7 +281,8 @@ export class DetectionArchive {
 			);
 		this.eventIds.set(detectionKey(location), metadata.event_id ?? undefined);
 		this.warnings.delete(detectionKey(location));
-		return { ...metadata, ...location };
+		const { type, stage, archiveStage, review, timestamp } = location;
+		return { ...metadata, type, stage, archiveStage, review, timestamp };
 	}
 
 	private cachedSummary(address: RecordingAddress): Promise<CachedSummary> {
@@ -266,10 +295,12 @@ export class DetectionArchive {
 	private async readSummary(address: RecordingAddress): Promise<CachedSummary> {
 		let review: ManualReview | null = null;
 		let individuals: RecordedIndividual[] = [];
+		let filtered: boolean | undefined;
 		try {
 			const { metadata } = await this.readMetadata(address);
 			review = v.parse(savedReview, metadata.review) ?? null;
 			individuals = parseIndividuals(metadata.individuals);
+			filtered = dinoFiltered(metadata.dino);
 		} catch (error) {
 			if (!(
 				isMissingFile(error) ||
@@ -278,7 +309,12 @@ export class DetectionArchive {
 			))
 				throw error;
 		}
-		const summary: CachedSummary = { checked: Date.now(), review, individuals };
+		const summary: CachedSummary = {
+			checked: Date.now(),
+			review,
+			individuals,
+			dinoFiltered: filtered
+		};
 		this.reviews.set(detectionKey(address), summary);
 		return summary;
 	}
@@ -402,7 +438,8 @@ export class DetectionArchive {
 		this.reviews.set(detectionKey(address), {
 			checked: Date.now(),
 			review,
-			individuals: parseIndividuals(metadata.individuals)
+			individuals: parseIndividuals(metadata.individuals),
+			dinoFiltered: dinoFiltered(metadata.dino)
 		});
 	}
 }

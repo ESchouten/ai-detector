@@ -1,4 +1,4 @@
-"""Run an ONNX embedding model on pictures of individuals.
+"""Run an ONNX image model on pictures: of individuals, or of an event's boxes.
 
 The model takes float32 RGB pictures as N×3×H×W and returns one embedding per
 picture as N×D, or one per token as N×T×D, of which the first is the
@@ -8,11 +8,18 @@ comma-separated values each on the 0 to 1 scale, for the normalisation it was
 trained with; ImageNet's are used otherwise. A picture is stretched to the
 model's size, unless the metadata sets `letterbox`, a grey from 0 to 255: then
 it keeps its proportions, centred on that grey, as the model was trained.
+
+A model that also judges what a picture shows names its classes in the
+metadata's `names`, a JSON list, and has two named outputs: `embedding`, as
+above, and `scores`, N×C with one probability from 0 to 1 per name. Its
+metadata may set `margin`, the share of a box's width and height that was
+added on each side of the pictures it was trained with.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 from collections.abc import Sequence
 from importlib import import_module
@@ -27,6 +34,7 @@ logger = logging.getLogger(__name__)
 
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
+BOX_MARGIN = 0.35
 
 
 def input_size(path: str) -> int:
@@ -72,6 +80,20 @@ def _triple(metadata: dict[str, str], key: str, default: tuple[float, ...]):
     if len(values) != 3:
         raise ValueError(f"The individuals model's {key} needs three values")
     return np.asarray(values, np.float32)
+
+
+def _names(metadata: dict[str, str]) -> tuple[str, ...]:
+    if "names" not in metadata:
+        return ()
+    names = json.loads(metadata["names"])
+    if (
+        not isinstance(names, list)
+        or not names
+        or not all(isinstance(name, str) and name for name in names)
+        or len(set(names)) != len(names)
+    ):
+        raise ValueError("The model's names must be a JSON list of distinct classes")
+    return tuple(names)
 
 
 def _accelerator_errors() -> tuple[type[BaseException], ...]:
@@ -162,6 +184,16 @@ class EmbeddingModel:
         self._std = _triple(metadata, "std", IMAGENET_STD)
         letterbox = metadata.get("letterbox")
         self._letterbox = None if letterbox is None else int(letterbox)
+        self.names = _names(metadata)
+        self.margin = float(metadata.get("margin", BOX_MARGIN))
+        if self.margin < 0:
+            raise ValueError("The model's margin cannot be negative")
+        outputs = [output.name for output in self._session.get_outputs()]
+        if self.names and not {"embedding", "scores"} <= set(outputs):
+            raise ValueError(
+                "A model with names needs outputs called embedding and scores"
+            )
+        self._outputs = ["embedding", "scores"] if self.names else outputs[:1]
         logger.info(
             "Embedding model %s ready (%dx%d, %s)",
             self.key,
@@ -169,6 +201,9 @@ class EmbeddingModel:
             self._size[1],
             "stretched" if self._letterbox is None else f"letterbox={self._letterbox}",
         )
+        if self.names:
+            # Find a model that breaks its contract now, not at the first event.
+            self.infer([np.full((*self._size[::-1], 3), 114, np.uint8)])
 
     def _pixels(self, image: NDArray[np.uint8]) -> NDArray[np.float32]:
         height, width = image.shape[:2]
@@ -190,16 +225,20 @@ class EmbeddingModel:
         rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB).astype(np.float32) / 255
         return ((rgb - self._mean) / self._std).transpose(2, 0, 1)
 
-    def embed(self, images: Sequence[NDArray[np.uint8]]) -> NDArray[np.float32]:
-        """L2-normalised embeddings of BGR pictures, one row each."""
+    def infer(
+        self, images: Sequence[NDArray[np.uint8]]
+    ) -> tuple[NDArray[np.float32], NDArray[np.float32] | None]:
+        """L2-normalised embeddings of BGR pictures, one row each, and the
+        probability of each of the model's names, for a model that has them."""
         pixels = np.stack([self._pixels(image) for image in images])
         size = self._batch or len(pixels)
-        vectors = np.concatenate(
-            [
-                self._session.run(None, {self._input: pixels[start : start + size]})[0]
-                for start in range(0, len(pixels), size)
-            ]
-        ).astype(np.float32)
+        runs = [
+            self._session.run(
+                self._outputs, {self._input: pixels[start : start + size]}
+            )
+            for start in range(0, len(pixels), size)
+        ]
+        vectors = np.concatenate([run[0] for run in runs]).astype(np.float32)
         if vectors.ndim == 3:
             vectors = vectors[:, 0]
         norms = np.linalg.norm(vectors, axis=1, keepdims=True)
@@ -214,4 +253,19 @@ class EmbeddingModel:
                 len(vectors),
             )
             vectors[broken], norms[broken] = 0, 1
-        return vectors / norms
+        if not self.names:
+            return vectors / norms, None
+        scores = np.concatenate([run[1] for run in runs]).astype(np.float32)
+        # Scores on another scale would read as always or never sure.
+        if (
+            scores.shape != (len(images), len(self.names))
+            or not ((scores >= 0) & (scores <= 1)).all()
+        ):
+            raise ValueError(
+                "The model's scores must be one probability per name for each picture"
+            )
+        return vectors / norms, scores
+
+    def embed(self, images: Sequence[NDArray[np.uint8]]) -> NDArray[np.float32]:
+        """L2-normalised embeddings of BGR pictures, one row each."""
+        return self.infer(images)[0]

@@ -20,7 +20,18 @@ export type Confidence =
 			 */
 			[k: string]: number;
 	  };
-export type Tracking = boolean;
+/**
+ * Follow every class, or say per class: a class set to true is followed for the live view and identities and starts no events, and the other classes start events without being followed.
+ */
+export type Tracking =
+	| boolean
+	| {
+			/**
+			 * This interface was referenced by `undefined`'s JSON-Schema definition
+			 * via the `patternProperty` "\S".
+			 */
+			[k: string]: boolean;
+	  };
 export type TimeMax = number;
 export type Timeout = number;
 export type Cooldown =
@@ -35,9 +46,27 @@ export type Cooldown =
 export type IncludeTrailingTime = number;
 export type FramesMin = number;
 export type Imgsz = number;
+export type Model1 = string;
+export type Size = number;
+export type Mode = 'observe' | 'filter';
+/**
+ * The model's score from which a box counts as real, for every class it shares with the detector or per class. A class left out of a map is not judged.
+ */
+export type Confidence1 =
+	| number
+	| {
+			/**
+			 * This interface was referenced by `undefined`'s JSON-Schema definition
+			 * via the `patternProperty` "\S".
+			 */
+			[k: string]: number;
+	  };
+export type ExamplesMin = number;
+export type SimilarityMin = number;
+export type MarginMin = number;
 export type Vlm = VLMConfig | VLMConfig[] | null;
 export type Prompt = string;
-export type Model1 = string | string[];
+export type Model2 = string | string[];
 export type Key = string | null;
 export type Url = string | null;
 export type Strategy = 'IMAGE' | 'VIDEO';
@@ -45,7 +74,7 @@ export type CropPadding = number;
 export type Timeout1 = number;
 export type Attempts = number;
 export type Disk = DiskConfig | DiskConfig[] | null;
-export type Confidence1 =
+export type Confidence2 =
 	| number
 	| {
 			/**
@@ -63,7 +92,7 @@ export type ExportRejected = boolean;
 export type Directory = string | null;
 export type Strategy1 = 'ALL' | 'BEST';
 export type Telegram = TelegramConfig | TelegramConfig[] | null;
-export type Confidence2 =
+export type Confidence3 =
 	| number
 	| {
 			/**
@@ -95,7 +124,7 @@ export type Headers1 = {
 	[k: string]: string;
 } | null;
 export type Body = string | null;
-export type Confidence3 =
+export type Confidence4 =
 	| number
 	| {
 			/**
@@ -133,7 +162,7 @@ export type Interval1 = number;
 /**
  * ONNX embedding model that recognises individuals, as a path or an http(s) URL ending in .onnx. Without one, an individual has the name a person or a provider gave it for as long as it is tracked.
  */
-export type Model2 = string | null;
+export type Model3 = string | null;
 /**
  * Detection classes whose tracked objects are individuals.
  */
@@ -197,7 +226,7 @@ export type LineMargin = number;
 /**
  * How sure the reader must be of the character of a name it is least sure of, for the read to count.
  */
-export type Confidence4 = number;
+export type Confidence5 = number;
 /**
  * Pictures a name must be read on so, to be the individual's name.
  */
@@ -281,11 +310,11 @@ export type MovedMax = number;
 /**
  * ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It runs on the processor and need not know the individuals; the numbers below belong to it.
  */
-export type Model3 = string;
+export type Model4 = string;
 /**
  * Side, in pixels, of the square pictures the model is given, for a model that takes pictures of any size.
  */
-export type Size = number | null;
+export type Size1 = number | null;
 /**
  * Seconds it is followed after it came by a name.
  */
@@ -341,6 +370,7 @@ export interface Config {
 export interface DetectorConfig {
 	detection: SourceConfig;
 	yolo?: YoloConfig | null;
+	dino?: DinoConfig | null;
 	vlm?: Vlm;
 	exporters?: ExportersConfig | null;
 }
@@ -377,9 +407,25 @@ export interface YoloConfig {
 	frames_min?: FramesMin;
 	imgsz?: Imgsz;
 }
+/**
+ * Check an event's boxes locally with an image model, before any VLM.
+ *
+ * A model trained on the detector's classes judges the boxes by itself. Any
+ * model's embeddings compare them with previous manual reviews from the same
+ * camera and recordings folder.
+ */
+export interface DinoConfig {
+	model: Model1;
+	size?: Size;
+	mode?: Mode;
+	confidence?: Confidence1;
+	examples_min?: ExamplesMin;
+	similarity_min?: SimilarityMin;
+	margin_min?: MarginMin;
+}
 export interface VLMConfig {
 	prompt: Prompt;
-	model?: Model1;
+	model?: Model2;
 	key?: Key;
 	url?: Url;
 	headers?: Headers;
@@ -397,14 +443,14 @@ export interface ExportersConfig {
 	webhook?: Webhook;
 }
 export interface DiskConfig {
-	confidence?: Confidence1;
+	confidence?: Confidence2;
 	crop_padding?: CropPadding1;
 	export_rejected?: ExportRejected;
 	directory?: Directory;
 	strategy?: Strategy1;
 }
 export interface TelegramConfig {
-	confidence?: Confidence2;
+	confidence?: Confidence3;
 	crop_padding?: CropPadding2;
 	export_rejected?: ExportRejected1;
 	include_image?: IncludeImage;
@@ -435,7 +481,7 @@ export interface WebhookConfig {
 	timeout?: Timeout3;
 	headers?: Headers1;
 	body?: Body;
-	confidence?: Confidence3;
+	confidence?: Confidence4;
 	crop_padding?: CropPadding3;
 	export_rejected?: ExportRejected2;
 	include_image?: IncludeImage1;
@@ -465,7 +511,7 @@ export interface HealthcheckConfig {
  * Follow individuals of tracked classes and say who each is, in every detector.
  */
 export interface IndividualsConfig {
-	model?: Model2;
+	model?: Model3;
 	labels: Labels;
 	precision?: Precision;
 	providers?: ProvidersConfig;
@@ -539,7 +585,7 @@ export interface ReaderConfig {
 	lines_confidence: LinesConfidence;
 	margin: Margin;
 	line_margin: LineMargin;
-	confidence: Confidence4;
+	confidence: Confidence5;
 	reads_min: ReadsMin;
 	kept_max: KeptMax;
 }
@@ -578,8 +624,8 @@ export interface FindingConfig {
  * Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are.
  */
 export interface PicturesConfig {
-	model: Model3;
-	size?: Size;
+	model: Model4;
+	size?: Size1;
 	visit: VisitConfig;
 	alike_max: AlikeMax;
 }

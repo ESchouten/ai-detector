@@ -1,8 +1,10 @@
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { RecordingExportFilter } from '../detections.ts';
+import { DinoEvaluation } from './dino-evaluation.ts';
 import {
 	archivePath,
+	dinoExportMetadata,
 	type ArchiveLocation,
 	type DetectionArchive,
 	type IndividualNameLookup
@@ -14,6 +16,41 @@ const PHOTO_FILES = new Set(['clean.jpg', 'metadata.json']);
 
 function photosNotice(): string {
 	return 'This export holds the original photos only: pictures with boxes and video clips were left out.\n';
+}
+
+function includeFile(name: string, photosOnly: boolean): boolean {
+	if (photosOnly) return PHOTO_FILES.has(name);
+	return name === 'metadata.json' || path.extname(name).toLowerCase() in MEDIA_TYPES;
+}
+
+// The evaluation counts the metadata the ZIP holds, even if a review changed since the listing.
+async function* recording(
+	directory: string,
+	location: ArchiveLocation,
+	photosOnly: boolean,
+	collision: boolean,
+	evaluation: DinoEvaluation
+): AsyncGenerator<ZipEntry> {
+	const { type, stage, archiveStage, timestamp } = location;
+	const folder = await archivePath(directory, type, archiveStage, timestamp);
+	// Older archives can have the same timestamp in different stages. Reviewing must not overwrite either in the ZIP.
+	const target = path.posix.join(
+		'detections',
+		type,
+		stage,
+		collision ? `${timestamp}-${archiveStage}` : timestamp
+	);
+	let content: string | undefined;
+	for (const entry of await readdir(folder, { withFileTypes: true })) {
+		if (!entry.isFile() || !includeFile(entry.name, photosOnly)) continue;
+		const name = path.posix.join(target, entry.name);
+		const file = await archivePath(folder, entry.name);
+		if (entry.name === 'metadata.json' && location.dinoFiltered !== undefined) {
+			content = await readFile(file, 'utf8');
+			yield { name, content };
+		} else yield { name, file };
+	}
+	if (location.dinoFiltered !== undefined) evaluation.record(dinoExportMetadata(content));
 }
 
 async function* recordingFiles(
@@ -41,32 +78,17 @@ the original images or video frames before using them to train a model.
 This export does not include application settings or camera login details.
 `
 	};
+	const evaluation = new DinoEvaluation();
+	const key = ({ type, stage, timestamp }: ArchiveLocation) =>
+		path.posix.join(type, stage, timestamp);
 	const names = new Map<string, number>();
-	for (const { type, stage, timestamp } of locations) {
-		const name = path.posix.join(type, stage, timestamp);
-		names.set(name, (names.get(name) ?? 0) + 1);
+	for (const item of locations) names.set(key(item), (names.get(key(item)) ?? 0) + 1);
+	for (const item of locations) {
+		yield* recording(directory, item, photosOnly, names.get(key(item))! > 1, evaluation);
 	}
-	for (const { type, stage, archiveStage, timestamp } of locations) {
-		const folder = await archivePath(directory, type, archiveStage, timestamp);
-		// Older archives can have the same timestamp in different stages. Reviewing must not overwrite either in the ZIP.
-		const uniqueTimestamp =
-			names.get(path.posix.join(type, stage, timestamp))! > 1
-				? `${timestamp}-${archiveStage}`
-				: timestamp;
-		const target = path.posix.join('detections', type, stage, uniqueTimestamp);
-		const entries = await readdir(folder, { withFileTypes: true });
-		for (const entry of entries) {
-			if (!entry.isFile() || (photosOnly && !PHOTO_FILES.has(entry.name))) continue;
-			if (
-				entry.name !== 'metadata.json' &&
-				!(path.extname(entry.name).toLowerCase() in MEDIA_TYPES)
-			)
-				continue;
-			yield {
-				name: path.posix.join(target, entry.name),
-				file: await archivePath(directory, type, archiveStage, timestamp, entry.name)
-			};
-		}
+	const report = evaluation.report();
+	if (report.recordings) {
+		yield { name: 'dino-evaluation.json', content: JSON.stringify(report, null, 2) + '\n' };
 	}
 }
 

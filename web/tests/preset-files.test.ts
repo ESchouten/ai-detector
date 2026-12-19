@@ -81,6 +81,12 @@ test('bundled preset files preserve their models, options and recording destinat
 	for (const preset of presets) {
 		const raw = JSON.parse(await readFile(path.join(directory, `${preset.id}.json`), 'utf8'));
 		assert.deepEqual(preset.detector.yolo, raw.yolo);
+		// No bundled preset checks events locally until a trained model is measured.
+		assert.equal(preset.detector.dino, undefined);
+		if (preset.id !== 'general') {
+			assert.ok(preset.detector.vlm?.[0]?.prompt);
+			assert.equal(preset.detector.vlm?.[0]?.key, null);
+		}
 		assert.deepEqual(preset.detector.exporters?.disk, [raw.exporters.disk]);
 		assert.deepEqual(preset.telegram, raw.exporters.telegram);
 		assert.deepEqual(preset.detector.detection, { ...raw.detection, source: [] });

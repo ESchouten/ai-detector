@@ -1213,10 +1213,6 @@ msgid "Custom settings from JSON"
 msgstr "Свои настройки из JSON"
 
 #: src/lib/components/detector-verification.svelte
-msgid "Off — alert on every detection"
-msgstr "Выключена: уведомлять о каждом обнаружении"
-
-#: src/lib/components/detector-verification.svelte
 msgid "Check detections with"
 msgstr "Проверять обнаружения через"
 
@@ -1676,6 +1672,7 @@ msgstr "Вызов {0}"
 msgid "Every {0} seconds while monitoring runs"
 msgstr "Каждые {0} с во время наблюдения"
 
+#: src/lib/components/detector-verification.svelte
 #: src/lib/components/heartbeat-settings.svelte
 msgid "Off"
 msgstr "Выключен"
@@ -4770,3 +4767,11 @@ msgstr "Поиск места, где особи выходят из {0} на э
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "Коснитесь места, где особь выходит из {0}, сразу за воротами. Особь, которую камера впервые увидит там, получает имя от {1}. <0/>"
+
+#: src/lib/detections.ts
+msgid "Rejected by DINOv2"
+msgstr "Отклонено DINOv2"
+
+#: src/lib/detections.ts
+msgid "Rejected by VLM"
+msgstr "Отклонено VLM"

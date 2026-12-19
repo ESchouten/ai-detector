@@ -25,9 +25,12 @@ from aidetector.adapters.inference.yolo import (
     open_detector,
     resolve_classes,
 )
+from aidetector.application.pipeline import DetectionPipeline
+from aidetector.application.ports import SourceBatch
 from aidetector.bootstrap import run_application
-from aidetector.configuration import Config, YoloConfig
+from aidetector.configuration import Config, OnnxConfig, YoloConfig
 from aidetector.domain.models import Frame
+from aidetector.domain.policy import EventPolicy
 from tests.support.onnx_model import write_detection_model
 
 
@@ -157,6 +160,94 @@ class Model:
     def track(self, **kwargs):
         self.calls.append(kwargs)
         return [result([[1, 2, 3, 4, 0.9, 0]]) for _ in kwargs["source"].sources]
+
+
+def test_an_unknown_followed_class_fails_at_model_load():
+    with pytest.raises(ValueError, match="Unknown YOLO classes: calf"):
+        YoloDetector(
+            Model(),
+            YoloConfig(model="barn.pt", tracking={"calf": True}),
+            ("pen",),
+            InferenceOptions(),
+        )
+
+
+def test_a_tracking_map_keeps_untracked_detections_on_the_first_frame_and_ages_empty_frames():
+    class MixedModel(Model):
+        boxes = [[5, 6, 9, 10, 0.9, 1], [1, 1, 50, 50, 0.93, 0]]
+
+        def predict(self, **kwargs):
+            self.calls.append(kwargs)
+            return [result(self.boxes) for _ in kwargs["source"]]
+
+    model = MixedModel()
+    detector = YoloDetector(
+        model,
+        YoloConfig(model="barn.pt", tracking={"cow": True}),
+        ("a", "b"),
+        InferenceOptions(),
+    )
+    initial = detector.detect({"a": (frame(),), "b": (frame(),)})
+    assert len(model.calls) == 1
+    assert model.calls[0]["batch"] == 2
+    assert model.calls[0]["classes"] == [0, 1]
+    assert initial["a"][0].boxes[0].track_id is None
+    first = initial["a"][0].boxes[1].track_id
+    other = initial["b"][0].boxes[1].track_id
+    assert first is not None and other is not None
+    model.boxes = []
+    for i in range(1, 34):
+        assert detector.detect({"a": (frame(i),)})["a"][0].boxes == ()
+    model.boxes = [[2, 2, 51, 51, 0.9, 0]]
+    detector.detect({"a": (frame(34),)})
+    final = detector.detect({"b": (frame(35),), "a": (frame(35),)})
+    assert final["a"][0].boxes[0].track_id not in {None, first}
+    assert final["b"][0].boxes[0].track_id == other
+
+
+def test_mixed_segmentation_keeps_masks_for_identity_and_only_details_in_events(
+    tmp_path,
+):
+    path = tmp_path / "mixed.onnx"
+    write_detection_model(path, segment=True, detail=("waterbag", (32, 38, 48, 54)))
+    settings = YoloConfig(
+        model=str(path),
+        task="segment",
+        imgsz=64,
+        tracking={"cow": True, "waterbag": False},
+        confidence={"cow": 0.3, "waterbag": 0.4},
+    )
+    onnx = OnnxConfig(provider="CPUExecutionProvider")
+    models = (ModelRequirements(str(path), image_size=64, batch_size=1),)
+    live = []
+    with inference_runtime(onnx, models, "default") as options:
+        with open_detector(
+            settings,
+            onnx,
+            ("pen",),
+            "default",
+            options,
+            tmp_path,
+            outlined=frozenset({"cow"}),
+        ) as detector:
+            pipeline = DetectionPipeline(
+                detector,
+                EventPolicy(min_frames=1),
+                publish_observation=lambda source, obs: live.append(obs),
+                followed=settings.followed,
+            )
+            pipeline.process(SourceBatch({"pen": (frame(), frame(1))}))
+            [event] = pipeline.finish()
+    [latest] = live
+    (cow,) = [b for b in latest.boxes if b.label == "cow"]
+    assert cow.track_id is not None
+    assert cow.outline and min(x for x, _ in cow.outline) < 20
+    assert event.best.confidence == {"waterbag": pytest.approx(0.95)}
+    for obs in event.observations:
+        [detail] = obs.boxes
+        assert detail.label == "waterbag"
+        assert detail.track_id is None and not detail.outline
+        assert obs.enclosing_box.x1 == 32
 
 
 @pytest.mark.parametrize(

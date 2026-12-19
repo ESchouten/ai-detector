@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     import numpy as np
@@ -121,9 +121,66 @@ class ValidationStatus(StrEnum):
 
 
 @dataclass(frozen=True)
+class DinoRule:
+    """Identify the model and thresholds used when the event occurred.
+
+    `confidence` holds, per class the model judges for this detector, the
+    score from which a box counts as real. It is empty for a model that only
+    gives embeddings.
+    """
+
+    model_key: str | None
+    mode: Literal["observe", "filter"]
+    confidence: Mapping[str, float]
+    examples_min: int
+    similarity_min: float
+    margin_min: float
+
+
+@dataclass(frozen=True)
+class DinoSample:
+    """One box of a sampled observation, timed from the start of the event.
+
+    `scores` are the model's for the classes it judges, empty when it cannot
+    judge a box of this label. The similarities are to the camera's reviewed
+    recordings, absent when they were not compared.
+    """
+
+    offset_seconds: float
+    label: str
+    scores: Mapping[str, float] = field(default_factory=dict)
+    positive_similarity: float | None = None
+    negative_similarity: float | None = None
+
+
+@dataclass(frozen=True)
+class DinoReview:
+    """Independent advice, kept even when it did not decide delivery.
+
+    `source` says what the decision rests on: the camera's reviewed
+    recordings, or else the model's own class scores.
+    """
+
+    decision: Literal[
+        "likely_false", "likely_real", "uncertain", "learning", "unavailable"
+    ]
+    filtered: bool = False
+    source: Literal["model", "reviews"] | None = None
+    label: str | None = None
+    positives: int = 0
+    negatives: int = 0
+    frames: int = 0
+    positive_similarity: float | None = None
+    negative_similarity: float | None = None
+    rule: DinoRule | None = None
+    samples: tuple[DinoSample, ...] = ()
+
+
+@dataclass(frozen=True)
 class ValidationResult:
     status: ValidationStatus
     error: str | None = None
+    dino: DinoReview | None = None
 
     @property
     def validated(self) -> bool | None:

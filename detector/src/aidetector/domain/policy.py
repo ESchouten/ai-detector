@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from aidetector.domain.models import (
     DetectionEvent,
+    DinoReview,
+    DinoRule,
+    DinoSample,
     EventResult,
     Observation,
     ValidationResult,
@@ -34,6 +37,65 @@ class EventPolicy:
     max_duration: float = 60
     inactivity_timeout: float = 5
     trailing_time: float = 1
+
+
+def score_dino(
+    review: DinoReview, rule: DinoRule, samples: tuple[DinoSample, ...]
+) -> DinoReview:
+    """Decide from every sampled box. The averages are descriptive.
+
+    The camera's own reviewed recordings go first when every box was compared
+    with them and all agree. Otherwise the model decides: the event is false
+    when it judged every box and none reaches a class's confidence, and real
+    as soon as one does. A box it cannot judge is never held against the event.
+    """
+
+    def supports(match: float | None, other: float | None) -> bool:
+        return (
+            match is not None
+            and other is not None
+            and match >= rule.similarity_min
+            and match - other > rule.margin_min
+        )
+
+    def real(sample: DinoSample) -> bool:
+        return any(
+            score >= rule.confidence[label] for label, score in sample.scores.items()
+        )
+
+    if not samples:
+        return replace(review, decision="unavailable")
+    decision, source = review.decision, None
+    if all(supports(s.negative_similarity, s.positive_similarity) for s in samples):
+        decision, source = "likely_false", "reviews"
+    elif all(supports(s.positive_similarity, s.negative_similarity) for s in samples):
+        decision, source = "likely_real", "reviews"
+    elif any(real(s) for s in samples):
+        decision, source = "likely_real", "model"
+    elif all(s.scores for s in samples):
+        decision, source = "likely_false", "model"
+    elif any(s.positive_similarity is not None for s in samples):
+        decision = "uncertain"
+    compared = [
+        (s.positive_similarity, s.negative_similarity)
+        for s in samples
+        if s.positive_similarity is not None and s.negative_similarity is not None
+    ]
+    frames = len({s.offset_seconds for s in samples})
+    return replace(
+        review,
+        decision=decision,
+        source=source,
+        filtered=rule.mode == "filter" and decision == "likely_false" and frames >= 3,
+        frames=frames,
+        samples=samples,
+        positive_similarity=sum(yes for yes, _ in compared) / len(compared)
+        if compared
+        else None,
+        negative_similarity=sum(no for _, no in compared) / len(compared)
+        if compared
+        else None,
+    )
 
 
 @dataclass(frozen=True)

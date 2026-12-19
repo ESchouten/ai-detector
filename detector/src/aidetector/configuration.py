@@ -33,6 +33,7 @@ SourceList = Annotated[
 ]
 ProbabilityMap = Annotated[dict[NonEmptyString, Probability], Field(min_length=1)]
 DurationMap = Annotated[dict[NonEmptyString, Duration], Field(min_length=1)]
+TrackingMap = Annotated[dict[NonEmptyString, bool], Field(min_length=1)]
 # Two numbers, written so that the schema gives both coordinates a type.
 Point = Annotated[tuple[Probability, ...], Field(min_length=2, max_length=2)]
 Area = Annotated[
@@ -130,7 +131,12 @@ class YoloConfig(_ConfigModel):
     model: NonEmptyString
     task: Literal["detect", "segment"] = "detect"
     confidence: Probability | ProbabilityMap = 0
-    tracking: bool = False
+    tracking: bool | TrackingMap = Field(
+        default=False,
+        description="Follow every class, or say per class: a class set to true "
+        "is followed for the live view and identities and starts no events, and "
+        "the other classes start events without being followed.",
+    )
     time_max: PositiveDuration = 60
     timeout: Duration = 5
     cooldown: Duration | DurationMap = 0
@@ -138,10 +144,30 @@ class YoloConfig(_ConfigModel):
     frames_min: PositiveInt = 3
     imgsz: PositiveInt = 640
 
+    @model_validator(mode="after")
+    def followed_classes(self) -> YoloConfig:
+        if isinstance(self.tracking, dict):
+            if not self.followed:
+                raise ValueError("A tracking map must follow at least one class")
+            if isinstance(self.confidence, dict) and not self.followed <= set(
+                self.confidence
+            ):
+                raise ValueError(
+                    "A followed class must be selected by the confidence map"
+                )
+        return self
+
+    @property
+    def followed(self) -> frozenset[str]:
+        """The classes a tracking map follows, which start no events."""
+        if isinstance(self.tracking, dict):
+            return frozenset(name for name, follow in self.tracking.items() if follow)
+        return frozenset()
+
     @property
     def outlines_tracks(self) -> bool:
         """Follows objects and outlines them, as recognising individuals needs."""
-        return self.tracking and self.task == "segment"
+        return bool(self.tracking) and self.task == "segment"
 
 
 class SourceConfig(_ConfigModel):
@@ -337,11 +363,51 @@ class HealthcheckConfig(HttpConfig):
     timeout: PositiveDuration = 5
 
 
+def _onnx_file(value: str) -> str:
+    url = urlsplit(value)
+    path = url.path if url.scheme in {"http", "https"} else value
+    if Path(path).suffix.lower() != ".onnx":
+        raise ValueError("The model must be an ONNX file")
+    return value
+
+
+OnnxFile = Annotated[NonEmptyString, AfterValidator(_onnx_file)]
+
+
+class DinoConfig(_ConfigModel):
+    """Check an event's boxes locally with an image model, before any VLM.
+
+    A model trained on the detector's classes judges the boxes by itself. Any
+    model's embeddings compare them with previous manual reviews from the same
+    camera and recordings folder.
+    """
+
+    model: OnnxFile
+    size: PositiveInt = 224
+    mode: Literal["observe", "filter"] = "observe"
+    confidence: Probability | ProbabilityMap = Field(
+        default=0.5,
+        description="The model's score from which a box counts as real, for "
+        "every class it shares with the detector or per class. A class left "
+        "out of a map is not judged.",
+    )
+    examples_min: Annotated[int, Field(ge=1, le=32)] = 3
+    similarity_min: Probability = 0.85
+    margin_min: Probability = 0.05
+
+
 class DetectorConfig(_ConfigModel):
     detection: SourceConfig
     yolo: YoloConfig | None = None
+    dino: DinoConfig | None = None
     vlm: tuple[VLMConfig, ...] = ()
     exporters: ExportersConfig = Field(default_factory=ExportersConfig)
+
+    @model_validator(mode="after")
+    def dino_needs_boxes(self) -> DetectorConfig:
+        if self.dino is not None and self.yolo is None:
+            raise ValueError("DINO event checks need YOLO detection boxes")
+        return self
 
     @property
     def active_vlm(self) -> tuple[VLMConfig, ...]:
@@ -360,17 +426,6 @@ class DetectorConfig(_ConfigModel):
     @classmethod
     def normalize_exporters(cls, value: object) -> object:
         return {} if value is None else value
-
-
-def _onnx_file(value: str) -> str:
-    url = urlsplit(value)
-    path = url.path if url.scheme in {"http", "https"} else value
-    if Path(path).suffix.lower() != ".onnx":
-        raise ValueError("A model for recognising individuals must be an ONNX file")
-    return value
-
-
-OnnxFile = Annotated[NonEmptyString, AfterValidator(_onnx_file)]
 
 
 class ReaderConfig(_ConfigModel):

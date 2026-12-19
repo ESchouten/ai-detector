@@ -367,6 +367,15 @@ def test_a_confidence_for_a_class_the_model_does_not_name_is_refused(tmp_path):
         validator(tmp_path, confidence={"mounting": 0.5})
 
 
+def test_a_model_that_names_none_of_the_detectors_classes_says_so(tmp_path, caplog):
+    with caplog.at_level("INFO"):
+        validator(tmp_path, names=NAMES)
+    assert "The DINO model judges mounting, calf" in caplog.text
+    caplog.clear()
+    validator(tmp_path, names=("Mounting",))
+    assert "judges none of the detector's classes: it names Mounting" in caplog.text
+
+
 def test_missing_model_keeps_the_event_eligible(tmp_path):
     config = DinoConfig(model="local.onnx", mode="filter")
     result = DinoValidator(config, None, tmp_path, MOUNTS, WATCHED).validate(

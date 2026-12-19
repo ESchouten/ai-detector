@@ -159,6 +159,14 @@ class DinoValidator:
             }
         else:
             confidence = {name: config.confidence for name in names if name in labels}
+        if names and not confidence:
+            # A name spelled unlike the detector's would otherwise pass unseen.
+            logger.warning(
+                "The DINO model judges none of the detector's classes: it names %s",
+                ", ".join(names),
+            )
+        elif names:
+            logger.info("The DINO model judges %s", ", ".join(confidence))
         self.rule = DinoRule(
             model_key=model.key if model else None,
             mode=config.mode,

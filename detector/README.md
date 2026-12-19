@@ -105,7 +105,7 @@ Such a model is one ONNX file:
 | Part                                | Contract                                                                                                                                    |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Input                               | Float32 RGB pictures as N×3×H×W. With an open height and width, pictures are squares of `size`.                                             |
-| Output `scores`                     | N×C, one probability from 0 to 1 per name. Softmax or sigmoid, not logits.                                                                  |
+| Output `scores`                     | N×C, one probability from 0 to 1 per name, not logits. Sigmoid is preferred: softmax divides a real event over classes that look alike.     |
 | Output `embedding`                  | N×D, or N×T×D with the picture's embedding first.                                                                                           |
 | Metadata `names`                    | A JSON list of the C class names, spelled as the YOLO model's. Other names, such as `background`, are allowed and never make an event real. |
 | Metadata `margin`                   | The share of a box's width and height added on each side of the pictures it was trained with, clipped to the frame. 0.35 without it.        |

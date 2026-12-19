@@ -21,10 +21,6 @@ export type Confidence =
 			[k: string]: number;
 	  };
 export type Tracking = boolean;
-/**
- * Track only this class with ByteTrack and reserve it for live view and identity. Other selected classes trigger events without tracking.
- */
-export type TrackOnly = string | null;
 export type TimeMax = number;
 export type Timeout = number;
 export type Cooldown =
@@ -393,7 +389,6 @@ export interface YoloConfig {
 	task?: Task;
 	confidence?: Confidence;
 	tracking?: Tracking;
-	track_only?: TrackOnly;
 	time_max?: TimeMax;
 	timeout?: Timeout;
 	cooldown?: Cooldown;

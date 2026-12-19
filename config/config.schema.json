@@ -1580,21 +1580,6 @@
           "title": "Tracking",
           "type": "boolean"
         },
-        "track_only": {
-          "anyOf": [
-            {
-              "minLength": 1,
-              "pattern": "\\S",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Track only this class with ByteTrack and reserve it for live view and identity. Other selected classes trigger events without tracking.",
-          "title": "Track Only"
-        },
         "time_max": {
           "default": 60,
           "exclusiveMinimum": 0,

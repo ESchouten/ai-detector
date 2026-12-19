@@ -282,7 +282,7 @@ def _open_places(
     ]
 
 
-def _identifiers(
+def _identifier(
     register: Register | None,
     settings: DetectorConfig,
     sources: Sequence[str],
@@ -290,10 +290,12 @@ def _identifiers(
     followed: frozenset[str],
     places: Callable[[str, str], list[ProviderPlace]],
     resources: ExitStack,
-) -> tuple[TrackIdentifier | None, TrackIdentifier | InsideIdentifier | None]:
-    """Choose who follows live tracks and who names individuals in events."""
+) -> TrackIdentifier | InsideIdentifier | None:
+    """Who names a detector's events: the detector itself when it follows
+    individuals, and otherwise one that follows them on a source they share,
+    for the individuals inside the events' boxes."""
     if register is None or settings.yolo is None:
-        return None, None
+        return None
     if settings.yolo.outlines_tracks:
         follower = TrackIdentifier(
             register,
@@ -309,12 +311,10 @@ def _identifiers(
             followers.setdefault(source, follower)
         # After the register's own closing was registered, so before it runs.
         resources.callback(follower.close)
-        if settings.yolo.track_only is not None:
-            return follower, InsideIdentifier(dict.fromkeys(sources, follower))
-        return follower, follower
+        return follower
     if followed.intersection(settings.detection.source):
-        return None, InsideIdentifier(followers)
-    return None, None
+        return InsideIdentifier(followers)
+    return None
 
 
 def _publisher(
@@ -413,10 +413,9 @@ def _dino_models(
 
 def _event_labels(settings: DetectorConfig, detector: "YoloDetector") -> frozenset[str]:
     """The classes a detector raises events for, which its local check judges."""
-    if settings.dino is None or settings.yolo is None:
+    if settings.dino is None:
         return frozenset()
-    names = frozenset(name for name, _ in detector.classes.values())
-    return names - {settings.yolo.track_only}
+    return frozenset(name for name, _ in detector.classes.values())
 
 
 def _verification(
@@ -577,7 +576,7 @@ def run_application(
             verification = _verification(
                 settings, media, embeddings, data_directory, event_labels
             )
-            follower, identifier = _identifiers(
+            identifier = _identifier(
                 register,
                 settings,
                 source.sources,
@@ -598,7 +597,7 @@ def run_application(
                     preview,
                     f"detector-{index}",
                     source.sources,
-                    follower,
+                    identifier if isinstance(identifier, TrackIdentifier) else None,
                 ),
                 assemble_events=bool(
                     destinations
@@ -606,7 +605,6 @@ def run_application(
                     or source_kind(settings.detection.source[0]) != "stream"
                 ),
                 compress_image=compress_frame,
-                track_only=settings.yolo.track_only if settings.yolo else None,
             )
             delivery = EventDelivery(
                 destinations,

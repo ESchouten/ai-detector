@@ -382,10 +382,8 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
     assert "Naming the individuals that leave Robot 1, Robot 2 on camera" in logs
 
 
-@pytest.mark.parametrize("mixed", [False, True])
 def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
     tmp_path,
-    mixed,
 ):
     from tests.support.onnx_model import write_detection_model, write_embedding_model
 
@@ -393,12 +391,7 @@ def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
     image = np.full((64, 64, 3), 90, dtype=np.uint8)
     image[6:58, 6:58] = (40, 160, 200)
     write_still_video(source, image)
-    write_detection_model(
-        tmp_path / "model.onnx",
-        box=(6, 6, 58, 58),
-        segment=True,
-        detail=("mounting", (1, 1, 62, 62)) if mixed else None,
-    )
+    write_detection_model(tmp_path / "model.onnx", box=(6, 6, 58, 58), segment=True)
     write_embedding_model(tmp_path / "likeness.onnx", size=None)
     (tmp_path / "config.json").write_text(
         json.dumps(
@@ -414,7 +407,6 @@ def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
                             "imgsz": 64,
                             "frames_min": 1,
                             "tracking": True,
-                            **({"track_only": "cow"} if mixed else {}),
                         },
                         "exporters": {"disk": {}},
                     }
@@ -427,21 +419,12 @@ def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
 
     assert process.returncode == 0, process.stderr
     assert "without a model that recognises them" in process.stderr
-    label = "mounting" if mixed else "cow"
-    [path] = tmp_path.glob(f"detections/{label}/unvalidated/*/metadata.json")
-    metadata = json.loads(path.read_text())
-    assert set(metadata["confidences"]) == {label}
-    [individual] = metadata["individuals"]
+    [path] = tmp_path.glob("detections/cow/unvalidated/*/metadata.json")
+    [individual] = json.loads(path.read_text())["individuals"]
     assert (individual["name"], individual["candidates"]) == (None, [])
     sighting = tmp_path / "individuals" / "sightings" / individual["sighting"]
-    # ByteTrack activates on the first frame of the two-frame clip. The
-    # standard tracker waits for the second before publishing the track.
-    expected_crops = 2 if mixed else 1
-    record = json.loads((sighting / "sighting.json").read_text())
-    assert record["label"] == "cow"
-    assert record["crops"] == len(record["outlines"]) == expected_crops
     assert sorted(path.name for path in sighting.iterdir()) == [
-        *(f"crop-{i + 1}.jpg" for i in range(expected_crops)),
+        "crop-1.jpg",
         "sighting.json",
     ]
 

@@ -35,30 +35,12 @@ class DetectionPipeline:
         publish_observation: PublishObservation = ignore_observation,
         assemble_events: bool = True,
         compress_image: CompressImage | None = None,
-        track_only: str | None = None,
     ):
         self.detector = detector
         self.events = EventAssembler(policy, compress_image=compress_image)
         self.report_status = report_status
         self.publish_observation = publish_observation
         self.assemble_events = assemble_events
-        self.track_only = track_only
-
-    def _event_observations(
-        self, observations: tuple[Observation, ...]
-    ) -> tuple[Observation, ...]:
-        """Publish all tracks live, but keep them out of event scores and crops."""
-        label = self.track_only
-        if label is None:
-            return observations
-        return tuple(
-            replace(
-                obs,
-                confidence={k: v for k, v in obs.confidence.items() if k != label},
-                boxes=tuple(box for box in obs.boxes if box.label != label),
-            )
-            for obs in observations
-        )
 
     def process(self, batch: SourceBatch) -> list[DetectionEvent]:
         if self.detector is None:
@@ -78,11 +60,7 @@ class DetectionPipeline:
                 self.publish_observation(source, observations[-1])
                 self.report_status(StatusEvent("inference", source))
                 if self.assemble_events:
-                    completed.extend(
-                        self.events.observe(
-                            source, self._event_observations(observations)
-                        )
-                    )
+                    completed.extend(self.events.observe(source, observations))
         if not self.assemble_events:
             return completed
         if batch.advance_to is not None:

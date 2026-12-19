@@ -9,22 +9,16 @@ MASKS = 32
 PROTOTYPES = 16
 
 
-def write_detection_model(path, box=(10, 10, 40, 50), segment=False, *, detail=None):
+def write_detection_model(path, box=(10, 10, 40, 50), segment=False):
     """A real, tiny ONNX graph with Ultralytics' exported detection contract.
 
     Segmenting, the box's mask fills the box.
     """
-    coefficients = [1.0] * MASKS if segment else []
-    rows = [[*box, 0.9, 0, *coefficients]]
-    names = {0: "cow"}
-    if detail is not None:
-        names[1], detail_box = detail
-        rows.insert(0, [*detail_box, 0.95, 1, *coefficients])
-    shape = [len(rows), len(rows[0])]
+    row = [*box, 0.9, 0, *([1.0] * MASKS if segment else [])]
     initializers = [
         numpy_helper.from_array(np.array([0], dtype=np.int64), "batch_index"),
-        numpy_helper.from_array(np.array(shape, dtype=np.int64), "box_shape"),
-        numpy_helper.from_array(np.array([rows], dtype=np.float32), "box"),
+        numpy_helper.from_array(np.array([1, len(row)], dtype=np.int64), "box_shape"),
+        numpy_helper.from_array(np.array([[row]], dtype=np.float32), "box"),
     ]
     nodes = [
         helper.make_node("Shape", ["images"], ["input_shape"]),
@@ -33,7 +27,9 @@ def write_detection_model(path, box=(10, 10, 40, 50), segment=False, *, detail=N
         helper.make_node("Expand", ["box", "output_shape"], ["output0"]),
     ]
     outputs = [
-        helper.make_tensor_value_info("output0", TensorProto.FLOAT, ["batch", *shape])
+        helper.make_tensor_value_info(
+            "output0", TensorProto.FLOAT, ["batch", 1, len(row)]
+        )
     ]
     if segment:
         shape = [1, MASKS, PROTOTYPES, PROTOTYPES]
@@ -73,7 +69,7 @@ def write_detection_model(path, box=(10, 10, 40, 50), segment=False, *, detail=N
             "stride": "32",
             "batch": "2",
             "imgsz": "[64, 64]",
-            "names": str(names),
+            "names": "{0: 'cow'}",
             "end2end": "True",
             "args": "{'dynamic': True}",
         },

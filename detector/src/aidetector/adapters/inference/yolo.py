@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import pathlib
-from argparse import Namespace
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from datetime import datetime
@@ -33,8 +32,6 @@ from aidetector.domain.models import Area, BoundingBox, Frame, Observation, insi
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
-    from ultralytics.trackers.byte_tracker import BYTETracker
-
     from aidetector.adapters.inference.prepared_engines import EnginePreparation
 
 
@@ -71,47 +68,12 @@ class InMemoryStreamBatch(LoadStreams):
         pass
 
 
-class ClassTracker:
-    """Keep the original detection order and masks while tracking one class."""
-
-    def __init__(self, class_id: int, settings: Namespace):
-        from ultralytics.trackers.byte_tracker import BYTETracker
-
-        self.class_id = class_id
-        self.tracker: BYTETracker = BYTETracker(settings)
-
-    def ids(self, boxes: Boxes) -> dict[int, int]:
-        data = boxes.numpy()
-        indices = np.flatnonzero(data.cls == self.class_id)
-        # An empty selection still advances this camera's lost-track lifetime.
-        tracks = self.tracker.update(data[indices])
-        # ByteTrack returns xyxy, track id, score, class and index in its input.
-        return {int(indices[int(row[-1])]): int(row[4]) for row in tracks}
-
-
-def _class_trackers(
-    classes: dict[int, tuple[str, float]], label: str, sources: tuple[str, ...]
-) -> dict[str, ClassTracker]:
-    from ultralytics.utils import YAML
-    from ultralytics.utils.checks import check_yaml
-
-    ids = {name: index for index, (name, _) in classes.items()}
-    if label not in ids:
-        raise ValueError(
-            f"Unknown track_only class: {label}. Available: {', '.join(ids)}"
-        )
-    settings = Namespace(**YAML.load(check_yaml("bytetrack.yaml")))
-    return {source: ClassTracker(ids[label], settings) for source in sources}
-
-
 def map_observations(
     result: Results,
     frames: tuple[Frame, ...],
     classes: dict[int, tuple[str, float]],
     area: Area | None = None,
     outlined: frozenset[str] = frozenset(),
-    *,
-    tracker: ClassTracker | None = None,
 ) -> tuple[Observation, ...]:
     """Map the boxes that count: of a watched class, and centred in the area if any.
 
@@ -124,9 +86,7 @@ def map_observations(
     outlines = result.masks.xy if outlined and result.masks is not None else None
     # Detect and segment results always have boxes; the SDK annotation spans all tasks.
     # Transfer once: reading individual GPU scalars repeatedly synchronizes MPS/CUDA.
-    detections = cast(Boxes, result.boxes).cpu()
-    ids = tracker.ids(detections) if tracker else {}
-    for index, box in enumerate(detections):
+    for index, box in enumerate(cast(Boxes, result.boxes).cpu()):
         class_id = int(box.cls.item())
         configured = classes.get(class_id)
         if configured is None:
@@ -140,7 +100,7 @@ def map_observations(
             area, (x1 + x2) / 2 / width, (y1 + y2) / 2 / height
         ):
             continue
-        track_id = int(box.id.item()) if box.id is not None else ids.get(index)
+        track_id = int(box.id.item()) if box.id is not None else None
         outline: tuple[tuple[int, int], ...] = ()
         if outlines is not None and track_id is not None and name in outlined:
             points = np.rint(outlines[index]).astype(int).tolist()
@@ -195,11 +155,6 @@ class YoloDetector:
         self.sources = sources
         self.areas = areas or {}
         self.classes = resolve_classes(model.names, config.confidence)
-        self.class_trackers = (
-            _class_trackers(self.classes, config.track_only, sources)
-            if config.track_only is not None
-            else {}
-        )
         self._arguments: dict[str, Any] = {
             "conf": min(threshold for _, threshold in self.classes.values()),
             "classes": list(self.classes),
@@ -220,7 +175,7 @@ class YoloDetector:
 
     def detect(self, frames: Frames) -> dict[str, tuple[Observation, ...]]:
         started = perf_counter()
-        if self.tracking and not self.class_trackers:
+        if self.tracking:
             sources = self.sources
             placeholder = np.zeros_like(next(iter(frames.values()))[-1].image)
             rates = [REPEATED] * len(sources)
@@ -268,7 +223,6 @@ class YoloDetector:
                 self.classes,
                 self.areas.get(source),
                 self.outlined,
-                tracker=self.class_trackers.get(source),
             )
             for source, result in zip(sources, results, strict=True)
             if source in frames

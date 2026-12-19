@@ -4728,10 +4728,6 @@ msgstr "Bu kamerada bireylerin {0} adlı yerden çıktığı nokta aranıyor: ş
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "Bir bireyin {0} adlı yerden çıktığı noktaya, kapısının hemen dışına dokunun. Kameranın orada ilk kez gördüğü birey, {1} tarafından verilen adı alır. <0/>"
 
-#: src/lib/server/recording-export.ts
-msgid "For DINO recordings, dino-filtered means blocked locally and dino-passed means sent to the next step. Only human reviews determine approved or rejected. Check unreviewed examples before training."
-msgstr "DINO kayıtlarında dino-filtered yerel olarak engellenenleri, dino-passed ise sonraki adıma geçenleri gösterir. approved veya rejected sınıflandırmasını yalnızca insan değerlendirmesi belirler. Eğitimden önce unreviewed klasöründeki örnekleri kontrol edin."
-
 #: src/lib/detections.ts
 msgid "Rejected by DINOv2"
 msgstr "DINOv2 tarafından reddedildi"

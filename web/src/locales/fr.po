@@ -4748,10 +4748,6 @@ msgstr "Recherche de l’endroit où les individus sortent de {0} sur cette cam�
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "Touchez l’endroit où un individu sort de {0}, juste devant sa porte. L’individu que la caméra voit d’abord à cet endroit reçoit le nom donné par {1}. <0/>"
 
-#: src/lib/server/recording-export.ts
-msgid "For DINO recordings, dino-filtered means blocked locally and dino-passed means sent to the next step. Only human reviews determine approved or rejected. Check unreviewed examples before training."
-msgstr "Pour les enregistrements DINO, dino-filtered indique un blocage local et dino-passed le passage à l’étape suivante. Seule une évaluation humaine détermine le classement dans approved ou rejected. Vérifiez les exemples du dossier unreviewed avant l’entraînement."
-
 #: src/lib/detections.ts
 msgid "Rejected by DINOv2"
 msgstr "Rejeté par DINOv2"

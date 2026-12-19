@@ -4707,10 +4707,6 @@ msgstr "正在此摄像头上查找个体从 {0} 出来的位置：目前已计 
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "点按个体从 {0} 出来的位置，就在门外。摄像头在那里首次看到的个体会得到 {1} 给出的名字。<0/>"
 
-#: src/lib/server/recording-export.ts
-msgid "For DINO recordings, dino-filtered means blocked locally and dino-passed means sent to the next step. Only human reviews determine approved or rejected. Check unreviewed examples before training."
-msgstr "在 DINO 录像中，dino-filtered 表示已在本地拦截，dino-passed 表示已进入下一步。只有人工审核才能将录像归为 approved 或 rejected。训练前请检查 unreviewed 中的样本。"
-
 #: src/lib/detections.ts
 msgid "Rejected by DINOv2"
 msgstr "已被 DINOv2 拒绝"

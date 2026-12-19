@@ -18,25 +18,12 @@ function photosNotice(): string {
 	return 'This export holds the original photos only: pictures with boxes and video clips were left out.\n';
 }
 
-function dinoNotice(): string {
-	return 'For DINO recordings, dino-filtered means blocked locally and dino-passed means sent to the next step. Only human reviews determine approved or rejected. Check unreviewed examples before training.';
-}
-
-// A later manual correction must keep the original filter decision visible for training.
-function exportFolder({ type, stage, review, dinoFiltered, timestamp }: ArchiveLocation): string {
-	if (dinoFiltered === undefined) return path.posix.join('detections', type, stage, timestamp);
-	const outcome = dinoFiltered ? 'dino-filtered' : 'dino-passed';
-	const label = review ? (review.validated ? 'approved' : 'rejected') : 'unreviewed';
-	return path.posix.join('detections', type, outcome, label, timestamp);
-}
-
 function includeFile(name: string, photosOnly: boolean): boolean {
 	if (photosOnly) return PHOTO_FILES.has(name);
 	return name === 'metadata.json' || path.extname(name).toLowerCase() in MEDIA_TYPES;
 }
 
-// A review can change while the ZIP streams. Use the same metadata for the folder,
-// evaluation and file, even if an earlier archive listing still has the old review.
+// The evaluation counts the metadata the ZIP holds, even if a review changed since the listing.
 async function* recording(
 	directory: string,
 	location: ArchiveLocation,
@@ -44,31 +31,26 @@ async function* recording(
 	collision: boolean,
 	evaluation: DinoEvaluation
 ): AsyncGenerator<ZipEntry> {
-	const { type, archiveStage, timestamp } = location;
+	const { type, stage, archiveStage, timestamp } = location;
 	const folder = await archivePath(directory, type, archiveStage, timestamp);
-	const entries = (await readdir(folder, { withFileTypes: true })).filter(
-		(item) => item.isFile() && includeFile(item.name, photosOnly)
+	// Older archives can have the same timestamp in different stages. Reviewing must not overwrite either in the ZIP.
+	const target = path.posix.join(
+		'detections',
+		type,
+		stage,
+		collision ? `${timestamp}-${archiveStage}` : timestamp
 	);
 	let content: string | undefined;
-	if (location.dinoFiltered !== undefined) {
-		if (entries.some((item) => item.name === 'metadata.json'))
-			content = await readFile(await archivePath(folder, 'metadata.json'), 'utf8');
-		const metadata = dinoExportMetadata(content);
-		evaluation.record(metadata);
-		location = {
-			...location,
-			review: metadata?.review ?? null,
-			dinoFiltered: metadata?.dino?.filtered ?? location.dinoFiltered
-		};
-	}
-	const name = exportFolder(location);
-	const target = collision ? name + '-' + archiveStage : name;
-	for (const entry of entries) {
+	for (const entry of await readdir(folder, { withFileTypes: true })) {
+		if (!entry.isFile() || !includeFile(entry.name, photosOnly)) continue;
 		const name = path.posix.join(target, entry.name);
-		if (entry.name === 'metadata.json' && content !== undefined) yield { name, content };
-		else
-			yield { name, file: await archivePath(directory, type, archiveStage, timestamp, entry.name) };
+		const file = await archivePath(folder, entry.name);
+		if (entry.name === 'metadata.json' && location.dinoFiltered !== undefined) {
+			content = await readFile(file, 'utf8');
+			yield { name, content };
+		} else yield { name, file };
 	}
+	if (location.dinoFiltered !== undefined) evaluation.record(dinoExportMetadata(content));
 }
 
 async function* recordingFiles(
@@ -79,8 +61,7 @@ async function* recordingFiles(
 	if (photosOnly) yield { name: 'PHOTOS-ONLY.txt', content: photosNotice() };
 	yield {
 		name: 'README.txt',
-		content:
-			`AI Detector recordings
+		content: `AI Detector recordings
 
 ${locations.length} recorded events.
 
@@ -95,14 +76,11 @@ An accepted event is not a verified bounding-box annotation. Review and annotate
 the original images or video frames before using them to train a model.
 
 This export does not include application settings or camera login details.
-` + (locations.some((item) => item.dinoFiltered !== undefined) ? '\n' + dinoNotice() + '\n' : '')
+`
 	};
 	const evaluation = new DinoEvaluation();
-	// Two stages can contain the same timestamp and end up with the same human label.
-	const key = (item: ArchiveLocation) =>
-		item.dinoFiltered === undefined
-			? exportFolder(item)
-			: path.posix.join(item.type, item.timestamp);
+	const key = ({ type, stage, timestamp }: ArchiveLocation) =>
+		path.posix.join(type, stage, timestamp);
 	const names = new Map<string, number>();
 	for (const item of locations) names.set(key(item), (names.get(key(item)) ?? 0) + 1);
 	for (const item of locations) {

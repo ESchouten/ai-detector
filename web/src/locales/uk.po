@@ -4768,10 +4768,6 @@ msgstr "Пошук місця, де особини виходять із {0} н�
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "Торкніться місця, де особина виходить із {0}, одразу за воротами. Особина, яку камера вперше побачить там, отримує ім’я від {1}. <0/>"
 
-#: src/lib/server/recording-export.ts
-msgid "For DINO recordings, dino-filtered means blocked locally and dino-passed means sent to the next step. Only human reviews determine approved or rejected. Check unreviewed examples before training."
-msgstr "Для записів DINO папка dino-filtered означає локальне блокування, а dino-passed — перехід до наступного кроку. Лише оцінка людини визначає вибір папки approved або rejected. Перед навчанням перевірте приклади в unreviewed."
-
 #: src/lib/detections.ts
 msgid "Rejected by DINOv2"
 msgstr "Відхилено DINOv2"

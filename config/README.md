@@ -30,7 +30,7 @@ A second file named after a preset, with a mode before `.json`, is one of that p
 | Default         | `calving-catcher.json`           | second          | 10                               |
 | Low Power       | `calving-catcher.low-power.json` | 5 seconds       | 5                                |
 
-Cow Catcher, Calving Catcher (including Low Power) and Calving Catcher Tailup include a `dino` block. The preset controls local filtering independently of the optional VLM connection. The detector processes `yolo` first, then checks eligible events with `dino`, then calls the configured `vlm` only for events that continued. General has no DINO check. See [local DINOv2 checks](../detector/README.md#local-dinov2-checks).
+A preset may include a `dino` block; no bundled preset has one yet. The preset controls local filtering independently of the optional VLM connection. The detector processes `yolo` first, then checks eligible events with `dino`, then calls the configured `vlm` only for events that continued. See [local DINOv2 checks](../detector/README.md#local-dinov2-checks).
 
 A mode file without a preset of that name is an ordinary preset. Versions from before presets had modes list every mode file as a preset of its own.
 

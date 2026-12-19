@@ -102,7 +102,7 @@ A map uses one ByteTrack tracker per camera in place of the Ultralytics Tracker,
 
 ### Local DINOv2 checks
 
-**Cow Catcher**, **Calving Catcher** (including **Low Power**) and **Calving Catcher Tailup** include a local check with an image model, which the preset supplies automatically. YOLO detections form an event before any verification runs. The check then looks at the strongest picture of every class in the event and at its first and last picture with a box, and judges every box in them. A local rejection skips the VLM and ordinary alerts. Disk keeps the recording by default.
+A preset, or a detector in `config.json`, can add a local check with an image model under `dino`. No bundled preset has one yet: it waits for a trained model that was measured on farm footage. YOLO detections form an event before any verification runs. The check then looks at the strongest picture of every class in the event and at its first and last picture with a box, and judges every box in them. A local rejection skips the VLM and ordinary alerts. Disk keeps the recording by default.
 
 **A model trained with the detector.** A model trained on the same footage as the YOLO model judges each box by itself, from the first event on. A box counts as real when any class the detector raises alerts for reaches its `confidence` (0.5 by default, or a value per class; a class left out of such a map is not judged). So one sign of a calving taken for another still counts. The event is stopped only when every box in at least three pictures was judged and none counts as real. A box of a class the model does not name is never held against the event.
 
@@ -121,7 +121,7 @@ Train it on what the detector will show it: the labelled boxes of the YOLO train
 
 **The camera's own reviews.** Any model's embeddings also compare a box with previous manual reviews from the same camera in the same recordings folder, whatever class they had. That needs at least three confirmed events and three false alarms (`examples_min`), and pictures with a single box. When every sampled picture favours one side by more than `margin_min` (0.05) and reaches `similarity_min` (0.85), the reviews decide, before the model: a farm can correct the model in both directions. These are initial cosine similarity thresholds with no probability calibration. Corrections and undo affect subsequent comparisons. A model without `names`, such as plain DINOv2 Small, only compares with reviews.
 
-A custom preset can use `"mode": "observe"` (the default if omitted) to record what the check would do without stopping anything; the bundled presets use `filter`. During evaluation, check [recording exports](../web/README.md#recordings) for both suppressed false alarms and real events that were missed. The filter can make mistakes.
+`"mode": "observe"` (the default if omitted) records what the check would do without stopping anything, and `"filter"` stops events. During evaluation, check [recording exports](../web/README.md#recordings) for both suppressed false alarms and real events that were missed. The filter can make mistakes.
 
 In `metadata.json`, `dino.source` says whether the `model` or the camera's `reviews` decided, and `dino.rule` identifies the model and the settings used for that event. Each item in `dino.samples` is one box: its time in seconds from the start of the event, its class, the model's `scores` and the similarities to confirmed events and false alarms. Inspect individual samples to see why an event was stopped.
 

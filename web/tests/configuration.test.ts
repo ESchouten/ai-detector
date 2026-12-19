@@ -933,6 +933,7 @@ test('the preset controls local verification and preserves the installation’s 
 	const { store } = await fixture(t, { detectors: [] });
 	const presets = await readTestPresets();
 	const rule = presets.find(({ id }) => id === 'cow-catcher')!.detector;
+	rule.dino = { model: 'judge.onnx', mode: 'filter' };
 	const vlm = [{ key: 'fixture-key', prompt: 'Check the clip', model: ['test'] }];
 	await store.saveDetector({
 		detector: { ...rule, detection: { source: [source] }, dino: undefined, vlm },

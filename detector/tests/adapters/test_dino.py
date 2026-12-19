@@ -13,7 +13,7 @@ from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.delivery import EventDelivery
 from aidetector.application.pipeline import VerificationPipeline
 from aidetector.application.ports import camera_id
-from aidetector.configuration import DetectorConfig, DinoConfig
+from aidetector.configuration import DetectorConfig, DinoConfig, DiskConfig
 from aidetector.domain.models import (
     BoundingBox,
     DetectionEvent,
@@ -26,6 +26,7 @@ from aidetector.domain.policy import Cooldown, ExportPolicy
 from tests.support.onnx_model import write_embedding_model
 
 NOW = datetime(2026, 1, 2)
+MOUNTS = (DiskConfig(directory="mounts"),)
 
 
 class ByColour:
@@ -75,8 +76,10 @@ def bank(root):
     return paths
 
 
-def validator(root, mode="filter"):
-    return DinoValidator(DinoConfig(model="local.onnx", mode=mode), ByColour(), root)
+def validator(root, mode="filter", disks=MOUNTS):
+    return DinoValidator(
+        DinoConfig(model="local.onnx", mode=mode), ByColour(), root, disks
+    )
 
 
 def test_dino_advice_preserves_delivery_and_archive(tmp_path):
@@ -138,15 +141,11 @@ def test_filter_requires_agreement_and_does_not_consume_cooldown(tmp_path):
     [
         {"review": None, "validated": False},
         {"camera": camera_id("next door")},
-        {"confidences": {"calf": 0.99}},
         {"end": NOW.isoformat()},
-        {"dino": {"decision": "uncertain"}},
         {"event_id": f"{1:032x}"},
     ],
 )
-def test_examples_are_distinct_earlier_manual_reviews_for_this_camera_and_label(
-    tmp_path, change
-):
+def test_examples_are_distinct_earlier_manual_reviews_for_this_camera(tmp_path, change):
     file = bank(tmp_path)[0]
     gate = validator(tmp_path)
     assert gate.validate(event(False, False, False)).dino.filtered
@@ -154,6 +153,22 @@ def test_examples_are_distinct_earlier_manual_reviews_for_this_camera_and_label(
     file.write_text(json.dumps({**data, **change}))
     review = gate.validate(event(False, False, False)).dino
     assert (review.positives, review.negatives, review.decision) == (2, 3, "learning")
+
+
+def test_examples_are_the_reviews_in_this_events_archive_folder_of_any_class(
+    tmp_path,
+):
+    file = bank(tmp_path)[0]
+    data = json.loads(file.read_text())
+    file.write_text(json.dumps({**data, "confidences": {"calf": 0.99}}))
+    assert validator(tmp_path).validate(event(False, False, False)).dino.filtered
+    elsewhere = validator(tmp_path, disks=(DiskConfig(directory="calvings"),))
+    review = elsewhere.validate(event(False, False, False)).dino
+    assert (review.positives, review.negatives, review.decision) == (0, 0, "learning")
+    by_class = validator(tmp_path, disks=(DiskConfig(),))
+    assert by_class.validate(event(False, False, False)).dino.decision == "learning"
+    (tmp_path / "mounts").rename(tmp_path / "mounting")
+    assert by_class.validate(event(False, False, False)).dino.filtered
 
 
 def test_multi_object_or_multiple_classes_never_suppress(tmp_path):
@@ -175,7 +190,9 @@ def test_multi_object_or_multiple_classes_never_suppress(tmp_path):
 
 def test_missing_model_keeps_the_event_eligible(tmp_path):
     config = DinoConfig(model="local.onnx", mode="filter")
-    result = DinoValidator(config, None, tmp_path).validate(event(False, False, False))
+    result = DinoValidator(config, None, tmp_path, MOUNTS).validate(
+        event(False, False, False)
+    )
     assert result.dino.decision == "unavailable"
     assert result.dino.label == "mounting"
     assert not result.dino.samples
@@ -192,14 +209,14 @@ def test_live_comparison_uses_normalised_onnx_embeddings_and_skips_broken_refs(
     write_embedding_model(path, size=None)
     config = DinoConfig(model=path, mode="filter")
     model = EmbeddingModel(path, model_key(path), config.size, processor=True)
-    check = DinoValidator(config, model, tmp_path)
+    check = DinoValidator(config, model, tmp_path, MOUNTS)
     result = check.validate(event(False, False, False)).dino
     assert result.filtered
     assert result.rule.model_key == model_key(path) + "-224"
     assert path not in repr(result)
     assert check.validate(event(True, True, True)).dino.decision == "likely_real"
     (paths[1].parent / "clean.jpg").write_bytes(b"broken")
-    after_restart = DinoValidator(config, model, tmp_path)
+    after_restart = DinoValidator(config, model, tmp_path, MOUNTS)
     review = after_restart.validate(event(False, False, False)).dino
     assert (review.positives, review.negatives, review.decision) == (2, 3, "learning")
 
@@ -220,7 +237,7 @@ def test_failed_inference_keeps_normal_delivery(tmp_path):
 
     bank(tmp_path)
     check = DinoValidator(
-        DinoConfig(model="local.onnx", mode="filter"), Broken(), tmp_path
+        DinoConfig(model="local.onnx", mode="filter"), Broken(), tmp_path, MOUNTS
     )
     result = check.validate(event(False, False, False))
     assert result.dino.decision == "unavailable"

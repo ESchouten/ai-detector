@@ -418,6 +418,7 @@ def _verification(
             settings.dino,
             embeddings[settings.dino.model, settings.dino.size],
             data_directory / "detections",
+            settings.exporters.disk,
         )
     vlm = None
     if settings.active_vlm:

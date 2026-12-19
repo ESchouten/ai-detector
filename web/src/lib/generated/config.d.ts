@@ -390,7 +390,7 @@ export interface YoloConfig {
 	imgsz?: Imgsz;
 }
 /**
- * Compare local crops with previous manual reviews of the same class and camera.
+ * Compare local crops with previous manual reviews from the same camera and recordings folder.
  */
 export interface DinoConfig {
 	model: Model1;

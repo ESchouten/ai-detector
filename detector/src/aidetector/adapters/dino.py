@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections import OrderedDict
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import replace
 from datetime import datetime
 from heapq import nlargest
@@ -22,10 +22,11 @@ from numpy.typing import NDArray
 from pydantic import ValidationError
 
 from aidetector.adapters.exporters.archive_metadata import EventMetadata
+from aidetector.adapters.exporters.disk import category
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.images import Image, decode_jpeg, observation_image
 from aidetector.application.ports import camera_id
-from aidetector.configuration import DinoConfig
+from aidetector.configuration import DinoConfig, DiskConfig
 from aidetector.domain.models import (
     BoundingBox,
     DetectionEvent,
@@ -76,16 +77,19 @@ def samples(event: DetectionEvent) -> list[Observation]:
     return list(chosen.values())
 
 
-def _records(root: Path, before: datetime) -> Iterator[tuple[Path, EventMetadata]]:
+def _records(
+    folders: Iterable[Path], before: datetime
+) -> Iterator[tuple[Path, EventMetadata]]:
     """Bound reads to recent events. Re-read verdicts so changes and undo take effect."""
-    if not root.is_dir():
-        return
-    folders = (
-        p
-        for p in root.glob("*/*/*")
-        if p.parent.name in {"approved", "unvalidated", "rejected"} and p.is_dir()
+    archives = (
+        path
+        for folder in folders
+        for stage in ("approved", "unvalidated", "rejected")
+        if (folder / stage).is_dir()
+        for path in (folder / stage).iterdir()
+        if path.is_dir()
     )
-    for path in nlargest(512, folders, key=lambda p: p.name):
+    for path in nlargest(512, archives, key=lambda p: p.name):
         try:
             meta = EventMetadata.model_validate_json(
                 (path / "metadata.json").read_bytes()
@@ -100,13 +104,20 @@ def _records(root: Path, before: datetime) -> Iterator[tuple[Path, EventMetadata
 
 
 class DinoValidator:
-    """One bounded reference cache per delivery worker. No frames held between events."""
+    """One bounded reference cache per delivery worker. No frames held between events.
+
+    References are reviewed events from the same camera in the folders this
+    event is archived in, whatever class the detector gave them: a camera's
+    false alarms repeat under different classes, and real events are rare
+    enough per class to never reach the minimum.
+    """
 
     def __init__(
         self,
         config: DinoConfig,
         model: Embedder | None,
         archive: Path,
+        disks: tuple[DiskConfig, ...],
     ):
         self.rule = DinoRule(
             model_key=model.key if model else None,
@@ -117,29 +128,22 @@ class DinoValidator:
         )
         self.model = model
         self.archive = archive
+        self.disks = disks
         self.vectors: OrderedDict[str, Vector] = OrderedDict()
 
-    def _examples(
-        self, event: DetectionEvent, label: str
-    ) -> tuple[list[Vector], list[Vector]]:
+    def _examples(self, event: DetectionEvent) -> tuple[list[Vector], list[Vector]]:
         positive: list[Vector] = []
         negative: list[Vector] = []
         seen: set[str] = set()
         camera = camera_id(event.source)
         assert self.model is not None
-        for path, meta in _records(self.archive, event.start):
+        folders = {self.archive / category(disk, event) for disk in self.disks}
+        for path, meta in _records(folders, event.start):
             if (
                 not meta.review
                 or not meta.event_id
                 or not meta.crop
                 or meta.camera != camera
-                or set(meta.confidences) != {label}
-                # A single best-frame label can hide an ambiguous event.
-                or (
-                    meta.dino is not None
-                    and meta.dino.decision == "uncertain"
-                    and meta.dino.label is None
-                )
                 or meta.event_id in seen
             ):
                 continue
@@ -172,8 +176,8 @@ class DinoValidator:
     def _review(
         self, event: DetectionEvent, selected: list[Observation], review: DinoReview
     ) -> DinoReview:
-        assert self.model is not None and review.label is not None
-        positive, negative = self._examples(event, review.label)
+        assert self.model is not None
+        positive, negative = self._examples(event)
         result = replace(
             review,
             decision="learning",

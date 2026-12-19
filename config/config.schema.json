@@ -175,7 +175,7 @@
     },
     "DinoConfig": {
       "additionalProperties": false,
-      "description": "Compare local crops with previous manual reviews of the same class and camera.",
+      "description": "Compare local crops with previous manual reviews from the same camera and recordings folder.",
       "properties": {
         "model": {
           "minLength": 1,

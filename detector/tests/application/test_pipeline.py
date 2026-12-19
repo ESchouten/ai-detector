@@ -94,6 +94,20 @@ def test_observation_callback_receives_the_analyzed_frame_before_event_completio
     assert result.confidence == {"cow": 0.9}
 
 
+def test_followed_classes_stay_live_without_opening_an_event():
+    live = []
+    pipeline = DetectionPipeline(
+        ScoringDetector(),
+        EventPolicy(min_frames=1),
+        publish_observation=lambda source, observation: live.append(observation),
+        followed=frozenset({"cow"}),
+    )
+    frame = Frame(datetime(2026, 1, 1), np.zeros((8, 8, 3), dtype=np.uint8))
+    assert pipeline.process(SourceBatch({"pen": (frame,)})) == []
+    assert live[0].confidence == {"cow": 0.9}
+    assert pipeline.finish() == []
+
+
 def test_snapshot_pipeline_publishes_without_fabricating_detections():
     published = []
     pipeline = DetectionPipeline(

@@ -207,6 +207,12 @@ flowchart TB
 - Approved and deliberately unvalidated results consume cooldown for classes outside cooldown, using each class's highest-confidence eligible observation (ties keep the first). Eligibility is determined against the previous timers before any timer is updated. Classes still in cooldown keep their timers; rejection and failed verification do not consume cooldown. The complete event and its context remain available to verification, media and exporters.
 - Consuming cooldown, a destination's eligibility and a successful delivery are three separate decisions. A failed exporter does not undo acceptance, which keeps the alert cadence when a destination is down.
 
+### Following some classes alongside events
+
+When `yolo.tracking` is a class map, the YOLO adapter calls `predict` once for the active sources. A separate ByteTrack instance per source receives only the classes set to `true`. The Ultralytics Tracker returns only what it follows, which would hold back the classes that start events. It advances on empty detections and pauses when that source is absent. Its IDs refer back to the original detections through the filtered indices, preserving the correspondence with masks. This mode uses boxes for association and omits the tracker's feature-map export. With `"tracking": true`, every class goes through the Ultralytics Tracker described under resource ownership.
+
+`DetectionPipeline` publishes the complete observation to live view and the identity follower. Before event assembly it removes the followed classes from scores and boxes, including context. This keeps tracks out of event crops, cooldowns and delivery. Bootstrap gives the delivery worker an `InsideIdentifier` backed by that same follower. The existing spatial rule can identify individuals inside a large event box. Small details do not inherit an identity just because an animal is nearby.
+
 ## Verification and delivery
 
 ```mermaid
@@ -222,7 +228,7 @@ flowchart LR
 
 The configuration keys `yolo`, `dino` and `vlm` name different inputs to a fixed sequence. `DetectionPipeline` processes frame batches and assembles events. Only eligible events enter `VerificationPipeline` on the ordered delivery worker. The two optional checks implement `EventValidator` independently. An unvalidated result continues to the next check. A rejection stops verification, and the delivery policies decide which destinations receive the event. The local decision stays attached even if a later VLM rejects the event or fails. The order of keys in JSON has no effect.
 
-The optional `DinoValidator` runs in the delivery worker after the event passes the frame and cooldown rules. Bootstrap shares one CPU embedding session per model and size across detectors and the identity picture selector.
+The optional `DinoValidator` runs in the delivery worker after the event passes the frame and cooldown rules. Bootstrap shares one CPU embedding session per model and size across detectors and the identity picture selector. Local checks consume ordinary event boxes, so they work with the separate detector presets and with a combined detector whose `tracking` map follows the individuals.
 
 The adapter samples the strongest observation of every class in the event and the first and last with a box, adding a middle observation when those are fewer than three, and judges every box that counts towards the event in them; boxes that are only drawn on the pictures in between are left out. Each crop has the model's margin on each side (its metadata's `margin`, 35% without it), clipped to the image. One run of the model gives every crop's embedding and, for a model with `names`, the probability of each class.
 

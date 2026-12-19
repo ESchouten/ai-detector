@@ -20,7 +20,18 @@ export type Confidence =
 			 */
 			[k: string]: number;
 	  };
-export type Tracking = boolean;
+/**
+ * Follow every class, or say per class: a class set to true is followed for the live view and identities and starts no events, and the other classes start events without being followed.
+ */
+export type Tracking =
+	| boolean
+	| {
+			/**
+			 * This interface was referenced by `undefined`'s JSON-Schema definition
+			 * via the `patternProperty` "\S".
+			 */
+			[k: string]: boolean;
+	  };
 export type TimeMax = number;
 export type Timeout = number;
 export type Cooldown =

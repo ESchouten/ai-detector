@@ -33,6 +33,7 @@ SourceList = Annotated[
 ]
 ProbabilityMap = Annotated[dict[NonEmptyString, Probability], Field(min_length=1)]
 DurationMap = Annotated[dict[NonEmptyString, Duration], Field(min_length=1)]
+TrackingMap = Annotated[dict[NonEmptyString, bool], Field(min_length=1)]
 # Two numbers, written so that the schema gives both coordinates a type.
 Point = Annotated[tuple[Probability, ...], Field(min_length=2, max_length=2)]
 Area = Annotated[
@@ -130,7 +131,12 @@ class YoloConfig(_ConfigModel):
     model: NonEmptyString
     task: Literal["detect", "segment"] = "detect"
     confidence: Probability | ProbabilityMap = 0
-    tracking: bool = False
+    tracking: bool | TrackingMap = Field(
+        default=False,
+        description="Follow every class, or say per class: a class set to true "
+        "is followed for the live view and identities and starts no events, and "
+        "the other classes start events without being followed.",
+    )
     time_max: PositiveDuration = 60
     timeout: Duration = 5
     cooldown: Duration | DurationMap = 0
@@ -138,10 +144,30 @@ class YoloConfig(_ConfigModel):
     frames_min: PositiveInt = 3
     imgsz: PositiveInt = 640
 
+    @model_validator(mode="after")
+    def followed_classes(self) -> YoloConfig:
+        if isinstance(self.tracking, dict):
+            if not self.followed:
+                raise ValueError("A tracking map must follow at least one class")
+            if isinstance(self.confidence, dict) and not self.followed <= set(
+                self.confidence
+            ):
+                raise ValueError(
+                    "A followed class must be selected by the confidence map"
+                )
+        return self
+
+    @property
+    def followed(self) -> frozenset[str]:
+        """The classes a tracking map follows, which start no events."""
+        if isinstance(self.tracking, dict):
+            return frozenset(name for name, follow in self.tracking.items() if follow)
+        return frozenset()
+
     @property
     def outlines_tracks(self) -> bool:
         """Follows objects and outlines them, as recognising individuals needs."""
-        return self.tracking and self.task == "segment"
+        return bool(self.tracking) and self.task == "segment"
 
 
 class SourceConfig(_ConfigModel):

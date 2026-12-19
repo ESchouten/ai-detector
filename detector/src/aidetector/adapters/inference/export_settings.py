@@ -40,7 +40,8 @@ def export_arguments(
 def _tracker_features(config: YoloConfig) -> dict[str, Any]:
     # The tracker tells neighbours apart by the model's finest feature map,
     # which a converted model only returns when it was converted to.
-    return {"embed": 1} if config.tracking else {}
+    # A tracking map follows its classes with a tracker that goes by boxes alone.
+    return {"embed": 1} if config.tracking is True else {}
 
 
 def core_ml_arguments(config: YoloConfig) -> dict[str, Any]:

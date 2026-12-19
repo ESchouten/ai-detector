@@ -1576,9 +1576,26 @@
           "title": "Confidence"
         },
         "tracking": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "type": "boolean"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
           "default": false,
-          "title": "Tracking",
-          "type": "boolean"
+          "description": "Follow every class, or say per class: a class set to true is followed for the live view and identities and starts no events, and the other classes start events without being followed.",
+          "title": "Tracking"
         },
         "time_max": {
           "default": 60,

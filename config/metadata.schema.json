@@ -49,7 +49,7 @@
     },
     "DinoReview": {
       "additionalProperties": false,
-      "description": "Independent advice, kept even when it did not decide delivery.",
+      "description": "Independent advice, kept even when it did not decide delivery.\n\n`source` says what the decision rests on: the camera's reviewed\nrecordings, or else the model's own class scores.",
       "properties": {
         "decision": {
           "enum": [
@@ -66,6 +66,22 @@
           "default": false,
           "title": "Filtered",
           "type": "boolean"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "enum": [
+                "model",
+                "reviews"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
         },
         "label": {
           "anyOf": [
@@ -146,7 +162,7 @@
     },
     "DinoRule": {
       "additionalProperties": false,
-      "description": "Identify the embedding space and thresholds used when the event occurred.",
+      "description": "Identify the model and thresholds used when the event occurred.\n\n`confidence` holds, per class the model judges for this detector, the\nscore from which a box counts as real. It is empty for a model that only\ngives embeddings.",
       "properties": {
         "model_key": {
           "anyOf": [
@@ -167,6 +183,13 @@
           "title": "Mode",
           "type": "string"
         },
+        "confidence": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Confidence",
+          "type": "object"
+        },
         "examples_min": {
           "title": "Examples Min",
           "type": "integer"
@@ -183,6 +206,7 @@
       "required": [
         "model_key",
         "mode",
+        "confidence",
         "examples_min",
         "similarity_min",
         "margin_min"
@@ -192,25 +216,51 @@
     },
     "DinoSample": {
       "additionalProperties": false,
-      "description": "Scores for one observation, timed from the start of the event.",
+      "description": "One box of a sampled observation, timed from the start of the event.\n\n`scores` are the model's for the classes it judges, empty when it cannot\njudge a box of this label. The similarities are to the camera's reviewed\nrecordings, absent when they were not compared.",
       "properties": {
         "offset_seconds": {
           "title": "Offset Seconds",
           "type": "number"
         },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "scores": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Scores",
+          "type": "object"
+        },
         "positive_similarity": {
-          "title": "Positive Similarity",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Positive Similarity"
         },
         "negative_similarity": {
-          "title": "Negative Similarity",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Negative Similarity"
         }
       },
       "required": [
         "offset_seconds",
-        "positive_similarity",
-        "negative_similarity"
+        "label"
       ],
       "title": "DinoSample",
       "type": "object"

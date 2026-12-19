@@ -175,7 +175,7 @@
     },
     "DinoConfig": {
       "additionalProperties": false,
-      "description": "Compare local crops with previous manual reviews from the same camera and recordings folder.",
+      "description": "Check an event's boxes locally with an image model, before any VLM.\n\nA model trained on the detector's classes judges the boxes by itself. Any\nmodel's embeddings compare them with previous manual reviews from the same\ncamera and recordings folder.",
       "properties": {
         "model": {
           "minLength": 1,
@@ -197,6 +197,32 @@
           ],
           "title": "Mode",
           "type": "string"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
+          "default": 0.5,
+          "description": "The model's score from which a box counts as real, for every class it shares with the detector or per class. A class left out of a map is not judged.",
+          "title": "Confidence"
         },
         "examples_min": {
           "default": 3,

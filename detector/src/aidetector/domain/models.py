@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Literal
@@ -122,10 +122,16 @@ class ValidationStatus(StrEnum):
 
 @dataclass(frozen=True)
 class DinoRule:
-    """Identify the embedding space and thresholds used when the event occurred."""
+    """Identify the model and thresholds used when the event occurred.
+
+    `confidence` holds, per class the model judges for this detector, the
+    score from which a box counts as real. It is empty for a model that only
+    gives embeddings.
+    """
 
     model_key: str | None
     mode: Literal["observe", "filter"]
+    confidence: Mapping[str, float]
     examples_min: int
     similarity_min: float
     margin_min: float
@@ -133,21 +139,33 @@ class DinoRule:
 
 @dataclass(frozen=True)
 class DinoSample:
-    """Scores for one observation, timed from the start of the event."""
+    """One box of a sampled observation, timed from the start of the event.
+
+    `scores` are the model's for the classes it judges, empty when it cannot
+    judge a box of this label. The similarities are to the camera's reviewed
+    recordings, absent when they were not compared.
+    """
 
     offset_seconds: float
-    positive_similarity: float
-    negative_similarity: float
+    label: str
+    scores: Mapping[str, float] = field(default_factory=dict)
+    positive_similarity: float | None = None
+    negative_similarity: float | None = None
 
 
 @dataclass(frozen=True)
 class DinoReview:
-    """Independent advice, kept even when it did not decide delivery."""
+    """Independent advice, kept even when it did not decide delivery.
+
+    `source` says what the decision rests on: the camera's reviewed
+    recordings, or else the model's own class scores.
+    """
 
     decision: Literal[
         "likely_false", "likely_real", "uncertain", "learning", "unavailable"
     ]
     filtered: bool = False
+    source: Literal["model", "reviews"] | None = None
     label: str | None = None
     positives: int = 0
     negatives: int = 0

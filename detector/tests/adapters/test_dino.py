@@ -30,22 +30,36 @@ MOUNTS = (DiskConfig(directory="mounts"),)
 
 
 class ByColour:
-    key = "test-encoder"
+    """Embeds a picture as its strongest colour. With names, it also gives
+    each colour's share as the score of the class named for it, in the
+    pictures' blue, green, red order."""
 
-    def embed(self, images):
+    key = "test-encoder"
+    margin = 0.0
+
+    def __init__(self, names=()):
+        self.names = names
+
+    def infer(self, images):
         colours = np.stack([image.mean(axis=(0, 1)) for image in images])
         # Treat JPEG colour bleed as noise so the reference directions are exact.
-        return np.eye(3, dtype=np.float32)[colours.argmax(axis=1)]
+        vectors = np.eye(3, dtype=np.float32)[colours.argmax(axis=1)]
+        return vectors, (colours / 255).astype(np.float32) if self.names else None
 
 
-def frame(real, n=0):
+# Blue is no event, green a mount and red a calf, as the frames below are lit.
+NAMES = ("nothing", "mounting", "calf")
+WATCHED = frozenset({"mounting", "calf"})
+
+
+def frame(real, n=0, label="mounting"):
     image = np.zeros((80, 120, 3), np.uint8)
     image[20:60, 40:80, int(real)] = 255
     return Observation(
         NOW + timedelta(seconds=n),
         image,
-        {"mounting": 0.97},
-        (BoundingBox(40, 20, 80, 60, "mounting", 0.97),),
+        {label: 0.97},
+        (BoundingBox(40, 20, 80, 60, label, 0.97),),
     )
 
 
@@ -76,9 +90,13 @@ def bank(root):
     return paths
 
 
-def validator(root, mode="filter", disks=MOUNTS):
+def validator(root, mode="filter", disks=MOUNTS, names=(), **settings):
     return DinoValidator(
-        DinoConfig(model="local.onnx", mode=mode), ByColour(), root, disks
+        DinoConfig(model="local.onnx", mode=mode, **settings),
+        ByColour(names),
+        root,
+        disks,
+        WATCHED,
     )
 
 
@@ -171,26 +189,187 @@ def test_examples_are_the_reviews_in_this_events_archive_folder_of_any_class(
     assert by_class.validate(event(False, False, False)).dino.filtered
 
 
-def test_multi_object_or_multiple_classes_never_suppress(tmp_path):
+def test_reviews_never_compare_a_picture_with_several_objects(tmp_path):
     bank(tmp_path)
     gate = validator(tmp_path)
     sample = event(False, False, False)
-    first = sample.best
-    for extra in (
-        replace(first, boxes=first.boxes * 2),
-        replace(first, confidence={"calf": 0.91}),
-        replace(first, boxes=()),
-    ):
-        result = gate.validate(
-            replace(sample, observations=(*sample.observations, extra))
-        )
-        assert result.dino.decision == "uncertain"
-        assert result.status is ValidationStatus.UNVALIDATED
+    first, *later = sample.observations
+    crowded = replace(
+        sample, observations=(replace(first, boxes=first.boxes * 2), *later)
+    )
+    result = gate.validate(crowded)
+    assert result.dino.decision == "uncertain"
+    assert (result.dino.positives, result.dino.negatives) == (0, 0)
+    assert result.status is ValidationStatus.UNVALIDATED
+    # Pictures in between carry the boxes only to draw them.
+    drawn = replace(first, date=NOW + timedelta(seconds=9), confidence={})
+    between = replace(sample, observations=(*sample.observations, drawn))
+    review = gate.validate(between).dino
+    assert review.filtered
+    assert review.frames == 3
+
+
+def test_a_trained_model_judges_events_without_any_review(tmp_path):
+    gate = validator(tmp_path, names=NAMES)
+    assert gate.rule.confidence == {"mounting": 0.5, "calf": 0.5}
+    false = gate.validate(event(False, False, False, False))
+    assert false.status is ValidationStatus.REJECTED
+    review = false.dino
+    assert (review.decision, review.source, review.filtered) == (
+        "likely_false",
+        "model",
+        True,
+    )
+    assert (review.positives, review.negatives, review.frames) == (0, 0, 3)
+    assert review.positive_similarity is None
+    assert [(s.offset_seconds, s.label) for s in review.samples] == [
+        (0, "mounting"),
+        (2, "mounting"),
+        (3, "mounting"),
+    ]
+    assert all(s.scores == {"mounting": 0, "calf": 0} for s in review.samples)
+    assert (
+        EventMetadata.model_validate_json(
+            EventMetadata.from_result(
+                EventResult(event(False), false, f"{1:032x}"), "t"
+            ).model_dump_json()
+        ).dino
+        == review
+    )
+
+    # One real picture among false ones keeps the alert.
+    real = gate.validate(event(False, False, True, False, False))
+    assert real.status is ValidationStatus.UNVALIDATED
+    assert (real.dino.decision, real.dino.source) == ("likely_real", "model")
+    assert max(s.scores["mounting"] for s in real.dino.samples) == 1
+
+
+def test_the_strongest_picture_of_every_class_is_judged(tmp_path):
+    gate = validator(tmp_path, names=NAMES)
+    frames = [frame(False, n) for n in range(6)]
+    # The only real sign shows in between, as another class.
+    frames[2] = frame(2, 2, label="calf")
+    review = gate.validate(DetectionEvent("barn", tuple(frames))).dino
+    assert (review.decision, review.frames) == ("likely_real", 3)
+    assert [s.offset_seconds for s in review.samples] == [0, 2, 5]
+
+    # Without it, the false pictures are still told from every class.
+    frames[2] = frame(False, 2, label="calf")
+    assert gate.validate(DetectionEvent("barn", tuple(frames))).dino.filtered
+
+
+def test_a_sign_of_the_event_taken_for_another_class_still_counts(tmp_path):
+    gate = validator(tmp_path, names=NAMES)
+    # The detector calls it a mount, the model a calf: both raise this alert.
+    review = gate.validate(event(2, 2, 2)).dino
+    assert (review.decision, review.source) == ("likely_real", "model")
+    assert review.samples[0].scores == {"mounting": 0, "calf": 1}
+
+    # A class the detector does not alert on does not make the event real.
+    only_mounts = DinoValidator(
+        DinoConfig(model="local.onnx", mode="filter"),
+        ByColour(NAMES),
+        tmp_path,
+        MOUNTS,
+        frozenset({"mounting"}),
+    )
+    assert only_mounts.rule.confidence == {"mounting": 0.5}
+    assert only_mounts.validate(event(2, 2, 2)).dino.filtered
+
+
+def test_a_box_the_model_cannot_judge_is_never_held_against_the_event(tmp_path):
+    gate = validator(tmp_path, names=NAMES, confidence={"mounting": 0.5})
+    assert gate.rule.confidence == {"mounting": 0.5}
+    frames = [frame(False, n) for n in range(3)]
+    assert gate.validate(DetectionEvent("barn", tuple(frames))).dino.filtered
+    frames[1] = frame(False, 1, label="calf")
+    review = gate.validate(DetectionEvent("barn", tuple(frames))).dino
+    assert (review.decision, review.source, review.filtered) == (
+        "learning",
+        None,
+        False,
+    )
+    assert review.samples[1].scores == {}
+
+    tail = frozenset({"tail_up"})
+    unknown = DinoValidator(
+        DinoConfig(model="local.onnx", mode="filter"),
+        ByColour(NAMES),
+        tmp_path,
+        MOUNTS,
+        tail,
+    )
+    assert unknown.rule.confidence == {}
+    review = unknown.validate(event(False, False, False)).dino
+    assert (review.decision, review.filtered) == ("learning", False)
+
+
+def test_every_object_of_a_picture_is_judged(tmp_path):
+    gate = validator(tmp_path, names=NAMES)
+    sample = event(False, False, False)
+    first, *later = sample.observations
+    image = first.image.copy()
+    image[0:10, 0:10, 1] = 255
+    second = BoundingBox(0, 0, 10, 10, "mounting", 0.9)
+    crowded = replace(
+        sample,
+        observations=(
+            replace(first, image=image, boxes=(*first.boxes, second)),
+            *later,
+        ),
+    )
+    review = gate.validate(crowded).dino
+    assert (review.decision, review.frames, len(review.samples)) == (
+        "likely_real",
+        3,
+        4,
+    )
+    lone = replace(first, image=image, boxes=(*first.boxes, replace(second, x2=20)))
+    review = gate.validate(replace(sample, observations=(lone, *later))).dino
+    assert review.samples[1].scores["mounting"] == 0.5
+    assert review.decision == "likely_real"
+    stricter = validator(tmp_path, names=NAMES, confidence=0.51)
+    assert stricter.validate(replace(sample, observations=(lone, *later))).dino.filtered
+
+
+def test_the_cameras_own_reviews_go_before_the_model(tmp_path):
+    bank(tmp_path)
+    # Here the farm's reviews say green is real and blue false; the model's
+    # classes are named the other way round.
+    contrary = ("mounting", "nothing", "calf")
+    gate = DinoValidator(
+        DinoConfig(model="local.onnx", mode="filter"),
+        ByColour(contrary),
+        tmp_path,
+        MOUNTS,
+        WATCHED,
+    )
+    kept = gate.validate(event(True, True, True))
+    assert all(s.scores == {"mounting": 0, "calf": 0} for s in kept.dino.samples)
+    assert (kept.dino.decision, kept.dino.source) == ("likely_real", "reviews")
+    assert kept.status is ValidationStatus.UNVALIDATED
+    stopped = gate.validate(event(False, False, False)).dino
+    assert stopped.samples[0].scores["mounting"] == 1
+    assert (stopped.decision, stopped.source, stopped.filtered) == (
+        "likely_false",
+        "reviews",
+        True,
+    )
+    # Reviews that disagree among the pictures leave it to the model.
+    mixed = gate.validate(event(True, False, False)).dino
+    assert (mixed.decision, mixed.source) == ("likely_real", "model")
+
+
+def test_a_confidence_for_a_class_the_model_does_not_name_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="Unknown DINO classes: mountin"):
+        validator(tmp_path, names=NAMES, confidence={"mountin": 0.5})
+    with pytest.raises(ValueError, match="Available classes: none"):
+        validator(tmp_path, confidence={"mounting": 0.5})
 
 
 def test_missing_model_keeps_the_event_eligible(tmp_path):
     config = DinoConfig(model="local.onnx", mode="filter")
-    result = DinoValidator(config, None, tmp_path, MOUNTS).validate(
+    result = DinoValidator(config, None, tmp_path, MOUNTS, WATCHED).validate(
         event(False, False, False)
     )
     assert result.dino.decision == "unavailable"
@@ -209,14 +388,14 @@ def test_live_comparison_uses_normalised_onnx_embeddings_and_skips_broken_refs(
     write_embedding_model(path, size=None)
     config = DinoConfig(model=path, mode="filter")
     model = EmbeddingModel(path, model_key(path), config.size, processor=True)
-    check = DinoValidator(config, model, tmp_path, MOUNTS)
+    check = DinoValidator(config, model, tmp_path, MOUNTS, WATCHED)
     result = check.validate(event(False, False, False)).dino
     assert result.filtered
     assert result.rule.model_key == model_key(path) + "-224"
     assert path not in repr(result)
     assert check.validate(event(True, True, True)).dino.decision == "likely_real"
     (paths[1].parent / "clean.jpg").write_bytes(b"broken")
-    after_restart = DinoValidator(config, model, tmp_path, MOUNTS)
+    after_restart = DinoValidator(config, model, tmp_path, MOUNTS, WATCHED)
     review = after_restart.validate(event(False, False, False)).dino
     assert (review.positives, review.negatives, review.decision) == (2, 3, "learning")
 
@@ -229,15 +408,17 @@ def test_dino_requires_detector_boxes():
 
 
 def test_failed_inference_keeps_normal_delivery(tmp_path):
-    class Broken:
-        key = "broken"
-
-        def embed(self, images):
+    class Broken(ByColour):
+        def infer(self, images):
             raise RuntimeError("model unavailable")
 
     bank(tmp_path)
     check = DinoValidator(
-        DinoConfig(model="local.onnx", mode="filter"), Broken(), tmp_path, MOUNTS
+        DinoConfig(model="local.onnx", mode="filter"),
+        Broken(),
+        tmp_path,
+        MOUNTS,
+        WATCHED,
     )
     result = check.validate(event(False, False, False))
     assert result.dino.decision == "unavailable"

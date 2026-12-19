@@ -6,6 +6,7 @@ from functools import partial
 from importlib import import_module
 from pathlib import Path
 from threading import Event
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from aidetector.adapters.diagnostics import log_detector_configuration
@@ -56,6 +57,9 @@ from aidetector.domain.models import Observation
 from aidetector.domain.policy import Cooldown, EventPolicy, ExportPolicy
 from aidetector.runtime import DetectorWorker, RunStats, run_detectors
 from aidetector.version import TYPE
+
+if TYPE_CHECKING:
+    from aidetector.adapters.inference.yolo import YoloDetector
 
 logger = logging.getLogger(__name__)
 
@@ -399,11 +403,20 @@ def _dino_models(
             ort.EPFail,
         ) as error:
             logger.warning(
-                "DINO could not start (%s). Continuing with the configured detection rules.",
+                "DINO could not start (%s: %s). Continuing with the configured detection rules.",
                 type(error).__name__,
+                error,
             )
             embeddings[key] = None
     return embeddings
+
+
+def _event_labels(settings: DetectorConfig, detector: "YoloDetector") -> frozenset[str]:
+    """The classes a detector raises events for, which its local check judges."""
+    if settings.dino is None or settings.yolo is None:
+        return frozenset()
+    names = frozenset(name for name, _ in detector.classes.values())
+    return names - {settings.yolo.track_only}
 
 
 def _verification(
@@ -411,6 +424,7 @@ def _verification(
     media: EventMedia,
     embeddings: dict[tuple[str, int | None], EmbeddingModel | None],
     data_directory: Path,
+    labels: frozenset[str],
 ) -> VerificationPipeline:
     dino = None
     if settings.dino is not None:
@@ -419,6 +433,7 @@ def _verification(
             embeddings[settings.dino.model, settings.dino.size],
             data_directory / "detections",
             settings.exporters.disk,
+            labels,
         )
     vlm = None
     if settings.active_vlm:
@@ -508,6 +523,7 @@ def run_application(
             )
             resources.callback(source.close)
             detector: ObjectDetector | None = None
+            event_labels: frozenset[str] = frozenset()
             event_policy = EventPolicy()
             if settings.yolo is not None:
                 from aidetector.adapters.inference.yolo import open_detector
@@ -550,6 +566,7 @@ def run_application(
                         },
                     )
                 )
+                event_labels = _event_labels(settings, detector)
                 event_policy = EventPolicy(
                     min_frames=settings.yolo.frames_min,
                     max_duration=settings.yolo.time_max,
@@ -557,7 +574,9 @@ def run_application(
                     trailing_time=settings.yolo.include_trailing_time,
                 )
             media = EventMedia()
-            verification = _verification(settings, media, embeddings, data_directory)
+            verification = _verification(
+                settings, media, embeddings, data_directory, event_labels
+            )
             follower, identifier = _identifiers(
                 register,
                 settings,

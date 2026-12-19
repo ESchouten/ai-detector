@@ -101,15 +101,28 @@ This mode uses one ByteTrack tracker per camera. A cow remains visible in the li
 
 ### Local DINOv2 checks
 
-**Cow Catcher**, **Calving Catcher** (including **Low Power**) and **Calving Catcher Tailup** include DINOv2 Small. The preset supplies this local check automatically. To track cows on the same cameras, choose **Cow** under **Identities** for YOLO26L segmentation or **High Power** for YOLO26X. The two features share the image embedding model. Either can run independently.
+**Cow Catcher**, **Calving Catcher** (including **Low Power**) and **Calving Catcher Tailup** include a local check with an image model, which the preset supplies automatically. YOLO detections form an event before any verification runs. The check then looks at the strongest picture of every class in the event and at its first and last picture with a box, and judges every box in them. A local rejection skips the VLM and ordinary alerts. Disk keeps the recording by default.
 
-YOLO detections form an event before any verification runs. DINO compares crops with previous manual reviews from the same camera in the same recordings folder, whatever class they had. Review both real events and false alarms in the web app or Telegram. DINO needs at least three examples of each kind by default. Corrections and undo affect subsequent comparisons. Multiple objects, insufficient reviews, disagreement and unavailable local checks all let the event continue.
+**A model trained with the detector.** A model trained on the same footage as the YOLO model judges each box by itself, from the first event on. A box counts as real when any class the detector raises alerts for reaches its `confidence` (0.5 by default, or a value per class; a class left out of such a map is not judged). So one sign of a calving taken for another still counts. The event is stopped only when every box in at least three pictures was judged and none counts as real. A box of a class the model does not name is never held against the event.
 
-For preset authors, the optional `dino` block takes an ONNX image embedding `model` (path or URL) and `size` (224 by default). In `filter` mode, three distinct timestamps must each favour false alarms by more than `margin_min` (0.05) and reach `similarity_min` (0.85). These are initial cosine similarity thresholds with no probability calibration. A custom preset can use `observe` (the default if omitted) to record comparisons only. `examples_min` sets the minimum per side.
+Such a model is one ONNX file:
 
-A local rejection skips the VLM and ordinary alerts. Disk keeps the recording by default. During evaluation, check [recording exports](../web/README.md#recordings) for both suppressed false alarms and real events that were missed. The filter can make mistakes.
+| Part                                | Contract                                                                                                                                    |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Input                               | Float32 RGB pictures as N×3×H×W. With an open height and width, pictures are squares of `size`.                                             |
+| Output `scores`                     | N×C, one probability from 0 to 1 per name. Softmax or sigmoid, not logits.                                                                  |
+| Output `embedding`                  | N×D, or N×T×D with the picture's embedding first.                                                                                           |
+| Metadata `names`                    | A JSON list of the C class names, spelled as the YOLO model's. Other names, such as `background`, are allowed and never make an event real. |
+| Metadata `margin`                   | The share of a box's width and height added on each side of the pictures it was trained with, clipped to the frame. 0.35 without it.        |
+| Metadata `mean`, `std`, `letterbox` | As for [models that recognise individuals](ARCHITECTURE.md#individuals): ImageNet's normalisation and a stretched picture without them.     |
 
-In `metadata.json`, `dino.rule` identifies the embedding model and the settings used for that event. Each item in `dino.samples` gives the time in seconds from the start of the event and the similarities to confirmed events and false alarms. Inspect individual samples to see where frames disagreed. The averages alone cannot explain a rejection.
+Train it on what the detector will show it: the labelled boxes of the YOLO training set as examples of their class, and the boxes the trained YOLO model finds that match no label as examples of nothing, all cut out with the same margin. A model that breaks the contract is refused at startup with a warning, and detection continues without the check.
+
+**The camera's own reviews.** Any model's embeddings also compare a box with previous manual reviews from the same camera in the same recordings folder, whatever class they had. That needs at least three confirmed events and three false alarms (`examples_min`), and pictures with a single box. When every sampled picture favours one side by more than `margin_min` (0.05) and reaches `similarity_min` (0.85), the reviews decide, before the model: a farm can correct the model in both directions. These are initial cosine similarity thresholds with no probability calibration. Corrections and undo affect subsequent comparisons. A model without `names`, such as plain DINOv2 Small, only compares with reviews.
+
+A custom preset can use `"mode": "observe"` (the default if omitted) to record what the check would do without stopping anything; the bundled presets use `filter`. During evaluation, check [recording exports](../web/README.md#recordings) for both suppressed false alarms and real events that were missed. The filter can make mistakes.
+
+In `metadata.json`, `dino.source` says whether the `model` or the camera's `reviews` decided, and `dino.rule` identifies the model and the settings used for that event. Each item in `dino.samples` is one box: its time in seconds from the start of the event, its class, the model's `scores` and the similarities to confirmed events and false alarms. Inspect individual samples to see why an event was stopped.
 
 ### Verification
 

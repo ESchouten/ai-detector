@@ -42,6 +42,18 @@ export type Imgsz = number;
 export type Model1 = string;
 export type Size = number;
 export type Mode = 'observe' | 'filter';
+/**
+ * The model's score from which a box counts as real, for every class it shares with the detector or per class. A class left out of a map is not judged.
+ */
+export type Confidence1 =
+	| number
+	| {
+			/**
+			 * This interface was referenced by `undefined`'s JSON-Schema definition
+			 * via the `patternProperty` "\S".
+			 */
+			[k: string]: number;
+	  };
 export type ExamplesMin = number;
 export type SimilarityMin = number;
 export type MarginMin = number;
@@ -55,7 +67,7 @@ export type CropPadding = number;
 export type Timeout1 = number;
 export type Attempts = number;
 export type Disk = DiskConfig | DiskConfig[] | null;
-export type Confidence1 =
+export type Confidence2 =
 	| number
 	| {
 			/**
@@ -73,7 +85,7 @@ export type ExportRejected = boolean;
 export type Directory = string | null;
 export type Strategy1 = 'ALL' | 'BEST';
 export type Telegram = TelegramConfig | TelegramConfig[] | null;
-export type Confidence2 =
+export type Confidence3 =
 	| number
 	| {
 			/**
@@ -105,7 +117,7 @@ export type Headers1 = {
 	[k: string]: string;
 } | null;
 export type Body = string | null;
-export type Confidence3 =
+export type Confidence4 =
 	| number
 	| {
 			/**
@@ -207,7 +219,7 @@ export type LineMargin = number;
 /**
  * How sure the reader must be of the character of a name it is least sure of, for the read to count.
  */
-export type Confidence4 = number;
+export type Confidence5 = number;
 /**
  * Pictures a name must be read on so, to be the individual's name.
  */
@@ -390,12 +402,17 @@ export interface YoloConfig {
 	imgsz?: Imgsz;
 }
 /**
- * Compare local crops with previous manual reviews from the same camera and recordings folder.
+ * Check an event's boxes locally with an image model, before any VLM.
+ *
+ * A model trained on the detector's classes judges the boxes by itself. Any
+ * model's embeddings compare them with previous manual reviews from the same
+ * camera and recordings folder.
  */
 export interface DinoConfig {
 	model: Model1;
 	size?: Size;
 	mode?: Mode;
+	confidence?: Confidence1;
 	examples_min?: ExamplesMin;
 	similarity_min?: SimilarityMin;
 	margin_min?: MarginMin;
@@ -420,14 +437,14 @@ export interface ExportersConfig {
 	webhook?: Webhook;
 }
 export interface DiskConfig {
-	confidence?: Confidence1;
+	confidence?: Confidence2;
 	crop_padding?: CropPadding1;
 	export_rejected?: ExportRejected;
 	directory?: Directory;
 	strategy?: Strategy1;
 }
 export interface TelegramConfig {
-	confidence?: Confidence2;
+	confidence?: Confidence3;
 	crop_padding?: CropPadding2;
 	export_rejected?: ExportRejected1;
 	include_image?: IncludeImage;
@@ -458,7 +475,7 @@ export interface WebhookConfig {
 	timeout?: Timeout3;
 	headers?: Headers1;
 	body?: Body;
-	confidence?: Confidence3;
+	confidence?: Confidence4;
 	crop_padding?: CropPadding3;
 	export_rejected?: ExportRejected2;
 	include_image?: IncludeImage1;
@@ -562,7 +579,7 @@ export interface ReaderConfig {
 	lines_confidence: LinesConfidence;
 	margin: Margin;
 	line_margin: LineMargin;
-	confidence: Confidence4;
+	confidence: Confidence5;
 	reads_min: ReadsMin;
 	kept_max: KeptMax;
 }

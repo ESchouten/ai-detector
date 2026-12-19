@@ -1,14 +1,17 @@
-"""Local event checks using the same embeddings as picture selection.
+"""Local event checks with an image model, before any external verification.
 
-Only human reviews supply references. The archive records whether this check
-actually stopped delivery, independent of later reviews or VLM decisions.
+A model trained on the detector's own classes judges every box of the sampled
+pictures by itself. The camera's reviewed recordings are compared through the
+same model's embeddings and go first when they are clear. The archive records
+whether this check actually stopped delivery, independent of later reviews or
+VLM decisions.
 """
 
 from __future__ import annotations
 
 import logging
 from collections import OrderedDict
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
 from heapq import nlargest
@@ -43,18 +46,24 @@ logger = logging.getLogger(__name__)
 type Vector = NDArray[np.float32]
 
 
-class Embedder(Protocol):
+class EventModel(Protocol):
     @property
     def key(self) -> str: ...
 
-    def embed(self, images: Sequence[Image]) -> Vector: ...
+    @property
+    def names(self) -> tuple[str, ...]: ...
+
+    @property
+    def margin(self) -> float: ...
+
+    def infer(self, images: Sequence[Image]) -> tuple[Vector, Vector | None]: ...
 
 
-def _crop(image: Image, box: BoundingBox) -> Image:
+def _crop(image: Image, box: BoundingBox, margin: float) -> Image:
     """The same unpainted region and context for archived and live pictures."""
     h, w = image.shape[:2]
-    dx = round((box.x2 - box.x1) * 0.35)
-    dy = round((box.y2 - box.y1) * 0.35)
+    dx = round((box.x2 - box.x1) * margin)
+    dy = round((box.y2 - box.y1) * margin)
     if not (0 <= box.x1 < box.x2 <= w and 0 <= box.y1 < box.y2 <= h):
         raise MediaError("Event box outside picture")
     return image[
@@ -63,18 +72,30 @@ def _crop(image: Image, box: BoundingBox) -> Image:
     ].copy()
 
 
+def _boxes(observation: Observation) -> list[BoundingBox]:
+    """The boxes that count towards the event, not those only drawn."""
+    return [box for box in observation.boxes if box.label in observation.confidence]
+
+
 def samples(event: DetectionEvent) -> list[Observation]:
-    """Never suppress an event on evidence from only one of its objects."""
-    frames = [o for o in event.observations if o.confidence]
-    if not frames or len({key for o in frames for key in o.confidence}) != 1:
+    """The strongest picture of every class, and the first and last with a box.
+
+    A class the detector saw only in between is judged on its best evidence,
+    and a middle picture is added when those are fewer than three.
+    """
+    frames = [o for o in event.observations if _boxes(o)]
+    if not frames:
         return []
-    if any(len(o.boxes) != 1 or o.boxes[0].label not in o.confidence for o in frames):
-        return []
-    chosen = {o.date: o for o in (event.best, frames[0], frames[-1])}
+    labels = sorted({box.label for o in frames for box in _boxes(o) if box.label})
+    strongest = (
+        max(frames, key=lambda o, label=label: o.confidence.get(label, 0))
+        for label in labels
+    )
+    chosen = {o.date: o for o in (*strongest, frames[0], frames[-1])}
     if len(chosen) < 3:
         middle = frames[len(frames) // 2]
         chosen.setdefault(middle.date, middle)
-    return list(chosen.values())
+    return sorted(chosen.values(), key=lambda o: o.date)
 
 
 def _records(
@@ -106,6 +127,10 @@ def _records(
 class DinoValidator:
     """One bounded reference cache per delivery worker. No frames held between events.
 
+    The model judges a box of a class it names and the detector raises events
+    for. A box counts as real when any of those classes reaches its
+    confidence, so one sign of an event taken for another still counts.
+
     References are reviewed events from the same camera in the folders this
     event is archived in, whatever class the detector gave them: a camera's
     false alarms repeat under different classes, and real events are rare
@@ -115,13 +140,29 @@ class DinoValidator:
     def __init__(
         self,
         config: DinoConfig,
-        model: Embedder | None,
+        model: EventModel | None,
         archive: Path,
         disks: tuple[DiskConfig, ...],
+        labels: frozenset[str],
     ):
+        names = model.names if model else ()
+        if isinstance(config.confidence, Mapping):
+            if model and (unknown := set(config.confidence) - set(names)):
+                raise ValueError(
+                    f"Unknown DINO classes: {', '.join(sorted(unknown))}. "
+                    f"Available classes: {', '.join(sorted(names)) or 'none'}"
+                )
+            confidence = {
+                name: config.confidence[name]
+                for name in names
+                if name in labels and name in config.confidence
+            }
+        else:
+            confidence = {name: config.confidence for name in names if name in labels}
         self.rule = DinoRule(
             model_key=model.key if model else None,
             mode=config.mode,
+            confidence=confidence,
             examples_min=config.examples_min,
             similarity_min=config.similarity_min,
             margin_min=config.margin_min,
@@ -158,10 +199,11 @@ class DinoValidator:
                     crop = _crop(
                         decode_jpeg((path / "clean.jpg").read_bytes()),
                         BoundingBox(box.x1, box.y1, box.x2, box.y2),
+                        self.model.margin,
                     )
                 except (OSError, MediaError):
                     continue
-                vector = self.model.embed([crop])[0]
+                vector = self.model.infer([crop])[0][0]
                 if not vector.any():
                     continue
                 self.vectors[key] = vector.copy()
@@ -177,49 +219,68 @@ class DinoValidator:
         self, event: DetectionEvent, selected: list[Observation], review: DinoReview
     ) -> DinoReview:
         assert self.model is not None
-        positive, negative = self._examples(event)
-        result = replace(
-            review,
-            decision="learning",
-            positives=len(positive),
-            negatives=len(negative),
-        )
-        if min(len(positive), len(negative)) < self.rule.examples_min:
-            return result
-        vectors = self.model.embed(
-            [_crop(observation_image(o), o.boxes[0]) for o in selected]
+        boxes = [(o, box) for o in selected for box in _boxes(o)]
+        images = {o.date: observation_image(o) for o in selected}
+        vectors, scores = self.model.infer(
+            [_crop(images[o.date], box, self.model.margin) for o, box in boxes]
         )
         if not vectors.any(axis=1).all():
-            return replace(result, decision="unavailable")
+            return replace(review, decision="unavailable")
+        yes: Vector | None = None
+        no: Vector | None = None
+        # Never compare an event on only one of a picture's objects.
+        if len(boxes) == len(selected):
+            positive, negative = self._examples(event)
+            review = replace(
+                review,
+                decision="learning",
+                positives=len(positive),
+                negatives=len(negative),
+            )
+            if min(len(positive), len(negative)) >= self.rule.examples_min:
+                # Average the three closest independently reviewed events per side.
+                yes, no = (
+                    np.sort(vectors @ np.stack(bank).T, axis=1)[:, -3:].mean(axis=1)
+                    for bank in (positive, negative)
+                )
+        columns = [self.model.names.index(name) for name in self.rule.confidence]
 
-        def similarities(bank: list[Vector]) -> Vector:
-            scores = vectors @ np.stack(bank).T
-            # Average the three closest independently reviewed events per side.
-            return np.sort(scores, axis=1)[:, -3:].mean(axis=1)
+        def judged(row: int, box: BoundingBox) -> dict[str, float]:
+            if scores is None or box.label not in self.rule.confidence:
+                return {}
+            values = map(float, scores[row, columns])
+            return dict(zip(self.rule.confidence, values, strict=True))
 
-        yes, no = similarities(positive), similarities(negative)
-
-        scores = tuple(
-            DinoSample((o.date - event.start).total_seconds(), float(y), float(n))
-            for o, y, n in zip(selected, yes, no, strict=True)
+        return score_dino(
+            review,
+            self.rule,
+            tuple(
+                DinoSample(
+                    (o.date - event.start).total_seconds(),
+                    box.label or "",
+                    judged(row, box),
+                    None if yes is None else float(yes[row]),
+                    None if no is None else float(no[row]),
+                )
+                for row, (o, box) in enumerate(boxes)
+            ),
         )
-        return score_dino(result, self.rule, scores)
 
     def validate(self, event: DetectionEvent) -> ValidationResult:
-        selected = samples(event)
-        if not selected:
-            return ValidationResult(
-                ValidationStatus.UNVALIDATED,
-                dino=DinoReview("uncertain", rule=self.rule),
-            )
+        best = event.best.confidence
         advice = DinoReview(
-            "unavailable", label=next(iter(event.best.confidence)), rule=self.rule
+            "unavailable",
+            label=max(best, key=best.__getitem__, default=None),
+            rule=self.rule,
         )
-        if self.model is None:
+        selected = samples(event)
+        if self.model is None or not selected:
             return ValidationResult(ValidationStatus.UNVALIDATED, dino=advice)
         ort = import_module("onnxruntime.capi.onnxruntime_pybind11_state")
         try:
-            advice = self._review(event, selected, advice)
+            advice = self._review(
+                event, selected, replace(advice, decision="uncertain")
+            )
         except (
             OSError,
             RuntimeError,
@@ -233,6 +294,12 @@ class DinoValidator:
             logger.warning(
                 "DINO event comparison unavailable (%s)", type(error).__name__
             )
+        logger.info(
+            "DINO check: %s by %s%s",
+            advice.decision,
+            advice.source or "neither the model nor reviews",
+            "; alert stopped" if advice.filtered else "",
+        )
         status = (
             ValidationStatus.REJECTED
             if advice.filtered

@@ -4,6 +4,7 @@ type Check = NonNullable<Metadata['dino']>;
 type Group = {
 	camera: string | null;
 	label: string | null;
+	source: NonNullable<Check['source']> | null;
 	rule: Check['rule'];
 };
 
@@ -32,6 +33,25 @@ function add(target: ReturnType<typeof counts>, event: Outcome) {
 	target[event.action][event.review]++;
 }
 
+function grouping(camera: Metadata['camera'], dino: Check): Group {
+	const rule = dino.rule;
+	return {
+		camera: camera ?? null,
+		label: dino.label ?? null,
+		source: dino.source ?? null,
+		rule: rule
+			? {
+					model_key: rule.model_key,
+					mode: rule.mode,
+					confidence: rule.confidence,
+					examples_min: rule.examples_min,
+					similarity_min: rule.similarity_min,
+					margin_min: rule.margin_min
+				}
+			: null
+	};
+}
+
 /** Count an event once across disk destinations. Keep no media, names or individual scores. */
 export class DinoEvaluation {
 	private groups = new Map<string, Group>();
@@ -51,20 +71,7 @@ export class DinoEvaluation {
 			this.missingId++;
 			return;
 		}
-		const rule = dino.rule;
-		const group: Group = {
-			camera: camera ?? null,
-			label: dino.label ?? null,
-			rule: rule
-				? {
-						model_key: rule.model_key,
-						mode: rule.mode,
-						examples_min: rule.examples_min,
-						similarity_min: rule.similarity_min,
-						margin_min: rule.margin_min
-					}
-				: null
-		};
+		const group = grouping(camera, dino);
 		const key = JSON.stringify(group);
 		this.groups.set(key, group);
 		const outcome: Outcome = {
@@ -72,7 +79,7 @@ export class DinoEvaluation {
 			action: dino.filtered ? 'filtered' : 'passed',
 			review: review ? (review.validated ? 'approved' : 'rejected') : 'unreviewed',
 			decision: dino.decision,
-			three_frames: dino.frames === 3
+			three_frames: (dino.frames ?? 0) >= 3
 		};
 		const previous = this.events.get(event_id);
 		if (previous === undefined) this.events.set(event_id, outcome);

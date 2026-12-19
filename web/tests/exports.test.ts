@@ -386,6 +386,7 @@ test('DINO evaluation counts only manual outcomes and deduplicates events across
 	const rule = {
 		model_key: 'embedding-224',
 		mode: 'filter',
+		confidence: { legs: 0.5 },
 		examples_min: 3,
 		similarity_min: 0.85,
 		margin_min: 0.05
@@ -425,28 +426,39 @@ test('DINO evaluation counts only manual outcomes and deduplicates events across
 	await add('f', true, true);
 	await add(null, true, null);
 	await add('0', true, null, { label: 'head' });
+	await add('1', true, false, { source: 'model', frames: 4 });
 	await event(root, 'legacy', 'approved', '2026-09-22T12-00-15');
 	for (const filter of [{}, { content: 'photos' as const }]) {
 		const files = await unzip(
 			await exportRecordings(archive, filter, new Request('http://localhost/export'))
 		);
 		const report = JSON.parse(Buffer.from(files['dino-evaluation.json']).toString());
-		assert.equal(report.recordings, 10);
+		assert.equal(report.recordings, 11);
 		assert.equal(report.missing_event_id, 1);
 		assert.equal(report.duplicate_copies, 2);
 		assert.equal(report.conflicting_events, 1);
-		assert.equal(report.total.events, 6);
-		assert.equal(report.total.three_frames, 5);
+		assert.equal(report.total.events, 7);
+		assert.equal(report.total.three_frames, 6);
 		assert.equal(report.total.decisions.learning, 1);
-		assert.deepEqual(report.total.filtered, { approved: 1, rejected: 1, unreviewed: 1 });
+		assert.deepEqual(report.total.filtered, { approved: 1, rejected: 2, unreviewed: 1 });
 		assert.deepEqual(report.total.passed, { approved: 1, rejected: 1, unreviewed: 1 });
-		assert.equal(report.groups.length, 3);
+		// What decided is told apart: the trained model's results are its own group.
+		assert.equal(report.groups.length, 4);
+		assert.deepEqual(
+			report.groups
+				.filter((group: { source: string | null }) => group.source === 'model')
+				.map((group: { filtered: unknown; rule: { confidence: unknown } }) => [
+					group.filtered,
+					group.rule.confidence
+				]),
+			[[{ approved: 0, rejected: 1, unreviewed: 0 }, { legs: 0.5 }]]
+		);
 		assert.ok(
 			report.groups.some(
 				(group: { events: number; label: string }) => group.events === 4 && group.label === 'legs'
 			)
 		);
-		assert.equal(Object.keys(files).filter((file) => file.endsWith('/metadata.json')).length, 11);
+		assert.equal(Object.keys(files).filter((file) => file.endsWith('/metadata.json')).length, 12);
 	}
 });
 

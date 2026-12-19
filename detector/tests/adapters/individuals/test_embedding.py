@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from aidetector.adapters.individuals.embedding import EmbeddingModel
-from tests.support.onnx_model import write_embedding_model
+from tests.support.onnx_model import write_embedding_model, write_event_model
 
 # BGR pictures of one colour each, of different sizes.
 RED = np.full((40, 60, 3), (0, 0, 255), np.uint8)
@@ -135,3 +135,52 @@ def test_a_picture_the_model_gives_no_direction_is_like_nothing(tmp_path, caplog
     assert np.allclose(vectors[0], [1, 0, 0], atol=1e-6)
     assert (vectors[1] == 0).all()
     assert "Model key gave no usable embedding for 1 of 2 picture(s)" in caplog.text
+
+
+def test_a_model_that_judges_names_its_classes_and_scores_each_picture(tmp_path):
+    path = str(tmp_path / "judge.onnx")
+    write_event_model(path, ["calf", "mounting"], margin=0.2)
+
+    model = EmbeddingModel(path, "key", processor=True)
+
+    assert model.names == ("calf", "mounting")
+    assert model.margin == 0.2
+    vectors, scores = model.infer([RED, GREEN, RED // 2])
+    assert np.allclose(vectors[:2], [[1, 0, 0], [0, 1, 0]])
+    assert np.allclose(scores, [[1, 0], [0, 1], [127 / 255, 0]], atol=1e-6)
+    assert np.array_equal(model.embed([RED, GREEN]), vectors[:2])
+
+
+def test_a_model_without_names_only_embeds_with_the_usual_margin(tmp_path):
+    path = str(tmp_path / "plain.onnx")
+    write_embedding_model(path)
+
+    model = EmbeddingModel(path, "key", processor=True)
+
+    assert model.names == ()
+    assert model.margin == 0.35
+    assert model.infer([RED])[1] is None
+
+
+@pytest.mark.parametrize(
+    "names,settings,message",
+    [
+        (["calf"], {"outputs": ("embedding", "probabilities")}, "embedding and scores"),
+        (["calf"], {"outputs": ("features", "scores")}, "embedding and scores"),
+        # Logits or percentages would read as always or never sure.
+        (["calf"], {"scale": -1}, "one probability per name"),
+        (["calf"], {"scale": 100}, "one probability per name"),
+        (["calf", "calf"], {}, "distinct classes"),
+        ([], {}, "distinct classes"),
+        ("calf", {}, "distinct classes"),
+        (["calf"], {"margin": -0.1}, "cannot be negative"),
+    ],
+)
+def test_a_judging_model_that_breaks_its_contract_is_refused_when_opened(
+    tmp_path, names, settings, message
+):
+    path = str(tmp_path / "judge.onnx")
+    write_event_model(path, names, **settings)
+
+    with pytest.raises(ValueError, match=message):
+        EmbeddingModel(path, "key", processor=True)

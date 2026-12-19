@@ -366,11 +366,22 @@ OnnxFile = Annotated[NonEmptyString, AfterValidator(_onnx_file)]
 
 
 class DinoConfig(_ConfigModel):
-    """Compare local crops with previous manual reviews from the same camera and recordings folder."""
+    """Check an event's boxes locally with an image model, before any VLM.
+
+    A model trained on the detector's classes judges the boxes by itself. Any
+    model's embeddings compare them with previous manual reviews from the same
+    camera and recordings folder.
+    """
 
     model: OnnxFile
     size: PositiveInt = 224
     mode: Literal["observe", "filter"] = "observe"
+    confidence: Probability | ProbabilityMap = Field(
+        default=0.5,
+        description="The model's score from which a box counts as real, for "
+        "every class it shares with the detector or per class. A class left "
+        "out of a map is not judged.",
+    )
     examples_min: Annotated[int, Field(ge=1, le=32)] = 3
     similarity_min: Probability = 0.85
     margin_min: Probability = 0.05

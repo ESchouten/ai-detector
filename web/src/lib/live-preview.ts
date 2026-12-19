@@ -48,18 +48,15 @@ export type CameraOverlayFrame = LivePreviewFrame & { cameraId: string };
 
 export type DetectionBox = LivePreviewFrame['boxes'][number];
 
-/** The points to draw around a box: its outline, or else its corners. */
-export function boxOutline(box: DetectionBox): string {
-	const points =
-		box.outline.length > 2
-			? box.outline
-			: [
-					[box.x1, box.y1],
-					[box.x2, box.y1],
-					[box.x2, box.y2],
-					[box.x1, box.y2]
-				];
-	return points.map(([x, y]) => `${x},${y}`).join(' ');
+/** How a frame's picture is fitted within an overlay of the given size: what one of its pixels
+ * measures there, and where its left and top are. */
+export function pictureFit(image: LivePreviewFrame['image'], width: number, height: number) {
+	const scale = Math.min(width / image.width, height / image.height);
+	return {
+		scale,
+		left: (width - image.width * scale) / 2,
+		top: (height - image.height * scale) / 2
+	};
 }
 
 /** Who an unnamed one probably is: the name it resembles most. */
@@ -67,33 +64,28 @@ export function identityGuess(identity: Identity): string | undefined {
 	return identity.candidates.at(0)?.name;
 }
 
-/** `412` when recognised, `412?` when that is only a guess, nothing before there is one. */
+/** Its name, or while it has none, the names it resembles, likeliest first: a guess. */
+export function identityNames(identity: Identity): string[] {
+	return identity.name !== null ? [identity.name] : identity.candidates.map(({ name }) => name);
+}
+
+/** `412` when recognised, `412 / 233?` when those are only guesses, nothing before there is one. */
 export function identityLabel(identity: DetectionBox['identity']): string | null {
 	if (!identity) return null;
-	if (identity.name !== null) return identity.name;
-	const guess = identityGuess(identity);
-	return guess === undefined ? null : `${guess}?`;
+	const names = identityNames(identity).join(' / ');
+	return names ? names + (identity.name === null ? '?' : '') : null;
 }
 
-/** A box shows who it is as a pill once it has a name or resembles someone. One without
- * either has only its outline, so nothing stands in front of the others. */
-export function showsPill(box: DetectionBox): boolean {
-	return identityLabel(box.identity) !== null;
+/** A box the detector follows to tell who it is: one it outlines or has kept pictures of. A dot
+ * marks it, with its name beside it once it has one; any other box is drawn as a box. */
+export function isIndividual(box: DetectionBox): boolean {
+	return box.identity !== null || box.outline.length > 2;
 }
 
-/** Where a box's pill points: the top of its outline nearest the middle, so an
- * outline cut off along the picture's top edge points at its middle; without an
- * outline, the middle of the box's top side. */
-export function pillAnchor(box: DetectionBox): [number, number] {
-	const middle = (box.x1 + box.x2) / 2;
-	if (box.outline.length <= 2) return [middle, box.y1];
-	const top = Math.min(...box.outline.map(([, y]) => y));
-	const near = Math.max(2, (box.y2 - box.y1) * 0.03);
-	return box.outline
-		.filter(([, y]) => y <= top + near)
-		.reduce((best, point) =>
-			Math.abs(point[0] - middle) < Math.abs(best[0] - middle) ? point : best
-		);
+/** Whether an individual's name stands left of it: unless the left has no room for a name this
+ * wide and the right has, as the detector draws it on the pictures it sends. */
+export function nameOnLeft(box: DetectionBox, imageWidth: number, nameWidth: number): boolean {
+	return box.x1 >= nameWidth || box.x2 + nameWidth > imageWidth;
 }
 
 export function detectionBoxLabel(box: DetectionBox): string {

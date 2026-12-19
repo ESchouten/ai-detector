@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -42,6 +43,35 @@ class BoundingBox:
 
 Area = Sequence[Sequence[float]]
 """Polygon corners as x, y fractions of a picture's width and height."""
+
+Place = tuple[float, float, float, float]
+"""A box as fractions of its picture's width and height, so that detectors
+that analyse the same camera at different sizes can compare theirs."""
+
+# How long before or after a moment a tracked object was seen about then.
+NEARBY = 1.0
+
+
+def place_at(places: Sequence[tuple[datetime, Place]], date: datetime) -> Place | None:
+    """Where a tracked object was at a moment, from where it was seen in time
+    order: on the way between where it was within `NEARBY` seconds before and
+    after, or where it was at the one of the two that is that near."""
+    index = bisect_left(places, date, key=lambda place: place[0])
+    near = [
+        place
+        for place in places[max(index - 1, 0) : index + 1]
+        if abs((place[0] - date).total_seconds()) <= NEARBY
+    ]
+    if len(near) < 2:
+        return near[0][1] if near else None
+    (earlier, start), (later, end) = near
+    share = (date - earlier) / (later - earlier)
+    return (
+        start[0] + (end[0] - start[0]) * share,
+        start[1] + (end[1] - start[1]) * share,
+        start[2] + (end[2] - start[2]) * share,
+        start[3] + (end[3] - start[3]) * share,
+    )
 
 
 def inside(area: Area, x: float, y: float) -> bool:
@@ -207,8 +237,8 @@ class Individual:
     sightings. An explicit name takes priority; automatic recognition
     requires positive similarity and a positive margin reaching the
     installation's threshold. `sighting` names the saved pictures of this
-    track that a person can name. `place` is where it was in the event's best
-    picture, as fractions of its width and height.
+    track that a person can name. `places` are where it was during the event,
+    in time order.
     """
 
     track_id: int
@@ -216,11 +246,18 @@ class Individual:
     sighting: str
     candidates: tuple[Candidate, ...] = ()
     recognised: bool = False
-    place: tuple[float, float, float, float] | None = None
+    places: tuple[tuple[datetime, Place], ...] = ()
 
     @property
     def name(self) -> str | None:
         return self.candidates[0].name if self.recognised else None
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        """Its name, or while it has none, the names it resembles, likeliest
+        first: a guess."""
+        names = tuple(candidate.name for candidate in self.candidates)
+        return names[:1] if self.recognised else names
 
 
 @dataclass(frozen=True)

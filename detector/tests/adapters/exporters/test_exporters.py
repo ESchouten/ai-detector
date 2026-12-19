@@ -437,7 +437,7 @@ def test_request_exception_reports_its_kind_without_credential_details(
                     Individual(4, "cow", "d" * 32),
                 )
             ),
-            "412 · 233, 87 or 15? · 9?",
+            "412 · 233 / 87 / 15? · 9?",
         ),
     ],
 )

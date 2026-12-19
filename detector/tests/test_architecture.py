@@ -122,6 +122,7 @@ def assert_core_dependencies(import_graph):
     allowed = {
         "domain": {
             "__future__",
+            "bisect",  # Where a tracked object was at a moment, among many.
             "dataclasses",
             "datetime",
             "enum",

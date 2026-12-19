@@ -11,18 +11,12 @@ from aidetector.domain.models import EventResult
 
 
 def _names(result: EventResult) -> str:
-    """A recognised individual's name, or its likeliest names as a question."""
-    if result.identification is None:
-        return ""
-    names = []
-    for individual in result.identification.individuals:
-        candidates = [candidate.name for candidate in individual.candidates]
-        if individual.name is not None:
-            names.append(individual.name)
-        elif len(candidates) == 1:
-            names.append(f"{candidates[0]}?")
-        elif candidates:
-            names.append(f"{', '.join(candidates[:-1])} or {candidates[-1]}?")
+    """Each individual's name, or the names it resembles as a question."""
+    names = [
+        " / ".join(individual.names) + ("" if individual.recognised else "?")
+        for individual in result.individuals
+        if individual.names
+    ]
     return "\n" + " · ".join(names) if names else ""
 
 

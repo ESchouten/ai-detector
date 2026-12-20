@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from threading import Lock
 from time import monotonic, sleep, time
+from typing import NamedTuple
 from uuid import uuid4
 
 import cv2
@@ -114,6 +115,14 @@ PERSON = "person"
 
 
 _ColourKey = tuple[str, tuple[tuple[str, str, bool, bool, int, int], ...]]
+
+
+class _KeptThreshold(NamedTuple):
+    """A calculated naming threshold, for how many names, and when."""
+
+    threshold: float | None = None
+    names: int = 0
+    at: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -559,13 +568,7 @@ class Register:
         self._gray_state_lock = Lock()
         self._gray_cache: GrayCache | None = None
         self._gray_pending: tuple[int, int, int] | None = None
-        self._cached_colour_threshold: float | None = None
-        self._cached_colour_names: int = 0
-        self._cached_colour_at: float = 0.0
-        self._cached_gray_threshold: float | None = None
-        self._cached_gray_names: int = 0
-        self._cached_gray_at: float = 0.0
-        self._load_threshold_cache()
+        self._kept_colour, self._kept_gray = self._load_thresholds()
         # Latest greyscale-gallery flags (guarded by `self._lock`) so daytime
         # reloads caused by new colour namings do not drop them from seen.json.
         self._gray_outliers: frozenset[str] = frozenset()
@@ -584,35 +587,36 @@ class Register:
     def sightings(self) -> Path:
         return self.directory / "sightings"
 
-    def _load_threshold_cache(self) -> None:
+    def _load_thresholds(self) -> tuple[_KeptThreshold, _KeptThreshold]:
+        """The kept colour and infrared thresholds, if they are this model's."""
+        nothing = _KeptThreshold(), _KeptThreshold()
         if self.model is None:
-            return
-        path = self.directory / THRESHOLDS_CACHE_FILE
+            return nothing
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (FileNotFoundError, OSError, ValueError):
-            return
-        if (
-            not isinstance(data, dict)
-            or data.get("version") != 1
-            or data.get("model") != self.model.key
-            or abs(float(data.get("precision", -1.0)) - self.precision) > 1e-6
-        ):
-            return
-        colour = data.get("colour")
-        if isinstance(colour, dict) and isinstance(
-            colour.get("threshold"), (int, float)
-        ):
-            self._cached_colour_threshold = float(colour["threshold"])
-            self._cached_colour_names = int(colour.get("names", 0))
-            self._cached_colour_at = float(colour.get("calibrated_at", 0.0))
-        gray = data.get("gray")
-        if isinstance(gray, dict) and isinstance(gray.get("threshold"), (int, float)):
-            self._cached_gray_threshold = float(gray["threshold"])
-            self._cached_gray_names = int(gray.get("names", 0))
-            self._cached_gray_at = float(gray.get("calibrated_at", 0.0))
+            data = json.loads(
+                (self.directory / THRESHOLDS_CACHE_FILE).read_text(encoding="utf-8")
+            )
+            if (
+                data["version"] != 1
+                or data["model"] != self.model.key
+                or data["precision"] != self.precision
+            ):
+                return nothing
+            colour, gray = (
+                _KeptThreshold(
+                    float(kept["threshold"]),
+                    int(kept["names"]),
+                    float(kept["calibrated_at"]),
+                )
+                if (kept := data.get(kind))
+                else _KeptThreshold()
+                for kind in ("colour", "gray")
+            )
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            return nothing
+        return colour, gray
 
-    def _save_threshold_cache(self) -> None:
+    def _save_thresholds(self) -> None:
         if self.model is None:
             return
         payload: dict[str, object] = {
@@ -620,25 +624,19 @@ class Register:
             "model": self.model.key,
             "precision": self.precision,
         }
-        if self._cached_colour_threshold is not None:
-            payload["colour"] = {
-                "threshold": self._cached_colour_threshold,
-                "names": self._cached_colour_names,
-                "calibrated_at": self._cached_colour_at,
-            }
-        if self._cached_gray_threshold is not None:
-            payload["gray"] = {
-                "threshold": self._cached_gray_threshold,
-                "names": self._cached_gray_names,
-                "calibrated_at": self._cached_gray_at,
-            }
+        for kind, kept in (("colour", self._kept_colour), ("gray", self._kept_gray)):
+            if kept.threshold is not None:
+                payload[kind] = {
+                    "threshold": kept.threshold,
+                    "names": kept.names,
+                    "calibrated_at": kept.at,
+                }
         try:
             _write_json(
-                self.directory / THRESHOLDS_CACHE_FILE,
-                json.dumps(payload, indent=2),
+                self.directory / THRESHOLDS_CACHE_FILE, json.dumps(payload, indent=2)
             )
         except OSError:
-            logger.debug("Could not persist threshold cache", exc_info=True)
+            logger.debug("Could not keep the naming thresholds", exc_info=True)
 
     @staticmethod
     def _should_recalibrate(
@@ -783,6 +781,52 @@ class Register:
             self._cached_gray[record.id] = result
         return result
 
+    def _gray_naming_threshold(
+        self,
+        gallery: Gallery,
+        named: Sequence[NamedSighting],
+        monochrome_ids: Collection[str],
+        cancelled: Callable[[], bool] | None,
+    ) -> float | None:
+        """The kept infrared threshold, or a new one when it has to be calculated."""
+        if not self._should_recalibrate(*self._kept_gray, len(gallery.names)):
+            return self._kept_gray.threshold
+        calibration = calibrate(named, self.precision, cancelled=cancelled)
+        if cancelled is not None and cancelled():
+            return None
+        threshold, logged_calibration, log_kind = _gray_threshold(
+            calibration, named, monochrome_ids, self.precision
+        )
+        _log_unset_threshold(log_kind, logged_calibration, named, self.precision)
+        if threshold is not None:
+            self._kept_gray = _KeptThreshold(threshold, len(gallery.names), time())
+            self._save_thresholds()
+        return threshold
+
+    def _flag_gray(
+        self,
+        known: Known,
+        suspects: tuple[SuspectSighting, ...],
+        quarantined: frozenset[str],
+    ) -> None:
+        """Add what the greyscale gallery found to what is known."""
+        with self._lock:
+            self._gray_outliers = quarantined
+            self._gray_suspects = suspects
+            if self._known.signature != known.signature:
+                return
+            merged_suspects = _merge_suspects(self._known.colour_suspects, suspects)
+            merged_quarantined = self._known.colour_quarantined | quarantined
+            if (
+                merged_suspects != self._known.suspects
+                or merged_quarantined != self._known.quarantined
+            ):
+                self._known = replace(
+                    self._known,
+                    suspects=merged_suspects,
+                    quarantined=merged_quarantined,
+                )
+
     def _build_gray(
         self,
         known: Known,
@@ -833,72 +877,11 @@ class Register:
         calibration_named = _calibration_sightings(clean_named, seen_by_id)
         # Centre on the clean named sightings so live IR scores match calibration.
         gallery = Gallery.of(clean_named)
-        recalibrate_gray = self._should_recalibrate(
-            self._cached_gray_threshold,
-            self._cached_gray_names,
-            self._cached_gray_at,
-            len(gallery.names),
-        )
-        if not recalibrate_gray and self._cached_gray_threshold is not None:
-            threshold: float | None = self._cached_gray_threshold
-            gray_suspects = _to_suspect_records(
-                find_suspects(
-                    clean_named,
-                    known.provided,
-                    gallery,
-                    threshold,
-                    outliers,
-                    SUSPECTS_MAX,
-                )
-            )
-            gray_quarantined = frozenset(item.id for item in outliers)
-            with self._lock:
-                self._gray_outliers = gray_quarantined
-                self._gray_suspects = gray_suspects
-                if self._known.signature == known.signature:
-                    merged_suspects = _merge_suspects(
-                        self._known.colour_suspects, gray_suspects
-                    )
-                    merged_quarantined = (
-                        self._known.colour_quarantined | gray_quarantined
-                    )
-                    if (
-                        merged_suspects != self._known.suspects
-                        or merged_quarantined != self._known.quarantined
-                    ):
-                        self._known = replace(
-                            self._known,
-                            suspects=merged_suspects,
-                            quarantined=merged_quarantined,
-                        )
-            self._gray_cache = (
-                known.signature,
-                gallery,
-                threshold,
-                frozenset(known.names),
-            )
-            logger.info(
-                "Infrared greyscale gallery: %d individual(s) from %d sighting(s); "
-                "reused cached naming threshold %.3f (next recalibration at %02d:00)",
-                len(gallery.names),
-                len(clean_named),
-                threshold,
-                NIGHTLY_CALIBRATION_HOUR,
-            )
-            return gallery, threshold
-        calibration = (
-            calibrate(calibration_named, self.precision)
-            if cancelled is None
-            else calibrate(calibration_named, self.precision, cancelled=cancelled)
+        threshold = self._gray_naming_threshold(
+            gallery, calibration_named, monochrome_ids, cancelled
         )
         if cancelled is not None and cancelled():
             return gallery, None
-        threshold, logged_calibration, log_kind = _gray_threshold(
-            calibration, calibration_named, monochrome_ids, self.precision
-        )
-        _log_unset_threshold(
-            log_kind, logged_calibration, calibration_named, self.precision
-        )
         gray_suspects = _to_suspect_records(
             find_suspects(
                 clean_named,
@@ -909,35 +892,13 @@ class Register:
                 SUSPECTS_MAX,
             )
         )
-        gray_quarantined = frozenset(item.id for item in outliers)
-        with self._lock:
-            self._gray_outliers = gray_quarantined
-            self._gray_suspects = gray_suspects
-            if self._known.signature == known.signature:
-                merged_suspects = _merge_suspects(
-                    self._known.colour_suspects, gray_suspects
-                )
-                merged_quarantined = self._known.colour_quarantined | gray_quarantined
-                if (
-                    merged_suspects != self._known.suspects
-                    or merged_quarantined != self._known.quarantined
-                ):
-                    self._known = replace(
-                        self._known,
-                        suspects=merged_suspects,
-                        quarantined=merged_quarantined,
-                    )
+        self._flag_gray(known, gray_suspects, frozenset(item.id for item in outliers))
         self._gray_cache = (
             known.signature,
             gallery,
             threshold,
             frozenset(known.names),
         )
-        if threshold is not None:
-            self._cached_gray_threshold = threshold
-            self._cached_gray_names = len(gallery.names)
-            self._cached_gray_at = time()
-            self._save_threshold_cache()
         logger.info(
             "Infrared greyscale gallery: %d individual(s) from %d sighting(s); "
             "naming threshold %s",
@@ -990,10 +951,7 @@ class Register:
                 cached is not None
                 and cached[2] is not None
                 and not self._should_recalibrate(
-                    self._cached_gray_threshold,
-                    self._cached_gray_names,
-                    self._cached_gray_at,
-                    len(known.gallery.names),
+                    *self._kept_gray, len(known.gallery.names)
                 )
             ):
                 return cached[1], cached[2]
@@ -1174,55 +1132,31 @@ class Register:
         # Centre on the clean named sightings so live scores match calibration.
         gallery = Gallery.of(named)
         async_threshold = len(named) > SYNC_THRESHOLD_MAX
-        in_memory_reuse = (
-            async_threshold
-            and self._known.threshold is not None
-            and set(gallery.names) == set(self._known.gallery.names)
-        )
-        disk_reuse = (
-            async_threshold
-            and not in_memory_reuse
-            and self._cached_colour_threshold is not None
-            and not self._should_recalibrate(
-                self._cached_colour_threshold,
-                self._cached_colour_names,
-                self._cached_colour_at,
-                len(gallery.names),
-            )
-        )
-        reuse_threshold = in_memory_reuse or disk_reuse
-        needs_recalibrate = async_threshold and (
-            not reuse_threshold
-            or self._should_recalibrate(
-                self._cached_colour_threshold,
-                self._cached_colour_names,
-                self._cached_colour_at,
-                len(gallery.names),
-            )
+        due = async_threshold and self._should_recalibrate(
+            *self._kept_colour, len(gallery.names)
         )
         calibration = None if async_threshold else calibrate(named, self.precision)
-        threshold = (
-            self._known.threshold
-            if in_memory_reuse
-            else (
-                self._cached_colour_threshold
-                if disk_reuse
-                else (None if calibration is None else calibration.threshold)
-            )
-        )
+        if calibration is not None:
+            threshold = calibration.threshold
+        elif set(gallery.names) == set(self._known.gallery.names):
+            # The same animals: theirs stays in use while a new one is calculated.
+            threshold = self._known.threshold or self._kept_colour.threshold
+        else:
+            threshold = None if due else self._kept_colour.threshold
+        needs_recalibrate = async_threshold and (due or threshold is None)
         colour_suspects = _to_suspect_records(
             find_suspects(
                 named,
                 state.provided,
                 gallery,
-                threshold if (not async_threshold or reuse_threshold) else None,
+                threshold,
                 outliers,
                 SUSPECTS_MAX,
             )
         )
         if not async_threshold:
             threshold_note = ""
-        elif not reuse_threshold:
+        elif threshold is None:
             threshold_note = " until recalculated"
         elif needs_recalibrate:
             threshold_note = " (kept, recalculating in the background)"
@@ -1423,10 +1357,10 @@ class Register:
                 colour_suspects=colour_suspects,
             )
             if threshold is not None:
-                self._cached_colour_threshold = threshold
-                self._cached_colour_names = len(known.gallery.names)
-                self._cached_colour_at = time()
-                self._save_threshold_cache()
+                self._kept_colour = _KeptThreshold(
+                    threshold, len(known.gallery.names), time()
+                )
+                self._save_thresholds()
         logger.info(
             "Naming threshold updated to %s (%d sighting(s))",
             "not set yet" if threshold is None else f"{threshold:.3f}",

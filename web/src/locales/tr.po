@@ -1058,11 +1058,13 @@ msgstr "Bu kamera eklenemedi. Tekrar deneyin."
 
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-discovery.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Searching…"
 msgstr "Aranıyor…"
 
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-discovery.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Search again"
 msgstr "Tekrar ara"
 
@@ -4735,3 +4737,19 @@ msgstr "DINOv2 tarafından reddedildi"
 #: src/lib/detections.ts
 msgid "Rejected by VLM"
 msgstr "VLM tarafından reddedildi"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate on your network"
+msgstr "Ağınızdaki Agrigate"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "This computer"
+msgstr "Bu bilgisayar"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Asks for its token."
+msgstr "Kendi token’ını istiyor."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "No Agrigate found on this computer or its network. Enter its address below."
+msgstr "Bu bilgisayarda veya ağında Agrigate bulunamadı. Adresini aşağıya girin."

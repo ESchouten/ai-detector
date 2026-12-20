@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { unzipSync } from 'fflate';
@@ -11,7 +12,7 @@ import {
 	placeCameraMode,
 	placeInput
 } from '../src/lib/individuals.ts';
-import { agrigatePlaces } from '../src/lib/server/agrigate.ts';
+import { agrigatePlaces, findAgrigate, hostsToAsk } from '../src/lib/server/agrigate.ts';
 import {
 	identityVersion,
 	newerIdentity,
@@ -32,6 +33,7 @@ import {
 	settingsStore
 } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
+import { server } from './support/http.ts';
 
 const id = (digit: string) => digit.repeat(32);
 
@@ -751,6 +753,41 @@ test("Agrigate's places are listed with what they are and who was there last, or
 		answer = other;
 		assert.equal(await agrigatePlaces({}), 'unreachable');
 	}
+});
+
+test('a farm service on the network is found by its server name, also when it asks for a token', async (t) => {
+	const farm = (status: number) =>
+		server(t, (_request, response) => {
+			response.setHeader('Server', 'agrigate-farm Python/3.12.3');
+			response.writeHead(status).end('{}');
+		});
+	const port = (address: string) => Number(new URL(address).port);
+	const open = port(await farm(200));
+	const guarded = port(await farm(401));
+	const other = port(
+		await server(t, (_request, response) => response.end('<html>A printer</html>'))
+	);
+	assert.deepEqual(await findAgrigate(['127.0.0.1'], open), [
+		{ url: `http://127.0.0.1:${open}`, token: false }
+	]);
+	assert.deepEqual(await findAgrigate(['127.0.0.1'], guarded), [
+		{ url: `http://127.0.0.1:${guarded}`, token: true }
+	]);
+	assert.deepEqual(await findAgrigate(['127.0.0.1'], other), []);
+	assert.deepEqual(await findAgrigate(['127.0.0.1'], 1), []);
+});
+
+test('each address is asked once when two connections share a network, and this computer only as localhost', (t) => {
+	const connection = (address: string) => [{ address, family: 'IPv4', internal: false }];
+	t.mock.method(os, 'networkInterfaces', () => ({
+		ethernet: connection('192.168.1.5'),
+		wifi: connection('192.168.1.6')
+	}));
+	const hosts = hostsToAsk();
+	assert.equal(hosts[0], 'localhost');
+	assert.equal(hosts.length, 253);
+	assert.equal(new Set(hosts).size, 253);
+	assert.ok(!hosts.includes('192.168.1.5') && !hosts.includes('192.168.1.6'));
 });
 
 test('the named sightings are exported with their names and manifest', async (t) => {

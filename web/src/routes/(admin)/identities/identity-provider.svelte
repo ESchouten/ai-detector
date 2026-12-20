@@ -1,21 +1,24 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Check, Plug, Plus } from '@lucide/svelte';
+	import { Check, LoaderCircle, Plug, Plus, Search } from '@lucide/svelte';
 	import * as v from 'valibot';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Field from '$lib/components/ui/field';
+	import * as RadioGroup from '$lib/components/ui/radio-group';
 	import SecretInput from '$lib/components/secret-input.svelte';
 	import { plural, recentMoment } from '$lib/format';
 	import {
 		AGRIGATE_ADDRESS,
 		placeCameraMode,
 		providerInput,
+		type FoundProvider,
 		type ProviderPlace
 	} from '$lib/individuals';
 	import { errorMessage, refresh } from '$lib/remote-calls';
 	import {
+		findIdentityProviders,
 		getIdentityProvider,
 		saveIdentityProvider,
 		savePlace
@@ -34,6 +37,8 @@
 	let pending = $state(false);
 	let error = $state('');
 	let marking = $state<{ place: ProviderPlace; camera: Camera }>();
+	// Agrigate on this computer or its network; undefined while it is looked for.
+	let found = $state<FoundProvider[]>();
 	const host = $derived.by(() => {
 		try {
 			return new URL(saved?.url ?? '').host;
@@ -64,6 +69,17 @@
 		token = saved?.token ?? '';
 		error = '';
 		editing = true;
+		void search();
+	}
+	async function search() {
+		found = undefined;
+		try {
+			found = await findIdentityProviders();
+		} catch {
+			found = [];
+		}
+		// One found, none set yet and no address typed meanwhile: that is the one meant.
+		if (!saved && url === AGRIGATE_ADDRESS && found.length === 1) url = found[0].url;
 	}
 	async function change(save: () => Promise<unknown>) {
 		pending = true;
@@ -106,6 +122,50 @@
 					connect();
 				}}
 			>
+				<div class="flex flex-col gap-3">
+					<div class="flex flex-wrap items-center justify-between gap-3">
+						<h3 id="agrigate-found" class="text-sm font-medium">Agrigate on your network</h3>
+						<Button variant="outline" size="sm" disabled={!found || pending} onclick={search}>
+							{#if !found}
+								<LoaderCircle data-icon="inline-start" class="animate-spin" aria-hidden="true" />
+							{:else}
+								<Search data-icon="inline-start" aria-hidden="true" />
+							{/if}
+							{found ? 'Search again' : 'Searching…'}
+						</Button>
+					</div>
+					{#if found?.length}
+						<RadioGroup.Root
+							value={url}
+							aria-labelledby="agrigate-found"
+							class="-mx-2 gap-0"
+							disabled={pending}
+							onValueChange={(value) => (url = value)}
+						>
+							{#each found as service, index (service.url)}
+								{@const host = new URL(service.url).hostname}
+								<label
+									for={`agrigate-choice-${index}`}
+									class="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-accent"
+								>
+									<RadioGroup.Item id={`agrigate-choice-${index}`} value={service.url} />
+									<span class="flex min-w-0 flex-col">
+										<span class="text-sm font-medium break-all">
+											{host === 'localhost' ? 'This computer' : host}
+										</span>
+										{#if service.token}
+											<span class="text-xs text-muted-foreground">Asks for its token.</span>
+										{/if}
+									</span>
+								</label>
+							{/each}
+						</RadioGroup.Root>
+					{:else if found}
+						<p role="status" class="text-sm text-muted-foreground">
+							No Agrigate found on this computer or its network. Enter its address below.
+						</p>
+					{/if}
+				</div>
 				<Field.Field>
 					<Field.Label for="agrigate-url">Agrigate address</Field.Label>
 					<Input id="agrigate-url" type="url" bind:value={url} disabled={pending} required />

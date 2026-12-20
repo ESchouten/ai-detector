@@ -13,7 +13,7 @@ import {
 	type SeenAcross
 } from '$lib/individuals';
 import { ConfigurationError } from '$lib/configuration';
-import { agrigatePlaces } from '$lib/server/agrigate';
+import { agrigatePlaces, findAgrigate } from '$lib/server/agrigate';
 import { DATA_DIRECTORY } from '$lib/server/application-paths';
 import { configuration } from '$lib/server/configuration';
 import { sourceKey } from '$lib/server/source-key';
@@ -220,6 +220,9 @@ export const getIdentityProvider = query(async () => {
 		places
 	};
 });
+
+/** Agrigate's farm services on this computer and its network, to choose one from. */
+export const findIdentityProviders = command(() => findAgrigate());
 
 export const saveIdentityProvider = command(providerInput, (input) =>
 	configurationAction(() => configuration.saveIdentityProvider(input))

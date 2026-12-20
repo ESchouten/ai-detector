@@ -327,6 +327,9 @@ export type ProviderProblem = 'unreachable' | 'token';
 /** Where Agrigate's farm service answers when it runs on this computer. */
 export const AGRIGATE_ADDRESS = 'http://localhost:8099';
 
+/** Agrigate's farm service found on the network, and whether it asks for a token. */
+export type FoundProvider = { url: string; token: boolean };
+
 /** Agrigate's farm service: where it answers, and its token when it asks for one. */
 export const providerInput = v.nullable(
 	v.object({

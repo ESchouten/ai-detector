@@ -29,7 +29,11 @@ from aidetector.application.ports import camera_id
 from aidetector.configuration import DepartureConfig, IndividualsConfig, ReaderConfig
 from aidetector.domain.models import BoundingBox, Observation
 from tests.support.individuals import READER_RULES, cow
-from tests.support.onnx_model import write_embedding_model, write_reader_models
+from tests.support.onnx_model import (
+    light_words,
+    write_embedding_model,
+    write_reader_model,
+)
 
 SOURCE = "rtsp://user:secret@camera.invalid/stream"
 COATS = {
@@ -112,15 +116,13 @@ def _register(
     if tags is not None:
         tag_dir = root / "reader"
         tag_dir.mkdir(exist_ok=True)
-        finder, lines, reader = write_reader_models(tag_dir, tags)
+        reader = write_reader_model(tag_dir, tags)
         readers["ear-tag"] = TextReader(
             ReaderConfig.model_validate(
-                READER_RULES
-                | {"finder": str(finder), "lines": str(lines), "reader": str(reader)}
+                READER_RULES | {"finder": "words.pt", "reader": reader}
             ),
-            str(finder),
-            str(lines),
-            str(reader),
+            light_words,
+            reader,
         )
     return Register(root / "individuals", model, likeness, config, readers=readers)
 
@@ -466,7 +468,7 @@ def test_ocr_reader_logs_once_on_agreement_and_flags_manual_self_enrol(
 
     def tagged(sec: int, track_id: int, coat: str) -> Observation:
         obs = _obs(day3 + timedelta(seconds=sec), [(track_id, coat, large_box)])
-        obs.image[80:140, 110:170] = (255, 255, 255)
+        obs.image[80:100, 110:170] = (255, 255, 255)
         return obs
 
     # Watch track 1 over 12 seconds: OCR reads 5359 repeatedly -> logs ONCE.
@@ -685,7 +687,7 @@ def test_repeat_refusal_cancels_passage_even_after_conflicting_ocr(
 
     def tagged(sec: int) -> Observation:
         obs = _obs(day + timedelta(seconds=sec), [(1, "412", large_box)])
-        obs.image[80:140, 110:170] = (255, 255, 255)
+        obs.image[80:100, 110:170] = (255, 255, 255)
         return obs
 
     # Refusal names track 1 as 412 at t=2, then OCR overrides to conflicting 5359.

@@ -225,7 +225,7 @@ test('the bundled identities bring a detector that follows and outlines cows, an
 
 test('an identity preset is named after its file and says what individuals are recognised with, without Agrigate', async (t) => {
 	const directory = await fixture(t);
-	const tag = { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx', ...readerRules };
+	const tag = { finder: 'words.pt', reader: 'reader.onnx', ...readerRules };
 	const cow = cowIndividuals({ model: 'herd.onnx', providers: { readers: { 'ear-tag': tag } } });
 	const file = { individuals: cow };
 	await writeFile(path.join(directory, 'dairy-cow.json'), JSON.stringify(file));

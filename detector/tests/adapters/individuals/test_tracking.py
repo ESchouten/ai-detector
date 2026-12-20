@@ -9,10 +9,8 @@ import cv2
 import numpy as np
 
 from aidetector.adapters.individuals import crops as crops_module
-from aidetector.adapters.individuals import readers as readers_module
 from aidetector.adapters.individuals import register as register_module
 from aidetector.adapters.individuals import tracking as tracking_module
-from aidetector.adapters.individuals.readers import Reading
 from aidetector.adapters.individuals.records import (
     CameraSeen,
     Given,
@@ -29,13 +27,11 @@ from aidetector.adapters.individuals.tracking import (
 )
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import camera_id
-from aidetector.configuration import (
-    ReaderConfig,
-)
 from aidetector.domain.models import BoundingBox, DetectionEvent, Observation
 from tests.adapters.individuals.helpers import (
     BARN,
     COATS,
+    COW,
     FADED,
     GREY,
     PLACES,
@@ -57,7 +53,6 @@ from tests.adapters.individuals.helpers import (
     watch_tagged,
     whole_register,
 )
-from tests.support.individuals import READER_RULES
 
 
 def test_tracks_in_one_picture_are_never_recognised_as_the_same_individual(
@@ -443,7 +438,7 @@ def test_the_number_on_a_tracks_tag_is_its_name_once_two_pictures_agree(
     ]
 
     # Two seconds on it is read again, and is her name, with the picture it
-    # was read from: her box with a margin, in which `box` is the tag.
+    # was read from: her box, in which `box` is the word.
     watch_tagged(identifier, 2, start=6)
     register.flush()
     twice = identifier.identity(SOURCE, 1)
@@ -452,12 +447,13 @@ def test_the_number_on_a_tracks_tag_is_its_name_once_two_pictures_agree(
     assert twice.sighting == once.sighting
     record, pictures = tags_of(register, twice)
     assert pictures == ["1.jpg", "2.jpg", "found.jpg", "picture.jpg"]
-    assert (record.name, record.box) == ("5359", (40, 34, 70, 84))
+    assert (record.name, record.box) == ("5359", (7, 7, 73, 33))
     folder = register.sightings / twice.sighting
-    assert cv2.imread(str(folder / "read-ear-tag-picture.jpg")).shape[:2] == (208, 260)
+    assert cv2.imread(str(folder / "read-ear-tag-picture.jpg")).shape[:2] == (160, 200)
+    # The word as the reader was shown it.
     read = cv2.imread(str(folder / "read-ear-tag-found.jpg"))
-    assert read.shape[:2] == (50 + 2 * 8, 30 + 2 * 4)
-    assert read[25, 15].min() > 240
+    assert read.shape[:2] == (48, 122)
+    assert read[24, 61].min() > 240
 
     # The sighting it was read from is kept under it, as read from her tag.
     assert provided(register, "ear-tag") == {once.sighting: "5359"}
@@ -566,10 +562,11 @@ def test_tag_pictures_are_written_now_and_then_and_only_the_tallest_kept(
     assert len(record.crops) == 3
 
 
-def test_a_tag_beside_the_individuals_outline_is_not_hers(tmp_path):
+def test_a_word_far_from_the_individuals_outline_is_not_hers(tmp_path):
     register = register_of(tmp_path, tags="5359")
     identifier = TrackIdentifier(register)
-    # Her outline is the right half of her box; the tag hangs in the left.
+    # Her outline is the right half of her box; the word is in the left, 60
+    # pixels from it and 20 high.
     outline = ((160, 40), (260, 40), (260, 200), (160, 200))
 
     watch_tagged(identifier, 12, outline=outline)
@@ -578,6 +575,85 @@ def test_a_tag_beside_the_individuals_outline_is_not_hers(tmp_path):
     assert other is not None
     assert other.name is None
     assert not (register.sightings / other.sighting / "reads.json").exists()
+
+
+def test_a_tag_that_hangs_just_outside_her_outline_and_her_box_is_hers(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
+    register = register_of(tmp_path, tags="5359")
+    identifier = TrackIdentifier(register)
+    x1, y1, x2, y2 = COW
+    outline = ((x1, y1), (x2, y1), (x2, y2), (x1, y2))
+
+    # 16 high, its middle 27 pixels left of her: within twice its height.
+    watch_tagged(identifier, 8, outline=outline, tag=(10, 50, 56, 66))
+    register.flush()
+
+    read = identifier.identity(SOURCE, 1)
+    assert read is not None and read.name == "5359"
+    # The picture it was read from holds her box and the word beside it.
+    record, _ = tags_of(register, read)
+    assert record.box == (0, 7, 52, 29)
+    folder = register.sightings / read.sighting
+    assert cv2.imread(str(folder / "read-ear-tag-picture.jpg")).shape[:2] == (160, 253)
+
+
+def test_a_word_within_two_individuals_boxes_is_neither_ones(tmp_path, monkeypatch):
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
+    register = register_of(tmp_path, tags="5359")
+    identifier = TrackIdentifier(register)
+    # A neighbour stands half before her, over the word; covered so, they are
+    # saved after 15 seconds.
+    beside = [(2, "233", (160, 40, 300, 200))]
+
+    watch_tagged(identifier, 20, tag=(165, 50, 225, 70), beside=beside)
+    register.flush()
+
+    for track in (1, 2):
+        seen = identifier.identity(SOURCE, track)
+        assert seen is not None and seen.name is None
+        assert not (register.sightings / seen.sighting / "reads.json").exists()
+
+    # Where her box alone holds the word, it is hers with a neighbour in view.
+    watch_tagged(identifier, 6, start=20, beside=beside)
+    register.flush()
+    read = identifier.identity(SOURCE, 1)
+    assert read is not None and read.name == "5359"
+    other = identifier.identity(SOURCE, 2)
+    assert other is not None and other.name is None
+
+
+def test_with_a_herd_a_read_names_the_animal_that_carries_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
+    herd = {"5359": "45"}
+    register = register_of(tmp_path, tags="5359", carrier=herd.get)
+    identifier = TrackIdentifier(register)
+
+    watch_tagged(identifier, 8)
+    register.flush()
+
+    read = identifier.identity(SOURCE, 1)
+    assert read is not None and read.name == "45"
+    record, _ = tags_of(register, read)
+    assert record.name == "45"
+    assert {crop.read for crop in record.crops} == {"5359"}
+    assert provided(register, "ear-tag") == {read.sighting: "45"}
+
+
+def test_a_number_no_animal_of_the_herd_carries_names_nobody(tmp_path, monkeypatch):
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
+    register = register_of(tmp_path, tags="5359", carrier={"5358": "44"}.get)
+    identifier = TrackIdentifier(register)
+
+    watch_tagged(identifier, 12)
+    register.flush()
+
+    stranger = identifier.identity(SOURCE, 1)
+    assert stranger is not None and stranger.name is None
+    record, _ = tags_of(register, stranger)
+    assert record.name is None
+    assert {crop.read for crop in record.crops} == {"5359"}
 
 
 def test_tags_are_not_looked_for_without_a_reader(tmp_path):
@@ -1065,40 +1141,6 @@ def test_tiny_track_recovers_after_partial_and_forced_event_identify(tmp_path):
     ind = ident.identity(SOURCE, 1)
     assert ind is not None and ind.sighting
     reg.close()
-
-
-def test_ocr_reads_min_requires_distinct_pictures_even_with_duplicate_finds():
-    rules = ReaderConfig(
-        **{
-            **READER_RULES,
-            "finder": "stub-f.onnx",
-            "lines": "stub-l.onnx",
-            "reader": "stub-r.onnx",
-            "confidence": 0.8,
-            "reads_min": 2,
-            "pattern": r"(\d{4})\d?",
-        }
-    )
-    pic = np.zeros((60, 60, 3), np.uint8)
-    crop = np.zeros((20, 20, 3), np.uint8)
-    # r2 has higher captured-name confidence (0.99) despite low check-digit score (0.10).
-    r1 = Reading((0, 0, 20, 20), crop, "5359", (0.91, 0.91, 0.91, 0.91))
-    r2 = Reading((10, 0, 30, 20), crop, "53596", (0.99, 0.99, 0.99, 0.99, 0.10))
-
-    readings = readers_module.Readings()
-    # Two matching finds in one frame must count once (not satisfy reads_min=2)
-    # and select the stronger extracted-name reading (r2).
-    readings.add([r1, r2], pic, rules)
-    assert readings.name is None
-    assert readings.sure["5359"].times == 1
-    assert readings.sure["5359"].reading is r2
-    assert len(readings.crops) == 2
-
-    # A second distinct frame reaches reads_min=2 and still preserves stronger r2.
-    readings.add([r1], pic, rules)
-    assert readings.name == "5359"
-    assert readings.sure["5359"].times == 2
-    assert readings.sure["5359"].reading is r2
 
 
 def test_cross_modality_exclusivity_blocks_claimed_name_without_boosting_rival(

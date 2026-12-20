@@ -22,8 +22,9 @@ from aidetector.configuration import (
 from aidetector.domain.models import BoundingBox, DetectionEvent, Observation
 from tests.support.individuals import READER_RULES, cow
 from tests.support.onnx_model import (
+    light_words,
     write_embedding_model,
-    write_reader_models,
+    write_reader_model,
 )
 
 SOURCE = "rtsp://camera.invalid/stream"
@@ -102,6 +103,7 @@ def register_of(
     tags="",
     recognising=True,
     readers=None,
+    carrier=None,
     recorded=None,
     **settings,
 ):
@@ -109,8 +111,8 @@ def register_of(
     write_embedding_model(path, metadata=metadata)
     model = EmbeddingModel(str(path), model_key(str(path))) if recognising else None
     if tags:
-        finder, lines, reader = write_reader_models(tmp_path, tags)
-        read = {"finder": finder, "lines": lines, "reader": reader} | READER_RULES
+        reader = write_reader_model(tmp_path, tags)
+        read = {"finder": "words.pt", "reader": reader} | READER_RULES
         settings["providers"] = {
             "readers": {
                 name: read | changes
@@ -132,7 +134,7 @@ def register_of(
         ),
         config,
         {
-            name: TextReader(rules, rules.finder, rules.lines, rules.reader)
+            name: TextReader(rules, light_words, rules.reader, carrier)
             for name, rules in config.providers.readers.items()
         },
         recorded=recorded,
@@ -172,18 +174,21 @@ def later(register, individual):
 WHITE, GREY = (255, 255, 255), (190, 190, 190)
 
 
-# A cow, with a tag on her ear in the corner of her box.
-COW, TAG = (60, 40, 260, 200), (70, 50, 100, 100)
+# A cow, with the number on her tag in the corner of her box.
+COW, TAG = (60, 40, 260, 200), (70, 50, 130, 70)
 
 
-def watch_tagged(identifier, seconds, colour=WHITE, outline=(), start=0):
-    """Observe one tagged cow once a second, letting the models finish."""
+def watch_tagged(
+    identifier, seconds, colour=WHITE, outline=(), start=0, tag=TAG, beside=()
+):
+    """Observe one tagged cow once a second, with other cows `beside` her,
+    letting the models finish."""
     for second in range(start, start + seconds):
-        seen = observation(1, second, [(1, "412", COW)])
-        x1, y1, x2, y2 = TAG
+        seen = observation(1, second, [(1, "412", COW), *beside])
+        x1, y1, x2, y2 = tag
         seen.image[y1:y2, x1:x2] = colour
-        [box] = seen.boxes
-        tagged = replace(seen, boxes=(replace(box, outline=outline),))
+        box, *others = seen.boxes
+        tagged = replace(seen, boxes=(replace(box, outline=outline), *others))
         identifier.observe(SOURCE, tagged)
         identifier.register.flush()
 

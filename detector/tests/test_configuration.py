@@ -365,24 +365,32 @@ def test_the_individuals_model_must_be_onnx(model, valid):
         assert valid
 
 
-def test_a_reader_has_a_name_its_three_models_as_onnx_and_its_numbers():
-    tag = {"finder": "finder.onnx", "lines": "lines.onnx", "reader": "reader.onnx"}
-    tag |= READER_RULES
+def test_a_reader_has_a_name_its_two_models_and_its_numbers():
+    tag = {"finder": "words.pt", "reader": "reader.onnx"} | READER_RULES
 
     def providers(readers):
         return IndividualsConfig(**cow(providers={"readers": readers})).providers
 
     assert providers({}).readers == {}
     read = providers({"ear-tag": tag}).readers["ear-tag"]
-    assert (read.reader, read.pattern) == ("reader.onnx", r"(\d{4})\d?")
-    # Without them every read counts, in any character the model knows.
-    free = providers({"ear-tag": tag | {"pattern": None, "characters": None}})
+    assert (read.finder, read.reader) == ("words.pt", "reader.onnx")
+    assert read.pattern == r"(\d{4})\d?"
+    # Without a pattern every read counts.
+    free = providers({"ear-tag": tag | {"pattern": None}})
     assert free.readers["ear-tag"].pattern is None
+    url = "https://example.invalid/models/words.pt?download=1"
+    assert (
+        providers({"ear-tag": tag | {"finder": url}}).readers["ear-tag"].finder == url
+    )
     for invalid in (
         {key: value for key, value in tag.items() if key != "reader"},
         tag | {"reader": "reader.pt"},
+        # The finder is an Ultralytics checkpoint, the reader an ONNX file.
+        tag | {"finder": "words.onnx"},
         tag | {"pattern": "(\\d{4"},
-        tag | {"characters": ""},
+        tag | {"reach": -1},
+        # A reader that found and read with three models is no longer read.
+        tag | {"lines": "lines.onnx"},
         # Its numbers come from the configuration: it has none of its own.
         {key: value for key, value in tag.items() if key != "confidence"},
     ):

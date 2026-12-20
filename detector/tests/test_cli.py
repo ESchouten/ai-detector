@@ -288,10 +288,12 @@ def test_launcher_inference_status_follows_real_onnx_prediction(
 def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
     tmp_path,
 ):
+    from ultralytics import YOLO
+
     from tests.support.onnx_model import (
         write_detection_model,
         write_embedding_model,
-        write_reader_models,
+        write_reader_model,
     )
 
     source = tmp_path / "input.avi"
@@ -301,7 +303,9 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
     write_detection_model(tmp_path / "model.onnx", box=(6, 6, 58, 58), segment=True)
     write_embedding_model(tmp_path / "herd.onnx")
     write_embedding_model(tmp_path / "likeness.onnx", size=None)
-    write_reader_models(tmp_path)
+    write_reader_model(tmp_path)
+    # A text detector as Ultralytics makes them, untaught: it finds no words.
+    YOLO("yolo26n-obb.yaml").save(tmp_path / "words.pt")
     (tmp_path / "config.json").write_text(
         json.dumps(
             {
@@ -312,8 +316,7 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
                     providers={
                         "readers": {
                             "ear-tag": {
-                                "finder": "finder.onnx",
-                                "lines": "lines.onnx",
+                                "finder": "words.pt",
                                 "reader": "reader.onnx",
                                 **READER_RULES,
                             }
@@ -377,7 +380,7 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
     assert suggested["name"] is None
     assert [candidate["name"] for candidate in suggested["candidates"]] == ["412"]
     assert "Individuals: 412" in logs
-    assert "Reading names too, on the processor, with ear-tag" in logs
+    assert "Reading names too, with ear-tag" in logs
     assert "Asking Agrigate who is at which place" in logs
     assert "Naming the individuals that leave Robot 1, Robot 2 on camera" in logs
 

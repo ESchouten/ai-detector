@@ -1,84 +1,239 @@
+import cv2
 import numpy as np
+import onnx
 import pytest
+from ultralytics import YOLO
 
-from aidetector.adapters.individuals.readers import TextReader
+from aidetector.adapters.individuals.readers import (
+    Reading,
+    Readings,
+    TextFinder,
+    TextReader,
+    wearer,
+)
 from aidetector.configuration import ReaderConfig
+from aidetector.domain.models import BoundingBox
 from tests.support.individuals import READER_RULES
-from tests.support.onnx_model import write_reader_models
+from tests.support.onnx_model import light_words, write_reader_model
 
 WHITE, GREY = (255, 255, 255), (190, 190, 190)
+RED = (0, 0, 255)
 
 
-def picture(tag, colour=WHITE, width=90, height=90):
-    """A red individual with a tag at (x1, y1, x2, y2)."""
-    image = np.full((height, width, 3), (0, 0, 255), np.uint8)
-    x1, y1, x2, y2 = tag
-    image[y1:y2, x1:x2] = colour
+def picture(*words, colour=WHITE, width=320, height=240):
+    """A red individual with light words at (x1, y1, x2, y2)."""
+    image = np.full((height, width, 3), RED, np.uint8)
+    for x1, y1, x2, y2 in words:
+        image[y1:y2, x1:x2] = colour
     return image
 
 
-def rules(finder, lines, reader, **changes):
-    settings = READER_RULES | changes
-    return ReaderConfig(finder=finder, lines=lines, reader=reader, **settings)
+def tilted(word, degrees, width=320, height=240):
+    """A picture with a word that hangs turned about its middle; its right
+    quarter is grey, so the cut-out shows which way round it was read."""
+    x1, y1, x2, y2 = word
+    image = picture(word, width=width, height=height)
+    image[y1:y2, x2 - (x2 - x1) // 4 : x2] = GREY
+    turn = cv2.getRotationMatrix2D(((x1 + x2) / 2, (y1 + y2) / 2), degrees, 1)
+    return cv2.warpAffine(image, turn, (width, height), borderValue=RED)
 
 
-def tag_reader(tmp_path, text="5359", **changes):
-    models = write_reader_models(tmp_path, text)
-    return TextReader(rules(*models, **changes), *models)
+def text_reader(tmp_path, text="5359", carrier=None, **changes):
+    model = write_reader_model(tmp_path, text)
+    rules = ReaderConfig(finder="words.pt", reader=model, **READER_RULES | changes)
+    return TextReader(rules, light_words, model, carrier)
 
 
-def test_a_tags_number_is_read_where_the_tag_is_found(tmp_path):
-    reader = tag_reader(tmp_path)
-
-    [tag] = reader.read(picture((20, 30, 50, 80)))
-
-    assert tag.box == (20, 30, 50, 80)
-    assert (tag.text, tag.confidence) == ("5359", pytest.approx(1, abs=0.02))
-    # Its pixels come with a margin, so a tilted tag is whole.
-    assert tag.crop.shape[:2] == (50 + 2 * 8, 30 + 2 * 4)
-    assert (tag.crop[25, 15] == WHITE).all()
+def read(reader, image):
+    return [reader.read(image, found) for found in reader.found(image)]
 
 
-def test_the_reader_is_less_sure_of_a_number_it_can_hardly_read(tmp_path):
-    reader = tag_reader(tmp_path)
+def test_a_word_is_read_where_it_is_found(tmp_path):
+    reader = text_reader(tmp_path)
 
-    [tag] = reader.read(picture((20, 30, 50, 80), GREY))
+    [word] = read(reader, picture((100, 60, 160, 80)))
 
-    assert tag.text == "5359"
-    assert 0.5 < tag.confidence < 0.9
-
-
-def test_a_picture_larger_than_the_finder_takes_is_shrunk_to_fit(tmp_path):
-    reader = tag_reader(tmp_path)
-
-    [tag] = reader.read(picture((40, 60, 100, 160), width=540, height=576))
-
-    assert tag.box == (40, 60, 100, 160)
-    assert tag.text == "5359"
+    # With a little around it, as the model is shown words.
+    assert word.box == (97, 57, 163, 83)
+    assert word.height == 20
+    assert (word.text, word.confidence) == ("5359", pytest.approx(1, abs=0.02))
+    # Cut out at the model's height, in its own proportions.
+    assert word.crop.shape == (48, 122, 3)
+    assert (word.crop[24, 61] == WHITE).all()
+    assert (word.crop[1, 61] == RED).all()
 
 
-def test_tags_too_small_to_read_and_pictures_without_a_tag_give_nothing(tmp_path):
-    reader = tag_reader(tmp_path)
+def test_a_word_that_hangs_tilted_is_cut_out_upright(tmp_path):
+    reader = text_reader(tmp_path)
 
-    assert reader.read(picture((20, 30, 50, 30 + READER_RULES["height_min"] - 1))) == []
-    assert reader.read(picture((0, 0, 0, 0))) == []
+    for degrees in (30, -30, 80, -80):
+        [word] = read(reader, tilted((100, 100, 180, 120), degrees))
+
+        assert word.height == pytest.approx(20, abs=2)
+        assert word.crop.shape[1] == pytest.approx(48 * 86 / 26, abs=6)
+        # Read from left to right as it hangs, never upside down: the grey
+        # end of the word, on its right before it was turned, stays right.
+        white, grey = word.crop[24, 40], word.crop[24, word.crop.shape[1] - 25]
+        assert white.min() > 240 and 170 < grey.min() < 210
 
 
-def test_a_reader_without_a_charset_is_refused(tmp_path):
-    finder, lines, _ = write_reader_models(tmp_path)
+def test_the_reader_is_less_sure_of_a_word_it_can_hardly_read(tmp_path):
+    reader = text_reader(tmp_path)
 
-    with pytest.raises(ValueError, match="charset"):
-        TextReader(rules(finder, lines, lines), finder, lines, lines)
+    [word] = read(reader, picture((100, 60, 160, 80), colour=GREY))
+
+    assert word.text == "5359"
+    assert 0.5 < word.confidence < 0.9
+    assert reader.name(word) is None
 
 
-def test_a_reader_reads_only_the_characters_it_may(tmp_path):
-    # The model knows letters too, and sees "ab59" on every line.
-    [letters] = tag_reader(tmp_path, "ab59", characters=None).read(
-        picture((20, 30, 50, 80))
+def test_every_word_in_a_picture_is_found_and_twice_the_same_character_read(
+    tmp_path,
+):
+    reader = text_reader(tmp_path, "2330")
+
+    words = read(reader, picture((20, 30, 80, 50), (200, 150, 290, 180)))
+
+    assert sorted(word.box[:2] for word in words) == [(17, 27), (195, 145)]
+    assert {word.text for word in words} == {"2330"}
+
+
+def test_words_too_small_to_read_and_pictures_without_words_give_nothing(tmp_path):
+    reader = text_reader(tmp_path)
+    low = READER_RULES["height_min"] - 1
+
+    assert reader.found(picture((100, 60, 160, 60 + low))) == []
+    assert reader.found(picture()) == []
+
+
+def test_a_reader_without_its_characters_is_refused(tmp_path):
+    model = write_reader_model(tmp_path)
+    graph = onnx.load(model)
+    del graph.metadata_props[:]
+    onnx.save(graph, model)
+
+    with pytest.raises(ValueError, match="characters"):
+        TextReader(
+            ReaderConfig(finder="words.pt", reader=model, **READER_RULES),
+            light_words,
+            model,
+        )
+
+
+def reading(text, sure, box=(0, 0, 40, 16), height=12.0):
+    return Reading(box, height, np.zeros((48, 120, 3), np.uint8), text, sure)
+
+
+def test_the_name_is_the_part_of_a_read_that_the_pattern_marks(tmp_path):
+    reader = text_reader(tmp_path)
+
+    # The small check digit after a number is read with it and not surely.
+    assert reader.name(reading("53596", (0.99, 0.95, 0.99, 0.99, 0.1))) == (
+        "5359",
+        0.95,
     )
-    [digits] = tag_reader(tmp_path, "ab59").read(picture((20, 30, 50, 80)))
+    assert reader.name(reading("5359", (0.99, 0.89, 0.99, 0.99))) is None
+    assert reader.name(reading("535", (0.99, 0.99, 0.99))) is None
+    assert reader.name(reading("NL5359", (0.99,) * 6)) is None
+    assert reader.name(reading("", ())) is None
 
-    assert letters.text == "ab59"
-    assert digits.text != "ab59" and (not digits.text or digits.text.isdigit())
-    with pytest.raises(ValueError, match="does not know x"):
-        tag_reader(tmp_path, characters="0x")
+
+def test_without_a_pattern_the_whole_of_a_read_is_the_name(tmp_path):
+    reader = text_reader(tmp_path, pattern=None)
+
+    assert reader.name(reading("ab59", (0.99, 0.95, 0.99, 0.99))) == ("ab59", 0.95)
+    assert reader.name(reading("ab59", (0.99, 0.5, 0.99, 0.99))) is None
+    assert reader.name(reading("", ())) is None
+
+
+def test_a_read_names_who_carries_it_and_nobody_when_nobody_does(tmp_path):
+    herd = {"5359": "45"}
+    reader = text_reader(tmp_path, carrier=herd.get)
+
+    assert reader.name(reading("5359", (0.99,) * 4)) == ("45", 0.99)
+    assert reader.name(reading("5358", (0.99,) * 4)) is None
+
+
+def test_a_name_needs_enough_pictures_however_often_one_picture_shows_it(tmp_path):
+    reader = text_reader(tmp_path)
+    image = np.zeros((60, 60, 3), np.uint8)
+    weak = reading("5359", (0.91, 0.91, 0.91, 0.91))
+    strong = reading("53596", (0.99, 0.99, 0.99, 0.99, 0.10), height=20.0)
+    readings = Readings()
+
+    # Twice on one picture counts once, with the surer reading of the name.
+    readings.add([weak, strong], image, reader)
+    assert readings.name is None
+    assert readings.sure["5359"].times == 1
+    assert readings.sure["5359"].reading is strong
+
+    readings.add([weak], image, reader)
+    assert readings.name == "5359"
+    assert readings.sure["5359"].times == 2
+    assert readings.sure["5359"].reading is strong
+    # The tallest words first.
+    assert readings.words == [strong, weak, weak]
+
+
+def test_the_name_read_on_most_pictures_stands(tmp_path):
+    reader = text_reader(tmp_path)
+    image = np.zeros((60, 60, 3), np.uint8)
+    readings = Readings()
+
+    for text in ("5359", "5859", "5359", "5859", "5359"):
+        readings.add([reading(text, (0.95,) * 4)], image, reader)
+
+    assert readings.name == "5359"
+
+
+def individual(x1, y1, x2, y2, outline=()):
+    return BoundingBox(x1, y1, x2, y2, "cow", 0.9, 1, outline)
+
+
+def test_a_word_hangs_on_the_individual_whose_outline_it_is_within_or_near(
+    tmp_path,
+):
+    reader = text_reader(tmp_path)
+    outline = ((100, 40), (200, 40), (200, 140), (100, 140))
+    cow = individual(100, 40, 200, 140, outline)
+    [within] = reader.found(picture((120, 60, 180, 80)))
+    [below] = reader.found(picture((120, 160, 180, 180)))
+    [far] = reader.found(picture((120, 200, 180, 220)))
+
+    assert wearer(within, [cow], reach=2) is cow
+    # Its middle is 30 below the outline, and it is 20 high.
+    assert wearer(below, [cow], reach=2) is cow
+    assert wearer(below, [cow], reach=1) is None
+    assert wearer(far, [cow], reach=2) is None
+    # Without an outline her box is all there is to go by.
+    plain = individual(100, 40, 200, 140)
+    assert wearer(within, [plain], reach=2) is plain
+    assert wearer(below, [plain], reach=2) is None
+
+
+def test_a_word_that_may_be_a_neighbours_hangs_on_nobody(tmp_path):
+    reader = text_reader(tmp_path)
+    [found] = reader.found(picture((120, 60, 180, 80)))
+    cow = individual(100, 40, 200, 140, ((100, 40), (200, 40), (200, 140), (100, 140)))
+    # A neighbour whose outline is near the word too.
+    near = individual(160, 40, 300, 140, ((160, 40), (300, 40), (300, 140), (160, 140)))
+    # One whose outline is far from it, with the word in a corner of her box.
+    over = individual(140, 40, 300, 200, ((240, 100), (300, 100), (300, 200)))
+    # One whose box and outline are away from it.
+    away = individual(210, 40, 310, 140, ((210, 40), (310, 40), (310, 140)))
+
+    assert wearer(found, [cow, away], reach=0) is cow
+    assert wearer(found, [cow, near], reach=2) is None
+    assert wearer(found, [cow, over], reach=0) is None
+
+
+def test_an_ultralytics_text_detector_gives_the_corners_of_its_words(tmp_path):
+    # Untaught, so what it finds means nothing: this is how it is asked.
+    checkpoint = tmp_path / "words.pt"
+    YOLO("yolo26n-obb.yaml").save(checkpoint)
+    finder = TextFinder(str(checkpoint), size=64, confidence=0.0)
+
+    corners = finder(picture((100, 60, 160, 80)))
+
+    assert corners.dtype == np.float32
+    assert corners.shape[1:] == (4, 2) and len(corners)

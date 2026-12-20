@@ -226,22 +226,19 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 | `found_min`               | `2`    | How many times in a row, each after the place let another one out, the exit must be found before it counts                                                                                |
 | `moved_max`               | `0.05` | And it lies at most this far from where it was found the time before, as a fraction of the picture's width and height                                                                     |
 
-`providers.readers` holds the readers, each under a name of its own, such as `ear-tag`: lower-case letters, digits and hyphens. A reader names under that name and its files in a sighting start with it. No bundled preset has one. Each holds its three models, what counts as a name, and the numbers it works by, which are required; these are the values a reader of ear tags was tried with:
+`providers.readers` holds the readers, each under a name of its own, such as `ear-tag`: lower-case letters, digits and hyphens. A reader names under that name and its files in a sighting start with it. No bundled preset has one. Each holds its two models, what counts as a name, and the numbers it works by, which are required; these are the models and values a reader of ear tags was tried with on pictures of tags; `height_min` and `reach` are a first choice, not measured yet:
 
 ```json
 "readers": {
   "ear-tag": {
-    "finder": "https://example.com/tag-finder.onnx",
-    "lines": "https://example.com/tag-lines.onnx",
-    "reader": "https://example.com/tag-reader.onnx",
-    "characters": "0123456789",
+    "finder": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26m-text.pt",
+    "reader": "https://github.com/ultralytics/assets/releases/download/v8.4.0/PP-OCRv6_medium_rec.onnx",
+    "size": 1600,
     "pattern": "(\\d{4})\\d?",
     "interval": 2,
-    "height_min": 40,
-    "finder_confidence": 0.25,
-    "lines_confidence": 0.1,
-    "margin": 0.15,
-    "line_margin": 0.08,
+    "height_min": 12,
+    "reach": 2,
+    "finder_confidence": 0.1,
     "confidence": 0.9,
     "reads_min": 2,
     "kept_max": 16
@@ -251,20 +248,17 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 
 | Reader field        | Tried with   | Meaning                                                                                                                                                                                       |
 | ------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `finder`            |              | ONNX model that finds what carries the name in a picture of an individual, such as a tag                                                                                                      |
-| `lines`             |              | ONNX model that finds the lines of text on it                                                                                                                                                 |
-| `reader`            |              | ONNX model that reads a line of text                                                                                                                                                          |
-| `characters`        | `0123456789` | Optional: the characters the reader may read, of those its model knows; all of them unless given                                                                                              |
+| `finder`            |              | Text detector of Ultralytics that finds the words in a camera's picture, as a `.pt` file or a link to one                                                                                     |
+| `reader`            |              | Recognition model of PP-OCR that reads a word, as an ONNX file or a link to one                                                                                                               |
+| `size`              | `1600`       | Pixels of its longer side at which a picture is shown to the finder; a smaller picture is not enlarged                                                                                        |
 | `pattern`           | `(\d{4})\d?` | Optional: a regular expression the whole of a read has to match to count; its first group, when it has one, is the name, so this one leaves out a check digit. Every read counts unless given |
-| `interval`          | `2`          | Seconds between two looks at a track's picture                                                                                                                                                |
-| `height_min`        | `40`         | Pixels high what the finder found has to be; smaller characters read as noise                                                                                                                 |
-| `finder_confidence` | `0.25`       | How sure the finder must be of what it found                                                                                                                                                  |
-| `lines_confidence`  | `0.1`        | How sure the lines model must be of a line of text                                                                                                                                            |
-| `margin`            | `0.15`       | Share of its size kept around an individual's box and around what the finder found, so ears and a tilted tag are whole                                                                        |
-| `line_margin`       | `0.08`       | Share of its size kept around a line of text                                                                                                                                                  |
+| `interval`          | `2`          | Seconds between two looks at a camera's picture                                                                                                                                               |
+| `height_min`        | `12`         | Pixels high the characters of a word have to stand in the picture; smaller ones read as noise                                                                                                 |
+| `reach`             | `2`          | How far outside an individual's outline a word may be and still hang on it, in heights of the word: a tag hangs from an ear, and an outline may leave it out                                  |
+| `finder_confidence` | `0.1`        | How sure the finder must be of a word                                                                                                                                                         |
 | `confidence`        | `0.9`        | How sure the reader must be of the character of a name it is least sure of, for the read to count                                                                                             |
 | `reads_min`         | `2`          | Pictures a name must be read on so, to be the individual's name                                                                                                                               |
-| `kept_max`          | `16`         | The tallest finds of a track that are kept as pictures                                                                                                                                        |
+| `kept_max`          | `16`         | The tallest words read on a track that are kept as pictures                                                                                                                                   |
 
 - Each track of those classes is saved once as a sighting, a few seconds after it appears: its best pictures, with the object's outline; recognition looks only inside the outline, under `individuals/sightings/` in the data folder. While the track is still in view, a picture every few seconds is added to what the sighting knows of the individual, so a name given once also covers her other sides. People name sightings in `individuals/names.json`; a name covers every sighting given it, from every camera. Unnamed sightings are kept only while a track stays live (with a 30-minute grace hold) or while a saved recording still references them, and `discarded` entries in `names.json` are removed immediately; named sightings are kept until deleted.
 - With `--live-preview`, the live boxes carry each track's sighting and name, so a person can name an individual straight from the camera picture.
@@ -272,7 +266,7 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 - Alerts show `412` for a recognised individual and `412, 233 or 87?` when the names are only suggested. `metadata.json` lists them under `individuals`, or the reason they could not be recognised under `individuals_error`.
 - A detector that follows no individuals itself, such as one that finds a mounting, gets them from a detector that does on the same camera: its alerts show the individuals that were at least half inside its boxes.
 - The picture with boxes (`include_plot`, and `best.jpg` of a recording) also shows each individual's own box with its name, or its likeliest name with a question mark, where it was in that picture.
-- With a reader under `providers.readers`, the name an individual carries on itself, such as the number on its ear tag, is read where a picture shows it large enough, for an ear tag about 50 pixels high, so from a camera's main stream and close by. A name the reader is sure of on two pictures is the track's name, as a provider's is, and nobody needs to confirm it; a person who names it otherwise is believed above the reader. The sighting keeps the picture it was read from, and what the reader found as pictures.
+- With a reader under `providers.readers`, the name an individual carries on itself, such as the number on its ear tag, is read from a camera's picture as the detector gets it. The words in the whole picture are found every `interval`, and a word is read when it hangs on one saved track and lies in no other's box. A camera's picture is shrunk to `detection.frames_width`, 1280 pixels unless set, so reading asks for a camera's main stream, that width set to it, and individuals close by: an ear tag has to be about 40 pixels high or more. A name the reader is sure of on two pictures is the track's name, as a provider's is, and nobody needs to confirm it; a person who names it otherwise is believed above the reader. With `providers.agrigate` a read counts only when one animal of the herd carries it, as its work number or the end of its life number, and the track is named by that animal's number. The sighting keeps the picture it was read from, and the words the reader read as pictures.
 - With `providers.agrigate`, a place that knows who is there names individuals by itself. Configure each `(camera, place)` pair under `exits`, either by marking where individuals come out as a point (`[x, y]` fractions of the picture's width and height) or with `"auto"` to find that point automatically:
 
   ```json

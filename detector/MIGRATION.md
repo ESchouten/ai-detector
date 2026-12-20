@@ -29,6 +29,7 @@ Run `--check-config` against the saved file and correct what it reports. These a
 - Python 3.12 or newer is required. [`.python-version`](.python-version) pins the version used for development, CI and native builds.
 - The generated schema names follow the Python classes: tools that refer to `$defs` directly use `SourceConfig` and `TelegramConfig`.
 - Custom `config.json` files with hand-written `individuals.providers.departure` must include `repeat_max` (seconds; bundled Cow presets set `60` and raise `early_max` to `20`). Installations following a bundled identity preset update automatically.
+- Custom `config.json` files with `individuals.providers.readers` name two models instead of three: `finder` is a text detector of Ultralytics as a `.pt` file or link and `reader` a recognition model of PP-OCR as ONNX. `lines`, `characters`, `lines_confidence`, `margin` and `line_margin` are gone, `size` and `reach` are new and required, and `height_min` is the height of a word's characters instead of a tag's. The [detector's guide](README.md#individuals) lists them with the values tried.
 
 ## Files other software reads
 

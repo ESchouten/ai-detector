@@ -16,14 +16,12 @@ const cowPreset = JSON.parse(
 
 /** What a preset states for a reader, here of the four digits on an ear tag. */
 export const readerRules = {
-	characters: '0123456789',
+	size: 1600,
 	pattern: '(\\d{4})\\d?',
 	interval: 2,
-	height_min: 40,
-	finder_confidence: 0.25,
-	lines_confidence: 0.1,
-	margin: 0.15,
-	line_margin: 0.08,
+	height_min: 24,
+	reach: 2,
+	finder_confidence: 0.1,
 	confidence: 0.9,
 	reads_min: 2,
 	kept_max: 16

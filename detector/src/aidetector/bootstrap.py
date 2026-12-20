@@ -16,7 +16,7 @@ from aidetector.adapters.exporters.disk import DiskExporter
 from aidetector.adapters.exporters.telegram import TelegramExporter
 from aidetector.adapters.exporters.webhook import WebhookExporter
 from aidetector.adapters.health import Healthcheck
-from aidetector.adapters.individuals.agrigate import Agrigate
+from aidetector.adapters.individuals.agrigate import Agrigate, Herd
 from aidetector.adapters.individuals.embedding import (
     EmbeddingModel,
     input_size,
@@ -24,10 +24,13 @@ from aidetector.adapters.individuals.embedding import (
 )
 from aidetector.adapters.individuals.exits import ExitFinder
 from aidetector.adapters.individuals.places import ProviderPlace
-from aidetector.adapters.individuals.readers import Reader, TextReader
+from aidetector.adapters.individuals.readers import TextFinder, TextReader
 from aidetector.adapters.individuals.register import SIGHTING_CROPS, Register
 from aidetector.adapters.individuals.tracking import InsideIdentifier, TrackIdentifier
-from aidetector.adapters.inference.model_assets import resolve_model_path
+from aidetector.adapters.inference.model_assets import (
+    resolve_model_path,
+    ultralytics_path,
+)
 from aidetector.adapters.inference.onnx import ModelRequirements, inference_runtime
 from aidetector.adapters.live_preview import LivePreview
 from aidetector.adapters.media.event_media import EventMedia
@@ -150,7 +153,7 @@ def _individuals_models(
     config_directory: Path,
     data_directory: Path,
     report_status: ReportStatus,
-) -> tuple[str | None, EmbeddingModel | None, dict[str, Reader]]:
+) -> tuple[str | None, EmbeddingModel | None, dict[str, TextReader]]:
     """The file of the model that recognises, when configured, and the model
     that says how alike pictures are and the readers."""
     if config is None:
@@ -173,9 +176,20 @@ def _individuals_models(
     likeness = EmbeddingModel(
         pictures, model_key(pictures), config.pictures.size, processor=True
     )
-    readers: dict[str, Reader] = {
+    # With Agrigate a reader names an individual as its places do: by the
+    # number of the animal in the herd that carries what was read.
+    farm = config.providers.agrigate
+    carrier = None if farm is None else Herd(farm).named
+    readers = {
         name: TextReader(
-            rules, file(rules.finder), file(rules.lines), file(rules.reader)
+            rules,
+            TextFinder(
+                ultralytics_path(file(rules.finder)),
+                rules.size,
+                rules.finder_confidence,
+            ),
+            file(rules.reader),
+            carrier,
         )
         for name, rules in config.providers.readers.items()
     }
@@ -207,7 +221,7 @@ def _open_register(
     config: IndividualsConfig | None,
     model: str | None,
     likeness: EmbeddingModel | None,
-    readers: dict[str, Reader],
+    readers: dict[str, TextReader],
     data_directory: Path,
     resources: ExitStack,
 ) -> Register | None:

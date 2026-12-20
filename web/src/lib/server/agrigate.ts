@@ -48,13 +48,20 @@ export async function agrigatePlaces(settings: {
  * Agrigate answers on by default, as cameras are asked when they do not announce themselves.
  */
 export async function findAgrigate(
-	hosts = ['localhost', ...localAddresses().flatMap(({ address }) => neighbours(address))],
+	hosts = hostsToAsk(),
 	port = Number(new URL(AGRIGATE_ADDRESS).port)
 ): Promise<FoundProvider[]> {
 	const found = await Promise.all(
 		hosts.map(async (host) => ((await open(host, port)) ? farmService(host, port) : undefined))
 	);
 	return found.filter((service) => service !== undefined);
+}
+
+/** This computer, then every other address of its networks once: two connections can share one. */
+export function hostsToAsk(): string[] {
+	const own = localAddresses().map(({ address }) => address);
+	const others = new Set(own.flatMap(neighbours));
+	return ['localhost', ...[...others].filter((host) => !own.includes(host))];
 }
 
 /** A farm service tells itself by its server name, also when it refuses to answer more. */

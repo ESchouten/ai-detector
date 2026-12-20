@@ -78,8 +78,8 @@
 		} catch {
 			found = [];
 		}
-		// One found and none set yet: that is the one meant.
-		if (!saved && found.length === 1) url = found[0].url;
+		// One found, none set yet and no address typed meanwhile: that is the one meant.
+		if (!saved && url === AGRIGATE_ADDRESS && found.length === 1) url = found[0].url;
 	}
 	async function change(save: () => Promise<unknown>) {
 		pending = true;

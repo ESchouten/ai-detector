@@ -1880,3 +1880,97 @@ def test_quarantine_excludes_outliers_before_thinning_later_vectors(
     rows_412 = int(known.gallery.offsets[idx_412 + 1] - known.gallery.offsets[idx_412])
     assert rows_412 == 7
     reg.close()
+
+
+def test_threshold_is_recalculated_only_when_it_has_to_be():
+    should = register_module.Register._should_recalibrate
+    night = datetime(2026, 12, 20, register_module.NIGHTLY_CALIBRATION_HOUR, 30)
+    noon = datetime(2026, 12, 20, 12, 0)
+    now, yesterday = 1_000_000.0, 1_000_000.0 - 86_400
+
+    # Nothing kept yet, or a herd still being learnt: always.
+    assert should(None, 0, 0.0, 80, now_ts=now, local_now=noon)
+    assert should(0.5, 5, yesterday, 5, now_ts=now, local_now=noon)
+    # An established herd: not by day, once at night.
+    assert not should(0.5, 80, yesterday, 80, now_ts=now, local_now=noon)
+    assert not should(0.5, 80, yesterday, 81, now_ts=now, local_now=noon)
+    assert should(0.5, 80, yesterday, 80, now_ts=now, local_now=night)
+    assert not should(0.5, 80, now - 600, 80, now_ts=now, local_now=night)
+    # Many animals came or went: right away.
+    assert should(0.5, 80, yesterday, 100, now_ts=now, local_now=noon)
+
+
+def _named_cows(reg, day=1):
+    ident = TrackIdentifier(reg)
+    cows = (((0, 0, 255), "412"), ((255, 0, 0), "803"))
+    saved = ident.identify(
+        event(
+            day,
+            [
+                (day * 10 + number, colour, PLACES[number])
+                for number, (colour, _) in enumerate(cows)
+            ],
+        ),
+        f"{day:02d}" + "a" * 30,
+    )
+    for individual, (_, cow_name) in zip(saved, cows, strict=True):
+        reg.provide(individual.sighting, Given(name=cow_name, by="robot1"))
+
+
+def test_kept_threshold_is_used_after_a_restart_without_calculating(
+    tmp_path, monkeypatch
+):
+    from aidetector.adapters.individuals.scoring import Calibration
+
+    monkeypatch.setattr(register_module, "SYNC_THRESHOLD_MAX", 1)
+    monkeypatch.setattr(register_module, "ESTABLISHED_HERD_MIN_NAMES", 1)
+    monkeypatch.setattr(register_module, "NIGHTLY_MIN_AGE_SECONDS", float("inf"))
+    calculated: list[int] = []
+
+    def stub_calibrate(sightings, precision, *a, **k):
+        calculated.append(len(sightings))
+        return Calibration(0.42)
+
+    monkeypatch.setattr(register_module, "calibrate", stub_calibrate)
+    first = register_of(tmp_path)
+    _named_cows(first)
+    first.known()
+    first._thresholds.submit(lambda: None).result(timeout=5.0)
+    assert first.known().threshold == pytest.approx(0.42)
+    first.close()
+    kept = first.directory / register_module.THRESHOLDS_CACHE_FILE
+    assert calculated and kept.exists()
+
+    calculated.clear()
+    again = register_of(tmp_path)
+    assert again.known().threshold == pytest.approx(0.42)
+    again._thresholds.submit(lambda: None).result(timeout=5.0)
+    assert calculated == []
+    again.close()
+
+    # A damaged file only means calculating again.
+    kept.write_text("{", "utf-8")
+    damaged = register_of(tmp_path)
+    assert damaged.known().threshold is None
+    damaged._thresholds.submit(lambda: None).result(timeout=5.0)
+    assert damaged.known().threshold == pytest.approx(0.42)
+    assert calculated
+    damaged.close()
+
+
+def test_large_herd_matches_new_pictures_once_in_a_while(tmp_path, monkeypatch):
+    monkeypatch.setattr(register_module, "RICHER_WAIT_ABOVE", 1)
+    reg = register_of(tmp_path)
+    _named_cows(reg)
+    reg._built = float("-inf")
+    before = reg.known()
+    assert len(before.names) == 2
+
+    _named_cows(reg, day=2)
+    assert reg.known() is before
+    reg._built = float("-inf")
+    reg._calibrating = 1
+    assert reg.known() is before
+    reg._calibrating = 0
+    assert len(reg.known().names) == 4
+    reg.close()

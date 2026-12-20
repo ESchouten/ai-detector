@@ -6,6 +6,7 @@ individuals/
 ├── provided.json              written by the detector: sighting ID -> the name its track had, and who gave it
 ├── places.json                written by the detector: per camera and place, how many left it and got a name
 ├── seen.json                  written by the detector: recognised individuals per camera now, and where each was last seen
+├── thresholds.json            written by the detector: the naming thresholds it calculated, and when
 ├── passages.jsonl             written by the detector: causal pre-label recognition log per external naming (rotated to passages.jsonl.1)
 ├── agrigate.jsonl             written by the detector: received Agrigate provider events with local receive time (rotated to agrigate.jsonl.1)
 └── sightings/<sighting ID>/

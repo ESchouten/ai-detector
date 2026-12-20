@@ -1219,7 +1219,8 @@ class Register:
         # threshold is calculated, which a match would undo.
         if (
             len(self._known.names) > RICHER_WAIT_ABOVE
-            and tuple(self._known.signature[:2]) == stamp
+            and self._known.signature is not None
+            and self._known.signature[:2] == stamp
             and (
                 self._calibrating
                 or self._gray_pending is not None

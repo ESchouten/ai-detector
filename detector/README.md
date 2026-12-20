@@ -226,7 +226,7 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 | `found_min`               | `2`    | How many times in a row, each after the place let another one out, the exit must be found before it counts                                                                                |
 | `moved_max`               | `0.05` | And it lies at most this far from where it was found the time before, as a fraction of the picture's width and height                                                                     |
 
-`providers.readers` holds the readers, each under a name of its own, such as `ear-tag`: lower-case letters, digits and hyphens. A reader names under that name and its files in a sighting start with it. No bundled preset has one. Each holds its two models, what counts as a name, and the numbers it works by, which are required; these are the models and values a reader of ear tags was tried with on pictures of tags; `height_min` and `reach` are a first choice, not measured yet:
+`providers.readers` holds the readers, each under a name of its own, such as `ear-tag`: lower-case letters, digits and hyphens. A reader names under that name and its files in a sighting start with it. No bundled preset has one. Each holds its two models, what counts as a name, and the numbers it works by, which are required; these are the models and values a reader of ear tags was tried with on pictures of tags; `reach` is a first choice, not measured yet:
 
 ```json
 "readers": {
@@ -236,7 +236,7 @@ Without `model` nothing is recognised: an individual has the name a person or a 
     "size": 1600,
     "pattern": "(\\d{4})\\d?",
     "interval": 2,
-    "height_min": 12,
+    "height_min": 8,
     "reach": 2,
     "finder_confidence": 0.1,
     "confidence": 0.9,
@@ -253,7 +253,7 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 | `size`              | `1600`       | Pixels of its longer side at which a picture is shown to the finder; a smaller picture is not enlarged                                                                                        |
 | `pattern`           | `(\d{4})\d?` | Optional: a regular expression the whole of a read has to match to count; its first group, when it has one, is the name, so this one leaves out a check digit. Every read counts unless given |
 | `interval`          | `2`          | Seconds between two looks at a camera's picture                                                                                                                                               |
-| `height_min`        | `12`         | Pixels high the characters of a word have to stand in the picture; smaller ones read as noise                                                                                                 |
+| `height_min`        | `8`          | Pixels high the characters of a word have to stand in the picture; smaller ones read as noise                                                                                                 |
 | `reach`             | `2`          | How far outside an individual's outline a word may be and still hang on it, in heights of the word: a tag hangs from an ear, and an outline may leave it out                                  |
 | `finder_confidence` | `0.1`        | How sure the finder must be of a word                                                                                                                                                         |
 | `confidence`        | `0.9`        | How sure the reader must be of the character of a name it is least sure of, for the read to count                                                                                             |
@@ -266,7 +266,7 @@ Without `model` nothing is recognised: an individual has the name a person or a 
 - Alerts show `412` for a recognised individual and `412, 233 or 87?` when the names are only suggested. `metadata.json` lists them under `individuals`, or the reason they could not be recognised under `individuals_error`.
 - A detector that follows no individuals itself, such as one that finds a mounting, gets them from a detector that does on the same camera: its alerts show the individuals that were at least half inside its boxes.
 - The picture with boxes (`include_plot`, and `best.jpg` of a recording) also shows each individual's own box with its name, or its likeliest name with a question mark, where it was in that picture.
-- With a reader under `providers.readers`, the name an individual carries on itself, such as the number on its ear tag, is read from a camera's picture as the detector gets it. The words in the whole picture are found every `interval`, and a word is read when it hangs on one saved track and lies in no other's box. A camera's picture is shrunk to `detection.frames_width`, 1280 pixels unless set, so reading asks for a camera's main stream, that width set to it, and individuals close by: an ear tag has to be about 40 pixels high or more. A name the reader is sure of on two pictures is the track's name, as a provider's is, and nobody needs to confirm it; a person who names it otherwise is believed above the reader. With `providers.agrigate` a read counts only when one animal of the herd carries it, as its work number or the end of its life number, and the track is named by that animal's number. The sighting keeps the picture it was read from, and the words the reader read as pictures.
+- With a reader under `providers.readers`, the name an individual carries on itself, such as the number on its ear tag, is read from a camera's picture as the detector gets it. The words in the whole picture are found every `interval`, and a word is read when it hangs on one saved track and lies in no other's box. A camera's picture is shrunk to `detection.frames_width`, 1280 pixels unless set, so reading asks for a camera's main stream, that width set to it, and individuals close by: an ear tag has to be about 40 pixels high or more, its digits then standing about 11. A name the reader is sure of on two pictures is the track's name, as a provider's is, and nobody needs to confirm it; a person who names it otherwise is believed above the reader. With `providers.agrigate` a read counts only when one animal of the herd carries it, as its work number or the end of its life number, and the track is named by that animal's number. The sighting keeps the picture it was read from, and the words the reader read as pictures.
 - With `providers.agrigate`, a place that knows who is there names individuals by itself. Configure each `(camera, place)` pair under `exits`, either by marking where individuals come out as a point (`[x, y]` fractions of the picture's width and height) or with `"auto"` to find that point automatically:
 
   ```json

@@ -90,7 +90,11 @@ class DiskExporter:
                 )
             (pending / "video.mp4").write_bytes(
                 self.media.video(
-                    event, width=1280, crf=28, padding=self.config.crop_padding
+                    event,
+                    width=1280,
+                    crf=28,
+                    padding=self.config.crop_padding,
+                    individuals=result.individuals,
                 )
             )
 

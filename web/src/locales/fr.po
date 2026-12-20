@@ -3819,7 +3819,7 @@ msgstr "Identités nommées"
 
 #. 0: detectionBoxLabel(box)
 #. 0: detectionBoxLabel(box)
-#: src/lib/components/detection-boxes.svelte
+#: src/lib/components/identity-pills.svelte
 #: src/lib/components/identity-pills.svelte
 msgid "Name {0}"
 msgstr "Nommer {0}"

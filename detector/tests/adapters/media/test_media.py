@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from aidetector.adapters.media import MediaError
+from aidetector.adapters.media.annotation import BOX, GUESS, SURE, WHITE
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.media.images import (
     compress_jpeg,
@@ -37,6 +38,11 @@ def observation(*boxes):
         {"cow": 0.9},
         boxes=boxes,
     )
+
+
+def coloured(image, colour):
+    """Where a picture has exactly this red, green and blue."""
+    return np.argwhere(np.all(image == colour[::-1], axis=2))
 
 
 def event(color=0):
@@ -67,24 +73,18 @@ def test_crop_union_and_plot_preserve_the_original_pixels():
 
 
 @pytest.mark.parametrize(
-    "label, confidence, text",
+    "label, confidence, labelled",
     [
-        ("cow", 0.934, "cow 93%"),
-        ("koe🐄", 0.9, "koe🐄 90%"),
-        (None, 0.9, None),
-        ("cow", None, None),
+        ("cow", 0.934, True),
+        ("Ярославна", 0.9, True),
+        (None, 0.9, False),
+        ("cow", None, False),
     ],
 )
-def test_annotations_preserve_read_only_pixels_and_use_no_external_fonts(
-    monkeypatch, label, confidence, text
+def test_a_box_is_drawn_in_its_colour_joined_to_what_it_holds(
+    label, confidence, labelled
 ):
-    from ultralytics.utils import plotting
-
-    font_lookup = Mock()
-    put_text = Mock(wraps=cv2.putText)
-    monkeypatch.setattr(plotting, "check_font", font_lookup)
-    monkeypatch.setattr(cv2, "putText", put_text)
-    original = observation(BoundingBox(10, 20, 80, 70, label, confidence))
+    original = observation(BoundingBox(10, 20, 80, 60, label, confidence))
     original.image.flags.writeable = False
 
     rendered = draw_boxes(original)
@@ -92,11 +92,19 @@ def test_annotations_preserve_read_only_pixels_and_use_no_external_fonts(
     assert rendered.shape == original.image.shape
     assert rendered.dtype == original.image.dtype
     assert not np.any(original.image)
-    assert np.any(np.all(rendered == (255, 0, 0), axis=2))
-    assert [call.args[1] for call in put_text.call_args_list] == (
-        [] if text is None else [text]
-    )
-    font_lookup.assert_not_called()
+    # Its sides in the box's colour, within a thin dark line.
+    assert len(coloured(rendered[:, :9], BOX)) == 0
+    assert len(coloured(rendered[30:50, 9:12], BOX)) == 60
+    assert np.any(rendered[30:50, 8]) and np.any(rendered[30:50, 12])
+    # Only what the detector both named and scored has a label, under the box.
+    assert bool(np.any(rendered[63:])) == labelled
+    assert not np.any(rendered[:18])
+
+
+def test_a_label_stands_above_a_box_at_the_bottom_of_the_picture():
+    rendered = draw_boxes(observation(BoundingBox(10, 40, 80, 95, "cow", 0.9)))
+    assert np.any(rendered[25:38, 10:40])
+    assert not np.any(draw_boxes(observation(BoundingBox(10, 40, 80, 95)))[:38])
 
 
 @pytest.mark.parametrize(
@@ -112,21 +120,95 @@ def test_annotations_clip_boxes_to_image_bounds(box, clipped):
     )
 
 
-def test_the_annotated_picture_names_each_individual_where_it_was():
+def named(track, name, place, *others, sure=False, date=datetime(2026, 1, 1)):
+    candidates = tuple(Candidate(each, 0.4) for each in (name, *others))
+    return Individual(track, "cow", f"{track:032x}", candidates, sure, ((date, place),))
+
+
+def test_a_picture_names_each_individual_beside_a_dot_on_it():
     original = observation(BoundingBox(10, 10, 150, 90, "mounting", 0.9))
     plain = draw_boxes(original)
-    unnamed = Individual(1, "cow", "a" * 32, place=(0.1, 0.2, 0.5, 0.8))
-    suggested = Individual(
-        2, "cow", "b" * 32, (Candidate("Dörte", 0.4),), place=(0.5, 0.1, 0.9, 0.7)
+    unnamed = Individual(
+        1, "cow", "a" * 32, places=((original.date, (0.1, 0.2, 0.5, 0.8)),)
     )
     elsewhere = Individual(3, "cow", "c" * 32, (Candidate("233", 0.9),), True)
-    # Nobody named yet, or no place in that picture: nothing more is drawn.
+    # Nobody named yet, or not seen about then: nothing more is drawn.
     assert np.array_equal(draw_boxes(original, individuals=(unnamed, elsewhere)), plain)
-    named = draw_boxes(original, individuals=(suggested,))
-    assert np.any(named[10:70, 80:144] != plain[10:70, 80:144])
-    # Names without a box of the detector are drawn too.
-    alone = draw_boxes(observation(), individuals=(suggested,))
-    assert np.any(alone)
+
+    # A name it has shows a blue dot in its middle, a guess an amber one.
+    sure = draw_boxes(
+        original, individuals=(named(2, "Dörte", (0.5, 0.1, 0.9, 0.7), sure=True),)
+    )
+    dot = coloured(sure, SURE)
+    assert (dot[:, 1] == 112).any() and (dot[:, 0] == 40).any()
+    assert not len(coloured(sure, GUESS))
+    guess = draw_boxes(
+        original, individuals=(named(2, "412", (0.5, 0.1, 0.9, 0.7), "87", "233"),)
+    )
+    assert len(coloured(guess, GUESS)) and not len(coloured(guess, SURE))
+    # The name stands left of it, and every name it resembles takes more room.
+    left = np.argwhere(np.all(sure == WHITE, axis=2))[:, 1].min()
+    assert left < 80
+    assert np.argwhere(np.all(guess == WHITE, axis=2))[:, 1].min() < left
+
+    # Where the left has no room, the name stands on the right.
+    at_the_edge = draw_boxes(
+        observation(), individuals=(named(2, "Dörte", (0.0, 0.1, 0.3, 0.7)),)
+    )
+    assert np.argwhere(np.all(at_the_edge == WHITE, axis=2))[:, 1].max() > 48
+
+
+def test_a_part_of_a_picture_shows_the_names_whose_middle_is_in_it():
+    original = observation(BoundingBox(80, 20, 150, 90, "mounting", 0.9))
+    inside = named(1, "412", (0.6, 0.3, 0.9, 0.8), sure=True)
+    outside = named(2, "87", (0.0, 0.3, 0.3, 0.8))
+    part = draw_boxes(original, individuals=(inside, outside), region=(60, 0, 160, 100))
+    assert part.shape == (100, 100, 3)
+    dot = coloured(part, SURE)
+    # Where it is in the part, not in the whole picture.
+    assert (dot[:, 1] == 60).any() and (dot[:, 0] == 55).any()
+    assert not len(coloured(part, GUESS))
+    # A crop is such a part, and one that is not drawn on shows no names.
+    crop = crop_observation(original, padding=0, individuals=(inside, outside))
+    assert crop.shape == (70, 124, 3)
+    assert len(coloured(crop, SURE)) and not len(coloured(crop, GUESS))
+    assert not np.any(
+        crop_observation(original, padding=0, plot=False, individuals=(inside,))
+    )
+
+
+def test_a_name_follows_its_individual_between_the_moments_it_was_seen():
+    started = datetime(2026, 1, 1)
+    seen = Individual(
+        1,
+        "cow",
+        "a" * 32,
+        (Candidate("412", 0.9),),
+        True,
+        (
+            (started, (0.5, 0.2, 0.7, 0.6)),
+            (started + timedelta(seconds=0.5), (0.7, 0.2, 0.9, 0.6)),
+        ),
+    )
+
+    def dot(seconds):
+        picture = Observation(
+            started + timedelta(seconds=seconds),
+            np.zeros((100, 160, 3), dtype=np.uint8),
+            {},
+        )
+        found = coloured(draw_boxes(picture, individuals=(seen,)), SURE)
+        # The dot is right of the name, which ends in the same blue.
+        return int(found[:, 1].max()) if len(found) else None
+
+    first = dot(0)
+    assert first is not None and 96 <= first <= 100
+    assert [dot(0.25), dot(0.5), dot(1.5), dot(2)] == [
+        first + 16,
+        first + 32,
+        first + 32,
+        None,
+    ]
 
 
 def test_empty_reversed_and_fully_outside_boxes_leave_pixels_unchanged():

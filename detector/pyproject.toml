@@ -13,6 +13,8 @@ dependencies = [
     "numpy>=1.26,<2.4",
     "opencv-python>=5",
     "openai>=2,<3",
+    # Draws the labels on pictures, with the letters of every script.
+    "pillow>=12",
     "pydantic>=2.12.5",
     "requests>=2.32",
     "ultralytics>=8.4.80,<9",

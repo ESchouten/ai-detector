@@ -23,7 +23,7 @@ from aidetector.adapters.media.images import (
     even_width,
     observation_image,
 )
-from aidetector.domain.models import BoundingBox, Observation
+from aidetector.domain.models import BoundingBox, Individual, Observation
 
 ENCODING_TIMEOUT = 120.0
 
@@ -76,13 +76,20 @@ def _frame_boxes(
 
 
 def _video_frames(
-    observations: Sequence[Observation], plot: bool, padding: float
+    observations: Sequence[Observation],
+    plot: bool,
+    padding: float,
+    individuals: Sequence[Individual],
 ) -> Iterator[Image]:
     boxes = [box for observation in observations for box in observation.boxes]
     region = BoundingBox.enclosing(boxes)
     if region is None:
         for item in observations:
-            yield draw_boxes(item) if plot else observation_image(item)
+            yield (
+                draw_boxes(item, individuals=individuals)
+                if plot
+                else observation_image(item)
+            )
         return
     for observation, plot_boxes in zip(
         observations, _frame_boxes(observations), strict=True
@@ -99,6 +106,7 @@ def _video_frames(
             padding=padding,
             plot=plot,
             plot_boxes=plot_boxes,
+            individuals=individuals,
         )
         yield frame if frame is not None else raw
 
@@ -213,7 +221,10 @@ def encode_video(
     padding: float,
     data_max: int | None = None,
     plot: bool = True,
+    individuals: Sequence[Individual] = (),
 ) -> bytes:
+    """The event as an MP4 around its boxes; drawn on, it shows the boxes and
+    each individual's name where it was."""
     try:
         executable = get_ffmpeg_exe()
     except RuntimeError as error:
@@ -222,7 +233,7 @@ def encode_video(
         ) from error
     duration = (observations[-1].date - observations[0].date).total_seconds()
     fps = (len(observations) - 1) / duration if duration > 0 else 1.0
-    frames = _video_frames(observations, plot, padding)
+    frames = _video_frames(observations, plot, padding, individuals)
     first = next(frames)
     height, source_width = first.shape[:2]
     try:
@@ -242,7 +253,7 @@ def encode_video(
                 if data_max is None or len(encoded) <= data_max:
                     return encoded
                 # Another attempt prepares the frames again: no clip is kept for it.
-                frames = _video_frames(observations, plot, padding)
+                frames = _video_frames(observations, plot, padding, individuals)
                 first = next(frames)
     except OSError as error:
         raise MediaError("Cannot prepare or read video data") from error

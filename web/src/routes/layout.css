@@ -152,6 +152,8 @@
 	--color-category-foreground: oklch(var(--category-foreground) var(--badge-hue));
 	--color-media: var(--media);
 	--color-media-foreground: var(--media-foreground);
+	/* The detector draws its boxes in this colour on the pictures it sends. */
+	--color-detection: #e46826;
 	--color-border: var(--border);
 	--color-input: var(--input);
 	--color-ring: var(--ring);

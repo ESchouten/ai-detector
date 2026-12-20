@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import logging
-from bisect import bisect_left
 from collections import deque
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import partial
 from math import hypot
 from threading import Lock
@@ -86,17 +85,17 @@ from aidetector.adapters.individuals.visits import (
 from aidetector.adapters.media.images import observation_image
 from aidetector.application.ports import IdentificationUnavailable, camera_id
 from aidetector.domain.models import (
+    NEARBY,
     BoundingBox,
     Candidate,
     DetectionEvent,
     Individual,
     Observation,
+    Place,
+    place_at,
 )
 
 logger = logging.getLogger(__name__)
-# A box as fractions of its picture's width and height, so that detectors
-# that analyse the same camera at different sizes can compare theirs.
-Place = tuple[float, float, float, float]
 CANDIDATES = 3
 # Source-time interval between live cross-camera seen.json snapshots when active
 # tracks have not otherwise changed, and when a camera stays empty.
@@ -113,14 +112,13 @@ FORGOTTEN = 600.0
 # the events of detectors that do not follow individuals themselves. A track is
 # in such an event when at least INSIDE of its box is inside the event's boxes
 # on half or more of the event's pictures with boxes that it was there for,
-# going by where it was within NEARBY seconds of each, and on OFTEN of them at
+# going by where it was about then (`place_at`), and on OFTEN of them at
 # least, or on half of them all in a shorter event. So a track that was only
 # there for a part of a long event counts too: the tracker may follow the same
 # individual under a new number halfway.
 PLACED = 0.5
 PLACES_MAX = 1200
 INSIDE = 0.5
-NEARBY = 1.0
 OFTEN = 3
 # After its sighting is saved, a track goes on showing the individual from
 # other sides. One picture is embedded every LATER seconds of source time, as
@@ -521,19 +519,6 @@ def _share(place: Place, box: Place) -> float:
     height = min(place[3], box[3]) - max(place[1], box[1])
     area = (place[2] - place[0]) * (place[3] - place[1])
     return width * height / area if width > 0 and height > 0 and area > 0 else 0.0
-
-
-def _place_at(places: Sequence[tuple[datetime, Place]], date: datetime) -> Place | None:
-    """Where a track was nearest to a moment, if it was seen about then."""
-    index = bisect_left(places, date, key=lambda place: place[0])
-    near = min(
-        places[max(index - 1, 0) : index + 1],
-        key=lambda place: abs((place[0] - date).total_seconds()),
-        default=None,
-    )
-    if near is None or abs((near[0] - date).total_seconds()) > NEARBY:
-        return None
-    return near[1]
 
 
 class TrackIdentifier:
@@ -2037,7 +2022,7 @@ class TrackIdentifier:
         for observation in boxed:
             boxes = _places(frame, observation.boxes)
             for track_id, kept in places.items():
-                place = _place_at(kept, observation.date)
+                place = place_at(kept, observation.date)
                 if place is None:
                     continue
                 there[track_id] += 1
@@ -2064,14 +2049,19 @@ class TrackIdentifier:
         tracks: Mapping[int, _Track],
         individuals: tuple[Individual, ...],
     ) -> tuple[Individual, ...]:
-        """The individuals with where each was in the event's best picture."""
+        """The individuals with where each was during the event."""
+        near = timedelta(seconds=NEARBY)
         with self._lock:
             places = {
-                track_id: _place_at(tuple(track.places), event.best.date)
+                track_id: tuple(
+                    place
+                    for place in track.places
+                    if event.start - near <= place[0] <= event.end + near
+                )
                 for track_id, track in tracks.items()
             }
         return tuple(
-            replace(individual, place=places.get(individual.track_id))
+            replace(individual, places=places.get(individual.track_id, ()))
             for individual in individuals
         )
 

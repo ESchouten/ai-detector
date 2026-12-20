@@ -1058,11 +1058,13 @@ msgstr "无法添加此摄像头。请重试。"
 
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-discovery.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Searching…"
 msgstr "正在搜索…"
 
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-discovery.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Search again"
 msgstr "重新搜索"
 
@@ -4714,3 +4716,19 @@ msgstr "已被 DINOv2 拒绝"
 #: src/lib/detections.ts
 msgid "Rejected by VLM"
 msgstr "已被 VLM 拒绝"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate on your network"
+msgstr "网络中的 Agrigate"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "This computer"
+msgstr "本机"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Asks for its token."
+msgstr "需要它的令牌。"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "No Agrigate found on this computer or its network. Enter its address below."
+msgstr "在本机或其网络中未找到 Agrigate。请在下方输入其地址。"

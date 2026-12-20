@@ -11,7 +11,7 @@ import {
 	placeCameraMode,
 	placeInput
 } from '../src/lib/individuals.ts';
-import { agrigatePlaces } from '../src/lib/server/agrigate.ts';
+import { agrigatePlaces, findAgrigate } from '../src/lib/server/agrigate.ts';
 import {
 	identityVersion,
 	newerIdentity,
@@ -32,6 +32,7 @@ import {
 	settingsStore
 } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
+import { server } from './support/http.ts';
 
 const id = (digit: string) => digit.repeat(32);
 
@@ -751,6 +752,28 @@ test("Agrigate's places are listed with what they are and who was there last, or
 		answer = other;
 		assert.equal(await agrigatePlaces({}), 'unreachable');
 	}
+});
+
+test('a farm service on the network is found by its server name, also when it asks for a token', async (t) => {
+	const farm = (status: number) =>
+		server(t, (_request, response) => {
+			response.setHeader('Server', 'agrigate-farm Python/3.12.3');
+			response.writeHead(status).end('{}');
+		});
+	const port = (address: string) => Number(new URL(address).port);
+	const open = port(await farm(200));
+	const guarded = port(await farm(401));
+	const other = port(
+		await server(t, (_request, response) => response.end('<html>A printer</html>'))
+	);
+	assert.deepEqual(await findAgrigate(['127.0.0.1'], open), [
+		{ url: `http://127.0.0.1:${open}`, token: false }
+	]);
+	assert.deepEqual(await findAgrigate(['127.0.0.1'], guarded), [
+		{ url: `http://127.0.0.1:${guarded}`, token: true }
+	]);
+	assert.deepEqual(await findAgrigate(['127.0.0.1'], other), []);
+	assert.deepEqual(await findAgrigate(['127.0.0.1'], 1), []);
 });
 
 test('the named sightings are exported with their names and manifest', async (t) => {

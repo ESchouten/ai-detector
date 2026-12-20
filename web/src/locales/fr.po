@@ -1058,11 +1058,13 @@ msgstr "Impossible d’ajouter cette caméra. Réessayez."
 
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-discovery.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Searching…"
 msgstr "Recherche…"
 
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-discovery.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Search again"
 msgstr "Rechercher à nouveau"
 
@@ -4755,3 +4757,19 @@ msgstr "Rejeté par DINOv2"
 #: src/lib/detections.ts
 msgid "Rejected by VLM"
 msgstr "Rejeté par le VLM"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate on your network"
+msgstr "Agrigate sur votre réseau"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "This computer"
+msgstr "Cet ordinateur"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Asks for its token."
+msgstr "Demande son jeton."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "No Agrigate found on this computer or its network. Enter its address below."
+msgstr "Aucun Agrigate trouvé sur cet ordinateur ou son réseau. Saisissez son adresse ci-dessous."

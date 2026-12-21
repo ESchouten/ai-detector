@@ -221,6 +221,8 @@ test('the bundled identities bring a detector that follows and outlines cows, an
 		detector: { ...detector, yolo: { ...detector?.yolo, model: '' } }
 	});
 	for (const mode of presets) assert.deepEqual(settings(mode), settings(cow));
+	// Their reader reads no camera until a person switches one on.
+	assert.deepEqual(cow.individuals.providers?.readers?.['ear-tag'].cameras, []);
 });
 
 test('an identity preset is named after its file and says what individuals are recognised with, without Agrigate', async (t) => {

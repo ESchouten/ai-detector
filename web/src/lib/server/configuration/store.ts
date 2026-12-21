@@ -31,6 +31,7 @@ import {
 	removeCamera,
 	saveCamera
 } from './cameras.ts';
+import { chooseReaderCameras } from './readers.ts';
 import { SettingsFiles, type SettingsPaths } from './settings-files.ts';
 import { saveDetector, deleteDetector } from './detectors.ts';
 import { saveTelegram, deleteTelegram, saveAlerts } from './telegrams.ts';
@@ -351,6 +352,21 @@ export class ConfigurationStore {
 			agrigate.exits = markedPlaces(agrigate.exits, source, place, exit);
 			if (!Object.keys(agrigate.exits).length) delete agrigate.exits;
 		}, exit === 'auto');
+	}
+
+	/**
+	 * The readers read these cameras, of those the individuals are followed on, and no other; none
+	 * turns reading off.
+	 */
+	saveReaderCameras(cameras: string[]): Promise<void> {
+		return this.update((document) => {
+			const sources = cameras.map((id) => {
+				const source = document.app.streams.find((stream) => stream.id === id)?.source;
+				if (!source) throw new ConfigurationError('This camera no longer exists.');
+				return source;
+			});
+			chooseReaderCameras(document, sources);
+		});
 	}
 
 	/** `presets` give the Telegram settings of a detector that follows one. */

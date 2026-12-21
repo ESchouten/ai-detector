@@ -125,6 +125,35 @@ def test_real_checkpoint_runs_on_core_ml_on_a_mac(tmp_path, tracking):
     assert detector.model.predictor is None
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="Core ML runs on a Mac")
+@pytest.mark.parametrize("tracking", [False, True])
+def test_real_checkpoint_switches_to_rectangular_core_ml_for_widescreen_frames(
+    tmp_path, tracking
+):
+    checkpoint = tmp_path / "fixture.pt"
+    YOLO("yolo26n.yaml").save(checkpoint)
+    settings = YoloConfig(model=str(checkpoint), imgsz=128, tracking=tracking)
+    onnx = OnnxConfig()
+    models = (ModelRequirements(str(checkpoint), image_size=128, batch_size=1),)
+    cache = tmp_path / "prepared"
+    wide_frame = Frame(datetime(2026, 1, 1), np.zeros((72, 128, 3), dtype=np.uint8))
+    with (
+        inference_runtime(onnx, models, "default") as options,
+        open_detector(
+            settings, onnx, ("0",), "default", options, cache_directory=cache
+        ) as detector,
+    ):
+        square_model = detector.model
+        assert square_model.predictor.model.imgsz == [128, 128]
+        [observation] = detector.detect({"0": (wide_frame,)})["0"]
+        assert observation.date == wide_frame.date
+        assert detector.model is not square_model
+        assert square_model.predictor is None
+        assert detector.model.predictor.model.format == "coreml"
+        assert detector.model.predictor.model.imgsz == [96, 128]
+    assert detector.model.predictor is None
+
+
 @pytest.mark.parametrize("half", [False, True])
 def test_real_native_model_uses_the_requested_precision_without_downloading_weights(
     tmp_path, half

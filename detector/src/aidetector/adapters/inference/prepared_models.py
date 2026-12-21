@@ -82,11 +82,14 @@ def prepare_onnx(
 
 
 def prepare_core_ml(
-    config: Checkpoint, cache: Path, report_status: ReportStatus = ignore_status
+    config: Checkpoint,
+    cache: Path,
+    report_status: ReportStatus = ignore_status,
+    imgsz: int | tuple[int, int] | None = None,
 ) -> Path:
     return _prepare(
         config,
-        core_ml_arguments(config),
+        core_ml_arguments(config, imgsz),
         {"coremltools": version("coremltools")},
         "model.mlpackage",
         lambda _exported: None,

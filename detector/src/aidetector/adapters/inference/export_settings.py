@@ -62,13 +62,37 @@ def _tracker_features(config: Checkpoint) -> dict[str, Any]:
     return {"embed": 1} if config.tracking is True else {}
 
 
-def core_ml_arguments(config: Checkpoint) -> dict[str, Any]:
+def core_ml_shape(
+    frame_shape: tuple[int, int], imgsz: int, stride: int = 32
+) -> tuple[int, int]:
+    """Stride-aligned (height, width) matching Ultralytics rectangular letterboxing."""
+    height, width = frame_shape
+    aligned = ((imgsz + stride - 1) // stride) * stride
+    scale = min(aligned / height, aligned / width)
+    unpad_h = max(round(height * scale), 1)
+    unpad_w = max(round(width * scale), 1)
+    return (
+        unpad_h + (aligned - unpad_h) % stride,
+        unpad_w + (aligned - unpad_w) % stride,
+    )
+
+
+def core_ml_arguments(
+    config: Checkpoint, imgsz: int | tuple[int, int] | None = None
+) -> dict[str, Any]:
+    size: int | list[int]
+    if imgsz is None or imgsz == (config.imgsz, config.imgsz):
+        size = config.imgsz
+    elif isinstance(imgsz, tuple):
+        size = list(imgsz)
+    else:
+        size = imgsz
     return {
         "format": "coreml",
-        # A fixed square picture: the SDK hands Core ML a batch as several of them.
+        # Fixed input shape per export: the SDK hands Core ML a batch one picture at a time.
         "batch": 1,
         "quantize": 16,
-        "imgsz": config.imgsz,
+        "imgsz": size,
         "nms": False,
         "max_det": MAX_DETECTIONS,
         **_tracker_features(config),

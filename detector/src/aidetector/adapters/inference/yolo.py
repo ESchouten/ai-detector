@@ -3,9 +3,11 @@ from __future__ import annotations
 import logging
 import pathlib
 from argparse import Namespace
-from collections.abc import Generator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
+from copy import copy
 from datetime import datetime
+from functools import partial
 from time import perf_counter
 from typing import TYPE_CHECKING, Any, cast
 
@@ -15,7 +17,11 @@ from ultralytics import YOLO
 from ultralytics.data.loaders import LoadStreams, SourceTypes
 from ultralytics.engine.results import Boxes, Results
 
-from aidetector.adapters.inference.export_settings import MAX_DETECTIONS, Checkpoint
+from aidetector.adapters.inference.export_settings import (
+    MAX_DETECTIONS,
+    Checkpoint,
+    core_ml_shape,
+)
 from aidetector.adapters.inference.model_assets import (
     MODEL_DOWNLOAD_HELP,
     ultralytics_path,
@@ -192,6 +198,7 @@ class YoloDetector:
         options: InferenceOptions,
         areas: Mapping[str, Area] | None = None,
         outlined: frozenset[str] = frozenset(),
+        prepare_shape: Callable[[tuple[int, int]], YOLO] | None = None,
     ):
         self.model = model
         self.tracking = bool(config.tracking)
@@ -205,6 +212,13 @@ class YoloDetector:
             if config.followed
             else {}
         )
+        self._imgsz = config.imgsz
+        self._square_shape = core_ml_shape((config.imgsz, config.imgsz), config.imgsz)
+        self._prepare_shape = prepare_shape
+        self._shape_models: dict[tuple[int, int], YOLO] = (
+            {self._square_shape: model} if prepare_shape is not None else {}
+        )
+        self._used_shapes: set[tuple[int, int]] = set()
         self._arguments: dict[str, Any] = {
             "conf": min(threshold for _, threshold in self.classes.values()),
             "classes": list(self.classes),
@@ -213,7 +227,10 @@ class YoloDetector:
             "verbose": logger.isEnabledFor(logging.DEBUG),
             **SDK_SETTINGS,
         }
-        self._last_frames: dict[str, NDArray[np.uint8]] = {}
+        self._source_slots = {
+            source: f"source-{index}" for index, source in enumerate(sources)
+        }
+        self._trackers: dict[tuple[int, str], Any] = {}
         self._last_dates: dict[str, datetime] = {}
         # One line per batch would push everything else out of the log within a
         # day, so routine timing is summarised.
@@ -223,48 +240,124 @@ class YoloDetector:
         self._busy_ms = 0.0
         self._slowest_ms = 0.0
 
+    def close(self) -> None:
+        self._trackers.clear()
+        self._last_dates.clear()
+        for model in self._shape_models.values():
+            model.predictor = None
+        self._shape_models.clear()
+
+    def _model_for_shape(
+        self, shape: tuple[int, int], *, keep_square: bool = False
+    ) -> YOLO:
+        assert self._prepare_shape is not None
+        model = self._shape_models.get(shape)
+        if model is None:
+            model = self._prepare_shape(shape)
+            self._shape_models[shape] = model
+            if (
+                not keep_square
+                and self._square_shape not in self._used_shapes
+                and self._square_shape in self._shape_models
+            ):
+                unused = self._shape_models.pop(self._square_shape)
+                unused.predictor = None
+                self.model = model
+        self._used_shapes.add(shape)
+        return model
+
+    def _source_rates(self, frames: Frames, sources: tuple[str, ...]) -> list[float]:
+        rates: list[float] = []
+        for source in sources:
+            date = frames[source][-1].date
+            previous = self._last_dates.get(source, date)
+            self._last_dates[source] = date
+            rates.append(
+                min(1 / (date - previous).total_seconds(), REPEATED)
+                if date > previous
+                else REPEATED
+            )
+        return rates
+
+    def _track_sources(
+        self,
+        model: YOLO,
+        sources: tuple[str, ...],
+        images: list[NDArray[np.uint8]],
+        rates: list[float],
+    ) -> list[Results]:
+        paths = [
+            self._source_slots.get(source, f"source-{index}")
+            for index, source in enumerate(sources)
+        ]
+        source_batch = InMemoryStreamBatch(paths, images, rates)
+        model_id = id(model)
+        predictor: Any = getattr(model, "predictor", None)
+        initialized = bool(getattr(predictor, "trackers", None))
+        if predictor is not None and initialized:
+            template = predictor.trackers[0]
+            for source in sources:
+                key = (model_id, source)
+                if key not in self._trackers:
+                    self._trackers[key] = type(template)(args=copy(template.args))
+            predictor.trackers = [self._trackers[(model_id, s)] for s in sources]
+            predictor.vid_path = [None] * len(sources)
+        results = list(
+            model.track(
+                # The SDK annotation omits LoadStreams instances, which its
+                # loader dispatch accepts. Keep the mismatch at this boundary.
+                source=cast(Any, source_batch),
+                persist=True,
+                stream=True,
+                batch=len(sources),
+                **self._arguments,
+            )
+        )
+        predictor = getattr(model, "predictor", None)
+        if predictor is not None and not initialized:
+            trackers = getattr(predictor, "trackers", None) or ()
+            if len(trackers) == len(sources):
+                for source, tracker in zip(sources, trackers, strict=True):
+                    self._trackers[(model_id, source)] = tracker
+        return results
+
+    def _infer_group(
+        self, model: YOLO, frames: Frames, sources: tuple[str, ...]
+    ) -> list[Results]:
+        images = [frames[source][-1].image for source in sources]
+        if self.tracking and not self.class_trackers:
+            return self._track_sources(
+                model, sources, images, self._source_rates(frames, sources)
+            )
+        # Only a request for embeddings returns tensors instead of results.
+        return cast(
+            list[Results],
+            list(model.predict(source=images, batch=len(images), **self._arguments)),
+        )
+
     def detect(self, frames: Frames) -> dict[str, tuple[Observation, ...]]:
         started = perf_counter()
-        if self.tracking and not self.class_trackers:
-            sources = self.sources
-            placeholder = np.zeros_like(next(iter(frames.values()))[-1].image)
-            rates = [REPEATED] * len(sources)
-            for source, batch in frames.items():
-                self._last_frames[source] = batch[-1].image
-                date = batch[-1].date
-                previous = self._last_dates.get(source, date)
-                self._last_dates[source] = date
-                if date > previous:
-                    rates[sources.index(source)] = min(
-                        1 / (date - previous).total_seconds(), REPEATED
-                    )
-            images = [self._last_frames.get(source, placeholder) for source in sources]
-            source_batch = InMemoryStreamBatch(
-                [f"source-{index}" for index in range(len(sources))], images, rates
-            )
-            results = list(
-                self.model.track(
-                    # The SDK annotation omits LoadStreams instances, which its
-                    # loader dispatch accepts. Keep the mismatch at this boundary.
-                    source=cast(Any, source_batch),
-                    persist=True,
-                    stream=True,
-                    batch=len(sources),
-                    **self._arguments,
+        sources = tuple(frames)
+        images = [frames[source][-1].image for source in sources]
+        if self._prepare_shape is not None:
+            groups: dict[tuple[int, int], list[str]] = {}
+            for source in sources:
+                shape = core_ml_shape(frames[source][-1].image.shape[:2], self._imgsz)
+                groups.setdefault(shape, []).append(source)
+            keep_square = self._square_shape in groups
+            by_source: dict[str, Results] = {}
+            for shape, group in groups.items():
+                group_sources = tuple(group)
+                group_results = self._infer_group(
+                    self._model_for_shape(shape, keep_square=keep_square),
+                    frames,
+                    group_sources,
                 )
-            )
+                for source, item in zip(group_sources, group_results, strict=True):
+                    by_source[source] = item
+            results = [by_source[source] for source in sources]
         else:
-            sources = tuple(frames)
-            images = [frames[source][-1].image for source in sources]
-            # Only a request for embeddings returns tensors instead of results.
-            results = cast(
-                list[Results],
-                list(
-                    self.model.predict(
-                        source=images, batch=len(images), **self._arguments
-                    )
-                ),
-            )
+            results = self._infer_group(self.model, frames, sources)
         predicted = perf_counter()
         mapped = {
             source: map_observations(
@@ -276,7 +369,6 @@ class YoloDetector:
                 tracker=self.class_trackers.get(source),
             )
             for source, result in zip(sources, results, strict=True)
-            if source in frames
         }
         mapping_ms = (perf_counter() - predicted) * 1000
         elapsed_ms = (perf_counter() - started) * 1000
@@ -394,6 +486,30 @@ def open_model(
             loaded.predictor = None
 
 
+def open_core_ml_shape(
+    config: Checkpoint,
+    options: InferenceOptions,
+    cache_directory: pathlib.Path,
+    shape: tuple[int, int],
+) -> YOLO:
+    """Prepare and initialize a rectangular Core ML model matching `shape`."""
+    from aidetector.adapters.inference.prepared_models import prepare_core_ml
+
+    loaded: YOLO | None = None
+    try:
+        with _restore_path_classes():
+            prepared = prepare_core_ml(
+                config, cache_directory, ignore_status, imgsz=shape
+            )
+            loaded = _load_model(str(prepared), config.task, ignore_status)
+            initialize_predictor(loaded, options, ignore_status)
+            return loaded
+    except BaseException:
+        if loaded is not None:
+            loaded.predictor = None
+        raise
+
+
 @contextmanager
 def open_detector(
     config: YoloConfig,
@@ -407,11 +523,21 @@ def open_detector(
     areas: Mapping[str, Area] | None = None,
     outlined: frozenset[str] = frozenset(),
 ) -> Generator[YoloDetector]:
-    """Prepare inference and own its model and tracking frames until shutdown.
+    """Prepare inference and own its model and tracking state until shutdown.
 
     Tracked boxes of `outlined` classes carry their outline when the model
     segments.
     """
+    prepare_shape = (
+        partial(open_core_ml_shape, config, options, cache_directory)
+        if (
+            build_type != "cuda"
+            and config.model.endswith(".pt")
+            and options.core_ml
+            and options.rectangular
+        )
+        else None
+    )
     with open_model(
         config,
         onnx,
@@ -422,11 +548,13 @@ def open_detector(
         report_status,
         engines,
     ) as loaded:
-        detector = YoloDetector(loaded, config, sources, options, areas, outlined)
+        detector = YoloDetector(
+            loaded, config, sources, options, areas, outlined, prepare_shape
+        )
         try:
             yield detector
         finally:
-            detector._last_frames.clear()
+            detector.close()
 
 
 def _load_prepared_engine(

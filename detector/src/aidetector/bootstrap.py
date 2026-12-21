@@ -180,9 +180,11 @@ def _individuals_models(
     likeness = EmbeddingModel(
         pictures, model_key(pictures), config.pictures.size, processor=True
     )
+    # A reader that reads no camera needs no models.
     readers = {
         name: (file(rules.finder), file(rules.reader))
         for name, rules in config.providers.readers.items()
+        if rules.cameras is None or rules.cameras
     }
     model = None if config.model is None else file(config.model)
     return model, likeness, readers
@@ -207,8 +209,10 @@ def _model_requirements(
     if config.individuals is not None:
         # A reader's finder looks at one picture at a time.
         models += [
-            ModelRequirements(readers[name][0], rules.size, 1)
-            for name, rules in config.individuals.providers.readers.items()
+            ModelRequirements(
+                finder, config.individuals.providers.readers[name].size, 1
+            )
+            for name, (finder, _) in readers.items()
         ]
     return tuple(models)
 
@@ -233,12 +237,14 @@ def _open_readers(
     # number of the animal in the herd that carries what was read.
     farm = config.providers.agrigate
     carrier = None if farm is None else Herd(farm).named
-    return {
-        name: TextReader(
+    readers = {}
+    for name, (finder, reader) in files.items():
+        rules = config.providers.readers[name]
+        readers[name] = TextReader(
             rules,
             resources.enter_context(
                 open_finder(
-                    files[name][0],
+                    finder,
                     rules.size,
                     rules.finder_confidence,
                     onnx,
@@ -249,11 +255,10 @@ def _open_readers(
                     engines,
                 )
             ),
-            files[name][1],
+            reader,
             carrier,
         )
-        for name, rules in config.providers.readers.items()
-    }
+    return readers
 
 
 def _open_register(
@@ -348,14 +353,22 @@ def _identifiers(
     if register is None or settings.yolo is None:
         return None, None
     if settings.yolo.outlines_tracks:
+        cameras = list(zip(settings.detection.source, sources, strict=True))
         follower = TrackIdentifier(
             register,
             {
                 resolved: marked
-                for configured, resolved in zip(
-                    settings.detection.source, sources, strict=True
-                )
+                for configured, resolved in cameras
                 if (marked := places(configured, resolved))
+            },
+            {
+                resolved: [
+                    name
+                    for name, reader in register.readers.items()
+                    if reader.rules.cameras is None
+                    or configured in reader.rules.cameras
+                ]
+                for configured, resolved in cameras
             },
         )
         for source in sources:

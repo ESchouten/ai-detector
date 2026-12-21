@@ -586,6 +586,7 @@ msgstr "每个 AI 连接都需要一个唯一的名称。"
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/store.ts
+#: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "此摄像头已不存在。"
 
@@ -1653,6 +1654,7 @@ msgid "Heartbeat needs attention"
 msgstr "心跳需要处理"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/name-readers.svelte
 msgid "Saving restarts monitoring for a moment so the detector picks up the change."
 msgstr "保存时监控会短暂重启，以便检测器应用更改。"
 
@@ -2234,6 +2236,7 @@ msgstr "设置已保存。"
 
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/name-readers.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Could not save settings."
 msgstr "无法保存设置。"
@@ -2262,6 +2265,7 @@ msgstr "请稍候…"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/name-readers.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Save"
@@ -4284,6 +4288,7 @@ msgid "Has identified nobody yet."
 msgstr "尚未识别任何个体。"
 
 #: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
 msgid "The models of this preset cannot be downloaded now. Try again later."
 msgstr "此预设的模型目前无法下载。请稍后再试。"
 
@@ -4732,3 +4737,15 @@ msgstr "需要它的令牌。"
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "No Agrigate found on this computer or its network. Enter its address below."
 msgstr "在本机或其网络中未找到 Agrigate。请在下方输入其地址。"
+
+#: src/lib/server/configuration/readers.ts
+msgid "This identity preset has no reader."
+msgstr "此身份预设不读取名字。"
+
+#: src/routes/(admin)/identities/name-readers.svelte
+msgid "Names read from the picture"
+msgstr "从画面中读取的名字"
+
+#: src/routes/(admin)/identities/name-readers.svelte
+msgid "A name an individual carries on itself, such as the number on an ear tag, can be read from a camera’s picture and is then its name. Turn this on for the cameras that see the individuals from close by: the characters have to stand large enough in the picture to be read."
+msgstr "个体身上带着的名字，例如耳标上的号码，可以从摄像头画面中读取，并成为它的名字。请为能近距离看到个体的摄像头开启此功能：字符在画面中必须足够大才能被读取。"

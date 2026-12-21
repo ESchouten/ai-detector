@@ -26,6 +26,7 @@
 	} from '$lib/remote/identities.remote';
 	import AcrossCameras from './across-cameras.svelte';
 	import IdentityProvider from './identity-provider.svelte';
+	import NameReaders from './name-readers.svelte';
 	import NamedIdentities from './named-identities.svelte';
 	import RenameIdentityDialog from './rename-identity-dialog.svelte';
 	import SuspectNames from './suspect-names.svelte';
@@ -356,6 +357,7 @@
 	{/if}
 
 	{#if on && places}<IdentityProvider cameras={data.cameras} />{/if}
+	{#if on}<NameReaders cameras={data.cameras} />{/if}
 </section>
 
 <RenameIdentityDialog

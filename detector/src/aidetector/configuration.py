@@ -502,6 +502,13 @@ class ReaderConfig(_ConfigModel):
         description="The tallest words read on a track that are kept as "
         "pictures, to train a reader with."
     )
+    cameras: tuple[NonEmptyString, ...] | None = Field(
+        default=None,
+        repr=False,
+        description="The camera sources whose pictures this reader reads, of "
+        "those a detector follows the individuals on; all of them unless "
+        "given. With an empty list it reads none and its models are not opened.",
+    )
 
     @field_validator("pattern")
     @classmethod

@@ -8,6 +8,7 @@ import {
 	individualNameInput,
 	placeInput,
 	providerInput,
+	readerCamerasInput,
 	renameIdentityInput,
 	sightingIdInput,
 	type SeenAcross
@@ -21,6 +22,7 @@ import { identityDetector, type Watched } from '$lib/server/configuration/follow
 import { presetChoices, presetFile } from '$lib/server/configuration/preset-files';
 import { readIdentities } from '$lib/server/configuration/presets';
 import { identityAvailable } from '$lib/server/configuration/published-presets';
+import { readerCameras } from '$lib/server/configuration/readers';
 import { configurationAction } from '$lib/server/configuration/request';
 import { individuals } from '$lib/server/individuals';
 import { IdentityProtectedError, SightingMissingError } from '$lib/server/individuals-folder';
@@ -237,5 +239,37 @@ export const savePlace = command(placeInput, (input) =>
 			if (source) await individuals.forgetExit(source, input.place);
 		}
 		await configuration.savePlace(input);
+	})
+);
+
+/**
+ * The cameras whose pictures the readers read, by their IDs, or null when the identity settings
+ * have no reader.
+ */
+export const getReaderCameras = query(async () => {
+	const document = await configuration.read();
+	const sources = readerCameras(document);
+	return (
+		sources &&
+		document.app.streams.filter(({ source }) => sources.includes(source)).map(({ id }) => id)
+	);
+});
+
+/**
+ * The readers read these cameras and no other, and none turns reading off. Reading is turned on
+ * only while the readers' models can be had: a model that cannot be fetched would stop monitoring.
+ */
+export const saveReaderCameras = command(readerCamerasInput, (cameras) =>
+	configurationAction(async () => {
+		const { individuals } = (await configuration.read()).config;
+		if (
+			cameras.length &&
+			individuals &&
+			!(await identityAvailable({ individuals }, AbortSignal.timeout(10_000), DATA_DIRECTORY))
+		)
+			throw new ConfigurationError(
+				'The models of this preset cannot be downloaded now. Try again later.'
+			);
+		await configuration.saveReaderCameras(cameras);
 	})
 );

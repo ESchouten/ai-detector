@@ -586,6 +586,7 @@ msgstr "Elke AI-verbinding heeft een eigen naam nodig."
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/store.ts
+#: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "Deze camera bestaat niet meer."
 
@@ -1653,6 +1654,7 @@ msgid "Heartbeat needs attention"
 msgstr "Heartbeat heeft aandacht nodig"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/name-readers.svelte
 msgid "Saving restarts monitoring for a moment so the detector picks up the change."
 msgstr "Bij het opslaan wordt de bewaking even opnieuw gestart, zodat de detector de wijziging overneemt."
 
@@ -2234,6 +2236,7 @@ msgstr "Instellingen opgeslagen."
 
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/name-readers.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Could not save settings."
 msgstr "De instellingen konden niet worden opgeslagen."
@@ -2262,6 +2265,7 @@ msgstr "Even geduld…"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/name-readers.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Save"
@@ -4302,6 +4306,7 @@ msgid "Has identified nobody yet."
 msgstr "Hier is nog niemand gemeld."
 
 #: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
 msgid "The models of this preset cannot be downloaded now. Try again later."
 msgstr "De modellen van deze voorinstelling kunnen nu niet worden gedownload. Probeer het later opnieuw."
 
@@ -4753,3 +4758,15 @@ msgstr "Vraagt om zijn token."
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "No Agrigate found on this computer or its network. Enter its address below."
 msgstr "Geen Agrigate gevonden op deze computer of in het netwerk. Vul hieronder het adres in."
+
+#: src/lib/server/configuration/readers.ts
+msgid "This identity preset has no reader."
+msgstr "Deze identiteitsvoorinstelling leest geen namen."
+
+#: src/routes/(admin)/identities/name-readers.svelte
+msgid "Names read from the picture"
+msgstr "Namen uit het beeld gelezen"
+
+#: src/routes/(admin)/identities/name-readers.svelte
+msgid "A name an individual carries on itself, such as the number on an ear tag, can be read from a camera’s picture and is then its name. Turn this on for the cameras that see the individuals from close by: the characters have to stand large enough in the picture to be read."
+msgstr "Een naam die een individu zelf draagt, zoals het nummer op een oormerk, kan uit het camerabeeld worden gelezen en is dan de naam ervan. Zet dit aan voor de camera’s die de individuen van dichtbij zien: de tekens moeten groot genoeg in beeld staan om gelezen te worden."

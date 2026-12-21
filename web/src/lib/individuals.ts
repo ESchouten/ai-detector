@@ -354,6 +354,9 @@ export const placeInput = v.object({
 	exit: v.union([v.tuple([fraction, fraction]), v.literal('auto'), v.null()])
 });
 
+/** The cameras the readers read, by their IDs. */
+export const readerCamerasInput = v.array(v.pipe(v.string(), v.minLength(1)));
+
 /** A point in a picture, as fractions of its width and height. */
 export type PicturePoint = [number, number];
 

@@ -407,7 +407,22 @@ def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
         json.dumps(
             {
                 "onnx": {"provider": "CPUExecutionProvider"},
-                "individuals": cow(model=None, pictures={"model": "likeness.onnx"}),
+                "individuals": cow(
+                    model=None,
+                    pictures={"model": "likeness.onnx"},
+                    # A reader that reads no camera: its models, which are not
+                    # there, are not asked for.
+                    providers={
+                        "readers": {
+                            "ear-tag": {
+                                "finder": "words.pt",
+                                "reader": "reader.onnx",
+                                "cameras": [],
+                                **READER_RULES,
+                            }
+                        }
+                    },
+                ),
                 "detectors": [
                     {
                         "detection": {"source": str(source)},
@@ -429,6 +444,7 @@ def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
 
     assert process.returncode == 0, process.stderr
     assert "without a model that recognises them" in process.stderr
+    assert "Reading names" not in process.stderr
     label = "mounting" if mixed else "cow"
     [path] = tmp_path.glob(f"detections/{label}/unvalidated/*/metadata.json")
     metadata = json.loads(path.read_text())

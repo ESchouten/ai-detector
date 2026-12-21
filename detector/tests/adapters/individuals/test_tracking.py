@@ -656,6 +656,25 @@ def test_a_number_no_animal_of_the_herd_carries_names_nobody(tmp_path, monkeypat
     assert {crop.read for crop in record.crops} == {"5359"}
 
 
+def test_a_reader_reads_only_the_cameras_it_is_given(tmp_path, monkeypatch):
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
+    register = register_of(tmp_path, tags="5359")
+    elsewhere = TrackIdentifier(register, reading={SOURCE: [], "barn": ["ear-tag"]})
+
+    watch_tagged(elsewhere, 8)
+    register.flush()
+
+    unread = elsewhere.identity(SOURCE, 1)
+    assert unread is not None and unread.name is None
+    assert not (register.sightings / unread.sighting / "reads.json").exists()
+
+    here = TrackIdentifier(register, reading={SOURCE: ["ear-tag"]})
+    watch_tagged(here, 8)
+    register.flush()
+    read = here.identity(SOURCE, 1)
+    assert read is not None and read.name == "5359"
+
+
 def test_tags_are_not_looked_for_without_a_reader(tmp_path):
     register = register_of(tmp_path)
     identifier = TrackIdentifier(register)

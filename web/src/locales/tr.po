@@ -586,6 +586,7 @@ msgstr "Her yapay zekâ bağlantısının farklı bir adı olmalı."
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/store.ts
+#: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "Bu kamera artık mevcut değil."
 
@@ -1653,6 +1654,7 @@ msgid "Heartbeat needs attention"
 msgstr "Heartbeat dikkat gerektiriyor"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/name-readers.svelte
 msgid "Saving restarts monitoring for a moment so the detector picks up the change."
 msgstr "Kaydetmek, dedektörün değişikliği alması için izlemeyi kısa bir süre yeniden başlatır."
 
@@ -2234,6 +2236,7 @@ msgstr "Ayarlar kaydedildi."
 
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/name-readers.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Could not save settings."
 msgstr "Ayarlar kaydedilemedi."
@@ -2262,6 +2265,7 @@ msgstr "Lütfen bekleyin…"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/name-readers.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Save"
@@ -4302,6 +4306,7 @@ msgid "Has identified nobody yet."
 msgstr "Henüz kimseyi tanımadı."
 
 #: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
 msgid "The models of this preset cannot be downloaded now. Try again later."
 msgstr "Bu hazır ayarın modelleri şu anda indirilemiyor. Daha sonra yeniden deneyin."
 
@@ -4753,3 +4758,15 @@ msgstr "Kendi token’ını istiyor."
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "No Agrigate found on this computer or its network. Enter its address below."
 msgstr "Bu bilgisayarda veya ağında Agrigate bulunamadı. Adresini aşağıya girin."
+
+#: src/lib/server/configuration/readers.ts
+msgid "This identity preset has no reader."
+msgstr "Bu kimlik ön ayarı ad okumaz."
+
+#: src/routes/(admin)/identities/name-readers.svelte
+msgid "Names read from the picture"
+msgstr "Görüntüden okunan adlar"
+
+#: src/routes/(admin)/identities/name-readers.svelte
+msgid "A name an individual carries on itself, such as the number on an ear tag, can be read from a camera’s picture and is then its name. Turn this on for the cameras that see the individuals from close by: the characters have to stand large enough in the picture to be read."
+msgstr "Bir bireyin üzerinde taşıdığı ad, örneğin kulak küpesindeki numara, kamera görüntüsünden okunabilir ve o zaman onun adı olur. Bunu bireyleri yakından gören kameralar için açın: karakterlerin okunabilmesi için görüntüde yeterince büyük olması gerekir."

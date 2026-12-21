@@ -897,6 +897,24 @@
           "exclusiveMinimum": 0,
           "title": "Kept Max",
           "type": "integer"
+        },
+        "cameras": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The camera sources whose pictures this reader reads, of those a detector follows the individuals on; all of them unless given. With an empty list it reads none and its models are not opened.",
+          "title": "Cameras"
         }
       },
       "required": [

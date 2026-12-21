@@ -18,6 +18,7 @@ import type {
 	TelegramSettings
 } from '../../schema.ts';
 import { presetFile } from './preset-files.ts';
+import { keepCameras, withoutCameras, type SavedReaders } from './readers.ts';
 
 /** Object keys in order, so that two spellings of the same settings are one version. */
 function ordered(_key: string, value: unknown): unknown {
@@ -49,10 +50,15 @@ export function forgetPreset(meta: DetectorMeta): void {
 
 /**
  * Names the settings an identity preset gives, with those of the detector it brings. Agrigate is
- * left out: its address, token and places are the installation's own, as a detector's cameras are.
+ * left out: its address, token and places are the installation's own, as a detector's cameras are,
+ * and so are the cameras a reader reads.
  */
 export function identityVersion(individuals: IndividualsConfig, detector?: DetectorConfig): string {
-	const providers = { ...individuals.providers, agrigate: undefined };
+	const providers = {
+		...individuals.providers,
+		agrigate: undefined,
+		readers: withoutCameras(individuals.providers?.readers)
+	};
 	const settings = {
 		...individuals,
 		providers,
@@ -137,7 +143,8 @@ function individualsWithAgrigate(
  * Turn identities on as a preset sets them, or off with `null`. A preset that brings a detector
  * puts it on the cameras `watched`, or leaves it on the ones it has, and turning off or choosing
  * a preset without one removes it. Agrigate stays as the installation connected it,
- * also while identities are off or the chosen preset has no place rules. Without `autoUpdate` the identities keep these settings when
+ * also while identities are off or the chosen preset has no place rules, and a reader keeps
+ * reading the cameras chosen for it. Without `autoUpdate` the identities keep these settings when
  * the preset gets newer ones; left out, that stays as it was.
  */
 export function applyIdentity(
@@ -148,6 +155,7 @@ export function applyIdentity(
 ): void {
 	const { config, app } = document;
 	const before = takeIdentityDetector(document);
+	const readers = config.individuals?.providers?.readers;
 	const agrigate = config.individuals?.providers?.agrigate ?? app.agrigate;
 	delete app.agrigate;
 	delete app.identity;
@@ -158,6 +166,7 @@ export function applyIdentity(
 	}
 	const applied = individualsWithAgrigate(preset.individuals, agrigate);
 	config.individuals = applied.individuals;
+	keepCameras(config.individuals, readers);
 	if (applied.parked) app.agrigate = applied.parked;
 	app.identity = {
 		preset: preset.id,
@@ -175,8 +184,9 @@ export function applyIdentity(
 /**
  * Saved settings whose identities do not fit this version, with the identities as the preset they
  * follow sets them now: a newer version may ask for other identity settings than the one that
- * saved them. The cameras of the identities' detector and Agrigate with its places stay. Nothing
- * when the identities follow none of these presets, or the settings are still not valid then.
+ * saved them. The cameras of the identities' detector, those its readers read and Agrigate with
+ * its places stay. Nothing when the identities follow none of these presets, or the settings are
+ * still not valid then.
  */
 export function refitIdentity(
 	config: unknown,
@@ -192,6 +202,8 @@ export function refitIdentity(
 		const agrigate = individuals?.providers?.agrigate;
 		if (agrigate) document.app.agrigate = agrigate;
 		applyIdentity(document, preset);
+		if (document.config.individuals)
+			keepCameras(document.config.individuals, individuals?.providers?.readers);
 		return normalizeConfiguration(document.config, document.app);
 	} catch (error) {
 		if (error instanceof ConfigurationError || error instanceof v.ValiError) return undefined;
@@ -200,7 +212,7 @@ export function refitIdentity(
 }
 
 /** Identities as a version saved them that this one may not read. */
-type Saved = { providers?: { agrigate?: AgrigateConfig } };
+type Saved = { providers?: { agrigate?: AgrigateConfig; readers?: SavedReaders } };
 
 /**
  * The preset the identities follow, when it has settings they lack, unless a person switched

@@ -19,6 +19,7 @@ import {
 	type Watched
 } from '../src/lib/server/configuration/followed-presets.ts';
 import { identityFromFile } from '../src/lib/server/configuration/preset-files.ts';
+import { readerCameras } from '../src/lib/server/configuration/readers.ts';
 import { exportIdentities } from '../src/lib/server/identities-export.ts';
 import {
 	IdentityProtectedError,
@@ -658,6 +659,73 @@ test('an identity that brings its detector is turned on for the cameras a person
 		[saved.config.detectors, saved.config.individuals, saved.app.identity],
 		[[], undefined, undefined]
 	);
+});
+
+test('the readers read the cameras a person switches on, and keep them as the preset and the cameras change', async (t) => {
+	const { files, store } = await settingsStore(t);
+	await writeJson(files.config, { detectors: [] });
+	await writeJson(files.app, {});
+	const both = ['rtsp://camera.local/barn', 'rtsp://camera.local/yard'];
+	const barn = await store.saveCamera({ source: both[0], label: 'Barn' });
+	const yard = await store.saveCamera({ source: both[1], label: 'Yard' });
+	const detector = { yolo: { model: 'yolo26m-seg.pt', task: 'segment', tracking: true } };
+	const reading = (finder: string) =>
+		identityFromFile('cow.json', {
+			individuals: cowIndividuals({
+				providers: {
+					readers: { 'ear-tag': { finder, reader: 'reader.onnx', ...readerRules, cameras: [] } }
+				}
+			}),
+			detector
+		});
+	const cow = reading('words.pt');
+	const cameras = async () => {
+		const saved = await store.read();
+		return [
+			readerCameras(saved),
+			saved.config.individuals?.providers?.readers?.['ear-tag'].cameras
+		];
+	};
+
+	// Without a reader there is nothing to switch on.
+	const plain = identityFromFile('cow.json', { individuals: cowIndividuals(), detector });
+	await store.saveIdentity(plain, { source: both });
+	assert.equal(readerCameras(await store.read()), null);
+	await assert.rejects(store.saveReaderCameras([barn.id]), /has no reader/);
+
+	// The preset's reader reads no camera until one is switched on, which is not a change to it.
+	await store.saveIdentity(cow, { source: both });
+	assert.deepEqual(await cameras(), [[], []]);
+	await store.saveReaderCameras([yard.id]);
+	assert.deepEqual(await cameras(), [[both[1]], [both[1]]]);
+	assert.equal(newerIdentity(await store.read(), [cow]), undefined);
+	await assert.rejects(store.saveReaderCameras(['gone']), /no longer exists/);
+
+	// A newer preset and a camera's new address leave the choice as it is.
+	const newer = reading('finer-words.pt');
+	assert.equal(await store.followIdentity(newer), true);
+	const moved = 'rtsp://192.168.1.41/yard';
+	await store.saveCamera({ id: yard.id, source: moved, label: 'Yard' });
+	const saved = await store.read();
+	assert.equal(saved.config.individuals?.providers?.readers?.['ear-tag'].finder, 'finer-words.pt');
+	assert.deepEqual(await cameras(), [[moved], [moved]]);
+
+	// So do settings this version cannot read, which take the preset's again.
+	await writeJson(files.config, {
+		...saved.config,
+		individuals: { ...saved.config.individuals, compared_max: 10 }
+	});
+	assert.equal(await store.refitIdentity(async () => [newer]), true);
+	assert.deepEqual(await store.read(), saved);
+
+	// Only cameras the individuals are followed on are read, and one that is gone is forgotten.
+	await store.saveReaderCameras([barn.id, yard.id]);
+	await store.saveIdentity(newer, { source: [both[0]] });
+	assert.deepEqual(await cameras(), [[both[0]], [both[0], moved]]);
+	await store.removeCamera(yard.id);
+	assert.deepEqual(await cameras(), [[both[0]], [both[0]]]);
+	await store.saveReaderCameras([]);
+	assert.deepEqual(await cameras(), [[], []]);
 });
 
 test('identities that follow a preset take its settings again when this version cannot read the saved ones', async (t) => {

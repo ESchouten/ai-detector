@@ -267,6 +267,22 @@ def test_the_name_and_its_pictures_go_on_with_a_track_that_goes_on(tmp_path):
     assert [(kept.track, kept.crops) for kept in records(register)] == [(1, 1), (2, 1)]
 
 
+def test_nothing_is_kept_of_one_that_was_taken_for_another(tmp_path):
+    register = register_of(tmp_path)
+    identifier = at_robot(register, Robot((0, "412", "visitEnded")))
+    watch(identifier, range(1, 4), [(1, "412", PLACES[0])])
+    watch(identifier, range(4, 9), [(1, "412", PLACES[1])])
+    # The tracker loses her, and another that looks like her goes by her name
+    # until she is seen again beside it.
+    watch(identifier, range(9, 15), [(2, TURNED, PLACES[1])])
+    assert called(identifier, 2) == "412"
+    both = [(1, "412", PLACES[2]), (2, TURNED, PLACES[1])]
+    watch(identifier, range(15, 18), both)
+    assert [called(identifier, 1), called(identifier, 2)] == ["412", None]
+    watch(identifier, range(18, 30), [])
+    assert [kept.track for kept in records(register)] == [1]
+
+
 def test_one_first_seen_over_a_robots_exit_is_nobody_that_was_lost(tmp_path):
     register = register_of(tmp_path)
     identifier = at_robot(register, Robot((0, "412", "visitEnded")))

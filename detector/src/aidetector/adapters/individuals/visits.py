@@ -46,6 +46,8 @@ class Visit:
         # individual, so that no more is kept.
         self.ended = self.lost = False
         self.kept: list[Seen] = []
+        # The sighting they were saved as when it ended.
+        self.saved: list[str] = []
         # Its pictures so far, as the model sees them that says whether they
         # show one individual, and every picture kept under the name, as the
         # likeness model does.

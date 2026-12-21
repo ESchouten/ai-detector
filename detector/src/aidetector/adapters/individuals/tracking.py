@@ -202,7 +202,19 @@ class TrackIdentifier:
             track.beside.add(other)
             self._changed(track.someone)
             if other.someone is track.someone:
-                part(max(track, other, key=lambda one: one.first))
+                self._part(max(track, other, key=lambda one: one.first))
+
+    def _part(self, track: Track) -> Someone:
+        """Take a track to show another individual than those it was joined
+        with. What was kept of it under their name shows that other one, and
+        what people said of its sighting was of that one alone."""
+        self._changed(track.someone)
+        alone, visit = part(track), track.visit
+        if visit is not None and visit.word is not alone.word:
+            visit.ended = True
+            self.register.worker.submit(partial(self.register.withdraw, visit.saved))
+        self._names = Names()
+        return alone
 
     def _changed(self, someone: Someone) -> None:
         """Have the individual decided on again, wherever it is seen."""
@@ -443,15 +455,11 @@ class TrackIdentifier:
                 vectors = [
                     seen.vector for seen in visit.kept if seen.vector is not None
                 ]
-                visit.word.kept.append(
-                    self._save(
-                        track,
-                        visit.since,
-                        visit.kept,
-                        np.stack(vectors),
-                        visit.word.given,
-                    )
+                saved = self._save(
+                    track, visit.since, visit.kept, np.stack(vectors), visit.word.given
                 )
+                visit.saved.append(saved)
+                visit.word.kept.append(saved)
 
         self.register.worker.submit(save)
 
@@ -473,8 +481,7 @@ class TrackIdentifier:
         if track.provided is not None and track.provided.name != word.name:
             self._withdraw(track.provided)
         if track.someone.name not in (None, word.name) and not self._called(track):
-            self._changed(track.someone)
-            part(track)
+            self._part(track)
         track.provided = track.someone.provided = word
         self._changed(track.someone)
 
@@ -527,7 +534,7 @@ class TrackIdentifier:
             for track in list(someone.tracks):
                 # Two of its tracks that a person calls differently.
                 if self._called(track) not in (None, name):
-                    everyone.append(part(track))
+                    everyone.append(self._part(track))
             person, provided = someone.person, someone.provided
             if person is not None and person.name != name:
                 self._withdraw(person)

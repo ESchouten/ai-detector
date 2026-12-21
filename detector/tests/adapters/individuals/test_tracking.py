@@ -463,6 +463,17 @@ def test_one_that_comes_back_beside_the_one_taken_for_it_is_another(tmp_path):
     assert [called(identifier, 1), called(identifier, 2)] == ["412", "87"]
 
 
+def test_what_was_said_of_the_other_goes_with_it_when_the_first_comes_back(tmp_path):
+    register = register_of(tmp_path)
+    identifier = TrackIdentifier(register)
+    _, second = lost(identifier, "412", PLACES[0])
+    say(register, {second.sighting: "87"})
+    assert [called(identifier, 1), called(identifier, 2)] == ["87", "87"]
+    both = [(1, "412", PLACES[1]), (2, "412", PLACES[0])]
+    watch(identifier, range(14, 16), both)
+    assert [called(identifier, 1), called(identifier, 2)] == [None, "87"]
+
+
 def test_without_a_model_that_recognises_a_new_track_is_nobody_known(tmp_path):
     register = register_of(tmp_path, recognising=False)
     identifier = TrackIdentifier(register)

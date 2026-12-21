@@ -15,7 +15,7 @@ from ultralytics import YOLO
 from ultralytics.data.loaders import LoadStreams, SourceTypes
 from ultralytics.engine.results import Boxes, Results
 
-from aidetector.adapters.inference.export_settings import MAX_DETECTIONS
+from aidetector.adapters.inference.export_settings import MAX_DETECTIONS, Checkpoint
 from aidetector.adapters.inference.model_assets import (
     MODEL_DOWNLOAD_HELP,
     ultralytics_path,
@@ -346,6 +346,54 @@ def _restore_path_classes() -> Generator[None]:
 
 
 @contextmanager
+def open_model(
+    config: Checkpoint,
+    onnx: OnnxConfig,
+    batch: int,
+    build_type: str,
+    options: InferenceOptions,
+    cache_directory: pathlib.Path,
+    report_status: ReportStatus = ignore_status,
+    engines: EnginePreparation | None = None,
+) -> Generator[YOLO]:
+    """Prepare a model for this installation's accelerator and own its backend
+    until shutdown: a checkpoint is converted for it first, unless PyTorch
+    runs it on an NVIDIA graphics card."""
+    loaded: YOLO | None = None
+    try:
+        with _restore_path_classes():
+            model_path = config.model
+            if engines is not None and model_path.endswith(".pt"):
+                engine = engines.prepare(config, onnx, batch, options)
+                if engine is not None:
+                    loaded = _load_prepared_engine(
+                        engine, config.task, options, report_status
+                    )
+            if build_type != "cuda" and model_path.endswith(".pt"):
+                from aidetector.adapters.inference.prepared_models import (
+                    prepare_core_ml,
+                    prepare_onnx,
+                )
+
+                prepared = (
+                    prepare_core_ml(config, cache_directory, report_status)
+                    if options.core_ml
+                    else prepare_onnx(
+                        config, onnx, batch, options, cache_directory, report_status
+                    )
+                )
+                model_path = str(prepared)
+            if loaded is None:
+                loaded = _load_model(model_path, config.task, report_status)
+            if loaded.predictor is None:
+                initialize_predictor(loaded, options, report_status)
+        yield loaded
+    finally:
+        if loaded is not None:
+            loaded.predictor = None
+
+
+@contextmanager
 def open_detector(
     config: YoloConfig,
     onnx: OnnxConfig,
@@ -363,47 +411,21 @@ def open_detector(
     Tracked boxes of `outlined` classes carry their outline when the model
     segments.
     """
-    loaded: YOLO | None = None
-    detector: YoloDetector | None = None
-    try:
-        with _restore_path_classes():
-            model_path = config.model
-            if engines is not None and model_path.endswith(".pt"):
-                engine = engines.prepare(config, onnx, len(sources), options)
-                if engine is not None:
-                    loaded = _load_prepared_engine(
-                        engine, config.task, options, report_status
-                    )
-            if build_type != "cuda" and model_path.endswith(".pt"):
-                from aidetector.adapters.inference.prepared_models import (
-                    prepare_core_ml,
-                    prepare_onnx,
-                )
-
-                prepared = (
-                    prepare_core_ml(config, cache_directory, report_status)
-                    if options.core_ml
-                    else prepare_onnx(
-                        config,
-                        onnx,
-                        len(sources),
-                        options,
-                        cache_directory,
-                        report_status,
-                    )
-                )
-                model_path = str(prepared)
-            if loaded is None:
-                loaded = _load_model(model_path, config.task, report_status)
-            if loaded.predictor is None:
-                initialize_predictor(loaded, options, report_status)
+    with open_model(
+        config,
+        onnx,
+        len(sources),
+        build_type,
+        options,
+        cache_directory,
+        report_status,
+        engines,
+    ) as loaded:
         detector = YoloDetector(loaded, config, sources, options, areas, outlined)
-        yield detector
-    finally:
-        if detector is not None:
+        try:
+            yield detector
+        finally:
             detector._last_frames.clear()
-        if loaded is not None:
-            loaded.predictor = None
 
 
 def _load_prepared_engine(

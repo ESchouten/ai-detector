@@ -20,11 +20,15 @@ import torch
 from filelock import FileLock
 from ultralytics.utils.downloads import attempt_download_asset
 
-from aidetector.adapters.inference.export_settings import content_key, export_arguments
+from aidetector.adapters.inference.export_settings import (
+    Checkpoint,
+    content_key,
+    export_arguments,
+)
 from aidetector.adapters.inference.model_assets import ultralytics_path
 from aidetector.adapters.inference.onnx import InferenceOptions
 from aidetector.application.ports import ReportStatus, StatusEvent, ignore_status
-from aidetector.configuration import OnnxConfig, YoloConfig
+from aidetector.configuration import OnnxConfig
 
 logger = logging.getLogger(__name__)
 BUILD_TIMEOUT = 1800.0
@@ -52,7 +56,7 @@ class EnginePreparation:
 
     def prepare(
         self,
-        config: YoloConfig,
+        config: Checkpoint,
         onnx: OnnxConfig,
         batch: int,
         options: InferenceOptions,
@@ -144,7 +148,7 @@ def reject_engine(engine: Path, reason: str) -> None:
 
 
 def prepare_engine(
-    config: YoloConfig,
+    config: Checkpoint,
     onnx: OnnxConfig,
     batch: int,
     options: InferenceOptions,

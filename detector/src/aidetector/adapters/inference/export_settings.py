@@ -2,11 +2,12 @@
 
 import hashlib
 import json
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 from aidetector.adapters.inference.onnx import InferenceOptions
-from aidetector.configuration import OnnxConfig, YoloConfig
+from aidetector.configuration import OnnxConfig
 
 # How many objects a picture can hold. Named, as the settings in `yolo` are, so an
 # Ultralytics upgrade cannot change it unnoticed: a model without suppression is
@@ -14,8 +15,25 @@ from aidetector.configuration import OnnxConfig, YoloConfig
 MAX_DETECTIONS = 300
 
 
+class Checkpoint(Protocol):
+    """What a checkpoint is converted and opened by: a detector's `yolo`
+    settings, or a model that does other work, such as finding words."""
+
+    @property
+    def model(self) -> str: ...
+
+    @property
+    def task(self) -> str: ...
+
+    @property
+    def imgsz(self) -> int: ...
+
+    @property
+    def tracking(self) -> bool | Mapping[str, bool]: ...
+
+
 def export_arguments(
-    config: YoloConfig,
+    config: Checkpoint,
     onnx: OnnxConfig,
     batch: int,
     options: InferenceOptions,
@@ -37,14 +55,14 @@ def export_arguments(
     }
 
 
-def _tracker_features(config: YoloConfig) -> dict[str, Any]:
+def _tracker_features(config: Checkpoint) -> dict[str, Any]:
     # The tracker tells neighbours apart by the model's finest feature map,
     # which a converted model only returns when it was converted to.
     # A tracking map follows its classes with a tracker that goes by boxes alone.
     return {"embed": 1} if config.tracking is True else {}
 
 
-def core_ml_arguments(config: YoloConfig) -> dict[str, Any]:
+def core_ml_arguments(config: Checkpoint) -> dict[str, Any]:
     return {
         "format": "coreml",
         # A fixed square picture: the SDK hands Core ML a batch as several of them.

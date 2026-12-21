@@ -24,14 +24,15 @@ from aidetector.adapters.individuals.embedding import (
 )
 from aidetector.adapters.individuals.exits import ExitFinder
 from aidetector.adapters.individuals.places import ProviderPlace
-from aidetector.adapters.individuals.readers import TextFinder, TextReader
+from aidetector.adapters.individuals.readers import TextReader
 from aidetector.adapters.individuals.register import SIGHTING_CROPS, Register
 from aidetector.adapters.individuals.tracking import InsideIdentifier, TrackIdentifier
-from aidetector.adapters.inference.model_assets import (
-    resolve_model_path,
-    ultralytics_path,
+from aidetector.adapters.inference.model_assets import resolve_model_path
+from aidetector.adapters.inference.onnx import (
+    InferenceOptions,
+    ModelRequirements,
+    inference_runtime,
 )
-from aidetector.adapters.inference.onnx import ModelRequirements, inference_runtime
 from aidetector.adapters.live_preview import LivePreview
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.media.images import EVENT_FRAME_JPEG_QUALITY, encode_jpeg
@@ -153,9 +154,10 @@ def _individuals_models(
     config_directory: Path,
     data_directory: Path,
     report_status: ReportStatus,
-) -> tuple[str | None, EmbeddingModel | None, dict[str, TextReader]]:
-    """The file of the model that recognises, when configured, and the model
-    that says how alike pictures are and the readers."""
+) -> tuple[str | None, EmbeddingModel | None, dict[str, tuple[str, str]]]:
+    """The file of the model that recognises, when configured, the model that
+    says how alike pictures are, and each reader's two files: its finder's and
+    its reader's."""
     if config is None:
         return None, None, {}
 
@@ -171,26 +173,13 @@ def _individuals_models(
             raise RuntimeError(message)
         return path
 
-    # Opened before the inference runtime: they run on the processor.
+    # Opened before the inference runtime: it runs on the processor.
     pictures = file(config.pictures.model)
     likeness = EmbeddingModel(
         pictures, model_key(pictures), config.pictures.size, processor=True
     )
-    # With Agrigate a reader names an individual as its places do: by the
-    # number of the animal in the herd that carries what was read.
-    farm = config.providers.agrigate
-    carrier = None if farm is None else Herd(farm).named
     readers = {
-        name: TextReader(
-            rules,
-            TextFinder(
-                ultralytics_path(file(rules.finder)),
-                rules.size,
-                rules.finder_confidence,
-            ),
-            file(rules.reader),
-            carrier,
-        )
+        name: (file(rules.finder), file(rules.reader))
         for name, rules in config.providers.readers.items()
     }
     model = None if config.model is None else file(config.model)
@@ -198,23 +187,69 @@ def _individuals_models(
 
 
 def _model_requirements(
-    config: Config, individuals_model: str | None
+    config: Config, individuals_model: str | None, readers: dict[str, tuple[str, str]]
 ) -> tuple[ModelRequirements, ...]:
-    models = tuple(
+    models = [
         ModelRequirements(
             settings.yolo.model, settings.yolo.imgsz, len(settings.detection.source)
         )
         for settings in config.detectors
         if settings.yolo is not None
-    )
-    if individuals_model is None:
-        return models
-    return (
-        *models,
-        ModelRequirements(
-            individuals_model, input_size(individuals_model), SIGHTING_CROPS
-        ),
-    )
+    ]
+    if individuals_model is not None:
+        models.append(
+            ModelRequirements(
+                individuals_model, input_size(individuals_model), SIGHTING_CROPS
+            )
+        )
+    if config.individuals is not None:
+        # A reader's finder looks at one picture at a time.
+        models += [
+            ModelRequirements(readers[name][0], rules.size, 1)
+            for name, rules in config.individuals.providers.readers.items()
+        ]
+    return tuple(models)
+
+
+def _open_readers(
+    config: IndividualsConfig | None,
+    files: dict[str, tuple[str, str]],
+    onnx: OnnxConfig,
+    build_type: str,
+    options: InferenceOptions,
+    cache_directory: Path,
+    report_status: ReportStatus,
+    resources: ExitStack,
+) -> dict[str, TextReader]:
+    """The readers, their models opened on this installation's accelerator."""
+    if config is None or not files:
+        return {}
+    from aidetector.adapters.inference.text import open_finder
+
+    # With Agrigate a reader names an individual as its places do: by the
+    # number of the animal in the herd that carries what was read.
+    farm = config.providers.agrigate
+    carrier = None if farm is None else Herd(farm).named
+    return {
+        name: TextReader(
+            rules,
+            resources.enter_context(
+                open_finder(
+                    files[name][0],
+                    rules.size,
+                    rules.finder_confidence,
+                    onnx,
+                    build_type,
+                    options,
+                    cache_directory,
+                    report_status,
+                )
+            ),
+            files[name][1],
+            carrier,
+        )
+        for name, rules in config.providers.readers.items()
+    }
 
 
 def _open_register(
@@ -471,13 +506,13 @@ def run_application(
         log_detector_configuration(
             index, settings, _resolved_sources(settings.detection, config_directory)
         )
-    individuals_model, likeness, readers = _individuals_models(
+    individuals_model, likeness, reader_files = _individuals_models(
         config.individuals, config_directory, data_directory, report_status
     )
     embeddings = _dino_models(
         config, config_directory, data_directory, likeness, report_status
     )
-    models = _model_requirements(config, individuals_model)
+    models = _model_requirements(config, individuals_model, reader_files)
     build_type, onnx = _build_type(config.onnx, models)
     with ExitStack() as resources:
         report_status(
@@ -507,7 +542,16 @@ def run_application(
             config.individuals,
             individuals_model,
             likeness,
-            readers,
+            _open_readers(
+                config.individuals,
+                reader_files,
+                onnx,
+                build_type,
+                options,
+                data_directory / "models" / "prepared",
+                report_status,
+                resources,
+            ),
             data_directory,
             resources,
         )

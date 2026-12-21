@@ -454,7 +454,7 @@ class ReaderConfig(_ConfigModel):
     )
     size: PositiveInt = Field(
         description="Pixels of its longer side at which a picture is shown to "
-        "the finder; a smaller picture is not enlarged."
+        "the finder."
     )
     pattern: NonEmptyString | None = Field(
         default=None,

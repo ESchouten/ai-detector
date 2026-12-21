@@ -834,7 +834,7 @@
           "type": "string"
         },
         "size": {
-          "description": "Pixels of its longer side at which a picture is shown to the finder; a smaller picture is not enlarged.",
+          "description": "Pixels of its longer side at which a picture is shown to the finder.",
           "exclusiveMinimum": 0,
           "title": "Size",
           "type": "integer"

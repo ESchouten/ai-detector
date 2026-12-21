@@ -6,10 +6,10 @@ look at a camera's whole picture now and then: it finds the words there, reads
 those that hang on an individual, and the register believes a name read alike
 on several pictures.
 
-The finder is a text detector of Ultralytics, such as yolo26m-text.pt: a
-checkpoint that finds each word in a picture as a box turned the way the word
-is. Ultralytics runs it where it runs a checkpoint by itself: on an NVIDIA
-graphics card that PyTorch can use, and otherwise on the processor. The
+The finder gives the corners of each word in a picture. It is a text detector
+of Ultralytics, such as yolo26m-text.pt, which finds a word as a box turned
+the way the word is; the inference adapters prepare and run it on this
+installation's accelerator, as they do a detector's checkpoint. The
 reader's model is a recognition model of PP-OCR as ONNX, such as
 PP-OCRv6_medium_rec.onnx, on the processor. It takes one word, cut out upright,
 as float32 BGR in -1 to 1 and 1×3×48×W, with grey to the right of a short one,
@@ -25,7 +25,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, cast
+from typing import Any
 
 import cv2
 import numpy as np
@@ -56,35 +56,6 @@ AROUND = 0.15
 # digit does not count. Before its start no more is shown, since what stands
 # there reads as a first character.
 BEYOND = 0.75
-# The finder's strides: Ultralytics shows it pictures in multiples of this.
-STRIDE = 32
-
-
-class TextFinder:
-    """An Ultralytics text detector, which finds the words in a picture.
-
-    `size` is the longer side a picture is shown at; a smaller picture is not
-    enlarged.
-    """
-
-    def __init__(self, path: str, size: int, confidence: float):
-        from ultralytics import YOLO
-
-        self._model = YOLO(path, task="obb")
-        self._size = size
-        self._confidence = confidence
-
-    def __call__(self, image: Image) -> NDArray[np.float32]:
-        size = min(self._size, -(-max(image.shape[:2]) // STRIDE) * STRIDE)
-        # A text detector's results hold turned boxes; the SDK annotation
-        # spans every task and what a request for embeddings returns.
-        [result] = cast(
-            Any,
-            self._model.predict(
-                image, imgsz=size, conf=self._confidence, verbose=False
-            ),
-        )
-        return result.obb.xyxyxyxy.cpu().numpy().astype(np.float32)
 
 
 @dataclass(frozen=True)

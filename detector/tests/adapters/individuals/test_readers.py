@@ -2,12 +2,10 @@ import cv2
 import numpy as np
 import onnx
 import pytest
-from ultralytics import YOLO
 
 from aidetector.adapters.individuals.readers import (
     Reading,
     Readings,
-    TextFinder,
     TextReader,
     wearer,
 )
@@ -235,15 +233,3 @@ def test_a_word_hangs_on_the_nearest_individual_when_the_next_is_far_enough(
     assert wearer(found, [cow, next_to], reach=2) is cow
     assert wearer(found, [cow, same], reach=0) is None
     assert wearer(found, [over, cow], reach=2) is cow
-
-
-def test_an_ultralytics_text_detector_gives_the_corners_of_its_words(tmp_path):
-    # Untaught, so what it finds means nothing: this is how it is asked.
-    checkpoint = tmp_path / "words.pt"
-    YOLO("yolo26n-obb.yaml").save(checkpoint)
-    finder = TextFinder(str(checkpoint), size=64, confidence=0.0)
-
-    corners = finder(picture((100, 60, 160, 80)))
-
-    assert corners.dtype == np.float32
-    assert corners.shape[1:] == (4, 2) and len(corners)

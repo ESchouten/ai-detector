@@ -188,7 +188,7 @@ export type Finder = string;
  */
 export type Reader = string;
 /**
- * Pixels of its longer side at which a picture is shown to the finder; a smaller picture is not enlarged.
+ * Pixels of its longer side at which a picture is shown to the finder.
  */
 export type Size1 = number;
 /**

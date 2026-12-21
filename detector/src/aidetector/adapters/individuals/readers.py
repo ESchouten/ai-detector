@@ -1,32 +1,31 @@
-"""Read the name an individual carries on itself, from a picture of it.
-
-A reader is anything that is shown a picture of an individual and says what
-it read there and how sure it is: `Reader`. The register looks with it now
-and then and believes a name read alike on several pictures.
+"""Read the name an individual carries on itself, from a camera's picture.
 
 `TextReader` reads what is written in characters, such as the number on a
-cow's ear tag, a collar or a plate, with three bring-your-own ONNX models on
-the processor. The finder and the lines model are detectors with their box
-selection built in, as Ultralytics exports them with `nms=True`: each takes
-one float32 RGB picture as 1×3×S×S in 0 to 1, with a fixed square size, and
-returns 1×N×6 rows of x1, y1, x2, y2, confidence and class in that picture's
-pixels. A picture is shrunk to fit, never enlarged, and sits in the top left
-corner of the square. The finder is shown an individual's picture and finds
-what carries the name. The lines model is shown one find, with its longer
-side at half the model's size, and finds its lines of text; class 0 is the
-line with the name. The reader takes that line, stretched to its fixed
-1×3×H×W in -1 to 1, and returns 1×T×C scores for each position, over an end
-mark followed by the characters its metadata lists under `charset`, as PARSeq
-does. Of those it reads the ones the configuration allows.
+cow's ear tag, a collar or a plate, with two models. The register lets it
+look at a camera's whole picture now and then: it finds the words there, reads
+those that hang on an individual, and the register believes a name read alike
+on several pictures.
+
+The finder gives the corners of each word in a picture. It is a text detector
+of Ultralytics, such as yolo26m-text.pt, which finds a word as a box turned
+the way the word is; the inference adapters prepare and run it on this
+installation's accelerator, as they do a detector's checkpoint. The
+reader's model is a recognition model of PP-OCR as ONNX, such as
+PP-OCRv6_medium_rec.onnx, on the processor. It takes one word, cut out upright,
+as float32 BGR in -1 to 1 and 1×3×48×W, with grey to the right of a short one,
+and returns 1×T×C likelihoods for each position: of nothing, of each character
+its metadata lists under `character`, one per line, and of a space. The
+characters are those likeliest at their position that differ from the position
+before, as CTC models are read.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, Protocol
+from typing import Any
 
 import cv2
 import numpy as np
@@ -36,18 +35,98 @@ from aidetector.adapters.individuals.crops import SIDE_MAX, Image
 from aidetector.adapters.individuals.embedding import processor_session
 from aidetector.adapters.individuals.records import ReadCrop, ReadRecord
 from aidetector.configuration import ReaderConfig
+from aidetector.domain.models import BoundingBox
 
 Box = tuple[int, int, int, int]
-# The grey Ultralytics pads a picture with to make it square.
-PADDING = 114
+# The corners of the words in a BGR picture, N×4×2, each word's in order around it.
+Finder = Callable[[Image], NDArray[np.float32]]
+# Who carries a name that was read, such as the animal of a herd whose ear tag
+# shows it; None when nobody does, so the read does not count.
+Carrier = Callable[[str], str | None]
+# What the reader's model takes: a word this high and, with grey to its right,
+# at least this wide.
+HEIGHT = 48
+WIDTH_MIN = 192
+WIDTH_MAX = 3200
+# The share of a word's height shown above, below and before it, as PP-OCR's
+# models are shown words.
+AROUND = 0.15
+# The share of a word's height shown beyond its end: the finder's box often
+# stops short of a thin last character, and a number read without its last
+# digit does not count. Before its start no more is shown, since what stands
+# there reads as a first character.
+BEYOND = 0.75
+
+
+@dataclass(frozen=True)
+class Word:
+    """A word the finder found: its middle in the picture, its length along
+    the text and its height across it, and the way the text runs, to the right."""
+
+    middle: tuple[float, float]
+    length: float
+    height: float
+    along: tuple[float, float]
+
+    @property
+    def corners(self) -> NDArray[np.float32]:
+        """Top left, top right and bottom left of the word with what is shown
+        around it, as the text stands."""
+        ax, ay = self.along
+        before = self.length / 2 + AROUND * self.height
+        across = self.length + (AROUND + BEYOND) * self.height
+        down = self.height / 2 + AROUND * self.height
+        cx, cy = self.middle
+        left, top = cx - ax * before + ay * down, cy - ay * before - ax * down
+        return np.array(
+            [
+                (left, top),
+                (left + ax * across, top + ay * across),
+                (left - 2 * ay * down, top + 2 * ax * down),
+            ],
+            np.float32,
+        )
+
+    @property
+    def box(self) -> Box:
+        """The upright box around the word, in the picture."""
+        three = self.corners
+        four = np.vstack([three, three[1] + three[2] - three[0]])
+        x1, y1 = np.floor(four.min(axis=0))
+        x2, y2 = np.ceil(four.max(axis=0))
+        return int(x1), int(y1), int(x2), int(y2)
+
+
+def word(corners: NDArray[np.float32]) -> Word:
+    """The word within four corners. Its text runs along its longer side and
+    to the right: an individual carries its name upright."""
+    first, second = corners[1] - corners[0], corners[2] - corners[1]
+    long, short = (
+        (first, second)
+        if np.linalg.norm(first) >= np.linalg.norm(second)
+        else (second, first)
+    )
+    length = float(np.linalg.norm(long))
+    along = long / max(length, 1e-6)
+    if along[0] < 0:
+        along = -along
+    cx, cy = corners.mean(axis=0)
+    return Word(
+        (float(cx), float(cy)),
+        length,
+        float(np.linalg.norm(short)),
+        (float(along[0]), float(along[1])),
+    )
 
 
 @dataclass(frozen=True)
 class Reading:
-    """One find in a picture: where it is, its pixels with a margin, and what
-    it read as, with how sure the reader is of each character."""
+    """A word in a picture: where it is, how high its characters stand there,
+    its pixels as the reader's model saw them, and what it read as, with how
+    sure the reader is of each character."""
 
     box: Box
+    height: float
     crop: Image
     text: str
     sure: tuple[float, ...]
@@ -59,186 +138,109 @@ class Reading:
         return min(self.sure, default=0.0)
 
 
-class Reader(Protocol):
-    """What reads the name an individual carries, from a BGR picture of it.
-    `rules` say how often the register looks and what it believes."""
-
-    rules: ReaderConfig
-
-    def read(self, image: Image) -> list[Reading]: ...
-
-
-def around(image: Image, box: Box, margin: float) -> Box:
-    """The box with a margin, within the picture."""
-    x1, y1, x2, y2 = box
-    across, down = round(margin * (x2 - x1)), round(margin * (y2 - y1))
-    height, width = image.shape[:2]
-    return (
-        max(0, x1 - across),
-        max(0, y1 - down),
-        min(width, x2 + across),
-        min(height, y2 + down),
-    )
-
-
-class _Detector:
+class _Text:
     def __init__(self, path: str):
         self._session: Any = processor_session(path)
-        model_input = self._session.get_inputs()[0]
-        self._input = model_input.name
-        self.size = int(model_input.shape[2])
+        self._input = self._session.get_inputs()[0].name
+        characters = self._session.get_modelmeta().custom_metadata_map.get("character")
+        if not characters:
+            raise ValueError("The reader's metadata needs its characters")
+        # Nothing, the model's characters, then a space.
+        self._characters = ["", *characters.split("\n"), " "]
 
-    def found(self, image: Image, sure: float) -> NDArray[np.float32]:
-        """The rows the model is sure enough of, with boxes in the BGR
-        picture's pixels."""
-        height, width = image.shape[:2]
-        scale = min(self.size / height, self.size / width, 1.0)
-        size = (max(1, round(width * scale)), max(1, round(height * scale)))
-        square = np.full((self.size, self.size, 3), PADDING, np.uint8)
-        square[: size[1], : size[0]] = (
-            cv2.resize(image, size, interpolation=cv2.INTER_AREA)
-            if scale < 1
-            else image
+    def read(self, shown: Image) -> tuple[str, tuple[float, ...]]:
+        """The characters of a word cut out at the model's height, and how
+        sure the model is of each."""
+        width = shown.shape[1]
+        pixels = np.zeros((1, 3, HEIGHT, max(width, WIDTH_MIN)), np.float32)
+        pixels[0, :, :, :width] = shown.transpose(2, 0, 1) / 127.5 - 1
+        likely = self._session.run(None, {self._input: pixels})[0][0]
+        best = likely.argmax(axis=1)
+        new = best != 0
+        new[1:] &= best[1:] != best[:-1]
+        return (
+            "".join(self._characters[character] for character in best[new]),
+            tuple(float(value) for value in likely[new, best[new]]),
         )
-        rgb = cv2.cvtColor(square, cv2.COLOR_BGR2RGB).astype(np.float32) / 255
-        rows = self._session.run(None, {self._input: rgb.transpose(2, 0, 1)[None]})[0][
-            0
-        ]
-        rows = rows[rows[:, 4] >= sure]
-        rows[:, :4] /= scale
-        return rows
-
-
-class _Text:
-    def __init__(self, path: str, margin: float, characters: str | None):
-        self._session: Any = processor_session(path)
-        self._margin = margin
-        model_input = self._session.get_inputs()[0]
-        self._input = model_input.name
-        self._size = (int(model_input.shape[3]), int(model_input.shape[2]))
-        charset = self._session.get_modelmeta().custom_metadata_map.get("charset")
-        if not charset:
-            raise ValueError("The reader's metadata needs its charset")
-        self._characters = characters or charset
-        if unknown := set(self._characters) - set(charset):
-            raise ValueError(
-                f"The reader's model does not know {''.join(sorted(unknown))}"
-            )
-        # The end mark and the characters that may be read.
-        self._read = [0, *(1 + charset.index(one) for one in self._characters)]
-
-    def read(
-        self, image: Image, line: NDArray[np.float32]
-    ) -> tuple[str, tuple[float, ...]]:
-        """The characters of a line in a BGR picture, and how sure the model
-        is of each."""
-        x1, y1, x2, y2 = line
-        across, down = self._margin * (x2 - x1), self._margin * (y2 - y1)
-        width, height = self._size
-        # The line with its margin, stretched over the whole of the input.
-        left, top = x1 - across, y1 - down
-        wider = (width - 1) / (x2 + across - left)
-        taller = (height - 1) / (y2 + down - top)
-        stretched = cv2.warpAffine(
-            image,
-            np.array([[wider, 0, -left * wider], [0, taller, -top * taller]]),
-            self._size,
-            flags=cv2.INTER_LINEAR,
-            borderMode=cv2.BORDER_REPLICATE,
-        )
-        rgb = cv2.cvtColor(stretched, cv2.COLOR_BGR2RGB).astype(np.float32) / 255
-        pixels = ((rgb - 0.5) / 0.5).transpose(2, 0, 1)[None]
-        scores = self._session.run(None, {self._input: pixels})[0][0][:, self._read]
-        scores = np.exp(scores - scores.max(axis=1, keepdims=True))
-        likely = scores / scores.sum(axis=1, keepdims=True)
-        text, sure = "", []
-        for position in likely:
-            character = int(position.argmax())
-            if character == 0:
-                break
-            text += self._characters[character - 1]
-            sure.append(float(position[character]))
-        return text, tuple(sure)
 
 
 class TextReader:
-    """The three ONNX Runtime sessions, on the processor.
+    """The finder, and the reader's ONNX Runtime session on the processor.
 
-    Create it outside the inference runtime's scope: the models are small, and
-    what they find varies in size. `rules` are its numbers, from the
-    configuration, and the three others the models' files.
+    Create it outside the inference runtime's scope: the reader's model is
+    small and its words vary in width. `rules` are its numbers, from the
+    configuration, and `carrier`, when given, says who carries a name read.
     """
 
-    def __init__(self, rules: ReaderConfig, finder: str, lines: str, reader: str):
+    def __init__(
+        self,
+        rules: ReaderConfig,
+        finder: Finder,
+        reader: str,
+        carrier: Carrier | None = None,
+    ):
         self.rules = rules
-        self._finder = _Detector(finder)
-        self._lines = _Detector(lines)
-        self._text = _Text(reader, rules.line_margin, rules.characters)
+        self._finder = finder
+        self._text = _Text(reader)
+        self._carrier = carrier
 
-    def read(self, image: Image) -> list[Reading]:
-        """The finds that are high enough in a BGR picture, each with what is
-        written on it; no text where its line was not found."""
-        rules, readings = self.rules, []
-        for row in self._finder.found(image, rules.finder_confidence):
-            x1, y1, x2, y2 = (int(value) for value in row[:4].round())
-            box = (x1, y1, x2, y2)
-            if y2 - y1 < rules.height_min:
-                continue
-            left, top, right, bottom = around(image, box, rules.margin)
-            crop = image[top:bottom, left:right].copy()
-            scale = self._lines.size / 2 / max(crop.shape[:2])
-            shown = cv2.resize(
-                crop,
-                (0, 0),
-                fx=scale,
-                fy=scale,
-                interpolation=cv2.INTER_CUBIC if scale > 1 else cv2.INTER_AREA,
-            )
-            lines = self._lines.found(shown, rules.lines_confidence)
-            lines = lines[lines[:, 5] == 0]
-            text, sure = "", ()
-            if len(lines):
-                line = lines[lines[:, 4].argmax(), :4]
-                text, sure = self._text.read(shown, line)
-            readings.append(Reading(box, crop, text, sure))
-        return readings
+    def found(self, image: Image) -> list[Word]:
+        """The words in a BGR picture whose characters stand high enough to read."""
+        words = [word(corners) for corners in self._finder(image)]
+        return [found for found in words if found.height >= self.rules.height_min]
 
+    def read(self, image: Image, found: Word) -> Reading:
+        """What a word found in a BGR picture says."""
+        shown = found.corners
+        across, down = np.linalg.norm(shown[1:] - shown[0], axis=1)
+        width = min(WIDTH_MAX, max(1, round(HEIGHT * float(across / down))))
+        # The turn, stretch and shift that put the word's corners on the crop's.
+        corners = np.column_stack([shown, np.ones(3)])
+        placed = np.linalg.solve(corners, [(0, 0), (width, 0), (0, HEIGHT)]).T
+        crop = cv2.warpAffine(
+            image,
+            placed,
+            (width, HEIGHT),
+            flags=cv2.INTER_LINEAR,
+            borderMode=cv2.BORDER_REPLICATE,
+        )
+        return Reading(found.box, found.height, crop, *self._text.read(crop))
 
-@dataclass(frozen=True)
-class _Sure:
-    """A reading the reader was sure of, in the picture it was on."""
-
-    reading: Reading
-    picture: Image
-    times: int = 1
-    score: float = 0.0
-
-
-def _best_frame_readings(
-    readings: Sequence[Reading], rules: ReaderConfig
-) -> dict[str, tuple[Reading, float]]:
-    """Strongest qualifying reading and extracted-name score per name in one frame."""
-    frame_best: dict[str, tuple[Reading, float]] = {}
-    for reading in readings:
+    def name(self, reading: Reading) -> tuple[str, float] | None:
+        """The name a reading gives and how sure the reader is of it, when it
+        counts: the whole of it matches the pattern, the reader is sure enough
+        of the name's least sure character, and someone carries it."""
+        rules = self.rules
         start, end = 0, len(reading.text)
         if rules.pattern is not None:
             match = re.fullmatch(rules.pattern, reading.text)
             if match is None:
-                continue
-            # The part that is the name; the reader need not be sure of
-            # the rest, such as a small check digit printed after it.
+                return None
+            # The part that is the name; the reader need not be sure of the
+            # rest, such as a small check digit printed after it.
             if match.re.groups:
                 start, end = match.span(1)
         name = reading.text[start:end]
-        if not name:
-            continue
-        score = float(min(reading.sure[start:end], default=0.0))
-        if score < rules.confidence:
-            continue
-        prev = frame_best.get(name)
-        if prev is None or score > prev[1]:
-            frame_best[name] = (reading, score)
-    return frame_best
+        sure = min(reading.sure[start:end], default=0.0)
+        if not name or sure < rules.confidence:
+            return None
+        if self._carrier is not None:
+            carried = self._carrier(name)
+            if carried is None:
+                return None
+            name = carried
+        return name, sure
+
+
+@dataclass(frozen=True)
+class _Sure:
+    """The surest reading of a name, in the picture it was on, and on how
+    many pictures the name was read."""
+
+    reading: Reading
+    picture: Image
+    score: float
+    times: int = 1
 
 
 class Readings:
@@ -246,35 +248,44 @@ class Readings:
     thread."""
 
     def __init__(self) -> None:
-        self.crops: list[Reading] = []
+        self.words: list[Reading] = []
         self.sure: dict[str, _Sure] = {}
         self.name: str | None = None
         self.kept: datetime | None = None
         self.unkept = False
 
     def add(
-        self, readings: Sequence[Reading], picture: Image, rules: ReaderConfig
+        self,
+        readings: Sequence[Reading],
+        picture: Image,
+        reader: TextReader,
     ) -> None:
-        """Count the names the reader is sure of (at most once per picture),
-        each with its surest reading, and keep the tallest finds."""
-        for name, (reading, score) in _best_frame_readings(readings, rules).items():
+        """Count the names read on one picture of the track, each once and
+        with its surest reading, and keep the tallest words. `picture` is the
+        track's, in which the readings' boxes are."""
+        named: dict[str, tuple[Reading, float]] = {}
+        for reading in readings:
+            name = reader.name(reading)
+            if name is not None and name[1] > named.get(name[0], (reading, 0.0))[1]:
+                named[name[0]] = (reading, name[1])
+        for name, (reading, score) in named.items():
             sure = self.sure.get(name)
             if sure is None:
-                self.sure[name] = _Sure(reading, picture, 1, score)
+                self.sure[name] = _Sure(reading, picture, score)
             elif score > sure.score:
-                self.sure[name] = _Sure(reading, picture, sure.times + 1, score)
+                self.sure[name] = _Sure(reading, picture, score, sure.times + 1)
             else:
                 self.sure[name] = replace(sure, times=sure.times + 1)
         if not readings:
             return
         self.unkept = True
-        self.crops = sorted(
-            [*self.crops, *readings],
-            key=lambda reading: reading.crop.shape[0],
-            reverse=True,
-        )[: rules.kept_max]
+        self.words = sorted(
+            [*self.words, *readings], key=lambda reading: reading.height, reverse=True
+        )[: reader.rules.kept_max]
         agreed = [
-            name for name, sure in self.sure.items() if sure.times >= rules.reads_min
+            name
+            for name, sure in self.sure.items()
+            if sure.times >= reader.rules.reads_min
         ]
         self.name = max(agreed, key=lambda name: self.sure[name].times, default=None)
 
@@ -282,11 +293,11 @@ class Readings:
         """What to keep in the sighting's folder: the record and its pictures."""
         pictures = {
             f"read-{reader}-{index}.jpg": reading.crop
-            for index, reading in enumerate(self.crops, 1)
+            for index, reading in enumerate(self.words, 1)
         }
         crops = [
             ReadCrop(read=reading.text, confidence=round(reading.confidence, 3))
-            for reading in self.crops
+            for reading in self.words
         ]
         if self.name is None:
             return ReadRecord(crops=crops), pictures
@@ -307,10 +318,40 @@ class Readings:
         return ReadRecord(name=self.name, box=(x1, y1, x2, y2), crops=crops), pictures
 
 
-def worn(reading: Reading, outline: NDArray[np.int32]) -> bool:
-    """Whether a find is on the individual with this outline: its middle is
-    within the outline or no further from it than half the find's height,
-    since a segmentation model may leave what hangs on it, such as a tag, out."""
-    x1, y1, x2, y2 = reading.box
-    centre = ((x1 + x2) / 2, (y1 + y2) / 2)
-    return cv2.pointPolygonTest(outline, centre, measureDist=True) >= (y1 - y2) / 2
+def wearer(
+    found: Word, everyone: Sequence[BoundingBox], reach: float
+) -> BoundingBox | None:
+    """The one individual in a picture that a word hangs on: the one whose
+    outline its middle is nearest to, deepest within counting as nearest. The
+    middle is no further outside that outline than `reach` heights of the
+    word, since a segmentation model may leave what hangs on an individual,
+    such as a tag, out; and every other individual's outline is more than
+    `reach` heights further from it, since a tag that hangs against a
+    neighbour may be either's. An individual's box is its outline when it has
+    none; beside an outline a box says nothing, since the box of one that
+    stands askew holds much that is not its own."""
+    nearest: BoundingBox | None = None
+    # How far outside the nearest and the next individual the word's middle
+    # is; below zero within one.
+    least = following = float("inf")
+    for box in everyone:
+        outline = np.asarray(box.outline, np.int32).reshape(-1, 2)
+        if len(outline) < 3:
+            outline = np.array(
+                [
+                    (box.x1, box.y1),
+                    (box.x2, box.y1),
+                    (box.x2, box.y2),
+                    (box.x1, box.y2),
+                ],
+                np.int32,
+            )
+        outside = -cv2.pointPolygonTest(outline, found.middle, measureDist=True)
+        if outside < least:
+            nearest, least, following = box, outside, least
+        else:
+            following = min(following, outside)
+    limit = reach * found.height
+    if least > limit or following - least <= limit:
+        return None
+    return nearest

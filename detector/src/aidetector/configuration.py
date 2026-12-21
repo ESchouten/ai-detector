@@ -363,15 +363,26 @@ class HealthcheckConfig(HttpConfig):
     timeout: PositiveDuration = 5
 
 
-def _onnx_file(value: str) -> str:
+def _suffix(value: str) -> str:
     url = urlsplit(value)
     path = url.path if url.scheme in {"http", "https"} else value
-    if Path(path).suffix.lower() != ".onnx":
+    return Path(path).suffix.lower()
+
+
+def _onnx_file(value: str) -> str:
+    if _suffix(value) != ".onnx":
         raise ValueError("The model must be an ONNX file")
     return value
 
 
+def _checkpoint_file(value: str) -> str:
+    if _suffix(value) != ".pt":
+        raise ValueError("The model must be a .pt checkpoint")
+    return value
+
+
 OnnxFile = Annotated[NonEmptyString, AfterValidator(_onnx_file)]
+CheckpointFile = Annotated[NonEmptyString, AfterValidator(_checkpoint_file)]
 
 
 class DinoConfig(_ConfigModel):
@@ -432,23 +443,18 @@ class ReaderConfig(_ConfigModel):
     """Read the name an individual carries on itself in characters, such as
     the number on the tag it wears, which is then its name."""
 
-    finder: OnnxFile = Field(
-        description="ONNX model that finds, in a picture of an individual, what "
-        "carries its name, such as a tag, as a path or an http(s) URL ending "
-        "in .onnx."
-    )
-    lines: OnnxFile = Field(
-        description="ONNX model that finds the lines of text on what was found, "
-        "as a path or an http(s) URL ending in .onnx."
+    finder: CheckpointFile = Field(
+        description="Text detector of Ultralytics that finds the words in a "
+        "camera's picture, such as yolo26m-text.pt, as a path or an http(s) URL "
+        "ending in .pt."
     )
     reader: OnnxFile = Field(
-        description="ONNX model that reads a line of text, as a path or an "
-        "http(s) URL ending in .onnx."
+        description="Recognition model of PP-OCR that reads a word, such as "
+        "PP-OCRv6_medium_rec.onnx, as a path or an http(s) URL ending in .onnx."
     )
-    characters: NonEmptyString | None = Field(
-        default=None,
-        description="The characters the reader may read, such as 0123456789, "
-        "of those its model knows; all of them unless given.",
+    size: PositiveInt = Field(
+        description="Pixels of its longer side at which a picture is shown to "
+        "the finder."
     )
     pattern: NonEmptyString | None = Field(
         default=None,
@@ -458,25 +464,20 @@ class ReaderConfig(_ConfigModel):
         "them. Every read counts unless given.",
     )
     interval: Duration = Field(
-        description="Seconds between two looks at a track's picture."
+        description="Seconds between two looks at a camera's picture."
     )
     height_min: PositiveInt = Field(
-        description="Pixels high what the finder found has to be; smaller "
-        "characters read as noise."
+        description="Pixels high the characters of a word have to stand in the "
+        "picture; smaller ones read as noise."
+    )
+    reach: Annotated[float, Field(ge=0)] = Field(
+        description="How far outside an individual's outline a word may be "
+        "and still hang on it, in heights of the word: a tag hangs from an ear, "
+        "and an outline may leave it out. Every other individual's outline has "
+        "to be more than this further from the word."
     )
     finder_confidence: Probability = Field(
-        description="How sure the finder must be of what it found."
-    )
-    lines_confidence: Probability = Field(
-        description="How sure the lines model must be of a line of text."
-    )
-    margin: Probability = Field(
-        description="Share of its size kept around an individual's box and "
-        "around what the finder found, so what sticks out of a box, such as an "
-        "ear, and what hangs tilted are whole."
-    )
-    line_margin: Probability = Field(
-        description="Share of its size kept around a line of text."
+        description="How sure the finder must be of a word."
     )
     confidence: Probability = Field(
         description="How sure the reader must be of the character of a name it "
@@ -486,8 +487,8 @@ class ReaderConfig(_ConfigModel):
         description="Pictures a name must be read on so, to be the individual's name."
     )
     kept_max: PositiveInt = Field(
-        description="The tallest finds of a track that are kept as pictures, to "
-        "train a reader with."
+        description="The tallest words read on a track that are kept as "
+        "pictures, to train a reader with."
     )
 
     @field_validator("pattern")

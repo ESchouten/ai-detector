@@ -180,49 +180,37 @@ export type Url3 = string;
  */
 export type Token2 = string | null;
 /**
- * ONNX model that finds, in a picture of an individual, what carries its name, such as a tag, as a path or an http(s) URL ending in .onnx.
+ * Text detector of Ultralytics that finds the words in a camera's picture, such as yolo26m-text.pt, as a path or an http(s) URL ending in .pt.
  */
 export type Finder = string;
 /**
- * ONNX model that finds the lines of text on what was found, as a path or an http(s) URL ending in .onnx.
- */
-export type Lines = string;
-/**
- * ONNX model that reads a line of text, as a path or an http(s) URL ending in .onnx.
+ * Recognition model of PP-OCR that reads a word, such as PP-OCRv6_medium_rec.onnx, as a path or an http(s) URL ending in .onnx.
  */
 export type Reader = string;
 /**
- * The characters the reader may read, such as 0123456789, of those its model knows; all of them unless given.
+ * Pixels of its longer side at which a picture is shown to the finder.
  */
-export type Characters = string | null;
+export type Size1 = number;
 /**
  * Regular expression that the whole of a read has to match to count; its first group, when it has one, is the name, so (\d{4})\d? takes four digits and leaves out a check digit after them. Every read counts unless given.
  */
 export type Pattern = string | null;
 /**
- * Seconds between two looks at a track's picture.
+ * Seconds between two looks at a camera's picture.
  */
 export type Interval2 = number;
 /**
- * Pixels high what the finder found has to be; smaller characters read as noise.
+ * Pixels high the characters of a word have to stand in the picture; smaller ones read as noise.
  */
 export type HeightMin = number;
 /**
- * How sure the finder must be of what it found.
+ * How far outside an individual's outline a word may be and still hang on it, in heights of the word: a tag hangs from an ear, and an outline may leave it out. Every other individual's outline has to be more than this further from the word.
+ */
+export type Reach = number;
+/**
+ * How sure the finder must be of a word.
  */
 export type FinderConfidence = number;
-/**
- * How sure the lines model must be of a line of text.
- */
-export type LinesConfidence = number;
-/**
- * Share of its size kept around an individual's box and around what the finder found, so what sticks out of a box, such as an ear, and what hangs tilted are whole.
- */
-export type Margin = number;
-/**
- * Share of its size kept around a line of text.
- */
-export type LineMargin = number;
 /**
  * How sure the reader must be of the character of a name it is least sure of, for the read to count.
  */
@@ -232,7 +220,7 @@ export type Confidence5 = number;
  */
 export type ReadsMin = number;
 /**
- * The tallest finds of a track that are kept as pictures, to train a reader with.
+ * The tallest words read on a track that are kept as pictures, to train a reader with.
  */
 export type KeptMax = number;
 /**
@@ -314,7 +302,7 @@ export type Model4 = string;
 /**
  * Side, in pixels, of the square pictures the model is given, for a model that takes pictures of any size.
  */
-export type Size1 = number | null;
+export type Size2 = number | null;
 /**
  * Seconds it is followed after it came by a name.
  */
@@ -575,16 +563,13 @@ export interface Readers {
  */
 export interface ReaderConfig {
 	finder: Finder;
-	lines: Lines;
 	reader: Reader;
-	characters?: Characters;
+	size: Size1;
 	pattern?: Pattern;
 	interval: Interval2;
 	height_min: HeightMin;
+	reach: Reach;
 	finder_confidence: FinderConfidence;
-	lines_confidence: LinesConfidence;
-	margin: Margin;
-	line_margin: LineMargin;
 	confidence: Confidence5;
 	reads_min: ReadsMin;
 	kept_max: KeptMax;
@@ -625,7 +610,7 @@ export interface FindingConfig {
  */
 export interface PicturesConfig {
 	model: Model4;
-	size?: Size1;
+	size?: Size2;
 	visit: VisitConfig;
 	alike_max: AlikeMax;
 }

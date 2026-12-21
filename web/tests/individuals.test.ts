@@ -415,7 +415,7 @@ test('a milking robot is connected and marked in the picture of a camera, which 
 
 	// Another provider, which reads the number on a tag, is set beside it and stays.
 	const readers = {
-		'ear-tag': { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx', ...readerRules }
+		'ear-tag': { finder: 'words.pt', reader: 'reader.onnx', ...readerRules }
 	};
 	await writeJson(files.config, {
 		detectors: [detector],
@@ -530,7 +530,7 @@ test('identities are turned on from a preset and follow it, while Agrigate stays
 
 	// A newer file names another model and has a reader too.
 	const readers = {
-		'ear-tag': { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx', ...readerRules }
+		'ear-tag': { finder: 'words.pt', reader: 'reader.onnx', ...readerRules }
 	};
 	const newer = identityFromFile('cow.json', {
 		individuals: cowIndividuals({ model: model(2), providers: { readers } })

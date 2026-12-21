@@ -820,40 +820,24 @@
       "description": "Read the name an individual carries on itself in characters, such as\nthe number on the tag it wears, which is then its name.",
       "properties": {
         "finder": {
-          "description": "ONNX model that finds, in a picture of an individual, what carries its name, such as a tag, as a path or an http(s) URL ending in .onnx.",
+          "description": "Text detector of Ultralytics that finds the words in a camera's picture, such as yolo26m-text.pt, as a path or an http(s) URL ending in .pt.",
           "minLength": 1,
           "pattern": "\\S",
           "title": "Finder",
           "type": "string"
         },
-        "lines": {
-          "description": "ONNX model that finds the lines of text on what was found, as a path or an http(s) URL ending in .onnx.",
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Lines",
-          "type": "string"
-        },
         "reader": {
-          "description": "ONNX model that reads a line of text, as a path or an http(s) URL ending in .onnx.",
+          "description": "Recognition model of PP-OCR that reads a word, such as PP-OCRv6_medium_rec.onnx, as a path or an http(s) URL ending in .onnx.",
           "minLength": 1,
           "pattern": "\\S",
           "title": "Reader",
           "type": "string"
         },
-        "characters": {
-          "anyOf": [
-            {
-              "minLength": 1,
-              "pattern": "\\S",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "The characters the reader may read, such as 0123456789, of those its model knows; all of them unless given.",
-          "title": "Characters"
+        "size": {
+          "description": "Pixels of its longer side at which a picture is shown to the finder.",
+          "exclusiveMinimum": 0,
+          "title": "Size",
+          "type": "integer"
         },
         "pattern": {
           "anyOf": [
@@ -871,43 +855,28 @@
           "title": "Pattern"
         },
         "interval": {
-          "description": "Seconds between two looks at a track's picture.",
+          "description": "Seconds between two looks at a camera's picture.",
           "minimum": 0,
           "title": "Interval",
           "type": "number"
         },
         "height_min": {
-          "description": "Pixels high what the finder found has to be; smaller characters read as noise.",
+          "description": "Pixels high the characters of a word have to stand in the picture; smaller ones read as noise.",
           "exclusiveMinimum": 0,
           "title": "Height Min",
           "type": "integer"
         },
+        "reach": {
+          "description": "How far outside an individual's outline a word may be and still hang on it, in heights of the word: a tag hangs from an ear, and an outline may leave it out. Every other individual's outline has to be more than this further from the word.",
+          "minimum": 0,
+          "title": "Reach",
+          "type": "number"
+        },
         "finder_confidence": {
-          "description": "How sure the finder must be of what it found.",
+          "description": "How sure the finder must be of a word.",
           "maximum": 1,
           "minimum": 0,
           "title": "Finder Confidence",
-          "type": "number"
-        },
-        "lines_confidence": {
-          "description": "How sure the lines model must be of a line of text.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Lines Confidence",
-          "type": "number"
-        },
-        "margin": {
-          "description": "Share of its size kept around an individual's box and around what the finder found, so what sticks out of a box, such as an ear, and what hangs tilted are whole.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Margin",
-          "type": "number"
-        },
-        "line_margin": {
-          "description": "Share of its size kept around a line of text.",
-          "maximum": 1,
-          "minimum": 0,
-          "title": "Line Margin",
           "type": "number"
         },
         "confidence": {
@@ -924,7 +893,7 @@
           "type": "integer"
         },
         "kept_max": {
-          "description": "The tallest finds of a track that are kept as pictures, to train a reader with.",
+          "description": "The tallest words read on a track that are kept as pictures, to train a reader with.",
           "exclusiveMinimum": 0,
           "title": "Kept Max",
           "type": "integer"
@@ -932,14 +901,12 @@
       },
       "required": [
         "finder",
-        "lines",
         "reader",
+        "size",
         "interval",
         "height_min",
+        "reach",
         "finder_confidence",
-        "lines_confidence",
-        "margin",
-        "line_margin",
         "confidence",
         "reads_min",
         "kept_max"

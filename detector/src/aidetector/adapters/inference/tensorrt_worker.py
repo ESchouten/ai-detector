@@ -73,10 +73,15 @@ def build_and_test(request: dict) -> None:
                         verbose=False,
                     ),
                 )
-                if len(results) != count or any(
-                    result.boxes is None
-                    or not np.isfinite(result.boxes.cpu().numpy().data).all()
+                # A model that finds turned boxes, as a text detector does,
+                # returns those and no upright ones.
+                found = [
+                    result.boxes if result.obb is None else result.obb
                     for result in results
+                ]
+                if len(found) != count or any(
+                    boxes is None or not np.isfinite(boxes.cpu().numpy().data).all()
+                    for boxes in found
                 ):
                     raise RuntimeError(
                         "TensorRT GPU smoke test produced invalid detection results"

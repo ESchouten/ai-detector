@@ -6,7 +6,7 @@ from time import monotonic, sleep
 import pytest
 
 from aidetector.adapters.individuals import agrigate as agrigate_module
-from aidetector.adapters.individuals.agrigate import Agrigate
+from aidetector.adapters.individuals.agrigate import Agrigate, Herd
 from aidetector.configuration import AgrigateConfig
 from tests.support.farm_service import FarmService, allow_local_connections
 
@@ -280,3 +280,69 @@ def test_event_log_rotates_and_io_errors_do_not_break_polling(tmp_path, caplog):
         (at(10), "73", "visitEnded"),
     ]
     assert caplog.text.count("Cannot write Agrigate log") == 1
+
+
+def animal(number, life="", work=""):
+    return {"number": number, "lifeNumber": life, "workNumber": work, "name": ""}
+
+
+def test_a_read_is_the_animal_whose_work_or_life_number_carries_it(farm):
+    farm.animals = [
+        animal("45", "NL 673122467 5"),
+        animal("87", "NL 673129031 2", work="7"),
+        animal("15", "NL 100003300 1"),
+        animal("16", "NL 200003300 8"),
+        animal("", "NL 673125555 5"),
+    ]
+    herd = Herd(AgrigateConfig(url=farm.url))
+
+    # The four digits before the check digit, or more of them, and a work number.
+    assert herd.named("2467") == "45"
+    assert herd.named("122467") == "45"
+    assert herd.named("7") == "87"
+    assert herd.named("9031") == "87"
+    # Not her check digit, too little of her life number, another animal's
+    # number, two animals' tag, or an animal without a number.
+    assert herd.named("4675") is None
+    assert herd.named("467") is None
+    assert herd.named("45") is None
+    assert herd.named("3300") is None
+    assert herd.named("5555") is None
+    assert farm.herd_asked == 1
+
+
+def test_the_herd_is_asked_for_again_when_it_is_old(farm, monkeypatch):
+    monkeypatch.setattr(agrigate_module, "HERD_KEPT", 0)
+    farm.animals = [animal("45", "NL 673122467 5")]
+    herd = Herd(AgrigateConfig(url=farm.url))
+    assert herd.named("9031") is None
+
+    farm.animals.append(animal("87", "NL 673129031 2"))
+
+    assert herd.named("9031") == "87"
+
+
+def test_a_herd_that_is_not_told_is_reported_once_and_the_last_one_stands(
+    monkeypatch, caplog
+):
+    service = FarmService(token="secret")
+    service.animals = [animal("45", "NL 673122467 5")]
+    monkeypatch.setattr(agrigate_module, "HERD_KEPT", 0)
+    monkeypatch.setattr(agrigate_module, "HERD_RETRY", 0)
+    with service.serving(), caplog.at_level(logging.INFO):
+        herd = Herd(AgrigateConfig(url=service.url, token="secret"))
+        assert herd.named("2467") == "45"
+        service.token = "another"
+        assert herd.named("2467") == "45"
+        assert herd.named("2467") == "45"
+        service.token = "secret"
+        assert herd.named("2467") == "45"
+
+    messages = [record.getMessage() for record in caplog.records]
+    assert [message.split(" (")[0] for message in messages] == [
+        "Agrigate knows 1 animals in the herd",
+        "Agrigate does not say who is in the herd",
+        "Agrigate knows 1 animals in the herd",
+    ]
+    assert "it refuses the token" in messages[1]
+    assert "secret" not in caplog.text and service.url not in caplog.text

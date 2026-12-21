@@ -1,5 +1,6 @@
 import json
 
+import cv2
 import numpy as np
 import onnx
 from onnx import TensorProto, helper, numpy_helper
@@ -171,102 +172,55 @@ def write_event_model(
     onnx.save(model, path)
 
 
-def _white_patch_finder(size):
-    """A detector with its box selection built in: one box around the
-    picture's pixels lighter than 0.7 in every channel, of class 0."""
-
-    def edge(along, last):
-        return helper.make_node(
-            "ArgMax",
-            [along],
-            [f"{along}-{last}"],
-            axis=1,
-            keepdims=1,
-            select_last_index=last,
-        )
-
-    return helper.make_graph(
-        [
-            helper.make_node(
-                "ReduceMin", ["images"], ["darkest"], axes=[1], keepdims=0
-            ),
-            helper.make_node("Greater", ["darkest", "light"], ["is-light"]),
-            helper.make_node("Cast", ["is-light"], ["lit"], to=TensorProto.FLOAT),
-            helper.make_node("ReduceMax", ["lit"], ["columns"], axes=[1], keepdims=0),
-            helper.make_node("ReduceMax", ["lit"], ["lines"], axes=[2], keepdims=0),
-            edge("columns", 0),
-            edge("lines", 0),
-            edge("columns", 1),
-            edge("lines", 1),
-            helper.make_node(
-                "Concat",
-                ["columns-0", "lines-0", "columns-1", "lines-1"],
-                ["corners"],
-                axis=1,
-            ),
-            helper.make_node("Cast", ["corners"], ["inside"], to=TensorProto.FLOAT),
-            helper.make_node("Add", ["inside", "outer"], ["box"]),
-            helper.make_node("ReduceMax", ["columns"], ["sure"], axes=[1], keepdims=1),
-            helper.make_node("Concat", ["box", "sure", "class"], ["row"], axis=1),
-            helper.make_node("Unsqueeze", ["row", "first"], ["output0"]),
-        ],
-        "detector-contract",
-        [
-            helper.make_tensor_value_info(
-                "images", TensorProto.FLOAT, [1, 3, size, size]
-            )
-        ],
-        [helper.make_tensor_value_info("output0", TensorProto.FLOAT, [1, 1, 6])],
-        initializer=[
-            numpy_helper.from_array(np.array(0.7, np.float32), "light"),
-            numpy_helper.from_array(np.array([[0, 0, 1, 1]], np.float32), "outer"),
-            numpy_helper.from_array(np.array([[0]], np.float32), "class"),
-            numpy_helper.from_array(np.array([0], np.int64), "first"),
-        ],
-    )
+def light_words(image):
+    """A stand-in for a text detector: each light patch of a BGR picture is a
+    word, given by the four corners of the turned box around it."""
+    lit = (image.min(axis=2) > 178).astype(np.uint8)
+    patches, _ = cv2.findContours(lit, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    words = []
+    for patch in patches:
+        # Around the pixels, not through their middles.
+        (x, y), (long, short), turn = cv2.minAreaRect(patch)
+        words.append(cv2.boxPoints(((x + 0.5, y + 0.5), (long + 1, short + 1), turn)))
+    return np.array(words, np.float32).reshape(-1, 4, 2)
 
 
-def write_reader_models(directory, number="5359", charset="ab0123456789"):
-    """Real, tiny models of a reader of tags. The finder and the lines model each find the
-    light patch of their picture; the reader reads `number` from any line,
-    surer the lighter the line is: sure of a white one, not of a grey one.
-    Digits after a space in `number` are small print, read but never surely."""
+def write_reader_model(directory, number="5359", characters="ab0123456789"):
+    """A real, tiny model that reads words as PP-OCR's do. It reads `number`
+    in any word, surer the lighter the word is: sure of a white one, not of a
+    grey one. Digits after a space in `number` are small print, read but
+    never surely."""
     large, _, small = number.partition(" ")
     number = large + small
-    places = np.zeros((len(number) + 1, len(charset) + 1), np.float32)
+    # Nothing, the characters, then a space; nothing stands between two characters.
+    places = np.zeros((2 * len(number), len(characters) + 2), np.float32)
     for position, digit in enumerate(number):
-        places[position, 1 + charset.index(digit)] = 12 if position < len(large) else 1
-    places[len(number), 0] = 12
-    reader = helper.make_graph(
+        sure = 7.5 if position < len(large) else 2
+        places[2 * position, 1 + characters.index(digit)] = sure
+        places[2 * position + 1, 0] = 7.5
+    graph = helper.make_graph(
         [
-            helper.make_node("ReduceMean", ["image"], ["lightness"], keepdims=0),
+            helper.make_node("ReduceMin", ["x"], ["dullest"], axes=[1], keepdims=0),
+            helper.make_node(
+                "ReduceMax", ["dullest"], ["lightness"], axes=[1, 2], keepdims=0
+            ),
             helper.make_node("Mul", ["places", "lightness"], ["scores"]),
-            helper.make_node("Unsqueeze", ["scores", "first"], ["logits"]),
+            helper.make_node("Softmax", ["scores"], ["likely"], axis=1),
+            helper.make_node("Unsqueeze", ["likely", "first"], ["read"]),
         ],
         "reader-contract",
-        [helper.make_tensor_value_info("image", TensorProto.FLOAT, [1, 3, 8, 32])],
-        [
-            helper.make_tensor_value_info(
-                "logits", TensorProto.FLOAT, [1, *places.shape]
-            )
-        ],
+        [helper.make_tensor_value_info("x", TensorProto.FLOAT, [1, 3, 48, "width"])],
+        [helper.make_tensor_value_info("read", TensorProto.FLOAT, [1, *places.shape])],
         initializer=[
             numpy_helper.from_array(places, "places"),
             numpy_helper.from_array(np.array([0], np.int64), "first"),
         ],
     )
-    paths = []
-    for name, graph in (
-        ("finder", _white_patch_finder(288)),
-        ("lines", _white_patch_finder(64)),
-        ("reader", reader),
-    ):
-        model = helper.make_model(
-            graph, opset_imports=[helper.make_opsetid("", 13)], ir_version=9
-        )
-        if name == "reader":
-            helper.set_model_props(model, {"charset": charset})
-        onnx.checker.check_model(model)
-        onnx.save(model, directory / f"{name}.onnx")
-        paths.append(str(directory / f"{name}.onnx"))
-    return paths
+    model = helper.make_model(
+        graph, opset_imports=[helper.make_opsetid("", 13)], ir_version=9
+    )
+    helper.set_model_props(model, {"character": "\n".join(characters)})
+    onnx.checker.check_model(model)
+    path = directory / "reader.onnx"
+    onnx.save(model, path)
+    return str(path)

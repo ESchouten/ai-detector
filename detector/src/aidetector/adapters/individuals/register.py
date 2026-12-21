@@ -32,7 +32,7 @@ from aidetector.adapters.individuals.crops import (
 )
 from aidetector.adapters.individuals.embedding import EmbeddingModel
 from aidetector.adapters.individuals.passages import GrayCache, PassageLog
-from aidetector.adapters.individuals.readers import Reader, Readings
+from aidetector.adapters.individuals.readers import Readings, TextReader
 from aidetector.adapters.individuals.records import (
     CameraSeen,
     ExitsFile,
@@ -520,7 +520,7 @@ class Register:
         model: EmbeddingModel | None,
         likeness: EmbeddingModel,
         config: IndividualsConfig,
-        readers: Mapping[str, Reader] | None = None,
+        readers: Mapping[str, TextReader] | None = None,
         recorded: Callable[[], frozenset[str]] | None = None,
     ):
         self.directory = directory
@@ -552,7 +552,7 @@ class Register:
         )
         if self.readers:
             logger.info(
-                "Reading names too, on the processor, with %s",
+                "Reading names too, with %s",
                 ", ".join(self.readers),
             )
         self._lock = Lock()

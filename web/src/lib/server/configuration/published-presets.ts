@@ -70,9 +70,8 @@ export function identityModels(individuals: IndividualsConfig | null | undefined
 	const models = [
 		individuals.model,
 		individuals.pictures?.model,
-		...Object.values(individuals.providers?.readers ?? {}).flatMap(({ finder, lines, reader }) => [
+		...Object.values(individuals.providers?.readers ?? {}).flatMap(({ finder, reader }) => [
 			finder,
-			lines,
 			reader
 		])
 	];

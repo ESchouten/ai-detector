@@ -103,13 +103,13 @@ test('a model counts as available only when its address answers; a bare name is 
 
 test('an identity counts as available only when every model it names answers', async (t) => {
 	const at = (name: string) => `https://models.example.test/${name}.onnx`;
+	const words = 'https://models.example.test/words.pt';
 	publish(
 		t,
-		Object.fromEntries(['herd', 'likeness', 'finder', 'lines'].map((name) => [at(name), 'weights']))
+		Object.fromEntries([at('herd'), at('likeness'), words].map((url) => [url, 'weights']))
 	);
 	const tag = (reader: string) => ({
-		finder: at('finder'),
-		lines: at('lines'),
+		finder: words,
 		reader,
 		...readerRules
 	});

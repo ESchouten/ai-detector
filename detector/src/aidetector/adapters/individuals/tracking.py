@@ -49,7 +49,13 @@ from aidetector.adapters.individuals.passages import (
     new_passage_id,
 )
 from aidetector.adapters.individuals.places import ProviderPlace
-from aidetector.adapters.individuals.readers import Reader, Readings, around, worn
+from aidetector.adapters.individuals.readers import (
+    Reading,
+    Readings,
+    TextReader,
+    Word,
+    wearer,
+)
 from aidetector.adapters.individuals.records import (
     CameraSeen,
     Finding,
@@ -133,11 +139,11 @@ LATER_MAX = 128
 KEEPING = 30.0
 # Seconds between looks at names.json for live pictures.
 LOOKING = 1.0
-# With a reader, a saved track's picture is read now and then, in source time,
-# when the reader has time. What it read is the track's name once the reader
-# was sure of it on enough pictures, and the tallest finds are kept as
-# pictures; `providers.readers` in the configuration says how often, how sure
-# and how many.
+# With a reader, a camera's picture is read now and then, in source time, when
+# the reader has time: the words that hang on a saved track. What it read is
+# the track's name once the reader was sure of it on enough pictures, and the
+# tallest words are kept as pictures; `providers.readers` in the configuration
+# says how often, how sure and how many.
 # A track that came by a name is followed for a time, or until it has gone. A
 # picture of it is taken every so often. The box has to cover a share of the
 # frame, a larger one when it touches one edge, and never two, with little of
@@ -316,9 +322,8 @@ class _Track:
         self.later = _Later()
         self.asked = seen
         self.kept = seen
-        # What each reader read on its pictures, and when it last looked.
+        # What each reader read on its pictures.
         self.readings: dict[str, Readings] = {}
-        self.looked: dict[str, datetime] = {}
         # Tracks seen in the same picture: other individuals.
         self.beside: set[int] = set()
         # Who it is said to be: by a person, and by the identity provider that
@@ -521,6 +526,30 @@ def _share(place: Place, box: Place) -> float:
     return width * height / area if width > 0 and height > 0 and area > 0 else 0.0
 
 
+def _shown(
+    image: Image, box: BoundingBox, readings: Sequence[Reading]
+) -> tuple[Image, list[Reading]]:
+    """An individual's picture, cut from a camera's so that it holds its box
+    and what was read on it, and the readings with their place in it."""
+    height, width = image.shape[:2]
+    left = max(0, min(box.x1, *(reading.box[0] for reading in readings)))
+    top = max(0, min(box.y1, *(reading.box[1] for reading in readings)))
+    right = min(width, max(box.x2, *(reading.box[2] for reading in readings)))
+    bottom = min(height, max(box.y2, *(reading.box[3] for reading in readings)))
+    return image[top:bottom, left:right].copy(), [
+        replace(
+            reading,
+            box=(
+                reading.box[0] - left,
+                reading.box[1] - top,
+                reading.box[2] - left,
+                reading.box[3] - top,
+            ),
+        )
+        for reading in readings
+    ]
+
+
 class TrackIdentifier:
     """One detector's view of the register; its tracker's IDs mean nothing elsewhere.
 
@@ -558,6 +587,8 @@ class TrackIdentifier:
         # Per source and place, what was last kept of finding its exit.
         self._findings: dict[tuple[str, str], Finding] = {}
         self._tracks: dict[str, dict[int, _Track]] = {}
+        # Per source and reader, when the reader last read the source's picture.
+        self._read_at: dict[tuple[str, str], datetime] = {}
         # Per source, what was last written of how its places' naming goes.
         self._tallies: dict[str, dict[str, tuple[int, int]]] = {}
         # Per source, old_track_id -> new_track_id after followed-track handover,
@@ -1283,92 +1314,131 @@ class TrackIdentifier:
 
         self.register.sides.submit(embed)
 
+    def _read_soon(
+        self,
+        source: str,
+        observation: Observation,
+        frame: Sequence[tuple[int, _Track, BoundingBox, bool]],
+    ) -> None:
+        """Let each reader whose time it is read the picture, at the size the
+        camera gave it, when the readers have time and it shows a saved track."""
+        saved = [(track, box) for _, track, box, was_saved in frame if was_saved]
+        if not saved:
+            return
+        now = observation.date
+        everyone = [box for _, _, box, _ in frame]
+        for name, reader in self.register.readers.items():
+            looked = self._read_at.get((source, name))
+            if (
+                looked is not None
+                and (now - looked).total_seconds() < reader.rules.interval
+            ):
+                continue
+            if not self.register.reading.free:
+                return
+            self._read_at[source, name] = now
+            self.register.reading.submit(
+                partial(
+                    self._read,
+                    source,
+                    name,
+                    reader,
+                    observation_image(observation),
+                    now,
+                    saved,
+                    everyone,
+                )
+            )
+
     def _read(
         self,
         source: str,
         name: str,
-        reader: Reader,
-        track: _Track,
-        observation: Observation,
-        box: BoundingBox,
+        reader: TextReader,
+        image: Image,
+        moment: datetime,
+        saved: Sequence[tuple[_Track, BoundingBox]],
+        everyone: Sequence[BoundingBox],
     ) -> None:
-        """Read one more picture of a saved track, at the size the camera gave
-        it and with a margin, since a box leaves out what sticks out, such as
-        ears, when the readers have time."""
-        if (
-            min(box.x2 - box.x1, box.y2 - box.y1) < SIDE_MIN
-            or not self.register.reading.free
+        """Read the words in a picture that hang on one of its saved tracks,
+        on the readers' thread: a word on nobody, or on a track not saved yet,
+        is not read at all."""
+        worn: dict[int, list[Word]] = {}
+        for word in reader.found(image):
+            wearing = wearer(word, everyone, reader.rules.reach)
+            if wearing is not None:
+                worn.setdefault(id(wearing), []).append(word)
+        for track, box in saved:
+            words = worn.get(id(box))
+            if words and (sighting := track.saved) is not None:
+                self._believe(
+                    source,
+                    name,
+                    reader,
+                    track,
+                    sighting,
+                    moment,
+                    *_shown(image, box, [reader.read(image, word) for word in words]),
+                )
+
+    def _believe(
+        self,
+        source: str,
+        name: str,
+        reader: TextReader,
+        track: _Track,
+        sighting: Sighting,
+        moment: datetime,
+        picture: Image,
+        read: Sequence[Reading],
+    ) -> None:
+        """Take in what a reader read on one picture of a track, name the
+        track once the reader is sure, and keep what it read."""
+        readings = track.readings.setdefault(name, Readings())
+        before = readings.name
+        readings.add(read, picture, reader)
+        # The name it is sure of is the track's name, as a provider's is.
+        if readings.name is not None and readings.name != before:
+            given = Given(name=readings.name, by=name)
+            with self._lock:
+                known = self.register.latest
+                track.passages.record_reader(
+                    self._lock,
+                    self.register.passages,
+                    self.register.submit_passage,
+                    lambda: self.register.cached_gray(known),
+                    key=id(given),
+                    snap=PassageSnapshot(
+                        passage_id=new_passage_id(),
+                        at=moment,
+                        camera=camera_id(source),
+                        track_id=track.id,
+                        label=track.label,
+                        source_kind="reader",
+                        by=given.by,
+                        place=None,
+                        truth=given.name,
+                        known_signature=known.signature,
+                        known_sightings=frozenset(known.names),
+                        colour_gallery=known.gallery,
+                        colour_threshold=known.threshold,
+                        gray=self.register.cached_gray(known),
+                        later=tuple(track.later.vectors),
+                        already_labelled=track.given is not None,
+                    ),
+                    has_model=self.register.model is not None,
+                    sighting=sighting,
+                )
+                self._name(source, track, given, moment, sighting.id)
+        # A new name at once; the pictures every KEEPING seconds.
+        if readings.unkept and (
+            readings.name != before
+            or readings.kept is None
+            or (moment - readings.kept).total_seconds() >= KEEPING
         ):
-            return
-        moment = track.looked[name] = observation.date
-        image = observation_image(observation)
-        left, top, right, bottom = around(
-            image, (box.x1, box.y1, box.x2, box.y2), reader.rules.margin
-        )
-        picture = image[top:bottom, left:right].copy()
-        outline = np.asarray(box.outline, np.int32).reshape(-1, 2) - (left, top)
-        pre_known = self.register.latest
-        pre_gray = self.register.cached_gray(pre_known)
-        pre_later = tuple(track.later.vectors)
-        pre_labelled = track.given is not None
-
-        def read() -> None:
-            if (sighting := track.saved) is None:
-                return
-            readings = track.readings.setdefault(name, Readings())
-            before = readings.name
-            readings.add(
-                [
-                    reading
-                    for reading in reader.read(picture)
-                    if not len(outline) or worn(reading, outline)
-                ],
-                picture,
-                reader.rules,
-            )
-            # The name it is sure of is the track's name, as a provider's is.
-            if readings.name is not None and readings.name != before:
-                given = Given(name=readings.name, by=name)
-                with self._lock:
-                    track.passages.record_reader(
-                        self._lock,
-                        self.register.passages,
-                        self.register.submit_passage,
-                        lambda k=pre_known: self.register.cached_gray(k),
-                        key=id(given),
-                        snap=PassageSnapshot(
-                            passage_id=new_passage_id(),
-                            at=moment,
-                            camera=camera_id(source),
-                            track_id=track.id,
-                            label=track.label,
-                            source_kind="reader",
-                            by=given.by,
-                            place=None,
-                            truth=given.name,
-                            known_signature=pre_known.signature,
-                            known_sightings=frozenset(pre_known.names),
-                            colour_gallery=pre_known.gallery,
-                            colour_threshold=pre_known.threshold,
-                            gray=pre_gray,
-                            later=pre_later,
-                            already_labelled=pre_labelled or track.given is not None,
-                        ),
-                        has_model=self.register.model is not None,
-                        sighting=sighting,
-                    )
-                    self._name(source, track, given, moment, sighting.id)
-            # A new name at once; the pictures every KEEPING seconds.
-            if readings.unkept and (
-                readings.name != before
-                or readings.kept is None
-                or (moment - readings.kept).total_seconds() >= KEEPING
-            ):
-                readings.unkept = False
-                readings.kept = moment
-                self.register.keep_readings(sighting.id, track.readings)
-
-        self.register.reading.submit(read)
+            readings.unkept = False
+            readings.kept = moment
+            self.register.keep_readings(sighting.id, track.readings)
 
     def _look_again(
         self,
@@ -1378,15 +1448,9 @@ class TrackIdentifier:
         observation: Observation,
         box: BoundingBox,
     ) -> None:
-        """Look at a saved track when it is time: at another side of it, and
-        at the name it carries."""
-        now = observation.date
-        if (now - track.asked).total_seconds() >= track.later.spacing:
+        """Look at another side of a saved track when it is time."""
+        if (observation.date - track.asked).total_seconds() >= track.later.spacing:
             self._look_later(source, tracks, track, observation, box)
-        for name, reader in self.register.readers.items():
-            looked = track.looked.get(name, track.first)
-            if (now - looked).total_seconds() >= reader.rules.interval:
-                self._read(source, name, reader, track, observation, box)
 
     def _keep_later(self, track: _Track) -> None:
         def keep() -> None:
@@ -1574,6 +1638,7 @@ class TrackIdentifier:
                 if was_saved:
                     self._look_again(source, tracks, track, observation, box)
                 self._follow(source, track_id, track, observation, box)
+            self._read_soon(source, observation, active_frame)
             self._name_departures(source, tracks, observation, seen)
             self._keep_up(source, tracks, now)
             self._seen_soon(source, tracks, now)

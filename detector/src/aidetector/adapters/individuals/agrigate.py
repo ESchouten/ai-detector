@@ -3,7 +3,9 @@
 The farm service (https://github.com/ESchouten/agrigate, docs/farm/API.md) reads
 the farm's own systems, such as its milking robots, and gives what happened at
 every place in one row: an animal identified, and where the place says so, its
-visit started or ended, or the animal refused.
+visit started or ended, or the animal refused. It also knows the herd: every
+animal's number, by which the places name it, with its work number and life
+number, by which a reader of ear tags finds whose tag it read.
 """
 
 from __future__ import annotations
@@ -36,6 +38,10 @@ LATE = timedelta(seconds=2)
 # No visit takes longer, so one whose end was never told is over by then.
 VISIT_MAX = timedelta(minutes=20)
 _ENDS = {"visitEnded", "refused"}
+# Seconds the herd is taken as known before it is asked for again, and that
+# pass before asking again after a failure.
+HERD_KEPT = 600
+HERD_RETRY = 60
 EVENT_LOG_FILE = "agrigate.jsonl"
 EVENT_LOG_ROTATED = "agrigate.jsonl.1"
 EVENT_LOG_MAX_BYTES = 5 * 1024 * 1024
@@ -314,3 +320,83 @@ class Agrigate:
                 ),
                 None,
             )
+
+
+class Herd:
+    """The animals the farm service knows, to say whose number was read.
+
+    Asked for when a read needs it and again every `HERD_KEPT` seconds, on the
+    thread that reads; while the farm service gives no answer, the herd it
+    gave last stands, and before its first answer nobody is known.
+    """
+
+    def __init__(self, config: AgrigateConfig):
+        self._url = config.url.rstrip("/") + "/api/cow/animals"
+        self._headers = (
+            {"Authorization": f"Bearer {config.token}"} if config.token else {}
+        )
+        self._lock = Lock()
+        # Per animal: its number, its work number and its life number without
+        # spaces and without the check digit it ends in.
+        self._animals: list[tuple[str, str, str]] = []
+        self._due = 0.0
+        self._failure: str | None = None
+
+    def _ask(self) -> list[tuple[str, str, str]]:
+        try:
+            response = requests.get(self._url, headers=self._headers, timeout=10)
+        except requests.RequestException as error:
+            # The request's own message can hold the address and its token.
+            raise _Unanswered(type(error).__name__) from error
+        if response.status_code >= 400:
+            raise _Unanswered(
+                "it refuses the token"
+                if response.status_code == 401
+                else f"status {response.status_code}"
+            )
+        try:
+            return [
+                (
+                    number,
+                    str(animal.get("workNumber") or "").strip(),
+                    "".join(filter(str.isalnum, animal.get("lifeNumber") or ""))[:-1],
+                )
+                for animal in response.json()["animals"]
+                if (number := str(animal.get("number") or "").strip())
+            ]
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            raise _Unanswered("its answer is not understood") from error
+
+    def named(self, read: str) -> str | None:
+        """The number of the one animal that carries what was read: as its
+        work number, or as the end, of four characters or more, of its life
+        number before the check digit, which is what a Dutch ear tag shows
+        large. Nobody when no animal carries it, or more than one."""
+        with self._lock:
+            if time.monotonic() >= self._due:
+                try:
+                    self._animals = self._ask()
+                except _Unanswered as error:
+                    if str(error) != self._failure:
+                        logger.warning(
+                            "Agrigate does not say who is in the herd (%s); "
+                            "trying again every %ds",
+                            error,
+                            HERD_RETRY,
+                        )
+                    self._failure = str(error)
+                    self._due = time.monotonic() + HERD_RETRY
+                else:
+                    if self._failure is not None or not self._due:
+                        logger.info(
+                            "Agrigate knows %d animals in the herd", len(self._animals)
+                        )
+                    self._failure = None
+                    self._due = time.monotonic() + HERD_KEPT
+            animals = self._animals
+        carrying = {
+            number
+            for number, work, life in animals
+            if read == work or (len(read) >= 4 and life.endswith(read))
+        }
+        return carrying.pop() if len(carrying) == 1 else None

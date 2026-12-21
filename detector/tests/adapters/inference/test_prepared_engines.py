@@ -536,9 +536,10 @@ def test_automatic_engine_failure_keeps_the_original_torch_model(
     assert len(gpu_builder.commands) == 1
 
 
+@pytest.mark.parametrize("task", ["detect", "obb"])
 @pytest.mark.parametrize("invalid", [False, True])
 def test_gpu_smoke_test_checks_dynamic_shapes_and_rejects_nonfinite_results(
-    tmp_path, monkeypatch, invalid
+    tmp_path, monkeypatch, invalid, task
 ):
     predictions, exports = [], []
 
@@ -552,16 +553,22 @@ def test_gpu_smoke_test_checks_dynamic_shapes_and_rejects_nonfinite_results(
 
         def predict(self, images, **arguments):
             predictions.append((len(images), images[0].shape, arguments))
-            box = torch.tensor([[0, 0, 1, 1, float("nan") if invalid else 0.5, 0]])
+            score = float("nan") if invalid else 0.5
+            # A text detector's boxes are turned: a middle, a size and an angle.
+            found = (
+                {"boxes": torch.tensor([[0, 0, 1, 1, score, 0]])}
+                if task == "detect"
+                else {"obb": torch.tensor([[1, 1, 2, 1, 0.3, score, 0]])}
+            )
             return [
-                Results(image, path=str(self.path), names={0: "cow"}, boxes=box)
+                Results(image, path=str(self.path), names={0: "cow"}, **found)
                 for image in images
             ]
 
     monkeypatch.setattr("ultralytics.YOLO", Model)
     request = {
         "checkpoint": str(tmp_path / "model.pt"),
-        "task": "detect",
+        "task": task,
         "export": {
             "imgsz": 64,
             "batch": 3,

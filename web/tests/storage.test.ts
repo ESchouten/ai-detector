@@ -49,10 +49,9 @@ test('model cleanup removes prepared and unused downloads while keeping referenc
 	const detUrl = 'https://models.example.test/detection.pt';
 	const reidUrl = 'https://models.example.test/reid.onnx';
 	const likenessUrl = 'https://models.example.test/likeness.onnx';
-	const finderUrl = 'https://models.example.test/finder.onnx';
-	const linesUrl = 'https://models.example.test/lines.onnx';
+	const finderUrl = 'https://models.example.test/words.pt';
 	const readerUrl = 'https://models.example.test/reader.onnx';
-	const keptHashes = [detUrl, reidUrl, likenessUrl, finderUrl, linesUrl, readerUrl].map(hash);
+	const keptHashes = [detUrl, reidUrl, likenessUrl, finderUrl, readerUrl].map(hash);
 	const unused = 'b'.repeat(16);
 	for (const folder of [...keptHashes, unused, 'prepared', 'custom']) {
 		await mkdir(path.join(directory, 'models', folder), { recursive: true });
@@ -65,7 +64,6 @@ test('model cleanup removes prepared and unused downloads while keeping referenc
 			readers: {
 				'ear-tag': {
 					finder: finderUrl,
-					lines: linesUrl,
 					reader: readerUrl,
 					...readerRules
 				}

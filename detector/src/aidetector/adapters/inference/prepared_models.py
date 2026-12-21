@@ -18,6 +18,7 @@ from ultralytics import YOLO
 from ultralytics.utils.downloads import attempt_download_asset
 
 from aidetector.adapters.inference.export_settings import (
+    Checkpoint,
     content_key,
     core_ml_arguments,
     export_arguments,
@@ -29,7 +30,7 @@ from aidetector.adapters.inference.model_assets import (
 )
 from aidetector.adapters.inference.onnx import InferenceOptions
 from aidetector.application.ports import ReportStatus, StatusEvent, ignore_status
-from aidetector.configuration import OnnxConfig, YoloConfig
+from aidetector.configuration import OnnxConfig
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +52,7 @@ def _cache_key(
 
 
 def prepare_onnx(
-    config: YoloConfig,
+    config: Checkpoint,
     onnx_config: OnnxConfig,
     batch: int,
     options: InferenceOptions,
@@ -81,7 +82,7 @@ def prepare_onnx(
 
 
 def prepare_core_ml(
-    config: YoloConfig, cache: Path, report_status: ReportStatus = ignore_status
+    config: Checkpoint, cache: Path, report_status: ReportStatus = ignore_status
 ) -> Path:
     return _prepare(
         config,
@@ -95,7 +96,7 @@ def prepare_core_ml(
 
 
 def _prepare(
-    config: YoloConfig,
+    config: Checkpoint,
     arguments: dict,
     libraries: dict[str, str],
     name: str,

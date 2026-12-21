@@ -412,49 +412,44 @@ def _dino_models(
     return embeddings
 
 
+def _per_class[T](value: T | dict[str, T], label: str | None, default: T) -> T:
+    """A setting's value for a class; a class a map leaves out has the default."""
+    if not isinstance(value, dict):
+        return value
+    return default if label is None else value.get(label, default)
+
+
 def _event_policies(
     settings: YoloConfig, detector: "YoloDetector"
 ) -> tuple[EventPolicy, Callable[[str], EventPolicy] | None]:
     """The detector's event policy and, when a setting is given per class, the
-    policy of each class: a class a map leaves out has the setting's default."""
-    defaults = EventPolicy(
-        trailing_time=settings.include_trailing_time,
-        **{
-            field: value
-            for field, value in (
-                ("min_frames", settings.frames_min),
-                ("max_duration", settings.time_max),
-                ("inactivity_timeout", settings.timeout),
-            )
-            if not isinstance(value, dict)
-        },
-    )
-    maps = {
-        field: value
-        for field, value in (
-            ("min_frames", settings.frames_min),
-            ("max_duration", settings.time_max),
-            ("inactivity_timeout", settings.timeout),
+    policy of each class."""
+    base = EventPolicy(trailing_time=settings.include_trailing_time)
+
+    def policy(label: str | None) -> EventPolicy:
+        return replace(
+            base,
+            min_frames=_per_class(settings.frames_min, label, base.min_frames),
+            max_duration=_per_class(settings.time_max, label, base.max_duration),
+            inactivity_timeout=_per_class(
+                settings.timeout, label, base.inactivity_timeout
+            ),
         )
+
+    maps = [
+        value
+        for value in (settings.frames_min, settings.time_max, settings.timeout)
         if isinstance(value, dict)
-    }
+    ]
     if not maps:
-        return defaults, None
+        return policy(None), None
     classes = {name for name, _ in detector.classes.values()}
-    if unknown := {label for value in maps.values() for label in value} - classes:
+    if unknown := {label for value in maps for label in value} - classes:
         raise ValueError(
             f"Unknown YOLO classes: {', '.join(sorted(unknown))}. "
             f"Available classes: {', '.join(sorted(classes))}"
         )
-
-    @cache
-    def policy(label: str) -> EventPolicy:
-        return replace(
-            defaults,
-            **{field: value[label] for field, value in maps.items() if label in value},
-        )
-
-    return defaults, policy
+    return policy(None), cache(policy)
 
 
 def _event_labels(settings: DetectorConfig, detector: "YoloDetector") -> frozenset[str]:

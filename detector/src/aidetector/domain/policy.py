@@ -127,7 +127,7 @@ class Cooldown:
 
     def _min_frames(self, event: DetectionEvent) -> int:
         """An event's classes share their minimum, when it is set per class."""
-        if not callable(self.min_frames):
+        if isinstance(self.min_frames, int):
             return self.min_frames
         return min(
             (

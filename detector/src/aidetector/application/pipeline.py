@@ -109,7 +109,8 @@ class DetectionPipeline:
                             boxes=tuple(
                                 box
                                 for box in obs.boxes
-                                if box.label not in obs.confidence
+                                if box.label is None
+                                or box.label not in obs.confidence
                                 or class_policy(box.label) == policy
                             ),
                         )

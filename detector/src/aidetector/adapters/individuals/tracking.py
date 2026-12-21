@@ -250,6 +250,7 @@ class _Later:
         self.spacing = LATER
         self.unkept = False
         self.revision = 0
+        self.compactions = 0
 
     def add(
         self,
@@ -269,11 +270,13 @@ class _Later:
         own = float((known @ vector).max())
         if any(float((other @ vector).max()) > own for other in beside):
             return False
-        self.vectors.append(vector)
-        self.unkept = True
-        if len(self.vectors) > LATER_MAX:
-            del self.vectors[1::2]
+        if len(self.vectors) >= LATER_MAX:
+            self.compactions += 1
+            self.vectors = [*self.vectors, vector][::2]
             self.spacing *= 2
+        else:
+            self.vectors.append(vector)
+        self.unkept = True
         self.revision += 1
         return True
 
@@ -298,6 +301,18 @@ def _individual(
         Candidate(names[i], float(scores[i])) for i in order[:CANDIDATES]
     )
     return Individual(track_id, label, sighting.id, candidates, decision.recognised)
+
+
+@dataclass(frozen=True)
+class _PendingUpdate:
+    track: _Track
+    target: Gallery
+    query: NDArray[np.float32]
+    revision: int
+    compactions: int
+    later_count: int
+    prev_total: int
+    prev_sum: NDArray[np.float64] | None
 
 
 class _Track:
@@ -345,6 +360,85 @@ class _Track:
         # The sighting's similarity to each named individual, with the gallery
         # and later-vector revision it was computed against.
         self.compared: tuple[Gallery, int, NDArray[np.float32]] | None = None
+        # Running float64 sum for incremental `later` additions:
+        # (gallery, compactions, later_count, total_rows, sum_scores).
+        self._compared_acc: (
+            tuple[Gallery, int, int, int, NDArray[np.float64]] | None
+        ) = None
+
+    def _snapshot_later(self) -> tuple[int, list[NDArray[np.float32]], int]:
+        for _ in range(3):
+            comp_before = self.later.compactions
+            rev_before = self.later.revision
+            later = list(self.later.vectors)
+            if (
+                self.later.revision == rev_before
+                and self.later.compactions == comp_before
+            ):
+                return comp_before, later, rev_before
+        return self.later.compactions, list(self.later.vectors), -1
+
+    def _prepare_update(
+        self, target: Gallery, sighting: Sighting
+    ) -> _PendingUpdate | None:
+        compactions, later, revision = self._snapshot_later()
+        if (
+            revision >= 0
+            and self.compared is not None
+            and self.compared[0] is target
+            and self.compared[1] == revision
+        ):
+            return None
+        acc = self._compared_acc
+        if (
+            self.compared is not None
+            and self.compared[0] is target
+            and acc is not None
+            and acc[0] is target
+            and acc[1] == compactions
+            and acc[2] < len(later)
+        ):
+            return _PendingUpdate(
+                self,
+                target,
+                np.stack(later[acc[2] :]),
+                revision,
+                compactions,
+                len(later),
+                acc[3],
+                acc[4],
+            )
+        vectors = (
+            np.concatenate([sighting.vectors, np.stack(later)])
+            if later
+            else sighting.vectors
+        )
+        return _PendingUpdate(
+            self, target, vectors, revision, compactions, len(later), 0, None
+        )
+
+    def _commit_update(
+        self, update: _PendingUpdate, result: NDArray[np.float32]
+    ) -> NDArray[np.float32]:
+        if update.prev_sum is None:
+            total_rows = len(update.query)
+            sum_scores = result.astype(np.float64) * total_rows
+            mean_scores = result
+        else:
+            added = len(update.query)
+            total_rows = update.prev_total + added
+            sum_scores = update.prev_sum + result.astype(np.float64) * added
+            mean_scores = (sum_scores / total_rows).astype(np.float32)
+        if update.revision >= 0:
+            self.compared = (update.target, update.revision, mean_scores)
+            self._compared_acc = (
+                update.target,
+                update.compactions,
+                update.later_count,
+                total_rows,
+                sum_scores,
+            )
+        return mean_scores
 
     def similarities(
         self,
@@ -353,20 +447,11 @@ class _Track:
         gallery: Gallery | None = None,
     ) -> NDArray[np.float32]:
         target = known.gallery if gallery is None else gallery
-        revision = self.later.revision
-        if (
-            self.compared is None
-            or self.compared[0] is not target
-            or self.compared[1] != revision
-        ):
-            later = list(self.later.vectors)
-            vectors = (
-                np.concatenate([sighting.vectors, np.stack(later)])
-                if later
-                else sighting.vectors
-            )
-            self.compared = (target, revision, target.similarities(vectors))
-        return self.compared[2]
+        update = self._prepare_update(target, sighting)
+        if update is None:
+            assert self.compared is not None
+            return self.compared[2]
+        return self._commit_update(update, target.similarities(update.query))
 
     @property
     def given(self) -> Given | None:
@@ -392,6 +477,25 @@ class _Track:
         ):
             return None
         return self.sighting.result()
+
+
+def _warm_similarities(
+    saved: Mapping[int, tuple[_Track, Sighting]], target: Gallery
+) -> None:
+    """Compute any stale track similarities against `target` in one batched
+    GEMM (using incremental delta rows for tracks that only appended `later`)."""
+    if not target.names:
+        return
+    pending = [
+        update
+        for track, sighting in saved.values()
+        if (update := track._prepare_update(target, sighting)) is not None
+    ]
+    if not pending:
+        return
+    results = target.similarities_batch([item.query for item in pending])
+    for item, result in zip(pending, results, strict=True):
+        item.track._commit_update(item, result)
 
 
 def _decide(
@@ -1898,6 +2002,7 @@ class TrackIdentifier:
                     for tid in color
                 }
             )
+            _warm_similarities(color, known.gallery)
             individuals |= _decide(
                 color,
                 known,
@@ -1933,6 +2038,7 @@ class TrackIdentifier:
                 )
             else:
                 g_gallery, g_threshold = gray
+                _warm_similarities(mono, g_gallery)
                 individuals |= _decide(
                     mono,
                     known,

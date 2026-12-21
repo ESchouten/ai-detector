@@ -2041,3 +2041,114 @@ def test_quarantine_excludes_outliers_before_thinning_later_vectors(
     rows_412 = int(known.gallery.offsets[idx_412 + 1] - known.gallery.offsets[idx_412])
     assert rows_412 == 7
     reg.close()
+
+
+def test_calculated_gray_threshold_uses_shared_subset_calibration(monkeypatch):
+    rng = np.random.default_rng(73)
+    dims = 12
+    protos = np.eye(dims, dtype=np.float32)
+    named: list[NamedSighting] = []
+    mono_ids: set[str] = set()
+    for day in range(1, 5):
+        for c in range(12):
+            v = protos[c] + 0.08 * rng.standard_normal((2, dims)).astype(np.float32)
+            v /= np.linalg.norm(v, axis=1, keepdims=True)
+            sid = f"g-{day}-{c}"
+            if (day + c) % 2 == 0:
+                mono_ids.add(sid)
+            named.append(NamedSighting(sid, f"c{c:02d}", f"2026-10-0{day}", v))
+
+    calls = 0
+    orig = register_module.calibrate_with_subset
+
+    def spy(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return orig(*args, **kwargs)
+
+    monkeypatch.setattr(register_module, "calibrate_with_subset", spy)
+    thr = register_module._calculated_gray_threshold(named, mono_ids, 0.99)
+    assert thr is not None
+    assert calls == 1
+
+
+def test_register_caches_missing_later_outliers_on_later_updates_and_alike_of(
+    tmp_path, monkeypatch
+):
+    reg = register_of(tmp_path)
+    assert reg.model is not None
+    img = np.full((32, 32, 3), (40, 80, 140), np.uint8)
+    axes = np.eye(4, dtype=np.float32)
+    sids: list[str] = []
+    for cow_idx, cow_name in enumerate(("412", "233", "87")):
+        for day in (1, 2, 3):
+            sid = f"{cow_idx + 1}{day}" + "0" * 30
+            rec = SightingRecord(
+                id=sid,
+                camera=camera_id(SOURCE),
+                label="cow",
+                track=1,
+                seen=f"2026-10-0{day}T12:00:00",
+                crops=1,
+            )
+            reg.save(
+                rec,
+                [img],
+                axes[cow_idx : cow_idx + 1],
+                Given(name=cow_name, by="agrigate"),
+            )
+            sids.append(sid)
+
+    quarantine_calls = 0
+    orig_quarantine = register_module._quarantine
+
+    def spy_quarantine(*args, **kwargs):
+        nonlocal quarantine_calls
+        quarantine_calls += 1
+        return orig_quarantine(*args, **kwargs)
+
+    monkeypatch.setattr(register_module, "_quarantine", spy_quarantine)
+
+    first = reg.known()
+    assert quarantine_calls == 1
+    # Sightings without later-*.npy are negative-cached as None.
+    assert all(sid in reg._later and reg._later[sid] is None for sid in sids)
+
+    # Updating later vectors rebuilds the gallery without re-running outlier quarantine.
+    reg.keep_later(sids[0], axes[0:1])
+    second = reg.known()
+    assert second.gallery is not first.gallery
+    assert quarantine_calls == 1
+    assert reg._later[sids[0]] is not None
+
+    # Adding a brand-new named sighting invalidates the outlier cache and re-runs it.
+    extra_sid = "99" + "0" * 30
+    extra_rec = SightingRecord(
+        id=extra_sid,
+        camera=camera_id(SOURCE),
+        label="cow",
+        track=1,
+        seen="2026-10-04T12:00:00",
+        crops=1,
+    )
+    reg.save(extra_rec, [img], axes[1:2], Given(name="412", by="agrigate"))
+    third = reg.known()
+    assert quarantine_calls == 2
+    assert extra_sid in third.colour_quarantined
+
+    # alike_of caches likeness embeddings in memory so repeated kept_of avoids disk loads.
+    kept_first = reg.kept_of("412")
+    assert len(kept_first) == 3
+    loads = 0
+    orig_load = np.load
+
+    def spy_load(*args, **kwargs):
+        nonlocal loads
+        loads += 1
+        return orig_load(*args, **kwargs)
+
+    monkeypatch.setattr(np, "load", spy_load)
+    kept_second = reg.kept_of("412")
+    assert len(kept_second) == 3
+    assert loads == 0
+    reg.close()

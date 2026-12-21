@@ -1,6 +1,7 @@
 import sys
 
 import numpy as np
+import pytest
 from ultralytics import YOLO
 
 from aidetector.adapters.inference.onnx import (
@@ -61,3 +62,29 @@ def test_a_text_detector_is_offered_for_a_tensorrt_engine_as_a_detectors_model_i
         assert offered == [(str(checkpoint), "obb", 64, 1)]
         assert len(finder(np.full((48, 64, 3), 90, np.uint8)))
     assert not (tmp_path / "prepared").exists()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="Core ML runs on a Mac")
+def test_text_detector_switches_to_rectangular_core_ml_for_widescreen_pictures(
+    tmp_path,
+):
+    checkpoint = tmp_path / "words.pt"
+    YOLO("yolo26n-obb.yaml").save(checkpoint)
+    onnx = OnnxConfig()
+    models = (ModelRequirements(str(checkpoint), image_size=128, batch_size=1),)
+    cache = tmp_path / "prepared"
+    with (
+        inference_runtime(onnx, models, "default") as options,
+        open_finder(
+            str(checkpoint), 128, 0.0, onnx, "default", options, cache
+        ) as finder,
+    ):
+        square_model = finder._model
+        assert square_model.predictor.model.imgsz == [128, 128]
+        corners = finder(np.full((72, 128, 3), 90, np.uint8))
+        assert corners.dtype == np.float32
+        assert corners.shape[1:] == (4, 2)
+        assert finder._model is not square_model
+        assert square_model.predictor is None
+        assert finder._model.predictor.model.imgsz == [96, 128]
+    assert finder._model.predictor is None

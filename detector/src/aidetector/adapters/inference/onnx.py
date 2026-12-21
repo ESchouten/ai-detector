@@ -17,7 +17,11 @@ from time import perf_counter
 from typing import Any
 from urllib.parse import urlsplit
 
-from aidetector.adapters.inference.compiled_models import Accelerator, CompiledModels
+from aidetector.adapters.inference.compiled_models import (
+    Accelerator,
+    CompiledModels,
+    picture_heights,
+)
 from aidetector.adapters.inference.provider_probe import probe_provider
 from aidetector.adapters.inference.windows_ml import WEBGPU_PROVIDER, prepare_windows_ml
 from aidetector.application.ports import ReportStatus, StatusEvent, ignore_status
@@ -60,7 +64,6 @@ class ProviderSelection:
                 "OpenVINOExecutionProvider",
                 "AzureExecutionProvider",
             },
-            rectangular=first != "NvTensorRTRTXExecutionProvider",
         )
 
 
@@ -221,10 +224,15 @@ def select_providers(
 def tensorrt_profiles(models: tuple[ModelRequirements, ...]) -> dict[str, str]:
     sizes = [model.image_size for model in models]
     batch = max(model.batch_size for model in models)
+    min_size, max_size = min(sizes), max(sizes)
+    # Stride-32 bounds covering 16:9, 4:3, portrait and panoramic rectangular
+    # YOLO inputs; optimise for the common 16:9 letterbox height.
+    min_side = min(min_size, max(32, (min_size // 4 // 32) * 32))
+    opt_height = min(max_size, min(picture_heights(max_size)))
     return {
-        "nv_profile_min_shapes": f"images:1x3x{min(sizes)}x{min(sizes)}",
-        "nv_profile_opt_shapes": f"images:{batch}x3x{max(sizes)}x{max(sizes)}",
-        "nv_profile_max_shapes": f"images:{batch}x3x{max(sizes)}x{max(sizes)}",
+        "nv_profile_min_shapes": f"images:1x3x{min_side}x{min_side}",
+        "nv_profile_opt_shapes": f"images:{batch}x3x{opt_height}x{max_size}",
+        "nv_profile_max_shapes": f"images:{batch}x3x{max_size}x{max_size}",
     }
 
 

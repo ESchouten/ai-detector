@@ -16,6 +16,7 @@ from aidetector.adapters.individuals.scoring import (
     _centred_l2,
     _sample_by_hash,
     _spare_emptied_strong,
+    by_embedding,
     calibrate,
     decide_together,
     find_outliers,
@@ -1334,39 +1335,87 @@ def test_decide_together_rejects_non_positive_similarity_and_keeps_given_finite(
     assert np.all(no_rival.scores == -np.inf)
 
 
-def test_calibrate_fold_cache_preserves_exact_answers_while_reusing_folds(monkeypatch):
-    from aidetector.adapters.individuals.scoring import by_embedding, calibrate
-
+def test_calibrate_fold_cache_preserves_exact_answers_while_reusing_folds():
     axes = np.eye(4, dtype=np.float32)
     sightings = [
         NamedSighting(f"{name}-{day}", name, f"2026-10-0{day}", axes[i : i + 1])
         for day in (1, 2, 3)
         for i, name in enumerate(("A", "B", "C", "D"))
     ]
-    builds = 0
-    orig_of = Gallery.of
+    # `stopped` is asked before every gallery that is built.
+    builds = []
 
-    def counting_of(*args, **kwargs):
-        nonlocal builds
-        builds += 1
-        return orig_of(*args, **kwargs)
+    def building():
+        builds.append(True)
+        return False
 
-    monkeypatch.setattr(Gallery, "of", staticmethod(counting_of))
-    cached = calibrate(sightings, 0.99, seed=1)
-    cached_builds = builds
+    cached = calibrate(sightings, 0.99, seed=1, stopped=building)
+    cached_builds = len(builds)
 
     # Passing a custom compare wrapper bypasses the cache for an exact reference.
-    builds = 0
+    builds.clear()
     uncached = calibrate(
-        sightings, 0.99, seed=1, compare=lambda q, g: by_embedding(q, g)
+        sightings,
+        0.99,
+        seed=1,
+        compare=lambda q, g: by_embedding(q, g),
+        stopped=building,
     )
-    uncached_builds = builds
 
     assert cached.threshold == uncached.threshold
     assert cached.answers == uncached.answers
     # 3 sessions * 25 draws = 75 uncached builds; only 4 unique 1-stranger sets per session.
-    assert uncached_builds == 75
+    assert len(builds) == 75
     assert cached_builds == 12
+
+
+def test_the_threshold_check_asks_against_the_gallery_those_sightings_make_alone():
+    rng = np.random.default_rng(3)
+
+    def pictures(count):
+        return _centred_l2(rng.normal(size=(count, 6)).astype(np.float32), np.zeros(6))
+
+    sightings = [
+        NamedSighting(
+            f"{name}-{day}-{visit}",
+            name,
+            f"2026-10-0{day}",
+            pictures(3),
+            pictures(visit) if visit else None,
+        )
+        for day in (1, 2, 3)
+        for name in ("412", "233", "87", "15", "9")
+        for visit in range(2)
+    ]
+    # A picture that could not be embedded stays a row of zeros in the gallery.
+    sightings[0].vectors[1] = 0
+    centre = _centre(sightings)
+    asked = []
+
+    def compare(query, known):
+        alone = Gallery.of(
+            [
+                other
+                for other in sightings
+                if other.session != query.session and other.name in known.names
+            ],
+            centre,
+        )
+        assert known.names == alone.names
+        for built, expected in (
+            (known.vectors, alone.vectors),
+            (known.owners, alone.owners),
+            (known.offsets, alone.offsets),
+            (known.bias, alone.bias),
+        ):
+            np.testing.assert_array_equal(built, expected)
+        asked.append(len(known.names))
+        return by_embedding(query, known)
+
+    calibrate(sightings, 0.9, compare=compare)
+
+    # Two of five names are withheld wherever all five are asked for.
+    assert set(asked) == {3}
 
 
 def test_a_stopped_threshold_calculation_gives_up_without_a_threshold():
@@ -1380,3 +1429,328 @@ def test_a_stopped_threshold_calculation_gives_up_without_a_threshold():
 
     assert calibrate(sightings, 0.9, stopped=stopped) == Calibration(None)
     assert len(asked) == 3
+
+
+def test_balanced_withheld_folds_cover_every_candidate_equally():
+    from aidetector.adapters.individuals.scoring import (
+        BALANCED_BLOCKS,
+        CALIBRATION_ANSWERS_TARGET,
+        FOLDS,
+        _fold_count,
+        _withheld_folds,
+    )
+
+    assert _fold_count(10) == FOLDS
+    assert _fold_count(CALIBRATION_ANSWERS_TARGET // BALANCED_BLOCKS) == BALANCED_BLOCKS
+
+    for n in range(5, 26):
+        candidates = [f"id-{i:02d}" for i in range(n)]
+        folds = _withheld_folds(candidates, seed=7, session="2026-10-01", folds=5)
+        assert len(folds) == 5
+        counts = {name: sum(name in fold for fold in folds) for name in candidates}
+        # Every candidate is withheld in exactly 2 of 5 folds (40%).
+        assert set(counts.values()) == {2}
+        # Interleaved block sizes always leave at least three known candidates.
+        assert all(n - len(fold) >= 3 for fold in folds)
+        # Deterministic across calls.
+        assert folds == _withheld_folds(
+            candidates, seed=7, session="2026-10-01", folds=5
+        )
+
+
+def test_cholesky_transform_matches_adaptation_and_falls_back_when_rank_deficient():
+    from aidetector.adapters.individuals.scoring import (
+        Adaptation,
+        _cholesky_transform,
+    )
+
+    rng = np.random.default_rng(19)
+    dims = 24
+    parts = [rng.standard_normal((12, dims)) for _ in range(4)]
+    parts = [part - part.mean(axis=0) for part in parts]
+    stacked = np.concatenate(parts)
+    gram = stacked.T @ stacked
+    centre = np.zeros(dims, np.float64)
+
+    adaptation = Adaptation.learnt(parts, centre)
+    assert adaptation is not None
+    factor = _cholesky_transform(gram)
+    assert factor is not None
+
+    vectors = rng.standard_normal((40, dims)).astype(np.float32)
+    vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+    via_eigh = adaptation(vectors)
+    via_chol = vectors @ factor
+    via_chol /= np.linalg.norm(via_chol, axis=1, keepdims=True)
+    np.testing.assert_allclose(via_chol @ via_chol.T, via_eigh @ via_eigh.T, atol=1e-5)
+
+    # Rank-deficient Gram must return None so callers fall back to eigendecomposition.
+    low = rng.standard_normal((48, 6)) @ rng.standard_normal((6, dims))
+    assert _cholesky_transform(low.T @ low) is None
+
+
+def test_fast_calibrate_matches_gallery_reference_on_large_balanced_and_degenerate_herds():
+    rng = np.random.default_rng(29)
+    for degenerate in (False, True):
+        dims = 16
+        sub_rank = 4 if degenerate else dims
+        basis = rng.standard_normal((sub_rank, dims)).astype(np.float32)
+        n_cows = 18
+        protos = rng.standard_normal((n_cows, sub_rank)).astype(np.float32) @ basis
+        protos /= np.linalg.norm(protos, axis=1, keepdims=True)
+        sightings: list[NamedSighting] = []
+        idx = 0
+        # 12 sessions * 18 cows = 216 asking sightings -> triggers balanced 5-fold
+        # and full-rank (or rank-deficient fallback) Gram path (`dev_rows >= dims`).
+        for day in range(1, 13):
+            for cow in range(n_cows):
+                noise = (
+                    rng.standard_normal((3, sub_rank)).astype(np.float32) @ basis * 0.12
+                )
+                vecs = protos[cow] + noise
+                vecs /= np.linalg.norm(vecs, axis=1, keepdims=True)
+                if idx == 0:
+                    vecs[1] = 0.0
+                later = (
+                    protos[cow]
+                    + rng.standard_normal((2, sub_rank)).astype(np.float32)
+                    @ basis
+                    * 0.12
+                )
+                later /= np.linalg.norm(later, axis=1, keepdims=True)
+                sightings.append(
+                    NamedSighting(
+                        f"s-{idx:04d}",
+                        f"cow-{cow:02d}",
+                        f"2026-10-{day:02d}",
+                        vecs,
+                        later=later if idx % 2 == 0 else None,
+                        asks=idx % 11 != 0,
+                    )
+                )
+                idx += 1
+
+        fast = calibrate(sightings, 0.99, seed=3)
+        ref = calibrate(
+            sightings, 0.99, seed=3, compare=lambda q, g: by_embedding(q, g)
+        )
+        assert len(fast.answers) == len(ref.answers)
+        assert fast.threshold is not None and ref.threshold is not None
+        assert fast.threshold == pytest.approx(ref.threshold, abs=1e-5)
+        for a, b in zip(fast.answers, ref.answers, strict=True):
+            assert (a.query_id, a.given, a.predicted, a.stranger) == (
+                b.query_id,
+                b.given,
+                b.predicted,
+                b.stranger,
+            )
+            assert a.score == pytest.approx(b.score, abs=1e-5)
+
+
+def test_batched_find_outliers_and_suspects_match_edge_cases(monkeypatch):
+    from aidetector.adapters.individuals import scoring as scoring_module
+    from aidetector.adapters.individuals.scoring import (
+        find_outliers,
+        find_suspects,
+    )
+
+    rng = np.random.default_rng(43)
+    dims = 12
+    n_cows = 7
+    protos = rng.standard_normal((n_cows, dims)).astype(np.float32)
+    protos /= np.linalg.norm(protos, axis=1, keepdims=True)
+    sightings: list[NamedSighting] = []
+    for c in range(n_cows - 1):
+        for day in (1, 2, 3):
+            vecs = protos[c] + 0.04 * rng.standard_normal((3, dims)).astype(np.float32)
+            vecs /= np.linalg.norm(vecs, axis=1, keepdims=True)
+            if c == 0 and day == 1:
+                vecs[1] = 0.0
+            sightings.append(
+                NamedSighting(f"clean-{c}-{day}", f"c{c}", f"2026-10-0{day}", vecs)
+            )
+    # Cow 6 has only 2 sightings of 1 crop each -> tests 0 < remaining < NEAREST in find_suspects.
+    for day in (1, 2):
+        vecs = protos[6] + 0.04 * rng.standard_normal((1, dims)).astype(np.float32)
+        vecs /= np.linalg.norm(vecs, axis=1, keepdims=True)
+        sightings.append(NamedSighting(f"tiny-6-{day}", "c6", f"2026-10-0{day}", vecs))
+    # Mislabelled sighting under c0 that actually looks like c1 (hits outlier + suspect paths).
+    poisoned_vecs = protos[1] + 0.03 * rng.standard_normal((3, dims)).astype(np.float32)
+    poisoned_vecs /= np.linalg.norm(poisoned_vecs, axis=1, keepdims=True)
+    sightings.append(NamedSighting("poison-0", "c0", "2026-10-04", poisoned_vecs))
+    # Single-sighting mislabel under c7 that looks like c2 (remaining == 0 in find_suspects).
+    solo_vecs = protos[2] + 0.03 * rng.standard_normal((2, dims)).astype(np.float32)
+    solo_vecs /= np.linalg.norm(solo_vecs, axis=1, keepdims=True)
+    sightings.append(NamedSighting("solo-7", "c7", "2026-10-04", solo_vecs))
+
+    cands = {s.id for s in sightings}
+    outliers_full = find_outliers(sightings, cands)
+    assert any(o.id == "poison-0" and o.suggested == "c1" for o in outliers_full)
+
+    gallery = Gallery.of(sightings)
+    suspects_full = find_suspects(sightings, cands, gallery, 0.25, [])
+    assert any(s.id == "poison-0" and s.suggested == "c1" for s in suspects_full)
+    assert any(s.id == "solo-7" and s.suggested == "c2" for s in suspects_full)
+
+    # Multi-batch execution must match single-batch execution within float32 tolerance.
+    monkeypatch.setattr(scoring_module, "BATCH_ELEMENTS_MAX", 120)
+    outliers_batched = find_outliers(sightings, cands)
+    assert [(o.id, o.given, o.suggested) for o in outliers_batched] == [
+        (o.id, o.given, o.suggested) for o in outliers_full
+    ]
+    for got, want in zip(outliers_batched, outliers_full, strict=True):
+        assert got.own == pytest.approx(want.own, abs=1e-6)
+        assert got.other == pytest.approx(want.other, abs=1e-6)
+        assert got.second_other == pytest.approx(want.second_other, abs=1e-6)
+    suspects_batched = find_suspects(sightings, cands, gallery, 0.25, [])
+    assert [(s.id, s.given, s.suggested, s.quarantined) for s in suspects_batched] == [
+        (s.id, s.given, s.suggested, s.quarantined) for s in suspects_full
+    ]
+    for got, want in zip(suspects_batched, suspects_full, strict=True):
+        assert got.strength == pytest.approx(want.strength, abs=1e-6)
+
+
+def test_gallery_of_cholesky_matches_symmetric_adaptation_and_post_usable_bias():
+    from aidetector.adapters.individuals.scoring import (
+        Adaptation,
+        _centre,
+        _gallery_bias,
+    )
+
+    rng = np.random.default_rng(51)
+    for rank_deficient in (False, True):
+        dims = 12
+        sub_rank = 4 if rank_deficient else dims
+        basis = rng.standard_normal((sub_rank, dims)).astype(np.float32)
+        n_cows = 6
+        protos = rng.standard_normal((n_cows, sub_rank)).astype(np.float32) @ basis
+        protos /= np.linalg.norm(protos, axis=1, keepdims=True)
+        sightings = [
+            NamedSighting(
+                f"s-{c}-{rep}",
+                f"c{c}",
+                f"2026-10-0{rep + 1}",
+                (
+                    v := protos[c]
+                    + 0.1
+                    * rng.standard_normal((3, sub_rank)).astype(np.float32)
+                    @ basis
+                )
+                / np.linalg.norm(v, axis=1, keepdims=True),
+            )
+            for c in range(n_cows)
+            for rep in range(4)
+        ]
+        gal = Gallery.of(sightings)
+        centre = _centre(sightings)
+        sym = Adaptation.of(sightings, centre)
+        assert sym is not None and gal.adaptation is not None
+        query = rng.standard_normal((4, dims)).astype(np.float32)
+        query /= np.linalg.norm(query, axis=1, keepdims=True)
+        # Reconstruct symmetric gallery vectors to verify cosine parity.
+        ordered = sorted(sightings, key=lambda s: gal.names.index(s.name))
+        sym_vecs = sym(np.concatenate([s.known for s in ordered]))
+        sym_gal = Gallery(
+            gal.names,
+            sym_vecs,
+            gal.owners,
+            sym,
+            gal.offsets,
+            _gallery_bias(sym_vecs, gal.offsets),
+        )
+        np.testing.assert_allclose(
+            gal.similarities(query), sym_gal.similarities(query), atol=1e-5
+        )
+        np.testing.assert_allclose(gal.bias, sym_gal.bias, atol=1e-5)
+
+    # A vector equal to the gallery centre becomes zero after centring and must
+    # stay excluded from `_gallery_bias` probes.
+    v0 = np.array([[1.0, 0.0, 0.0, 0.0]], np.float32)
+    v1 = np.array([[0.0, 1.0, 0.0, 0.0]], np.float32)
+    midpoint = (v0[0] + v1[0]) / 2.0
+    edge = [
+        NamedSighting("a1", "A", "2026-10-01", v0),
+        NamedSighting("a2", "A", "2026-10-02", v0 * 0.99 + v1 * 0.01),
+        NamedSighting("b1", "B", "2026-10-01", v1),
+        NamedSighting("c1", "C", "2026-10-01", midpoint[None]),
+    ]
+    edge_gal = Gallery.of(edge, centre=midpoint)
+    np.testing.assert_allclose(
+        edge_gal.bias, _gallery_bias(edge_gal.vectors, edge_gal.offsets), atol=1e-6
+    )
+
+
+def test_calibrate_with_subset_shares_balanced_folds_and_matches_small_regime():
+    from collections import Counter
+
+    from aidetector.adapters.individuals.scoring import (
+        Calibration,
+        calibrate_with_subset,
+    )
+
+    rng = np.random.default_rng(61)
+    # 1) Small regime (<200 subset asking): exact parity with separate calibrate calls.
+    dims = 12
+    protos = rng.standard_normal((12, dims)).astype(np.float32)
+    protos /= np.linalg.norm(protos, axis=1, keepdims=True)
+    small: list[NamedSighting] = []
+    small_sub: set[str] = set()
+    for day in range(1, 5):
+        for c in range(12):
+            v = protos[c] + 0.18 * rng.standard_normal((2, dims)).astype(np.float32)
+            v /= np.linalg.norm(v, axis=1, keepdims=True)
+            sid = f"sm-{day}-{c}"
+            if (day + c) % 2 == 0:
+                small_sub.add(sid)
+            small.append(NamedSighting(sid, f"c{c:02d}", f"2026-10-0{day}", v))
+    p_small, s_small = calibrate_with_subset(small, small_sub, 0.99, seed=1)
+    p_ref = calibrate(small, 0.99, seed=1)
+    s_ref = calibrate(
+        [
+            NamedSighting(
+                s.id, s.name, s.session, s.vectors, s.later, s.id in small_sub
+            )
+            for s in small
+        ],
+        0.99,
+        seed=1,
+    )
+    assert p_small.threshold == pytest.approx(p_ref.threshold, abs=1e-6)
+    assert s_small.threshold == pytest.approx(s_ref.threshold, abs=1e-6)
+    assert len(p_small.answers) == len(p_ref.answers)
+    assert len(s_small.answers) == len(s_ref.answers)
+
+    # 2) Balanced regime (>=200 asking in both): single 5-fold pass keeps exact
+    # 2/5 stranger balance on both populations and honours `stopped`.
+    protos_big = rng.standard_normal((36, dims)).astype(np.float32)
+    protos_big /= np.linalg.norm(protos_big, axis=1, keepdims=True)
+    big: list[NamedSighting] = []
+    big_sub: set[str] = set()
+    idx = 0
+    for day in range(1, 13):
+        for c in range(36):
+            v = protos_big[c] + 0.18 * rng.standard_normal((2, dims)).astype(np.float32)
+            v /= np.linalg.norm(v, axis=1, keepdims=True)
+            sid = f"bg-{idx:04d}"
+            if idx % 2 == 0:
+                big_sub.add(sid)
+            big.append(NamedSighting(sid, f"c{c:02d}", f"2026-10-{day:02d}", v))
+            idx += 1
+    p_big, s_big = calibrate_with_subset(big, big_sub, 0.99, seed=1)
+    assert p_big.threshold is not None and s_big.threshold is not None
+    for ans in (p_big.answers, s_big.answers):
+        assert set(Counter(a.query_id for a in ans).values()) == {5}
+        assert set(Counter(a.query_id for a in ans if a.stranger).values()) == {2}
+
+    checks = 0
+
+    def stop_soon() -> bool:
+        nonlocal checks
+        checks += 1
+        return checks > 2
+
+    assert calibrate_with_subset(big, big_sub, 0.99, seed=1, stopped=stop_soon) == (
+        Calibration(None),
+        Calibration(None),
+    )
+    assert checks == 3

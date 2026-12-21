@@ -1300,3 +1300,141 @@ def test_individual_filters_non_positive_suggestions_and_decide_uses_beside_snap
     assert snap[1].name == "A"
     assert snap[2].name is None and snap[2].candidates == ()
     reg.close()
+
+
+def test_warm_similarities_batches_and_incrementally_scores_later_including_compaction(
+    monkeypatch,
+):
+    rng = np.random.default_rng(101)
+    dims = 12
+    protos = rng.standard_normal((5, dims)).astype(np.float32)
+    protos /= np.linalg.norm(protos, axis=1, keepdims=True)
+    named = [
+        NamedSighting(
+            f"s-{c}-{day}",
+            f"c{c}",
+            f"2026-10-0{day}",
+            (v := protos[c] + 0.08 * rng.standard_normal((3, dims)).astype(np.float32))
+            / np.linalg.norm(v, axis=1, keepdims=True),
+        )
+        for c in range(5)
+        for day in (1, 2, 3)
+    ]
+    gallery = Gallery.of(named)
+    assert gallery.adaptation is not None and np.any(gallery.bias != 0)
+
+    t0 = datetime(2026, 10, 4, 12, 0, 0)
+    monkeypatch.setattr(tracking_module, "LATER_MAX", 4)
+
+    # Track 1 includes an unusable zero row to verify bias-scale linearity.
+    v1 = np.vstack(
+        [protos[0], np.zeros(dims, np.float32), protos[0] * 0.9 + protos[1] * 0.1]
+    )
+    v1[2] /= np.linalg.norm(v1[2])
+    v2 = protos[2][None].copy()
+    t1 = tracking_module._Track("cow", t0, track_id=1)
+    t2 = tracking_module._Track("cow", t0, track_id=2)
+    s1 = crops_module.Sighting("1" * 32, v1.astype(np.float32), False)
+    s2 = crops_module.Sighting("2" * 32, v2.astype(np.float32), False)
+    saved = {1: (t1, s1), 2: (t2, s2)}
+
+    batch_sizes: list[list[int]] = []
+    orig_batch = Gallery.similarities_batch
+
+    def spy_batch(self, queries):
+        batch_sizes.append([len(q) for q in queries])
+        return orig_batch(self, queries)
+
+    monkeypatch.setattr(Gallery, "similarities_batch", spy_batch)
+
+    # First call batches both stale tracks into a single similarities_batch call.
+    tracking_module._warm_similarities(saved, gallery)
+    assert batch_sizes == [[3, 1]]
+    assert t1.compared is not None and t2.compared is not None
+    np.testing.assert_allclose(t1.compared[2], gallery.similarities(v1), atol=1e-6)
+    np.testing.assert_allclose(t2.compared[2], gallery.similarities(v2), atol=1e-6)
+
+    # Second call with no changes does zero work.
+    tracking_module._warm_similarities(saved, gallery)
+    assert len(batch_sizes) == 1
+
+    # Appending 1 later vector to Track 1 and 2 to Track 2 sends only delta rows.
+    for _ in range(1):
+        lat = protos[0] + 0.05 * rng.standard_normal(dims).astype(np.float32)
+        lat /= np.linalg.norm(lat)
+        assert t1.later.add(lat, s1, [])
+    for _ in range(2):
+        lat = protos[2] + 0.05 * rng.standard_normal(dims).astype(np.float32)
+        lat /= np.linalg.norm(lat)
+        assert t2.later.add(lat, s2, [])
+
+    tracking_module._warm_similarities(saved, gallery)
+    assert batch_sizes[-1] == [1, 2]
+    full_1 = np.concatenate([v1, np.stack(t1.later.vectors)])
+    full_2 = np.concatenate([v2, np.stack(t2.later.vectors)])
+    np.testing.assert_allclose(t1.compared[2], gallery.similarities(full_1), atol=1e-6)
+    np.testing.assert_allclose(t2.compared[2], gallery.similarities(full_2), atol=1e-6)
+
+    # Pushing Track 2 past LATER_MAX triggers compaction -> falls back to full query.
+    for _ in range(3):
+        lat = protos[2] + 0.05 * rng.standard_normal(dims).astype(np.float32)
+        lat /= np.linalg.norm(lat)
+        assert t2.later.add(lat, s2, [])
+    assert t2.later.compactions == 1
+    tracking_module._warm_similarities(saved, gallery)
+    expected_len = len(v2) + len(t2.later.vectors)
+    assert batch_sizes[-1] == [expected_len]
+    full_2_compacted = np.concatenate([v2, np.stack(t2.later.vectors)])
+    np.testing.assert_allclose(
+        t2.compared[2], gallery.similarities(full_2_compacted), atol=1e-6
+    )
+
+
+def test_crops_under_skips_non_overlapping_and_matches_raster_reference():
+    import cv2
+
+    from aidetector.domain.models import BoundingBox
+
+    target = BoundingBox(100, 100, 220, 200, "cow", 0.9, 1)
+    far = BoundingBox(
+        500,
+        500,
+        650,
+        620,
+        "cow",
+        0.9,
+        2,
+        ((510, 510), (640, 510), (640, 610), (510, 610)),
+    )
+    touching = BoundingBox(220, 100, 300, 200, "cow", 0.9, 3)
+    overlap_poly = BoundingBox(
+        160,
+        120,
+        260,
+        210,
+        "cow",
+        0.9,
+        4,
+        ((165, 125), (250, 125), (250, 205), (165, 205)),
+    )
+
+    assert crops_module.under(target, [target, far]) == 0.0
+    # Compare against un-filtered full rasterization on mixed boxes.
+    all_boxes = [target, far, touching, overlap_poly]
+    got = crops_module.under(target, all_boxes)
+    ref_area = np.zeros((100, 120), np.uint8)
+    for other in all_boxes:
+        if other is target:
+            continue
+        if other.outline:
+            pts = np.asarray(other.outline, np.int32) - (target.x1, target.y1)
+            cv2.drawContours(ref_area, [pts], -1, 1, cv2.FILLED)
+        else:
+            cv2.rectangle(
+                ref_area,
+                (other.x1 - target.x1, other.y1 - target.y1),
+                (other.x2 - target.x1, other.y2 - target.y1),
+                1,
+                cv2.FILLED,
+            )
+    assert abs(got - float(ref_area.mean())) < 1e-9

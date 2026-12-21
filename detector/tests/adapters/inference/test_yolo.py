@@ -283,7 +283,7 @@ def test_detector_batches_active_sources_without_tracking(confidence, classes, m
     ]
 
 
-def test_tracking_preserves_source_slots_when_camera_is_temporarily_absent():
+def test_tracking_runs_only_active_sources_when_a_camera_is_absent():
     model = Model()
     detector = YoloDetector(
         model,
@@ -298,13 +298,14 @@ def test_tracking_preserves_source_slots_when_camera_is_temporarily_absent():
     assert set(second) == {"two"}
     first_batch, second_batch = (call["source"] for call in model.calls)
     assert isinstance(first_batch, InMemoryStreamBatch)
-    assert first_batch.sources == second_batch.sources == ["source-0", "source-1"]
-    assert second_batch.images[0] is first_frame.image
-    assert second_batch.images[1] is second_frame.image
-    assert all(call["persist"] and call["batch"] == 2 for call in model.calls)
+    assert first_batch.sources == ["source-0"]
+    assert second_batch.sources == ["source-1"]
+    assert first_batch.images == [first_frame.image]
+    assert second_batch.images == [second_frame.image]
+    assert all(call["persist"] and call["batch"] == 1 for call in model.calls)
 
 
-def test_tracking_tells_the_tracker_how_fast_each_source_runs():
+def test_tracking_tells_the_tracker_how_fast_each_active_source_runs():
     model = Model()
     detector = YoloDetector(
         model,
@@ -318,8 +319,57 @@ def test_tracking_tells_the_tracker_how_fast_each_source_runs():
     first, second, third = (call["source"].fps for call in model.calls)
     # A first frame and a frame given again take next to no time.
     assert first == [yolo.REPEATED, yolo.REPEATED]
-    assert second == [pytest.approx(2), yolo.REPEATED]
+    assert second == [pytest.approx(2)]
     assert third == [yolo.REPEATED, pytest.approx(0.25)]
+
+
+def test_real_onnx_tracking_keeps_independent_per_source_trackers_without_padding(
+    tmp_path,
+):
+    path = tmp_path / "detector.onnx"
+    write_detection_model(path)
+    settings = YoloConfig(
+        model=str(path), imgsz=64, confidence={"cow": 0.5}, tracking=True
+    )
+    onnx = OnnxConfig(provider="CPUExecutionProvider")
+    models = (ModelRequirements(str(path), image_size=64, batch_size=2),)
+    seen = {"cow": pytest.approx(0.9)}
+    with (
+        inference_runtime(onnx, models, "default") as options,
+        open_detector(
+            settings, onnx, ("0", "1"), "default", options, tmp_path
+        ) as detector,
+    ):
+        session = detector.model.predictor.model.session
+        batches: list[int] = []
+        original_run = session.run
+
+        def record_run(output_names, input_feed, *args, **kwargs):
+            batches.append(next(iter(input_feed.values())).shape[0])
+            return original_run(output_names, input_feed, *args, **kwargs)
+
+        session.run = record_run
+
+        # First sighting on each camera separately: neither should inherit the other's tracker.
+        first_0 = detector.detect({"0": (frame(0),)})
+        first_1 = detector.detect({"1": (frame(0),)})
+        assert first_0["0"][0].confidence == {}
+        assert first_1["1"][0].confidence == {}
+
+        # Second sighting on each camera separately confirms each track independently.
+        second_0 = detector.detect({"0": (frame(1),)})
+        second_1 = detector.detect({"1": (frame(1),)})
+        assert second_0["0"][0].confidence == seen
+        assert second_1["1"][0].confidence == seen
+        id_0 = second_0["0"][0].boxes[0].track_id
+        id_1 = second_1["1"][0].boxes[0].track_id
+        assert id_0 is not None and id_1 is not None
+
+        # A combined batch keeps each camera's existing track identity intact.
+        both = detector.detect({"0": (frame(2),), "1": (frame(2),)})
+        assert both["0"][0].boxes[0].track_id == id_0
+        assert both["1"][0].boxes[0].track_id == id_1
+        assert batches == [1, 1, 1, 1, 2]
 
 
 def test_unknown_model_class_fails_with_available_names():
@@ -447,6 +497,46 @@ def test_real_onnx_yolo_batching_tracking_and_session_lifetime(
         gc.collect()
         assert image_ref() is None
     assert ort.InferenceSession is count_sessions
+
+
+def test_core_ml_shape_specialization_drops_unused_square_and_supports_mixed_cameras():
+    class TrackedModel(Model):
+        def __init__(self, shape):
+            super().__init__()
+            self.shape = shape
+            self.predictor = object()
+
+    square = TrackedModel((640, 640))
+    created = {}
+
+    def prepare_shape(shape):
+        model = TrackedModel(shape)
+        created[shape] = model
+        return model
+
+    detector = YoloDetector(
+        square,
+        YoloConfig(model="model.pt", imgsz=640),
+        ("wide", "tall"),
+        InferenceOptions(core_ml=True, rectangular=True),
+        prepare_shape=prepare_shape,
+    )
+    wide_frame = Frame(datetime(2026, 1, 1), np.zeros((720, 1280, 3), dtype=np.uint8))
+    tall_frame = Frame(datetime(2026, 1, 1), np.zeros((1280, 720, 3), dtype=np.uint8))
+    result_one = detector.detect({"wide": (wide_frame,)})
+    assert set(result_one) == {"wide"}
+    assert set(created) == {(384, 640)}
+    assert square.predictor is None
+    assert detector.model is created[(384, 640)]
+
+    result_both = detector.detect({"wide": (wide_frame,), "tall": (tall_frame,)})
+    assert set(result_both) == {"wide", "tall"}
+    assert set(created) == {(384, 640), (640, 384)}
+    assert len(created[(384, 640)].calls) == 2
+    assert len(created[(640, 384)].calls) == 1
+
+    detector.close()
+    assert all(model.predictor is None for model in created.values())
 
 
 def test_failed_detector_startup_releases_the_loaded_predictor(tmp_path, monkeypatch):

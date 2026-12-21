@@ -156,10 +156,23 @@ def under(box: BoundingBox, others: Sequence[BoundingBox]) -> float:
     """The share of the box that lies inside the others' outlines: what of
     the picture another fills. One without an outline counts with its box.
     Boxes lie over each other long before the individuals in them do."""
-    area = np.zeros((box.y2 - box.y1, box.x2 - box.x1), np.uint8)
-    for other in others:
-        if other is box:
-            continue
+    width = box.x2 - box.x1
+    height = box.y2 - box.y1
+    if width <= 0 or height <= 0:
+        return 0.0
+    overlapping = [
+        other
+        for other in others
+        if other is not box
+        and other.x2 + 1 >= box.x1
+        and other.x1 - 1 < box.x2
+        and other.y2 + 1 >= box.y1
+        and other.y1 - 1 < box.y2
+    ]
+    if not overlapping:
+        return 0.0
+    area = np.zeros((height, width), np.uint8)
+    for other in overlapping:
         if other.outline:
             points = np.asarray(other.outline, np.int32) - (box.x1, box.y1)
             cv2.drawContours(area, [points], -1, 1, cv2.FILLED)
@@ -171,7 +184,7 @@ def under(box: BoundingBox, others: Sequence[BoundingBox]) -> float:
                 1,
                 cv2.FILLED,
             )
-    return float(area.mean())
+    return float(np.count_nonzero(area)) / area.size
 
 
 def is_clear_outline(observation: Observation, box: BoundingBox) -> bool:

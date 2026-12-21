@@ -5,7 +5,7 @@ individuals/
 ├── names.json                 written by people: sighting ID -> name, which were a Yes, and which to remove
 ├── provided.json              written by the detector: sighting ID -> the name its track had, and who gave it
 ├── places.json                written by the detector: per camera and place, how many left it and got a name
-├── seen.json                  written by the detector: recognised individuals per camera now, and where each was last seen
+├── seen.json                  written by the detector: who is on each camera now, and where each was last seen
 ├── exits.json                 written by the detector: per camera and place, what is counted to find its exit
 ├── floors.json                written by the detector: per two cameras, what is counted of the floor both see
 ├── thresholds.json            written by the detector: the naming thresholds it last set for a large gallery
@@ -240,35 +240,23 @@ class FloorsFile(BaseModel):
     floors: dict[str, dict[str, Floor]] = {}
 
 
-class SeenIndividual(BaseModel):
-    """One recognised or given individual currently visible on a camera."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    name: str
-    sighting: SightingId
-    since: str
-    seen: str
-
-
 class CameraSeen(BaseModel):
-    """Individuals currently tracked on one camera."""
+    """Who is on one camera now: those with a name, and how many have none."""
 
     model_config = ConfigDict(extra="forbid")
 
     updated: str
-    individuals: list[SeenIndividual] = []
+    names: list[str] = []
     unnamed: int = 0
 
 
 class LastSeen(BaseModel):
-    """Where a named individual was last seen recognised."""
+    """Where and when someone was last seen under a name."""
 
     model_config = ConfigDict(extra="forbid")
 
     camera: str = Field(pattern=r"^[a-f0-9]{12}$")
     seen: str
-    sighting: SightingId
 
 
 class SuspectSighting(BaseModel):
@@ -279,9 +267,6 @@ class SuspectSighting(BaseModel):
     id: SightingId
     given: str
     suggested: str
-    # Whether it is left out of what tracks are compared with, until a person
-    # keeps, changes or removes the name.
-    quarantined: bool = False
 
 
 class GraySeen(BaseModel):
@@ -293,9 +278,8 @@ class GraySeen(BaseModel):
 
 
 class SeenFile(BaseModel):
-    """Live snapshot of recognised individuals across cameras, and where each
-    named individual was last seen. Cameras are named by their 12-character ID,
-    never their address."""
+    """Who is on each camera now, where each was last seen, and which names to
+    look at. Cameras go by their 12-character ID, never their address."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -304,7 +288,7 @@ class SeenFile(BaseModel):
     gray: GraySeen | None = None
     cameras: dict[str, CameraSeen] = {}
     last: dict[str, LastSeen] = {}
-    # Those left out first, and then the most like someone else.
+    # First those nobody is compared with until a person looked at them.
     suspects: list[SuspectSighting] = []
 
 

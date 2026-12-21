@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { X } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -9,29 +8,26 @@
 	import SightingPicture from '$lib/components/sighting-picture.svelte';
 	import { plural, recentMoment } from '$lib/format';
 	import type { NamedIndividual, SeenAcross } from '$lib/individuals';
+	import { nameSightings, removeIdentity, unnameSightings } from '$lib/remote/identities.remote';
+	import RenameIdentityDialog from './rename-identity-dialog.svelte';
 
 	let {
 		named,
-		activeByName,
-		lastSeen,
-		removing,
-		onRename,
-		onRemove
+		seen,
+		saving,
+		change
 	}: {
 		named: NamedIndividual[];
-		activeByName: Record<string, string>;
-		lastSeen: SeenAcross['last'];
-		removing: boolean;
-		onRename: (name: string) => void;
-		onRemove: (name: string | null) => void;
+		seen: SeenAcross;
+		saving: boolean;
+		change: (save: () => Promise<unknown>) => Promise<void>;
 	} = $props();
 
 	let search = $state('');
-	const filteredNamed = $derived.by(() => {
-		const query = search.trim().toLowerCase();
-		if (!query) return named;
-		return named.filter((identity) => identity.name.toLowerCase().includes(query));
-	});
+	const found = $derived(
+		named.filter(({ name }) => name.toLowerCase().includes(search.trim().toLowerCase()))
+	);
+	let renaming = $state<NamedIndividual>();
 </script>
 
 <section class="flex flex-col gap-3" aria-labelledby="identities-named">
@@ -45,11 +41,11 @@
 				aria-label="Find by name or number"
 			/>
 		{/if}
-		{#if filteredNamed.length}
+		{#if found.length}
 			<ul class="panel divide-y">
-				{#each filteredNamed as identity (identity.name)}
-					{@const activeCamera = activeByName[identity.name]}
-					{@const last = lastSeen[identity.name]}
+				{#each found as identity (identity.name)}
+					{@const here = seen.cameras.find(({ names }) => names.includes(identity.name))}
+					{@const last = seen.last[identity.name]}
 					<li>
 						<details class="group">
 							<summary
@@ -57,13 +53,13 @@
 							>
 								<span class="flex flex-wrap items-center gap-2 text-sm font-medium">
 									<span>{identity.name}</span>
-									{#if activeCamera}
-										<Pill tone="ok">On {activeCamera} now</Pill>
+									{#if here}
+										<Pill tone="ok">On {here.label} now</Pill>
 									{/if}
 								</span>
 								<span class="flex flex-wrap justify-end gap-x-1 text-sm text-muted-foreground">
-									{#if !activeCamera && last}
-										<span>{last.cameraLabel}, {recentMoment(last.seen)}</span>
+									{#if !here && last}
+										<span>{last.label}, {recentMoment(last.seen)}</span>
 										<span>·</span>
 									{/if}
 									<span>{plural(identity.ids.length, ['# sighting', '# sightings'])}</span>
@@ -75,21 +71,15 @@
 								{#each identity.shown as sighting (sighting.id)}
 									<li class="relative size-24 overflow-hidden rounded-lg bg-media">
 										<SightingPicture {sighting} loading="lazy" />
-										<form
-											method="POST"
-											action="?/unname"
-											use:enhance
-											class="absolute top-1 right-1"
+										<button
+											type="button"
+											disabled={saving}
+											aria-label={`Not ${identity.name}: remove the name from this picture`}
+											class="absolute top-1 right-1 flex size-7 items-center justify-center rounded-full bg-black/65 text-white outline-none hover:bg-black/80 focus-visible:ring-[3px] focus-visible:ring-ring/60"
+											onclick={() => change(() => unnameSightings([sighting.id]))}
 										>
-											<input type="hidden" name="sighting" value={sighting.id} />
-											<button
-												type="submit"
-												aria-label={`Not ${identity.name}: remove the name from this picture`}
-												class="flex size-7 items-center justify-center rounded-full bg-black/65 text-white outline-none hover:bg-black/80 focus-visible:ring-[3px] focus-visible:ring-ring/60"
-											>
-												<X class="size-4" aria-hidden="true" />
-											</button>
-										</form>
+											<X class="size-4" aria-hidden="true" />
+										</button>
 									</li>
 								{/each}
 							</ul>
@@ -103,11 +93,10 @@
 								</Button>
 								{#if !identity.provided}
 									<Button
-										type="button"
 										variant="outline"
 										size="sm"
-										disabled={removing}
-										onclick={() => onRename(identity.name)}
+										disabled={saving}
+										onclick={() => (renaming = identity)}
 									>
 										Rename…
 									</Button>
@@ -118,8 +107,8 @@
 									description="Its name and all its pictures are deleted for good. When it is named again, by you or an identity provider, it starts anew."
 									keep="Keep"
 									confirm="Delete"
-									disabled={removing}
-									onConfirm={() => onRemove(identity.name)}
+									disabled={saving}
+									onConfirm={() => change(() => removeIdentity(identity.name))}
 								/>
 							</div>
 						</details>
@@ -135,10 +124,18 @@
 			description="Every name and all pictures kept under the names are deleted for good. Whoever is named again, by you or an identity provider, starts anew."
 			keep="Keep"
 			confirm="Delete all"
-			disabled={removing}
-			onConfirm={() => onRemove(null)}
+			disabled={saving}
+			onConfirm={() => change(() => removeIdentity(null))}
 		/>
 	{:else}
 		<p class="text-sm text-muted-foreground">No identities named yet.</p>
 	{/if}
 </section>
+
+<RenameIdentityDialog
+	bind:identity={renaming}
+	names={named.map(({ name }) => name)}
+	{saving}
+	onRename={({ ids }, name) =>
+		change(() => nameSightings({ sightings: ids, name, confirmed: false }))}
+/>

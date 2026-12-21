@@ -131,7 +131,7 @@ test('archive warnings and web failure details survive restart and reach the sup
 	assert.equal(JSON.parse(system.content).version, 'DEV');
 });
 
-test('support bundles include individual exit, place, Agrigate and passage diagnostics while redacting URLs and excluding sightings', async (t) => {
+test('support bundles include individual exit, place and Agrigate diagnostics while redacting URLs and excluding sightings', async (t) => {
 	const directory = await temporaryDirectory(t, 'detector-diagnostics-individuals-');
 	await writeJson(path.join(directory, 'config.json'), {
 		individuals: {
@@ -176,10 +176,6 @@ test('support bundles include individual exit, place, Agrigate and passage diagn
 		path.join(individuals, 'agrigate.jsonl.1'),
 		`${JSON.stringify({ seq: 0, note: 'agrigate-token-secret' })}\n`
 	);
-	await writeFile(
-		path.join(individuals, 'passages.jsonl'),
-		`${JSON.stringify({ v: 1, event: 'passage', truth: '73', status: 'recognised' })}\n`
-	);
 	// Must never be exported in diagnostics bundles.
 	await writeJson(path.join(individuals, 'names.json'), { version: 1, names: { private: '73' } });
 	await writeFile(path.join(individuals, 'sightings', 'a'.repeat(32), 'crop-1.jpg'), 'jpeg-bytes');
@@ -192,8 +188,7 @@ test('support bundles include individual exit, place, Agrigate and passage diagn
 	assert.ok(byName.has('individuals/places.json'));
 	assert.ok(byName.has('individuals/agrigate.jsonl'));
 	assert.ok(byName.has('individuals/agrigate.jsonl.1'));
-	assert.ok(byName.has('individuals/passages.jsonl'));
-	assert.ok(!byName.has('individuals/passages.jsonl.1'));
+	assert.ok(!byName.has('individuals/floors.json'));
 	assert.ok(!byName.has('individuals/names.json'));
 	assert.ok(!files.some((file) => file.name.includes('sightings') || file.name.includes('crop-1')));
 

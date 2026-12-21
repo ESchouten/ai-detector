@@ -10,7 +10,7 @@
 		getRecordingPresets,
 		getDetectionReviews
 	} from '$lib/remote/detections.remote';
-	import { getIdentitiesFollowed } from '$lib/remote/identities.remote';
+	import { getIdentitySettings } from '$lib/remote/identities.remote';
 	import { individualNameInput } from '$lib/individuals';
 	import { STAGES } from '$lib/schema';
 	import {
@@ -57,8 +57,8 @@
 	// folder's name, which holds no slash.
 	const IDENTITIES = '/identities';
 	const identities = $derived(page.url.searchParams.get('show') === 'identities');
-	const [types, recordingPresets, followed] = $derived(
-		await Promise.all([getTypes(), getRecordingPresets(), getIdentitiesFollowed()])
+	const [types, recordingPresets, { followed }] = $derived(
+		await Promise.all([getTypes(), getRecordingPresets(), getIdentitySettings()])
 	);
 
 	let entries = $state<Detection[]>([]);

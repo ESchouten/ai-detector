@@ -5,10 +5,10 @@
 	import * as Empty from '$lib/components/ui/empty';
 	import SightingPicture from '$lib/components/sighting-picture.svelte';
 	import { plural } from '$lib/format';
-	import { getNamedIdentities } from '$lib/remote/identities.remote';
+	import { getIdentityOverview } from '$lib/remote/identities.remote';
 
 	// What an export of the identities holds: the latest pictures of each named one.
-	const identities = $derived(await getNamedIdentities());
+	const identities = $derived((await getIdentityOverview()).named);
 </script>
 
 {#if identities.length}

@@ -55,7 +55,6 @@ from aidetector.adapters.individuals.records import (
     Finding,
     Given,
     Names,
-    SeenIndividual,
     SightingRecord,
 )
 from aidetector.adapters.individuals.register import PERSON, Register
@@ -789,36 +788,16 @@ class TrackIdentifier:
                 for track in camera.tracks
                 if (now - track.last).total_seconds() < GONE
             ]
-            individuals: dict[str, SeenIndividual] = {}
-            for track in sorted(here, key=lambda track: track.last):
-                individual = decided.get(track)
-                if individual is None or individual.name is None:
-                    continue
-                name = individual.name
-                since = min(
-                    other.first
-                    for other in track.someone.tracks
-                    if other.camera == track.camera
-                ).isoformat()
-                individuals[name] = SeenIndividual(
-                    name=name,
-                    sighting=individual.sighting,
-                    since=min(since, individuals[name].since)
-                    if name in individuals
-                    else since,
-                    seen=track.last.isoformat(),
-                )
-            named = sum(
-                track in decided and decided[track].name is not None for track in here
-            )
+            who = [decided.get(track) for track in here]
+            names = [one.name for one in who if one is not None and one.name]
             held = [track.sighting.id for track in here if track.sighting is not None]
         self.register.hold(held)
         self.register.keep_seen(
             camera_id(camera.source),
             CameraSeen(
                 updated=now.isoformat(),
-                individuals=list(individuals.values()),
-                unnamed=len(here) - named,
+                names=sorted(set(names)),
+                unnamed=len(here) - len(names),
             ),
         )
 

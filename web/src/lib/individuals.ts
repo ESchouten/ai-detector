@@ -9,14 +9,13 @@ export interface Sighting {
 	crops: number;
 	/** Each picture's outline as [x, y] points in its pixels; none without segmentation. */
 	outlines: [number, number][][];
-	/**
-	 * The names the detector's readers read on it, such as the number on the tag it wears, each of
-	 * which names its track: read from read-<reader>-found.jpg, which is the part `box` (x1, y1, x2,
-	 * y2) of read-<reader>-picture.jpg.
-	 */
-	reads: SightingRead[];
 }
 
+/**
+ * A name a reader read on a sighting, such as the number on the tag it wears, which named its
+ * track: read from read-<reader>-found.jpg, which is the part `box` (x1, y1, x2, y2) of
+ * read-<reader>-picture.jpg.
+ */
 export interface SightingRead {
 	/** The reader's name in the configuration, such as `ear-tag`. */
 	reader: string;
@@ -31,7 +30,7 @@ export interface NamedIndividual {
 	shown: Sighting[];
 	/** On how many days its named sightings were seen. */
 	days: number;
-	/** True when any current sighting under this name came from an identity provider or reader. */
+	/** Whether an identity provider or reader gives the name, which would come back after renaming. */
 	provided: boolean;
 }
 
@@ -55,115 +54,55 @@ export function canonicalName(wanted: string, existing: Iterable<string>): strin
  */
 export const DAYS_WANTED = 3;
 
-/** After this long without an update, a camera's live seen.json snapshot is stale. */
-export const STALE_SEEN_MS = 120_000;
-
-/** Whether a camera's `seen.json` snapshot is recent enough to show as currently present. */
-export function isSeenFresh(updated: string | null, now = Date.now()): boolean {
-	if (!updated) return false;
-	const parsed = Date.parse(updated);
-	return Number.isFinite(parsed) && now - parsed <= STALE_SEEN_MS;
-}
-
-export interface SuspectSighting {
-	id: string;
+/** A name a sighting came with whose pictures look like another individual's. */
+export interface Suspect {
 	given: string;
 	suggested: string;
-	quarantined: boolean;
 }
 
-export interface SuspectAcross {
-	sighting: Sighting;
-	reference: Sighting | null;
-	given: string;
-	suggested: string;
-	quarantined: boolean;
-}
-
-export interface SeenIndividual {
-	name: string;
-	sighting: string;
-	since: string;
-	seen: string;
-}
-
+/** Who is on a camera, as the detector wrote it last. */
 export interface CameraSeen {
 	updated: string;
-	individuals: SeenIndividual[];
+	names: string[];
 	unnamed: number;
 }
 
-export interface LastSeen {
-	/** Camera's 12-character source key. */
-	camera: string;
-	seen: string;
-	sighting: string;
-}
-
-export interface GraySeen {
-	threshold: number | null;
-}
-
+/** What the detector writes for this application; its cameras go by their 12-character source key. */
 export interface SeenSnapshot {
+	/** From which likeness on it names by itself; null while it can only suggest. */
 	threshold: number | null;
-	gray: GraySeen | null;
+	/** The same in infrared light; null before anyone was seen in it. */
+	gray: { threshold: number | null } | null;
 	cameras: Record<string, CameraSeen>;
-	last: Record<string, LastSeen>;
-	suspects: SuspectSighting[];
-	quarantined: string[];
+	last: Record<string, { camera: string; seen: string }>;
+	suspects: (Suspect & { id: string })[];
 }
 
-export interface CameraSeenAcross {
-	id: string;
-	label: string;
-	updated: string | null;
-	individuals: SeenIndividual[];
-	unnamed: number;
-}
-
-export interface LastSeenAcross {
-	camera: string;
-	cameraLabel: string;
-	seen: string;
-	sighting: string;
-}
-
-export interface SeenAcross {
-	threshold: number | null;
-	gray: GraySeen | null;
-	cameras: CameraSeenAcross[];
-	last: Record<string, LastSeenAcross>;
-	suspects: SuspectAcross[];
+export interface SeenAcross extends Pick<SeenSnapshot, 'threshold' | 'gray'> {
+	/** The cameras individuals are followed on, with who is there now. */
+	cameras: { id: string; label: string; names: string[]; unnamed: number }[];
+	last: Record<string, { label: string; seen: string }>;
+	suspects: (Suspect & { sighting: Sighting })[];
 }
 
 export interface IndividualsOverview {
-	unnamed: number;
 	named: NamedIndividual[];
-	/** On how many days the named sightings were seen; recognition needs two. */
-	namedDays: number;
-	/** Whether at least one named sighting is non-monochrome (colour or legacy unknown). */
+	/** Whether any of them has pictures in colour, or from before that was kept. */
 	hasColour: boolean;
 }
 
-export type NamingNotice =
-	'second' | 'more-days' | 'waiting' | 'night-waiting' | 'day-waiting' | null;
-
-export function namingNotice(
-	recognised: boolean,
-	overview: { namedCount: number; namedDays: number; hasColour: boolean },
-	seen: Pick<SeenAcross, 'threshold' | 'gray'>
-): NamingNotice {
-	if (!recognised) return null;
-	const colourReady = seen.threshold !== null;
-	const grayReady = seen.gray?.threshold != null;
-	if (colourReady || grayReady) {
-		if (colourReady && seen.gray?.threshold === null) return 'night-waiting';
-		if (!colourReady && overview.hasColour) return 'day-waiting';
-		return null;
-	}
-	if (overview.namedCount === 0) return null;
-	if (overview.namedCount === 1) return 'second';
-	return overview.namedDays < 2 ? 'more-days' : 'waiting';
+/**
+ * On which pictures alerts only suggest names, for want of pictures that tell the individuals
+ * apart surely enough: all of them, or those at night or by day alone.
+ */
+export function suggestsOnly(
+	{ named, hasColour }: IndividualsOverview,
+	{ threshold, gray }: Pick<SeenSnapshot, 'threshold' | 'gray'>
+): 'always' | 'night' | 'day' | null {
+	const night = gray?.threshold ?? null;
+	if (threshold === null && night === null) return named.length ? 'always' : null;
+	if (threshold === null) return hasColour ? 'day' : null;
+	return gray && night === null ? 'night' : null;
 }
 
 export const sightingIdInput = v.pipe(v.string(), v.regex(/^[a-f0-9]{32}$/));
@@ -176,18 +115,10 @@ export const individualNameInput = v.pipe(
 );
 
 export const nameSightingsInput = v.object({
-	sightings: v.pipe(
-		v.array(sightingIdInput),
-		v.minLength(1, () => 'Keep at least one picture to name.')
-	),
+	sightings: v.array(sightingIdInput),
 	name: individualNameInput,
 	/** Whether the name was a Yes to the detector's guess. */
 	confirmed: v.boolean()
-});
-
-export const renameIdentityInput = v.object({
-	from: individualNameInput,
-	to: individualNameInput
 });
 
 /** A place where an identity provider says who is, such as a milking robot or a feeding station. */
@@ -201,115 +132,48 @@ export interface ProviderPlace {
 	connected: boolean;
 	/** Who the place identified last, and when, in milliseconds since 1970; null before anyone. */
 	last: { name: string; at: number } | null;
-	/** The point where an individual comes out of it in camera pictures, by camera ID. */
-	exits: Record<string, PicturePoint>;
-	/** Where the detector found that by itself, on cameras set to `'auto'`. */
-	found: Record<string, PicturePoint>;
-	/** How many let-outs the detector has counted so far on `'auto'` cameras still searching (including 0). */
-	finding: Record<string, number>;
-	/** How its naming goes on the cameras where it is actively naming, once the detector has watched it. */
-	named: Record<string, PlaceTally>;
+	/** How it goes on each camera it is used on, by camera ID. */
+	cameras: Record<string, PlaceOnCamera>;
 }
 
-export type KnownProviderPlace = Omit<ProviderPlace, 'exits' | 'found' | 'finding' | 'named'>;
-
-export type PlaceCameraMode = 'off' | 'looking' | 'found' | 'marked';
-
-/** How a provider place is currently configured on one camera. */
-export function placeCameraMode(place: ProviderPlace, cameraId: string): PlaceCameraMode {
-	if (place.exits[cameraId]) return 'marked';
-	if (place.found[cameraId]) return 'found';
-	if (place.finding[cameraId] !== undefined) return 'looking';
-	return 'off';
-}
-
-function emptyProviderPlace(name: string): ProviderPlace {
-	return {
-		name,
-		kind: null,
-		driver: null,
-		connected: false,
-		last: null,
-		exits: {},
-		found: {},
-		finding: {},
-		named: {}
-	};
-}
-
-function getOrCreatePlace(byName: Map<string, ProviderPlace>, name: string): ProviderPlace {
-	let entry = byName.get(name);
-	if (!entry) {
-		entry = emptyProviderPlace(name);
-		byName.set(name, entry);
-	}
-	return entry;
-}
-
-function attachAutoState(
-	byName: Map<string, ProviderPlace>,
-	auto: Record<string, Record<string, boolean>>,
-	streams: readonly { id: string; source: string }[],
-	foundExits: Record<string, Record<string, PicturePoint>>,
-	findingProgress: Record<string, Record<string, number>>
-): void {
-	for (const [name, cams] of Object.entries(auto)) {
-		const entry = getOrCreatePlace(byName, name);
-		for (const camera of streams) {
-			if (!cams[camera.id]) continue;
-			const found = foundExits[camera.source]?.[name];
-			if (found) entry.found[camera.id] = found;
-			else entry.finding[camera.id] = findingProgress[camera.source]?.[name] ?? 0;
-		}
-	}
-}
-
-function attachTallies(
-	byName: Map<string, ProviderPlace>,
-	streams: readonly { id: string; source: string }[],
-	tallies: Record<string, Record<string, PlaceTally>>
-): void {
-	for (const camera of streams) {
-		for (const [name, tally] of Object.entries(tallies[camera.source] ?? {})) {
-			const entry = byName.get(name);
-			if (!entry) continue;
-			if (entry.exits[camera.id] || entry.found[camera.id]) entry.named[camera.id] = tally;
-		}
-	}
+export interface PlaceOnCamera {
+	/** The point where an individual comes out of it; null while the detector looks for that. */
+	exit: PicturePoint | null;
+	/** Whether a person marked that point. */
+	marked: boolean;
+	/** How many let-outs the detector has counted so far to find it. */
+	counted: number;
+	tally: PlaceTally | null;
 }
 
 /**
- * Derive per-place camera state from configuration first, attaching detector findings and tallies
- * only for whitelisted `(camera, place)` pairs.
+ * The places a provider knows and those that are set on a camera, each with how it goes on those
+ * cameras. What the detector wrote of a place that is no longer set there does not count.
  */
-export function buildProviderPlaces({
-	known,
-	streams,
-	exits,
-	foundExits,
-	findingProgress,
-	tallies
-}: {
-	known: readonly KnownProviderPlace[];
-	streams: readonly { id: string; source: string }[];
-	exits?: Record<string, Record<string, PicturePoint | 'auto'>>;
-	foundExits: Record<string, Record<string, PicturePoint>>;
-	findingProgress: Record<string, Record<string, number>>;
-	tallies: Record<string, Record<string, PlaceTally>>;
-}): ProviderPlace[] {
-	const byName = new Map<string, ProviderPlace>();
-	for (const told of known) Object.assign(getOrCreatePlace(byName, told.name), told);
-
-	const auto: Record<string, Record<string, boolean>> = {};
-	for (const camera of streams) {
-		for (const [name, value] of Object.entries(exits?.[camera.source] ?? {})) {
-			if (value === 'auto') (auto[name] ??= {})[camera.id] = true;
-			else getOrCreatePlace(byName, name).exits[camera.id] = value;
+export function providerPlaces(
+	known: Omit<ProviderPlace, 'cameras'>[],
+	streams: { id: string; source: string }[],
+	exits: Record<string, Record<string, PicturePoint | 'auto'>>,
+	found: Record<string, Record<string, { exit: PicturePoint | null; windows?: number }>>,
+	tallies: Record<string, Record<string, PlaceTally>>
+): ProviderPlace[] {
+	const places = new Map(
+		known.map((place): [string, ProviderPlace] => [place.name, { ...place, cameras: {} }])
+	);
+	for (const { id, source } of streams)
+		for (const [name, set] of Object.entries(exits[source] ?? {})) {
+			const gone = { name, kind: null, driver: null, connected: false, last: null, cameras: {} };
+			const place: ProviderPlace = places.get(name) ?? gone;
+			places.set(name, place);
+			const finding = found[source]?.[name];
+			place.cameras[id] = {
+				exit: set === 'auto' ? (finding?.exit ?? null) : set,
+				marked: set !== 'auto',
+				counted: finding?.windows ?? 0,
+				tally: tallies[source]?.[name] ?? null
+			};
 		}
-	}
-	attachAutoState(byName, auto, streams, foundExits, findingProgress);
-	attachTallies(byName, streams, tallies);
-	return [...byName.values()];
+	return [...places.values()];
 }
 
 /**

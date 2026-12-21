@@ -5,7 +5,7 @@
 	import { tappedPoint } from '$lib/components/area-outline.svelte';
 	import CameraPicture from '$lib/components/camera-picture.svelte';
 	import { plural } from '$lib/format';
-	import { placeCameraMode, type PicturePoint, type ProviderPlace } from '$lib/individuals';
+	import type { PicturePoint, ProviderPlace } from '$lib/individuals';
 
 	// Where an individual comes out of a place is one point: found on this camera, or set by a tap.
 	let {
@@ -21,27 +21,25 @@
 		/** Called with the point, `'auto'` to find it on this camera, or `null` to turn it off. */
 		onDone: (exit: PicturePoint | 'auto' | null) => void;
 	} = $props();
-	const mode = untrack(() => placeCameraMode(place, camera.id));
-	const counted = untrack(() => place.finding[camera.id] ?? 0);
-	let point = $state<PicturePoint | undefined>(
-		untrack(() => place.exits[camera.id] ?? place.found[camera.id])
-	);
+	/** How it goes on this camera as the dialog opened; undefined while it is not used there. */
+	const used = untrack(() => place.cameras[camera.id]);
+	let point = $state(used?.exit ?? undefined);
 	let tapped = $state(false);
 </script>
 
 <Dialog.Header>
 	<Dialog.Title>{place.name} · {camera.label}</Dialog.Title>
 	<Dialog.Description>
-		{#if mode === 'off' && !tapped}
+		{#if !used && !tapped}
 			{place.name} is not used on this camera yet. Tap where an individual comes out of it, just outside
 			its gate, or let it be found by itself on this camera.
-		{:else if mode === 'looking' && !tapped}
+		{:else if used && !used.exit && !tapped}
 			Looking for where individuals come out of {place.name} on this camera:
-			{plural(counted, ['# let-out', '# let-outs'])} so far. Tap where one comes out to mark it yourself.
+			{plural(used.counted, ['# let-out', '# let-outs'])} so far. Tap where one comes out to mark it yourself.
 		{:else}
 			Tap where an individual comes out of {place.name}, just outside its gate. The one the camera
 			first sees there gets the name {place.name} gave.
-			{#if mode === 'found' && !tapped}
+			{#if used?.exit && !used.marked && !tapped}
 				This point was found by itself, from where the individuals {place.name} let out were first seen.
 			{/if}
 		{/if}
@@ -104,29 +102,23 @@
 </CameraPicture>
 <Dialog.Footer class="gap-2 sm:justify-between">
 	<div class="flex flex-wrap gap-2">
-		{#if mode === 'off' && tapped}
+		{#if used ? used.exit : tapped}
 			<Button variant="outline" disabled={saving} onclick={() => onDone('auto')}>
-				Find it by itself
-			</Button>
-		{:else if mode === 'found'}
-			<Button variant="outline" disabled={saving} onclick={() => onDone('auto')}>Find again</Button>
-		{:else if mode === 'marked'}
-			<Button variant="outline" disabled={saving} onclick={() => onDone('auto')}>
-				Find it by itself
+				{used && !used.marked ? 'Find again' : 'Find it by itself'}
 			</Button>
 		{/if}
-		{#if mode !== 'off'}
+		{#if used}
 			<Button variant="outline" disabled={saving} onclick={() => onDone(null)}>
 				Not on this camera
 			</Button>
 		{/if}
 	</div>
-	{#if mode === 'off' && !tapped}
+	{#if !used && !tapped}
 		<Button disabled={saving} onclick={() => onDone('auto')}>
 			{saving ? 'Saving…' : 'Find it by itself'}
 		</Button>
 	{:else}
-		<Button disabled={saving || !tapped || !point} onclick={() => onDone(point ?? null)}>
+		<Button disabled={saving || !tapped} onclick={() => onDone(point ?? null)}>
 			{saving ? 'Saving…' : 'Save'}
 		</Button>
 	{/if}

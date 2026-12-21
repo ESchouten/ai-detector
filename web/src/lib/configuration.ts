@@ -118,6 +118,15 @@ export function normalizeConfig(input: unknown): Config {
 	};
 }
 
+/**
+ * The camera addresses individuals are followed on: those of a detector that tracks with a
+ * segmentation model, since they are recognised by their outlined pictures.
+ */
+export function followedSources({ detectors }: Config): string[] {
+	const following = detectors.filter(({ yolo }) => yolo?.tracking && yolo.task === 'segment');
+	return [...new Set(following.flatMap(({ detection }) => detection.source))];
+}
+
 export function uniqueLabel(label: string, used: Set<string>): string {
 	let candidate = label;
 	for (let suffix = 2; used.has(candidate); suffix++) candidate = `${label} (${suffix})`;

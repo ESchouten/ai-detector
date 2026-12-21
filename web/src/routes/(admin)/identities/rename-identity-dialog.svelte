@@ -2,75 +2,45 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
-	import { canonicalName } from '$lib/individuals';
-	import { errorMessage } from '$lib/remote-calls';
-	import { renameIdentity } from '$lib/remote/identities.remote';
+	import { canonicalName, type NamedIndividual } from '$lib/individuals';
 
 	let {
-		name,
-		allNames,
-		onClose,
-		onRenamed
+		identity = $bindable(),
+		names,
+		saving,
+		onRename
 	}: {
-		name: string | null;
-		allNames: string[];
-		onClose: () => void;
-		onRenamed: () => Promise<void>;
+		/** Who to rename; the dialog is open while there is one. */
+		identity: NamedIndividual | undefined;
+		names: string[];
+		saving: boolean;
+		onRename: (identity: NamedIndividual, name: string) => Promise<void>;
 	} = $props();
 
-	let renameTo = $state('');
-	let saving = $state(false);
-	let failure = $state('');
-
-	$effect(() => {
-		if (name !== null) {
-			renameTo = name;
-			failure = '';
-		}
-	});
-
-	const otherNames = $derived(allNames.filter((item) => item !== name));
-	const mergeTarget = $derived.by(() => {
-		const trimmed = renameTo.trim();
-		if (!name || !trimmed) return null;
-		const matched = canonicalName(trimmed, otherNames);
-		return otherNames.includes(matched) ? matched : null;
-	});
-
-	async function submit() {
-		if (!name) return;
-		saving = true;
-		failure = '';
-		try {
-			await renameIdentity({ from: name, to: renameTo });
-			onClose();
-			await onRenamed();
-		} catch (cause) {
-			failure = errorMessage(cause, 'Could not rename the identity. Try again.');
-		} finally {
-			saving = false;
-		}
-	}
+	let name = $derived(identity?.name ?? '');
+	const others = $derived(names.filter((other) => other !== identity?.name));
+	/** The one it becomes one with, when its new name is somebody's already. */
+	const merged = $derived(others.find((other) => other === canonicalName(name.trim(), others)));
 </script>
 
 <datalist id="identity-names">
-	{#each otherNames as item (item)}
-		<option value={item}></option>
+	{#each others as other (other)}
+		<option value={other}></option>
 	{/each}
 </datalist>
 
 <Dialog.Root
-	open={name !== null}
+	open={!!identity}
 	onOpenChange={(open) => {
-		if (!open) onClose();
+		if (!open) identity = undefined;
 	}}
 >
 	<Dialog.Content class="sm:max-w-md">
-		{#if name}
+		{#if identity}
 			<Dialog.Header>
-				<Dialog.Title>Rename {name}</Dialog.Title>
+				<Dialog.Title>Rename {identity.name}</Dialog.Title>
 				<Dialog.Description>
-					{#if mergeTarget}
+					{#if merged}
 						Both become one identity with all their pictures. Recordings made before keep the old
 						name.
 					{:else}
@@ -80,35 +50,33 @@
 			</Dialog.Header>
 			<form
 				class="flex flex-col gap-3"
-				onsubmit={(event) => {
+				onsubmit={async (event) => {
 					event.preventDefault();
-					void submit();
+					if (identity) await onRename(identity, name);
+					identity = undefined;
 				}}
 			>
 				<label for="rename-identity" class="text-sm font-medium">Name or number</label>
 				<div class="flex flex-wrap gap-2">
 					<Input
 						id="rename-identity"
-						bind:value={renameTo}
+						bind:value={name}
 						list="identity-names"
 						maxlength={40}
 						autocomplete="off"
 						required
 						class="max-w-48"
 					/>
-					<Button type="submit" disabled={saving}>
+					<Button type="submit" disabled={saving || !name.trim()}>
 						{#if saving}
 							Saving…
-						{:else if mergeTarget}
-							Merge with {mergeTarget}
+						{:else if merged}
+							Merge with {merged}
 						{:else}
 							Rename
 						{/if}
 					</Button>
 				</div>
-				{#if failure}
-					<p role="alert" class="text-sm text-danger-foreground">{failure}</p>
-				{/if}
 			</form>
 		{/if}
 	</Dialog.Content>

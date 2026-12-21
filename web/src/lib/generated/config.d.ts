@@ -333,6 +333,46 @@ export type FoundMin = number;
  */
 export type MovedMax = number;
 /**
+ * Each picture is laid out in this many columns of cells; an individual stands in the cell under the middle of its box's lower edge.
+ */
+export type Columns1 = number;
+/**
+ * And in this many rows.
+ */
+export type Rows1 = number;
+/**
+ * How far a track must have gone on to have taken a step, as a fraction of the picture's width and height.
+ */
+export type SteppedMin = number;
+/**
+ * Seconds apart within which a step on one camera and a step on the other were taken together.
+ */
+export type ApartMax = number;
+/**
+ * Seconds apart around which two steps are counted as not taken together, to compare with: individuals that only walk at the same times of the day step as often this far apart as together.
+ */
+export type Otherwise = number;
+/**
+ * How many steps must have been taken into a cell before it can lie on the floor both cameras see.
+ */
+export type StepsMin = number;
+/**
+ * The share of the steps into a cell and of those into its counterpart on the other camera that must have been taken together.
+ */
+export type ShareMin1 = number;
+/**
+ * And how many times as many as were taken apart, with the cells around it.
+ */
+export type ContrastMin1 = number;
+/**
+ * On how many cells of each camera the floor must be found.
+ */
+export type CellsMin = number;
+/**
+ * How many steps two tracks must take together on that floor, with nobody else of either camera there, to show the same individual.
+ */
+export type TogetherMin = number;
+/**
  * ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It runs on the processor and need not know the individuals; the numbers below belong to it.
  */
 export type Model4 = string;
@@ -540,6 +580,10 @@ export interface IndividualsConfig {
 	labels: Labels;
 	precision?: Precision;
 	providers?: ProvidersConfig;
+	/**
+	 * Go on with an individual from one camera of a detector to another where both see the same floor, which is found by itself.
+	 */
+	cameras?: CamerasConfig | null;
 	pictures: PicturesConfig;
 }
 /**
@@ -642,6 +686,23 @@ export interface FindingConfig {
 	recent_max: RecentMax;
 	found_min: FoundMin;
 	moved_max: MovedMax;
+}
+/**
+ * How the floor that two cameras of one detector both see is found: the
+ * same individuals walk there, step for step. One that walks in step with a
+ * track of the other camera there is the same individual.
+ */
+export interface CamerasConfig {
+	columns: Columns1;
+	rows: Rows1;
+	stepped_min: SteppedMin;
+	apart_max: ApartMax;
+	otherwise: Otherwise;
+	steps_min: StepsMin;
+	share_min: ShareMin1;
+	contrast_min: ContrastMin1;
+	cells_min: CellsMin;
+	together_min: TogetherMin;
 }
 /**
  * Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are.

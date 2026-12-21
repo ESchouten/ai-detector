@@ -11,7 +11,6 @@ from aidetector.adapters.individuals.records import (
     Finding,
     Floor,
     Given,
-    SeenIndividual,
 )
 from aidetector.application.ports import IdentificationUnavailable
 from tests.adapters.individuals.helpers import (
@@ -233,20 +232,8 @@ def test_the_pictures_kept_under_a_name_are_told_by_their_light(tmp_path):
 # Files for the web application and for the next run
 
 
-def snapshot(*individuals):
-    moment = at(0)
-    return CameraSeen(
-        updated=moment.isoformat(),
-        individuals=[
-            SeenIndividual(
-                name=name,
-                sighting=sighting,
-                since=moment.isoformat(),
-                seen=moment.isoformat(),
-            )
-            for name, sighting in individuals
-        ],
-    )
+def snapshot(*names):
+    return CameraSeen(updated=at(0).isoformat(), names=list(names))
 
 
 def test_it_is_written_who_is_seen_and_which_names_to_look_at(tmp_path):
@@ -258,22 +245,16 @@ def test_it_is_written_who_is_seen_and_which_names_to_look_at(tmp_path):
     herd(register, days=(20, 21, 22))
     wrong = keep(register, "9", "412", at(0, day=5))
     register.known(latest=True)
-    register.keep_seen("a" * 12, snapshot(("412", wrong)))
+    register.keep_seen("a" * 12, snapshot("412"))
     seen = content(register, "seen.json")
-    assert [one["name"] for one in seen["cameras"]["a" * 12]["individuals"]] == ["412"]
-    assert seen["last"]["412"]["camera"] == "a" * 12
+    assert seen["cameras"]["a" * 12]["names"] == ["412"]
+    assert seen["last"]["412"] == {"camera": "a" * 12, "seen": at(0).isoformat()}
     assert seen["threshold"] is not None and seen["gray"] is None
-    [suspect] = [one for one in seen["suspects"] if one["quarantined"]]
-    assert suspect == {
-        "id": wrong,
-        "given": "9",
-        "suggested": "412",
-        "quarantined": True,
-    }
+    assert seen["suspects"][0] == {"id": wrong, "given": "9", "suggested": "412"}
 
     # Another run goes on with it, and forgets one nobody goes by any more.
     again = register_of(tmp_path)
-    again.keep_seen("b" * 12, snapshot(("gone", wrong)))
+    again.keep_seen("b" * 12, snapshot("gone"))
     again.keep_seen("b" * 12, snapshot())
     seen = content(register, "seen.json")
     assert seen["cameras"].keys() == {"a" * 12, "b" * 12}

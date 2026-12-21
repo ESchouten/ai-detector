@@ -503,23 +503,15 @@ class Register:
         seen.cameras[camera] = snapshot
         seen.suspects = [
             SuspectSighting(
-                id=sighting,
-                given=names.called[sighting],
-                suggested=suggested,
-                quarantined=quarantined,
+                id=sighting, given=names.called[sighting], suggested=suggested
             )
-            for doubted, quarantined in (
-                (known.outliers, True),
-                (known.suspects, False),
-            )
+            for doubted in (known.outliers, known.suspects)
             for sighting, suggested in doubted.items()
             if sighting in names.provided
         ]
-        for individual in snapshot.individuals:
-            seen.last[individual.name] = LastSeen(
-                camera=camera, seen=individual.seen, sighting=individual.sighting
-            )
-        here = {one.name for each in seen.cameras.values() for one in each.individuals}
+        for name in snapshot.names:
+            seen.last[name] = LastSeen(camera=camera, seen=snapshot.updated)
+        here = {name for each in seen.cameras.values() for name in each.names}
         named = here | set(names.called.values())
         seen.last = {name: last for name, last in seen.last.items() if name in named}
         try:

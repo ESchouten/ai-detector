@@ -197,12 +197,9 @@ msgstr "Dosyaları içe aktarmak için AI Detector’ın çalıştığı bilgisa
 #: src/lib/remote/camera.remote.ts
 #: src/lib/remote/identities.remote.ts
 #: src/lib/remote/identities.remote.ts
-#: src/lib/remote/identities.remote.ts
-#: src/lib/remote/identities.remote.ts
 #: src/lib/server/cameras/relocation.ts
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/installation-import/metadata.ts
-#: src/routes/(admin)/identities/+page.server.ts
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Camera"
 msgstr "Kamera"
@@ -3743,29 +3740,13 @@ msgstr "Bir ad veya numara girin."
 msgid "Use at most 40 characters."
 msgstr "En fazla 40 karakter kullanın."
 
-#: src/lib/individuals.ts
-msgid "Keep at least one picture to name."
-msgstr "Adlandırılacak en az bir fotoğraf bırakın."
-
 #: src/lib/server/individuals-folder.ts
 msgid "A picture to name no longer exists. Reload the page."
 msgstr "Adlandırılacak bir fotoğraf artık yok. Sayfayı yeniden yükleyin."
 
-#: src/routes/(admin)/identities/+page.server.ts
-msgid "Reload the page and try again."
-msgstr "Sayfayı yeniden yükleyip tekrar deneyin."
-
 #: src/routes/(admin)/identities/[sighting]/[picture]/+server.ts
 msgid "Picture not found."
 msgstr "Fotoğraf bulunamadı."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Could not save the name"
-msgstr "Ad kaydedilemedi"
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Name sightings from one more day"
-msgstr "Bir günün daha gözlemlerini adlandırın"
 
 #: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/named-identities.svelte
@@ -3820,7 +3801,6 @@ msgstr "Adlandır: {0}"
 msgid "On camera now"
 msgstr "Şu an kamerada"
 
-#: src/lib/components/live-naming.svelte
 #: src/lib/components/live-naming.svelte
 msgid "Could not save the name. Try again."
 msgstr "Ad kaydedilemedi. Tekrar deneyin."
@@ -4422,20 +4402,10 @@ msgstr "{0} üzerinde adlandırılan: çıkan son {2} bireyden {1}."
 msgid "Mark this point"
 msgstr "Bu noktayı işaretle"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Find it by itself"
 msgstr "Kendiliğinden bulunsun"
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Try again."
-msgstr "Tekrar deneyin."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Could not delete"
-msgstr "Silinemedi"
 
 #: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete…"
@@ -4475,11 +4445,6 @@ msgstr "Her ad ve adların altında saklanan tüm resimler kalıcı olarak silin
 msgid "Delete all"
 msgstr "Tümünü sil"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
-msgstr "Adlandırılmış gözlemler ilk gün en az üç saati veya iki günü kapsayana kadar bildirimler yalnızca ad önerir. Ondan sonra emin olunan kimlikleri yazar."
-
-#: src/routes/(admin)/identities/across-cameras.svelte
 #: src/routes/(admin)/storage/+page.svelte
 #: src/routes/(admin)/streams/+page.svelte
 msgid "# unnamed"
@@ -4487,25 +4452,12 @@ msgid_plural "# unnamed"
 msgstr[0] "# adsız"
 msgstr[1] "# adsız"
 
-#: src/routes/(admin)/identities/across-cameras.svelte
-msgid "None seen"
-msgstr "Görülen yok"
-
-#: src/routes/(admin)/identities/across-cameras.svelte
-msgid "Waiting for pictures"
-msgstr "Görüntü bekleniyor"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "# let-out"
 msgid_plural "# let-outs"
 msgstr[0] "# çıkış"
 msgstr[1] "# çıkış"
-
-#. 0: recentMoment(entry.updated)
-#: src/routes/(admin)/identities/across-cameras.svelte
-msgid "Last updated {0}"
-msgstr "Son güncelleme {0}"
 
 #: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Check these names"
@@ -4515,21 +4467,17 @@ msgstr "Bu adları kontrol et"
 msgid "These automatic names look like another individual."
 msgstr "Bu otomatik adlar başka bir hayvana benziyor."
 
-#: src/routes/(admin)/identities/suspect-names.svelte
-msgid "· Held out of matching until checked."
-msgstr "· Kontrol edilene kadar tanımadan hariç tutulur."
-
-#. 0: suspect.given; 1: suspect.suggested
+#. 0: given; 1: suggested
 #: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Named {0} automatically, looks like {1}."
 msgstr "Otomatik ad: {0}, ancak {1} gibi görünüyor."
 
-#. 0: suspect.suggested
+#. 0: suggested
 #: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Change to {0}"
 msgstr "Değiştir: {0}"
 
-#. 0: suspect.given
+#. 0: given
 #: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Keep as {0}"
 msgstr "Koru: {0}"
@@ -4544,7 +4492,7 @@ msgstr "Adı kaldır"
 msgid "Find by name or number"
 msgstr "Ad veya numaraya göre ara"
 
-#. 0: activeCamera
+#. 0: here.label
 #: src/routes/(admin)/identities/named-identities.svelte
 msgid "On {0} now"
 msgstr "Şu an burada: {0}"
@@ -4558,7 +4506,6 @@ msgstr "Eşleşen kimlik yok."
 msgid "Few names on {0}. The camera or exit point may have moved."
 msgstr "Az ad bulundu ({0}). Kamera veya çıkış noktası yerinden oynamış olabilir."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Find again"
 msgstr "Yeniden bul"
@@ -4566,18 +4513,6 @@ msgstr "Yeniden bul"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
 msgstr "Üç günden az günde adlandırılmış bir kimlik daha seyrek tanınır ve kendisine benzeyen birinin adını alabilir. Canlı görüntüde veya bir kayıtta ona dokunun."
-
-#: src/lib/server/individuals-folder.ts
-msgid "This identity no longer exists. Reload the page."
-msgstr "Bu kimlik artık mevcut değil. Sayfayı yenileyin."
-
-#: src/lib/server/individuals-folder.ts
-msgid "Names from an identity provider or reader cannot be renamed."
-msgstr "Bir kimlik sağlayıcıdan veya okuyucudan gelen adlar yeniden adlandırılamaz."
-
-#: src/routes/(admin)/identities/rename-identity-dialog.svelte
-msgid "Could not rename the identity. Try again."
-msgstr "Kimlik yeniden adlandırılamadı. Tekrar deneyin."
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise."
@@ -4595,12 +4530,12 @@ msgstr "İkisi tüm fotoğraflarıyla tek bir kimlik olur. Daha önce alınan ka
 msgid "Recordings made before keep the old name."
 msgstr "Daha önce alınan kayıtlar eski adı korur."
 
-#. 0: name
+#. 0: identity.name
 #: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Rename {0}"
 msgstr "{0} adını değiştir"
 
-#. 0: mergeTarget
+#. 0: merged
 #: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Merge with {0}"
 msgstr "{0} ile birleştir"
@@ -4614,24 +4549,12 @@ msgid "Names could not be given to this recording."
 msgstr "Bu kayda ad verilemedi."
 
 #: src/routes/(admin)/identities/+page.svelte
-msgid "Name a second identity"
-msgstr "İkinci bir kimlik adlandırın"
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Alerts only suggest names until at least two identities have names."
-msgstr "En az iki kimlik adlandırılana kadar uyarılar yalnızca ad önerir."
-
-#: src/routes/(admin)/identities/+page.svelte
 msgid "Automatic naming is waiting"
 msgstr "Otomatik adlandırma bekliyor"
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Alerts only suggest names for now. The named pictures do not yet tell the identities apart surely enough. Name more of them on other days."
 msgstr "Uyarılar şimdilik yalnızca ad öneriyor. Adlandırılan fotoğraflar kimlikleri henüz yeterince güvenle ayıramıyor. Başka günlerde daha fazlasını adlandırın."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Night naming is waiting"
-msgstr "Gece adlandırma bekliyor"
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "At night, alerts only suggest names for now. Naming some at night helps."
@@ -4667,15 +4590,10 @@ msgstr "Bu kimlik ön ayarı konumlarda kimseyi adlandırmaz."
 msgid "Nobody has a name yet. Tap one in the live picture."
 msgstr "Henüz kimsenin adı yok. Canlı görüntüde birine dokunun."
 
-#: src/routes/(admin)/identities/across-cameras.svelte
-msgid "Across cameras"
-msgstr "Tüm kameralarda"
-
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
 msgstr "Adlandırılmış her kimliğin fotoğraflarını ve adlarını içeren bir manifest dosyasını tek bir ZIP dosyası olarak indirin."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Not on this camera"
 msgstr "Bu kamerada değil"
@@ -4698,7 +4616,7 @@ msgstr "{0}: sizin tarafınızdan işaretlendi"
 msgid "{0}: found by itself"
 msgstr "{0}: kendiliğinden bulundu"
 
-#. 0: camera.label; 1: plural(place.finding[camera.id] ?? 0, [ '# let-out', '# let-outs' ])
+#. 0: camera.label; 1: plural(counted, ['# let-out', '# let-outs'])
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "{0}: looking, {1} so far"
 msgstr "{0}: aranıyor, şimdiye kadar {1}"
@@ -4718,14 +4636,10 @@ msgid "No place of the identity provider is on a camera yet. Choose a camera for
 msgstr "Kimlik sağlayıcısının hiçbir yeri henüz bir kamerada değil. Aşağıda her yer için bir kamera seçin."
 
 #: src/routes/(admin)/identities/+page.svelte
-msgid "Day naming is waiting"
-msgstr "Gündüz adlandırma bekliyor"
-
-#: src/routes/(admin)/identities/+page.svelte
 msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
 msgstr "Gündüzleri uyarılar şimdilik yalnızca ad öneriyor. Gün ışığında birkaç tanesini adlandırmak yardımcı olur."
 
-#. 0: place.name; 1: plural(counted, ['# let-out', '# let-outs'])
+#. 0: place.name; 1: plural(used.counted, ['# let-out', '# let-outs'])
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Looking for where individuals come out of {0} on this camera: {1} so far. Tap where one comes out to mark it yourself."
 msgstr "Bu kamerada bireylerin {0} adlı yerden çıktığı nokta aranıyor: şimdiye kadar {1}. Kendiniz işaretlemek için birinin çıktığı yere dokunun."
@@ -4770,3 +4684,7 @@ msgstr "Görüntüden okunan adlar"
 #: src/routes/(admin)/identities/name-readers.svelte
 msgid "A name an individual carries on itself, such as the number on an ear tag, can be read from a camera’s picture and is then its name. Turn this on for the cameras that see the individuals from close by: the characters have to stand large enough in the picture to be read."
 msgstr "Bir bireyin üzerinde taşıdığı ad, örneğin kulak küpesindeki numara, kamera görüntüsünden okunabilir ve o zaman onun adı olur. Bunu bireyleri yakından gören kameralar için açın: karakterlerin okunabilmesi için görüntüde yeterince büyük olması gerekir."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Could not save the change. Try again."
+msgstr "Değişiklik kaydedilemedi. Tekrar deneyin."

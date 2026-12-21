@@ -363,11 +363,7 @@ def test_who_is_on_a_camera_is_written_for_the_web_application(tmp_path):
     seen = content(register, "seen.json")
     assert (seen["version"], seen["threshold"] is not None) == (1, True)
     here = seen["cameras"][camera]
-    assert {one["name"]: one["since"] for one in here["individuals"]} == {
-        "15": "2026-10-01T12:00:00",
-        "87": "2026-10-01T12:00:00",
-    }
-    assert here["unnamed"] == 1
+    assert (here["names"], here["unnamed"]) == (["15", "87"], 1)
     assert set(seen["last"]) == {"15", "87"}
     assert seen["last"]["15"]["camera"] == camera
 
@@ -377,7 +373,7 @@ def test_who_is_on_a_camera_is_written_for_the_web_application(tmp_path):
     seen = content(register, "seen.json")
     assert seen["cameras"][camera] == {
         "updated": "2026-10-01T12:00:40",
-        "individuals": [],
+        "names": [],
         "unnamed": 0,
     }
     assert set(seen["last"]) == {"15", "87"}

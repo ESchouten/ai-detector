@@ -1046,9 +1046,13 @@ def test_gray_wait_false_keeps_previous_gallery_and_avoids_colour_fallback(
         ids.append(sid)
     known1 = register.known()
     blocked = Event()
-    monkeypatch.setattr(register, "_build_gray", lambda _known: blocked.wait(2))
+    late = []
+    monkeypatch.setattr(
+        register, "_build_gray", lambda _known: late.append(not blocked.wait(5))
+    )
     # First monochrome lookup before any grey gallery exists returns None and
-    # must not match against the colour gallery.
+    # must not match against the colour gallery, nor wait for the grey one
+    # being built.
     assert register.gray(known1, wait=False) is None
     identifier = TrackIdentifier(register)
     mono_sighting = crops_module.Sighting(
@@ -1066,11 +1070,12 @@ def test_gray_wait_false_keeps_previous_gallery_and_avoids_colour_fallback(
     )
     assert not decided[1].recognised
     blocked.set()
-    register._thresholds.shutdown(wait=True)
+    register._galleries.shutdown(wait=True)
+    assert late == [False]
 
     # Once a grey gallery is cached, a new signature serves the previous grey
     # gallery while refreshing in the background.
-    register._thresholds = ThreadPoolExecutor(max_workers=1)
+    register._galleries = ThreadPoolExecutor(max_workers=1)
     cached_gallery = Gallery.of(())
     register._gray_cache = ((0, 0, 0), cached_gallery, 0.42)
     monkeypatch.setattr(register, "_refresh_gray", lambda _known: None)
@@ -1774,49 +1779,205 @@ def test_gray_threshold_enforces_joint_precision_and_post_quarantine_centre(
     reg.close()
 
 
-def test_async_rebuilt_colour_gallery_publishes_unset_threshold_until_ready(
+def _provide(reg, ident, day, colour, place, cow_name, event_id):
+    [ind] = ident.identify(event(day, [(day, colour, place)]), event_id)
+    reg.provide(ind.sighting, Given(name=cow_name, by="robot1"))
+    return ind.sighting
+
+
+def _held(monkeypatch, first, later, held=1):
+    """Thresholds for `calibrate` to give a gallery that is large with two
+    sightings, the `held` one only once released."""
+    entered, release, asked = Event(), Event(), []
+
+    def calibrate(sightings, *_a, **_k):
+        if len(sightings) < 2:
+            return Calibration(None)
+        asked.append(len(sightings))
+        if len(asked) == held:
+            entered.set()
+            release.wait(timeout=5.0)
+        return Calibration(first if len(asked) == 1 else later)
+
+    monkeypatch.setattr(register_module, "calibrate", calibrate)
+    return entered, release, asked
+
+
+def test_large_gallery_keeps_its_threshold_until_the_next_is_calculated(
     tmp_path, monkeypatch
 ):
     reg = register_of(tmp_path)
     ident = TrackIdentifier(reg)
     monkeypatch.setattr(register_module, "SYNC_THRESHOLD_MAX", 1)
-
+    entered, release, asked = _held(monkeypatch, 0.42, 0.66, held=2)
     for day in (1, 2):
-        [ind] = ident.identify(
-            event(day, [(day, (0, 0, 255), PLACES[0])]),
-            f"{day:02d}" + "a" * 30,
+        _provide(
+            reg, ident, day, (0, 0, 255), PLACES[0], "412", f"{day:02d}" + "a" * 30
         )
-        reg.provide(ind.sighting, Given(name="412", by="robot1"))
-
-    # First calibrate completes to 0.42.
-    monkeypatch.setattr(
-        register_module, "calibrate", lambda *_a, **_k: Calibration(0.42)
-    )
     reg.known()
-    reg._thresholds.submit(lambda: None).result(timeout=5.0)
-    calibrated = reg.known()
-    assert calibrated.threshold == pytest.approx(0.42)
+    reg.flush()
+    calculated = reg.known()
+    assert calculated.threshold == pytest.approx(0.42)
 
-    # Now hold the next calibration job: a genuinely changed colour gallery must
-    # publish threshold=None rather than reusing stale 0.42 until ready.
-    entered, release = Event(), Event()
-
-    def slow_calibrate(*_a, **_k):
-        entered.set()
-        release.wait(timeout=5.0)
-        return Calibration(0.66)
-
-    monkeypatch.setattr(register_module, "calibrate", slow_calibrate)
-    [extra] = ident.identify(event(3, [(3, (255, 0, 0), PLACES[1])]), "b" * 32)
-    reg.provide(extra.sighting, Given(name="803", by="robot1"))
+    # Half as many sightings again: calculated again, and 0.42 stands meanwhile.
+    _provide(reg, ident, 3, (255, 0, 0), PLACES[1], "803", "b" * 32)
     pending = reg.known()
-    assert pending.gallery is not calibrated.gallery
-    assert pending.threshold is None
+    assert pending.gallery is not calculated.gallery
+    assert pending.threshold == pytest.approx(0.42)
+    assert entered.wait(timeout=5.0)
+
+    # A sighting that comes meanwhile neither undoes that calculation nor,
+    # being too few, asks for another.
+    monkeypatch.setattr(register_module, "RECALCULATE_SHARE", 1.0)
+    _provide(reg, ident, 4, (0, 0, 255), PLACES[0], "412", "c" * 32)
+    newest = reg.known()
+    assert newest.gallery is not pending.gallery
+    assert newest.threshold == pytest.approx(0.42)
+    release.set()
+    reg.flush()
+    assert reg.known().gallery is newest.gallery
+    assert reg.known().threshold == pytest.approx(0.66)
+    assert asked == [2, 3]
+    reg.close()
+
+
+def test_a_person_changing_a_name_has_a_large_gallerys_threshold_calculated_again(
+    tmp_path, monkeypatch, caplog
+):
+    reg = register_of(tmp_path)
+    ident = TrackIdentifier(reg)
+    monkeypatch.setattr(register_module, "SYNC_THRESHOLD_MAX", 1)
+    monkeypatch.setattr(register_module, "RECALCULATE_SHARE", 1.0)
+    entered, release, asked = _held(monkeypatch, 0.11, 0.77)
+    sightings = [
+        _provide(
+            reg, ident, day, (0, 0, 255), PLACES[0], "412", f"{day:02d}" + "a" * 30
+        )
+        for day in (1, 2)
+    ]
+    reg.known()
+    assert entered.wait(timeout=5.0)
+
+    # What was being calculated is given up, for it asked with the old name.
+    with caplog.at_level(logging.INFO):
+        name(reg, {sightings[1]: "803"})
+        assert reg.known().threshold is None
+        release.set()
+        reg.flush()
+    assert reg.known().threshold == pytest.approx(0.77)
+    assert asked == [2, 2]
+    assert "0.110" not in caplog.text
+    reg.close()
+
+
+def test_large_gallery_starts_with_the_threshold_an_earlier_run_calculated(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(register_module, "SYNC_THRESHOLD_MAX", 1)
+    entered, release, _ = _held(monkeypatch, 0.42, 0.55, held=2)
+    first = register_of(tmp_path)
+    ident = TrackIdentifier(first)
+    for day in (1, 2):
+        _provide(
+            first, ident, day, (0, 0, 255), PLACES[0], "412", f"{day:02d}" + "a" * 30
+        )
+    first.known()
+    first.flush()
+    first.close()
+
+    # It stands while this run calculates its own.
+    again = register_of(tmp_path)
+    assert again.known().threshold == pytest.approx(0.42)
     assert entered.wait(timeout=5.0)
     release.set()
-    reg._thresholds.submit(lambda: None).result(timeout=5.0)
-    assert reg.known().threshold == pytest.approx(0.66)
+    again.flush()
+    assert again.known().threshold == pytest.approx(0.55)
+    again.close()
+
+    # One for another precision, or a file that cannot be read, is not used.
+    other = register_of(tmp_path, precision=0.9)
+    assert other.known().threshold is None
+    other.close()
+    (tmp_path / "individuals" / "thresholds.json").write_text("{", encoding="utf-8")
+    damaged = register_of(tmp_path)
+    assert damaged.known().threshold is None
+    damaged.close()
+
+
+def test_closing_gives_up_a_threshold_being_calculated(tmp_path, monkeypatch):
+    monkeypatch.setattr(register_module, "SYNC_THRESHOLD_MAX", 1)
+    reg = register_of(tmp_path)
+    ident = TrackIdentifier(reg)
+    entered = Event()
+
+    def calibrate(*_a, **_k):
+        entered.set()
+        reg._closing.wait(timeout=5.0)
+        return Calibration(0.42)
+
+    for day in (1, 2):
+        _provide(
+            reg, ident, day, (0, 0, 255), PLACES[0], "412", f"{day:02d}" + "a" * 30
+        )
+    monkeypatch.setattr(register_module, "calibrate", calibrate)
+    reg.known()
+    assert entered.wait(timeout=5.0)
     reg.close()
+    assert reg.latest.threshold is None
+    assert not (reg.directory / "thresholds.json").exists()
+
+
+def _infrared_sighting(register, number, cow_name):
+    vectors = np.zeros((1, 4), np.float32)
+    vectors[0, number] = 1.0
+    register.save(
+        SightingRecord(
+            id=f"{number:032x}",
+            camera="a" * 12,
+            label="cow",
+            track=number + 1,
+            seen=f"2026-10-0{number + 1}T12:00:00",
+            crops=1,
+            monochrome=True,
+        ),
+        [np.full((32, 32, 3), 80, np.uint8)],
+        vectors,
+        Given(name=cow_name, by="person"),
+    )
+
+
+def test_large_infrared_gallery_is_ready_before_its_threshold_is_calculated(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(register_module, "SYNC_THRESHOLD_MAX", 1)
+    monkeypatch.setattr(register_module, "RECALCULATE_SHARE", 1.0)
+    entered, release, asked = _held(monkeypatch, 0.42, 0.66)
+    register = register_of(tmp_path)
+    _infrared_sighting(register, 0, "10")
+    _infrared_sighting(register, 1, "20")
+
+    # An event's names do not wait for the threshold, which is calculated behind.
+    gallery, threshold = register.gray(register.known(), wait=True)
+    assert set(gallery.names) == {"10", "20"}
+    assert threshold is None
+    assert entered.wait(timeout=5.0)
+
+    # Nor does the next gallery, built for live pictures, which has a new name.
+    _infrared_sighting(register, 2, "30")
+    newer = register.known()
+    assert register.gray(newer, wait=False) == (gallery, None)
+    register._galleries.submit(lambda: None).result(timeout=5.0)
+    gallery, threshold = register.gray(newer, wait=False)
+    assert set(gallery.names) == {"10", "20", "30"}
+    assert threshold is None
+
+    # The threshold then serves that gallery, and one sighting more asked for
+    # no other.
+    release.set()
+    register.flush()
+    assert register.gray(newer, wait=False) == (gallery, 0.42)
+    assert asked == [2]
+    register.close()
 
 
 def test_quarantine_excludes_outliers_before_thinning_later_vectors(

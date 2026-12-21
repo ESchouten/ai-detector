@@ -10,8 +10,9 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import partial
 from pathlib import Path
-from threading import Lock
+from threading import Event, Lock
 from time import monotonic, sleep
 from uuid import uuid4
 
@@ -47,6 +48,7 @@ from aidetector.adapters.individuals.records import (
     SightingRecord,
     SuspectSighting,
     Tally,
+    ThresholdsFile,
 )
 from aidetector.adapters.individuals.scoring import (
     QUERY_CROPS_MAX,
@@ -80,8 +82,13 @@ CROSS_DAY_SHARE = 0.5
 # calibration enforces the target precision on native infrared queries alone,
 # preventing easier grey-converted daytime sightings from masking IR errors.
 GRAY_MONO_ASK_MIN = 20
-# Above this many named sightings, recompute the naming threshold off the lock.
+# Above this many named sightings a gallery is large: its naming threshold
+# takes minutes, so it is calculated off the locks and the last one stands
+# until then.
 SYNC_THRESHOLD_MAX = 50
+# By what share a large gallery's named sightings must have grown or shrunk
+# before its threshold is calculated again without a person changing a name.
+RECALCULATE_SHARE = 0.1
 # Pictures the likeness model is given at once.
 BATCH = 16
 # Maximum `later` vectors kept in memory per named individual; older/excess rows
@@ -149,6 +156,29 @@ class Known:
 
 
 NOTHING_KNOWN = Known(None, {}, Gallery.of(()), None)
+
+
+def _said(known: Known) -> tuple[int, int] | None:
+    """What people had said when `known` was read: the modification time and
+    size of names.json, which only they write."""
+    return None if known.signature is None else known.signature[:2]
+
+
+@dataclass
+class _Large:
+    """The colour or the infrared greyscale gallery when it is large, as the
+    thresholds' thread sees it."""
+
+    kind: str
+    # The threshold last calculated, by an earlier run to start with: it
+    # stands until the next is.
+    threshold: float | None
+    # What it was calculated from: what people had said and how many named
+    # sightings.
+    calculated: tuple[tuple[int, int] | None, int] = (None, 0)
+    # What the last gallery built asks of that thread, until it takes it:
+    # those before it would only fill memory.
+    waiting: Callable[[], None] | None = None
 
 
 def _comparable(vectors: NDArray[np.floating]) -> bool:
@@ -328,6 +358,7 @@ def _gray_threshold(
     calibration_named: Sequence[NamedSighting],
     monochrome_ids: Collection[str],
     precision: float,
+    stopped: Callable[[], bool] = lambda: False,
 ) -> tuple[float | None, Calibration | None, str]:
     """Enforce `precision` on natively monochrome infrared queries alongside
     pooled greyscale queries once at least `GRAY_MONO_ASK_MIN` distinct native
@@ -350,7 +381,7 @@ def _gray_threshold(
         replace(sighting, asks=sighting.asks and sighting.id in monochrome_ids)
         for sighting in calibration_named
     ]
-    mono_calibration = calibrate(mono_named, precision)
+    mono_calibration = calibrate(mono_named, precision, stopped=stopped)
     if not mono_calibration.answers or mono_calibration.threshold is None:
         return None, mono_calibration, "native infrared"
     joint = _joint_threshold(
@@ -369,6 +400,21 @@ def _gray_threshold(
         )
         return None, None, "infrared"
     return joint, calibration, "infrared"
+
+
+def _calculated_gray_threshold(
+    named: Sequence[NamedSighting],
+    monochrome_ids: Collection[str],
+    precision: float,
+    stopped: Callable[[], bool] = lambda: False,
+) -> float | None:
+    """A greyscale gallery's threshold, calculated from its named sightings."""
+    calibration = calibrate(named, precision, stopped=stopped)
+    threshold, logged, kind = _gray_threshold(
+        calibration, named, monochrome_ids, precision, stopped
+    )
+    _log_unset_threshold(kind, logged, named, precision)
+    return threshold
 
 
 def _log_unset_threshold(
@@ -533,14 +579,20 @@ class Register:
         self._vectors_rev: dict[str, int] = {}
         self._later_rev: dict[str, int] = {}
         self._richer = 0
-        # Background threshold recomputation (for large galleries) and lazy
-        # greyscale gallery builds for monochrome infrared matching.
+        # Background threshold recomputation (for large galleries), and lazy
+        # greyscale gallery builds for monochrome infrared matching on a
+        # thread of their own, which never waits for a threshold.
         self._thresholds = ThreadPoolExecutor(
             1, thread_name_prefix="individuals-threshold"
+        )
+        self._galleries = ThreadPoolExecutor(
+            1, thread_name_prefix="individuals-gallery"
         )
         self._gray_lock = Lock()
         self._gray_cache: GrayCache | None = None
         self._gray_pending: tuple[int, int, int] | None = None
+        self._colour, self._infrared = self._large()
+        self._closing = Event()
         # Latest greyscale-gallery flags (guarded by `self._lock`) so daytime
         # reloads caused by new colour namings do not drop them from seen.json.
         self._gray_outliers: frozenset[str] = frozenset()
@@ -558,6 +610,89 @@ class Register:
     @property
     def sightings(self) -> Path:
         return self.directory / "sightings"
+
+    def _large(self) -> tuple[_Large, _Large]:
+        """The large galleries, with the thresholds an earlier run calculated
+        when it had this model and precision."""
+        try:
+            kept = ThresholdsFile.model_validate_json(
+                (self.directory / "thresholds.json").read_bytes()
+            )
+        except (OSError, ValidationError):
+            kept = None
+        if (
+            kept is None
+            or self.model is None
+            or (kept.model, kept.precision) != (self.model.key, self.precision)
+        ):
+            return _Large("colour", None), _Large("infrared", None)
+        return _Large("colour", kept.colour), _Large("infrared", kept.infrared)
+
+    def _ask(self, large: _Large, asked: Callable[[], None]) -> None:
+        """Have the thresholds' thread do what a large gallery just built asks,
+        caller holding `self._lock`."""
+        large.waiting = asked
+        self._thresholds.submit(self._answer, large).add_done_callback(
+            _report_threshold_failure
+        )
+
+    def _answer(self, large: _Large) -> None:
+        with self._lock:
+            asked, large.waiting = large.waiting, None
+        if asked is not None:
+            asked()
+
+    def _calculate(
+        self,
+        large: _Large,
+        known: Known,
+        count: int,
+        threshold_of: Callable[[Callable[[], bool]], float | None],
+    ) -> bool:
+        """On the thresholds' thread, calculate the threshold of a large
+        gallery with `count` named sightings when that is due: after a person
+        changed a name, and once the sightings grew or shrank by
+        `RECALCULATE_SHARE`, for a few more hardly move it. It is given up
+        when a person changes a name meanwhile or the register closes. Says
+        whether `large` has a new threshold."""
+        assert self.model is not None
+        said = _said(known)
+
+        def stopped() -> bool:
+            with self._lock:
+                return self._closing.is_set() or _said(self._known) != said
+
+        before, counted = large.calculated
+        if stopped() or (
+            before == said and abs(count - counted) < RECALCULATE_SHARE * counted
+        ):
+            return False
+        large.calculated = said, count
+        logger.info(
+            "Calculating the %s naming threshold from %d sighting(s)",
+            large.kind,
+            count,
+        )
+        threshold = threshold_of(stopped)
+        if stopped():
+            return False
+        large.threshold = threshold
+        kept = ThresholdsFile(
+            model=self.model.key,
+            precision=self.precision,
+            colour=self._colour.threshold,
+            infrared=self._infrared.threshold,
+        )
+        try:
+            _write_json(self.directory / "thresholds.json", kept.model_dump_json())
+        except OSError as error:
+            logger.warning("Cannot keep the naming thresholds: %s", error)
+        logger.info(
+            "The %s naming threshold is %s",
+            large.kind,
+            "not set" if threshold is None else f"{threshold:.3f}",
+        )
+        return True
 
     def _record(self, sighting_id: str) -> SightingRecord | None:
         cached = self._records.get(sighting_id)
@@ -721,12 +856,8 @@ class Register:
         calibration_named = _calibration_sightings(clean_named, seen_by_id)
         # Centre on the clean named sightings so live IR scores match calibration.
         gallery = Gallery.of(clean_named)
-        calibration = calibrate(calibration_named, self.precision)
-        threshold, logged_calibration, log_kind = _gray_threshold(
-            calibration, calibration_named, monochrome_ids, self.precision
-        )
-        _log_unset_threshold(
-            log_kind, logged_calibration, calibration_named, self.precision
+        threshold = self._gray_gallery_threshold(
+            known, calibration_named, monochrome_ids
         )
         gray_suspects = _to_suspect_records(
             find_suspects(
@@ -771,6 +902,48 @@ class Register:
         )
         return gallery, threshold
 
+    def _gray_gallery_threshold(
+        self,
+        known: Known,
+        named: Sequence[NamedSighting],
+        monochrome_ids: Collection[str],
+    ) -> float | None:
+        """A greyscale gallery's threshold: calculated here for a small one,
+        while a large one keeps the last until `_set_gray_threshold` has another."""
+        if len(named) > SYNC_THRESHOLD_MAX:
+            with self._lock:
+                self._ask(
+                    self._infrared,
+                    partial(self._set_gray_threshold, known, named, monochrome_ids),
+                )
+        else:
+            self._infrared.threshold = _calculated_gray_threshold(
+                named, monochrome_ids, self.precision
+            )
+        return self._infrared.threshold
+
+    def _set_gray_threshold(
+        self,
+        known: Known,
+        named: Sequence[NamedSighting],
+        monochrome_ids: Collection[str],
+    ) -> None:
+        """Give the greyscale gallery of the moment the threshold calculated
+        from a large one's sightings, when one is due (see `_calculate`)."""
+        if self._calculate(
+            self._infrared,
+            known,
+            len(named),
+            partial(_calculated_gray_threshold, named, monochrome_ids, self.precision),
+        ):
+            with self._gray_lock:
+                if (cached := self._gray_cache) is not None:
+                    self._gray_cache = (
+                        *cached[:2],
+                        self._infrared.threshold,
+                        cached[3],
+                    )
+
     def _refresh_gray(self, known: Known) -> None:
         with self._gray_lock:
             try:
@@ -791,7 +964,8 @@ class Register:
         tracks against colour and infrared sightings alike. Built lazily on
         first infrared query; for large galleries with `wait=False`, refreshed in
         the background while returning the last greyscale gallery when one is
-        already cached (never falling back to the colour gallery)."""
+        already cached (never falling back to the colour gallery), without
+        waiting for a gallery that is being built."""
         if self.model is None or not known.names:
             with self._gray_lock:
                 self._gray_cache = None
@@ -799,18 +973,23 @@ class Register:
                 self._gray_outliers = frozenset()
                 self._gray_suspects = ()
             return None
+        cached = self._gray_cache
+        if cached is not None and cached[0] == known.signature:
+            return cached[1], cached[2]
+        if not wait and len(known.names) > SYNC_THRESHOLD_MAX:
+            if self._gray_lock.acquire(blocking=False):
+                try:
+                    if self._gray_pending != known.signature:
+                        self._gray_pending = known.signature
+                        self._galleries.submit(
+                            self._refresh_gray, known
+                        ).add_done_callback(_report_threshold_failure)
+                finally:
+                    self._gray_lock.release()
+            return None if cached is None else (cached[1], cached[2])
         with self._gray_lock:
             if self._gray_cache is not None and self._gray_cache[0] == known.signature:
                 return self._gray_cache[1], self._gray_cache[2]
-            if not wait and len(known.names) > SYNC_THRESHOLD_MAX:
-                if self._gray_pending != known.signature:
-                    self._gray_pending = known.signature
-                    self._thresholds.submit(
-                        self._refresh_gray, known
-                    ).add_done_callback(_report_threshold_failure)
-                if self._gray_cache is not None:
-                    return self._gray_cache[1], self._gray_cache[2]
-                return None
             return self._build_gray(known)
 
     def gray_seen(self) -> GraySeen | None:
@@ -979,7 +1158,10 @@ class Register:
         gallery = Gallery.of(named)
         async_threshold = len(named) > SYNC_THRESHOLD_MAX
         calibration = None if async_threshold else calibrate(named, self.precision)
-        threshold = None if calibration is None else calibration.threshold
+        if calibration is not None:
+            self._colour.threshold = calibration.threshold
+        # A large gallery keeps the last until `_set_threshold` has another.
+        threshold = self._colour.threshold
         colour_suspects = _to_suspect_records(
             find_suspects(
                 named,
@@ -990,6 +1172,17 @@ class Register:
                 SUSPECTS_MAX,
             )
         )
+        if async_threshold:
+            # Those a threshold finds stay listed until `_set_threshold` has
+            # looked for them in this gallery.
+            colour_suspects = _merge_suspects(
+                colour_suspects,
+                tuple(
+                    item
+                    for item in self._known.colour_suspects
+                    if not item.quarantined and item.id in state.provided
+                ),
+            )
         logger.info(
             "Named individuals: %d from %d colour sighting(s) and %d later picture(s)"
             "%s; naming threshold %s",
@@ -1002,8 +1195,7 @@ class Register:
             f" ({monochrome_count} monochrome sighting(s) kept for infrared matching)"
             if monochrome_count
             else "",
-            f"{'not set yet' if threshold is None else f'{threshold:.3f}'}"
-            f"{' until recalculated' if async_threshold else ''}",
+            "not set yet" if threshold is None else f"{threshold:.3f}",
         )
         _log_unset_threshold("colour", calibration, named, self.precision)
         colour_quarantined = frozenset(item.id for item in outliers)
@@ -1023,9 +1215,9 @@ class Register:
             state.unnamed,
         )
         if async_threshold:
-            self._thresholds.submit(
-                self._set_threshold, known, named, outliers
-            ).add_done_callback(_report_threshold_failure)
+            self._ask(
+                self._colour, partial(self._set_threshold, known, named, outliers)
+            )
         return known
 
     def _load(self) -> Known:
@@ -1124,12 +1316,22 @@ class Register:
         named: Sequence[NamedSighting],
         outliers: Sequence[Outlier],
     ) -> None:
-        """Recompute the embedding threshold off `self._lock` for large galleries."""
+        """Off `self._lock`, for a large gallery: give the gallery of the moment
+        the threshold calculated from this one's sightings, when one is due
+        (see `_calculate`), and look for the suspects the threshold finds here."""
+
+        def calculated(stopped: Callable[[], bool]) -> float | None:
+            calibration = calibrate(named, self.precision, stopped=stopped)
+            _log_unset_threshold("colour", calibration, named, self.precision)
+            return calibration.threshold
+
+        if self._calculate(self._colour, known, len(named), calculated):
+            with self._lock:
+                self._known = replace(self._known, threshold=self._colour.threshold)
         with self._lock:
             if self._known.gallery is not known.gallery:
                 return
-        calibration = calibrate(named, self.precision)
-        threshold = calibration.threshold
+            threshold = self._known.threshold
         colour_suspects = _to_suspect_records(
             find_suspects(
                 named, known.provided, known.gallery, threshold, outliers, SUSPECTS_MAX
@@ -1143,18 +1345,11 @@ class Register:
             )
             self._known = replace(
                 self._known,
-                threshold=threshold,
                 suspects=_merge_suspects(colour_suspects, gray_suspects),
                 quarantined=self._known.colour_quarantined
                 | (self._gray_outliers & self._known.provided),
                 colour_suspects=colour_suspects,
             )
-        logger.info(
-            "Naming threshold updated to %s (%d sighting(s))",
-            "not set yet" if threshold is None else f"{threshold:.3f}",
-            len(named),
-        )
-        _log_unset_threshold("colour", calibration, named, self.precision)
 
     def _refresh(self) -> Known:
         try:
@@ -1689,15 +1884,18 @@ class Register:
             self._dirty = False
             self._tidied = monotonic()
         self.tidy()
+        self._galleries.submit(lambda: None).result()
         self._thresholds.submit(lambda: None).result()
 
     def close(self) -> None:
+        self._closing.set()
         try:
             self.flush()
         except IdentificationUnavailable as error:
             logger.error("Cleaning up sightings failed: %s", error)
         finally:
             self._work.shutdown()
+            self._galleries.shutdown()
             self._thresholds.shutdown()
             self._reading.shutdown()
 

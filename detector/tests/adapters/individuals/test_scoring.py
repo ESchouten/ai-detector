@@ -1367,3 +1367,16 @@ def test_calibrate_fold_cache_preserves_exact_answers_while_reusing_folds(monkey
     # 3 sessions * 25 draws = 75 uncached builds; only 4 unique 1-stranger sets per session.
     assert uncached_builds == 75
     assert cached_builds == 12
+
+
+def test_a_stopped_threshold_calculation_gives_up_without_a_threshold():
+    sightings = herd(range(1, 6))
+    assert calibrate(sightings, 0.9).threshold is not None
+    asked = []
+
+    def stopped():
+        asked.append(True)
+        return len(asked) > 2
+
+    assert calibrate(sightings, 0.9, stopped=stopped) == Calibration(None)
+    assert len(asked) == 3

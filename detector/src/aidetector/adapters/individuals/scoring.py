@@ -1286,9 +1286,11 @@ def calibrate(
     precision: float,
     seed: int = 1,
     compare: Callable[[NamedSighting, Gallery], NDArray[np.float32]] = by_embedding,
+    stopped: Callable[[], bool] = lambda: False,
 ) -> Calibration:
     """Compute the self-set naming threshold together with the fold answers
-    scored to choose it (see `self_set_threshold`)."""
+    scored to choose it (see `self_set_threshold`). Once `stopped` says so,
+    asked before every gallery, it gives up and has no threshold."""
     sessions = sorted({sighting.session for sighting in sightings})
     if len(sessions) < 2:
         return Calibration(None)
@@ -1327,6 +1329,8 @@ def calibrate(
         # comparison still runs for every draw.
         scored: dict[frozenset[str], list[CalibrationAnswer]] = {}
         for strangers in _withheld_folds(candidates, seed, session):
+            if stopped():
+                return Calibration(None)
             if (
                 compare is by_embedding
                 and (cached := scored.get(strangers)) is not None

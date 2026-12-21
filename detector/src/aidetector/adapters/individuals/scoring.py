@@ -129,19 +129,45 @@ def _sighting_mean(vectors: NDArray[np.floating]) -> NDArray[np.float64] | None:
     return vectors[usable].mean(axis=0, dtype=np.float64)
 
 
-def _deviations(sightings: Sequence[NamedSighting]) -> dict[str, NDArray[np.float64]]:
-    """For each individual named on more than one occasion, how her sightings
-    differ from her mean one. Names are in the order they first appear."""
-    means: defaultdict[str, list[NDArray[np.float64]]] = defaultdict(list)
+def _centre_and_deviations(
+    sightings: Sequence[NamedSighting],
+) -> tuple[NDArray[np.floating], dict[str, NDArray[np.float64]]]:
+    """Compute the mean sighting and per-individual sighting deviations in one pass."""
+    all_means: list[NDArray[np.float64]] = []
+    by_name: defaultdict[str, list[NDArray[np.float64]]] = defaultdict(list)
     for sighting in sightings:
         mean = _sighting_mean(sighting.vectors)
         if mean is not None:
-            means[sighting.name].append(mean)
-    return {
+            all_means.append(mean)
+            by_name[sighting.name].append(mean)
+    if all_means:
+        centre: NDArray[np.floating] = np.mean(all_means, axis=0)
+    else:
+        width = sightings[0].vectors.shape[1] if sightings else 0
+        centre = np.zeros(width, np.float32)
+    deviations = {
         name: np.stack(own) - np.mean(own, axis=0)
-        for name, own in means.items()
+        for name, own in by_name.items()
         if len(own) > 1
     }
+    return centre, deviations
+
+
+def _deviations(sightings: Sequence[NamedSighting]) -> dict[str, NDArray[np.float64]]:
+    """For each individual named on more than one occasion, how her sightings
+    differ from her mean one. Names are in the order they first appear."""
+    return _centre_and_deviations(sightings)[1]
+
+
+def _concat_known(ordered: Sequence[NamedSighting]) -> Vectors:
+    """Concatenate every sighting's initial and `later` embeddings in one pass
+    without allocating intermediate per-sighting `known` arrays."""
+    parts: list[Vectors] = []
+    for sighting in ordered:
+        parts.append(sighting.vectors)
+        if sighting.later is not None and len(sighting.later):
+            parts.append(sighting.later)
+    return np.concatenate(parts)
 
 
 def _centred_l2(vectors: Vectors, centre: NDArray[np.float64]) -> Vectors:
@@ -169,6 +195,7 @@ class Adaptation:
     centre: NDArray[np.float64]
     directions: NDArray[np.float64]
     factors: NDArray[np.float64]
+    _dense: NDArray[np.float32] | None = field(default=None, repr=False, compare=False)
     _centre32: NDArray[np.float32] = field(init=False, repr=False, compare=False)
     _transform32: NDArray[np.float32] | None = field(
         init=False, repr=False, compare=False
@@ -181,6 +208,11 @@ class Adaptation:
     def __post_init__(self) -> None:
         dims, rank = self.directions.shape
         object.__setattr__(self, "_centre32", self.centre.astype(np.float32))
+        if self._dense is not None:
+            object.__setattr__(self, "_transform32", self._dense)
+            object.__setattr__(self, "_dirs32", None)
+            object.__setattr__(self, "_scaled_dirs32", None)
+            return
         # Choose dense vs low-rank strictly from (rank, dims) — never batch
         # size — so live queries and batched calibration apply the same float32
         # operator.
@@ -212,15 +244,35 @@ class Adaptation:
 
     @classmethod
     def learnt(
-        cls, parts: Sequence[NDArray[np.float64]], centre: NDArray[np.floating]
+        cls,
+        parts: Sequence[NDArray[np.float64]],
+        centre: NDArray[np.floating],
+        *,
+        symmetric: bool = True,
     ) -> Adaptation | None:
-        """Learnt from how each individual's sightings differ (`_deviations`)."""
+        """Learnt from how each individual's sightings differ (`_deviations`).
+
+        When `symmetric` is False and the within-individual Gram matrix is full
+        rank, uses an upper-triangular Cholesky factor `R = L^{-T}` (which
+        preserves every cosine similarity of `A^{-1/2}` while avoiding an
+        O(D^3) eigendecomposition), falling back to `eigh` when rank-deficient.
+        """
         if not parts:
             return None
         deviations = np.concatenate(parts)
         rows_count, dims = deviations.shape
         if rows_count >= dims:
-            values, axes = np.linalg.eigh(deviations.T @ deviations)
+            gram = deviations.T @ deviations
+            if not symmetric:
+                factor = _cholesky_transform(gram)
+                if factor is not None:
+                    return cls(
+                        np.asarray(centre, np.float64),
+                        np.empty((dims, 0), np.float64),
+                        np.empty(0, np.float64),
+                        _dense=factor,
+                    )
+            values, axes = np.linalg.eigh(gram)
             top = float(values[-1]) if values.size else 0.0
             if top <= 0.0:
                 return None
@@ -247,21 +299,42 @@ class Adaptation:
         )
 
     def __call__(self, vectors: Vectors) -> Vectors:
-        usable = usable_rows(vectors)
-        if usable.all():
-            return self._damped(vectors - self._centre32)
-        adapted = np.zeros(vectors.shape, np.float32)
-        adapted[usable] = self._damped(vectors[usable] - self._centre32)
-        return adapted
+        return self._apply_with_usable(vectors, usable_rows(vectors))[0]
 
-    def _damped(self, moved: Vectors) -> Vectors:
-        """Pictures less the centre, damped and back at unit length."""
+    def _apply_with_usable(
+        self,
+        vectors: Vectors,
+        usable: NDArray[np.bool_],
+        *,
+        in_place: bool = False,
+    ) -> tuple[Vectors, NDArray[np.bool_]]:
+        if usable.all():
+            if in_place and vectors.dtype == np.float32:
+                vectors -= self._centre32
+                return self._damped_with_usable(vectors)
+            return self._damped_with_usable(vectors - self._centre32)
+        adapted = np.zeros(vectors.shape, np.float32)
+        post = np.zeros(len(vectors), np.bool_)
+        if usable.any():
+            adapted[usable], post[usable] = self._damped_with_usable(
+                vectors[usable] - self._centre32
+            )
+        return adapted, post
+
+    def _damped_with_usable(self, moved: Vectors) -> tuple[Vectors, NDArray[np.bool_]]:
+        """Pictures less the centre, damped and back at unit length, together
+        with which adapted rows have positive finite norm."""
         if self._transform32 is not None:
             moved = moved @ self._transform32
         else:
             assert self._scaled_dirs32 is not None and self._dirs32 is not None
             moved = moved + (moved @ self._scaled_dirs32) @ self._dirs32.T
-        return _l2_in_place(moved)
+        squares = np.einsum("ij,ij->i", moved, moved)
+        post_usable = np.isfinite(squares) & (squares > 0)
+        np.sqrt(squares, out=squares)
+        np.maximum(squares, np.float32(1e-12), out=squares)
+        moved /= squares[:, None]
+        return moved, post_usable
 
 
 def _l2_in_place(vectors: Vectors) -> Vectors:
@@ -355,8 +428,37 @@ class Gallery:
                 bias=np.empty(0, np.float32),
             )
         if centre is None:
-            centre = _centre(sightings)
-        return _Named.of(sightings, centre).gallery()
+            centre, deviations = _centre_and_deviations(sightings)
+        else:
+            deviations = _deviations(sightings)
+        names = tuple(sorted({sighting.name for sighting in sightings}))
+        index = {name: position for position, name in enumerate(names)}
+        ordered = sorted(sightings, key=lambda sighting: index[sighting.name])
+        counts = np.zeros(len(names), np.intp)
+        for sighting in ordered:
+            counts[index[sighting.name]] += len(sighting.vectors) + (
+                0 if sighting.later is None else len(sighting.later)
+            )
+        pictures = _concat_known(ordered)
+        adaptation = Adaptation.learnt(
+            list(deviations.values()), centre, symmetric=False
+        )
+        usable = usable_rows(pictures)
+        if adaptation is None:
+            adapted, post_usable = pictures, usable
+        else:
+            adapted, post_usable = adaptation._apply_with_usable(
+                pictures, usable, in_place=True
+            )
+        offsets = np.concatenate([np.zeros(1, np.intp), np.cumsum(counts)])
+        return cls(
+            names,
+            adapted,
+            np.repeat(np.arange(len(counts), dtype=np.intp), counts),
+            adaptation,
+            offsets,
+            _gallery_bias(adapted, offsets, usable=post_usable),
+        )
 
     def _adapted(self, vectors: Vectors) -> Vectors:
         return vectors if self.adaptation is None else self.adaptation(vectors)
@@ -380,9 +482,11 @@ class Gallery:
         if not usable.any():
             return np.zeros(len(self.names), np.float32)
         similarity = self._adapted(vectors) @ self.vectors.T
-        pooled = _pool_similarity(
-            similarity, self.offsets, self.owners, len(self.names)
-        )
+        count = len(self.names)
+        if len(self.offsets) == count + 1:
+            pooled = _pool_rows(similarity, self.offsets, count).mean(axis=0)
+        else:
+            pooled = _pool_similarity(similarity, self.offsets, self.owners, count)
         return self._apply_bias(pooled, float(usable.mean()))
 
     def similarities_batch(
@@ -455,12 +559,13 @@ class _Named:
         names = tuple(sorted({sighting.name for sighting in sightings}))
         index = {name: position for position, name in enumerate(names)}
         ordered = sorted(sightings, key=lambda sighting: index[sighting.name])
-        pictures = [sighting.known for sighting in ordered]
         counts = np.zeros(len(names), np.intp)
-        for sighting, known in zip(ordered, pictures, strict=True):
-            counts[index[sighting.name]] += len(known)
+        for sighting in ordered:
+            counts[index[sighting.name]] += len(sighting.vectors) + (
+                0 if sighting.later is None else len(sighting.later)
+            )
         return cls(
-            names, counts, np.concatenate(pictures), _deviations(sightings), centre
+            names, counts, _concat_known(ordered), _deviations(sightings), centre
         )
 
     def gallery(self, withheld: Collection[str] = ()) -> Gallery:
@@ -473,11 +578,18 @@ class _Named:
                 if name not in withheld
             ],
             self.centre,
+            symmetric=False,
         )
         pictures = (
             self.pictures if kept.all() else self.pictures[np.repeat(kept, self.counts)]
         )
-        adapted = pictures if adaptation is None else adaptation(pictures)
+        usable = usable_rows(pictures)
+        if adaptation is None:
+            adapted, post_usable = pictures, usable
+        else:
+            adapted, post_usable = adaptation._apply_with_usable(
+                pictures, usable, in_place=not kept.all()
+            )
         offsets = np.concatenate([np.zeros(1, np.intp), np.cumsum(counts)])
         return Gallery(
             tuple(compress(self.names, kept)),
@@ -485,7 +597,7 @@ class _Named:
             np.repeat(np.arange(len(counts), dtype=np.intp), counts),
             adaptation,
             offsets,
-            _gallery_bias(adapted, offsets),
+            _gallery_bias(adapted, offsets, usable=post_usable),
         )
 
 
@@ -493,21 +605,37 @@ def _pool_rows(
     similarity: NDArray[np.float32],
     offsets: NDArray[np.intp],
     count: int,
+    *,
+    in_place: bool = True,
 ) -> NDArray[np.float32]:
-    """Pool each row's top-`NEAREST` similarities per owner, consuming
-    `similarity` in place (callers must pass a freshly allocated buffer)."""
+    """Pool each row's top-`NEAREST` similarities per owner.
+
+    When `in_place` is True (default), mutates `similarity` in place to avoid
+    copies. When `in_place` is False, copies each owner's slice into one
+    reusable scratch buffer so `similarity` remains untouched.
+    """
     n_rows = similarity.shape[0]
     per_row = np.empty((n_rows, count), np.float32)
     rows = np.arange(n_rows)
     inv_k = np.float32(1.0 / NEAREST)
+    scratch: NDArray[np.float32] | None = None
+    if count > 0:
+        max_cols = int(np.diff(offsets).max())
+        if max_cols > NEAREST and (not in_place or similarity.shape[1] > max_cols * 4):
+            scratch = np.empty((n_rows, max_cols), np.float32)
     for owner in range(count):
-        own = similarity[:, offsets[owner] : offsets[owner + 1]]
-        cols = own.shape[1]
+        first, end = int(offsets[owner]), int(offsets[owner + 1])
+        cols = end - first
         if cols == 0:
             per_row[:, owner] = 0.0
         elif cols <= NEAREST:
-            per_row[:, owner] = own.mean(axis=1)
+            per_row[:, owner] = similarity[:, first:end].mean(axis=1)
         else:
+            if scratch is None:
+                own = similarity[:, first:end]
+            else:
+                own = scratch[:, :cols]
+                np.copyto(own, similarity[:, first:end])
             acc = np.zeros(n_rows, np.float32)
             for _ in range(NEAREST - 1):
                 best = own.argmax(axis=1)
@@ -536,14 +664,20 @@ def _bias_from_totals(
     return bias
 
 
-def _gallery_bias(vectors: Vectors, offsets: NDArray[np.intp]) -> NDArray[np.float32]:
+def _gallery_bias(
+    vectors: Vectors,
+    offsets: NDArray[np.intp],
+    *,
+    usable: NDArray[np.bool_] | None = None,
+) -> NDArray[np.float32]:
     """Zero-centred, shrunk mean-only impostor bias per owner from gallery-only
     cross-owner similarities (no query leakage)."""
     count = len(offsets) - 1
     if count < 3 or HUB_WEIGHT == 0.0 or not len(vectors):
         return np.zeros(max(0, count), np.float32)
     probes: list[tuple[int, Vectors]] = []
-    usable = usable_rows(vectors)
+    if usable is None:
+        usable = usable_rows(vectors)
     for owner in range(count):
         first, end = int(offsets[owner]), int(offsets[owner + 1])
         rows = first + np.flatnonzero(usable[first:end])
@@ -642,24 +776,6 @@ class Suspect:
     strength: float
 
 
-def _best_other(
-    sub: NDArray[np.float32],
-    own_idx: int,
-    names: tuple[str, ...],
-    offsets: NDArray[np.intp],
-) -> tuple[float, float, str]:
-    best_sim, second_sim, best_name = -9.0, -9.0, ""
-    for other_idx, other_name in enumerate(names):
-        if other_idx == own_idx:
-            continue
-        score = _top_mean(sub[:, int(offsets[other_idx]) : int(offsets[other_idx + 1])])
-        if score > best_sim:
-            second_sim, best_sim, best_name = best_sim, score, other_name
-        elif score > second_sim:
-            second_sim = score
-    return best_sim, second_sim, best_name
-
-
 def _matched_sessions(
     pos: int,
     owner_name: str,
@@ -697,13 +813,27 @@ def _check_outlier(
     offsets: NDArray[np.intp],
     counts: Counter[str],
     session_counts: Mapping[str, int],
+    best_sim: float,
+    second_sim: float,
+    best_name: str,
 ) -> tuple[Outlier, bool] | None:
     """Return `(outlier, from_strong_branch)` when `ordered[pos]` clearly
     contradicts its provider-assigned name, else `None`."""
     sighting = ordered[pos]
     own_count = counts[sighting.name]
-    best_sim, second_sim, best_name = _best_other(sub, own_idx, names, offsets)
-    if own_count >= OUTLIER_SURE_OWN_MIN:
+    may_branch1 = (
+        own_count >= OUTLIER_OWN_MIN
+        and counts[best_name] >= OUTLIER_OTHER_MIN
+        and best_sim >= OUTLIER_OTHER_MIN_SIM
+        and best_sim - second_sim >= OUTLIER_GAP_MIN
+    )
+    may_branch2 = (
+        own_count >= OUTLIER_SURE_OWN_MIN
+        and (own_count >= OUTLIER_OWN_MIN or len(names) >= OUTLIER_DUP_MIN_NAMES)
+        and counts[best_name] >= OUTLIER_OWN_MIN
+        and best_sim >= OUTLIER_SURE_OTHER_MIN_SIM
+    )
+    if own_count >= OUTLIER_SURE_OWN_MIN and (may_branch1 or may_branch2):
         own_a, own_b = int(offsets[own_idx]), int(offsets[own_idx + 1])
         pos_a, pos_b = int(starts[pos]), int(starts[pos + 1])
         own_valid = np.concatenate([usable_mask[own_a:pos_a], usable_mask[pos_b:own_b]])
@@ -712,13 +842,7 @@ def _check_outlier(
         ]
         if own_cols.shape[1] > 0:
             own_sim = _top_mean(own_cols)
-            if (
-                own_count >= OUTLIER_OWN_MIN
-                and counts[best_name] >= OUTLIER_OTHER_MIN
-                and own_sim - best_sim < OUTLIER_DIFF_MAX
-                and best_sim >= OUTLIER_OTHER_MIN_SIM
-                and best_sim - second_sim >= OUTLIER_GAP_MIN
-            ):
+            if may_branch1 and own_sim - best_sim < OUTLIER_DIFF_MAX:
                 return (
                     Outlier(
                         sighting.id,
@@ -731,10 +855,8 @@ def _check_outlier(
                     False,
                 )
             if (
-                (own_count >= OUTLIER_OWN_MIN or len(names) >= OUTLIER_DUP_MIN_NAMES)
-                and counts[best_name] >= OUTLIER_OWN_MIN
+                may_branch2
                 and own_sim <= OUTLIER_SURE_OWN_MAX
-                and best_sim >= OUTLIER_SURE_OTHER_MIN_SIM
                 and own_sim - best_sim < OUTLIER_SURE_DIFF_MAX
             ):
                 return (
@@ -751,6 +873,10 @@ def _check_outlier(
     if (
         session_counts[sighting.name] >= OUTLIER_OWN_MIN
         or len(names) < OUTLIER_DUP_MIN_NAMES
+        or session_counts[best_name] < OUTLIER_OTHER_MIN
+        or counts[best_name] < OUTLIER_OWN_MIN
+        or best_sim < OUTLIER_DUP_OTHER_MIN_SIM
+        or best_sim - second_sim < OUTLIER_DUP_GAP_MIN
     ):
         return None
     peer_parts = [
@@ -780,10 +906,6 @@ def _check_outlier(
     )
     if (
         peer_disagrees
-        and session_counts[best_name] >= OUTLIER_OTHER_MIN
-        and counts[best_name] >= OUTLIER_OWN_MIN
-        and best_sim >= OUTLIER_DUP_OTHER_MIN_SIM
-        and best_sim - second_sim >= OUTLIER_DUP_GAP_MIN
         and _matched_sessions(
             pos,
             best_name,
@@ -828,6 +950,36 @@ def _spare_emptied_strong(
     return outliers
 
 
+def _batch_best_others(
+    sim: NDArray[np.float32],
+    offsets: NDArray[np.intp],
+    lengths: Sequence[int],
+    group_ids: Sequence[int],
+    ordered: Sequence[NamedSighting],
+    index: Mapping[str, int],
+    count: int,
+) -> tuple[
+    NDArray[np.intp], NDArray[np.intp], NDArray[np.float32], NDArray[np.float32]
+]:
+    """Pool `sim` per owner without mutating it and return each batch sighting's
+    own index, best other index, best other score, and second-best other score."""
+    per_row = _pool_rows(sim, offsets, count, in_place=False)
+    batch_lengths = np.asarray([lengths[pos] for pos in group_ids], np.intp)
+    batch_starts = np.cumsum([0, *batch_lengths[:-1]])
+    batch_scores = (
+        np.add.reduceat(per_row, batch_starts, axis=0)
+        / batch_lengths.astype(np.float32)[:, None]
+    )
+    batch_rows = np.arange(len(group_ids))
+    own_indices = np.asarray([index[ordered[pos].name] for pos in group_ids], np.intp)
+    batch_scores[batch_rows, own_indices] = -np.inf
+    best_idx = batch_scores.argmax(axis=1)
+    best_sims = batch_scores[batch_rows, best_idx]
+    batch_scores[batch_rows, best_idx] = -np.inf
+    second_sims = batch_scores.max(axis=1)
+    return own_indices, best_idx, best_sims, second_sims
+
+
 def find_outliers(
     sightings: Sequence[NamedSighting], candidates: Collection[str]
 ) -> list[Outlier]:
@@ -852,15 +1004,16 @@ def find_outliers(
     index = {name: position for position, name in enumerate(names)}
     ordered = sorted(sightings, key=lambda sighting: index[sighting.name])
     centre = _centre(ordered).astype(np.float64)
-    centred = [_centred_l2(sighting.vectors, centre) for sighting in ordered]
-    usable_mask = np.concatenate([usable_rows(vectors) for vectors in centred])
-    lengths = [len(vectors) for vectors in centred]
+    lengths = [len(sighting.vectors) for sighting in ordered]
     starts = np.cumsum([0, *lengths])
     owner_counts = np.zeros(len(names), np.intp)
     for sighting, length in zip(ordered, lengths, strict=True):
         owner_counts[index[sighting.name]] += length
     offsets = np.concatenate([np.zeros(1, np.intp), np.cumsum(owner_counts)])
-    all_vectors = np.concatenate(centred)
+    all_vectors = _centred_l2(
+        np.concatenate([sighting.vectors for sighting in ordered]), centre
+    )
+    usable_mask = usable_rows(all_vectors)
     row_limit = max(1, BATCH_ELEMENTS_MAX // max(1, len(all_vectors)))
     checks = [
         pos
@@ -884,15 +1037,20 @@ def find_outliers(
             group_ids.append(pos)
             rows += span
             batch_pos += 1
-        query = np.concatenate([centred[pos] for pos in group_ids])
+        query = np.concatenate(
+            [all_vectors[int(starts[pos]) : int(starts[pos + 1])] for pos in group_ids]
+        )
         sim = query @ all_vectors.T
+        own_indices, best_idx, best_sims, second_sims = _batch_best_others(
+            sim, offsets, lengths, group_ids, ordered, index, len(names)
+        )
         cursor = 0
-        for pos in group_ids:
+        for bi, pos in enumerate(group_ids):
             span = lengths[pos]
             found = _check_outlier(
                 pos,
                 ordered,
-                index[ordered[pos].name],
+                int(own_indices[bi]),
                 starts,
                 sim[cursor : cursor + span],
                 usable_mask,
@@ -900,6 +1058,9 @@ def find_outliers(
                 offsets,
                 counts,
                 session_counts,
+                float(best_sims[bi]),
+                float(second_sims[bi]),
+                names[int(best_idx[bi])],
             )
             if found is not None:
                 flagged.append(found)
@@ -909,35 +1070,82 @@ def find_outliers(
     )
 
 
-def _suspect_score(
-    sighting: NamedSighting,
-    own_idx: int,
-    span: tuple[int, int],
-    sub: NDArray[np.float32],
+def _mask_suspect_batch(
+    sim: NDArray[np.float32],
+    ordered: Sequence[NamedSighting],
+    group_ids: Sequence[int],
+    index: Mapping[str, int],
+    starts: NDArray[np.intp],
+    offsets: NDArray[np.intp],
+) -> tuple[dict[int, float], set[int]]:
+    """Mask each sighting's own columns in `sim` when at least `NEAREST` own
+    columns remain so `_pool_rows` computes exact leave-one-sighting-out own
+    scores in place; return explicit own-score overrides for smaller remainders
+    and single-sighting indices."""
+    own_override: dict[int, float] = {}
+    single_sighting: set[int] = set()
+    cursor = 0
+    for bi, pos in enumerate(group_ids):
+        sighting = ordered[pos]
+        span = len(sighting.vectors)
+        own_idx = index[sighting.name]
+        own_a, own_b = int(offsets[own_idx]), int(offsets[own_idx + 1])
+        start, end = int(starts[pos]), int(starts[pos + 1])
+        remaining = (own_b - own_a) - (end - start)
+        if remaining >= NEAREST:
+            sim[cursor : cursor + span, start:end] = -np.inf
+        elif remaining > 0:
+            sub = sim[cursor : cursor + span]
+            own_override[bi] = float(
+                (sub[:, own_a:start].sum(axis=1) + sub[:, end:own_b].sum(axis=1)).mean()
+                / remaining
+            )
+        else:
+            single_sighting.add(bi)
+        cursor += span
+    return own_override, single_sighting
+
+
+def _score_suspect_batch(
+    batch_scores: NDArray[np.float32],
+    ordered: Sequence[NamedSighting],
+    group_ids: Sequence[int],
+    index: Mapping[str, int],
     gallery: Gallery,
-) -> tuple[str, float] | None:
-    usable = usable_rows(sighting.vectors)
-    if not usable.any():
-        return None
-    scale = float(usable.mean())
+    threshold: float,
+    single_sighting: set[int],
+    own_override: Mapping[int, float],
+) -> list[Suspect]:
     count = len(gallery.names)
-    row = _pool_similarity(sub, gallery.offsets, gallery.owners, count)
-    own_a, own_b = int(gallery.offsets[own_idx]), int(gallery.offsets[own_idx + 1])
-    start, end = span
-    if start == own_a and end == own_b:
-        if count < 3:
-            return None
-        mask = np.ones(count, bool)
-        mask[own_idx] = False
-        adjusted = gallery._apply_bias(row, scale)
-        margins = np.full(count, -np.inf, np.float32)
-        margins[mask] = runner_up_margin(adjusted[mask])
-    else:
-        own_cols = np.concatenate([sub[:, own_a:start], sub[:, end:own_b]], axis=1)
-        row[own_idx] = _top_mean(own_cols)
-        margins = runner_up_margin(gallery._apply_bias(row, scale))
-    top = int(margins.argmax())
-    return gallery.names[top], float(margins[top])
+    found: list[Suspect] = []
+    for bi, pos in enumerate(group_ids):
+        sighting = ordered[pos]
+        usable = usable_rows(sighting.vectors)
+        if not usable.any():
+            continue
+        scale = float(usable.mean())
+        own_idx = index[sighting.name]
+        row = batch_scores[bi]
+        if bi in single_sighting:
+            if count < 3:
+                continue
+            mask = np.ones(count, bool)
+            mask[own_idx] = False
+            adjusted = gallery._apply_bias(row, scale)
+            margins = np.full(count, -np.inf, np.float32)
+            margins[mask] = runner_up_margin(adjusted[mask])
+        else:
+            if bi in own_override:
+                row[own_idx] = own_override[bi]
+            margins = runner_up_margin(gallery._apply_bias(row, scale))
+        top = int(margins.argmax())
+        suggested = gallery.names[top]
+        strength = float(margins[top])
+        if suggested != sighting.name and strength >= threshold:
+            found.append(
+                Suspect(sighting.id, sighting.name, suggested, False, strength)
+            )
+    return found
 
 
 def find_suspects(
@@ -959,26 +1167,32 @@ def find_suspects(
         Suspect(item.id, item.given, item.suggested, True, item.other - item.own)
         for item in outliers
     ]
-    if (
-        threshold is None
-        or not candidates
-        or len(gallery.names) < 2
-        or len(quarantined) >= limit
-    ):
+    count = len(gallery.names)
+    if threshold is None or not candidates or count < 2 or len(quarantined) >= limit:
         return quarantined[:limit]
     index = {name: position for position, name in enumerate(gallery.names)}
     ordered = sorted(sightings, key=lambda sighting: index[sighting.name])
-    starts = np.cumsum([0, *(len(sighting.known) for sighting in ordered)])
+    starts = np.cumsum(
+        [
+            0,
+            *(
+                len(sighting.vectors)
+                + (0 if sighting.later is None else len(sighting.later))
+                for sighting in ordered
+            ),
+        ]
+    )
     quarantined_ids = {item.id for item in outliers}
     checks = [
         pos
         for pos, sighting in enumerate(ordered)
         if sighting.id in candidates and sighting.id not in quarantined_ids
     ]
-    advisory: list[Suspect] = []
-    if not checks or len(gallery.offsets) != len(gallery.names) + 1:
+    if not checks or len(gallery.offsets) != count + 1:
         return quarantined[:limit]
+    reuse_adapted = int(starts[-1]) == len(gallery.vectors)
     row_limit = max(1, BATCH_ELEMENTS_MAX // max(1, len(gallery.vectors)))
+    advisory: list[Suspect] = []
     batch_pos = 0
     while batch_pos < len(checks):
         group_ids: list[int] = []
@@ -991,28 +1205,45 @@ def find_suspects(
             group_ids.append(pos)
             rows += span
             batch_pos += 1
-        stacked = np.concatenate([ordered[pos].vectors for pos in group_ids])
-        sim = gallery._adapted(stacked) @ gallery.vectors.T
-        cursor = 0
-        for pos in group_ids:
-            sighting = ordered[pos]
-            span = len(sighting.vectors)
-            result = _suspect_score(
-                sighting,
-                index[sighting.name],
-                (int(starts[pos]), int(starts[pos + 1])),
-                sim[cursor : cursor + span],
-                gallery,
+        adapted_query = (
+            np.concatenate(
+                [
+                    gallery.vectors[
+                        int(starts[pos]) : int(starts[pos]) + len(ordered[pos].vectors)
+                    ]
+                    for pos in group_ids
+                ]
             )
-            if (
-                result is not None
-                and result[0] != sighting.name
-                and result[1] >= threshold
-            ):
-                advisory.append(
-                    Suspect(sighting.id, sighting.name, result[0], False, result[1])
-                )
-            cursor += span
+            if reuse_adapted
+            else gallery._adapted(
+                np.concatenate([ordered[pos].vectors for pos in group_ids])
+            )
+        )
+        sim = adapted_query @ gallery.vectors.T
+        own_override, single_sighting = _mask_suspect_batch(
+            sim, ordered, group_ids, index, starts, gallery.offsets
+        )
+        per_row = _pool_rows(sim, gallery.offsets, count)
+        batch_lengths = np.asarray(
+            [len(ordered[pos].vectors) for pos in group_ids], np.intp
+        )
+        batch_starts = np.cumsum([0, *batch_lengths[:-1]])
+        batch_scores = (
+            np.add.reduceat(per_row, batch_starts, axis=0)
+            / batch_lengths.astype(np.float32)[:, None]
+        )
+        advisory.extend(
+            _score_suspect_batch(
+                batch_scores,
+                ordered,
+                group_ids,
+                index,
+                gallery,
+                threshold,
+                single_sighting,
+                own_override,
+            )
+        )
     advisory.sort(key=lambda item: -item.strength)
     return [*quarantined, *advisory][:limit]
 
@@ -1531,6 +1762,7 @@ def _build_session_grams(
     others: Sequence[_PrecomputedSighting],
     candidates: Sequence[str],
     dims: int,
+    unique_folds: int,
 ) -> _SessionGrams:
     means_by_name: defaultdict[str, list[NDArray[np.float64]]] = defaultdict(list)
     for item in others:
@@ -1555,10 +1787,18 @@ def _build_session_grams(
             if non_cand_parts
             else np.zeros((dims, dims), np.float64)
         )
-        cand_grams = {name: diff.T @ diff for name, diff in cand_dev.items()}
-        full_gram = base_gram.copy()
-        for mat in cand_grams.values():
-            full_gram += mat
+        if unique_folds > len(cand_dev):
+            cand_grams = {name: diff.T @ diff for name, diff in cand_dev.items()}
+            full_gram = base_gram.copy()
+            for mat in cand_grams.values():
+                full_gram += mat
+        else:
+            cand_grams = {}
+            if cand_dev:
+                all_cand = np.concatenate(list(cand_dev.values()))
+                full_gram = base_gram + all_cand.T @ all_cand
+            else:
+                full_gram = base_gram
         base_full_rank = non_cand_rows >= dims and _is_full_rank_margin(
             base_gram, float(np.trace(full_gram))
         )
@@ -1603,6 +1843,7 @@ def _build_session_work(
     queries: Sequence[NamedSighting],
     candidates: Sequence[str],
     centre32: Vectors,
+    unique_folds: int,
 ) -> _SessionWork:
     names = tuple(sorted({item.sighting.name for item in others}))
     index = {name: pos for pos, name in enumerate(names)}
@@ -1642,7 +1883,7 @@ def _build_session_work(
         q_usable,
         q_cuts,
         q_scale,
-        _build_session_grams(others, candidates, centered.shape[1]),
+        _build_session_grams(others, candidates, centered.shape[1], unique_folds),
     )
 
 
@@ -1672,9 +1913,17 @@ def _transform_from_gram(
 ) -> _FoldTransform | None:
     assert grams.full_gram is not None
     sub_gram = grams.full_gram.copy()
-    for name in strangers:
-        if name in grams.cand_grams:
-            sub_gram -= grams.cand_grams[name]
+    if grams.cand_grams:
+        for name in strangers:
+            if name in grams.cand_grams:
+                sub_gram -= grams.cand_grams[name]
+    else:
+        str_parts = [
+            grams.cand_dev[name] for name in strangers if name in grams.cand_dev
+        ]
+        if str_parts:
+            stacked = np.concatenate(str_parts)
+            sub_gram -= stacked.T @ stacked
     dense = _cholesky_transform(sub_gram, certified=grams.base_full_rank)
     if dense is not None:
         return _FoldTransform(dense, None, None)
@@ -1918,10 +2167,13 @@ def _calibrate_session_fast(
     if len(other_names) < 2:
         return []
     candidates = sorted({query.name for query in queries} & other_names)
-    work = _build_session_work(others, queries, candidates, centre32)
+    stranger_folds = _withheld_folds(candidates, seed, session, folds)
+    work = _build_session_work(
+        others, queries, candidates, centre32, len(set(stranger_folds))
+    )
     scored: dict[frozenset[str], list[CalibrationAnswer]] = {}
     session_answers: list[CalibrationAnswer] = []
-    for strangers in _withheld_folds(candidates, seed, session, folds):
+    for strangers in stranger_folds:
         if (cached := scored.get(strangers)) is not None:
             session_answers.extend(cached)
             continue
@@ -1957,26 +2209,22 @@ def _calibrate_session_custom(
     return session_answers
 
 
-def calibrate(
+def _calibration_plan(
     sightings: Sequence[NamedSighting],
-    precision: float,
-    seed: int = 1,
-    compare: Callable[[NamedSighting, Gallery], NDArray[np.float32]] = by_embedding,
-    stopped: Callable[[], bool] = lambda: False,
-) -> Calibration:
-    """Compute the self-set naming threshold together with the fold answers
-    scored to choose it (see `self_set_threshold`). Once `stopped` says so,
-    asked before every gallery, it gives up and has no threshold."""
+    asking: Callable[[NamedSighting], bool] = lambda sighting: sighting.asks,
+) -> tuple[list[tuple[str, list[NamedSighting]]], int]:
     sessions = sorted({sighting.session for sighting in sightings})
     if len(sessions) < 2:
-        return Calibration(None)
+        return [], FOLDS
     asking_sessions = [
         session
         for session in sessions
-        if any(sighting.session == session and sighting.asks for sighting in sightings)
+        if any(
+            sighting.session == session and asking(sighting) for sighting in sightings
+        )
     ]
     if not asking_sessions:
-        return Calibration(None)
+        return [], FOLDS
     evaluated = _sample_by_hash(asking_sessions, SESSIONS_MAX, lambda session: session)
     per_session = max(1, ASKED_MAX // len(evaluated))
     queries_by_session = [
@@ -1988,7 +2236,7 @@ def calibrate(
                     [
                         sighting
                         for sighting in sightings
-                        if sighting.session == session and sighting.asks
+                        if sighting.session == session and asking(sighting)
                     ],
                     per_session,
                     lambda sighting: sighting.id,
@@ -1998,28 +2246,12 @@ def calibrate(
         for session in evaluated
     ]
     folds = _fold_count(sum(len(queries) for _, queries in queries_by_session))
-    centre = _centre(sightings)
-    answers: list[CalibrationAnswer] = []
-    if compare is by_embedding:
-        centre32 = np.asarray(centre, np.float32)
-        prepared = _precompute_sightings(sightings, centre32)
-        for session, queries in queries_by_session:
-            others = [item for item in prepared if item.sighting.session != session]
-            session_answers = _calibrate_session_fast(
-                others, queries, centre32, seed, session, folds, stopped
-            )
-            if session_answers is None:
-                return Calibration(None)
-            answers.extend(session_answers)
-    else:
-        for session, queries in queries_by_session:
-            other_sightings = [s for s in sightings if s.session != session]
-            session_answers = _calibrate_session_custom(
-                other_sightings, queries, centre, seed, session, folds, compare, stopped
-            )
-            if session_answers is None:
-                return Calibration(None)
-            answers.extend(session_answers)
+    return queries_by_session, folds
+
+
+def _finish_calibration(
+    answers: Sequence[CalibrationAnswer], precision: float
+) -> Calibration:
     if not answers:
         return Calibration(None)
     threshold = threshold_for(
@@ -2034,6 +2266,146 @@ def calibrate(
         precision,
     )
     return Calibration(threshold, tuple(answers))
+
+
+def _calibrate_plan_fast(
+    prepared: Sequence[_PrecomputedSighting],
+    plan: Sequence[tuple[str, list[NamedSighting]]],
+    centre32: Vectors,
+    seed: int,
+    folds: int,
+    stopped: Callable[[], bool],
+) -> list[CalibrationAnswer] | None:
+    answers: list[CalibrationAnswer] = []
+    for session, queries in plan:
+        others = [item for item in prepared if item.sighting.session != session]
+        session_answers = _calibrate_session_fast(
+            others, queries, centre32, seed, session, folds, stopped
+        )
+        if session_answers is None:
+            return None
+        answers.extend(session_answers)
+    return answers
+
+
+def _calibrate_shared_balanced(
+    prepared: Sequence[_PrecomputedSighting],
+    pooled_plan: Sequence[tuple[str, list[NamedSighting]]],
+    subset_plan: Sequence[tuple[str, list[NamedSighting]]],
+    centre32: Vectors,
+    seed: int,
+    stopped: Callable[[], bool],
+) -> tuple[list[CalibrationAnswer], list[CalibrationAnswer]] | None:
+    pooled_by_session = dict(pooled_plan)
+    subset_by_session = dict(subset_plan)
+    pooled_answers: list[CalibrationAnswer] = []
+    subset_answers: list[CalibrationAnswer] = []
+    for session in sorted(pooled_by_session.keys() | subset_by_session.keys()):
+        others = [item for item in prepared if item.sighting.session != session]
+        q_all = pooled_by_session.get(session, [])
+        q_sub = subset_by_session.get(session, [])
+        union = list({query.id: query for query in (*q_all, *q_sub)}.values())
+        session_answers = _calibrate_session_fast(
+            others, union, centre32, seed, session, BALANCED_BLOCKS, stopped
+        )
+        if session_answers is None:
+            return None
+        all_ids = {query.id for query in q_all}
+        sub_ids = {query.id for query in q_sub}
+        pooled_answers.extend(a for a in session_answers if a.query_id in all_ids)
+        subset_answers.extend(a for a in session_answers if a.query_id in sub_ids)
+    return pooled_answers, subset_answers
+
+
+def calibrate(
+    sightings: Sequence[NamedSighting],
+    precision: float,
+    seed: int = 1,
+    compare: Callable[[NamedSighting, Gallery], NDArray[np.float32]] = by_embedding,
+    stopped: Callable[[], bool] = lambda: False,
+) -> Calibration:
+    """Compute the self-set naming threshold together with the fold answers
+    scored to choose it (see `self_set_threshold`). Once `stopped` says so,
+    asked before every gallery, it gives up and has no threshold."""
+    queries_by_session, folds = _calibration_plan(sightings)
+    if not queries_by_session:
+        return Calibration(None)
+    centre = _centre(sightings)
+    if compare is by_embedding:
+        centre32 = np.asarray(centre, np.float32)
+        prepared = _precompute_sightings(sightings, centre32)
+        answers = _calibrate_plan_fast(
+            prepared, queries_by_session, centre32, seed, folds, stopped
+        )
+        return (
+            Calibration(None)
+            if answers is None
+            else _finish_calibration(answers, precision)
+        )
+    answers_custom: list[CalibrationAnswer] = []
+    for session, queries in queries_by_session:
+        other_sightings = [s for s in sightings if s.session != session]
+        session_answers = _calibrate_session_custom(
+            other_sightings, queries, centre, seed, session, folds, compare, stopped
+        )
+        if session_answers is None:
+            return Calibration(None)
+        answers_custom.extend(session_answers)
+    return _finish_calibration(answers_custom, precision)
+
+
+def calibrate_with_subset(
+    sightings: Sequence[NamedSighting],
+    subset_ids: Collection[str],
+    precision: float,
+    seed: int = 1,
+    stopped: Callable[[], bool] = lambda: False,
+) -> tuple[Calibration, Calibration]:
+    """Run pooled calibration on `sightings` alongside calibration restricted
+    to asking sightings in `subset_ids`, sharing pre-centred embeddings and
+    running a single balanced 5-fold pass per overlapping session once both
+    populations qualify for balanced folds.
+
+    When either population still uses 25-fold sampling, runs the pooled pass
+    first so callers keep the early exit when pooled calibration sets no
+    threshold.
+    """
+    pooled_plan, pooled_folds = _calibration_plan(sightings)
+    if not pooled_plan:
+        return Calibration(None), Calibration(None)
+    subset_plan, subset_folds = _calibration_plan(
+        sightings, lambda sighting: sighting.asks and sighting.id in subset_ids
+    )
+    centre32 = np.asarray(_centre(sightings), np.float32)
+    prepared = _precompute_sightings(sightings, centre32)
+    if (
+        subset_plan
+        and pooled_folds == BALANCED_BLOCKS
+        and subset_folds == BALANCED_BLOCKS
+    ):
+        shared = _calibrate_shared_balanced(
+            prepared, pooled_plan, subset_plan, centre32, seed, stopped
+        )
+        if shared is None:
+            return Calibration(None), Calibration(None)
+        return (
+            _finish_calibration(shared[0], precision),
+            _finish_calibration(shared[1], precision),
+        )
+    pooled_answers = _calibrate_plan_fast(
+        prepared, pooled_plan, centre32, seed, pooled_folds, stopped
+    )
+    if pooled_answers is None:
+        return Calibration(None), Calibration(None)
+    pooled_cal = _finish_calibration(pooled_answers, precision)
+    if pooled_cal.threshold is None or not subset_plan:
+        return pooled_cal, Calibration(None)
+    subset_answers = _calibrate_plan_fast(
+        prepared, subset_plan, centre32, seed, subset_folds, stopped
+    )
+    if subset_answers is None:
+        return pooled_cal, Calibration(None)
+    return pooled_cal, _finish_calibration(subset_answers, precision)
 
 
 def self_set_threshold(

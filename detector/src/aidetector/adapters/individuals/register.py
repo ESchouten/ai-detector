@@ -59,6 +59,7 @@ from aidetector.adapters.individuals.scoring import (
     Outlier,
     Suspect,
     calibrate,
+    calibrate_with_subset,
     find_outliers,
     find_suspects,
     unset_threshold_summary,
@@ -70,6 +71,7 @@ from aidetector.application.ports import IdentificationUnavailable
 from aidetector.configuration import IndividualsConfig
 
 logger = logging.getLogger(__name__)
+_DEFAULT_CALIBRATE = calibrate
 SIGHTING_CROPS = QUERY_CROPS_MAX
 # Until at least CROSS_DAY_SHARE of asking (individual, calendar-day)
 # appearances belong to individuals seen on two or more calendar days (with at
@@ -359,6 +361,7 @@ def _gray_threshold(
     monochrome_ids: Collection[str],
     precision: float,
     stopped: Callable[[], bool] = lambda: False,
+    mono_calibration: Calibration | None = None,
 ) -> tuple[float | None, Calibration | None, str]:
     """Enforce `precision` on natively monochrome infrared queries alongside
     pooled greyscale queries once at least `GRAY_MONO_ASK_MIN` distinct native
@@ -377,11 +380,12 @@ def _gray_threshold(
     total_asking = sum(1 for sighting in calibration_named if sighting.asks)
     if mono_asking == total_asking:
         return threshold, calibration, "infrared"
-    mono_named = [
-        replace(sighting, asks=sighting.asks and sighting.id in monochrome_ids)
-        for sighting in calibration_named
-    ]
-    mono_calibration = calibrate(mono_named, precision, stopped=stopped)
+    if mono_calibration is None:
+        mono_named = [
+            replace(sighting, asks=sighting.asks and sighting.id in monochrome_ids)
+            for sighting in calibration_named
+        ]
+        mono_calibration = calibrate(mono_named, precision, stopped=stopped)
     if not mono_calibration.answers or mono_calibration.threshold is None:
         return None, mono_calibration, "native infrared"
     joint = _joint_threshold(
@@ -409,9 +413,27 @@ def _calculated_gray_threshold(
     stopped: Callable[[], bool] = lambda: False,
 ) -> float | None:
     """A greyscale gallery's threshold, calculated from its named sightings."""
-    calibration = calibrate(named, precision, stopped=stopped)
+    mono_calibration: Calibration | None = None
+    if calibrate is _DEFAULT_CALIBRATE and monochrome_ids:
+        mono_asking = sum(
+            1 for sighting in named if sighting.asks and sighting.id in monochrome_ids
+        )
+        total_asking = sum(1 for sighting in named if sighting.asks)
+        if GRAY_MONO_ASK_MIN <= mono_asking < total_asking:
+            calibration, mono_calibration = calibrate_with_subset(
+                named, monochrome_ids, precision, stopped=stopped
+            )
+        else:
+            calibration = calibrate(named, precision, stopped=stopped)
+    else:
+        calibration = calibrate(named, precision, stopped=stopped)
     threshold, logged, kind = _gray_threshold(
-        calibration, named, monochrome_ids, precision, stopped
+        calibration,
+        named,
+        monochrome_ids,
+        precision,
+        stopped,
+        mono_calibration=mono_calibration,
     )
     _log_unset_threshold(kind, logged, named, precision)
     return threshold

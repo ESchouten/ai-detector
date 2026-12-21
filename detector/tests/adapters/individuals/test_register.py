@@ -2041,3 +2041,32 @@ def test_quarantine_excludes_outliers_before_thinning_later_vectors(
     rows_412 = int(known.gallery.offsets[idx_412 + 1] - known.gallery.offsets[idx_412])
     assert rows_412 == 7
     reg.close()
+
+
+def test_calculated_gray_threshold_uses_shared_subset_calibration(monkeypatch):
+    rng = np.random.default_rng(73)
+    dims = 12
+    protos = np.eye(dims, dtype=np.float32)
+    named: list[NamedSighting] = []
+    mono_ids: set[str] = set()
+    for day in range(1, 5):
+        for c in range(12):
+            v = protos[c] + 0.08 * rng.standard_normal((2, dims)).astype(np.float32)
+            v /= np.linalg.norm(v, axis=1, keepdims=True)
+            sid = f"g-{day}-{c}"
+            if (day + c) % 2 == 0:
+                mono_ids.add(sid)
+            named.append(NamedSighting(sid, f"c{c:02d}", f"2026-10-0{day}", v))
+
+    calls = 0
+    orig = register_module.calibrate_with_subset
+
+    def spy(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return orig(*args, **kwargs)
+
+    monkeypatch.setattr(register_module, "calibrate_with_subset", spy)
+    thr = register_module._calculated_gray_threshold(named, mono_ids, 0.99)
+    assert thr is not None
+    assert calls == 1

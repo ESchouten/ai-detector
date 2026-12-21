@@ -96,16 +96,11 @@ class LivePreview:
         self._pictures: dict[str, np.ndarray] = {}
         self._next_picture: dict[str, float] = {}
 
-    def picture(self, sources: Sequence[str]) -> None:
-        """Before open(): the cameras whose pictures it shows."""
-        self._pictured = {source: ports.source_key(source) for source in sources}
-
     def wants(self, source: str, sampled_at: float) -> bool:
         key = self._pictured.get(source)
         with self._lock:
-            return (
-                key in self._active
-                and sampled_at >= self._next_picture.get(key, 0.0)
+            return key in self._active and sampled_at >= self._next_picture.get(
+                key, 0.0
             )
 
     def show(self, source: str, frame: CapturedFrame, sampled_at: float) -> None:
@@ -144,7 +139,9 @@ class LivePreview:
         return publish
 
     @contextmanager
-    def open(self) -> Generator[None]:
+    def open(self, pictured: Sequence[str] = ()) -> Generator[None]:
+        """Publish until closed, with the pictures of the `pictured` cameras."""
+        self._pictured = {source: ports.source_key(source) for source in pictured}
         thread = Thread(target=self._supervise, name="live-preview")
         thread.start()
         try:

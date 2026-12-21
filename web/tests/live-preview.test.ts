@@ -376,8 +376,15 @@ test(
 		);
 		await mkdir(path.join(directory, 'pictures'));
 		const abort = new AbortController();
-		const reader = createLivePictureStream(directory, sourceKey, camera.open, abort.signal).getReader();
-		await waitFor(async () => (await readFile(lease, 'utf8').catch(() => '')).includes('expiresAt'));
+		const reader = createLivePictureStream(
+			directory,
+			sourceKey,
+			camera.open,
+			abort.signal
+		).getReader();
+		await waitFor(async () =>
+			(await readFile(lease, 'utf8').catch(() => '')).includes('expiresAt')
+		);
 		await replace(path.join(directory, 'pictures', `${sourceKey}.jpg`), 'first');
 		assert.equal(new TextDecoder().decode((await reader.read()).value), 'first');
 		await delay(20);
@@ -398,7 +405,12 @@ test(
 		const session = (pictures: string[]) =>
 			replace(
 				path.join(directory, 'session.json'),
-				JSON.stringify({ version: 1, runId: 'run-1', updatedAt: new Date().toISOString(), pictures })
+				JSON.stringify({
+					version: 1,
+					runId: 'run-1',
+					updatedAt: new Date().toISOString(),
+					pictures
+				})
 			);
 		await session(['another camera']);
 		await mkdir(path.join(directory, 'pictures'));

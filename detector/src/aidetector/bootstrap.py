@@ -2,7 +2,7 @@ import logging
 from collections.abc import Callable, Sequence
 from contextlib import ExitStack
 from dataclasses import replace
-from functools import partial
+from functools import cache, partial
 from importlib import import_module
 from pathlib import Path
 from threading import Event
@@ -51,6 +51,7 @@ from aidetector.configuration import (
     IndividualsConfig,
     OnnxConfig,
     SourceConfig,
+    YoloConfig,
     source_kind,
 )
 from aidetector.domain.models import Observation
@@ -411,6 +412,51 @@ def _dino_models(
     return embeddings
 
 
+def _event_policies(
+    settings: YoloConfig, detector: "YoloDetector"
+) -> tuple[EventPolicy, Callable[[str], EventPolicy] | None]:
+    """The detector's event policy and, when a setting is given per class, the
+    policy of each class: a class a map leaves out has the setting's default."""
+    defaults = EventPolicy(
+        trailing_time=settings.include_trailing_time,
+        **{
+            field: value
+            for field, value in (
+                ("min_frames", settings.frames_min),
+                ("max_duration", settings.time_max),
+                ("inactivity_timeout", settings.timeout),
+            )
+            if not isinstance(value, dict)
+        },
+    )
+    maps = {
+        field: value
+        for field, value in (
+            ("min_frames", settings.frames_min),
+            ("max_duration", settings.time_max),
+            ("inactivity_timeout", settings.timeout),
+        )
+        if isinstance(value, dict)
+    }
+    if not maps:
+        return defaults, None
+    classes = {name for name, _ in detector.classes.values()}
+    if unknown := {label for value in maps.values() for label in value} - classes:
+        raise ValueError(
+            f"Unknown YOLO classes: {', '.join(sorted(unknown))}. "
+            f"Available classes: {', '.join(sorted(classes))}"
+        )
+
+    @cache
+    def policy(label: str) -> EventPolicy:
+        return replace(
+            defaults,
+            **{field: value[label] for field, value in maps.items() if label in value},
+        )
+
+    return defaults, policy
+
+
 def _event_labels(settings: DetectorConfig, detector: "YoloDetector") -> frozenset[str]:
     """The classes a detector raises events for, which its local check judges."""
     if settings.dino is None or settings.yolo is None:
@@ -524,7 +570,7 @@ def run_application(
             resources.callback(source.close)
             detector: ObjectDetector | None = None
             event_labels: frozenset[str] = frozenset()
-            event_policy = EventPolicy()
+            event_policy, class_policy = EventPolicy(), None
             if settings.yolo is not None:
                 from aidetector.adapters.inference.yolo import open_detector
 
@@ -567,12 +613,7 @@ def run_application(
                     )
                 )
                 event_labels = _event_labels(settings, detector)
-                event_policy = EventPolicy(
-                    min_frames=settings.yolo.frames_min,
-                    max_duration=settings.yolo.time_max,
-                    inactivity_timeout=settings.yolo.timeout,
-                    trailing_time=settings.yolo.include_trailing_time,
-                )
+                event_policy, class_policy = _event_policies(settings.yolo, detector)
             media = EventMedia()
             verification = _verification(
                 settings, media, embeddings, data_directory, event_labels
@@ -607,12 +648,15 @@ def run_application(
                 ),
                 compress_image=compress_frame,
                 followed=settings.yolo.followed if settings.yolo else frozenset(),
+                class_policy=class_policy,
             )
             delivery = EventDelivery(
                 destinations,
                 Cooldown(
                     settings.yolo.cooldown if settings.yolo is not None else 0,
-                    min_frames=event_policy.min_frames,
+                    min_frames=event_policy.min_frames
+                    if class_policy is None
+                    else lambda name, policy=class_policy: policy(name).min_frames,
                 ),
                 verification,
                 rule_status,
@@ -636,8 +680,7 @@ def run_application(
             )
         health = Healthcheck(config.health) if config.health is not None else None
         if preview is not None:
-            preview.picture(streams.sources)
-            resources.enter_context(preview.open())
+            resources.enter_context(preview.open(streams.sources))
         resources.enter_context(streams.open())
         report_status(StatusEvent("ready"))
         if engines is not None:

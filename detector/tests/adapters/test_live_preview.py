@@ -260,11 +260,12 @@ def test_new_run_removes_old_frames_and_owned_temporary_files(tmp_path):
 def test_watched_camera_pictures_are_shown_eight_a_second_and_unwatched_not(tmp_path):
     publisher = LivePreview(tmp_path, interval=0.01)
     publisher.observer("detector-1", ("watched", "unwatched"))
-    publisher.picture(("watched", "unwatched"))
     key = lease(tmp_path, "watched")
     other = hashlib.sha256(b"unwatched").hexdigest()
-    frame = CapturedFrame(Frame(datetime(2026, 1, 1), np.zeros((960, 1920, 3), np.uint8)))
-    with publisher.open():
+    frame = CapturedFrame(
+        Frame(datetime(2026, 1, 1), np.zeros((960, 1920, 3), np.uint8))
+    )
+    with publisher.open(("watched", "unwatched")):
         session = wait_for(lambda: read_record(tmp_path / "session.json"))
         assert session["pictures"] == sorted([key, other])
         wait_for(lambda: publisher.wants("watched", 1.0))

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 
@@ -115,10 +115,28 @@ class ExportPolicy:
 
 
 class Cooldown:
-    def __init__(self, seconds: float | dict[str, float] = 0, *, min_frames: int = 1):
+    def __init__(
+        self,
+        seconds: float | dict[str, float] = 0,
+        *,
+        min_frames: int | Callable[[str], int] = 1,
+    ):
         self.seconds = seconds
         self.min_frames = min_frames
         self._last_accepted: dict[tuple[str, str], datetime] = {}
+
+    def _min_frames(self, event: DetectionEvent) -> int:
+        """An event's classes share their minimum, when it is set per class."""
+        if not callable(self.min_frames):
+            return self.min_frames
+        return min(
+            (
+                self.min_frames(name)
+                for observation in event.observations
+                for name in observation.confidence
+            ),
+            default=1,
+        )
 
     def _outside(self, source: str, name: str, date: datetime) -> bool:
         previous = self._last_accepted.get((source, name))
@@ -132,16 +150,13 @@ class Cooldown:
     def allows(self, event: DetectionEvent) -> bool:
         if not any(observation.confidence for observation in event.observations):
             return True
-        return (
-            sum(
-                any(
-                    self._outside(event.source, name, observation.date)
-                    for name in observation.confidence
-                )
-                for observation in event.observations
+        return sum(
+            any(
+                self._outside(event.source, name, observation.date)
+                for name in observation.confidence
             )
-            >= self.min_frames
-        )
+            for observation in event.observations
+        ) >= self._min_frames(event)
 
     def record(self, result: EventResult) -> None:
         """Only approved or deliberately unvalidated outcomes consume cooldown."""

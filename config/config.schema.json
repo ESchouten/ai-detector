@@ -1598,16 +1598,52 @@
           "title": "Tracking"
         },
         "time_max": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
           "default": 60,
-          "exclusiveMinimum": 0,
-          "title": "Time Max",
-          "type": "number"
+          "description": "One value, or a value per class; a class left out has the default. Classes with different values make events of their own.",
+          "title": "Time Max"
         },
         "timeout": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
           "default": 5,
-          "minimum": 0,
-          "title": "Timeout",
-          "type": "number"
+          "description": "One value, or a value per class; a class left out has the default. Classes with different values make events of their own.",
+          "title": "Timeout"
         },
         "cooldown": {
           "anyOf": [
@@ -1639,10 +1675,28 @@
           "type": "number"
         },
         "frames_min": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
           "default": 3,
-          "exclusiveMinimum": 0,
-          "title": "Frames Min",
-          "type": "integer"
+          "description": "One value, or a value per class; a class left out has the default. Classes with different values make events of their own.",
+          "title": "Frames Min"
         },
         "imgsz": {
           "default": 640,

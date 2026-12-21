@@ -284,7 +284,8 @@ export function createLivePictureStream(
 ): ReadableStream<Uint8Array> {
 	const file = path.join(directory, 'pictures', `${sourceKey}.jpg`);
 	let lease: ReturnType<typeof acquireLease> | undefined;
-	let camera: { reader: ReadableStreamDefaultReader<Uint8Array>; stop: AbortController } | undefined;
+	let camera:
+		{ reader: ReadableStreamDefaultReader<Uint8Array>; stop: AbortController } | undefined;
 	let checkedAt = 0;
 	let shared = false;
 	let shownAt = 0;
@@ -345,8 +346,7 @@ export function createLivePictureStream(
 								controller.enqueue(picture);
 								return;
 							}
-							if (Date.now() - waitingSince > (shownAt ? NEXT_PICTURE_MS : FIRST_PICTURE_MS))
-								break;
+							if (Date.now() - waitingSince > (shownAt ? NEXT_PICTURE_MS : FIRST_PICTURE_MS)) break;
 							await new Promise((resolve) => setTimeout(resolve, PICTURE_POLL_MS));
 							continue;
 						}

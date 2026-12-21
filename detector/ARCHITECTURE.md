@@ -50,7 +50,7 @@ Exporters, sources, inference and individuals never import one another, directly
 
 ## Where a change belongs
 
-`run_application` builds one worker per detector configuration, with a source, a pipeline and a delivery. The arrows mean "uses"; the pipeline creates its own assembler, with a fixed `EventPolicy`.
+`run_application` builds one worker per detector configuration, with a source, a pipeline and a delivery. The arrows mean "uses"; the pipeline creates its own assemblers, one per `EventPolicy`.
 
 ```mermaid
 flowchart LR
@@ -203,6 +203,7 @@ flowchart TB
 - Buffered observations are consumed in timestamp order. Eligible trailing frames before a boundary stay with the closing event; the observation at the boundary starts the next window.
 - State never crosses sources. Finite files use media time, so grouping does not depend on machine speed, and each file's EOF closes its own event. Live sources use capture time. `SourceBatch.advance_to` lets an idle live source expire its window; finite sources omit it.
 - Without a YOLO model the pipeline emits one unscored event per source batch, holding its latest frame.
+- `frames_min`, `time_max` and `timeout` take one value or a value per class, as `cooldown` does; a class a map leaves out has the default, and an unknown class stops the detector at startup. Classes whose values differ make events of their own, each with its own window: a slow class such as `tail_up` then does not hold a fast one back. Each such event keeps only its own classes' scores and boxes; frames without them are its context and trailing frames.
 - Cooldown is checked before verification, on the delivery worker, so two events cannot both pass. Delivery needs `frames_min` observations with at least one class outside its cooldown at that observation's timestamp. Each image counts once; unscored context and images containing only classes still in cooldown do not count. Unscored snapshot events bypass this minimum. Bootstrap gives the assembler and cooldown the same minimum.
 - Approved and deliberately unvalidated results consume cooldown for classes outside cooldown, using each class's highest-confidence eligible observation (ties keep the first). Eligibility is determined against the previous timers before any timer is updated. Classes still in cooldown keep their timers; rejection and failed verification do not consume cooldown. The complete event and its context remain available to verification, media and exporters.
 - Consuming cooldown, a destination's eligibility and a successful delivery are three separate decisions. A failed exporter does not undo acceptance, which keeps the alert cadence when a destination is down.
@@ -403,15 +404,17 @@ Logs are for people and are a separate concern: the diagnostics adapter writes t
 
 ### Live analyzed pictures
 
-`--live-preview` is a file transport in the data folder shared with the web application. Managed launches enable it; a standalone run must opt in and share that folder. It creates no HTTP server and opens no extra camera connection. It assumes one detector publisher and one web process per data folder, as in managed installations and the supplied Compose file, and it is an operational view, not a recording or proof that recording and alerts succeeded.
+`--live-preview` is a file transport in the data folder shared with the web application. Managed launches enable it; a standalone run must opt in and share that folder. It creates no HTTP server and opens no extra camera connection; instead it spares the web application one. It assumes one detector publisher and one web process per data folder, as in managed installations and the supplied Compose file, and it is an operational view, not a recording or proof that recording and alerts succeeded.
 
-`DetectionPipeline` calls its `PublishObservation` callback after successful inference and before event assembly, with the latest analyzed observation; snapshot rules publish theirs with empty boxes. With [individuals](#individuals), bootstrap sends the same observations to `TrackIdentifier` too. Publishing creates no event, changes no score and does not depend on recording or notification thresholds. Track IDs are optional, scoped to one tracking run, and identify nothing. The adapter owns one thread: the callback only replaces the pending observation of a source and rule while a viewer is active, and the thread writes at most eight times per second per pair, so a slow disk can neither block inference nor collect a frame history. It writes the size of the analyzed picture and its boxes, never pixels: the web application shows its own camera pictures.
+`DetectionPipeline` calls its `PublishObservation` callback after successful inference and before event assembly, with the latest analyzed observation; snapshot rules publish theirs with empty boxes. With [individuals](#individuals), bootstrap sends the same observations to `TrackIdentifier` too. Publishing creates no event, changes no score and does not depend on recording or notification thresholds. Track IDs are optional, scoped to one tracking run, and identify nothing. The adapter owns one thread: the callback only replaces the pending observation of a source and rule while a viewer is active, and the thread writes at most eight times per second per pair, so a slow disk can neither block inference nor collect a frame history. It writes the size of the analyzed picture and its boxes, never pixels, beside the camera's own pictures (below).
 
 Version 1 files are under `DATA_DIR/live`. They name a source by its source key, never by its address or credentials.
 
-- `session.json`: `{version: 1, runId, updatedAt}`, with a unique ID per process run. The publisher replaces this heartbeat once per second and removes it on orderly shutdown.
+- `session.json`: `{version: 1, runId, updatedAt, pictures}`, with a unique ID per process run and the source keys of the cameras whose pictures it writes: the live cameras it captures. The publisher replaces this heartbeat once per second and removes it on orderly shutdown.
 - `leases/<sourceKey>.json`: `{version: 1, expiresAt}`, in Unix seconds. The web process shares one lease between the viewers of a source, renews it every three seconds and removes it when the last viewer leaves; after a web crash it expires within twelve seconds. The detector ignores invalid or expired leases.
 - `frames/<sourceKey>.detector-<ordinal>.json`: `{version: 1, runId, sourceKey, ruleId, publishedAt, image, boxes}`. `image` is `{width, height}`, the analyzed picture's size in pixels; a box has pixel coordinates `x1, y1, x2, y2`, a nullable `label`, `confidence`, `trackId` and `identity`, and an `outline`. `outline` lists `[x, y]` points around a tracked individual when the detector's model segments, within two pixels of the segmentation's, and is empty otherwise. `identity` is `{sighting, name, candidates}` once [individuals](#individuals) saved the track: `name` is set when it is recognised or was given a name, and `candidates` are up to three `{name, score}`, best first. Each record is written to a temporary sibling and atomically replaced, so size and boxes stay coherent.
+
+- `pictures/<sourceKey>.jpg`: while a camera has a viewer, its newest picture as a JPEG, 960 pixels wide, at most eight a second. The `StreamPool` converts a frame for it besides the detectors' samples and shrinks it on the camera's thread; the publishing thread encodes and replaces it. On Windows a replacement the web application is reading at that moment is skipped.
 
 Each rule and source pair keeps one record. A starting publisher removes the previous run's records and its known temporary files. A failed preview write is logged apart from event processing and does not stop other rules from publishing.
 
@@ -422,3 +425,5 @@ The web server accepts a frame only from the current session and for the matchin
 - `heartbeat`: `{}` when nothing changed, so the browser can tell an unchanged result from a stalled connection.
 
 A changed run ID closes the stream, so a reconnection resolves current settings and labels. A slow consumer skips intermediate records instead of queuing them.
+
+`GET /cameras/pictures` gives a camera's pictures from `pictures/` while a fresh session lists its source key, so the camera has one connection: some cameras allow no second stream. Otherwise, or when the detector stops, the web application connects to the camera itself with FFmpeg, and goes back to the detector's pictures, closing its own connection, once the session lists the camera again. With the detector's pictures, twenty seconds without a first picture or eight without a next end the stream, as FFmpeg's do.

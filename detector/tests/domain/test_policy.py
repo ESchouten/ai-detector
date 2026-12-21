@@ -277,3 +277,11 @@ def test_dino_model_judges_every_box_and_clear_reviews_go_first(
         DinoSample(min(s.offset_seconds, 1), "a", s.scores) for s in samples
     )
     assert not score_dino(DinoReview("learning"), rule, crowded).filtered
+
+
+def test_an_event_needs_the_frames_its_classes_need():
+    cooldown = Cooldown(min_frames={"legs": 1, "tail_up": 3}.__getitem__)
+    assert cooldown.allows(DetectionEvent("one", (observation(0, legs=0.8),)))
+    two = (observation(0, tail_up=0.8), observation(1, tail_up=0.8))
+    assert not cooldown.allows(DetectionEvent("one", two))
+    assert cooldown.allows(DetectionEvent("one", (*two, observation(2, tail_up=0.8))))

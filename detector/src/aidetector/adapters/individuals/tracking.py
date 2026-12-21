@@ -550,6 +550,21 @@ def _shown(
     ]
 
 
+def _enlarged(box: BoundingBox, factor: float) -> BoundingBox:
+    """A box in a shrunk picture, as it lies in the picture that is `factor`
+    times as large."""
+    if factor == 1:
+        return box
+    return replace(
+        box,
+        x1=round(box.x1 * factor),
+        y1=round(box.y1 * factor),
+        x2=round(box.x2 * factor),
+        y2=round(box.y2 * factor),
+        outline=tuple((round(x * factor), round(y * factor)) for x, y in box.outline),
+    )
+
+
 class TrackIdentifier:
     """One detector's view of the register; its tracker's IDs mean nothing elsewhere.
 
@@ -1323,13 +1338,23 @@ class TrackIdentifier:
         source: str,
         observation: Observation,
         frame: Sequence[tuple[int, _Track, BoundingBox, bool]],
+        original: Image | None,
     ) -> None:
-        """Let each reader whose time it is read the picture, at the size the
-        camera gave it, when the readers have time and it shows a saved track."""
-        saved = [(track, box) for _, track, box, was_saved in frame if was_saved]
-        if not saved:
+        """Let each reader whose time it is read the picture when the readers
+        have time and it shows a saved track: the `original` the camera gave,
+        or else the observation's own."""
+        if not any(was_saved for _, _, _, was_saved in frame):
             return
         now = observation.date
+        image = observation_image(observation)
+        if original is not None:
+            image, shrunk = original, image
+            larger = image.shape[1] / shrunk.shape[1]
+            frame = [
+                (track_id, track, _enlarged(box, larger), was_saved)
+                for track_id, track, box, was_saved in frame
+            ]
+        saved = [(track, box) for _, track, box, was_saved in frame if was_saved]
         everyone = [box for _, _, box, _ in frame]
         for name, reader in self.register.readers.items():
             if self._reading is not None and name not in self._reading.get(source, ()):
@@ -1349,7 +1374,7 @@ class TrackIdentifier:
                     source,
                     name,
                     reader,
-                    observation_image(observation),
+                    image,
                     now,
                     saved,
                     everyone,
@@ -1586,8 +1611,12 @@ class TrackIdentifier:
             self._take_over(source, tracks, seen, track_id, track, observation, box)
         return track
 
-    def observe(self, source: str, observation: Observation) -> None:
-        """Watch an observation's tracks; cheap enough to call for every one."""
+    def observe(
+        self, source: str, observation: Observation, original: Image | None = None
+    ) -> None:
+        """Watch an observation's tracks; cheap enough to call for every one.
+        `original` is its picture as the camera gave it, when the source kept
+        that: the readers read it, since what they read is small."""
         now = observation.date
         with self._lock:
             tracks = self._tracks.setdefault(source, {})
@@ -1644,7 +1673,7 @@ class TrackIdentifier:
                 if was_saved:
                     self._look_again(source, tracks, track, observation, box)
                 self._follow(source, track_id, track, observation, box)
-            self._read_soon(source, observation, active_frame)
+            self._read_soon(source, observation, active_frame, original)
             self._name_departures(source, tracks, observation, seen)
             self._keep_up(source, tracks, now)
             self._seen_soon(source, tracks, now)

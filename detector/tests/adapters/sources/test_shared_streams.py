@@ -244,6 +244,37 @@ def test_each_subscription_keeps_its_own_sampling_resolution_and_retention():
     )
 
 
+def test_a_subscription_also_gives_a_sample_as_the_camera_gave_it_where_asked():
+    source = StreamSource(("0", "1"), width=16, retention=2, interval=1, whole=("0",))
+    started = datetime(2026, 1, 1)
+    batches = source.batches()
+
+    def publish(camera, instant):
+        frame = CapturedFrame(
+            Frame(
+                started + timedelta(seconds=instant),
+                np.full((64, 64, 3), int(instant * 10), dtype=np.uint8),
+            )
+        )
+        source.publish(camera, frame, instant)
+        return frame.original.image
+
+    publish("0", 0.5)
+    sampled = publish("0", 1)
+    publish("1", 1)
+    batch = next(batches)
+    # The shrunk frames as before, and the sample itself whole, of the one
+    # camera it was asked of.
+    assert [frame.image.shape for frame in batch.frames["0"]] == [(16, 16, 3)] * 2
+    assert set(batch.originals) == {"0"}
+    assert batch.originals["0"] is sampled
+    assert batch.frames["0"][-1].image[0, 0, 0] == sampled[0, 0, 0] == 10
+    # It is given once: the next batch has only what came since.
+    publish("1", 2)
+    assert next(batches).originals == {}
+    source.close()
+
+
 def test_an_interval_keeps_frames_between_samples_for_a_smooth_video():
     source = StreamSource(("0",), width=1280, retention=4, interval=1)
     started = datetime(2026, 1, 1)

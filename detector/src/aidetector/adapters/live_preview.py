@@ -3,7 +3,7 @@
 import json
 import logging
 import re
-from collections.abc import Generator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -119,7 +119,7 @@ class LivePreview:
         rule_id: str,
         sources: Sequence[str],
         identities: ports.TrackIdentities | None = None,
-    ) -> ports.PublishObservation:
+    ) -> Callable[[str, Observation], None]:
         """Register configured sources before open(); return a nonblocking callback.
 
         With identities, tracked boxes carry who they are, looked up as each

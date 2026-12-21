@@ -233,7 +233,7 @@ def test_mixed_segmentation_keeps_masks_for_identity_and_only_details_in_events(
             pipeline = DetectionPipeline(
                 detector,
                 EventPolicy(min_frames=1),
-                publish_observation=lambda source, obs: live.append(obs),
+                publish_observation=lambda source, obs, _: live.append(obs),
                 followed=settings.followed,
             )
             pipeline.process(SourceBatch({"pen": (frame(), frame(1))}))

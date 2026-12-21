@@ -6,6 +6,7 @@ individuals/
 ├── provided.json              written by the detector: sighting ID -> the name its track had, and who gave it
 ├── places.json                written by the detector: per camera and place, how many left it and got a name
 ├── seen.json                  written by the detector: recognised individuals per camera now, and where each was last seen
+├── thresholds.json            written by the detector: the naming thresholds it last calculated for a large gallery
 ├── passages.jsonl             written by the detector: causal pre-label recognition log per external naming (rotated to passages.jsonl.1)
 ├── agrigate.jsonl             written by the detector: received Agrigate provider events with local receive time (rotated to agrigate.jsonl.1)
 └── sightings/<sighting ID>/
@@ -282,3 +283,16 @@ class SeenFile(BaseModel):
     # Full uncapped list of provider-named sightings currently auto-quarantined
     # out of matching; `suspects` above is capped for the review list.
     quarantined: list[SightingId] = []
+
+
+class ThresholdsFile(BaseModel):
+    """The naming thresholds last calculated for a large gallery, with the
+    model and precision they hold for. A run starts with them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: Literal[1] = 1
+    model: str
+    precision: float
+    colour: float | None = None
+    infrared: float | None = None

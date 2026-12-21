@@ -1429,3 +1429,119 @@ def test_a_stopped_threshold_calculation_gives_up_without_a_threshold():
 
     assert calibrate(sightings, 0.9, stopped=stopped) == Calibration(None)
     assert len(asked) == 3
+
+
+def test_balanced_withheld_folds_cover_every_candidate_equally():
+    from aidetector.adapters.individuals.scoring import (
+        BALANCED_BLOCKS,
+        CALIBRATION_ANSWERS_TARGET,
+        FOLDS,
+        _fold_count,
+        _withheld_folds,
+    )
+
+    assert _fold_count(10) == FOLDS
+    assert _fold_count(CALIBRATION_ANSWERS_TARGET // BALANCED_BLOCKS) == BALANCED_BLOCKS
+
+    for n in range(5, 26):
+        candidates = [f"id-{i:02d}" for i in range(n)]
+        folds = _withheld_folds(candidates, seed=7, session="2026-10-01", folds=5)
+        assert len(folds) == 5
+        counts = {name: sum(name in fold for fold in folds) for name in candidates}
+        # Every candidate is withheld in exactly 2 of 5 folds (40%).
+        assert set(counts.values()) == {2}
+        # Interleaved block sizes always leave at least three known candidates.
+        assert all(n - len(fold) >= 3 for fold in folds)
+        # Deterministic across calls.
+        assert folds == _withheld_folds(
+            candidates, seed=7, session="2026-10-01", folds=5
+        )
+
+
+def test_cholesky_transform_matches_adaptation_and_falls_back_when_rank_deficient():
+    from aidetector.adapters.individuals.scoring import (
+        Adaptation,
+        _cholesky_transform,
+    )
+
+    rng = np.random.default_rng(19)
+    dims = 24
+    parts = [rng.standard_normal((12, dims)) for _ in range(4)]
+    parts = [part - part.mean(axis=0) for part in parts]
+    stacked = np.concatenate(parts)
+    gram = stacked.T @ stacked
+    centre = np.zeros(dims, np.float64)
+
+    adaptation = Adaptation.learnt(parts, centre)
+    assert adaptation is not None
+    factor = _cholesky_transform(gram)
+    assert factor is not None
+
+    vectors = rng.standard_normal((40, dims)).astype(np.float32)
+    vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+    via_eigh = adaptation(vectors)
+    via_chol = vectors @ factor
+    via_chol /= np.linalg.norm(via_chol, axis=1, keepdims=True)
+    np.testing.assert_allclose(via_chol @ via_chol.T, via_eigh @ via_eigh.T, atol=1e-5)
+
+    # Rank-deficient Gram must return None so callers fall back to eigendecomposition.
+    low = rng.standard_normal((48, 6)) @ rng.standard_normal((6, dims))
+    assert _cholesky_transform(low.T @ low) is None
+
+
+def test_fast_calibrate_matches_gallery_reference_on_large_balanced_and_degenerate_herds():
+    rng = np.random.default_rng(29)
+    for degenerate in (False, True):
+        dims = 16
+        sub_rank = 4 if degenerate else dims
+        basis = rng.standard_normal((sub_rank, dims)).astype(np.float32)
+        n_cows = 18
+        protos = rng.standard_normal((n_cows, sub_rank)).astype(np.float32) @ basis
+        protos /= np.linalg.norm(protos, axis=1, keepdims=True)
+        sightings: list[NamedSighting] = []
+        idx = 0
+        # 12 sessions * 18 cows = 216 asking sightings -> triggers balanced 5-fold
+        # and full-rank (or rank-deficient fallback) Gram path (`dev_rows >= dims`).
+        for day in range(1, 13):
+            for cow in range(n_cows):
+                noise = (
+                    rng.standard_normal((3, sub_rank)).astype(np.float32) @ basis * 0.12
+                )
+                vecs = protos[cow] + noise
+                vecs /= np.linalg.norm(vecs, axis=1, keepdims=True)
+                if idx == 0:
+                    vecs[1] = 0.0
+                later = (
+                    protos[cow]
+                    + rng.standard_normal((2, sub_rank)).astype(np.float32)
+                    @ basis
+                    * 0.12
+                )
+                later /= np.linalg.norm(later, axis=1, keepdims=True)
+                sightings.append(
+                    NamedSighting(
+                        f"s-{idx:04d}",
+                        f"cow-{cow:02d}",
+                        f"2026-10-{day:02d}",
+                        vecs,
+                        later=later if idx % 2 == 0 else None,
+                        asks=idx % 11 != 0,
+                    )
+                )
+                idx += 1
+
+        fast = calibrate(sightings, 0.99, seed=3)
+        ref = calibrate(
+            sightings, 0.99, seed=3, compare=lambda q, g: by_embedding(q, g)
+        )
+        assert len(fast.answers) == len(ref.answers)
+        assert fast.threshold is not None and ref.threshold is not None
+        assert fast.threshold == pytest.approx(ref.threshold, abs=1e-5)
+        for a, b in zip(fast.answers, ref.answers, strict=True):
+            assert (a.query_id, a.given, a.predicted, a.stranger) == (
+                b.query_id,
+                b.given,
+                b.predicted,
+                b.stranger,
+            )
+            assert a.score == pytest.approx(b.score, abs=1e-5)

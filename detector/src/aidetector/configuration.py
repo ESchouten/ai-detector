@@ -452,57 +452,29 @@ class DetectorConfig(_ConfigModel):
 
 
 class CamerasConfig(_ConfigModel):
-    """How the floor that two cameras of one detector both see is found: the
-    same individuals walk there, step for step. One that walks in step with a
-    track of the other camera there is the same individual."""
+    """When tracks on two cameras of one detector that both see the same floor
+    show the same individual: they walk there together. Where that floor lies
+    in the two pictures is found from where the individuals walk."""
 
-    columns: PositiveInt = Field(
-        description="Each picture is laid out in this many columns of cells; "
-        "an individual stands in the cell under the middle of its box's "
-        "lower edge."
-    )
-    rows: PositiveInt = Field(description="And in this many rows.")
     stepped_min: Annotated[float, Field(gt=0, le=1)] = Field(
-        description="How far a track must have gone on to have taken a step, "
-        "as a fraction of the picture's width and height."
+        description="How far the middle of a track's box must have gone on for "
+        "the track to have taken a step, as a fraction of the picture's width "
+        "and height."
     )
     apart_max: PositiveDuration = Field(
-        description="Seconds apart within which a step on one camera and a "
-        "step on the other were taken together."
+        description="Seconds apart within which what the two cameras see "
+        "counts as seen at the same moment."
     )
-    otherwise: PositiveDuration = Field(
-        description="Seconds apart around which two steps are counted as not "
-        "taken together, to compare with: individuals that only walk at the "
-        "same times of the day step as often this far apart as together."
-    )
-    steps_min: PositiveInt = Field(
-        description="How many steps must have been taken into a cell before "
-        "it can lie on the floor both cameras see."
-    )
-    share_min: Annotated[float, Field(gt=0, le=1)] = Field(
-        description="The share of the steps into a cell and of those into its "
-        "counterpart on the other camera that must have been taken together."
-    )
-    contrast_min: Annotated[float, Field(gt=0)] = Field(
-        description="And how many times as many as were taken apart, with the "
-        "cells around it."
-    )
-    cells_min: PositiveInt = Field(
-        description="On how many cells of each camera the floor must be found."
+    near_max: Annotated[float, Field(gt=0, le=1)] = Field(
+        description="How far from the one a track on the other camera may be "
+        "to be at the same place, as a fraction of the picture's width and "
+        "height."
     )
     together_min: PositiveInt = Field(
-        description="How many steps two tracks must take together on that "
-        "floor, with nobody else of either camera there, to show the same "
-        "individual."
+        description="At how many steps in a row two tracks must have been at "
+        "the same place, not counting those at which another was there too, "
+        "to show the same individual."
     )
-
-    @model_validator(mode="after")
-    def can_find(self) -> CamerasConfig:
-        if self.cells_min > self.rows * self.columns:
-            raise ValueError("cells_min cannot be more than there are cells")
-        if self.otherwise <= 2 * self.apart_max:
-            raise ValueError("otherwise must be more than twice apart_max")
-        return self
 
 
 class ReaderConfig(_ConfigModel):

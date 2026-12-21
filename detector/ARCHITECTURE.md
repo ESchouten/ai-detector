@@ -280,7 +280,7 @@ flowchart LR
 | `naming.py` | Who the individuals on one camera are, decided together. |
 | `places.py`, `exits.py`, `agrigate.py` | Names from a place such as a milking robot, finding where it lets individuals out, and Agrigate's farm service, which says who is there. |
 | `readers.py` | Names read from the picture, such as the number on an ear tag. |
-| `floors.py` | The floor two cameras share, and who walks in step on it. |
+| `floors.py` | The floor two cameras share, and who walks together on it. |
 | `register.py`, `records.py` | The folder shared with the web application, and what its files hold. |
 | `galleries.py`, `scoring.py`, `calibration.py`, `outliers.py` | What tracks are compared with, how, from which score on it is a name, and which given names the pictures contradict. |
 | `crops.py`, `embedding.py`, `work.py` | Cutting an individual out, running an ONNX image model, and threads for work that detection does not wait for. |
@@ -290,7 +290,7 @@ flowchart LR
 A tracker gives an individual another number when it loses it for a moment, and every camera has its own tracker. So what is known belongs to the individual (`Someone`), and all tracks that show it share it: its names, its sightings, its pictures' likeness to everyone and whom it was seen beside. Tracks are joined in two ways.
 
 - **On one camera**, a new track goes on where another was lost: first seen soon after (`visit.lost_max`) and near (`visit.lost_distance_max`), outside every place's exit, and alike (`visit.lost_same_min`), clearly more so than any other track it may be. On a recorded hour the same cow came back 0.64 to 0.74 alike and another cow stood at 0.48 and 0.54, so 0.6 is asked. Without a model that recognises tracks are not joined this way: the likeness model finds different individuals 0.63 and 0.77 alike.
-- **Between two cameras**, two tracks walk in step on a floor both cameras see, with nobody else of either camera there. Which cells of the two pictures are the same floor follows from the steps taken there together, far more often than a while apart: individuals that only walk at the same times of the day step as often apart as together. Nobody marks anything, and cameras that share no floor never link. The counts take days to build and are kept in `floors.json`.
+- **Between two cameras**, two tracks stay together, step after step, on a floor both cameras see. Nobody marks that floor. The middles of the boxes of individuals about as high lie on one plane, so a homography maps them from one picture to the other, and the steps that tracks take at the same moment say which: maps are drawn from pairs of tracks, and the one that fits the most steps is it, if it fits three times as many as the best one for steps taken 10 or 20 seconds apart. That comparison matters, because individuals often walk at the same times of the day in places that have nothing to do with each other. On made-up barns with lens distortion the floor was found after 6 to 23 minutes, and all 806 tracks linked over the next hours were the same cow. One step says little in a dense herd, and one that stands still says nothing, so two tracks must have been at the same place for `cameras.together_min` more steps than anyone else was with either. The maps are kept in `floors.json`.
 
 Tracks with different names are never joined, nor are two that were seen beside each other. Two that were joined and then appear in one picture are parted, and the one that joined goes by its own names again.
 

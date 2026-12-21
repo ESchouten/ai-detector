@@ -563,8 +563,8 @@ class Register:
                 f"Cannot keep where a place lets its individuals out: {error}"
             ) from error
 
-    def floors(self) -> dict[str, dict[str, Floor]]:
-        """Per two cameras, what was kept of the floor both see."""
+    def floors(self) -> dict[str, dict[str, Floor | None]]:
+        """Per two cameras, how the floor both see lies in their pictures."""
         try:
             return self._read(FloorsFile, "floors.json").floors
         except ValidationError:
@@ -574,13 +574,12 @@ class Register:
             )
             return {}
 
-    def keep_floors(self, changes: Iterable[tuple[str, str, Floor]]) -> None:
-        """Keep what a detector counted, over the file as it is now: others
+    def keep_floor(self, first: str, second: str, floor: Floor | None) -> None:
+        """Keep what a detector found, over the file as it is now: others
         write theirs."""
         try:
             floors = self.floors()
-            for first, second, floor in changes:
-                floors.setdefault(first, {})[second] = floor
+            floors.setdefault(first, {})[second] = floor
             self._write("floors.json", FloorsFile(floors=floors))
         except OSError as error:
             raise IdentificationUnavailable(

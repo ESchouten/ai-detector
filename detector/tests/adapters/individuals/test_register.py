@@ -9,7 +9,6 @@ from aidetector.adapters.individuals import register as register_module
 from aidetector.adapters.individuals.records import (
     CameraSeen,
     Finding,
-    Floor,
     Given,
 )
 from aidetector.application.ports import IdentificationUnavailable
@@ -273,26 +272,23 @@ def test_a_failing_disk_is_told(tmp_path, monkeypatch):
         lambda: register.keep_seen("a" * 12, snapshot()),
         lambda: register.keep_tallies("camera", {"Robot 1": (2, 1)}),
         lambda: register.keep_finding("camera", "Robot 1", Finding()),
-        lambda: register.keep_floors([]),
+        lambda: register.keep_floor("a", "b", None),
     ):
         with pytest.raises(IdentificationUnavailable, match="No space left"):
             failing()
-
-
-def floor(count):
-    return Floor(columns=1, rows=1, first=[count], second=[count])
 
 
 def test_what_was_found_is_kept_beside_what_others_found(tmp_path):
     register, other = register_of(tmp_path), register_of(tmp_path)
     register.keep_finding("camera", "Robot 1", Finding(times=3))
     other.keep_finding("camera", "Robot 2", Finding(times=4))
-    register.keep_floors([("a", "b", floor(1))])
-    other.keep_floors([("a", "c", floor(2)), ("a", "b", floor(3))])
+    register.keep_floor("a", "b", [1.0] * 18)
+    other.keep_floor("a", "c", [2.0] * 18)
+    other.keep_floor("a", "b", None)
     assert {
         place: found.times for place, found in register.findings()["camera"].items()
     } == {"Robot 1": 3, "Robot 2": 4}
-    assert register.floors() == {"a": {"b": floor(3), "c": floor(2)}}
+    assert register.floors() == {"a": {"b": None, "c": [2.0] * 18}}
 
 
 def test_what_was_found_and_is_not_understood_is_found_again(tmp_path):

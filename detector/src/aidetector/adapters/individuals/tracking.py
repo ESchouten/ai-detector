@@ -12,14 +12,14 @@ person who names its sighting. It is followed from then on, and the pictures
 that differ from those kept under the name are saved as a sighting with that
 name (`visits.py`). Tracks that show the same individual are joined
 (`tracks.py`), and what is known of one then holds for all: one goes on where
-another was lost, or walks in step with one on another camera (`floors.py`).
+another was lost, or walks together with one on another camera (`floors.py`).
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Collection, Iterable, Mapping, Sequence
-from concurrent.futures import wait
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from concurrent.futures import Future, wait
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import partial
@@ -38,7 +38,7 @@ from aidetector.adapters.individuals.crops import (
     hidden,
     masked,
 )
-from aidetector.adapters.individuals.floors import Floors
+from aidetector.adapters.individuals.floors import Floors, Numbers
 from aidetector.adapters.individuals.galleries import Known
 from aidetector.adapters.individuals.naming import Asked, decide
 from aidetector.adapters.individuals.places import ProviderPlace
@@ -152,6 +152,7 @@ class TrackIdentifier:
         self._places = places or {}
         self._reading = reading
         self._floors = floors
+        self._finding: Future[None] | None = None
         self._cameras: dict[str, _Camera] = {}
         self._names = Names()
         self._lock = Lock()
@@ -461,7 +462,6 @@ class TrackIdentifier:
             for camera in self._cameras.values():
                 for track in camera.tracks:
                     self._end_visit(track)
-            self._keep_floors()
 
     # Names
 
@@ -679,31 +679,41 @@ class TrackIdentifier:
         observation: Observation,
         seen: Mapping[Track, BoundingBox],
     ) -> None:
-        """Join the tracks that walk in step with one on another camera."""
+        """Join the tracks that walk together with one on another camera."""
         if self._floors is None:
             return
-        now = observation.date
-        feet = {
-            track: ((left + right) / 2, bottom)
-            for track, (left, _, right, bottom) in zip(
+        middles = {
+            track: ((left + right) / 2, (top + bottom) / 2)
+            for track, (left, top, right, bottom) in zip(
                 seen, _places(observation, seen.values()), strict=True
             )
         }
-        for one, other in self._floors.watch(camera.source, now, feet):
+        for one, other in self._floors.watch(camera.source, observation.date, middles):
             if join(one, other):
                 self._changed(one.someone)
                 logger.info(
-                    "Track %d on camera %s walks in step with %d on camera %s",
+                    "Track %d on camera %s walks together with %d on camera %s",
                     one.number,
                     camera_id(one.camera),
                     other.number,
                     camera_id(other.camera),
                 )
-        self._keep_floors(now)
+        if self._finding is None or self._finding.done():
+            due = self._floors.due()
+            if due is not None:
+                self._finding = self.register.worker.submit(
+                    partial(self._find_floor, *due)
+                )
 
-    def _keep_floors(self, now: datetime | None = None) -> None:
-        if self._floors is not None and (changes := self._floors.changes(now)):
-            self.register.worker.submit(partial(self.register.keep_floors, changes))
+    def _find_floor(
+        self, sources: tuple[str, str], find: Callable[[], Numbers | None]
+    ) -> None:
+        floor = find()
+        with self._lock:
+            assert self._floors is not None
+            found = self._floors.learn(sources, floor)
+        if found is not None:
+            self.register.keep_floor(*found)
 
     # Who they are
 

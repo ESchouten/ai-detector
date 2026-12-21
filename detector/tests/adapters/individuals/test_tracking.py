@@ -7,7 +7,6 @@ from itertools import pairwise
 import numpy as np
 
 from aidetector.adapters.individuals.floors import Floors
-from aidetector.adapters.individuals.records import Floor
 from aidetector.adapters.individuals.tracking import InsideIdentifier, TrackIdentifier
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import camera_id, source_key
@@ -481,23 +480,16 @@ def test_without_a_model_that_recognises_a_new_track_is_nobody_known(tmp_path):
 THIRD = "rtsp://camera.invalid/third"
 
 
+# A floor that lies in the same places in both pictures.
+SAME = [1.0, 0, 0, 0, 1, 0, 0, 0, 1] * 2
+
+
 def floor(*cameras):
-    """Of each two cameras next to each other, that they see the same floor
-    in the same places."""
-    rules = CamerasConfig(**cow()["cameras"])
-    cells = [10 * rules.columns + column for column in range(3, 28)]
-    steps = [20 if cell in cells else 0 for cell in range(rules.columns * rules.rows)]
-    kept = Floor(
-        columns=rules.columns,
-        rows=rules.rows,
-        first=steps,
-        second=steps,
-        together=[(cell, cell, 20) for cell in cells],
-    )
+    """Of each two cameras next to each other, that they see one floor."""
     floors = {
-        source_key(a): {source_key(b): kept} for a, b in pairwise(sorted(cameras))
+        source_key(a): {source_key(b): SAME} for a, b in pairwise(sorted(cameras))
     }
-    return Floors(rules, cameras, floors)
+    return Floors(CamerasConfig(**cow()["cameras"]), cameras, floors)
 
 
 def walk(identifier, seconds, cows, cameras=(SOURCE, OTHER)):
@@ -513,7 +505,7 @@ def walk(identifier, seconds, cows, cameras=(SOURCE, OTHER)):
             identifier.register.flush()
 
 
-def test_one_that_walks_in_step_on_two_cameras_is_one_individual(tmp_path):
+def test_one_that_walks_past_two_cameras_is_one_individual(tmp_path):
     register = register_of(tmp_path)
     herd(register)
     identifier = TrackIdentifier(register, floors=floor(SOURCE, OTHER))
@@ -526,11 +518,21 @@ def test_one_that_walks_in_step_on_two_cameras_is_one_individual(tmp_path):
 
     walk(identifier, range(5, 10), cows)
     assert called(identifier, 1) == called(identifier, 1, OTHER) == "412"
-    # What is counted of the floor is kept for the next run.
-    identifier.close()
-    register.flush()
-    counted = register.floors()[source_key(OTHER)][source_key(SOURCE)]
-    assert sum(counted.first) > 25 * 20
+
+
+def test_a_floor_that_is_found_is_used_and_kept_for_the_next_run(tmp_path, monkeypatch):
+    register = register_of(tmp_path, recognising=False)
+    floors = Floors(CamerasConfig(**cow()["cameras"]), (SOURCE, OTHER), {})
+    sources = OTHER, SOURCE
+    due = iter([(sources, lambda: np.reshape(SAME, (2, 3, 3)))])
+    monkeypatch.setattr(floors, "due", lambda: next(due, None))
+    identifier = TrackIdentifier(register, floors=floors)
+    for camera in sources:
+        watch(identifier, 5, [(1, "412", PLACES[1])], camera)
+    assert register.floors() == {source_key(OTHER): {source_key(SOURCE): SAME}}
+    walk(identifier, range(5, 10), dict.fromkeys(sources, [(1, "412")]))
+    say(register, {who(identifier, 1).sighting: "412"})
+    assert called(identifier, 1, OTHER) == "412"
 
 
 def test_what_is_said_of_one_on_one_camera_holds_on_the_others(tmp_path):

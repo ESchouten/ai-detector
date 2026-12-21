@@ -333,43 +333,19 @@ export type FoundMin = number;
  */
 export type MovedMax = number;
 /**
- * Each picture is laid out in this many columns of cells; an individual stands in the cell under the middle of its box's lower edge.
- */
-export type Columns1 = number;
-/**
- * And in this many rows.
- */
-export type Rows1 = number;
-/**
- * How far a track must have gone on to have taken a step, as a fraction of the picture's width and height.
+ * How far the middle of a track's box must have gone on for the track to have taken a step, as a fraction of the picture's width and height.
  */
 export type SteppedMin = number;
 /**
- * Seconds apart within which a step on one camera and a step on the other were taken together.
+ * Seconds apart within which what the two cameras see counts as seen at the same moment.
  */
 export type ApartMax = number;
 /**
- * Seconds apart around which two steps are counted as not taken together, to compare with: individuals that only walk at the same times of the day step as often this far apart as together.
+ * How far from the one a track on the other camera may be to be at the same place, as a fraction of the picture's width and height.
  */
-export type Otherwise = number;
+export type NearMax = number;
 /**
- * How many steps must have been taken into a cell before it can lie on the floor both cameras see.
- */
-export type StepsMin = number;
-/**
- * The share of the steps into a cell and of those into its counterpart on the other camera that must have been taken together.
- */
-export type ShareMin1 = number;
-/**
- * And how many times as many as were taken apart, with the cells around it.
- */
-export type ContrastMin1 = number;
-/**
- * On how many cells of each camera the floor must be found.
- */
-export type CellsMin = number;
-/**
- * How many steps two tracks must take together on that floor, with nobody else of either camera there, to show the same individual.
+ * At how many steps in a row two tracks must have been at the same place, not counting those at which another was there too, to show the same individual.
  */
 export type TogetherMin = number;
 /**
@@ -688,20 +664,14 @@ export interface FindingConfig {
 	moved_max: MovedMax;
 }
 /**
- * How the floor that two cameras of one detector both see is found: the
- * same individuals walk there, step for step. One that walks in step with a
- * track of the other camera there is the same individual.
+ * When tracks on two cameras of one detector that both see the same floor
+ * show the same individual: they walk there together. Where that floor lies
+ * in the two pictures is found from where the individuals walk.
  */
 export interface CamerasConfig {
-	columns: Columns1;
-	rows: Rows1;
 	stepped_min: SteppedMin;
 	apart_max: ApartMax;
-	otherwise: Otherwise;
-	steps_min: StepsMin;
-	share_min: ShareMin1;
-	contrast_min: ContrastMin1;
-	cells_min: CellsMin;
+	near_max: NearMax;
 	together_min: TogetherMin;
 }
 /**

@@ -1,261 +1,203 @@
-"""Give a track the name its individual has on another camera.
+"""Find which tracks of two cameras show the same individual, by where they
+walk.
 
-Two cameras that see the same piece of floor see the same individuals walk
-there. An individual stands under the middle of its box's lower edge, each
-picture is laid out in cells, and a track has taken a step each time it has
-gone on far enough. A step is counted in the cell it was taken into, and with
-it each step a track of the other camera took within a moment of it, and each
-it took a while apart. A cell of one camera and a cell of the other lie on
-the same floor when the steps into them are taken together time and again,
-and far more often than that while apart: individuals that only walk at the
-same times of the day step as often apart as together. Two tracks that have
-walked in step on that floor, with nobody else of either camera there, show
-the same individual.
+Individuals of one kind are about as high, so the middles of their boxes lie
+on one plane above the floor, and eight numbers say where a point of a plane
+that one camera sees is in the picture of another. Two cameras that see the
+same floor see the same individuals take their steps there at the same moment,
+and one such map fits those steps. It is found from the tracks alone: maps are
+drawn from pairs of tracks that walked at the same time, and the one that fits
+the most steps is it, unless steps taken seconds apart fit one about as well.
+Two tracks that then stay together, step after step, show the same individual.
 """
 
 from __future__ import annotations
 
 import logging
-from collections import Counter, deque
-from collections.abc import Collection, Hashable, Mapping
-from dataclasses import dataclass
-from datetime import datetime, timedelta
+from collections import deque
+from collections.abc import Callable, Collection, Hashable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+from functools import partial
 from itertools import combinations
 from math import hypot
+
+import numpy as np
+from numpy.typing import NDArray
 
 from aidetector.adapters.individuals.records import Floor
 from aidetector.application.ports import camera_id, source_key
 from aidetector.configuration import CamerasConfig
 
 Point = tuple[float, float]
+Numbers = NDArray[np.floating]
 
 logger = logging.getLogger(__name__)
-# A longer gap in pictures or track observations breaks continuity.
-WATCHED = 2.0
-# Seconds of pictures between two times the cells on the same floor are worked
-# out from the counts, and between two times the counts are kept.
-RECKONED = 60.0
+# Seconds out of sight after which a track is begun anew.
+GONE = 2.0
+# The last steps on each camera are kept, and a map is looked for when there
+# are this many, and again when there are twice as many as the time before or
+# all that are kept are new.
+STEPS_MIN = 100
+STEPS_MAX = 2000
+# Steps this many seconds apart say how many fit a map by chance. Individuals
+# often walk at the same times of the day, so that is more than it seems.
+APART = (-20.0, -10.0, 10.0, 20.0)
+# How many times as many steps must fit as by chance, and of how many pairs of
+# tracks at least. In made-up barns with 6 to 40 cows, cameras that shared a
+# floor had 2.5 to 70 times as many within 20 minutes and others at most 1.8.
+CONTRAST = 3
+PAIRS_MIN = 10
+# The maps drawn, how many steps of each of two pairs of tracks one is drawn
+# from, and the most steps they are tried on.
+DRAWN = 600
+OF_EACH = 4
+TRIED = 4000
 
 
-class SharedFloor[T: Hashable]:
-    """What is counted of the floor two cameras both see, and the tracks of
-    the two that walk in step on it. The cameras are its sides 0 and 1."""
-
-    def __init__(self, rules: CamerasConfig, kept: Floor | None = None):
-        self.rules = rules
-        cells = rules.columns * rules.rows
-        if kept is None or (kept.columns, kept.rows) != (rules.columns, rules.rows):
-            kept = Floor(
-                columns=rules.columns,
-                rows=rules.rows,
-                first=[0] * cells,
-                second=[0] * cells,
-            )
-        self._steps = (list(kept.first), list(kept.second))
-        # Per cell of side 0 and cell of side 1.
-        self._together = Counter({(a, b): count for a, b, count in kept.together})
-        self._apart = Counter({(a, b): count for a, b, count in kept.apart})
-        # Each side's latest steps as time, cell and track, when it was last
-        # seen, and the cell each of its tracks stands in.
-        self._taken: tuple[deque[tuple[datetime, int, T]], ...] = (
-            deque(),
-            deque(),
-        )
-        self._seen = [datetime.min, datetime.min]
-        self._standing: list[Mapping[T, int]] = [{}, {}]
-        # Per track of side 0 and track of side 1, when each took a step
-        # together with the other.
-        self._walking: dict[tuple[T, T], tuple[set[datetime], set[datetime]]] = {}
-        # Per side and cell, the other side's cells on the same floor, and
-        # when that was worked out.
-        self._same: tuple[dict[int, set[int]], dict[int, set[int]]] = ({}, {})
-        self._reckoned = datetime.min
-        # Whether the counts changed since they were kept, and since the
-        # cells were worked out.
-        self.changed = self._counted = False
-        self._reckon()
-
-    def floor(self) -> Floor:
-        """What is counted so far, to keep."""
-        self.changed = False
-        return Floor(
-            columns=self.rules.columns,
-            rows=self.rules.rows,
-            first=self._steps[0],
-            second=self._steps[1],
-            together=[(a, b, count) for (a, b), count in self._together.items()],
-            apart=[(a, b, count) for (a, b), count in self._apart.items()],
-        )
-
-    @property
-    def found(self) -> bool:
-        """Whether it is known where on both cameras the floor lies."""
-        return bool(self._same[0])
-
-    def see(self, side: int, now: datetime, standing: Mapping[T, int]) -> None:
-        """A picture of a side, with the cell each of its tracks stands in."""
-        previous = self._seen[side]
-        if previous != datetime.min and (now - previous).total_seconds() > WATCHED:
-            # A reconnect must not finish a match from before the gap.
-            self._walking.clear()
-            for recent in self._taken:
-                recent.clear()
-        self._seen[side] = now
-        self._standing[side] = standing
-        # A rival can appear without taking a step. Require a fresh walk
-        # after an ambiguous encounter, even if everyone stood still.
-        for pair in list(self._walking):
-            partner = self._standing[1 - side].get(pair[1 - side])
-            if partner is None or pair[side] not in standing:
-                del self._walking[pair]
-                continue
-            shared = self._same[1 - side].get(partner, ())
-            if any(
-                cell in shared for tid, cell in standing.items() if tid != pair[side]
-            ):
-                del self._walking[pair]
-        if (now - self._reckoned).total_seconds() >= RECKONED:
-            self._reckoned = now
-            if self._counted:
-                self._reckon()
-
-    def step(self, side: int, now: datetime, cell: int, track: T) -> tuple[T, T] | None:
-        """Count a step a track of a side took into a cell; the track of side
-        0 and the track of side 1 that have walked in step for long enough
-        with it."""
-        other = 1 - side
-        if abs((now - self._seen[other]).total_seconds()) > WATCHED:
-            return None
-        rules = self.rules
-        self._steps[side][cell] += 1
-        self.changed = self._counted = True
-        same = self._same[side].get(cell, ())
-        # Per track of the other side that stepped with this one on the same
-        # floor, when.
-        beside: dict[T, set[datetime]] = {}
-        for at, there, partner in self._taken[other]:
-            apart = abs((now - at).total_seconds())
-            cells = (cell, there) if side == 0 else (there, cell)
-            if apart <= rules.apart_max:
-                self._together[cells] += 1
-                if there in same:
-                    beside.setdefault(partner, set()).add(at)
-            elif abs(apart - rules.otherwise) <= rules.apart_max:
-                self._apart[cells] += 1
-        taken = self._taken[side]
-        taken.append((now, cell, track))
-        kept = timedelta(seconds=rules.otherwise + rules.apart_max + WATCHED)
-        while taken[0][0] < now - kept:
-            taken.popleft()
-        return self._walked(side, now, cell, track, beside)
-
-    def _walked(
-        self,
-        side: int,
-        now: datetime,
-        cell: int,
-        track: T,
-        beside: Mapping[T, set[datetime]],
-    ) -> tuple[T, T] | None:
-        """The pair a track makes with the one track of the other side that
-        stepped with it, once each has taken enough steps with the other. Not
-        while anyone else of either camera stands where they are: then nobody
-        can say who walks with whom."""
-        other = 1 - side
-        mine, theirs = self._standing[side], self._standing[other]
-        same = self._same[side].get(cell, ())
-        there = beside.keys() | {
-            partner for partner, where in theirs.items() if where in same
-        }
-        if len(there) != 1:
-            if there:
-                self._unpair(side, track)
-                for rival in there:
-                    self._unpair(other, rival)
-            return None
-        [partner] = there
-        back = self._same[other].get(theirs.get(partner, -1), ())
-        if any(where in back for another, where in mine.items() if another != track):
-            self._unpair(side, track)
-            self._unpair(other, partner)
-            return None
-        if partner not in beside or partner not in theirs:
-            # It stands there and took no step with this one.
-            return None
-        pair = (track, partner) if side == 0 else (partner, track)
-        for walking in list(self._walking):
-            # Either walked with another before.
-            if (walking[0] == pair[0]) != (walking[1] == pair[1]):
-                del self._walking[walking]
-        steps = self._walking.setdefault(pair, (set(), set()))
-        enough = self.rules.together_min
-        # Evidence only needs to reach the threshold, even on a long track.
-        if len(steps[side]) < enough:
-            steps[side].add(now)
-        if len(steps[other]) < enough:
-            steps[other].update(beside[partner])
-        return pair if min(len(steps[0]), len(steps[1])) >= enough else None
-
-    def _unpair(self, side: int, track: T) -> None:
-        for walking in list(self._walking):
-            if walking[side] == track:
-                del self._walking[walking]
-
-    def _reckon(self) -> None:
-        """Work out from the counts which cells lie on the same floor."""
-        rules = self.rules
-        around = _around(rules.columns, rules.rows)
-        same: tuple[dict[int, set[int]], dict[int, set[int]]] = ({}, {})
-        for (a, b), count in self._together.items():
-            first, second = self._steps[0][a], self._steps[1][b]
-            if min(first, second) < rules.steps_min:
-                continue
-            # A single step can coincide with several steps in neighbouring
-            # cells on the other camera. Pooling those votes here made
-            # separate walkways with similar traffic look like one floor.
-            if count < rules.share_min * max(first, second):
-                continue
-            # Use neighbours only for the comparison with delayed traffic.
-            # The delayed window is sampled twice, before and after.
-            together_a = sum(self._together[a, near] for near in around[b])
-            apart_a = sum(self._apart[a, near] for near in around[b])
-            if together_a < rules.contrast_min * (apart_a / 2 + 1):
-                continue
-            together_b = sum(self._together[near, b] for near in around[a])
-            apart_b = sum(self._apart[near, b] for near in around[a])
-            if together_b < rules.contrast_min * (apart_b / 2 + 1):
-                continue
-            same[0].setdefault(a, set()).add(b)
-            same[1].setdefault(b, set()).add(a)
-        if min(len(same[0]), len(same[1])) < rules.cells_min:
-            same = ({}, {})
-        if self._same != same:
-            self._walking.clear()
-        self._same = same
-        self._counted = False
-
-
-def _around(columns: int, rows: int) -> list[list[int]]:
-    """Per cell, it and the cells beside it."""
-    return [
+def fitted(here: Numbers, there: Numbers) -> Numbers:
+    """The map that best takes the points `here` to those `there`, for each of
+    a stack of them. Where the points say nothing, as beside a straight
+    walkway, it changes as little as it can."""
+    x, y = np.moveaxis(here - 0.5, -1, 0)
+    u, v = np.moveaxis(there - 0.5, -1, 0)
+    one, none = np.ones_like(x), np.zeros_like(x)
+    rows = np.concatenate(
         [
-            beside * columns + along
-            for beside in range(max(0, row - 1), min(rows, row + 2))
-            for along in range(max(0, column - 1), min(columns, column + 2))
+            np.stack([x, y, one, none, none, none, -u * x, -u * y], -1),
+            np.stack([none, none, none, x, y, one, -v * x, -v * y], -1),
+        ],
+        -2,
+    )
+    across = np.swapaxes(rows, -1, -2)
+    square = across @ rows + 1e-6 * rows.shape[-2] * np.eye(8)
+    numbers = np.linalg.solve(square, across @ np.concatenate([u, v], -1)[..., None])
+    whole = np.concatenate([numbers[..., 0], np.ones((*x.shape[:-1], 1))], -1)
+    return whole.reshape(*x.shape[:-1], 3, 3)
+
+
+def mapped(floor: Numbers, points: Numbers) -> Numbers:
+    """Where points of one picture are in the other; nowhere for one that the
+    other camera has behind it."""
+    there = np.concatenate([points - 0.5, np.ones((len(points), 1))], 1) @ floor.T
+    depth = np.where(there[:, 2:] > 0, there[:, 2:], np.nan)
+    return there[:, :2] / depth + 0.5
+
+
+def find(
+    first: Numbers, second: Numbers, rules: CamerasConfig, known: Numbers | None = None
+) -> Numbers | None:
+    """The map from the first camera's picture to the second's and the one
+    back, going by the steps on each: rows of a time, a track and where it
+    stepped to. The ones `known` are tried too. None when the two share no
+    floor."""
+    random = np.random.default_rng(0)
+    floor, steps, pairs = _best(first, second, rules, random, known)
+    if pairs < PAIRS_MIN:
+        return None
+    by_chance = max(
+        _best(first, second + (apart, 0, 0, 0), rules, random)[1] for apart in APART
+    )
+    return floor if steps >= CONTRAST * by_chance else None
+
+
+def _best(
+    first: Numbers,
+    second: Numbers,
+    rules: CamerasConfig,
+    random: np.random.Generator,
+    known: Numbers | None = None,
+) -> tuple[Numbers | None, int, int]:
+    """The maps that fit the most of the steps that were taken together, how
+    many those are and of how many pairs of tracks."""
+    together = np.abs(first[:, :1] - second[:, 0]) <= rules.apart_max
+    steps = np.argwhere(together)
+    if len(steps) > TRIED:
+        steps = random.choice(steps, TRIED, replace=False)
+    here, there = first[steps[:, 0], 2:], second[steps[:, 1], 2:]
+    tracks = np.stack([first[steps[:, 0], 1], second[steps[:, 1], 1]], 1)
+    _, pair, counts = np.unique(tracks, axis=0, return_inverse=True, return_counts=True)
+    pair = pair.reshape(-1)
+    of_pair = np.split(np.argsort(pair, kind="stable"), np.cumsum(counts)[:-1])
+    walked = [of for of in of_pair if len(of) >= OF_EACH]
+    if len(walked) < 2:
+        return known, 0, 0
+    drawn = np.array(
+        [
+            np.concatenate(
+                [random.choice(walked[of], OF_EACH, replace=False) for of in two]
+            )
+            for two in random.integers(len(walked), size=(DRAWN, 2))
         ]
-        for row in range(rows)
-        for column in range(columns)
-    ]
+    )
+    floors = [*([] if known is None else known[:1]), *fitted(here[drawn], there[drawn])]
+
+    def fit(floor: Numbers) -> NDArray[np.bool_]:
+        away = np.linalg.norm(mapped(floor, here) - there, axis=1)
+        return away < rules.near_max
+
+    fits = [fit(floor) for floor in floors]
+    best = max(fits, key=np.count_nonzero)
+    # Drawn from a few steps, it fits more once it is made from all of those.
+    while np.count_nonzero(best) >= OF_EACH:
+        more = fit(fitted(here[best], there[best]))
+        if np.count_nonzero(more) <= np.count_nonzero(best):
+            break
+        best = more
+    if not best.any():
+        return known, 0, 0
+    both = np.stack([fitted(here[best], there[best]), fitted(there[best], here[best])])
+    return both, int(np.count_nonzero(best)), len(np.unique(pair[best]))
 
 
 @dataclass
 class _Walker:
-    """A track of one camera: where it took its last step, the cell it
-    stands in and when it was last seen."""
+    """A track of one camera: its number, where it was in the last two
+    pictures it is in, and where it took its last step."""
 
-    stepped: Point
-    cell: int
+    number: int
     seen: datetime
+    place: Point
+    before: tuple[datetime, Point]
+    stepped: Point
+
+    def at(self, moment: datetime) -> Point:
+        """Where it was at a moment that is about now."""
+        then, there = self.before
+        apart = (self.seen - then).total_seconds()
+        since = (moment - then).total_seconds()
+        if apart <= 0 or since >= apart:
+            return self.place
+        x, y = there
+        share = max(0.0, since / apart)
+        return x + (self.place[0] - x) * share, y + (self.place[1] - y) * share
+
+
+@dataclass
+class _Camera[T: Hashable]:
+    walkers: dict[T, _Walker] = field(default_factory=dict)
+    seen: datetime = datetime.min
+    # Its last steps: a time in seconds, the track's number and the place.
+    steps: deque[tuple[float, int, float, float]] = field(
+        default_factory=lambda: deque(maxlen=STEPS_MAX)
+    )
+    taken: int = 0
+
+
+@dataclass
+class _Shared[T: Hashable]:
+    """What two cameras may both see."""
+
+    # The map from the first picture to the second, and the one back.
+    floor: Numbers | None = None
+    # How many steps there were when it was last looked for.
+    looked: int = 0
+    # The steps taken since the other camera's last picture: when, on which
+    # of the two, by whom and where to.
+    waiting: deque[tuple[datetime, int, T, Point]] = field(default_factory=deque)
+    # In how many of their last steps, without a break, two tracks were at the
+    # same place.
+    together: dict[tuple[T, T], int] = field(default_factory=dict)
 
 
 class Floors[T: Hashable]:
@@ -267,87 +209,150 @@ class Floors[T: Hashable]:
         self,
         rules: CamerasConfig,
         sources: Collection[str],
-        kept: Mapping[str, Mapping[str, Floor]],
+        kept: Mapping[str, Mapping[str, Floor | None]],
     ):
         self.rules = rules
-        self._walkers: dict[str, dict[T, _Walker]] = {source: {} for source in sources}
-        self._shared: dict[tuple[str, str], SharedFloor[T]] = {
-            (first, second): SharedFloor(
-                rules, kept.get(source_key(first), {}).get(source_key(second))
+        self._cameras: dict[str, _Camera[T]] = {source: _Camera() for source in sources}
+        self._shared: dict[tuple[str, str], _Shared[T]] = {}
+        self._numbers = 0
+        for first, second in combinations(sorted(self._cameras), 2):
+            floor = kept.get(source_key(first), {}).get(source_key(second))
+            self._shared[first, second] = _Shared(
+                None if floor is None else np.array(floor).reshape(2, 3, 3)
             )
-            for first, second in combinations(sorted(self._walkers), 2)
-        }
-        self._kept = datetime.min
 
     def watch(
         self, source: str, now: datetime, standing: Mapping[T, Point]
     ) -> list[tuple[T, T]]:
-        """The tracks on a camera that have now walked in step with one on
-        another, each with that one. `standing` is where its tracks stand, as
-        fractions of its picture."""
-        walkers = self._walkers[source]
-        for track, walker in list(walkers.items()):
-            if (now - walker.seen).total_seconds() > WATCHED:
-                del walkers[track]
-        stepped = self._stepped(walkers, now, standing)
-        cells = {
-            track: walker.cell
-            for track, walker in walkers.items()
-            if (now - walker.seen).total_seconds() <= self.rules.apart_max
-        }
+        """The tracks that have stayed together with one on another camera,
+        each with that one, once both cameras have shown it. `standing` is
+        where the middles of the boxes on this camera are, as fractions of its
+        picture."""
+        stepped = self._stepped(self._cameras[source], now, standing)
         pairs = []
         for sources, shared in self._shared.items():
-            if source not in sources:
+            if source not in sources or shared.floor is None:
                 continue
             side = sources.index(source)
-            found = shared.found
-            shared.see(side, now, cells)
-            if shared.found != found:
-                logger.info(
-                    "Cameras %s and %s %s the same floor",
-                    *map(camera_id, sources),
-                    "see" if shared.found else "no longer see",
-                )
-            for track in stepped:
-                walked = shared.step(side, now, cells[track], track)
-                if walked is not None:
-                    pairs.append((track, walked[1 - side]))
+            shared.waiting += [(now, side, track, standing[track]) for track in stepped]
+            cameras = [self._cameras[each] for each in sources]
+            shown = min(camera.seen for camera in cameras)
+            while shared.waiting and (
+                shared.waiting[0][0] <= shown
+                or (now - shared.waiting[0][0]).total_seconds() > GONE
+            ):
+                pair = self._together(shared, cameras, *shared.waiting.popleft())
+                if pair is not None:
+                    pairs.append(pair)
         return pairs
 
     def _stepped(
-        self, walkers: dict[T, _Walker], now: datetime, standing: Mapping[T, Point]
+        self, camera: _Camera[T], now: datetime, standing: Mapping[T, Point]
     ) -> list[T]:
         """The tracks that have gone on a step since their last."""
-        columns, rows = self.rules.columns, self.rules.rows
+        camera.seen = now
+        walkers = camera.walkers
+        for track, walker in list(walkers.items()):
+            if (now - walker.seen).total_seconds() > GONE:
+                del walkers[track]
         stepped = []
-        for track, (x, y) in standing.items():
-            column = min(columns - 1, max(0, int(x * columns)))
-            row = min(rows - 1, max(0, int(y * rows)))
-            cell = row * columns + column
+        for track, place in standing.items():
             walker = walkers.get(track)
             if walker is None:
                 # Where it is first seen it has not stepped to.
-                walkers[track] = _Walker((x, y), cell, now)
+                self._numbers += 1
+                walkers[track] = _Walker(self._numbers, now, place, (now, place), place)
                 continue
-            walker.cell, walker.seen = cell, now
-            if (
-                hypot(x - walker.stepped[0], y - walker.stepped[1])
-                >= self.rules.stepped_min
-            ):
-                walker.stepped = x, y
+            walker.before = walker.seen, walker.place
+            walker.seen, walker.place = now, place
+            x, y = walker.stepped
+            if hypot(place[0] - x, place[1] - y) >= self.rules.stepped_min:
+                walker.stepped = place
                 stepped.append(track)
+                camera.steps.append((now.timestamp(), walker.number, *place))
+                camera.taken += 1
         return stepped
 
-    def changes(self, now: datetime | None = None) -> list[tuple[str, str, Floor]]:
-        """What is counted of the floors of every two cameras, by their hashed
-        names, when it changed since it was last kept: once in a while, or
-        always without a time."""
-        if now is not None:
-            if (now - self._kept).total_seconds() < RECKONED:
-                return []
-            self._kept = now
-        return [
-            (source_key(first), source_key(second), shared.floor())
-            for (first, second), shared in self._shared.items()
-            if shared.changed
+    def _together(
+        self,
+        shared: _Shared[T],
+        cameras: Sequence[_Camera[T]],
+        moment: datetime,
+        side: int,
+        track: T,
+        place: Point,
+    ) -> tuple[T, T] | None:
+        """Count who was where a track stepped to; the one that has stayed
+        with it for enough steps more than anyone else stayed with either."""
+        together, there = shared.together, cameras[1 - side].walkers
+        for pair in list(together):
+            if any(pair[end] not in cameras[end].walkers for end in (0, 1)):
+                del together[pair]
+        places = {
+            other: walker.at(moment)
+            for other, walker in there.items()
+            if (moment - walker.seen).total_seconds() <= self.rules.apart_max
+        }
+        if not places or track not in cameras[side].walkers:
+            return None
+        assert shared.floor is not None
+        floor, back = shared.floor if side == 0 else shared.floor[::-1]
+        mine, theirs = np.array([place]), np.array(list(places.values()))
+        # As each camera sees it: far from one, a pace is small in its picture.
+        away = np.maximum(
+            np.linalg.norm(mapped(floor, mine) - theirs, axis=1),
+            np.linalg.norm(mapped(back, theirs) - mine, axis=1),
+        )
+        counts = {}
+        for other, near in zip(places, away < self.rules.near_max, strict=True):
+            pair = (track, other) if side == 0 else (other, track)
+            if near:
+                counts[pair] = together[pair] = together.get(pair, 0) + 1
+            else:
+                together.pop(pair, None)
+        if not counts:
+            return None
+        likeliest = max(counts, key=counts.__getitem__)
+        rivals = [
+            count
+            for pair, count in together.items()
+            if pair != likeliest
+            and (pair[0] == likeliest[0] or pair[1] == likeliest[1])
         ]
+        if counts[likeliest] - max(rivals, default=0) < self.rules.together_min:
+            return None
+        return likeliest
+
+    def due(self) -> tuple[tuple[str, str], Callable[[], Numbers | None]] | None:
+        """Two cameras whose floor is to be looked for now, and how, which
+        takes up to half a second."""
+        for sources, shared in self._shared.items():
+            first, second = (self._cameras[source] for source in sources)
+            taken = min(first.taken, second.taken)
+            if taken < max(
+                STEPS_MIN, min(2 * shared.looked, shared.looked + STEPS_MAX)
+            ):
+                continue
+            shared.looked = taken
+            steps = np.array(first.steps), np.array(second.steps)
+            return sources, partial(find, *steps, self.rules, shared.floor)
+        return None
+
+    def learn(
+        self, sources: tuple[str, str], floor: Numbers | None
+    ) -> tuple[str, str, Floor | None] | None:
+        """Take in what came of looking for a floor; what to keep of it, if
+        that is news. One that is known only goes when as many steps as are
+        kept say so: a camera may have been turned."""
+        shared = self._shared[sources]
+        if floor is None and (shared.floor is None or shared.looked < STEPS_MAX):
+            return None
+        if (floor is None) != (shared.floor is None):
+            logger.info(
+                "Cameras %s and %s %s the same floor",
+                *map(camera_id, sources),
+                "no longer see" if floor is None else "see",
+            )
+        shared.floor = floor
+        first, second = map(source_key, sources)
+        return first, second, None if floor is None else floor.ravel().tolist()

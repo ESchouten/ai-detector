@@ -1,4 +1,4 @@
-"""Finding the floor two cameras share, and who walks in step on it."""
+"""Finding the floor two cameras share, and who walks together on it."""
 
 from datetime import datetime, timedelta
 from random import Random
@@ -6,187 +6,172 @@ from random import Random
 import pytest
 
 from aidetector.adapters.individuals.floors import Floors
-from aidetector.adapters.individuals.records import Floor
 from aidetector.application.ports import source_key
 from aidetector.configuration import CamerasConfig
 from tests.support.individuals import cow
 
 START = datetime(2026, 10, 1, 12)
 RULES = CamerasConfig(**cow()["cameras"])
-# Two cameras that look at one walkway from its two ends.
+# Two cameras that look at one floor from its two ends.
 NEAR, FAR = "rtsp://near.invalid/stream", "rtsp://far.invalid/stream"
-# Seconds a cow takes to walk the walkway, a step a second.
-WALK = 17
+# Seconds a cow takes to cross the floor.
+WALK = 15
 
 
 def at(second):
     return START + timedelta(seconds=second)
 
 
-def between(floor=None, rules=RULES):
+def between(floor=None):
     kept = {} if floor is None else {source_key(FAR): {source_key(NEAR): floor}}
-    return Floors(rules, (NEAR, FAR), kept)
+    return Floors(RULES, (NEAR, FAR), kept)
 
 
-def walk(floors, begin, near, far, seconds=WALK):
-    """Show both cameras a picture a second while cows walk the walkway, from
-    `begin` seconds on: per camera and track, how many seconds later it sets
-    off. The near camera sees a cow go from left to right, the far one from
-    right to left and higher up. Which tracks walked in step."""
-    pictures = (
-        (NEAR, near, lambda along: (along, 0.5)),
-        (FAR, far, lambda along: (1 - along, 0.6)),
-    )
+def from_there(place):
+    """Where the far camera sees what the near one sees at a place: what is
+    left is right, and what is close by is far away and small."""
+    x, y = place[0] - 0.5, place[1] - 0.5
+    return 0.5 - x / (1 + y / 2), 0.4 - y / (1 + y / 2) / 2
+
+
+def crossing(random):
+    """Where a cow is in each second as she crosses the floor."""
+    (x0, x1), (y0, y1) = [(random.random(), random.random()) for _ in "xy"]
+    if abs(x1 - x0) < 0.6:
+        x0, x1 = 0.05, 0.95
+    return [
+        (x0 + (x1 - x0) * along / WALK, y0 + (y1 - y0) * along / WALK)
+        for along in range(WALK)
+    ]
+
+
+def walk(floors, begin, near, far):
+    """Show both cameras a picture a second, with who walks where; which
+    tracks walked together."""
     walked = set()
-    for second in range(seconds + max((*near.values(), *far.values()))):
-        for source, tracks, where in pictures:
-            standing = {
-                track: where(0.1 + 0.05 * (second - late))
-                for track, late in tracks.items()
-                if 0 <= second - late < seconds
-            }
+    for second in range(WALK):
+        for source, tracks in ((NEAR, near), (FAR, far)):
+            standing = {track: places[second] for track, places in tracks.items()}
             for pair in floors.watch(source, at(begin + second), standing):
                 walked.add(frozenset(pair))
+        look(floors)
     return walked
 
 
-def found(floors, cows=14, far=lambda cow: {f"far {cow}": 0}):
-    """Cows walk the walkway one after the other, seen by both cameras; when
-    the last has gone."""
-    for one in range(cows):
-        walk(floors, 30 * one, {f"near {one}": 0}, far(one))
-    return 30 * cows
+def look(floors):
+    """Look for the floor when it is time to; what is kept of it."""
+    if (due := floors.due()) is None:
+        return None
+    sources, find = due
+    return floors.learn(sources, find())
+
+
+def crowd(floors, begin, times, near=lambda place: place, far=from_there, seed=1):
+    """Three cows at a time cross the floor that both cameras see."""
+    random = Random(seed)
+    for time in range(times):
+        ways = {f"{begin} {time} {n}": crossing(random) for n in range(3)}
+        walk(
+            floors,
+            begin + 20 * time,
+            {track: [near(place) for place in way] for track, way in ways.items()},
+            {track: [far(place) for place in way] for track, way in ways.items()},
+        )
+    return begin + 20 * times
 
 
 def both(near, far):
     return {frozenset((near, far))}
 
 
-def test_two_tracks_that_walk_in_step_on_the_floor_both_cameras_see_are_one():
+WAY = [(0.1 + 0.055 * second, 0.3 + 0.02 * second) for second in range(WALK)]
+THERE = [from_there(place) for place in WAY]
+
+
+def test_two_tracks_that_walk_together_on_the_floor_both_cameras_see_are_one(caplog):
+    caplog.set_level("INFO")
     floors = between()
     # Before the cameras have seen enough cows walk, nobody says that the
     # two see the same floor.
-    assert walk(floors, 0, {"a": 0}, {"b": 0}) == set()
-    begin = 30 + found(floors)
-    assert walk(floors, begin, {"c": 0}, {"d": 0}) == both("c", "d")
+    assert walk(floors, 0, {"a": WAY}, {"b": THERE}) == set()
+    begin = crowd(floors, 20, 20)
+    assert "see the same floor" in caplog.text
+    assert walk(floors, begin, {"c": WAY}, {"d": THERE}) == both("c", "d")
 
 
-def test_nobody_says_who_walks_with_whom_where_two_walk_together():
+def test_nobody_says_who_walks_with_whom_where_two_walk_side_by_side():
     floors = between()
-    begin = found(floors)
+    begin = crowd(floors, 0, 20)
+    beside = [(x, y + 0.03) for x, y in WAY]
     # The far camera sees one cow where the near camera sees two.
-    assert walk(floors, begin, {"a": 0, "b": 0}, {"c": 0}) == set()
-    # One that walks a few seconds behind her is another.
-    assert walk(floors, begin + 30, {"d": 0}, {"e": 5}) == set()
-
-
-def test_cameras_whose_cows_only_walk_at_the_same_times_share_no_floor():
-    floors = between()
-    # On the far camera cows walk past one behind the other all the time: a
-    # step there is taken as often ten seconds before or after a step on the
-    # near camera as together with it.
-    begin = found(
-        floors,
-        far=lambda cow: {f"far {cow} {late}": late for late in (0, 10, 20)},
+    assert walk(floors, begin, {"a": WAY, "b": beside}, {"c": THERE}) == set()
+    # One that walks a few steps behind her is another.
+    behind = [THERE[0]] * 4 + THERE[:-4]
+    assert walk(floors, begin + 30, {"d": WAY}, {"e": behind}) == set()
+    # One she only comes past, however close, does not stand in the way.
+    past = [WAY[7]] * WALK
+    assert walk(floors, begin + 60, {"f": WAY, "g": past}, {"h": THERE}) == both(
+        "f", "h"
     )
-    assert walk(floors, begin, {"a": 0}, {"b": 0}) == set()
 
 
-def test_what_is_counted_is_kept_for_the_next_run():
+@pytest.mark.parametrize("seed", range(3))
+def test_cameras_whose_cows_only_walk_at_the_same_times_share_no_floor(caplog, seed):
+    caplog.set_level("INFO")
     floors = between()
-    begin = found(floors)
-    [(first, second, floor)] = floors.changes(at(begin))
+    random = Random(seed)
+    for time in range(60):
+        ways = ({f"{time} {n}": crossing(random) for n in range(3)} for _ in "nf")
+        assert walk(floors, 20 * time, *ways) == set()
+    assert "the same floor" not in caplog.text
+
+
+def test_cows_on_one_straight_walkway_say_where_it_lies_too():
+    floors = between()
+    along = [(x, 0.5) for x, _ in WAY]
+    back = [(1 - x, 0.6) for x, _ in WAY]
+    for time in range(14):
+        walk(floors, 30 * time, {f"near {time}": along}, {f"far {time}": back})
+    assert walk(floors, 500, {"a": along}, {"b": back}) == both("a", "b")
+
+
+def test_the_floor_is_kept_for_the_next_run():
+    floors = between()
+    random = Random(1)
+    kept = []
+    for time in range(20):
+        way = crossing(random)
+        for second, place in enumerate(way):
+            for source, where in ((NEAR, place), (FAR, from_there(place))):
+                floors.watch(source, at(20 * time + second), {time: where})
+        kept += filter(None, [look(floors)])
     # By their hashed names: a camera's address can hold its password.
+    [(first, second, floor)] = kept
     assert (first, second) == (source_key(FAR), source_key(NEAR))
-    # Nothing to keep again until more is counted.
-    assert floors.changes(at(begin + 120)) == []
-    assert floors.changes() == []
-
-    kept = Floor.model_validate_json(floor.model_dump_json())
-    assert walk(between(kept), begin, {"a": 0}, {"b": 0}) == both("a", "b")
+    assert walk(between(floor), 0, {"a": WAY}, {"b": THERE}) == both("a", "b")
 
 
-@pytest.mark.parametrize("columns, rows", [(16, 24), (24, 32)])
-def test_a_picture_laid_out_otherwise_is_counted_anew(columns, rows):
+def test_a_camera_that_was_turned_no_longer_sees_that_floor(caplog):
+    caplog.set_level("INFO")
     floors = between()
-    begin = found(floors)
-    [(_, _, floor)] = floors.changes()
-    other = RULES.model_copy(update={"columns": columns, "rows": rows})
-    anew = between(floor, other)
-    assert walk(anew, begin, {"a": 0}, {"b": 0}, seconds=3) == set()
-    [(_, _, counted)] = anew.changes()
-    assert sum(counted.first) == sum(counted.second) == 2
+    begin = crowd(floors, 0, 20)
+    # A few cows that say otherwise do not take back what is known.
+    begin = crowd(floors, begin, 10, far=lambda place: (place[1], 0.9))
+    assert "no longer" not in caplog.text
+    crowd(floors, begin, 90, far=lambda place: (place[1], place[0]))
+    assert walk(floors, 10_000, {"a": WAY}, {"b": THERE}) == set()
+    assert "no longer see the same floor" in caplog.text
 
 
-def test_only_new_steps_count_after_a_camera_was_away():
+def test_only_steps_in_a_row_count():
     floors = between()
-    begin = found(floors)
-    # One step together is not enough, and the pictures stop after it. What
-    # comes after is not the second half of it.
-    for offset in (0, 5, 10):
-        assert walk(floors, begin + offset, {"a": 0}, {"b": 0}, seconds=2) == set()
-    assert walk(floors, begin + 40, {"c": 0}, {"d": 0}) == both("c", "d")
-
-
-def test_a_track_that_was_not_seen_for_a_while_did_not_step_there():
-    floors = between()
-    for source in (NEAR, FAR):
-        floors.watch(source, at(0), {"a": (0.25, 0.5)})
-    # The near camera loses the track and the far one sends no pictures.
-    for second in range(1, 5):
-        floors.watch(NEAR, at(second), {})
-    for source in (NEAR, FAR):
-        floors.watch(source, at(5), {"a": (0.75, 0.5)})
-    assert floors.changes() == []
-    for source in (NEAR, FAR):
-        floors.watch(source, at(6), {"a": (0.8, 0.5)})
-    [(_, _, floor)] = floors.changes()
-    assert sum(floor.first) == sum(floor.second) == 1
-
-
-def test_steps_a_while_apart_are_counted_too_when_a_track_has_gone():
-    floors = between()
-    for second in range(12):
-        near = {"a": (0.3 if second == 0 else 0.4, 0.5)} if second < 2 else {}
-        floors.watch(NEAR, at(second), near)
-        floors.watch(FAR, at(second), {"b": (0.6 if second < 11 else 0.7, 0.5)})
-    [(_, _, floor)] = floors.changes()
-    assert floor.together == []
-    assert [count for _, _, count in floor.apart] == [1]
-
-
-@pytest.mark.parametrize(
-    "together",
-    [
-        # Ten steps into each cell of two walkways, of which two together
-        # with any one cell across: with those beside it they would be enough.
-        [(a, b, 2) for a in range(4, 18) for b in range(4, 18) if abs(a - b) <= 1],
-        # Eight cells of one camera on only four of the other.
-        [(a, a // 2, 5) for a in range(8)],
-    ],
-    ids=["too few together", "too few cells"],
-)
-def test_a_floor_takes_enough_steps_together_on_enough_cells(together):
-    counts = [10] * (RULES.columns * RULES.rows)
-    many = [(a, a, 5) for a in range(8)]
-    for steps, shared in ((together, False), (many, True)):
-        floors = between(
-            Floor(
-                columns=RULES.columns,
-                rows=RULES.rows,
-                first=counts,
-                second=counts,
-                together=steps,
-            )
-        )
-        # Along the cells of the top row.
-        walked = []
-        for second, column in enumerate((2.5, 4.5, 6.5)):
-            where = {"a": (column / RULES.columns, 0.01)}
-            floors.watch(NEAR, at(second), where)
-            where = {"b": (column / RULES.columns, 0.01)}
-            walked += floors.watch(FAR, at(second), where)
-        assert bool(walked) == shared
+    begin = crowd(floors, 0, 20)
+    # Out of sight for a while after every step: whoever comes back may be
+    # another.
+    for second, (here, there) in enumerate(zip(WAY, THERE, strict=True)):
+        for source, place in ((NEAR, here), (FAR, there)):
+            moment = at(begin + 5 * second)
+            assert floors.watch(source, moment, {"a": place}) == []
 
 
 def test_walkways_with_as_much_traffic_that_are_not_the_same_share_no_floor(caplog):
@@ -214,4 +199,5 @@ def test_walkways_with_as_much_traffic_that_are_not_the_same_share_no_floor(capl
                     )
                 moment = at(30 * passage + tick / 10)
                 assert floors.watch(source, moment, visible) == []
+        look(floors)
     assert "the same floor" not in caplog.text

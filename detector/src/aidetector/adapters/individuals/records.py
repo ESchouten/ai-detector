@@ -28,9 +28,6 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    NonNegativeInt,
-    PositiveInt,
-    model_validator,
 )
 
 SightingId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
@@ -199,38 +196,20 @@ class ExitsFile(BaseModel):
     exits: dict[str, dict[str, Finding]] = {}
 
 
-class Floor(BaseModel):
-    """How often individuals stepped into each cell of two cameras' pictures,
-    row after row, and per cell of the first and of the second how often into
-    both together, and into both a while apart."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    columns: PositiveInt
-    rows: PositiveInt
-    first: list[NonNegativeInt]
-    second: list[NonNegativeInt]
-    together: list[tuple[NonNegativeInt, NonNegativeInt, PositiveInt]] = []
-    apart: list[tuple[NonNegativeInt, NonNegativeInt, PositiveInt]] = []
-
-    @model_validator(mode="after")
-    def on_the_grid(self) -> "Floor":
-        cells = self.columns * self.rows
-        if len(self.first) != cells or len(self.second) != cells:
-            raise ValueError("A floor has one count per cell")
-        if any(max(a, b) >= cells for a, b, _ in (*self.together, *self.apart)):
-            raise ValueError("A floor has no such cell")
-        return self
+# Where a place in one camera's picture is in another's, and the way back: two
+# homographies, row after row, of places from the picture's middle, as fractions
+# of it.
+Floor = Annotated[list[float], Field(min_length=18, max_length=18)]
 
 
 class FloorsFile(BaseModel):
-    """Per two cameras of one detector, by their source keys, the floor both
-    see."""
+    """Per two cameras of one detector, by their source keys, how the floor
+    both see lies in their pictures; None when it no longer does."""
 
     model_config = ConfigDict(extra="forbid")
 
     version: Literal[1] = 1
-    floors: dict[str, dict[str, Floor]] = {}
+    floors: dict[str, dict[str, Floor | None]] = {}
 
 
 class CameraSeen(BaseModel):

@@ -224,6 +224,10 @@ export type ReadsMin = number;
  */
 export type KeptMax = number;
 /**
+ * The camera sources whose pictures this reader reads, of those a detector follows the individuals on; all of them unless given. With an empty list it reads none and its models are not opened.
+ */
+export type Cameras = string[] | null;
+/**
  * Seconds a track must still be followed after its outline came over the exit before it counts as having come out.
  */
 export type InsideMin = number;
@@ -573,6 +577,7 @@ export interface ReaderConfig {
 	confidence: Confidence5;
 	reads_min: ReadsMin;
 	kept_max: KeptMax;
+	cameras?: Cameras;
 }
 /**
  * When an individual has come out of a place where an identity provider

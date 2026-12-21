@@ -574,9 +574,13 @@ class TrackIdentifier:
         self,
         register: Register,
         places: Mapping[str, Sequence[ProviderPlace]] | None = None,
+        reading: Mapping[str, Collection[str]] | None = None,
     ):
+        """`reading` names, per source, the readers that read its pictures;
+        every reader reads every source unless given."""
         self.register = register
         self._places = places or {}
+        self._reading = reading
         for source, marked in self._places.items():
             if names := [place.name for place in marked]:
                 logger.info(
@@ -1328,6 +1332,8 @@ class TrackIdentifier:
         now = observation.date
         everyone = [box for _, _, box, _ in frame]
         for name, reader in self.register.readers.items():
+            if self._reading is not None and name not in self._reading.get(source, ()):
+                continue
             looked = self._read_at.get((source, name))
             if (
                 looked is not None

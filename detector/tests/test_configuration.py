@@ -378,6 +378,14 @@ def test_a_reader_has_a_name_its_two_models_and_its_numbers():
     # Without a pattern every read counts.
     free = providers({"ear-tag": tag | {"pattern": None}})
     assert free.readers["ear-tag"].pattern is None
+    # It reads every camera unless told which, and none with an empty list.
+    assert read.cameras is None
+    chosen = providers({"ear-tag": tag | {"cameras": ["rtsp://barn/stream"]}})
+    assert chosen.readers["ear-tag"].cameras == ("rtsp://barn/stream",)
+    assert "rtsp://barn" not in repr(chosen)
+    assert (
+        providers({"ear-tag": tag | {"cameras": []}}).readers["ear-tag"].cameras == ()
+    )
     url = "https://example.invalid/models/words.pt?download=1"
     assert (
         providers({"ear-tag": tag | {"finder": url}}).readers["ear-tag"].finder == url

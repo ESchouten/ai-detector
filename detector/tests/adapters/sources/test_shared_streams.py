@@ -134,6 +134,38 @@ def test_frames_no_subscription_keeps_are_decoded_but_not_converted(
     assert camera.retrieved == [1, 4]
 
 
+class Viewer:
+    def __init__(self, every):
+        self.every = every
+        self.shown = []
+
+    def wants(self, source, sampled_at):
+        return sampled_at % self.every == 0
+
+    def show(self, source, frame, sampled_at):
+        if self.wants(source, sampled_at):
+            self.shown.append((source, int(frame.original.image[0, 0, 0])))
+
+
+def test_a_viewer_gets_the_frames_it_wants_besides_a_detectors_samples(
+    cameras, monkeypatch
+):
+    now = [0.0]
+    monkeypatch.setattr("aidetector.adapters.sources.streams.monotonic", lambda: now[0])
+    viewer = Viewer(every=2)
+    streams = StreamPool(viewer=viewer)
+    streams.subscribe(("0",), width=1280, retention=1, interval=3)
+    assert streams.sources == ("0",)
+    camera = cameras["0"]
+    with running(streams, cameras):
+        for second, value in enumerate(range(1, 6)):
+            now[0] = float(second)
+            camera.send(value)
+            camera.flush()
+    assert viewer.shown == [("0", 1), ("0", 3), ("0", 5)]
+    assert camera.retrieved == [1, 3, 4, 5]
+
+
 def test_one_camera_feeds_fast_and_slow_detectors_without_consuming_each_others_frames(
     cameras,
 ):

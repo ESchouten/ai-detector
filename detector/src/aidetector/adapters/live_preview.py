@@ -14,11 +14,19 @@ from uuid import uuid4
 import cv2
 import numpy as np
 
+from aidetector.adapters.media.images import encode_jpeg
+from aidetector.adapters.sources.streams import CapturedFrame, next_moment
 from aidetector.application import ports
 from aidetector.domain.models import Individual, Observation
 
 logger = logging.getLogger(__name__)
 _FRAME_NAME = re.compile(r"[a-f0-9]{64}\.detector-[1-9]\d*\.(?:json|[a-f0-9]{32}\.tmp)")
+_PICTURE_NAME = re.compile(r"[a-f0-9]{64}\.(?:jpg|[a-f0-9]{32}\.tmp)")
+# A watched camera's pictures, as the web app showed them from its own
+# connection to the camera: about eight a second, 960 pixels wide.
+PICTURE_INTERVAL = 1 / 8
+PICTURE_WIDTH = 960
+PICTURE_QUALITY = 80
 # Pixels an outline may stray from the segmentation's, to draw it with fewer points.
 OUTLINE_TOLERANCE = 2.0
 
@@ -56,8 +64,21 @@ def _atomic_json(path: Path, record: dict) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def _atomic_bytes(path: Path, content: bytes) -> None:
+    temporary = path.with_suffix(f".{uuid4().hex}.tmp")
+    try:
+        temporary.write_bytes(content)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 class LivePreview:
-    """Own one publishing thread; inference only replaces pending immutable observations."""
+    """Own one publishing thread; inference only replaces pending immutable observations.
+
+    It also shows the pictures of the cameras it captures, so the web app does
+    not open a second connection to a camera the detector already reads.
+    """
 
     def __init__(self, directory: Path, interval: float = 0.125):
         self.directory = directory
@@ -71,6 +92,27 @@ class LivePreview:
         self._stop = Event()
         self._failure: str | None = None
         self._heartbeat = 0.0
+        self._pictured: dict[str, str] = {}
+        self._pictures: dict[str, np.ndarray] = {}
+        self._next_picture: dict[str, float] = {}
+
+    def wants(self, source: str, sampled_at: float) -> bool:
+        key = self._pictured.get(source)
+        with self._lock:
+            return key in self._active and sampled_at >= self._next_picture.get(
+                key, 0.0
+            )
+
+    def show(self, source: str, frame: CapturedFrame, sampled_at: float) -> None:
+        if not self.wants(source, sampled_at):
+            return
+        key = self._pictured[source]
+        # Shrunk on the camera's thread, and only once when a detector keeps
+        # the same width; encoded and written on the publishing thread.
+        image = frame.at_width(PICTURE_WIDTH).image
+        with self._lock:
+            self._next_picture[key] = next_moment(sampled_at, PICTURE_INTERVAL)
+            self._pictures[key] = image
 
     def observer(
         self,
@@ -97,7 +139,9 @@ class LivePreview:
         return publish
 
     @contextmanager
-    def open(self) -> Generator[None]:
+    def open(self, pictured: Sequence[str] = ()) -> Generator[None]:
+        """Publish until closed, with the pictures of the `pictured` cameras."""
+        self._pictured = {source: ports.source_key(source) for source in pictured}
         thread = Thread(target=self._supervise, name="live-preview")
         thread.start()
         try:
@@ -113,6 +157,11 @@ class LivePreview:
             for file in frames.iterdir():
                 if _FRAME_NAME.fullmatch(file.name):
                     file.unlink(missing_ok=True)
+            pictures = self.directory / "pictures"
+            pictures.mkdir(exist_ok=True)
+            for file in pictures.iterdir():
+                if _PICTURE_NAME.fullmatch(file.name):
+                    file.unlink(missing_ok=True)
             while not self._stop.is_set():
                 try:
                     self._poll()
@@ -127,6 +176,7 @@ class LivePreview:
             with self._lock:
                 self._active.clear()
                 self._pending.clear()
+                self._pictures.clear()
             self._remove_session()
 
     def _report_failure(self, error: Exception) -> None:
@@ -156,6 +206,10 @@ class LivePreview:
                 if key[0] in active
             }
             self._pending.clear()
+            pictures = {
+                key: image for key, image in self._pictures.items() if key in active
+            }
+            self._pictures.clear()
         now = monotonic()
         if now - self._heartbeat >= 1.0:
             _atomic_json(
@@ -164,6 +218,7 @@ class LivePreview:
                     "version": 1,
                     "runId": self.run_id,
                     "updatedAt": datetime.now(UTC).isoformat(),
+                    "pictures": sorted(self._pictured.values()),
                 },
             )
             self._heartbeat = now
@@ -173,6 +228,21 @@ class LivePreview:
             try:
                 self._write_frame(source_key, rule_id, source, observation)
                 self._failure = None
+            except OSError as error:
+                self._report_failure(error)
+        for key, image in pictures.items():
+            if self._stop.is_set():
+                break
+            try:
+                _atomic_bytes(
+                    self.directory / "pictures" / f"{key}.jpg",
+                    encode_jpeg(image, quality=PICTURE_QUALITY),
+                )
+                self._failure = None
+            except PermissionError:
+                # Windows refuses to replace a picture the web app reads at that
+                # moment; the next one follows an eighth of a second later.
+                continue
             except OSError as error:
                 self._report_failure(error)
 

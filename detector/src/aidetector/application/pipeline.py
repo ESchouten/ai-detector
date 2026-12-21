@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from aidetector.application.ports import (
@@ -36,9 +37,15 @@ class DetectionPipeline:
         assemble_events: bool = True,
         compress_image: CompressImage | None = None,
         followed: frozenset[str] = frozenset(),
+        class_policy: Callable[[str], EventPolicy] | None = None,
     ):
+        """With `class_policy`, the classes it gives different policies make
+        events of their own, each by its own policy."""
         self.detector = detector
-        self.events = EventAssembler(policy, compress_image=compress_image)
+        self.policy = policy
+        self.class_policy = class_policy
+        self.compress_image = compress_image
+        self._assemblers: dict[EventPolicy, EventAssembler] = {}
         self.report_status = report_status
         self.publish_observation = publish_observation
         self.assemble_events = assemble_events
@@ -62,6 +69,57 @@ class DetectionPipeline:
             for obs in observations
         )
 
+    def _assembler(self, policy: EventPolicy) -> EventAssembler:
+        if policy not in self._assemblers:
+            self._assemblers[policy] = EventAssembler(
+                policy, compress_image=self.compress_image
+            )
+        return self._assemblers[policy]
+
+    def _observe(
+        self, source: str, observations: tuple[Observation, ...]
+    ) -> list[DetectionEvent]:
+        class_policy = self.class_policy
+        if class_policy is None:
+            return self._assembler(self.policy).observe(source, observations)
+        policies = dict.fromkeys(
+            [
+                *self._assemblers,
+                *(
+                    class_policy(name)
+                    for observation in observations
+                    for name in observation.confidence
+                ),
+            ]
+        )
+        completed: list[DetectionEvent] = []
+        for policy in policies:
+            # Frames without its classes are its context and trailing frames.
+            completed.extend(
+                self._assembler(policy).observe(
+                    source,
+                    tuple(
+                        replace(
+                            obs,
+                            confidence={
+                                name: score
+                                for name, score in obs.confidence.items()
+                                if class_policy(name) == policy
+                            },
+                            boxes=tuple(
+                                box
+                                for box in obs.boxes
+                                if box.label is None
+                                or box.label not in obs.confidence
+                                or class_policy(box.label) == policy
+                            ),
+                        )
+                        for obs in observations
+                    ),
+                )
+            )
+        return completed
+
     def process(self, batch: SourceBatch) -> list[DetectionEvent]:
         if self.detector is None:
             snapshots = [
@@ -81,20 +139,23 @@ class DetectionPipeline:
                 self.report_status(StatusEvent("inference", source))
                 if self.assemble_events:
                     completed.extend(
-                        self.events.observe(
-                            source, self._event_observations(observations)
-                        )
+                        self._observe(source, self._event_observations(observations))
                     )
         if not self.assemble_events:
             return completed
-        if batch.advance_to is not None:
-            completed.extend(self.events.advance(batch.advance_to))
-        for source in batch.finished_sources:
-            completed.extend(self.events.finish(source))
+        for assembler in self._assemblers.values():
+            if batch.advance_to is not None:
+                completed.extend(assembler.advance(batch.advance_to))
+            for source in batch.finished_sources:
+                completed.extend(assembler.finish(source))
         return completed
 
     def finish(self) -> list[DetectionEvent]:
-        return self.events.finish()
+        return [
+            event
+            for assembler in self._assemblers.values()
+            for event in assembler.finish()
+        ]
 
 
 @dataclass(frozen=True, kw_only=True)

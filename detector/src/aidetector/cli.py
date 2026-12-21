@@ -135,6 +135,11 @@ def main(argv: list[str] | None = None) -> int:
     # LiteLLM downloads its price list when imported unless told to use the copy
     # it ships with; the AI check never prices a call, and farms may be offline.
     os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "true")
+    # NumPy's matrix library otherwise starts a thread per processor core: on a
+    # large computer the identities' threshold calculation then takes them all
+    # and the cameras wait. Two make it about 15% slower than four on four cores.
+    for variable in ("OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
+        os.environ.setdefault(variable, "2")
     if args.prepare_windows_ml is not None:
         from aidetector.adapters.inference.windows_ml import run_helper
 

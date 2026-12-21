@@ -32,8 +32,30 @@ export type Tracking =
 			 */
 			[k: string]: boolean;
 	  };
-export type TimeMax = number;
-export type Timeout = number;
+/**
+ * One value, or a value per class; a class left out has the default. Classes with different values make events of their own.
+ */
+export type TimeMax =
+	| number
+	| {
+			/**
+			 * This interface was referenced by `undefined`'s JSON-Schema definition
+			 * via the `patternProperty` "\S".
+			 */
+			[k: string]: number;
+	  };
+/**
+ * One value, or a value per class; a class left out has the default. Classes with different values make events of their own.
+ */
+export type Timeout =
+	| number
+	| {
+			/**
+			 * This interface was referenced by `undefined`'s JSON-Schema definition
+			 * via the `patternProperty` "\S".
+			 */
+			[k: string]: number;
+	  };
 export type Cooldown =
 	| number
 	| {
@@ -44,7 +66,18 @@ export type Cooldown =
 			[k: string]: number;
 	  };
 export type IncludeTrailingTime = number;
-export type FramesMin = number;
+/**
+ * One value, or a value per class; a class left out has the default. Classes with different values make events of their own.
+ */
+export type FramesMin =
+	| number
+	| {
+			/**
+			 * This interface was referenced by `undefined`'s JSON-Schema definition
+			 * via the `patternProperty` "\S".
+			 */
+			[k: string]: number;
+	  };
 export type Imgsz = number;
 export type Model1 = string;
 export type Size = number;

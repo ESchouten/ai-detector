@@ -33,6 +33,10 @@ SourceList = Annotated[
 ]
 ProbabilityMap = Annotated[dict[NonEmptyString, Probability], Field(min_length=1)]
 DurationMap = Annotated[dict[NonEmptyString, Duration], Field(min_length=1)]
+PositiveDurationMap = Annotated[
+    dict[NonEmptyString, PositiveDuration], Field(min_length=1)
+]
+PositiveIntMap = Annotated[dict[NonEmptyString, PositiveInt], Field(min_length=1)]
 TrackingMap = Annotated[dict[NonEmptyString, bool], Field(min_length=1)]
 # Two numbers, written so that the schema gives both coordinates a type.
 Point = Annotated[tuple[Probability, ...], Field(min_length=2, max_length=2)]
@@ -127,6 +131,12 @@ class _ConfigModel(BaseModel):
     )
 
 
+_PER_CLASS = (
+    "One value, or a value per class; a class left out has the default. Classes "
+    "with different values make events of their own."
+)
+
+
 class YoloConfig(_ConfigModel):
     model: NonEmptyString
     task: Literal["detect", "segment"] = "detect"
@@ -137,11 +147,13 @@ class YoloConfig(_ConfigModel):
         "is followed for the live view and identities and starts no events, and "
         "the other classes start events without being followed.",
     )
-    time_max: PositiveDuration = 60
-    timeout: Duration = 5
+    time_max: PositiveDuration | PositiveDurationMap = Field(
+        default=60, description=_PER_CLASS
+    )
+    timeout: Duration | DurationMap = Field(default=5, description=_PER_CLASS)
     cooldown: Duration | DurationMap = 0
     include_trailing_time: Duration = 1
-    frames_min: PositiveInt = 3
+    frames_min: PositiveInt | PositiveIntMap = Field(default=3, description=_PER_CLASS)
     imgsz: PositiveInt = 640
 
     @model_validator(mode="after")

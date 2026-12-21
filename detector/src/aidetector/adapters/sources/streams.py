@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from threading import Condition, Event, Thread
 from time import monotonic
+from typing import Protocol
 
 import cv2
 
@@ -64,6 +65,14 @@ class CapturedFrame:
             image.setflags(write=False)
             self._sizes[width] = Frame(self.original.date, image)
         return self._sizes[width]
+
+
+class Viewer(Protocol):
+    """Shows people a camera's pictures, apart from what detection keeps."""
+
+    def wants(self, source: str, sampled_at: float) -> bool: ...
+
+    def show(self, source: str, frame: CapturedFrame, sampled_at: float) -> None: ...
 
 
 class StreamSource:
@@ -185,8 +194,11 @@ class StreamSource:
 class StreamPool:
     """Own one capture per source. Register subscriptions before opening the pool."""
 
-    def __init__(self, report_status: ReportStatus = ignore_status):
+    def __init__(
+        self, report_status: ReportStatus = ignore_status, viewer: Viewer | None = None
+    ):
         self.report_status = report_status
+        self.viewer = viewer
         self._subscribers: dict[str, list[StreamSource]] = {}
         self._stop = Event()
         self._threads: list[Thread] = []
@@ -198,6 +210,10 @@ class StreamPool:
         for source in sources:
             self._subscribers.setdefault(source, []).append(subscription)
         return subscription
+
+    @property
+    def sources(self) -> tuple[str, ...]:
+        return tuple(self._subscribers)
 
     @contextmanager
     def open(self) -> Generator[None]:
@@ -311,6 +327,7 @@ class StreamPool:
         more than decoding; it is skipped when no subscription would keep it.
         """
         subscribers = self._subscribers[source]
+        viewer = self.viewer
         first_frame = True
         measured_at = monotonic()
         reads = converted = 0
@@ -325,6 +342,7 @@ class StreamPool:
                 or any(
                     subscriber.wants(source, sampled_at) for subscriber in subscribers
                 )
+                or (viewer is not None and viewer.wants(source, sampled_at))
             ):
                 available, image = capture.retrieve()
             if not available:
@@ -359,6 +377,8 @@ class StreamPool:
             frame = CapturedFrame(Frame(datetime.now(), image))
             for subscriber in subscribers:
                 subscriber.publish(source, frame, sampled_at)
+            if viewer is not None:
+                viewer.show(source, frame, sampled_at)
             published_at = monotonic()
             converted += 1
             publish_seconds += published_at - sampled_at

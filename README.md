@@ -45,7 +45,7 @@ cd example
 docker compose up -d
 ```
 
-Open `http://<computer-IP>/`. Settings, models and recordings live in the folder beside the Compose file. The container uses the host's network so the cameras on it can be found; update with `docker compose pull && docker compose up -d`. Coming from the two separate images, read [Docker](detector/MIGRATION.md#docker) first. On a Jetson it is checked on an Orin Nano, not on a Thor; see [Jetson](detector/MIGRATION.md#jetson).
+Open `http://<computer-IP>/`. Settings, models and recordings live in the folder beside the Compose file. The container uses the host's network so the cameras on it can be found; update with `docker compose pull && docker compose up -d`. For preview builds, use the tag `preview` instead of `latest`. Coming from the two separate images, read [Docker](detector/MIGRATION.md#docker) first. On a Jetson it is checked on an Orin Nano, not on a Thor; see [Jetson](detector/MIGRATION.md#jetson).
 
 ### Start automatically on a Jetson or Linux PC
 

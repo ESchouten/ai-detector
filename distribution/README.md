@@ -179,7 +179,7 @@ Artifacts of a run:
 - `AI-Detector-PLATFORM`: one installer each, a Mac `.dmg`, a Windows setup `.exe` or a Linux `.deb`.
 - `update-files-PLATFORM` (Mac and Windows): update packages, deltas and signed feeds for the publishing job.
 
-Every build also builds `ghcr.io/eschouten/ai-detector` for amd64 and arm64 on native runners, and publishes it only after both architectures pass the container smoke check and the detector, web and workflow checks succeed: an official release as `X.Y.Z` and `latest`, a release candidate as `X.Y.Z-rc.N`, and a test build under its tag. Every build also moves the image of each branch whose newest commit it was built from, such as `rework-stars` or `main`. The image and the desktop release do not wait for each other, but the next build waits for both.
+Every build also builds `ghcr.io/eschouten/ai-detector` for amd64 and arm64 on native runners, and publishes it only after both architectures pass the container smoke check and the detector, web and workflow checks succeed: an official release as `X.Y.Z` and `latest`, a release candidate as `X.Y.Z-rc.N`, and a test build as `0.0.N` and under its tag. Every build moves `preview`, which follows both channels as **Include preview updates** does. Every build also moves the image of each branch whose newest commit it was built from, such as `rework-stars` or `main`. The image and the desktop release do not wait for each other, but the next build waits for both.
 
 Python is pinned in [`detector/.python-version`](../detector/.python-version); the other tool versions are in `toolchain.json`, `web/package.json` and the lockfiles. The workflows call the same `build.py` stages as a local build, through these actions:
 

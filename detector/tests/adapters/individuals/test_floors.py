@@ -3,9 +3,10 @@
 from datetime import datetime, timedelta
 from random import Random
 
+import numpy as np
 import pytest
 
-from aidetector.adapters.individuals.floors import Floors
+from aidetector.adapters.individuals.floors import Floors, fitted
 from aidetector.application.ports import source_key
 from aidetector.configuration import CamerasConfig
 from tests.support.individuals import cow
@@ -34,11 +35,18 @@ def from_there(place):
     return 0.5 - x / (1 + y / 2), 0.4 - y / (1 + y / 2) / 2
 
 
+def known():
+    """That floor, as it is kept."""
+    near = np.array([(x / 4, y / 4) for x in range(5) for y in range(5)])
+    far = np.array([from_there(place) for place in near])
+    return np.stack([fitted(far, near), fitted(near, far)]).ravel().tolist()
+
+
 def crossing(random):
     """Where a cow is in each second as she crosses the floor."""
     (x0, x1), (y0, y1) = [(random.random(), random.random()) for _ in "xy"]
     if abs(x1 - x0) < 0.6:
-        x0, x1 = 0.05, 0.95
+        x0, x1 = random.choice([(0.05, 0.95), (0.95, 0.05)])
     return [
         (x0 + (x1 - x0) * along / WALK, y0 + (y1 - y0) * along / WALK)
         for along in range(WALK)
@@ -80,6 +88,19 @@ def crowd(floors, begin, times, near=lambda place: place, far=from_there, seed=1
     return begin + 20 * times
 
 
+def strangers(floors, begin, times, seed=1):
+    """Three cows at a time cross the floor each camera sees, at the same
+    times, but not the same cows; which were taken for one another."""
+    random = Random(seed)
+    walked = set()
+    for time in range(times):
+        near, far = (
+            {f"{begin} {time} {n}": crossing(random) for n in range(3)} for _ in "nf"
+        )
+        walked |= walk(floors, begin + 20 * time, near, far)
+    return walked
+
+
 def both(near, far):
     return {frozenset((near, far))}
 
@@ -118,11 +139,7 @@ def test_nobody_says_who_walks_with_whom_where_two_walk_side_by_side():
 @pytest.mark.parametrize("seed", range(3))
 def test_cameras_whose_cows_only_walk_at_the_same_times_share_no_floor(caplog, seed):
     caplog.set_level("INFO")
-    floors = between()
-    random = Random(seed)
-    for time in range(60):
-        ways = ({f"{time} {n}": crossing(random) for n in range(3)} for _ in "nf")
-        assert walk(floors, 20 * time, *ways) == set()
+    assert strangers(between(), 0, 60, seed) == set()
     assert "the same floor" not in caplog.text
 
 
@@ -151,16 +168,25 @@ def test_the_floor_is_kept_for_the_next_run():
     assert walk(between(floor), 0, {"a": WAY}, {"b": THERE}) == both("a", "b")
 
 
-def test_a_camera_that_was_turned_no_longer_sees_that_floor(caplog):
-    caplog.set_level("INFO")
+def test_the_floor_of_a_camera_that_was_turned_is_found_again():
     floors = between()
     begin = crowd(floors, 0, 20)
-    # A few cows that say otherwise do not take back what is known.
-    begin = crowd(floors, begin, 10, far=lambda place: (place[1], 0.9))
-    assert "no longer" not in caplog.text
-    crowd(floors, begin, 90, far=lambda place: (place[1], place[0]))
-    assert walk(floors, 10_000, {"a": WAY}, {"b": THERE}) == set()
+    assert walk(floors, begin, {"a": WAY}, {"b": THERE}) == both("a", "b")
+    begin = crowd(floors, begin + 20, 60, far=lambda place: (place[1], place[0]))
+    assert walk(floors, begin, {"c": WAY}, {"d": THERE}) == set()
+    turned = [(y, x) for x, y in WAY]
+    assert walk(floors, begin + 20, {"e": WAY}, {"f": turned}) == both("e", "f")
+
+
+def test_a_floor_two_cameras_no_longer_share_goes_when_enough_say_so(caplog):
+    caplog.set_level("INFO")
+    # Few cows say little about one that is known.
+    floors = between(known())
+    strangers(floors, 0, 15)
+    assert walk(floors, 400, {"a": WAY}, {"b": THERE}) == both("a", "b")
+    strangers(floors, 500, 60)
     assert "no longer see the same floor" in caplog.text
+    assert walk(floors, 5000, {"c": WAY}, {"d": THERE}) == set()
 
 
 def test_only_steps_in_a_row_count():

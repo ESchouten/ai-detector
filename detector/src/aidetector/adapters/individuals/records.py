@@ -7,7 +7,7 @@ individuals/
 ├── places.json                written by the detector: per camera and place, how many left it and got a name
 ├── seen.json                  written by the detector: who is on each camera now, and where each was last seen
 ├── exits.json                 written by the detector: per camera and place, what is counted to find its exit
-├── floors.json                written by the detector: per two cameras, what is counted of the floor both see
+├── floors.json                written by the detector: per two cameras, how the floor both see lies in their pictures
 ├── thresholds.json            written by the detector: the naming thresholds it last set for a large gallery
 ├── agrigate.jsonl             written by the detector: what the farm service said and when, for diagnostics
 └── sightings/<sighting ID>/

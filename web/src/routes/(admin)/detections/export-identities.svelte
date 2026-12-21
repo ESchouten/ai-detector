@@ -19,8 +19,7 @@
 		<Dialog.Header>
 			<Dialog.Title>Export identities</Dialog.Title>
 			<Dialog.Description>
-				Download the pictures of every named identity in one ZIP to share for model improvement.
-				Names and numbers stay here: each identity gets a code.
+				Download the pictures of every named identity and a manifest with their names in one ZIP.
 			</Dialog.Description>
 		</Dialog.Header>
 		{#await pictures then total}

@@ -7,6 +7,7 @@ from aidetector.adapters.media.images import (
     crop_observation,
     draw_boxes,
     encode_jpeg,
+    observation_image,
 )
 from aidetector.adapters.media.video import encode_video
 from aidetector.configuration import MediaConfig
@@ -31,6 +32,7 @@ class _VideoKey:
     padding: float
     plot: bool
     max_bytes: int | None
+    individuals: tuple[Individual, ...]
 
 
 @dataclass(frozen=True)
@@ -92,24 +94,28 @@ class EventMedia:
         plot_crop: bool = True,
         individuals: tuple[Individual, ...] = (),
     ) -> bytes | None:
-        """An encoded picture of the event's best observation. The annotated
-        one also shows the individuals, each by name where it was."""
+        """An encoded picture of the event's best observation. One that is
+        drawn on also shows the individuals, each by name where it was."""
         self._use(event)
         key = _ImageKey(
             kind,
             data_max,
             crop_padding=padding if kind == "crop" else None,
             annotate_crop=plot_crop if kind == "crop" else None,
-            individuals=individuals if kind == "annotated" else (),
+            individuals=individuals
+            if kind == "annotated" or (kind == "crop" and plot_crop)
+            else (),
         )
         if key not in self._images:
             best = event.best
             if kind == "original":
-                image = best.image
+                image = observation_image(best)
             elif kind == "annotated":
                 image = draw_boxes(best, individuals=individuals)
             else:
-                image = crop_observation(best, padding=padding, plot=plot_crop)
+                image = crop_observation(
+                    best, padding=padding, plot=plot_crop, individuals=individuals
+                )
             if image is None:
                 self._images[key] = None
             elif data_max is None:
@@ -126,10 +132,18 @@ class EventMedia:
         padding: float,
         data_max: int | None = None,
         plot: bool = True,
+        individuals: tuple[Individual, ...] = (),
     ) -> bytes:
+        """The event's video. One that is drawn on also shows the
+        individuals, each by name where it was."""
         self._use(event)
         key = _VideoKey(
-            width=width, crf=crf, padding=padding, plot=plot, max_bytes=data_max
+            width=width,
+            crf=crf,
+            padding=padding,
+            plot=plot,
+            max_bytes=data_max,
+            individuals=individuals if plot else (),
         )
         video = self._videos.get(key)
         unrestricted = self._videos.get(replace(key, max_bytes=None))
@@ -149,6 +163,7 @@ class EventMedia:
                 padding=padding,
                 data_max=data_max,
                 plot=plot,
+                individuals=key.individuals,
             )
             self._videos[key] = video
         return video
@@ -190,6 +205,7 @@ class EventMedia:
                 crf=config.video_crf,
                 padding=config.crop_padding,
                 data_max=video_max,
+                individuals=individuals,
             )
             attachments.append(
                 Attachment("video", f"{timestamp}.mp4", content, "video/mp4")

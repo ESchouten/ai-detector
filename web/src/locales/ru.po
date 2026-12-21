@@ -196,6 +196,8 @@ msgstr "Чтобы импортировать файлы, откройте па�
 #: src/lib/remote/camera.remote.ts
 #: src/lib/remote/camera.remote.ts
 #: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
 #: src/lib/server/cameras/relocation.ts
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/installation-import/metadata.ts
@@ -582,6 +584,7 @@ msgstr "У каждого подключения к ИИ должно быть �
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/configuration/cameras.ts
 #: src/lib/server/configuration/cameras.ts
+#: src/lib/server/configuration/store.ts
 #: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "Этой камеры больше нет."
@@ -1055,11 +1058,13 @@ msgstr "Не удалось добавить эту камеру. Попробу
 
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-discovery.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Searching…"
 msgstr "Поиск…"
 
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-discovery.svelte
+#: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Search again"
 msgstr "Искать снова"
 
@@ -1205,21 +1210,9 @@ msgstr "Изображение в реальном времени: {0}"
 msgid "The live picture is unavailable."
 msgstr "Изображение в реальном времени недоступно."
 
-#: src/lib/components/camera-picture.svelte
-msgid "Preview paused"
-msgstr "Предпросмотр приостановлен"
-
-#: src/lib/components/camera-picture.svelte
-msgid "Show live picture"
-msgstr "Показать изображение"
-
 #: src/lib/components/detector-verification.svelte
 msgid "Custom settings from JSON"
 msgstr "Свои настройки из JSON"
-
-#: src/lib/components/detector-verification.svelte
-msgid "Off — alert on every detection"
-msgstr "Выключена: уведомлять о каждом обнаружении"
 
 #: src/lib/components/detector-verification.svelte
 msgid "Check detections with"
@@ -1311,9 +1304,9 @@ msgstr "Оставить текущее подключение"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Saving…"
 msgstr "Сохранение…"
 
@@ -1660,6 +1653,7 @@ msgid "Heartbeat needs attention"
 msgstr "Heartbeat требует внимания"
 
 #: src/lib/components/heartbeat-settings.svelte
+#: src/routes/(admin)/identities/name-readers.svelte
 msgid "Saving restarts monitoring for a moment so the detector picks up the change."
 msgstr "При сохранении наблюдение ненадолго перезапустится, чтобы детектор применил изменение."
 
@@ -1681,6 +1675,7 @@ msgstr "Вызов {0}"
 msgid "Every {0} seconds while monitoring runs"
 msgstr "Каждые {0} с во время наблюдения"
 
+#: src/lib/components/detector-verification.svelte
 #: src/lib/components/heartbeat-settings.svelte
 msgid "Off"
 msgstr "Выключен"
@@ -2240,6 +2235,7 @@ msgstr "Настройки сохранены."
 
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/name-readers.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Could not save settings."
 msgstr "Не удалось сохранить настройки."
@@ -2268,9 +2264,9 @@ msgstr "Подождите…"
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/name-readers.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Save"
 msgstr "Сохранить"
 
@@ -2375,6 +2371,8 @@ msgstr "Не удалось загрузить записи."
 
 #: src/lib/navigation.ts
 #: src/routes/(admin)/detections/+page.svelte
+#: src/routes/(admin)/detections/named-identities.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Recordings"
 msgstr "Записи"
 
@@ -2405,10 +2403,6 @@ msgstr "Ничего не подходит под эти фильтры"
 #: src/routes/(admin)/detections/+page.svelte
 msgid "No recordings yet"
 msgstr "Записей пока нет"
-
-#: src/routes/(admin)/detections/+page.svelte
-msgid "Try another category or result."
-msgstr "Попробуйте другую категорию или результат."
 
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Show everything"
@@ -3783,7 +3777,6 @@ msgid "A picture to name no longer exists. Reload the page."
 msgstr "Фото для присвоения имени больше не существует. Обновите страницу."
 
 #: src/routes/(admin)/identities/+page.server.ts
-#: src/routes/(admin)/identities/+page.server.ts
 msgid "Reload the page and try again."
 msgstr "Обновите страницу и попробуйте снова."
 
@@ -3799,21 +3792,8 @@ msgstr "Не удалось сохранить имя"
 msgid "Name sightings from one more day"
 msgstr "Дайте имена наблюдениям ещё за один день"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "# more group follows once these are named."
-msgid_plural "# more groups follow once these are named."
-msgstr[0] "Ещё # группа появится, когда эти получат имена."
-msgstr[1] "Ещё # группы появятся, когда эти получат имена."
-msgstr[2] "Ещё # групп появится, когда эти получат имена."
-msgstr[3] "Ещё # группы появится, когда эти получат имена."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "To name"
-msgstr "Ожидают имени"
-
 #: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "# sighting"
 msgid_plural "# sightings"
 msgstr[0] "# наблюдение"
@@ -3822,38 +3802,16 @@ msgstr[2] "# наблюдений"
 msgstr[3] "# наблюдения"
 
 #. 0: identity.name
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Not {0}: remove the name from this picture"
 msgstr "Не {0}: убрать имя с этого фото"
 
-#. 0: recentMoment(group.shown[0].seen)
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Last seen {0}"
-msgstr "Последнее наблюдение: {0}"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Leave this picture out"
-msgstr "Исключить это фото"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Left out"
-msgstr "Исключено"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "# more sighting looks like these."
-msgid_plural "# more sightings look like these."
-msgstr[0] "Ещё # наблюдение похоже на эти."
-msgstr[1] "Ещё # наблюдения похожи на эти."
-msgstr[2] "Ещё # наблюдений похожи на эти."
-msgstr[3] "Ещё # наблюдения похожи на эти."
-
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Looks most like"
 msgstr "Больше всего похоже на"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Name or number"
 msgstr "Имя или номер"
 
@@ -3863,39 +3821,24 @@ msgstr "Имя или номер"
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
+#: src/routes/(admin)/storage/+page.svelte
 msgid "Identities"
 msgstr "Особи"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Left out: a different one"
-msgstr "Исключено: другая особь"
-
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Tap a picture of a different one to leave it out."
-msgstr "Нажмите на фото другой особи, чтобы исключить его."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Each group holds sightings that look alike. Give it a name or number once; alerts then name the identities they recognise."
-msgstr "Каждая группа объединяет похожие наблюдения. Дайте ей имя или номер один раз; после этого уведомления называют распознанных особей."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Alerts only suggest names until named sightings come from at least two days. From then on they name the identities they are sure of."
-msgstr "Пока наблюдения с именами не охватывают хотя бы два дня, уведомления только предлагают имена. После этого они называют особей, в которых уверены."
 
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
 #: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "No identities named yet."
 msgstr "Пока нет особей с именами."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Named identities"
 msgstr "Особи с именами"
 
 #. 0: detectionBoxLabel(box)
 #. 0: detectionBoxLabel(box)
-#: src/lib/components/detection-boxes.svelte
+#: src/lib/components/identity-pills.svelte
 #: src/lib/components/identity-pills.svelte
 msgid "Name {0}"
 msgstr "Назвать: {0}"
@@ -3904,6 +3847,7 @@ msgstr "Назвать: {0}"
 msgid "On camera now"
 msgstr "Сейчас в кадре"
 
+#: src/lib/components/live-naming.svelte
 #: src/lib/components/live-naming.svelte
 msgid "Could not save the name. Try again."
 msgstr "Не удалось сохранить имя. Попробуйте снова."
@@ -3934,10 +3878,6 @@ msgstr "Фото этой особи удалены. Дождитесь, пок�
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "Нажмите на особь на изображении, чтобы указать, кто это. Назвать её можно через несколько секунд после появления."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Nothing to name. New sightings appear here when a detector with tracking and a segmentation model records an individual."
-msgstr "Нечего называть. Новые наблюдения появляются здесь, когда детектор с отслеживанием и моделью сегментации записывает особь."
 
 #. 0: label; 1: move.host
 #: src/lib/server/cameras/relocation.ts
@@ -4195,7 +4135,6 @@ msgid "Undo corner"
 msgstr "Отменить угол"
 
 #: src/lib/components/detection-area.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
 msgid "Clear"
 msgstr "Очистить"
 
@@ -4232,15 +4171,11 @@ msgstr[2] "и ещё #"
 msgstr[3] "и ещё #"
 
 #: src/routes/(admin)/identities/+page.svelte
-msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or name its groups below."
-msgstr "Особь, названная менее чем за три дня, распознаётся реже и может получить имя другой, похожей. Нажмите на неё на изображении в реальном времени или назовите её группы ниже."
-
-#: src/routes/(admin)/identities/+page.svelte
 msgid "Name these on more days"
 msgstr "Назовите этих особей в другие дни"
 
 #: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "# day"
 msgid_plural "# days"
 msgstr[0] "# день"
@@ -4249,26 +4184,17 @@ msgstr[2] "# дней"
 msgstr[3] "# дня"
 
 #. 0: guess
-#. 0: guess
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Is this {0}?"
 msgstr "Это {0}?"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "Yes"
 msgstr "Да"
 
 #: src/lib/components/live-naming.svelte
-#: src/routes/(admin)/identities/sighting-group.svelte
 msgid "No"
 msgstr "Нет"
-
-#. 0: guess
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "This picture was named {0} before."
-msgstr "Это фото раньше получило имя {0}."
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate address"
@@ -4299,11 +4225,6 @@ msgstr "Agrigate не принимает токен."
 msgid "Agrigate does not answer. Check that it is running and that the address is right."
 msgstr "Agrigate не отвечает. Проверьте, что он запущен и что адрес указан верно."
 
-#. 0: marked.map((camera) => camera.label).join(', ')
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Marked on {0}"
-msgstr "Отмечен на: {0}"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate answers."
 msgstr "Agrigate отвечает."
@@ -4311,10 +4232,6 @@ msgstr "Agrigate отвечает."
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "Export identities"
 msgstr "Экспорт особей"
-
-#: src/routes/(admin)/detections/export-identities.svelte
-msgid "Download the pictures of every named identity in one ZIP to share for model improvement. Names and numbers stay here: each identity gets a code."
-msgstr "Загрузите снимки каждой названной особи одним ZIP-архивом, чтобы поделиться ими для улучшения модели. Имена и номера остаются здесь: каждая особь получает код."
 
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "# picture selected."
@@ -4422,6 +4339,7 @@ msgid "Has identified nobody yet."
 msgstr "Пока никого не распознало."
 
 #: src/lib/remote/identities.remote.ts
+#: src/lib/remote/identities.remote.ts
 msgid "The models of this preset cannot be downloaded now. Try again later."
 msgstr "Модели этого шаблона сейчас нельзя загрузить. Повторите попытку позже."
 
@@ -4511,22 +4429,6 @@ msgstr "Когда у этого шаблона появляются более 
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Включено. Новые настройки этого шаблона не применяются."
 
-#: src/lib/individuals.ts
-msgid "Use a link that starts with http:// or https:// and ends in .onnx."
-msgstr "Используйте ссылку, которая начинается с http:// или https:// и заканчивается на .onnx."
-
-#: src/lib/remote/identities.remote.ts
-msgid "Your model cannot be downloaded from this link now. Check the link or try again later."
-msgstr "Сейчас не удаётся скачать вашу модель по этой ссылке. Проверьте ссылку или повторите попытку позже."
-
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "Your own model"
-msgstr "Ваша собственная модель"
-
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "The link to an ONNX model that recognises them, if you have one. Without a model they are followed and named, and their pictures are kept."
-msgstr "Ссылка на модель ONNX, которая их распознаёт, если она у вас есть. Без модели за ними следят и дают им имена, а их снимки сохраняются."
-
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
 msgstr "Шаблон распознавания особей содержит \"individuals\" и, если приносит детектор, \"detector\"."
@@ -4544,14 +4446,6 @@ msgstr "Прочитано с самого робота."
 msgid "Read from {0}."
 msgstr "Прочитано из {0}."
 
-#: src/routes/(admin)/identities/sighting-group.svelte
-msgid "Discard"
-msgstr "Удалить"
-
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "The dashed lines show how it was marked before. Your tap replaces them."
-msgstr "Пунктирные линии показывают, как это было отмечено раньше. Касание заменит их."
-
 #. 0: camera.label; 1: tally.named; 2: tally.left
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Named on {0}: {1} of the last {2} that left."
@@ -4561,37 +4455,12 @@ msgstr "Названо на {0}: {1} из последних {2} вышедши�
 msgid "Mark this point"
 msgstr "Отметить эту точку"
 
-#. 0: place.name
+#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "This point was found by itself, from where the individuals {0} let out were first seen."
-msgstr "Эта точка найдена автоматически: там, где впервые были замечены особи, которых выпустил {0}."
-
-#. 0: place.name
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "Without a point it is found by itself, once {0} has let out enough individuals."
-msgstr "Без точки она будет найдена автоматически, как только {0} выпустит достаточно особей."
-
-#. 0: place.name; 1: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
-msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/> <1/> <2/>"
-msgstr "Коснитесь места, где особь выходит из {0}, сразу за воротами. Особь, которую камера впервые увидит там, получает имя от {1}. <0/> <1/> <2/>"
-
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Find it by itself"
 msgstr "Найти автоматически"
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one. Where an individual comes out of each place is found in the cameras’ pictures by itself, or you mark it. An individual that leaves a place then gets the name the place gave it, and pictures of it are saved under that name."
-msgstr "Источник имён знает, кто находится в определённом месте, например в доильном роботе или на кормовой станции. Подключите его. Точка, где особь выходит из каждого места, находится автоматически на изображениях с камер, или вы отмечаете её сами. Особь, которая покидает место, получает имя, которое дало ей это место, и её снимки сохраняются под этим именем."
-
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Where an individual comes out of it is found by itself, once it has let out enough. Choose a camera to mark it yourself."
-msgstr "Точка, где особь выходит из него, будет найдена автоматически, как только оно выпустит достаточно особей. Выберите камеру, чтобы отметить её самостоятельно."
-
-#. 0: found.map((camera) => camera.label).join(', ')
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Found by itself on {0}"
-msgstr "Найдено автоматически на: {0}"
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Try again."
@@ -4601,40 +4470,351 @@ msgstr "Попробуйте снова."
 msgid "Could not delete"
 msgstr "Не удалось удалить"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete…"
 msgstr "Удалить…"
 
 #. 0: identity.name
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete {0}?"
 msgstr "Удалить {0}?"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Its name and all its pictures are deleted for good. When it is named again, by you or an identity provider, it starts anew."
 msgstr "Имя и все снимки этой особи удаляются навсегда. Если она снова получит имя, от вас или от источника имён, всё начнётся заново."
 
-#: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Keep"
 msgstr "Оставить"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete"
 msgstr "Удалить"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete all identities…"
 msgstr "Удалить всех особей…"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete all identities?"
 msgstr "Удалить всех особей?"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Every name and all pictures kept under the names are deleted for good. Whoever is named again, by you or an identity provider, starts anew."
 msgstr "Все имена и все снимки, сохранённые под ними, удаляются навсегда. Кто снова получит имя, от вас или от источника имён, начнёт заново."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete all"
 msgstr "Удалить всё"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
+msgstr "Уведомления лишь предлагают имена, пока названные наблюдения не охватят минимум три часа в первый день или два дня. После этого указываются уверенно распознанные животные."
+
+#: src/routes/(admin)/identities/across-cameras.svelte
+#: src/routes/(admin)/storage/+page.svelte
+#: src/routes/(admin)/streams/+page.svelte
+msgid "# unnamed"
+msgid_plural "# unnamed"
+msgstr[0] "# без имени"
+msgstr[1] "# без имени"
+msgstr[2] "# без имени"
+msgstr[3] "# без имени"
+
+#: src/routes/(admin)/identities/across-cameras.svelte
+msgid "None seen"
+msgstr "Никого не видно"
+
+#: src/routes/(admin)/identities/across-cameras.svelte
+msgid "Waiting for pictures"
+msgstr "Ожидание изображений"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "# let-out"
+msgid_plural "# let-outs"
+msgstr[0] "# выход"
+msgstr[1] "# выхода"
+msgstr[2] "# выходов"
+msgstr[3] "# выхода"
+
+#. 0: recentMoment(entry.updated)
+#: src/routes/(admin)/identities/across-cameras.svelte
+msgid "Last updated {0}"
+msgstr "Обновлено {0}"
+
+#: src/routes/(admin)/identities/suspect-names.svelte
+msgid "Check these names"
+msgstr "Проверьте эти имена"
+
+#: src/routes/(admin)/identities/suspect-names.svelte
+msgid "These automatic names look like another individual."
+msgstr "Эти автоматические имена похожи на другое животное."
+
+#: src/routes/(admin)/identities/suspect-names.svelte
+msgid "· Held out of matching until checked."
+msgstr "· Не используется для распознавания до проверки."
+
+#. 0: suspect.given; 1: suspect.suggested
+#: src/routes/(admin)/identities/suspect-names.svelte
+msgid "Named {0} automatically, looks like {1}."
+msgstr "Автоматически названо {0}, похоже на {1}."
+
+#. 0: suspect.suggested
+#: src/routes/(admin)/identities/suspect-names.svelte
+msgid "Change to {0}"
+msgstr "Изменить на {0}"
+
+#. 0: suspect.given
+#: src/routes/(admin)/identities/suspect-names.svelte
+msgid "Keep as {0}"
+msgstr "Оставить {0}"
+
+#: src/lib/components/live-naming.svelte
+#: src/routes/(admin)/identities/suspect-names.svelte
+msgid "Remove name"
+msgstr "Убрать имя"
+
+#: src/routes/(admin)/identities/named-identities.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
+msgid "Find by name or number"
+msgstr "Найти по имени или номеру"
+
+#. 0: activeCamera
+#: src/routes/(admin)/identities/named-identities.svelte
+msgid "On {0} now"
+msgstr "Сейчас на {0}"
+
+#: src/routes/(admin)/identities/named-identities.svelte
+msgid "No matching identities."
+msgstr "Подходящих записей нет."
+
+#. 0: camera.label
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Few names on {0}. The camera or exit point may have moved."
+msgstr "Мало имён на {0}. Возможно, сдвинулась камера или точка выхода."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Find again"
+msgstr "Найти снова"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
+msgstr "Особь, названная менее чем за три дня, распознаётся реже и может получить имя другой, похожей. Нажмите на неё на изображении в реальном времени или на записи."
+
+#: src/lib/server/individuals-folder.ts
+msgid "This identity no longer exists. Reload the page."
+msgstr "Эта особь больше не существует. Обновите страницу."
+
+#: src/lib/server/individuals-folder.ts
+msgid "Names from an identity provider or reader cannot be renamed."
+msgstr "Имена от поставщика идентификации или считывателя нельзя переименовать."
+
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
+msgid "Could not rename the identity. Try again."
+msgstr "Не удалось переименовать особь. Попробуйте ещё раз."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise."
+msgstr "Задайте особи имя или номер на изображении в реальном времени, на записи или через поставщика идентификации; после этого уведомления будут указывать распознанных особей."
+
+#: src/routes/(admin)/identities/named-identities.svelte
+msgid "Rename…"
+msgstr "Переименовать…"
+
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
+msgid "Both become one identity with all their pictures. Recordings made before keep the old name."
+msgstr "Обе станут одной особью со всеми снимками. Прежние записи сохранят старое имя."
+
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
+msgid "Recordings made before keep the old name."
+msgstr "Прежние записи сохранят старое имя."
+
+#. 0: name
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
+msgid "Rename {0}"
+msgstr "Переименовать {0}"
+
+#. 0: mergeTarget
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
+msgid "Merge with {0}"
+msgstr "Объединить с {0}"
+
+#: src/routes/(admin)/identities/rename-identity-dialog.svelte
+msgid "Rename"
+msgstr "Переименовать"
+
+#: src/lib/components/recording-viewer.svelte
+msgid "Names could not be given to this recording."
+msgstr "Не удалось определить имена на этой записи."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Name a second identity"
+msgstr "Назовите вторую особь"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names until at least two identities have names."
+msgstr "Уведомления только предлагают имена, пока не названы как минимум две особи."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Automatic naming is waiting"
+msgstr "Автоматическое определение ожидает"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Alerts only suggest names for now. The named pictures do not yet tell the identities apart surely enough. Name more of them on other days."
+msgstr "Пока уведомления только предлагают имена. Названные снимки ещё недостаточно надёжно различают особей. Назовите больше снимков в другие дни."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Night naming is waiting"
+msgstr "Ночное определение ожидает"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "At night, alerts only suggest names for now. Naming some at night helps."
+msgstr "Ночью уведомления пока только предлагают имена. Поможет, если назвать несколько особей ночью."
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "Individual"
+msgstr "Особь"
+
+#: src/routes/(admin)/detections/+page.svelte
+msgid "Try changing or clearing the filters."
+msgstr "Попробуйте изменить или сбросить фильтры."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "# named sighting"
+msgid_plural "# named sightings"
+msgstr[0] "# названное наблюдение"
+msgstr[1] "# названных наблюдения"
+msgstr[2] "# названных наблюдений"
+msgstr[3] "# названного наблюдения"
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Named sightings stay until you delete them on <0>Identities</0>. Unnamed ones are kept only while live or used by a saved recording."
+msgstr "Названные наблюдения хранятся, пока вы не удалите их на странице <0>Особи</0>. Безымянные сохраняются только пока они в эфире или связаны с сохранённой записью."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Checking identity storage…"
+msgstr "Проверка объёма данных об особях…"
+
+#: src/lib/server/configuration/store.ts
+msgid "This identity preset names nobody at places."
+msgstr "Этот пресет особей не назначает имена по местам."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Nobody has a name yet. Tap one in the live picture."
+msgstr "Пока ни у кого нет имени. Нажмите на особь на живом изображении."
+
+#: src/routes/(admin)/identities/across-cameras.svelte
+msgid "Across cameras"
+msgstr "По всем камерам"
+
+#: src/routes/(admin)/detections/export-identities.svelte
+msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
+msgstr "Загрузите снимки каждой названной особи и манифест с их именами одним ZIP-архивом."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Not on this camera"
+msgstr "Не на этой камере"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one, then choose which camera sees each place and mark its exit or let it be found by itself there. An individual that leaves the place then gets the name it gave, and pictures of it are saved under that name."
+msgstr "Источник имён знает, кто находится в определённом месте, например в доильном роботе или на кормовой станции. Подключите его, выберите, какая камера видит каждое место, и отметьте его выход или позвольте найти его там автоматически. Особь, которая покидает место, получает имя, которое оно дало, и её снимки сохраняются под этим именем."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Not used yet. Choose the camera that sees individuals come out of it."
+msgstr "Пока не используется. Выберите камеру, которая видит, откуда выходят особи."
+
+#. 0: camera.label
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "{0}: marked by you"
+msgstr "{0}: отмечено вами"
+
+#. 0: camera.label
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "{0}: found by itself"
+msgstr "{0}: найдено автоматически"
+
+#. 0: camera.label; 1: plural(place.finding[camera.id] ?? 0, [ '# let-out', '# let-outs' ])
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "{0}: looking, {1} so far"
+msgstr "{0}: поиск, пока {1}"
+
+#. 0: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "{0} is not used on this camera yet. Tap where an individual comes out of it, just outside its gate, or let it be found by itself on this camera."
+msgstr "{0} пока не используется на этой камере. Коснитесь места, где выходит особь, сразу за воротами, или позвольте найти его автоматически на этой камере."
+
+#. 0: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "This point was found by itself, from where the individuals {0} let out were first seen."
+msgstr "Эта точка была найдена автоматически по месту, где впервые появлялись особи, выпущенные из {0}."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "No place of the identity provider is on a camera yet. Choose a camera for each place below."
+msgstr "Ни одно место источника имён ещё не выбрано на камере. Выберите камеру для каждого места ниже."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Day naming is waiting"
+msgstr "Дневное определение ожидает"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
+msgstr "Днём уведомления пока только предлагают имена. Поможет, если назвать несколько особей при дневном свете."
+
+#. 0: place.name; 1: plural(counted, ['# let-out', '# let-outs'])
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Looking for where individuals come out of {0} on this camera: {1} so far. Tap where one comes out to mark it yourself."
+msgstr "Поиск места, где особи выходят из {0} на этой камере: пока {1}. Коснитесь места выхода, чтобы отметить его самостоятельно."
+
+#. 0: place.name; 1: place.name
+#: src/routes/(admin)/identities/place-exit.svelte
+msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
+msgstr "Коснитесь места, где особь выходит из {0}, сразу за воротами. Особь, которую камера впервые увидит там, получает имя от {1}. <0/>"
+
+#: src/lib/detections.ts
+msgid "Rejected by DINOv2"
+msgstr "Отклонено DINOv2"
+
+#: src/lib/detections.ts
+msgid "Rejected by VLM"
+msgstr "Отклонено VLM"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Agrigate on your network"
+msgstr "Agrigate в вашей сети"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "This computer"
+msgstr "Этот компьютер"
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "Asks for its token."
+msgstr "Запрашивает свой токен."
+
+#: src/routes/(admin)/identities/identity-provider.svelte
+msgid "No Agrigate found on this computer or its network. Enter its address below."
+msgstr "Agrigate не найден на этом компьютере или в его сети. Введите его адрес ниже."
+
+#: src/lib/server/configuration/readers.ts
+msgid "This identity preset has no reader."
+msgstr "Этот пресет особей не считывает имена."
+
+#: src/routes/(admin)/identities/name-readers.svelte
+msgid "Names read from the picture"
+msgstr "Имена, считанные с изображения"
+
+#: src/routes/(admin)/identities/name-readers.svelte
+msgid "A name an individual carries on itself, such as the number on an ear tag, can be read from a camera’s picture and is then its name. Turn this on for the cameras that see the individuals from close by: the characters have to stand large enough in the picture to be read."
+msgstr "Имя, которое особь носит на себе, например номер на ушной бирке, можно считать с изображения камеры, и оно становится её именем. Включите это для камер, которые видят особей вблизи: символы должны быть достаточно крупными на изображении, чтобы их можно было прочитать."
+
+#. 0: entry.sharedWith.join(', ')
+#: src/routes/(admin)/identities/across-cameras.svelte
+msgid "Shares a view with {0}"
+msgstr "Общая зона обзора с {0}"
+
+#: src/routes/(admin)/identities/across-cameras.svelte
+msgid "Looking for a shared view"
+msgstr "Поиск общей зоны обзора"

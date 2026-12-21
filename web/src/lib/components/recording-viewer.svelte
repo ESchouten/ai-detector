@@ -28,12 +28,14 @@
 
 	// One recording at a time, with the neighbours a key press away.
 	let {
+		showRejectionSource = false,
 		entries,
 		selected = $bindable(),
 		colorSeeds,
 		onReview,
 		onRemove
 	}: {
+		showRejectionSource?: boolean;
 		entries: Detection[];
 		/** Key of the open recording, or null when closed. */
 		selected: string | null;
@@ -61,7 +63,7 @@
 	}
 	const index = $derived(entries.findIndex((entry) => detectionKey(entry) === selected));
 	const entry = $derived(index >= 0 ? entries[index] : undefined);
-	const verdict = $derived(entry ? recordingVerdict(entry) : null);
+	const verdict = $derived(entry ? recordingVerdict(entry, showRejectionSource) : null);
 	// A review can move the recording out of the current filter; remember where it was.
 	let position = $state(0);
 	$effect(() => {
@@ -108,6 +110,8 @@
 				<Dialog.Description>
 					<span class="flex flex-wrap gap-x-1">
 						{#if verdict}<span>{verdict.source}</span><span aria-hidden="true">·</span>{/if}
+						{#if verdict?.original}<span>{verdict.original}</span><span aria-hidden="true">·</span
+							>{/if}
 						<span>{percent(entry.confidence)} confidence</span>
 						<span aria-hidden="true">·</span>
 						<span>{clipLength(entry.duration)}</span>
@@ -126,6 +130,12 @@
 					<source src={recordingMedia(entry, 'video.mp4')} type="video/mp4" />
 					Your browser cannot play this video.
 				</video>
+				{#if entry.individuals_error}
+					<div class="px-5 pt-4 text-sm text-muted-foreground">
+						<p>Names could not be given to this recording.</p>
+						<p class="mt-0.5 text-xs break-words">{entry.individuals_error}</p>
+					</div>
+				{/if}
 				{#if entry.individuals?.length}
 					<!-- The video does not wait for their pictures. -->
 					<svelte:boundary>

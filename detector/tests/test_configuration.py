@@ -21,6 +21,21 @@ from aidetector.configuration import (
 from tests.support.individuals import READER_RULES, cow
 
 
+def test_tracking_is_one_value_for_every_class_or_a_value_per_class():
+    assert YoloConfig(model="barn.pt").followed == frozenset()
+    # Every class followed, as before: none is kept out of events.
+    assert YoloConfig(model="barn.pt", tracking=True).followed == frozenset()
+    mixed = YoloConfig(
+        model="barn.pt", task="segment", tracking={"cow": True, "mounting": False}
+    )
+    assert mixed.followed == {"cow"}
+    assert mixed.outlines_tracks
+    with pytest.raises(ValidationError, match="at least one class"):
+        YoloConfig(model="barn.pt", tracking={"cow": False})
+    with pytest.raises(ValidationError, match="confidence map"):
+        YoloConfig(model="barn.pt", tracking={"cow": True}, confidence={"legs": 0.6})
+
+
 def test_scalar_and_list_representations_normalize_at_boundary():
     one = DetectorConfig.model_validate(
         {
@@ -299,37 +314,36 @@ def test_an_identity_provider_has_an_address_and_places_in_camera_pictures():
         return config, agrigate
 
     triangle = ((0, 0), (1, 0), (0.5, 1))
-    config, agrigate = configured(
-        {"token": "farm-secret", "places": {"barn.mp4": {"Robot 1": triangle}}}
-    )
+    exits = {"barn.mp4": {"Robot 1": (0.5, 0.4)}}
+    config, agrigate = configured({"token": "farm-secret", "exits": exits})
     assert (agrigate.url, agrigate.token) == ("http://localhost:8099", "farm-secret")
-    assert agrigate.places == {"barn.mp4": {"Robot 1": triangle}}
+    assert agrigate.exits == exits
     assert "farm-secret" not in repr(config)
     with pytest.raises(ValidationError, match="farm service's URL is invalid"):
         configured({"url": "localhost:8099"})
-    with pytest.raises(ValidationError):
-        configured({"places": {"barn.mp4": {"Robot 1": triangle[:2]}}})
 
-    # Where an individual comes out of a place is a point, marked beside the
-    # place or alone.
-    places = {"barn.mp4": {"Robot 1": triangle}}
-    exits = {"barn.mp4": {"Robot 1": (0.5, 0.4)}}
-    _, agrigate = configured({"places": places, "exits": exits})
-    assert agrigate.exits == exits
     _, agrigate = configured({"exits": {"barn.mp4": {"Robot 2": (0.5, 0.4)}}})
-    assert (agrigate.places, list(agrigate.exits["barn.mp4"])) == ({}, ["Robot 2"])
+    assert list(agrigate.exits["barn.mp4"]) == ["Robot 2"]
     with pytest.raises(ValidationError):
         configured({"exits": {"barn.mp4": {"Robot 2": (0.5, 0.4, 0.3)}}})
-    # An earlier version marked an area there.
-    _, agrigate = configured({"exits": places})
-    assert agrigate.exits == places
+    # Only a point: an area, as an earlier version marked there, is no exit.
+    with pytest.raises(ValidationError):
+        configured({"exits": {"barn.mp4": {"Robot 1": triangle}}})
+    # "auto" enables automatic exit finding on a camera; booleans, null, and
+    # other strings are rejected.
+    _, agrigate = configured({"exits": {"barn.mp4": {"Robot 2": "auto"}}})
+    assert agrigate.exits == {"barn.mp4": {"Robot 2": "auto"}}
+    for invalid in (False, True, None, "Auto"):
+        with pytest.raises(ValidationError):
+            configured({"exits": {"barn.mp4": {"Robot 2": invalid}}})
 
 
-def test_individuals_are_followed_without_a_model_but_a_coat_check_needs_one():
-    assert IndividualsConfig(**cow()).model is None
-    coat = {"keypoints": "keypoints.onnx", "matcher": "matcher.onnx"}
-    with pytest.raises(ValidationError, match="coat check needs a model"):
-        IndividualsConfig(**cow(coat=coat))
+def test_individuals_are_followed_with_or_without_a_model():
+    assert IndividualsConfig(**cow(model=None)).model is None
+    assert IndividualsConfig(**cow()).model == (
+        "https://github.com/jh1410/koe-reid-model/releases/download/v5/"
+        "koe_reid_v5_cls768_b1_lb127.onnx"
+    )
 
 
 def test_names_go_from_camera_to_camera_only_with_the_numbers_for_it():
@@ -343,6 +357,9 @@ def test_names_go_from_camera_to_camera_only_with_the_numbers_for_it():
     close = cameras | {"otherwise": 2 * cameras["apart_max"]}
     with pytest.raises(ValidationError, match="otherwise must be more than twice"):
         IndividualsConfig(**cow(providers={"cameras": close}))
+    for invalid in [{"stepped_min": 0}, {"share_min": 0}, {"columns": 1, "rows": 1}]:
+        with pytest.raises(ValidationError):
+            IndividualsConfig(**cow(providers={"cameras": cameras | invalid}))
 
 
 @pytest.mark.parametrize(
@@ -364,34 +381,40 @@ def test_the_individuals_model_must_be_onnx(model, valid):
         assert valid
 
 
-def test_a_coat_check_needs_both_of_its_models_as_onnx():
-    coat = {"keypoints": "keypoints.onnx", "matcher": "https://example.invalid/m.onnx"}
-    config = IndividualsConfig(**cow(model="herd.onnx", coat=coat))
-    assert config.coat is not None
-    assert config.coat.keypoints == "keypoints.onnx"
-    for invalid in ({"keypoints": "keypoints.onnx"}, coat | {"matcher": "matcher.pt"}):
-        with pytest.raises(ValidationError):
-            IndividualsConfig(**cow(model="herd.onnx", coat=invalid))
-
-
-def test_a_reader_has_a_name_its_three_models_as_onnx_and_its_numbers():
-    tag = {"finder": "finder.onnx", "lines": "lines.onnx", "reader": "reader.onnx"}
-    tag |= READER_RULES
+def test_a_reader_has_a_name_its_two_models_and_its_numbers():
+    tag = {"finder": "words.pt", "reader": "reader.onnx"} | READER_RULES
 
     def providers(readers):
         return IndividualsConfig(**cow(providers={"readers": readers})).providers
 
     assert providers({}).readers == {}
     read = providers({"ear-tag": tag}).readers["ear-tag"]
-    assert (read.reader, read.pattern) == ("reader.onnx", r"(\d{4})\d?")
-    # Without them every read counts, in any character the model knows.
-    free = providers({"ear-tag": tag | {"pattern": None, "characters": None}})
+    assert (read.finder, read.reader) == ("words.pt", "reader.onnx")
+    assert read.pattern == r"(\d{4})\d?"
+    # Without a pattern every read counts.
+    free = providers({"ear-tag": tag | {"pattern": None}})
     assert free.readers["ear-tag"].pattern is None
+    # It reads every camera unless told which, and none with an empty list.
+    assert read.cameras is None
+    chosen = providers({"ear-tag": tag | {"cameras": ["rtsp://barn/stream"]}})
+    assert chosen.readers["ear-tag"].cameras == ("rtsp://barn/stream",)
+    assert "rtsp://barn" not in repr(chosen)
+    assert (
+        providers({"ear-tag": tag | {"cameras": []}}).readers["ear-tag"].cameras == ()
+    )
+    url = "https://example.invalid/models/words.pt?download=1"
+    assert (
+        providers({"ear-tag": tag | {"finder": url}}).readers["ear-tag"].finder == url
+    )
     for invalid in (
         {key: value for key, value in tag.items() if key != "reader"},
         tag | {"reader": "reader.pt"},
+        # The finder is an Ultralytics checkpoint, the reader an ONNX file.
+        tag | {"finder": "words.onnx"},
         tag | {"pattern": "(\\d{4"},
-        tag | {"characters": ""},
+        tag | {"reach": -1},
+        # A reader that found and read with three models is no longer read.
+        tag | {"lines": "lines.onnx"},
         # Its numbers come from the configuration: it has none of its own.
         {key: value for key, value in tag.items() if key != "confidence"},
     ):
@@ -401,3 +424,26 @@ def test_a_reader_has_a_name_its_three_models_as_onnx_and_its_numbers():
     for name in ("person", "agrigate", "Ear tag", ""):
         with pytest.raises(ValidationError):
             providers({name: tag})
+
+
+def test_place_provider_rules_are_optional_paired_and_required_for_agrigate():
+    base = cow()
+    base.pop("providers", None)
+    minimal = IndividualsConfig(**base)
+    assert minimal.providers.departure is None
+    assert minimal.providers.finding is None
+    assert minimal.providers.agrigate is None
+
+    full = cow()["providers"]
+    for invalid in (
+        {"departure": full["departure"]},
+        {"finding": full["finding"]},
+        {"agrigate": {}},
+        {"agrigate": {}, "departure": full["departure"]},
+        {"agrigate": {}, "finding": full["finding"]},
+    ):
+        with pytest.raises(ValidationError):
+            IndividualsConfig(**(base | {"providers": invalid}))
+
+    connected = IndividualsConfig(**(base | {"providers": full | {"agrigate": {}}}))
+    assert connected.providers.agrigate is not None

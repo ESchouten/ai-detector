@@ -31,6 +31,9 @@ def build_and_test(request: dict) -> None:
     from aidetector.configuration import OnnxConfig
 
     logger.info("TensorRT preparation: inference libraries ready")
+    # Stack snapshots read the main thread without the GIL; during the
+    # Python-heavy export one crashed the helper (access violation in onnxslim).
+    faulthandler.cancel_dump_traceback_later()
     arguments = request["export"]
     checkpoint = request["checkpoint"]
     requirements = (
@@ -70,10 +73,15 @@ def build_and_test(request: dict) -> None:
                         verbose=False,
                     ),
                 )
-                if len(results) != count or any(
-                    result.boxes is None
-                    or not np.isfinite(result.boxes.cpu().numpy().data).all()
+                # A model that finds turned boxes, as a text detector does,
+                # returns those and no upright ones.
+                found = [
+                    result.boxes if result.obb is None else result.obb
                     for result in results
+                ]
+                if len(found) != count or any(
+                    boxes is None or not np.isfinite(boxes.cpu().numpy().data).all()
+                    for boxes in found
                 ):
                     raise RuntimeError(
                         "TensorRT GPU smoke test produced invalid detection results"
@@ -96,7 +104,7 @@ def run_helper(request_path: Path) -> int:
     try:
         logger.info("TensorRT helper started; pid=%d", os.getpid())
         logger.info(
-            "Python thread stacks are recorded every %.0fs while preparation runs; a snapshot alone does not indicate a failure",
+            "Python thread stacks are recorded every %.0fs until the inference libraries are loaded; a snapshot alone does not indicate a failure",
             TRACE_INTERVAL,
         )
         build_and_test(json.loads(request_path.read_text(encoding="utf-8")))

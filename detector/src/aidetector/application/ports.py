@@ -1,6 +1,6 @@
 import hashlib
 from collections.abc import Callable, Generator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal, Protocol
 
@@ -10,14 +10,23 @@ from aidetector.domain.models import (
     Frame,
     Individual,
     Observation,
+    Pixels,
     ValidationResult,
 )
 
 Frames = Mapping[str, tuple[Frame, ...]]
-PublishObservation = Callable[[str, Observation], None]
+Originals = Mapping[str, Pixels]
+"""Per source, its newest frame's picture as the camera gave it, before it
+was shrunk; only for the sources asked to keep it."""
+
+PublishObservation = Callable[[str, Observation, Pixels | None], None]
+"""Told of a source's newest observation, with its picture as the camera gave
+it when the source kept that."""
 
 
-def ignore_observation(source: str, observation: Observation) -> None:
+def ignore_observation(
+    source: str, observation: Observation, original: Pixels | None
+) -> None:
     pass
 
 
@@ -78,6 +87,7 @@ class SourceBatch:
     frames: Frames
     advance_to: datetime | None = None
     finished_sources: tuple[str, ...] = ()
+    originals: Originals = field(default_factory=dict)
 
 
 class SourceError(RuntimeError):
@@ -140,7 +150,9 @@ class EventIdentifier(Protocol):
 
     Called for every verified or unverified event, never for a rejected one.
     Raise IdentificationUnavailable for expected failures; the event is still
-    delivered, with the error recorded instead of names.
+    delivered, with the error recorded instead of names. So is it on any other
+    failure, which is also logged with its traceback: recognising individuals
+    never stops a detector.
     """
 
     def identify(

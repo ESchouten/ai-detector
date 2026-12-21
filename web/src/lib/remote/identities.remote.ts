@@ -3,28 +3,31 @@ import { command, query } from '$app/server';
 import * as v from 'valibot';
 import {
 	AGRIGATE_ADDRESS,
-	exitPoint,
+	buildProviderPlaces,
 	identityInput,
 	individualNameInput,
 	placeInput,
 	providerInput,
+	readerCamerasInput,
+	sharedCameraLabels,
+	renameIdentityInput,
 	sightingIdInput,
-	type ProviderPlace
+	type SeenAcross
 } from '$lib/individuals';
 import { ConfigurationError } from '$lib/configuration';
-import { agrigatePlaces } from '$lib/server/agrigate';
+import { agrigatePlaces, findAgrigate } from '$lib/server/agrigate';
+import { DATA_DIRECTORY } from '$lib/server/application-paths';
 import { configuration } from '$lib/server/configuration';
-import {
-	identityDetector,
-	ownModel,
-	type Watched
-} from '$lib/server/configuration/followed-presets';
+import { sourceKey } from '$lib/server/source-key';
+import { identityDetector, type Watched } from '$lib/server/configuration/followed-presets';
 import { presetChoices, presetFile } from '$lib/server/configuration/preset-files';
 import { readIdentities } from '$lib/server/configuration/presets';
-import { downloadable, identityAvailable } from '$lib/server/configuration/published-presets';
+import { identityAvailable } from '$lib/server/configuration/published-presets';
+import { readerCameras } from '$lib/server/configuration/readers';
 import { configurationAction } from '$lib/server/configuration/request';
 import { individuals } from '$lib/server/individuals';
-import { SightingMissingError } from '$lib/server/individuals-folder';
+import { IdentityProtectedError, SightingMissingError } from '$lib/server/individuals-folder';
+import { folderSize } from '$lib/server/storage';
 
 export const getSighting = query(sightingIdInput, (id) => individuals.sighting(id));
 
@@ -37,6 +40,12 @@ export const getIdentitiesFollowed = query(
 export const getIdentitiesRecognised = query(
 	async () => !!(await configuration.read()).config.individuals?.model
 );
+
+/** Whether the active identity settings declare place departure and exit-finding rules. */
+export const getIdentityPlaces = query(async () => {
+	const providers = (await configuration.read()).config.individuals?.providers;
+	return Boolean(providers?.departure && providers.finding);
+});
 
 /**
  * The identity presets to choose from, each with its modes and whether it brings the detector
@@ -52,8 +61,7 @@ export const getIdentityPresets = query(async () => {
 		cameras: app.streams.map(({ id, label, source }) => ({ id, source, label: label ?? 'Camera' })),
 		source: detection?.source ?? [],
 		areas: detection?.areas,
-		autoUpdate: app.identity?.autoUpdate !== false,
-		model: ownModel(document)
+		autoUpdate: app.identity?.autoUpdate !== false
 	};
 	try {
 		const identities = await readIdentities();
@@ -77,40 +85,94 @@ export const getIdentityPresets = query(async () => {
 /**
  * Turn identities on as the preset with this ID sets them in this mode, or off with `null`.
  * `watched` are the cameras its detector follows individuals on; without them it stays on the
- * ones it has. Without `autoUpdate` they do not take the preset's newer settings. `model` is the
- * link to the installation's own model that recognises, in place of the preset's.
+ * ones it has. Without `autoUpdate` they do not take the preset's newer settings.
  */
-export const saveIdentity = command(identityInput, ({ id, mode, watched, autoUpdate, model }) =>
+export const saveIdentity = command(identityInput, ({ id, mode, watched, autoUpdate }) =>
 	configurationAction(async () => {
 		const file = id === null ? null : presetFile(id, mode);
 		const preset = file === null ? null : (await readIdentities()).find((item) => item.id === file);
 		if (preset === undefined)
 			throw new ConfigurationError('This preset is no longer available. Choose another preset.');
-		if (preset && !(await identityAvailable(preset, AbortSignal.timeout(10_000))))
+		if (preset && !(await identityAvailable(preset, AbortSignal.timeout(10_000), DATA_DIRECTORY)))
 			throw new ConfigurationError(
 				'The models of this preset cannot be downloaded now. Try again later.'
 			);
-		if (preset && !(await downloadable(model, AbortSignal.timeout(10_000))))
-			throw new ConfigurationError(
-				'Your model cannot be downloaded from this link now. Check the link or try again later.'
-			);
-		await configuration.saveIdentity(preset, watched as Watched | undefined, autoUpdate, model);
+		await configuration.saveIdentity(preset, watched as Watched | undefined, autoUpdate);
 	})
 );
 
 export const getNamedIdentities = query(async () => (await individuals.overview()).named);
+
+/** Sorted distinct names currently assigned, for typing suggestions across naming dialogs. */
+export const getIdentityNames = query(() => individuals.nameList());
+
+/** Recognised individuals currently tracked per camera, and where each named individual was last seen. */
+export const getSeenAcross = query(async (): Promise<SeenAcross> => {
+	const [{ app, config }, snapshot] = await Promise.all([configuration.read(), individuals.seen()]);
+	const byKey = new Map<string, { id: string; label: string }>();
+	const watched = app.streams
+		.map(({ source, id, label }) => {
+			const key = sourceKey(source, DATA_DIRECTORY).slice(0, 12);
+			const camera = { id, label: label ?? 'Camera' };
+			byKey.set(key, camera);
+			return { ...camera, key, source };
+		})
+		.filter(({ source }) =>
+			config.detectors.some(
+				(rule) =>
+					rule.yolo?.tracking &&
+					rule.yolo.task === 'segment' &&
+					rule.detection.source.includes(source)
+			)
+		);
+	const labels = new Map(watched.map(({ key, label }) => [key, label]));
+	const cameras = watched.map(({ id, label, key }) => {
+		const entry = snapshot.cameras[key];
+		return {
+			id,
+			label,
+			updated: entry?.updated ?? null,
+			individuals: entry?.individuals ?? [],
+			sharedWith: config.individuals?.providers?.cameras
+				? sharedCameraLabels(entry?.overlaps, labels)
+				: null,
+			unnamed: entry?.unnamed ?? 0
+		};
+	});
+	const last: SeenAcross['last'] = {};
+	for (const [name, entry] of Object.entries(snapshot.last)) {
+		const cam = byKey.get(entry.camera);
+		last[name] = {
+			camera: cam?.id ?? entry.camera,
+			cameraLabel: cam?.label ?? 'Camera',
+			seen: entry.seen,
+			sighting: entry.sighting
+		};
+	}
+	const suspects = await individuals.pendingSuspects(snapshot.suspects, snapshot.quarantined);
+	return { threshold: snapshot.threshold, gray: snapshot.gray, cameras, last, suspects };
+});
 
 /** How many pictures an export of the named identities holds. */
 export const getIdentityExportCount = query(async () =>
 	(await individuals.named()).reduce((count, sighting) => count + sighting.crops, 0)
 );
 
+/** Disk space and sighting counts in the individuals folder, or null before it exists. */
+export const getIdentityStorage = query(async () => {
+	const [bytes, counts] = await Promise.all([
+		folderSize(individuals.directory),
+		individuals.sightingCounts()
+	]);
+	return bytes === null ? null : { bytes, ...counts };
+});
+
 /** Names the sighting a live box shows, as naming it on the Identities page does. */
 export const nameSighting = command(
 	v.object({ sighting: sightingIdInput, name: individualNameInput, confirmed: v.boolean() }),
 	async ({ sighting, name, confirmed }) => {
 		try {
-			await individuals.name([sighting], name, confirmed);
+			return await individuals.name([sighting], name, confirmed);
 		} catch (failure) {
 			if (failure instanceof SightingMissingError) error(400, failure.message);
 			throw failure;
@@ -118,38 +180,26 @@ export const nameSighting = command(
 	}
 );
 
+/** Takes the assigned name off a single sighting. */
+export const unnameSighting = command(sightingIdInput, (sighting) =>
+	individuals.unname([sighting])
+);
+
+/** Renames a manually named identity, or merges it into an existing one. */
+export const renameIdentity = command(renameIdentityInput, async ({ from, to }) => {
+	try {
+		return await individuals.rename(from, to);
+	} catch (failure) {
+		if (failure instanceof SightingMissingError || failure instanceof IdentityProtectedError)
+			error(400, failure.message);
+		throw failure;
+	}
+});
+
 /** Deletes a named identity with its pictures, or all of them with `null`. */
 export const removeIdentity = command(v.nullable(individualNameInput), (name) =>
 	individuals.remove(name)
 );
-
-/** What is marked per camera address and place, by place and camera ID. */
-function* marked<Kept>(
-	streams: { id: string; source: string }[],
-	kept: Record<string, Record<string, Kept>> | undefined
-) {
-	for (const camera of streams)
-		for (const [name, value] of Object.entries(kept?.[camera.source] ?? {}))
-			yield [name, camera.id, value] as const;
-}
-
-/** Add what the detector found and counted of the places it watches. */
-async function addDetectorsWord(
-	places: Map<string, ProviderPlace>,
-	streams: { id: string; source: string }[]
-) {
-	// What the detector found counts on a camera where the place is not marked, as for the detector.
-	for (const [name, camera, exit] of marked(streams, await individuals.foundExits())) {
-		const known = places.get(name);
-		if (known && !known.exits[camera] && !known.areas[camera]) known.found[camera] = exit;
-	}
-	// The detector tells of every place on every camera: the page shows what it tells only for the
-	// cameras a place is marked or found on.
-	for (const [name, camera, tally] of marked(streams, await individuals.tallies())) {
-		const known = places.get(name);
-		if (known) known.named[camera] = tally;
-	}
-}
 
 /**
  * The identity provider as it is set, with its places and where each is marked or found on a
@@ -159,36 +209,30 @@ export const getIdentityProvider = query(async () => {
 	const { app, config } = await configuration.read();
 	const agrigate = config.individuals?.providers?.agrigate;
 	if (!agrigate) return null;
-	const known = await agrigatePlaces(agrigate);
-	const places = new Map<string, ProviderPlace>();
-	const place = (name: string) =>
-		places.get(name) ??
-		places
-			.set(name, {
-				name,
-				kind: null,
-				driver: null,
-				connected: false,
-				last: null,
-				areas: {},
-				exits: {},
-				found: {},
-				named: {}
-			})
-			.get(name)!;
-	if (Array.isArray(known)) for (const told of known) Object.assign(place(told.name), told);
-	for (const [name, camera, area] of marked(app.streams, agrigate.places))
-		place(name).areas[camera] = area;
-	for (const [name, camera, exit] of marked(app.streams, agrigate.exits))
-		place(name).exits[camera] = exitPoint(exit);
-	await addDetectorsWord(places, app.streams);
+	const [known, foundExits, findingProgress, tallies] = await Promise.all([
+		agrigatePlaces(agrigate),
+		individuals.foundExits(),
+		individuals.findingProgress(),
+		individuals.tallies()
+	]);
+	const places = buildProviderPlaces({
+		known: Array.isArray(known) ? known : [],
+		streams: app.streams,
+		exits: agrigate.exits,
+		foundExits,
+		findingProgress,
+		tallies
+	});
 	return {
 		url: agrigate.url ?? AGRIGATE_ADDRESS,
 		token: agrigate.token ?? '',
 		problem: Array.isArray(known) ? null : known,
-		places: [...places.values()]
+		places
 	};
 });
+
+/** Agrigate's farm services on this computer and its network, to choose one from. */
+export const findIdentityProviders = command(() => findAgrigate());
 
 export const saveIdentityProvider = command(providerInput, (input) =>
 	configurationAction(() => configuration.saveIdentityProvider(input))
@@ -196,12 +240,44 @@ export const saveIdentityProvider = command(providerInput, (input) =>
 
 export const savePlace = command(placeInput, (input) =>
 	configurationAction(async () => {
-		// Clearing also takes out what the detector found or counted, so it starts anew.
-		if (!input.exit) {
+		// Starting or restarting automatic finding drops anything the detector kept for that pair.
+		if (input.exit === 'auto') {
 			const { app } = await configuration.read();
 			const source = app.streams.find((stream) => stream.id === input.camera)?.source;
 			if (source) await individuals.forgetExit(source, input.place);
 		}
 		await configuration.savePlace(input);
+	})
+);
+
+/**
+ * The cameras whose pictures the readers read, by their IDs, or null when the identity settings
+ * have no reader.
+ */
+export const getReaderCameras = query(async () => {
+	const document = await configuration.read();
+	const sources = readerCameras(document);
+	return (
+		sources &&
+		document.app.streams.filter(({ source }) => sources.includes(source)).map(({ id }) => id)
+	);
+});
+
+/**
+ * The readers read these cameras and no other, and none turns reading off. Reading is turned on
+ * only while the readers' models can be had: a model that cannot be fetched would stop monitoring.
+ */
+export const saveReaderCameras = command(readerCamerasInput, (cameras) =>
+	configurationAction(async () => {
+		const { individuals } = (await configuration.read()).config;
+		if (
+			cameras.length &&
+			individuals &&
+			!(await identityAvailable({ individuals }, AbortSignal.timeout(10_000), DATA_DIRECTORY))
+		)
+			throw new ConfigurationError(
+				'The models of this preset cannot be downloaded now. Try again later.'
+			);
+		await configuration.saveReaderCameras(cameras);
 	})
 );

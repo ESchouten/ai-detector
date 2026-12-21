@@ -130,3 +130,100 @@ test('archive warnings and web failure details survive restart and reach the sup
 	assert.ok(system && 'content' in system);
 	assert.equal(JSON.parse(system.content).version, 'DEV');
 });
+
+test('support bundles include individual exit, place, Agrigate and passage diagnostics while redacting URLs and excluding sightings', async (t) => {
+	const directory = await temporaryDirectory(t, 'detector-diagnostics-individuals-');
+	await writeJson(path.join(directory, 'config.json'), {
+		individuals: {
+			providers: {
+				agrigate: {
+					url: 'http://farm:agrigate-pass@127.0.0.1:8099',
+					token: 'agrigate-token-secret'
+				}
+			}
+		}
+	});
+	const individuals = path.join(directory, 'individuals');
+	await mkdir(path.join(individuals, 'sightings', 'a'.repeat(32)), { recursive: true });
+	await writeJson(path.join(individuals, 'exits.json'), {
+		version: 1,
+		exits: {
+			'rtsp://farmer:camera-secret@192.168.1.2/feed': {
+				'Robot 1': { exit: [0.48, 0.42], windows: 12, hits: [0, 12] }
+			}
+		}
+	});
+	await writeJson(path.join(individuals, 'places.json'), {
+		version: 1,
+		places: {
+			'rtsp://farmer:camera-secret@192.168.1.2/feed': {
+				'Robot 1': { left: 10, named: 8 }
+			}
+		}
+	});
+	await writeFile(
+		path.join(individuals, 'agrigate.jsonl'),
+		`${JSON.stringify({
+			seq: 1,
+			time: 1796463951257,
+			received: 1796463951300,
+			kind: 'visitEnded',
+			place: { id: 'gate-1', name: 'Selection Gate', kind: 'selectionGate' },
+			animal: { number: '73', name: '' }
+		})}\n`
+	);
+	await writeFile(
+		path.join(individuals, 'agrigate.jsonl.1'),
+		`${JSON.stringify({ seq: 0, note: 'agrigate-token-secret' })}\n`
+	);
+	await writeFile(
+		path.join(individuals, 'passages.jsonl'),
+		`${JSON.stringify({ v: 1, event: 'passage', truth: '73', status: 'recognised' })}\n`
+	);
+	// Must never be exported in diagnostics bundles.
+	await writeJson(path.join(individuals, 'names.json'), { version: 1, names: { private: '73' } });
+	await writeFile(path.join(individuals, 'sightings', 'a'.repeat(32), 'crop-1.jpg'), 'jpeg-bytes');
+
+	const files = [];
+	for await (const file of diagnosticFiles(directory, {})) files.push(file);
+	const byName = new Map(files.map((file) => [file.name, 'content' in file ? file.content : '']));
+
+	assert.ok(byName.has('individuals/exits.json'));
+	assert.ok(byName.has('individuals/places.json'));
+	assert.ok(byName.has('individuals/agrigate.jsonl'));
+	assert.ok(byName.has('individuals/agrigate.jsonl.1'));
+	assert.ok(byName.has('individuals/passages.jsonl'));
+	assert.ok(!byName.has('individuals/passages.jsonl.1'));
+	assert.ok(!byName.has('individuals/names.json'));
+	assert.ok(!files.some((file) => file.name.includes('sightings') || file.name.includes('crop-1')));
+
+	// Redacted exits.json and places.json remain valid JSON with stripped camera credentials.
+	const exits = JSON.parse(byName.get('individuals/exits.json')!);
+	assert.deepEqual(Object.keys(exits.exits), ['rtsp://***:***@192.168.1.2/feed']);
+	const places = JSON.parse(byName.get('individuals/places.json')!);
+	assert.deepEqual(Object.keys(places.places), ['rtsp://***:***@192.168.1.2/feed']);
+
+	// Redacted agrigate.jsonl remains valid JSONL with secrets stripped.
+	const agLine = JSON.parse(byName.get('individuals/agrigate.jsonl')!.trim());
+	assert.equal(agLine.kind, 'visitEnded');
+	assert.equal(agLine.place.kind, 'selectionGate');
+	const agRot = JSON.parse(byName.get('individuals/agrigate.jsonl.1')!.trim());
+	assert.equal(agRot.note, '***');
+
+	const bundleText = JSON.stringify(files);
+	for (const secret of ['camera-secret', 'agrigate-token-secret', 'agrigate-pass', 'jpeg-bytes'])
+		assert.ok(!bundleText.includes(secret), secret);
+});
+
+test('corrupt individual JSON files are reported without failing the diagnostics bundle', async (t) => {
+	const directory = await temporaryDirectory(t, 'detector-diagnostics-corrupt-');
+	const individuals = path.join(directory, 'individuals');
+	await mkdir(individuals, { recursive: true });
+	await writeFile(path.join(individuals, 'exits.json'), '{broken');
+
+	const files = [];
+	for await (const file of diagnosticFiles(directory, {})) files.push(file);
+	const exits = files.find((file) => file.name === 'individuals/exits.json');
+	assert.ok(exits && 'content' in exits);
+	assert.deepEqual(JSON.parse(exits.content), { unreadable: 'SyntaxError' });
+});

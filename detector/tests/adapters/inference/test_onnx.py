@@ -188,7 +188,7 @@ def test_registered_devices_define_provider_order_and_inference_options():
         "OpenVINOExecutionProvider",
     )
     assert selection.inference_options.half is True
-    assert selection.inference_options.rectangular is False
+    assert selection.inference_options.rectangular is True
 
 
 @pytest.mark.parametrize("order", [(0, 1, 2, 3), (3, 2, 1, 0)])
@@ -622,9 +622,15 @@ def test_tensorrt_profiles_use_all_detector_dimensions_and_source_counts():
         ModelRequirements("model.pt", image_size=640, batch_size=2),
     )
     assert tensorrt_profiles(models) == {
-        "nv_profile_min_shapes": "images:1x3x320x320",
-        "nv_profile_opt_shapes": "images:2x3x640x640",
+        "nv_profile_min_shapes": "images:1x3x64x64",
+        "nv_profile_opt_shapes": "images:2x3x384x640",
         "nv_profile_max_shapes": "images:2x3x640x640",
+    }
+    single = (ModelRequirements("model.pt", image_size=640, batch_size=4),)
+    assert tensorrt_profiles(single) == {
+        "nv_profile_min_shapes": "images:1x3x160x160",
+        "nv_profile_opt_shapes": "images:4x3x384x640",
+        "nv_profile_max_shapes": "images:4x3x640x640",
     }
 
 
@@ -686,6 +692,47 @@ def test_onnx_models_and_an_explicit_provider_stay_with_onnx_runtime(
         assert options.half is False
         ort.InferenceSession("model.onnx")
     assert calls[0]["providers"] == [("CPUExecutionProvider", {})]
+
+
+def test_core_ml_keeps_one_compiled_copy_per_model_file_and_says_when_it_compiles(
+    monkeypatch, tmp_path, caplog
+):
+    kept = []
+
+    def compile_model(*args, **kwargs):
+        options = dict(kwargs["providers"])["CoreMLExecutionProvider"]
+        folder = Path(options["ModelCacheDirectory"])
+        (folder / "compiled.mlmodelc").write_bytes(b"compiled")
+        kept.append(folder)
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(
+        ort,
+        "get_available_providers",
+        lambda: ["CoreMLExecutionProvider", "CPUExecutionProvider"],
+    )
+    monkeypatch.setattr(ort, "InferenceSession", compile_model)
+    caplog.set_level(logging.INFO)
+    first, second = tmp_path / "first.onnx", tmp_path / "second.onnx"
+    first.write_bytes(b"one model")
+    second.write_bytes(b"another model")
+    models = (ModelRequirements(str(first), image_size=224, batch_size=1),)
+    with inference_runtime(OnnxConfig(), models, "default", cache=tmp_path / "cache"):
+        for path in (first, second, first):
+            ort.InferenceSession(str(path))
+        first.write_bytes(b"a newer model")
+        ort.InferenceSession(str(first))
+
+    assert kept[0] == kept[2] != kept[1]
+    assert kept[3] != kept[0]
+    assert not kept[0].exists()
+    assert kept[1].is_dir() and kept[3].is_dir()
+    assert all(tmp_path / "cache" in folder.parents for folder in kept)
+    assert [
+        record.args[0]
+        for record in caplog.records
+        if "Core ML is compiling" in record.msg
+    ] == ["first.onnx", "second.onnx", "first.onnx"]
 
 
 def test_unavailable_explicit_onnx_provider_is_not_replaced_by_core_ml(
@@ -926,6 +973,39 @@ def test_openvino_gpu_is_tested_in_the_helper_while_directml_runs_its_fp32_model
     ]
     [request] = amd_windows_ml.requests
     assert [item["provider"] for item in request["accelerators"]] == [intel.ep_name]
+
+
+def test_tensorrt_rtx_uses_rectangular_profiles_and_starts_on_directml_while_compiling(
+    amd_windows_ml, windows_ml
+):
+    nvidia = amd_windows_ml.amd
+    nvidia.ep_name = "NvTensorRTRTXExecutionProvider"
+    windows_ml.libraries = {nvidia.ep_name: "nv-tensorrt-rtx.dll"}
+    cache = amd_windows_ml.cache
+    with inference_runtime(
+        OnnxConfig(), ONNX_MODELS, "windowsml", cache=cache
+    ) as options:
+        assert options.half is True
+        assert options.rectangular is True
+        amd_windows_ml.sdk.InferenceSession(str(amd_windows_ml.model), None)
+    assert amd_windows_ml.sessions == [
+        (
+            str(amd_windows_ml.model),
+            [("DmlExecutionProvider", {}), ("CPUExecutionProvider", {})],
+        )
+    ]
+    [request] = amd_windows_ml.requests
+    assert request["accelerators"] == [
+        {
+            "provider": "NvTensorRTRTXExecutionProvider",
+            "kind": "GPU",
+            "options": {
+                "nv_profile_min_shapes": "images:1x3x160x160",
+                "nv_profile_opt_shapes": "images:1x3x384x640",
+                "nv_profile_max_shapes": "images:1x3x640x640",
+            },
+        }
+    ]
 
 
 def test_compiled_model_that_does_not_open_is_deferred_to_directml(

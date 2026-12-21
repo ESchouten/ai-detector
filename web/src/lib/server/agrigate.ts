@@ -1,4 +1,10 @@
-import { AGRIGATE_ADDRESS, type ProviderPlace, type ProviderProblem } from '../individuals.ts';
+import {
+	AGRIGATE_ADDRESS,
+	type FoundProvider,
+	type KnownProviderPlace,
+	type ProviderProblem
+} from '../individuals.ts';
+import { localAddresses, neighbours, open } from './cameras/discovery.ts';
 
 /** A place as Agrigate tells of it (https://github.com/ESchouten/agrigate, docs/farm/API.md). */
 interface Place {
@@ -16,7 +22,7 @@ interface Place {
 export async function agrigatePlaces(settings: {
 	url?: string;
 	token?: string | null;
-}): Promise<Omit<ProviderPlace, 'areas' | 'exits' | 'found' | 'named'>[] | ProviderProblem> {
+}): Promise<KnownProviderPlace[] | ProviderProblem> {
 	const address = (settings.url ?? AGRIGATE_ADDRESS).replace(/\/+$/, '');
 	try {
 		const response = await fetch(`${address}/api/identity/places`, {
@@ -34,5 +40,39 @@ export async function agrigatePlaces(settings: {
 		}));
 	} catch {
 		return 'unreachable';
+	}
+}
+
+/**
+ * Agrigate's farm services on this computer and on the others of its network, asked on the port
+ * Agrigate answers on by default, as cameras are asked when they do not announce themselves.
+ */
+export async function findAgrigate(
+	hosts = hostsToAsk(),
+	port = Number(new URL(AGRIGATE_ADDRESS).port)
+): Promise<FoundProvider[]> {
+	const found = await Promise.all(
+		hosts.map(async (host) => ((await open(host, port)) ? farmService(host, port) : undefined))
+	);
+	return found.filter((service) => service !== undefined);
+}
+
+/** This computer, then every other address of its networks once: two connections can share one. */
+export function hostsToAsk(): string[] {
+	const own = localAddresses().map(({ address }) => address);
+	const others = new Set(own.flatMap(neighbours));
+	return ['localhost', ...[...others].filter((host) => !own.includes(host))];
+}
+
+/** A farm service tells itself by its server name, also when it refuses to answer more. */
+async function farmService(host: string, port: number): Promise<FoundProvider | undefined> {
+	const url = `http://${host}:${port}`;
+	try {
+		const response = await fetch(`${url}/api/status`, { signal: AbortSignal.timeout(2000) });
+		await response.body?.cancel();
+		if (response.headers.get('server')?.startsWith('agrigate-farm'))
+			return { url, token: response.status === 401 };
+	} catch {
+		// Something else on that port, or nothing that answers in time.
 	}
 }

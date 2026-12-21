@@ -47,6 +47,224 @@
       "title": "CropMetadata",
       "type": "object"
     },
+    "DinoReview": {
+      "additionalProperties": false,
+      "description": "Independent advice, kept even when it did not decide delivery.\n\n`source` says what the decision rests on: the camera's reviewed\nrecordings, or else the model's own class scores.",
+      "properties": {
+        "decision": {
+          "enum": [
+            "likely_false",
+            "likely_real",
+            "uncertain",
+            "learning",
+            "unavailable"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "filtered": {
+          "default": false,
+          "title": "Filtered",
+          "type": "boolean"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "enum": [
+                "model",
+                "reviews"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "positives": {
+          "default": 0,
+          "title": "Positives",
+          "type": "integer"
+        },
+        "negatives": {
+          "default": 0,
+          "title": "Negatives",
+          "type": "integer"
+        },
+        "frames": {
+          "default": 0,
+          "title": "Frames",
+          "type": "integer"
+        },
+        "positive_similarity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Positive Similarity"
+        },
+        "negative_similarity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Negative Similarity"
+        },
+        "rule": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DinoRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "samples": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DinoSample"
+          },
+          "title": "Samples",
+          "type": "array"
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "title": "DinoReview",
+      "type": "object"
+    },
+    "DinoRule": {
+      "additionalProperties": false,
+      "description": "Identify the model and thresholds used when the event occurred.\n\n`confidence` holds, per class the model judges for this detector, the\nscore from which a box counts as real. It is empty for a model that only\ngives embeddings.",
+      "properties": {
+        "model_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Model Key"
+        },
+        "mode": {
+          "enum": [
+            "observe",
+            "filter"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "confidence": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Confidence",
+          "type": "object"
+        },
+        "examples_min": {
+          "title": "Examples Min",
+          "type": "integer"
+        },
+        "similarity_min": {
+          "title": "Similarity Min",
+          "type": "number"
+        },
+        "margin_min": {
+          "title": "Margin Min",
+          "type": "number"
+        }
+      },
+      "required": [
+        "model_key",
+        "mode",
+        "confidence",
+        "examples_min",
+        "similarity_min",
+        "margin_min"
+      ],
+      "title": "DinoRule",
+      "type": "object"
+    },
+    "DinoSample": {
+      "additionalProperties": false,
+      "description": "One box of a sampled observation, timed from the start of the event.\n\n`scores` are the model's for the classes it judges, empty when it cannot\njudge a box of this label. The similarities are to the camera's reviewed\nrecordings, absent when they were not compared.",
+      "properties": {
+        "offset_seconds": {
+          "title": "Offset Seconds",
+          "type": "number"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "scores": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Scores",
+          "type": "object"
+        },
+        "positive_similarity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Positive Similarity"
+        },
+        "negative_similarity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Negative Similarity"
+        }
+      },
+      "required": [
+        "offset_seconds",
+        "label"
+      ],
+      "title": "DinoSample",
+      "type": "object"
+    },
     "IndividualMetadata": {
       "additionalProperties": false,
       "description": "A tracked object of the event and the named individuals it resembles most.",
@@ -219,6 +437,17 @@
       ],
       "default": null,
       "title": "Validation Error"
+    },
+    "dino": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DinoReview"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "individuals": {
       "anyOf": [

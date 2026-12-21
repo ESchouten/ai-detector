@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
-import unicodedata
 from collections.abc import Sequence
+from dataclasses import replace
 
 import cv2
 import numpy as np
 from numpy.typing import NDArray
 
 from aidetector.adapters.media import MediaError
-from aidetector.domain.models import BoundingBox, Individual, Observation
+from aidetector.adapters.media.annotation import Tag, annotate
+from aidetector.domain.models import BoundingBox, Individual, Observation, place_at
 
 Image = NDArray[np.uint8]
 _ASPECT_RATIO = 16 / 9
+EVENT_FRAME_JPEG_QUALITY = 85
 
 
 def even_width(value: int) -> int:
@@ -49,55 +51,87 @@ def encode_jpeg(image: Image, quality: int = 95) -> bytes:
     return encoded.tobytes()
 
 
-def _named(individual: Individual) -> str | None:
-    """Who an individual is, or the likeliest name as a question, in letters
-    OpenCV can draw."""
-    if individual.name is not None:
-        name = individual.name
-    elif individual.candidates:
-        name = f"{individual.candidates[0].name}?"
-    else:
+def decode_jpeg(data: bytes) -> Image:
+    buffer = np.frombuffer(data, dtype=np.uint8)
+    try:
+        decoded = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
+    except cv2.error as error:
+        raise MediaError("JPEG decoding failed") from error
+    if decoded is None:
+        raise MediaError("JPEG decoding failed")
+    return decoded
+
+
+def observation_image(observation: Observation) -> Image:
+    if observation.image is not None:
+        return observation.image
+    if observation.encoded_image is not None:
+        return decode_jpeg(observation.encoded_image)
+    raise MediaError("Observation has no image data")
+
+
+Region = tuple[int, int, int, int]
+"""The part of a picture to show: its left, top, right and bottom in pixels."""
+
+
+def _shown(box: BoundingBox, region: Region) -> BoundingBox | None:
+    """A box as it falls in the part shown, if any of it does."""
+    left, top, right, bottom = region
+    x1, y1 = max(box.x1, left) - left, max(box.y1, top) - top
+    x2, y2 = min(box.x2, right - 1) - left, min(box.y2, bottom - 1) - top
+    if x2 <= x1 or y2 <= y1:
         return None
-    return unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    return replace(box, x1=x1, y1=y1, x2=x2, y2=y2)
+
+
+def _tag(
+    individual: Individual, observation: Observation, region: Region
+) -> Tag | None:
+    """An individual's name, or the names it resembles, where it was then in
+    the part shown, if it has any of those and its middle is in that part."""
+    place = place_at(individual.places, observation.date)
+    if place is None or not individual.names:
+        return None
+    height, width = observation_image(observation).shape[:2]
+    left, top, right, bottom = region
+    x1, y1 = round(place[0] * width), round(place[1] * height)
+    x2, y2 = round(place[2] * width), round(place[3] * height)
+    if not (left <= (x1 + x2) // 2 < right and top <= (y1 + y2) // 2 < bottom):
+        return None
+    return Tag(
+        (x1 - left, y1 - top, x2 - left, y2 - top),
+        " / ".join(individual.names),
+        individual.recognised,
+    )
 
 
 def draw_boxes(
     observation: Observation,
     boxes: Sequence[BoundingBox] | None = None,
     individuals: Sequence[Individual] = (),
+    region: Region | None = None,
 ) -> Image:
-    boxes = observation.boxes if boxes is None else boxes
-    named = [
-        (individual.place, label)
+    """The picture, or the part of it that `region` names, with the boxes and
+    with each individual's name where it was then."""
+    image = observation_image(observation)
+    if region is None:
+        region = (0, 0, image.shape[1], image.shape[0])
+    else:
+        image = image[region[1] : region[3], region[0] : region[2]]
+    tags = [
+        tag
         for individual in individuals
-        if individual.place is not None and (label := _named(individual))
+        if (tag := _tag(individual, observation, region)) is not None
     ]
-    if not boxes and not named:
-        return observation.image
-
-    from ultralytics.utils.plotting import Annotator
-
-    image = observation.image.copy()
-    height, width = image.shape[:2]
-    # Keep OpenCV drawing; non-ASCII constructor examples trigger font lookup.
-    annotator = Annotator(image, pil=False)
-    for box in boxes:
-        x1, y1 = max(0, box.x1), max(0, box.y1)
-        x2, y2 = min(width - 1, box.x2), min(height - 1, box.y2)
-        if x2 <= x1 or y2 <= y1:
-            continue
-        label = (
-            f"{box.label} {box.confidence:.0%}"
-            if box.label is not None and box.confidence is not None
-            else ""
-        )
-        annotator.box_label((x1, y1, x2, y2), label, color=(255, 0, 0))
-    for (left, top, right, bottom), label in named:
-        x1, y1 = max(0, round(left * width)), max(0, round(top * height))
-        x2 = min(width - 1, round(right * width))
-        y2 = min(height - 1, round(bottom * height))
-        if x2 > x1 and y2 > y1:
-            annotator.box_label((x1, y1, x2, y2), label, color=(0, 200, 255))
+    shown = [
+        placed
+        for box in (observation.boxes if boxes is None else boxes)
+        if (placed := _shown(box, region)) is not None
+    ]
+    if not shown and not tags:
+        return image
+    image = image.copy()
+    annotate(image, shown, tags)
     return image
 
 
@@ -113,11 +147,12 @@ def crop_observation(
     padding: float = 0.1,
     plot: bool = True,
     plot_boxes: Sequence[BoundingBox] | None = None,
+    individuals: Sequence[Individual] = (),
 ) -> Image | None:
     region = region or observation.enclosing_box
     if region is None:
         return None
-    image = draw_boxes(observation, plot_boxes) if plot else observation.image
+    image = observation_image(observation)
     height, width = image.shape[:2]
     pad_x = round(max(1, region.x2 - region.x1) * padding)
     pad_y = round(max(1, region.y2 - region.y1) * padding)
@@ -134,7 +169,10 @@ def crop_observation(
     # must not cut away part of the detection when the image is too narrow.
     x1, x2 = _centered_range((x1 + x2) / 2, target_width, width)
     y1, y2 = _centered_range((y1 + y2) / 2, target_height, height)
-    return image[y1:y2, x1:x2]
+    if not plot:
+        return image[y1:y2, x1:x2]
+    # Drawn on the part itself, so that names are as large in every picture sent.
+    return draw_boxes(observation, plot_boxes, individuals, (x1, y1, x2, y2))
 
 
 def compress_jpeg(image: Image, max_bytes: int) -> bytes:

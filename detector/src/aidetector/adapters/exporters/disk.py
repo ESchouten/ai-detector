@@ -10,7 +10,7 @@ from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import DeliveryError
 from aidetector.configuration import DiskConfig
-from aidetector.domain.models import EventResult, ValidationStatus
+from aidetector.domain.models import DetectionEvent, EventResult, ValidationStatus
 
 
 def _publish_event(pending: Path, destination: Path, result: EventResult) -> None:
@@ -33,6 +33,17 @@ def _publish_event(pending: Path, destination: Path, result: EventResult) -> Non
         event_time += timedelta(microseconds=1)
 
 
+def category(config: DiskConfig, event: DetectionEvent) -> str:
+    """The folder under detections/ that holds this event's archive."""
+    if config.directory is not None:
+        return config.directory
+    best = event.best
+    label = max(
+        best.confidence, key=best.confidence.__getitem__, default="unclassified"
+    )
+    return re.sub(r"[^\w .-]", "_", label).strip(" .") or "unclassified"
+
+
 class DiskExporter:
     def __init__(self, config: DiskConfig, root: Path, media: EventMedia):
         self.config = config
@@ -47,18 +58,11 @@ class DiskExporter:
 
     def _write_event(self, result: EventResult) -> None:
         event = result.event
-        best = event.best
-        if self.config.directory is not None:
-            category = self.config.directory
-        else:
-            label = max(
-                best.confidence, key=best.confidence.__getitem__, default="unclassified"
-            )
-            category = re.sub(r"[^\w .-]", "_", label).strip(" .") or "unclassified"
+        folder = self.root / category(self.config, event)
         status = result.validation.status
         stage = "unvalidated" if status is ValidationStatus.FAILED else status.value
-        destination = self.root / category / stage
-        staging = self.root / category / ".pending"
+        destination = folder / stage
+        staging = folder / ".pending"
         destination.mkdir(parents=True, exist_ok=True)
         staging.mkdir(parents=True, exist_ok=True)
 
@@ -69,9 +73,14 @@ class DiskExporter:
                     timestamp = observation.date.isoformat(
                         timespec="microseconds"
                     ).replace(":", "-")
-                    (pending / f"{timestamp}_{index}.jpg").write_bytes(
+                    content = (
                         encode_jpeg(observation.image)
+                        if observation.image is not None
+                        else observation.encoded_image
                     )
+                    if content is None:
+                        raise MediaError("Observation has no image data")
+                    (pending / f"{timestamp}_{index}.jpg").write_bytes(content)
             for kind, filename in (
                 ("annotated", "best.jpg"),
                 ("original", "clean.jpg"),
@@ -81,7 +90,11 @@ class DiskExporter:
                 )
             (pending / "video.mp4").write_bytes(
                 self.media.video(
-                    event, width=1280, crf=28, padding=self.config.crop_padding
+                    event,
+                    width=1280,
+                    crf=28,
+                    padding=self.config.crop_padding,
+                    individuals=result.individuals,
                 )
             )
 

@@ -13,6 +13,7 @@ import { movedSource } from '../cameras/connection.ts';
 import type { CameraMove } from '../cameras/identity.ts';
 import { keepCameraSetup } from './camera-setup.ts';
 import { applyIdentity, identityDetector } from './followed-presets.ts';
+import { moveReaderCamera } from './readers.ts';
 
 /** A camera's id comes from its first address and stays when the address changes. */
 function cameraId(source: string): string {
@@ -36,14 +37,11 @@ function moveKey(kept: Record<string, unknown> | undefined, from: string, to: st
 }
 
 /**
- * The places an identity provider names at and their exits, as marked in each camera's picture,
- * also as kept while identities are off.
+ * The exits of an identity provider's places, as marked in each camera's picture, also as kept
+ * while identities are off.
  */
-const places = ({ config, app }: Configuration) =>
-	[config.individuals?.providers?.agrigate, app.agrigate].flatMap((agrigate) => [
-		agrigate?.places,
-		agrigate?.exits
-	]);
+const exits = ({ config, app }: Configuration) =>
+	[config.individuals?.providers?.agrigate, app.agrigate].map((agrigate) => agrigate?.exits);
 
 /** The detector watches the camera at its new address, within the same area. */
 function moveSource(detector: DetectorConfig, from: string, to: string): void {
@@ -55,11 +53,13 @@ function moveSource(detector: DetectorConfig, from: string, to: string): void {
 /** Whatever is set for the camera's picture stays with it at its new address. */
 function moveCamera(document: Configuration, from: string, to: string): void {
 	for (const detector of document.config.detectors) moveSource(detector, from, to);
-	for (const marked of places(document)) moveKey(marked, from, to);
+	for (const marked of exits(document)) moveKey(marked, from, to);
+	moveReaderCamera(document, from, to);
 }
 
 function detachCamera(document: Configuration, source: string): void {
-	for (const marked of places(document)) delete marked?.[source];
+	for (const marked of exits(document)) delete marked?.[source];
+	moveReaderCamera(document, source, null);
 	for (let index = document.config.detectors.length - 1; index >= 0; index--) {
 		const detector = document.config.detectors[index];
 		if (!detector.detection.source.includes(source)) continue;

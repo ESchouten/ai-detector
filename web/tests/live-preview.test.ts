@@ -5,9 +5,16 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import writeFileAtomic from 'write-file-atomic';
-import { boxOutline, detectionBoxLabel, pillAnchor, showsPill } from '../src/lib/live-preview.ts';
+import {
+	detectionBoxLabel,
+	identityLabel,
+	isIndividual,
+	nameOnLeft,
+	pictureFit
+} from '../src/lib/live-preview.ts';
 import {
 	createCameraOverlayStream,
+	createLivePictureStream,
 	type LivePreviewCamera
 } from '../src/lib/server/live-preview.ts';
 import { sourceKey as keyOf } from '../src/lib/server/source-key.ts';
@@ -211,7 +218,7 @@ test('tracked boxes carry who they are to the camera picture', { timeout: 5000 }
 	assert.ok(output.endsWith(status('detector-2')));
 });
 
-test('a box shows the name it is recognised by, and only suggests one when unsure', () => {
+test('a box shows the name it is recognised by, and every name it resembles when unsure', () => {
 	const identity = {
 		sighting: 'a'.repeat(32),
 		name: null,
@@ -221,50 +228,38 @@ test('a box shows the name it is recognised by, and only suggests one when unsur
 		]
 	};
 	assert.equal(detectionBoxLabel(box), 'cow · 90% · #17');
-	assert.equal(detectionBoxLabel({ ...box, identity }), '412? · #17');
+	assert.equal(detectionBoxLabel({ ...box, identity }), '412 / 233? · #17');
 	assert.equal(detectionBoxLabel({ ...box, identity: { ...identity, name: '412' } }), '412 · #17');
 	assert.equal(
 		detectionBoxLabel({ ...box, identity: { ...identity, candidates: [] } }),
 		'cow · 90% · #17'
 	);
+	assert.equal(identityLabel(null), null);
+	assert.equal(identityLabel({ ...identity, candidates: [] }), null);
 });
 
-test('a pill shows who a box is once it has a name or resembles someone', () => {
+test('a box the detector follows to tell who it is, is an individual', () => {
 	const unnamed = { sighting: 'a'.repeat(32), name: null, candidates: [] };
-	const resembles = { ...unnamed, candidates: [{ name: '412', score: 0.4 }] };
-	assert.equal(showsPill(box), false);
-	assert.equal(showsPill({ ...box, identity: unnamed }), false);
-	assert.equal(showsPill({ ...box, identity: resembles }), true);
-	assert.equal(showsPill({ ...box, identity: { ...unnamed, name: '412' } }), true);
-});
-
-test('a pill points at the top of the outline nearest its middle', () => {
-	assert.deepEqual(pillAnchor(box), [5.5, 2]);
-	const head: [number, number][] = [
-		[1, 6],
-		[2, 3],
-		[8, 6],
-		[10, 12]
-	];
-	assert.deepEqual(pillAnchor({ ...box, outline: head }), [2, 3]);
-	// Cut off along the picture's top edge.
-	const cut: [number, number][] = [
-		[1, 2],
-		[5, 2],
-		[10, 2],
-		[10, 12]
-	];
-	assert.deepEqual(pillAnchor({ ...box, outline: cut }), [5, 2]);
-});
-
-test('an outlined box is drawn along its outline, any other along its sides', () => {
-	assert.equal(boxOutline(box), '1,2 10,2 10,12 1,12');
 	const outline: [number, number][] = [
 		[3, 2],
 		[10, 7],
 		[3, 12]
 	];
-	assert.equal(boxOutline({ ...box, outline }), '3,2 10,7 3,12');
+	assert.equal(isIndividual(box), false);
+	assert.equal(isIndividual({ ...box, outline }), true);
+	assert.equal(isIndividual({ ...box, identity: unnamed }), true);
+});
+
+test('a name stands left of its individual unless only the right has room', () => {
+	assert.equal(nameOnLeft(box, 40, 1), true);
+	assert.equal(nameOnLeft(box, 40, 5), false);
+	// Too wide for either side.
+	assert.equal(nameOnLeft(box, 40, 31), true);
+});
+
+test('a picture is fitted in the middle of an overlay of another shape', () => {
+	assert.deepEqual(pictureFit({ width: 40, height: 20 }, 80, 80), { scale: 2, left: 0, top: 20 });
+	assert.deepEqual(pictureFit({ width: 40, height: 20 }, 80, 20), { scale: 1, left: 20, top: 0 });
 });
 
 test(
@@ -344,5 +339,96 @@ test(
 		abort.abort();
 		await closed(reader);
 		await waitFor(async () => (await readdir(path.join(directory, 'leases'))).length === 0);
+	}
+);
+
+/** A camera's own preview: pictures numbered from 100, until it is stopped. */
+function ownConnection() {
+	const opened: AbortSignal[] = [];
+	const open = (signal: AbortSignal) => {
+		opened.push(signal);
+		let next = 100;
+		return new ReadableStream<Uint8Array>({
+			async pull(controller) {
+				await delay(20);
+				if (signal.aborted) controller.close();
+				else controller.enqueue(Uint8Array.of(next++));
+			}
+		});
+	};
+	return { open, opened };
+}
+
+test(
+	'a camera the running detector reads shows its pictures, without a connection of its own',
+	{ timeout: 10000 },
+	async (t) => {
+		const { directory, lease } = await fixture(t);
+		const camera = ownConnection();
+		await replace(
+			path.join(directory, 'session.json'),
+			JSON.stringify({
+				version: 1,
+				runId: 'run-1',
+				updatedAt: new Date().toISOString(),
+				pictures: [sourceKey]
+			})
+		);
+		await mkdir(path.join(directory, 'pictures'));
+		const abort = new AbortController();
+		const reader = createLivePictureStream(
+			directory,
+			sourceKey,
+			camera.open,
+			abort.signal
+		).getReader();
+		await waitFor(async () =>
+			(await readFile(lease, 'utf8').catch(() => '')).includes('expiresAt')
+		);
+		await replace(path.join(directory, 'pictures', `${sourceKey}.jpg`), 'first');
+		assert.equal(new TextDecoder().decode((await reader.read()).value), 'first');
+		await delay(20);
+		await replace(path.join(directory, 'pictures', `${sourceKey}.jpg`), 'second');
+		assert.equal(new TextDecoder().decode((await reader.read()).value), 'second');
+		assert.equal(camera.opened.length, 0);
+		await reader.cancel();
+		await assert.rejects(readFile(lease), { code: 'ENOENT' });
+	}
+);
+
+test(
+	'a camera the detector does not read, or a detector that stopped, uses its own connection until the detector shows it',
+	{ timeout: 10000 },
+	async (t) => {
+		const { directory } = await fixture(t);
+		const camera = ownConnection();
+		const session = (pictures: string[]) =>
+			replace(
+				path.join(directory, 'session.json'),
+				JSON.stringify({
+					version: 1,
+					runId: 'run-1',
+					updatedAt: new Date().toISOString(),
+					pictures
+				})
+			);
+		await session(['another camera']);
+		await mkdir(path.join(directory, 'pictures'));
+		const reader = createLivePictureStream(
+			directory,
+			sourceKey,
+			camera.open,
+			new AbortController().signal
+		).getReader();
+		t.after(() => reader.cancel());
+		assert.equal((await reader.read()).value?.[0], 100);
+		assert.equal(camera.opened.length, 1);
+		await session([sourceKey]);
+		await replace(path.join(directory, 'pictures', `${sourceKey}.jpg`), 'detector');
+		await waitFor(async () => {
+			const { value } = await reader.read();
+			return new TextDecoder().decode(value) === 'detector';
+		});
+		assert.equal(camera.opened[0].aborted, true);
 	}
 );

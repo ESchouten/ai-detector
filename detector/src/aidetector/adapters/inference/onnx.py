@@ -1,9 +1,11 @@
 """Process-scoped inference setup and isolated third-party compatibility hooks."""
 
 import faulthandler
+import hashlib
 import json
 import logging
 import os
+import shutil
 import sys
 import tempfile
 from collections.abc import Generator
@@ -15,7 +17,11 @@ from time import perf_counter
 from typing import Any
 from urllib.parse import urlsplit
 
-from aidetector.adapters.inference.compiled_models import Accelerator, CompiledModels
+from aidetector.adapters.inference.compiled_models import (
+    Accelerator,
+    CompiledModels,
+    picture_heights,
+)
 from aidetector.adapters.inference.provider_probe import probe_provider
 from aidetector.adapters.inference.windows_ml import WEBGPU_PROVIDER, prepare_windows_ml
 from aidetector.application.ports import ReportStatus, StatusEvent, ignore_status
@@ -58,7 +64,6 @@ class ProviderSelection:
                 "OpenVINOExecutionProvider",
                 "AzureExecutionProvider",
             },
-            rectangular=first != "NvTensorRTRTXExecutionProvider",
         )
 
 
@@ -219,10 +224,15 @@ def select_providers(
 def tensorrt_profiles(models: tuple[ModelRequirements, ...]) -> dict[str, str]:
     sizes = [model.image_size for model in models]
     batch = max(model.batch_size for model in models)
+    min_size, max_size = min(sizes), max(sizes)
+    # Stride-32 bounds covering 16:9, 4:3, portrait and panoramic rectangular
+    # YOLO inputs; optimise for the common 16:9 letterbox height.
+    min_side = min(min_size, max(32, (min_size // 4 // 32) * 32))
+    opt_height = min(max_size, min(picture_heights(max_size)))
     return {
-        "nv_profile_min_shapes": f"images:1x3x{min(sizes)}x{min(sizes)}",
-        "nv_profile_opt_shapes": f"images:{batch}x3x{max(sizes)}x{max(sizes)}",
-        "nv_profile_max_shapes": f"images:{batch}x3x{max(sizes)}x{max(sizes)}",
+        "nv_profile_min_shapes": f"images:1x3x{min_side}x{min_side}",
+        "nv_profile_opt_shapes": f"images:{batch}x3x{opt_height}x{max_size}",
+        "nv_profile_max_shapes": f"images:{batch}x3x{max_size}x{max_size}",
     }
 
 
@@ -308,7 +318,7 @@ def inference_runtime(
             )
             resources.callback(compiled.close)
         _install_sessions(
-            profiles, scratch, resources, ort, providers, directml, compiled
+            profiles, scratch, resources, ort, providers, directml, compiled, cache
         )
         logger.info(
             "ONNX execution providers: %s; CPU worker spinning disabled",
@@ -411,6 +421,7 @@ def _install_sessions(
     selection: ProviderSelection,
     directml: ProviderSelection | None,
     compiled: CompiledModels | None,
+    cache: Path | None,
 ) -> None:
     # Ultralytics exposes neither session options nor Windows ML devices, so its
     # sessions are created through this factory until the runtime scope ends.
@@ -452,10 +463,17 @@ def _install_sessions(
         return original_session(
             path_or_bytes,
             sess_options=options,
-            providers=[(name, _provider_options(name)) for name in selection.names],
+            providers=[
+                (name, _provider_options(name, path_or_bytes, cache, ort))
+                for name in selection.names
+            ],
             **kwargs,
         )
 
+    # Expose the unwrapped factory so callers that explicitly require CPU
+    # execution (such as processor fallback) are not redirected back.
+    wrapped: Any = session
+    wrapped.__wrapped__ = original_session
     resources.callback(setattr, ort, "InferenceSession", original_session)
     ort.InferenceSession = session
 
@@ -491,12 +509,39 @@ def _device_options(
     return {}
 
 
-def _provider_options(name: str) -> dict[str, str]:
-    if name == "CoreMLExecutionProvider":
-        return {
-            "ModelFormat": "MLProgram",
-            "SpecializationStrategy": "FastPrediction",
-            "EnableOnSubgraphs": "1",
-            "AllowLowPrecisionAccumulationOnGPU": "1",
-        }
-    return {}
+def _provider_options(
+    name: str, model: Any, cache: Path | None, ort: Any
+) -> dict[str, str]:
+    if name != "CoreMLExecutionProvider":
+        return {}
+    options = {
+        "ModelFormat": "MLProgram",
+        "SpecializationStrategy": "FastPrediction",
+        "EnableOnSubgraphs": "1",
+        "AllowLowPrecisionAccumulationOnGPU": "1",
+    }
+    if cache is not None and not isinstance(model, bytes):
+        # Core ML compiles a model at every start, minutes for a large one,
+        # unless it may keep what it compiled. Kept per model file and runtime:
+        # Core ML would reuse it for another file at the same path.
+        path = Path(model).resolve()
+        with path.open("rb") as file:
+            key = hashlib.file_digest(
+                file, lambda: hashlib.sha256(ort.__version__.encode())
+            ).hexdigest()
+        folder = cache / "core-ml" / hashlib.sha256(str(path).encode()).hexdigest()
+        directory = folder / key
+        # A compiled copy is gigabytes for a large model; one for the file's
+        # earlier contents or another runtime is not used again.
+        for old in folder.glob("*"):
+            if old != directory:
+                # One that cannot be removed now is tried again at the next start.
+                shutil.rmtree(old, ignore_errors=True)
+        if not directory.is_dir() or not any(directory.iterdir()):
+            logger.info(
+                "Core ML is compiling %s; the first start can take a few minutes",
+                path.name,
+            )
+        directory.mkdir(parents=True, exist_ok=True)
+        options["ModelCacheDirectory"] = str(directory)
+    return options

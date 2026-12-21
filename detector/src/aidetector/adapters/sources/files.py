@@ -1,6 +1,6 @@
 import logging
 import math
-from collections.abc import Generator
+from collections.abc import Collection, Generator
 from datetime import datetime, timedelta
 from threading import Event
 from urllib.parse import urlsplit
@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 import cv2
 
 from aidetector.adapters.diagnostics import resource_label
-from aidetector.adapters.media.images import shrink_image
+from aidetector.adapters.media.images import Image, shrink_image
 from aidetector.application.ports import (
     ReportStatus,
     SourceBatch,
@@ -31,10 +31,14 @@ class FileSource:
         interval: float,
         started_at: datetime | None = None,
         report_status: ReportStatus = ignore_status,
+        whole: Collection[str] = (),
     ):
+        """The sources in `whole` also give each picture as it is in the
+        file."""
         self.sources = sources
         self.width = width
         self.interval = interval
+        self.whole = frozenset(whole)
         self.started_at = started_at
         self.report_status = report_status
         self._stop = Event()
@@ -56,13 +60,18 @@ class FileSource:
                 if image is None:
                     raise SourceError(f"Cannot read image source {index + 1}")
                 self.report_status(StatusEvent("frame", source))
-                yield SourceBatch(
-                    {source: (Frame(started_at, shrink_image(image, self.width)),)}
-                )
+                yield self._batch(source, started_at, image)
             else:
                 yield from self._video(source, index, started_at)
             logger.info("Finished file source %d/%d", index + 1, len(self.sources))
             yield SourceBatch({}, finished_sources=(source,))
+
+    def _batch(self, source: str, date: datetime, image: Image) -> SourceBatch:
+        frame = Frame(date, shrink_image(image, self.width))
+        return SourceBatch(
+            {source: (frame,)},
+            originals={source: image} if source in self.whole else {},
+        )
 
     def _video(
         self, source: str, index: int, started_at: datetime
@@ -98,12 +107,8 @@ class FileSource:
                 if elapsed < next_sample:
                     continue
                 next_sample = elapsed + timedelta(seconds=self.interval)
-                frame = Frame(
-                    started_at + elapsed,
-                    shrink_image(image, self.width),
-                )
                 self.report_status(StatusEvent("frame", source))
-                yield SourceBatch({source: (frame,)})
+                yield self._batch(source, started_at + elapsed, image)
         finally:
             capture.release()
 

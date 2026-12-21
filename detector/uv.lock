@@ -70,6 +70,7 @@ dependencies = [
     { name = "numpy" },
     { name = "openai" },
     { name = "opencv-python" },
+    { name = "pillow" },
     { name = "pydantic" },
     { name = "requests" },
     { name = "ultralytics" },
@@ -159,6 +160,7 @@ requires-dist = [
     { name = "onnxslim", marker = "extra == 'windowsml'", specifier = ">=0.1.87" },
     { name = "openai", specifier = ">=2,<3" },
     { name = "opencv-python", specifier = ">=5" },
+    { name = "pillow", specifier = ">=12" },
     { name = "pydantic", specifier = ">=2.12.5" },
     { name = "requests", specifier = ">=2.32" },
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'default'", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "aidetector", extra = "default" } },
@@ -1428,6 +1430,19 @@ wheels = [
 ]
 
 [[package]]
+name = "httpcore2"
+version = "2.18.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "h11" },
+    { name = "truststore" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/5b/0a/1876043c01e3b70e99f7191e7ee27d7814ce78c53bbd45192fe49b4b1f1d/httpcore2-2.18.1.tar.gz", hash = "sha256:102fedc5041ea203b7776445c5a3a41566d8225b030a4bb33cd9c7486645cd5e", size = 72736, upload-time = "2026-12-07T12:51:55.224Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3a/99/f09b0debe5548a1c72bda118309d664b281d463670d7afc54094e21784ab/httpcore2-2.18.1-py3-none-any.whl", hash = "sha256:7efa2a2bb6ee1c499859276252e65083b7ac434f9781a96c9a6d7178b9eec252", size = 87299, upload-time = "2026-12-07T12:51:52.188Z" },
+]
+
+[[package]]
 name = "httpx"
 version = "0.28.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1445,6 +1460,32 @@ wheels = [
 [package.optional-dependencies]
 http2 = [
     { name = "h2" },
+]
+
+[[package]]
+name = "httpx2"
+version = "2.18.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "anyio", marker = "sys_platform != 'emscripten' or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-nvidia') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-nvidia-cuda12') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-windowsml') or (extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-nvidia-cuda12') or (extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-windowsml') or (extra == 'extra-10-aidetector-nvidia-cuda12' and extra == 'extra-10-aidetector-windowsml')" },
+    { name = "httpcore2", marker = "sys_platform != 'emscripten' or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-nvidia') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-nvidia-cuda12') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-windowsml') or (extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-nvidia-cuda12') or (extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-windowsml') or (extra == 'extra-10-aidetector-nvidia-cuda12' and extra == 'extra-10-aidetector-windowsml')" },
+    { name = "httpx2-jsfetch", marker = "sys_platform == 'emscripten' or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-nvidia') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-nvidia-cuda12') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-windowsml') or (extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-nvidia-cuda12') or (extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-windowsml') or (extra == 'extra-10-aidetector-nvidia-cuda12' and extra == 'extra-10-aidetector-windowsml')" },
+    { name = "idna" },
+    { name = "truststore", marker = "sys_platform != 'emscripten' or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-nvidia') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-nvidia-cuda12') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-windowsml') or (extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-nvidia-cuda12') or (extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-windowsml') or (extra == 'extra-10-aidetector-nvidia-cuda12' and extra == 'extra-10-aidetector-windowsml')" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-nvidia') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-nvidia-cuda12') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-windowsml') or (extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-nvidia-cuda12') or (extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-windowsml') or (extra == 'extra-10-aidetector-nvidia-cuda12' and extra == 'extra-10-aidetector-windowsml')" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/07/34/15ac43ec1628a2528169ae86189ebdfa59bf7987e75fe3060a858f3c0902/httpx2-2.18.1.tar.gz", hash = "sha256:f88c9d269efd0b6ee4a8e646a58d2729e91deca8573c99b735de5c9623cb58d6", size = 106142, upload-time = "2026-12-07T12:51:56.39Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl", hash = "sha256:72412b3d2491b60287ed0d261b197e3b1b884212a2054925cc486a8f3d878372", size = 99428, upload-time = "2026-12-07T12:51:53.786Z" },
+]
+
+[[package]]
+name = "httpx2-jsfetch"
+version = "1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/cd/c4/0e5636363151a2a1795e0a77617168b9ca438e1748ec05fc9b5687f93d64/httpx2_jsfetch-1.0.tar.gz", hash = "sha256:70a0e3eabfef7cce5ad9c629f7d01ca05e418f586646f4ddf14782e4c1454c60", size = 6872, upload-time = "2026-08-07T00:13:07.492Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9b/43/832f631d32e4f1211caa2ba368317739fe71f0b8530e4c9d15dc454bac2a/httpx2_jsfetch-1.0-py3-none-any.whl", hash = "sha256:cb916b707601e69a07721aabc8f3f6659be3a6893bc1ff5c6f9e02241df2da32", size = 6382, upload-time = "2026-08-07T00:13:06.567Z" },
 ]
 
 [[package]]
@@ -4205,6 +4246,15 @@ wheels = [
 ]
 
 [[package]]
+name = "truststore"
+version = "0.10.5"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ee/9f/c5201d42a484c061e528825fc8e2d565f5abd50a4ced6fb7d29c4ec99b2b/truststore-0.10.5.tar.gz", hash = "sha256:30d36967ccaded5cbb38d602c433f53600036c79d502f4533a49b60a03bbefcd", size = 28091, upload-time = "2026-10-12T22:27:31.808Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl", hash = "sha256:9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c", size = 19017, upload-time = "2026-10-12T22:27:30.377Z" },
+]
+
+[[package]]
 name = "ty"
 version = "0.0.86"
 source = { registry = "https://pypi.org/simple" }
@@ -4252,7 +4302,7 @@ wheels = [
 
 [[package]]
 name = "ultralytics"
-version = "8.4.177"
+version = "8.4.239"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "matplotlib" },
@@ -4262,7 +4312,6 @@ dependencies = [
     { name = "pillow" },
     { name = "polars" },
     { name = "psutil" },
-    { name = "pyyaml" },
     { name = "requests" },
     { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32') or (sys_platform == 'linux' and extra == 'extra-10-aidetector-nvidia') or (sys_platform == 'linux' and extra == 'extra-10-aidetector-nvidia-cuda12') or (sys_platform == 'linux' and extra == 'extra-10-aidetector-windowsml') or (sys_platform == 'linux' and extra != 'extra-10-aidetector-default') or (sys_platform == 'win32' and extra == 'extra-10-aidetector-default') or (sys_platform == 'win32' and extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-nvidia-cuda12') or (sys_platform == 'win32' and extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-windowsml') or (sys_platform == 'win32' and extra == 'extra-10-aidetector-nvidia-cuda12' and extra == 'extra-10-aidetector-windowsml') or (sys_platform == 'win32' and extra != 'extra-10-aidetector-nvidia' and extra != 'extra-10-aidetector-nvidia-cuda12')" },
     { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-10-aidetector-default') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-nvidia') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-nvidia-cuda12') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-windowsml') or (extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-nvidia-cuda12') or (extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-windowsml') or (extra == 'extra-10-aidetector-nvidia-cuda12' and extra == 'extra-10-aidetector-windowsml')" },
@@ -4275,26 +4324,26 @@ dependencies = [
     { name = "ultralytics-platform" },
     { name = "ultralytics-thop" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b7/78/afc12fcafbf1753e4db41c9a56021dc16eb1e23e852e3625cdb678128e04/ultralytics-8.4.177.tar.gz", hash = "sha256:cee81b288d28dcefa725037bb8fd41674ffd1a5438162272012ac16758de93dc", size = 1272107, upload-time = "2026-10-13T15:37:51.225Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b8/64/390e32d1d0d04455b7111591c253c02acbf6787bfe602cb265a1ae5e9248/ultralytics-8.4.239.tar.gz", hash = "sha256:faac72befa59e3c7b02ef1e6df49a943297dd5b00f498fc1abc5372ae0645801", size = 1365764, upload-time = "2026-12-14T16:23:11.081Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6b/a6/07320a8c3aa5bbe411a693fff6a2e4ee41a0847b8583d390869aa5a9506f/ultralytics-8.4.177-py3-none-any.whl", hash = "sha256:de8fd2fc5ea2c51c7c8f5b50dd503d88702767395e2bc12474ec0741b846aecd", size = 1423216, upload-time = "2026-10-13T15:37:46.045Z" },
+    { url = "https://files.pythonhosted.org/packages/00/be/73b3dfbd048fa33c0bd10b915bd357a3f63d4754dd375d1105b4d4a99a86/ultralytics-8.4.239-py3-none-any.whl", hash = "sha256:f18e4a088f8cb8f51ca0d0e92e275c7f26d2307509178e7c9b44beff43a614e8", size = 1506947, upload-time = "2026-12-14T16:23:06.689Z" },
 ]
 
 [[package]]
 name = "ultralytics-platform"
-version = "0.1.84"
+version = "0.2.7"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "httpx" },
+    { name = "httpx2" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3e/6e/b5d8f5263441e1de51287b2ddc1dbcc731d94f2431332628c73376f1ae1d/ultralytics_platform-0.1.84.tar.gz", hash = "sha256:da7873d10e515c116fde1371867ee2ca7e893cb41b8feda1d25176a57901011f", size = 88487, upload-time = "2026-10-13T00:45:12.567Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6f/98/2aacff25c7d46f58b4ad58484478913d728d649d8052546e26595928bd23/ultralytics_platform-0.2.7.tar.gz", hash = "sha256:e6bb47443096a682b266261b0be7c73fcb72bd70080372e717ba1201d8af30be", size = 99424, upload-time = "2026-12-13T14:43:27.815Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/39/d1/da1136b06ffa58eaf94c3d929271febd02187134615945ccfcabcd4ed60b/ultralytics_platform-0.1.84-py3-none-any.whl", hash = "sha256:72ddd62c4c69a6e5b8fca1eb823a7fb92da5fce538cd630bd3fbf86114fb6629", size = 96788, upload-time = "2026-10-13T00:45:11.112Z" },
+    { url = "https://files.pythonhosted.org/packages/34/f9/43f1eabd366c542aed55c0c686872a86c8c2e5e906bdff9d94848222eaf1/ultralytics_platform-0.2.7-py3-none-any.whl", hash = "sha256:ba9de018467c1f57ef7b06921b06191cd2351d7b84487469504a8f4137401078", size = 108555, upload-time = "2026-12-13T14:43:26.464Z" },
 ]
 
 [[package]]
 name = "ultralytics-thop"
-version = "2.2.2"
+version = "2.2.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
@@ -4303,9 +4352,9 @@ dependencies = [
     { name = "torch", version = "2.14.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-aidetector-nvidia-cuda12') or (extra == 'extra-10-aidetector-nvidia-cuda12' and extra == 'extra-10-aidetector-windowsml') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-nvidia') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-nvidia-cuda12') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-windowsml') or (extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-nvidia-cuda12') or (extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-windowsml')" },
     { name = "torch", version = "2.14.1+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-aidetector-nvidia') or (extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-nvidia-cuda12') or (extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-windowsml') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-nvidia') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-nvidia-cuda12') or (extra == 'extra-10-aidetector-default' and extra == 'extra-10-aidetector-windowsml') or (extra == 'extra-10-aidetector-nvidia-cuda12' and extra == 'extra-10-aidetector-windowsml')" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b1/bf/b7b993e3b2411fc9894a26b8679931ca07c0d013f05bb620c63ae1911c5f/ultralytics_thop-2.2.2.tar.gz", hash = "sha256:149a89c26c2be35b709fa25951f4644dea13d63017025569a193159a5908e3ed", size = 39543, upload-time = "2026-10-01T09:34:58.406Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/af/36/d7fdbcd8b19a78fc7f8d8c5398af9c7049d3faa1a0a7c08c377f5af2fdfa/ultralytics_thop-2.2.5.tar.gz", hash = "sha256:ad2ed5b829497b541cdf3b1aaa0dc82c468ad5eb77ba8a999f84e31da1b70984", size = 40247, upload-time = "2026-11-04T09:49:45.809Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e7/53/0141f38ee122fc25b234ad1318e0c87050f3dfa84158f8dd46cd0c90da1a/ultralytics_thop-2.2.2-py3-none-any.whl", hash = "sha256:10ef0f4ab45261516008660619fef114cddc2b7c8383d9d3bd76c1e551208ca3", size = 32582, upload-time = "2026-10-01T09:34:57.074Z" },
+    { url = "https://files.pythonhosted.org/packages/c6/6b/4c47d97cc649ca0e04f2a30f099e9a7d28e9f2145c8e11dcac5e16f2cd46/ultralytics_thop-2.2.5-py3-none-any.whl", hash = "sha256:a698003b42de578731ba51c747031914bba8775f47fe675dbbf28510f0c2654d", size = 32859, upload-time = "2026-11-04T09:49:44.237Z" },
 ]
 
 [[package]]

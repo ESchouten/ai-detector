@@ -2,15 +2,14 @@ import logging
 from dataclasses import dataclass
 from uuid import uuid4
 
+from aidetector.application.pipeline import VerificationPipeline
 from aidetector.application.ports import (
     DeliveryError,
     EventExporter,
     EventIdentifier,
-    EventValidator,
     IdentificationUnavailable,
     ReportStatus,
     StatusEvent,
-    ValidationUnavailable,
     ignore_status,
 )
 from aidetector.domain.models import (
@@ -23,6 +22,7 @@ from aidetector.domain.models import (
 from aidetector.domain.policy import Cooldown, ExportPolicy
 
 logger = logging.getLogger(__name__)
+_NO_VERIFICATION = VerificationPipeline()
 
 
 @dataclass(frozen=True)
@@ -45,13 +45,13 @@ class EventDelivery:
         self,
         destinations: tuple[Destination, ...],
         cooldown: Cooldown,
-        validator: EventValidator | None = None,
+        verification: VerificationPipeline = _NO_VERIFICATION,
         report_status: ReportStatus = ignore_status,
         identifier: EventIdentifier | None = None,
     ):
         self.destinations = destinations
         self.cooldown = cooldown
-        self.validator = validator
+        self.verification = verification
         self.report_status = report_status
         self.identifier = identifier
 
@@ -121,6 +121,10 @@ class EventDelivery:
         except IdentificationUnavailable as error:
             logger.error("Recognising individuals failed: %s", error)
             return Identification(error=str(error))
+        except Exception as error:
+            # Names are extra: a fault in them must not stop the alerts.
+            logger.exception("Recognising individuals failed unexpectedly")
+            return Identification(error=f"Recognising individuals failed: {error}")
         logger.info(
             "Individuals: %s",
             ", ".join(
@@ -134,15 +138,12 @@ class EventDelivery:
         return Identification(individuals)
 
     def _validate(self, event: DetectionEvent) -> ValidationResult:
-        if self.validator is None:
-            return ValidationResult(ValidationStatus.UNVALIDATED)
-        logger.info("Validating event")
-        try:
-            validation = self.validator.validate(event)
-        except ValidationUnavailable as error:
-            validation = ValidationResult(ValidationStatus.FAILED, str(error))
-            logger.error("Event validation unavailable: %s", error)
+        validation = self.verification.validate(event)
+        if not self.verification.enabled:
+            return validation
         failed = validation.status == ValidationStatus.FAILED
+        if failed:
+            logger.error("Event validation unavailable: %s", validation.error)
         self.report_status(
             StatusEvent(
                 "validation_failed" if failed else "validation",

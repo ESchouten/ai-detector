@@ -13,6 +13,7 @@ import pytest
 
 from aidetector.cli import main
 from tests.support.individuals import READER_RULES, cow
+from tests.support.media import write_still_video
 from tests.support.status import status_records
 
 SOURCE = Path(__file__).resolve().parents[1] / "src"
@@ -241,9 +242,9 @@ def test_launcher_inference_status_follows_real_onnx_prediction(
 ):
     from tests.support.onnx_model import write_detection_model
 
-    source = tmp_path / "input.png"
+    source = tmp_path / "input.avi"
     model = tmp_path / "model.onnx"
-    assert cv2.imwrite(str(source), np.zeros((64, 64, 3), dtype=np.uint8))
+    write_still_video(source, np.zeros((64, 64, 3), dtype=np.uint8))
     write_detection_model(model)
     (tmp_path / "config.json").write_text(
         json.dumps(
@@ -287,22 +288,24 @@ def test_launcher_inference_status_follows_real_onnx_prediction(
 def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
     tmp_path,
 ):
+    from ultralytics import YOLO
+
     from tests.support.onnx_model import (
-        write_coat_models,
         write_detection_model,
         write_embedding_model,
-        write_reader_models,
+        write_reader_model,
     )
 
-    source = tmp_path / "input.png"
+    source = tmp_path / "input.avi"
     image = np.full((64, 64, 3), 90, dtype=np.uint8)
     image[6:58, 6:58] = (40, 160, 200)
-    assert cv2.imwrite(str(source), image)
+    write_still_video(source, image)
     write_detection_model(tmp_path / "model.onnx", box=(6, 6, 58, 58), segment=True)
     write_embedding_model(tmp_path / "herd.onnx")
     write_embedding_model(tmp_path / "likeness.onnx", size=None)
-    write_coat_models(tmp_path)
-    write_reader_models(tmp_path)
+    write_reader_model(tmp_path)
+    # A text detector as Ultralytics makes them, untaught: it finds no words.
+    YOLO("yolo26n-obb.yaml").save(tmp_path / "words.pt")
     (tmp_path / "config.json").write_text(
         json.dumps(
             {
@@ -310,12 +313,10 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
                 "individuals": cow(
                     model="herd.onnx",
                     pictures={"model": "likeness.onnx"},
-                    coat={"keypoints": "keypoints.onnx", "matcher": "matcher.onnx"},
                     providers={
                         "readers": {
                             "ear-tag": {
-                                "finder": "finder.onnx",
-                                "lines": "lines.onnx",
+                                "finder": "words.pt",
                                 "reader": "reader.onnx",
                                 **READER_RULES,
                             }
@@ -323,14 +324,10 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
                         # Nothing answers there: who is where stays unknown.
                         "agrigate": {
                             "url": "http://127.0.0.1:9",
-                            "places": {
-                                str(source): {"Robot 1": [[0, 0], [1, 0], [1, 1]]}
-                            },
-                            # Robot 1's exit is an area, as an earlier version
-                            # marked it; Robot 2 is marked by its exit alone.
+                            # Each place is marked by its exit point.
                             "exits": {
                                 str(source): {
-                                    "Robot 1": [[0, 0], [0, 1], [1, 1]],
+                                    "Robot 1": [1 / 3, 2 / 3],
                                     "Robot 2": [0.5, 0.5],
                                 }
                             },
@@ -383,28 +380,49 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
     assert suggested["name"] is None
     assert [candidate["name"] for candidate in suggested["candidates"]] == ["412"]
     assert "Individuals: 412" in logs
-    assert "Comparing coat details too" in logs
-    assert "Reading names too, on the processor, with ear-tag" in logs
+    assert "Reading names too, with ear-tag" in logs
     assert "Asking Agrigate who is at which place" in logs
     assert "Naming the individuals that leave Robot 1, Robot 2 on camera" in logs
 
 
+@pytest.mark.parametrize("mixed", [False, True])
 def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
     tmp_path,
+    mixed,
 ):
     from tests.support.onnx_model import write_detection_model, write_embedding_model
 
-    source = tmp_path / "input.png"
+    source = tmp_path / "input.avi"
     image = np.full((64, 64, 3), 90, dtype=np.uint8)
     image[6:58, 6:58] = (40, 160, 200)
-    assert cv2.imwrite(str(source), image)
-    write_detection_model(tmp_path / "model.onnx", box=(6, 6, 58, 58), segment=True)
+    write_still_video(source, image)
+    write_detection_model(
+        tmp_path / "model.onnx",
+        box=(6, 6, 58, 58),
+        segment=True,
+        detail=("mounting", (1, 1, 62, 62)) if mixed else None,
+    )
     write_embedding_model(tmp_path / "likeness.onnx", size=None)
     (tmp_path / "config.json").write_text(
         json.dumps(
             {
                 "onnx": {"provider": "CPUExecutionProvider"},
-                "individuals": cow(pictures={"model": "likeness.onnx"}),
+                "individuals": cow(
+                    model=None,
+                    pictures={"model": "likeness.onnx"},
+                    # A reader that reads no camera: its models, which are not
+                    # there, are not asked for.
+                    providers={
+                        "readers": {
+                            "ear-tag": {
+                                "finder": "words.pt",
+                                "reader": "reader.onnx",
+                                "cameras": [],
+                                **READER_RULES,
+                            }
+                        }
+                    },
+                ),
                 "detectors": [
                     {
                         "detection": {"source": str(source)},
@@ -413,7 +431,7 @@ def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
                             "task": "segment",
                             "imgsz": 64,
                             "frames_min": 1,
-                            "tracking": True,
+                            "tracking": {"cow": True} if mixed else True,
                         },
                         "exporters": {"disk": {}},
                     }
@@ -426,12 +444,22 @@ def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
 
     assert process.returncode == 0, process.stderr
     assert "without a model that recognises them" in process.stderr
-    [path] = tmp_path.glob("detections/cow/unvalidated/*/metadata.json")
-    [individual] = json.loads(path.read_text())["individuals"]
+    assert "Reading names" not in process.stderr
+    label = "mounting" if mixed else "cow"
+    [path] = tmp_path.glob(f"detections/{label}/unvalidated/*/metadata.json")
+    metadata = json.loads(path.read_text())
+    assert set(metadata["confidences"]) == {label}
+    [individual] = metadata["individuals"]
     assert (individual["name"], individual["candidates"]) == (None, [])
     sighting = tmp_path / "individuals" / "sightings" / individual["sighting"]
+    # ByteTrack activates on the first frame of the two-frame clip. The
+    # standard tracker waits for the second before publishing the track.
+    expected_crops = 2 if mixed else 1
+    record = json.loads((sighting / "sighting.json").read_text())
+    assert record["label"] == "cow"
+    assert record["crops"] == len(record["outlines"]) == expected_crops
     assert sorted(path.name for path in sighting.iterdir()) == [
-        "crop-1.jpg",
+        *(f"crop-{i + 1}.jpg" for i in range(expected_crops)),
         "sighting.json",
     ]
 
@@ -567,3 +595,50 @@ def test_launcher_shutdown_drains_events_and_preserves_delivery_failures(
         if process.poll() is None:
             process.kill()
             process.wait(timeout=5)
+
+
+@pytest.mark.parametrize("real", [False, True])
+def test_a_model_trained_on_the_detectors_classes_stops_a_false_alarm(tmp_path, real):
+    from tests.support.onnx_model import write_detection_model, write_event_model
+
+    source = tmp_path / "input.avi"
+    image = np.full((64, 64, 3), 90, dtype=np.uint8)
+    # The judging model takes red for a cow and green for nothing.
+    image[6:58, 6:58] = (0, 0, 255) if real else (0, 255, 0)
+    write_still_video(source, image, frames=5)
+    write_detection_model(tmp_path / "model.onnx", box=(6, 6, 58, 58))
+    write_event_model(tmp_path / "judge.onnx", ["cow", "nothing"], margin=0)
+    (tmp_path / "config.json").write_text(
+        json.dumps(
+            {
+                "onnx": {"provider": "CPUExecutionProvider"},
+                "detectors": [
+                    {
+                        "detection": {"source": str(source)},
+                        "yolo": {"model": "model.onnx", "imgsz": 64, "frames_min": 1},
+                        "dino": {"model": "judge.onnx", "mode": "filter"},
+                        "exporters": {"disk": {}},
+                    }
+                ],
+            }
+        )
+    )
+
+    process = run_cli(tmp_path)
+
+    assert process.returncode == 0, process.stderr
+    stage = "unvalidated" if real else "rejected"
+    [path] = tmp_path.glob("detections/cow/*/*/metadata.json")
+    assert path.parent.parent.name == stage
+    dino = json.loads(path.read_text())["dino"]
+    assert (dino["decision"], dino["source"], dino["filtered"]) == (
+        "likely_real" if real else "likely_false",
+        "model",
+        not real,
+    )
+    assert dino["rule"]["confidence"] == {"cow": 0.5}
+    assert dino["frames"] >= 3
+    assert all(
+        (sample["scores"]["cow"] > 0.9) is real and sample["label"] == "cow"
+        for sample in dino["samples"]
+    )

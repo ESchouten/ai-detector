@@ -131,6 +131,7 @@ export async function readLegacyConfiguration(source: string): Promise<{
 	}
 	for (const detector of document.config.detectors) {
 		if (detector.yolo) detector.yolo.model = await relocate(detector.yolo.model, true);
+		if (detector.dino) detector.dino.model = await relocate(detector.dino.model, true);
 		const sources = detector.detection.source;
 		detector.detection.source = await Promise.all(sources.map((value) => relocate(value)));
 		const areas = detector.detection.areas;

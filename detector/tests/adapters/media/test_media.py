@@ -2,8 +2,6 @@ import gc
 import subprocess
 import sys
 from datetime import datetime, timedelta
-from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock
 from weakref import ref
 
@@ -12,12 +10,15 @@ import numpy as np
 import pytest
 
 from aidetector.adapters.media import MediaError
+from aidetector.adapters.media.annotation import BOX, GUESS, SURE, WHITE
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.media.images import (
     compress_jpeg,
     crop_observation,
+    decode_jpeg,
     draw_boxes,
     encode_jpeg,
+    observation_image,
     shrink_image,
 )
 from aidetector.adapters.media.video import encode_video
@@ -37,6 +38,11 @@ def observation(*boxes):
         {"cow": 0.9},
         boxes=boxes,
     )
+
+
+def coloured(image, colour):
+    """Where a picture has exactly this red, green and blue."""
+    return np.argwhere(np.all(image == colour[::-1], axis=2))
 
 
 def event(color=0):
@@ -67,24 +73,18 @@ def test_crop_union_and_plot_preserve_the_original_pixels():
 
 
 @pytest.mark.parametrize(
-    "label, confidence, text",
+    "label, confidence, labelled",
     [
-        ("cow", 0.934, "cow 93%"),
-        ("koe🐄", 0.9, "koe🐄 90%"),
-        (None, 0.9, None),
-        ("cow", None, None),
+        ("cow", 0.934, True),
+        ("Ярославна", 0.9, True),
+        (None, 0.9, False),
+        ("cow", None, False),
     ],
 )
-def test_annotations_preserve_read_only_pixels_and_use_no_external_fonts(
-    monkeypatch, label, confidence, text
+def test_a_box_is_drawn_in_its_colour_joined_to_what_it_holds(
+    label, confidence, labelled
 ):
-    from ultralytics.utils import plotting
-
-    font_lookup = Mock()
-    put_text = Mock(wraps=cv2.putText)
-    monkeypatch.setattr(plotting, "check_font", font_lookup)
-    monkeypatch.setattr(cv2, "putText", put_text)
-    original = observation(BoundingBox(10, 20, 80, 70, label, confidence))
+    original = observation(BoundingBox(10, 20, 80, 60, label, confidence))
     original.image.flags.writeable = False
 
     rendered = draw_boxes(original)
@@ -92,11 +92,19 @@ def test_annotations_preserve_read_only_pixels_and_use_no_external_fonts(
     assert rendered.shape == original.image.shape
     assert rendered.dtype == original.image.dtype
     assert not np.any(original.image)
-    assert np.any(np.all(rendered == (255, 0, 0), axis=2))
-    assert [call.args[1] for call in put_text.call_args_list] == (
-        [] if text is None else [text]
-    )
-    font_lookup.assert_not_called()
+    # Its sides in the box's colour, within a thin dark line.
+    assert len(coloured(rendered[:, :9], BOX)) == 0
+    assert len(coloured(rendered[30:50, 9:12], BOX)) == 60
+    assert np.any(rendered[30:50, 8]) and np.any(rendered[30:50, 12])
+    # Only what the detector both named and scored has a label, under the box.
+    assert bool(np.any(rendered[63:])) == labelled
+    assert not np.any(rendered[:18])
+
+
+def test_a_label_stands_above_a_box_at_the_bottom_of_the_picture():
+    rendered = draw_boxes(observation(BoundingBox(10, 40, 80, 95, "cow", 0.9)))
+    assert np.any(rendered[25:38, 10:40])
+    assert not np.any(draw_boxes(observation(BoundingBox(10, 40, 80, 95)))[:38])
 
 
 @pytest.mark.parametrize(
@@ -112,21 +120,95 @@ def test_annotations_clip_boxes_to_image_bounds(box, clipped):
     )
 
 
-def test_the_annotated_picture_names_each_individual_where_it_was():
+def named(track, name, place, *others, sure=False, date=datetime(2026, 1, 1)):
+    candidates = tuple(Candidate(each, 0.4) for each in (name, *others))
+    return Individual(track, "cow", f"{track:032x}", candidates, sure, ((date, place),))
+
+
+def test_a_picture_names_each_individual_beside_a_dot_on_it():
     original = observation(BoundingBox(10, 10, 150, 90, "mounting", 0.9))
     plain = draw_boxes(original)
-    unnamed = Individual(1, "cow", "a" * 32, place=(0.1, 0.2, 0.5, 0.8))
-    suggested = Individual(
-        2, "cow", "b" * 32, (Candidate("Dörte", 0.4),), place=(0.5, 0.1, 0.9, 0.7)
+    unnamed = Individual(
+        1, "cow", "a" * 32, places=((original.date, (0.1, 0.2, 0.5, 0.8)),)
     )
     elsewhere = Individual(3, "cow", "c" * 32, (Candidate("233", 0.9),), True)
-    # Nobody named yet, or no place in that picture: nothing more is drawn.
+    # Nobody named yet, or not seen about then: nothing more is drawn.
     assert np.array_equal(draw_boxes(original, individuals=(unnamed, elsewhere)), plain)
-    named = draw_boxes(original, individuals=(suggested,))
-    assert np.any(named[10:70, 80:144] != plain[10:70, 80:144])
-    # Names without a box of the detector are drawn too.
-    alone = draw_boxes(observation(), individuals=(suggested,))
-    assert np.any(alone)
+
+    # A name it has shows a blue dot in its middle, a guess an amber one.
+    sure = draw_boxes(
+        original, individuals=(named(2, "Dörte", (0.5, 0.1, 0.9, 0.7), sure=True),)
+    )
+    dot = coloured(sure, SURE)
+    assert (dot[:, 1] == 112).any() and (dot[:, 0] == 40).any()
+    assert not len(coloured(sure, GUESS))
+    guess = draw_boxes(
+        original, individuals=(named(2, "412", (0.5, 0.1, 0.9, 0.7), "87", "233"),)
+    )
+    assert len(coloured(guess, GUESS)) and not len(coloured(guess, SURE))
+    # The name stands left of it, and every name it resembles takes more room.
+    left = np.argwhere(np.all(sure == WHITE, axis=2))[:, 1].min()
+    assert left < 80
+    assert np.argwhere(np.all(guess == WHITE, axis=2))[:, 1].min() < left
+
+    # Where the left has no room, the name stands on the right.
+    at_the_edge = draw_boxes(
+        observation(), individuals=(named(2, "Dörte", (0.0, 0.1, 0.3, 0.7)),)
+    )
+    assert np.argwhere(np.all(at_the_edge == WHITE, axis=2))[:, 1].max() > 48
+
+
+def test_a_part_of_a_picture_shows_the_names_whose_middle_is_in_it():
+    original = observation(BoundingBox(80, 20, 150, 90, "mounting", 0.9))
+    inside = named(1, "412", (0.6, 0.3, 0.9, 0.8), sure=True)
+    outside = named(2, "87", (0.0, 0.3, 0.3, 0.8))
+    part = draw_boxes(original, individuals=(inside, outside), region=(60, 0, 160, 100))
+    assert part.shape == (100, 100, 3)
+    dot = coloured(part, SURE)
+    # Where it is in the part, not in the whole picture.
+    assert (dot[:, 1] == 60).any() and (dot[:, 0] == 55).any()
+    assert not len(coloured(part, GUESS))
+    # A crop is such a part, and one that is not drawn on shows no names.
+    crop = crop_observation(original, padding=0, individuals=(inside, outside))
+    assert crop.shape == (70, 124, 3)
+    assert len(coloured(crop, SURE)) and not len(coloured(crop, GUESS))
+    assert not np.any(
+        crop_observation(original, padding=0, plot=False, individuals=(inside,))
+    )
+
+
+def test_a_name_follows_its_individual_between_the_moments_it_was_seen():
+    started = datetime(2026, 1, 1)
+    seen = Individual(
+        1,
+        "cow",
+        "a" * 32,
+        (Candidate("412", 0.9),),
+        True,
+        (
+            (started, (0.5, 0.2, 0.7, 0.6)),
+            (started + timedelta(seconds=0.5), (0.7, 0.2, 0.9, 0.6)),
+        ),
+    )
+
+    def dot(seconds):
+        picture = Observation(
+            started + timedelta(seconds=seconds),
+            np.zeros((100, 160, 3), dtype=np.uint8),
+            {},
+        )
+        found = coloured(draw_boxes(picture, individuals=(seen,)), SURE)
+        # The dot is right of the name, which ends in the same blue.
+        return int(found[:, 1].max()) if len(found) else None
+
+    first = dot(0)
+    assert first is not None and 96 <= first <= 100
+    assert [dot(0.25), dot(0.5), dot(1.5), dot(2)] == [
+        first + 16,
+        first + 32,
+        first + 32,
+        None,
+    ]
 
 
 def test_empty_reversed_and_fully_outside_boxes_leave_pixels_unchanged():
@@ -272,35 +354,93 @@ def test_preferred_aspect_ratio_never_cuts_off_the_detected_region():
     assert crop.shape == (100, 160, 3)
 
 
-@pytest.mark.parametrize("limit", [600, 1])
-def test_video_size_limit_reuses_the_input_and_bounds_encoding_attempts(
-    monkeypatch, limit
-):
-    attempts, inputs = [], []
+def _stand_in_for_ffmpeg(monkeypatch, script, *arguments):
+    """Start this script wherever FFmpeg would start, with FFmpeg's command after it."""
+    children = []
+    start = subprocess.Popen
 
-    def encode(command, *, stdin, **kwargs):
-        scale = command[command.index("-vf") + 1]
-        width = int(scale.split("=")[1].split(":")[0])
-        attempts.append(width)
-        inputs.append(stdin.read())
-        Path(command[-1]).write_bytes(b"x" * (width * 3))
-        return SimpleNamespace(returncode=0, stderr=b"")
+    def start_script(command, **options):
+        process = start([sys.executable, "-c", script, *arguments, *command], **options)
+        children.append(process)
+        return process
 
-    monkeypatch.setattr("aidetector.adapters.media.video.subprocess.run", encode)
-    frame = Observation(
-        datetime(2026, 1, 1), np.zeros((240, 320, 3), dtype=np.uint8), {}
+    monkeypatch.setattr(
+        "aidetector.adapters.media.video.subprocess.Popen", start_script
     )
+    return children
+
+
+def _clip(count):
+    started = datetime(2026, 1, 1)
+    return tuple(
+        Observation(
+            started + timedelta(seconds=index),
+            np.full((240, 320, 3), index * 20, dtype=np.uint8),
+            {},
+        )
+        for index in range(count)
+    )
+
+
+@pytest.mark.parametrize("limit", [600, 1])
+def test_video_size_limit_feeds_every_attempt_the_whole_clip_and_bounds_attempts(
+    monkeypatch, tmp_path, limit
+):
+    # Keeps what it is fed and answers with a file three bytes per pixel of width.
+    script = """
+import sys
+from pathlib import Path
+records, *command = sys.argv[1:]
+scale = command[command.index("-vf") + 1]
+width = int(scale.split("=")[1].split(":")[0])
+fed = sys.stdin.buffer.read()
+attempt = len(list(Path(records).iterdir()))
+(Path(records) / f"{attempt:02d}-{width}").write_bytes(fed)
+Path(command[-1]).write_bytes(b"x" * (width * 3))
+"""
+    _stand_in_for_ffmpeg(monkeypatch, script, str(tmp_path))
+    clip = _clip(2)
     if limit == 1:
         with pytest.raises(MediaError, match="cannot fit"):
-            encode_video((frame,), width=None, crf=28, padding=0.1, data_max=limit)
+            encode_video(clip, width=None, crf=28, padding=0.1, data_max=limit)
     else:
         assert (
-            len(encode_video((frame,), width=None, crf=28, padding=0.1, data_max=limit))
+            len(encode_video(clip, width=None, crf=28, padding=0.1, data_max=limit))
             <= limit
         )
+    records = sorted(tmp_path.iterdir())
+    attempts = [int(record.name.split("-")[1]) for record in records]
     assert 1 < len(attempts) < 20
     assert attempts[-1] < attempts[0]
-    assert all(raw == frame.image.tobytes() for raw in inputs)
+    whole = b"".join(frame.image.tobytes() for frame in clip)
+    assert all(record.read_bytes() == whole for record in records)
+
+
+def test_ffmpeg_that_refuses_the_clip_reports_its_own_diagnostic():
+    with pytest.raises(MediaError, match="FFmpeg encoding failed: .*crf"):
+        encode_video(_clip(3), width=None, crf=-5, padding=0.1)
+
+
+def test_ffmpeg_that_stops_reading_is_stopped_at_the_time_limit(monkeypatch):
+    children = _stand_in_for_ffmpeg(monkeypatch, "import time; time.sleep(60)")
+    monkeypatch.setattr("aidetector.adapters.media.video.ENCODING_TIMEOUT", 0.2)
+    with pytest.raises(MediaError, match="could not finish"):
+        # More than a pipe holds, so feeding waits on the reader.
+        encode_video(_clip(8), width=None, crf=28, padding=0.1)
+    assert len(children) == 1 and children[0].returncode
+
+
+def test_frame_that_cannot_be_prepared_stops_ffmpeg_and_is_the_error(monkeypatch):
+    # Reads the whole clip and would then keep the event waiting.
+    children = _stand_in_for_ffmpeg(
+        monkeypatch, "import sys, time; sys.stdin.buffer.read(); time.sleep(60)"
+    )
+    unreadable = Observation(
+        datetime(2026, 1, 1, 0, 0, 9), None, {}, encoded_image=b"not-a-jpeg"
+    )
+    with pytest.raises(MediaError, match="JPEG decoding failed"):
+        encode_video((*_clip(1), unreadable), width=None, crf=28, padding=0.1)
+    assert len(children) == 1 and children[0].returncode
 
 
 def test_video_temporary_storage_errors_are_media_failures(monkeypatch):
@@ -408,3 +548,57 @@ def test_video_cache_reuses_compatible_limits_and_changes_with_the_event(monkeyp
     gc.collect()
     assert media.video(second, **settings, data_max=10) == b"second"
     assert encoder.call_count == 2
+
+
+def test_compressed_observations_render_images_and_video(tmp_path):
+    started = datetime(2026, 1, 1)
+    first_raw = np.full((64, 96, 3), 30, dtype=np.uint8)
+    best_raw = np.full((64, 96, 3), 180, dtype=np.uint8)
+    last_raw = np.full((64, 96, 3), 230, dtype=np.uint8)
+
+    box_a = BoundingBox(10, 10, 40, 40, "cow", 0.9)
+    box_b = BoundingBox(50, 10, 80, 50, "cow", 0.85)
+    observations = (
+        Observation(
+            started,
+            None,
+            {},
+            boxes=(box_a,),
+            encoded_image=encode_jpeg(first_raw, quality=85),
+        ),
+        Observation(started + timedelta(seconds=1), best_raw, {"cow": 0.95}, (box_a,)),
+        Observation(
+            started + timedelta(seconds=2),
+            None,
+            {"cow": 0.8},
+            boxes=(box_b,),
+            encoded_image=encode_jpeg(last_raw, quality=85),
+        ),
+    )
+    mixed = DetectionEvent("camera", observations)
+    media = EventMedia()
+    assert media.image(mixed, "original").startswith(b"\xff\xd8")
+    assert media.image(mixed, "annotated").startswith(b"\xff\xd8")
+    assert media.image(mixed, "crop") is not None
+
+    encoded_only = DetectionEvent("camera", (observations[0],))
+    assert media.image(encoded_only, "original").startswith(b"\xff\xd8")
+
+    video_bytes = encode_video(observations, width=None, crf=28, padding=0.1)
+    path = tmp_path / "mixed.mp4"
+    path.write_bytes(video_bytes)
+    capture = cv2.VideoCapture(str(path))
+    try:
+        assert capture.isOpened()
+        assert capture.get(cv2.CAP_PROP_FRAME_COUNT) == 3
+        assert capture.get(cv2.CAP_PROP_FPS) == pytest.approx(1.0, abs=0.05)
+    finally:
+        capture.release()
+
+
+def test_decode_jpeg_and_missing_observation_image_raise_media_error():
+    with pytest.raises(MediaError, match="JPEG decoding failed"):
+        decode_jpeg(b"not-a-jpeg")
+    empty = Observation(datetime(2026, 1, 1), None, {"cow": 0.9})
+    with pytest.raises(MediaError, match="no image data"):
+        observation_image(empty)

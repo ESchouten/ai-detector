@@ -31,6 +31,7 @@ import {
 	removeCamera,
 	saveCamera
 } from './cameras.ts';
+import { chooseReaderCameras } from './readers.ts';
 import { SettingsFiles, type SettingsPaths } from './settings-files.ts';
 import { saveDetector, deleteDetector } from './detectors.ts';
 import { saveTelegram, deleteTelegram, saveAlerts } from './telegrams.ts';
@@ -324,21 +325,24 @@ export class ConfigurationStore {
 			if (!config.individuals)
 				throw new ConfigurationError('Turn on identities before connecting an identity provider.');
 			const providers = config.individuals.providers;
-			if (!input) delete providers.agrigate;
-			else
-				providers.agrigate = {
-					...providers.agrigate,
-					url: input.url,
-					token: input.token || null
-				};
+			if (!input) {
+				if (providers) delete providers.agrigate;
+				return;
+			}
+			if (!providers?.departure || !providers.finding)
+				throw new ConfigurationError('This identity preset names nobody at places.');
+			providers.agrigate = {
+				...providers.agrigate,
+				url: input.url,
+				token: input.token || null
+			};
 		});
 	}
 
 	/**
 	 * Mark where an individual comes out of a place of the identity provider in a camera's picture,
-	 * or with `null` take the mark off, for the detector to find it by itself: the detector then
-	 * starts again, because it reads what it found only as it starts. The place's own area, which an
-	 * earlier version marked as well, goes: it would still decide who gets the name.
+	 * pass `'auto'` to find it automatically on that camera (forcing a detector restart because the
+	 * detector reads `exits.json` only on startup), or pass `null` to turn this camera off.
 	 */
 	savePlace({ camera, place, exit }: v.InferInput<typeof placeInput>): Promise<void> {
 		return this.update(({ config, app }) => {
@@ -346,10 +350,23 @@ export class ConfigurationStore {
 			const source = app.streams.find((stream) => stream.id === camera)?.source;
 			if (!agrigate || !source) throw new ConfigurationError('This camera no longer exists.');
 			agrigate.exits = markedPlaces(agrigate.exits, source, place, exit);
-			agrigate.places = markedPlaces(agrigate.places, source, place, null);
 			if (!Object.keys(agrigate.exits).length) delete agrigate.exits;
-			if (!Object.keys(agrigate.places).length) delete agrigate.places;
-		}, exit === null);
+		}, exit === 'auto');
+	}
+
+	/**
+	 * The readers read these cameras, of those the individuals are followed on, and no other; none
+	 * turns reading off.
+	 */
+	saveReaderCameras(cameras: string[]): Promise<void> {
+		return this.update((document) => {
+			const sources = cameras.map((id) => {
+				const source = document.app.streams.find((stream) => stream.id === id)?.source;
+				if (!source) throw new ConfigurationError('This camera no longer exists.');
+				return source;
+			});
+			chooseReaderCameras(document, sources);
+		});
 	}
 
 	/** `presets` give the Telegram settings of a detector that follows one. */
@@ -380,20 +397,14 @@ export class ConfigurationStore {
 	 * `autoUpdate` identities that follow the preset already keep the settings they have, now and
 	 * when the preset gets newer ones.
 	 */
-	saveIdentity(
-		preset: IdentityPreset | null,
-		watched?: Watched,
-		autoUpdate = true,
-		model?: string
-	): Promise<void> {
+	saveIdentity(preset: IdentityPreset | null, watched?: Watched, autoUpdate = true): Promise<void> {
 		return this.update((document) => {
 			const known = (source: string) => document.app.streams.some((item) => item.source === source);
 			applyIdentity(
 				document,
 				preset && !autoUpdate ? followedIdentity(document, preset) : preset,
 				watched && { ...watched, source: watched.source.filter(known) },
-				autoUpdate,
-				model
+				autoUpdate
 			);
 		});
 	}

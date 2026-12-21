@@ -4,6 +4,7 @@ import hashlib
 import logging
 import os
 import tempfile
+from contextlib import suppress
 from pathlib import Path, PurePosixPath
 from time import perf_counter
 from urllib.parse import urlsplit
@@ -18,6 +19,17 @@ MODEL_DOWNLOAD_HELP = (
     "connection and try again. Your camera settings are saved. "
     "If it still fails, the model download may be unavailable."
 )
+
+
+def ultralytics_path(path: Path | str) -> str:
+    """Ultralytics drops apostrophes from checkpoint paths, as in C:\\Users\\O'Brien.
+
+    The detector runs in its data directory, so a relative path avoids the profile's name.
+    """
+    if "'" in str(path):
+        with suppress(ValueError):  # Another Windows drive.
+            return os.path.relpath(path)
+    return str(path)
 
 
 def _download_failure(error: Exception) -> str:

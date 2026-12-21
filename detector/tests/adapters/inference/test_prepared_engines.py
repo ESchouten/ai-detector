@@ -38,7 +38,9 @@ from aidetector.configuration import Config, OnnxConfig, YoloConfig
 def gpu_builder(tmp_path, monkeypatch):
     source = tmp_path / "input.pt"
     source.write_bytes(b"checkpoint")
-    gpu = SimpleNamespace(name="RTX fixture", major=8, minor=6, total_memory=8 << 30)
+    gpu = SimpleNamespace(
+        name="RTX fixture", major=8, minor=6, total_memory=8 << 30, is_integrated=False
+    )
     monkeypatch.setattr(torch.cuda, "get_device_properties", lambda _index: gpu)
     # CI installs PyTorch without CUDA, also on Windows.
     monkeypatch.setattr(torch.version, "cuda", "13.2")
@@ -236,6 +238,22 @@ def test_monitoring_opens_both_detectors_before_starting_background_preparation(
         0 if mode == "blocked" else 1
     )
     assert not list((tmp_path / "models").rglob("failure.txt"))
+
+
+def test_shared_memory_gpu_builds_before_monitoring_instead_of_in_the_background(
+    tmp_path, gpu_builder
+):
+    gpu_builder.gpu.is_integrated = True
+    report, completed, notices = notice_recorder(gpu_builder)
+    engines = EnginePreparation(tmp_path / "cache", report_status=report)
+    config = YoloConfig(model=str(gpu_builder.source), imgsz=64)
+    engine = engines.prepare(config, OnnxConfig(), 2, InferenceOptions())
+    assert engine is not None and engine.is_file()
+    assert [kind for kind, _ in notices] == ["preparing"]
+    with engines.running():
+        pass
+    assert len(gpu_builder.processes) == 1
+    assert [kind for kind, _ in notices] == ["preparing"]
 
 
 def test_successful_engine_is_published_once_without_modifying_checkpoint(
@@ -518,9 +536,10 @@ def test_automatic_engine_failure_keeps_the_original_torch_model(
     assert len(gpu_builder.commands) == 1
 
 
+@pytest.mark.parametrize("task", ["detect", "obb"])
 @pytest.mark.parametrize("invalid", [False, True])
 def test_gpu_smoke_test_checks_dynamic_shapes_and_rejects_nonfinite_results(
-    tmp_path, monkeypatch, invalid
+    tmp_path, monkeypatch, invalid, task
 ):
     predictions, exports = [], []
 
@@ -534,16 +553,22 @@ def test_gpu_smoke_test_checks_dynamic_shapes_and_rejects_nonfinite_results(
 
         def predict(self, images, **arguments):
             predictions.append((len(images), images[0].shape, arguments))
-            box = torch.tensor([[0, 0, 1, 1, float("nan") if invalid else 0.5, 0]])
+            score = float("nan") if invalid else 0.5
+            # A text detector's boxes are turned: a middle, a size and an angle.
+            found = (
+                {"boxes": torch.tensor([[0, 0, 1, 1, score, 0]])}
+                if task == "detect"
+                else {"obb": torch.tensor([[1, 1, 2, 1, 0.3, score, 0]])}
+            )
             return [
-                Results(image, path=str(self.path), names={0: "cow"}, boxes=box)
+                Results(image, path=str(self.path), names={0: "cow"}, **found)
                 for image in images
             ]
 
     monkeypatch.setattr("ultralytics.YOLO", Model)
     request = {
         "checkpoint": str(tmp_path / "model.pt"),
-        "task": "detect",
+        "task": task,
         "export": {
             "imgsz": 64,
             "batch": 3,

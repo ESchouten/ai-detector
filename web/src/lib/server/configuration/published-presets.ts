@@ -1,6 +1,14 @@
+import { createHash } from 'node:crypto';
+import { stat } from 'node:fs/promises';
+import path from 'node:path';
 import * as v from 'valibot';
 import { ConfigurationError } from '../../configuration.ts';
-import type { DetectorConfig, DetectorPreset, IdentityPreset } from '../../schema.ts';
+import type {
+	DetectorConfig,
+	DetectorPreset,
+	IdentityPreset,
+	IndividualsConfig
+} from '../../schema.ts';
 import { webLog } from '../web-log.ts';
 import { presetFromFile } from './preset-files.ts';
 
@@ -56,43 +64,83 @@ export function withPublished(
 	].sort((a, b) => a.id.localeCompare(b.id, 'en'));
 }
 
-/**
- * Whether the model a preset names can be downloaded now. Detectors move to a preset only then:
- * a model that cannot be fetched would stop their monitoring. A model named without an address
- * is fetched by the detector's own library and is not checked.
- */
-export function modelAvailable(detector: DetectorConfig, signal: AbortSignal): Promise<boolean> {
-	return downloadable(detector.yolo?.model, signal);
-}
-
-/** Whether every model an identity preset names can be downloaded now, its detector's too. */
-export async function identityAvailable(
-	{
-		individuals: { model, coat, providers },
-		detector
-	}: Pick<IdentityPreset, 'individuals' | 'detector'>,
-	signal: AbortSignal
-): Promise<boolean> {
+/** Every model address or file an `individuals` block can reference. */
+export function identityModels(individuals: IndividualsConfig | null | undefined): string[] {
+	if (!individuals) return [];
 	const models = [
-		model,
-		coat?.keypoints,
-		coat?.matcher,
-		...Object.values(providers.readers ?? {}).flatMap(({ finder, lines, reader }) => [
+		individuals.model,
+		individuals.pictures?.model,
+		...Object.values(individuals.providers?.readers ?? {}).flatMap(({ finder, reader }) => [
 			finder,
-			lines,
 			reader
-		]),
-		detector?.yolo?.model
+		])
 	];
-	return (await Promise.all(models.map((item) => downloadable(item, signal)))).every(Boolean);
+	return models.filter((item): item is string => typeof item === 'string' && item.length > 0);
 }
 
-/** Whether a model can be downloaded now; one that is a file, or none, always can. */
+/** Where the detector caches a URL-named model under `<directory>/models/`, matching `model_assets.py`. */
+export function cachedModelPath(directory: string, model: string): string | null {
+	let parsed: URL;
+	try {
+		parsed = new URL(model);
+	} catch {
+		return null;
+	}
+	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+	const name = path.posix.basename(parsed.pathname);
+	if (!/\.(?:pt|onnx|engine)$/.test(name)) return null;
+	const key = createHash('sha256').update(model).digest('hex').slice(0, 16);
+	return path.join(directory, 'models', key, name);
+}
+
+/**
+ * Whether the model a preset names can be downloaded now (or is already cached under `directory`).
+ * Detectors move to a preset only then: a model that cannot be fetched would stop their
+ * monitoring. A model named without an address is fetched by the detector's own library and is
+ * not checked.
+ */
+export function modelAvailable(
+	detector: DetectorConfig,
+	signal: AbortSignal,
+	directory?: string
+): Promise<boolean> {
+	return Promise.all(
+		[detector.yolo?.model, detector.dino?.model].map((model) =>
+			downloadable(model, signal, directory)
+		)
+	).then((available) => available.every(Boolean));
+}
+
+/** Whether every model an identity preset names can be downloaded now (or is already cached). */
+export async function identityAvailable(
+	{ individuals, detector }: Pick<IdentityPreset, 'individuals' | 'detector'>,
+	signal: AbortSignal,
+	directory?: string
+): Promise<boolean> {
+	const models = [...identityModels(individuals), detector?.yolo?.model, detector?.dino?.model];
+	return (await Promise.all(models.map((item) => downloadable(item, signal, directory)))).every(
+		Boolean
+	);
+}
+
+/** Whether a model can be downloaded now; one that is a file, already cached, or none, always can. */
 export async function downloadable(
 	model: string | null | undefined,
-	signal: AbortSignal
+	signal: AbortSignal,
+	directory?: string
 ): Promise<boolean> {
 	if (!model || !/^https?:\/\//i.test(model)) return true;
+	if (directory) {
+		const cached = cachedModelPath(directory, model);
+		if (cached) {
+			try {
+				const info = await stat(cached);
+				if (info.isFile() && info.size > 0) return true;
+			} catch {
+				// Fall back to the network probe when no local cached file is present.
+			}
+		}
+	}
 	try {
 		const response = await fetch(model, { signal, headers: { Range: 'bytes=0-0' } });
 		await response.body?.cancel();

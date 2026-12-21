@@ -15,14 +15,21 @@
 	<div class="flex flex-col gap-9">
 		{#each identities as identity (identity.name)}
 			<section class="flex flex-col gap-3.5" aria-label={identity.name}>
-				<h2 class="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">
-					{identity.name}
-					<span class="flex gap-x-1 font-normal text-muted-foreground">
-						<span>{plural(identity.ids.length, ['# sighting', '# sightings'])}</span>
-						<span>·</span>
-						<span>{plural(identity.days, ['# day', '# days'])}</span>
-					</span>
-				</h2>
+				<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+					<h2 class="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">
+						{identity.name}
+						<span class="flex gap-x-1 font-normal text-muted-foreground">
+							<span>{plural(identity.ids.length, ['# sighting', '# sightings'])}</span>
+							<span>·</span>
+							<span>{plural(identity.days, ['# day', '# days'])}</span>
+						</span>
+					</h2>
+					<a
+						href={resolve(`/detections?individual=${encodeURIComponent(identity.name)}`)}
+						class="text-sm font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
+						>Recordings</a
+					>
+				</div>
 				<ul class="flex flex-wrap gap-2">
 					{#each identity.shown as sighting (sighting.id)}
 						<li class="relative size-24 overflow-hidden rounded-lg bg-media">

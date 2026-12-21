@@ -9,7 +9,6 @@
 	import { Button } from '$lib/components/ui/button';
 	import CameraDetections from './camera-detections.svelte';
 	import type { DetectionBox } from '$lib/live-preview';
-	import { cameraPreviewSlots } from '$lib/preview-slots';
 	let {
 		id,
 		label,
@@ -44,7 +43,7 @@
 	let container: HTMLDivElement;
 	let visible = $state(false);
 	let pageVisible = $state(false);
-	let active = $state(false);
+	const active = $derived(visible && pageVisible);
 
 	onMount(() => {
 		const observer = new IntersectionObserver(([entry]) => (visible = entry.isIntersecting));
@@ -55,15 +54,6 @@
 		return () => {
 			observer.disconnect();
 			document.removeEventListener('visibilitychange', visibilityChanged);
-		};
-	});
-
-	$effect(() => {
-		if (!visible || !pageVisible) return;
-		const release = cameraPreviewSlots.request((value) => (active = value), version > 0);
-		return () => {
-			release();
-			active = false;
 		};
 	});
 
@@ -114,23 +104,21 @@
 			Connecting…
 		</p>
 	{/if}
-	{#if !active || failed}
+	{#if failed}
 		<div class="absolute inset-0 flex flex-col items-center justify-center gap-3 px-4 pb-6">
 			<p role="status" class="text-center text-sm text-media-foreground/70">
-				{active ? 'The live picture is unavailable.' : 'Preview paused'}
+				The live picture is unavailable.
 			</p>
-			{#if visible && pageVisible}
-				<Button
-					type="button"
-					variant="secondary"
-					size="sm"
-					class="relative z-20"
-					onclick={() => {
-						failed = false;
-						version += 1;
-					}}>{active ? 'Try again' : 'Show live picture'}</Button
-				>
-			{/if}
+			<Button
+				type="button"
+				variant="secondary"
+				size="sm"
+				class="relative z-20"
+				onclick={() => {
+					failed = false;
+					version += 1;
+				}}>Try again</Button
+			>
 		</div>
 	{/if}
 	<div

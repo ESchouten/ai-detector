@@ -81,6 +81,12 @@ test('bundled preset files preserve their models, options and recording destinat
 	for (const preset of presets) {
 		const raw = JSON.parse(await readFile(path.join(directory, `${preset.id}.json`), 'utf8'));
 		assert.deepEqual(preset.detector.yolo, raw.yolo);
+		// No bundled preset checks events locally until a trained model is measured.
+		assert.equal(preset.detector.dino, undefined);
+		if (preset.id !== 'general') {
+			assert.ok(preset.detector.vlm?.[0]?.prompt);
+			assert.equal(preset.detector.vlm?.[0]?.key, null);
+		}
 		assert.deepEqual(preset.detector.exporters?.disk, [raw.exporters.disk]);
 		assert.deepEqual(preset.telegram, raw.exporters.telegram);
 		assert.deepEqual(preset.detector.detection, { ...raw.detection, source: [] });
@@ -215,11 +221,13 @@ test('the bundled identities bring a detector that follows and outlines cows, an
 		detector: { ...detector, yolo: { ...detector?.yolo, model: '' } }
 	});
 	for (const mode of presets) assert.deepEqual(settings(mode), settings(cow));
+	// Their reader reads no camera until a person switches one on.
+	assert.deepEqual(cow.individuals.providers?.readers?.['ear-tag'].cameras, []);
 });
 
 test('an identity preset is named after its file and says what individuals are recognised with, without Agrigate', async (t) => {
 	const directory = await fixture(t);
-	const tag = { finder: 'finder.onnx', lines: 'lines.onnx', reader: 'reader.onnx', ...readerRules };
+	const tag = { finder: 'words.pt', reader: 'reader.onnx', ...readerRules };
 	const cow = cowIndividuals({ model: 'herd.onnx', providers: { readers: { 'ear-tag': tag } } });
 	const file = { individuals: cow };
 	await writeFile(path.join(directory, 'dairy-cow.json'), JSON.stringify(file));

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-from aidetector.domain.models import DetectionEvent, Observation
+from aidetector.domain.models import CompressImage, DetectionEvent, Observation
 from aidetector.domain.policy import EventPolicy
 
 
@@ -11,13 +11,20 @@ class _Window:
     first_match: datetime
     last_match: datetime
     matches: int
+    best_index: int = 0
 
 
 class EventAssembler:
     """Own event windows; callers supply source time and serialize access."""
 
-    def __init__(self, policy: EventPolicy):
+    def __init__(
+        self,
+        policy: EventPolicy,
+        *,
+        compress_image: CompressImage | None = None,
+    ):
         self.policy = policy
+        self._compress_image = compress_image
         self._windows: dict[str, _Window] = {}
 
     def observe(
@@ -32,9 +39,7 @@ class EventAssembler:
             if window is None:
                 context.append(observation)
                 if observation.confidence:
-                    self._windows[source] = _Window(
-                        context, observation.date, observation.date, 1
-                    )
+                    self._open(source, context)
                     context = []
                 continue
             if observation.date <= window.observations[-1].date:
@@ -42,11 +47,11 @@ class EventAssembler:
             if observation.confidence:
                 window.last_match = observation.date
                 window.matches += 1
-                window.observations.append(observation)
+                self._append(window, observation)
             elif (
                 observation.date - window.last_match
             ).total_seconds() <= self.policy.trailing_time:
-                window.observations.append(observation)
+                self._append(window, observation)
         return events
 
     def advance(self, now: datetime) -> list[DetectionEvent]:
@@ -62,6 +67,34 @@ class EventAssembler:
             if name in self._windows:
                 events.extend(self._close(name))
         return events
+
+    def _compress(self, observation: Observation) -> Observation:
+        if self._compress_image is not None and observation.image is not None:
+            return observation.with_encoded_image(
+                self._compress_image(observation.image)
+            )
+        return observation
+
+    def _open(self, source: str, context: list[Observation]) -> None:
+        matched = context[-1]
+        best_index = max(range(len(context)), key=lambda i: context[i].score)
+        observations = [
+            observation if index == best_index else self._compress(observation)
+            for index, observation in enumerate(context)
+        ]
+        self._windows[source] = _Window(
+            observations, matched.date, matched.date, 1, best_index=best_index
+        )
+
+    def _append(self, window: _Window, observation: Observation) -> None:
+        best = window.observations[window.best_index]
+        if observation.score > best.score:
+            # Keep only the highest-scoring observation raw; compress the displaced best.
+            window.observations[window.best_index] = self._compress(best)
+            window.best_index = len(window.observations)
+            window.observations.append(observation)
+            return
+        window.observations.append(self._compress(observation))
 
     def _expire(self, source: str, now: datetime) -> list[DetectionEvent]:
         window = self._windows.get(source)

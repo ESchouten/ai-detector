@@ -1,7 +1,9 @@
 from datetime import datetime, timedelta
+from random import Random
 
-from aidetector.adapters.individuals.floors import Floors
-from aidetector.adapters.individuals.records import Given
+from aidetector.adapters.individuals.floors import Floors, transfers
+from aidetector.adapters.individuals.records import Floor, Given
+from aidetector.application.ports import camera_id, source_key
 from aidetector.configuration import CamerasConfig
 from tests.support.individuals import cow
 
@@ -29,16 +31,23 @@ def walk(floors, begin, near, far, seconds=WALK):
         ),
     )
     named = {}
+    names = {
+        (source, tid): given
+        for source, tracks, _ in pictures
+        for tid, (given, _) in tracks.items()
+    }
     late = max(late for tracks in (near, far) for _, late in tracks.values())
     for second in range(seconds + late):
         now = START + timedelta(seconds=begin + second)
         for source, tracks, where in pictures:
             standing = {
-                track: (where(0.1 + 0.05 * (second - late)), given)
-                for track, (given, late) in tracks.items()
+                track: where(0.1 + 0.05 * (second - late))
+                for track, (_, late) in tracks.items()
                 if 0 <= second - late < seconds
             }
-            named |= floors.watch(source, now, standing)
+            pairs = floors.watch(source, now, standing)
+            for target, donor in transfers(pairs, names).items():
+                named[target] = names[donor]
     return named
 
 
@@ -54,6 +63,7 @@ def test_a_track_takes_the_name_of_the_track_it_walks_in_step_with_on_another_ca
     # Before the cameras have seen enough cows walk, nobody says that the
     # two see the same floor.
     assert walk(floors, 0, {1: (ROBOT, 0)}, {101: (None, 0)}) == {}
+    assert floors.overlaps(NEAR) == {camera_id(FAR): False}
     begin = 30 + found(floors)
 
     assert walk(floors, begin, {50: (ROBOT, 0)}, {150: (None, 0)}) == {
@@ -98,7 +108,7 @@ def test_what_is_counted_of_a_shared_floor_is_kept_for_the_next_run():
     [(first, second, floor)] = floors.kept(START + timedelta(seconds=begin))
     # The two cameras in order, and nothing to keep again until more is
     # counted.
-    assert (first, second) == (FAR, NEAR)
+    assert (first, second) == (source_key(FAR), source_key(NEAR))
     assert floors.kept(START + timedelta(seconds=begin + 120)) == []
 
     again = Floors(RULES, {first: {second: floor}})
@@ -108,3 +118,146 @@ def test_what_is_counted_of_a_shared_floor_is_kept_for_the_next_run():
     other = RULES.model_copy(update={"columns": 16})
     anew = Floors(other, {first: {second: floor}})
     assert walk(anew, begin, {50: (ROBOT, 0)}, {150: (None, 0)}) == {}
+
+
+def test_no_name_when_different_cameras_disagree_or_the_same_cow_would_appear_twice():
+    here = (NEAR, 1)
+    there = (FAR, 2)
+    extra = ("rtsp://third.invalid/stream", 3)
+    herd = {here: None, there: ROBOT, extra: Given(name="233", by="person")}
+    pairs = [(here, there), (here, extra)]
+    assert transfers(pairs, herd) == {}
+    assert transfers(pairs[::-1], herd) == {}
+    other = (NEAR, 4)
+    assert (
+        transfers(
+            [(here, there), (other, there)], {here: None, other: None, there: ROBOT}
+        )
+        == {}
+    )
+
+
+def test_only_new_steps_count_after_a_camera_gap_or_reused_track_number():
+    floors = Floors(RULES, {})
+    begin = found(floors)
+    # One step is insufficient. Neither a reconnect nor reusing a track
+    # number may turn it into the first half of a new match.
+    for offset in [0, 5]:
+        assert (
+            walk(floors, begin + offset, {55: (ROBOT, 0)}, {155: (None, 0)}, seconds=2)
+            == {}
+        )
+    floors.forget(FAR, 155)
+    assert walk(floors, begin + 7, {55: (ROBOT, 0)}, {155: (None, 0)}, seconds=2) == {}
+    assert walk(floors, begin + 40, {56: (ROBOT, 0)}, {156: (None, 0)}) == {
+        (FAR, 156): ROBOT
+    }
+
+
+def test_new_grid_with_the_same_number_of_cells_starts_over():
+    floors = Floors(RULES, {})
+    found(floors)
+    [(first, second, saved)] = floors.kept()
+    other = RULES.model_copy(update={"columns": RULES.rows, "rows": RULES.columns})
+    again = Floors(other, {first: {second: saved}})
+    walk(again, 500, {1: (None, 0)}, {2: (None, 0)}, seconds=3)
+    [(_, _, snapshot)] = again.kept()
+    assert sum(snapshot.first) == sum(snapshot.second) == 2
+
+
+def test_missing_cow_or_camera_does_not_step_on_reappearance_or_a_late_picture():
+    floors = Floors(RULES, {})
+    for camera in (NEAR, FAR):
+        floors.watch(camera, START, {1: (0.25, 0.5)})
+    # The first camera loses the track. The second stops sending pictures.
+    for second in range(1, 5):
+        floors.watch(NEAR, START + timedelta(seconds=second), {})
+    now = START + timedelta(seconds=5)
+    for camera in (NEAR, FAR):
+        floors.watch(camera, now, {1: (0.75, 0.5)})
+        floors.watch(camera, now - timedelta(seconds=1), {1: (0.50, 0.5)})
+        floors.watch(camera, now + timedelta(seconds=1), {1: (0.75, 0.5)})
+    assert floors.kept() == []
+    for camera in (NEAR, FAR):
+        floors.watch(camera, now + timedelta(seconds=2), {1: (0.8, 0.5)})
+    [(_, _, snapshot)] = floors.kept()
+    assert sum(snapshot.first) == sum(snapshot.second) == 1
+
+
+def test_delayed_comparison_counts_steps_even_when_a_track_has_ended():
+    floors = Floors(RULES, {})
+    for second in range(12):
+        now = START + timedelta(seconds=second)
+        floors.watch(
+            NEAR, now, {1: (0.3 if second == 0 else 0.4, 0.5)} if second < 2 else {}
+        )
+        floors.watch(FAR, now, {2: (0.6 if second < 11 else 0.7, 0.5)})
+        if second == 1:
+            floors.forget(NEAR, 1)
+    [(_, _, snapshot)] = floors.kept()
+    assert snapshot.together == []
+    assert sum(count for _, _, count in snapshot.apart) == 1
+
+
+def test_neighbouring_cells_cannot_pool_weak_votes_into_a_shared_floor():
+    # Separate walkways with similar timing. Each cell has ten steps, only
+    # two coinciding with any one cell across the way. Neighbours together
+    # would cast six votes and pass a 50 percent threshold.
+    cells = range(4, 18)
+    counts = [10 if cell in cells else 0 for cell in range(RULES.columns * RULES.rows)]
+    saved = Floor(
+        columns=RULES.columns,
+        rows=RULES.rows,
+        first=counts,
+        second=counts,
+        together=[(a, b, 2) for a in cells for b in cells if abs(a - b) <= 1],
+    )
+    floors = Floors(RULES, {source_key(FAR): {source_key(NEAR): saved}})
+    for source in (NEAR, FAR):
+        floors.watch(source, START, {})
+    assert floors.overlaps(NEAR) == {camera_id(FAR): False}
+
+
+def test_both_cameras_need_enough_distinct_matching_cells():
+    # Eight cells on one camera mapped onto just four on the other.
+    first = [8] * (RULES.columns * RULES.rows)
+    saved = Floor(
+        columns=RULES.columns,
+        rows=RULES.rows,
+        first=first,
+        second=first,
+        together=[(a, a // 2, 4) for a in range(8)],
+    )
+    floors = Floors(RULES, {source_key(FAR): {source_key(NEAR): saved}})
+    for source in (NEAR, FAR):
+        floors.watch(source, START, {})
+    assert floors.overlaps(NEAR) == {camera_id(FAR): False}
+
+
+def test_independent_walkways_with_similar_traffic_do_not_exchange_names():
+    # One cow on each walkway every 30 seconds. Independently vary arrival,
+    # speed and direction, with jitter and 5% missing boxes at 10 fps.
+    rng = Random(76)
+    floors = Floors(RULES, {})
+    for passage in range(40):
+        duration_near = rng.uniform(11, 16)
+        start = rng.uniform(2, 7)
+        paths = (
+            (NEAR, start, duration_near, rng.random() > 0.5),
+            (FAR, rng.uniform(0, 12), rng.uniform(11, 16), rng.random() > 0.5),
+        )
+        for tick in range(300):
+            now = START + timedelta(seconds=passage * 30 + tick / 10)
+            for source, arrival, duration, reverse in paths:
+                position = (tick / 10 - arrival) / duration
+                visible = {}
+                if 0 <= position <= 1 and rng.random() >= 0.05:
+                    along = 1 - position if reverse else position
+                    x = 0.1 + 0.8 * along if source == NEAR else 0.9 - 0.8 * along
+                    y = 0.52 if source == NEAR else 0.69
+                    visible[passage] = (
+                        x + rng.gauss(0, 0.002),
+                        y + rng.gauss(0, 0.001),
+                    )
+                assert floors.watch(source, now, visible) == []
+        assert floors.overlaps(NEAR) == {camera_id(FAR): False}

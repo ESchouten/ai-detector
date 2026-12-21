@@ -18,6 +18,7 @@ from ultralytics import YOLO
 from ultralytics.utils.downloads import attempt_download_asset
 
 from aidetector.adapters.inference.export_settings import (
+    Checkpoint,
     content_key,
     core_ml_arguments,
     export_arguments,
@@ -25,10 +26,11 @@ from aidetector.adapters.inference.export_settings import (
 from aidetector.adapters.inference.model_assets import (
     MODEL_DOWNLOAD_HELP,
     MODEL_DOWNLOADING,
+    ultralytics_path,
 )
 from aidetector.adapters.inference.onnx import InferenceOptions
 from aidetector.application.ports import ReportStatus, StatusEvent, ignore_status
-from aidetector.configuration import OnnxConfig, YoloConfig
+from aidetector.configuration import OnnxConfig
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +52,7 @@ def _cache_key(
 
 
 def prepare_onnx(
-    config: YoloConfig,
+    config: Checkpoint,
     onnx_config: OnnxConfig,
     batch: int,
     options: InferenceOptions,
@@ -80,11 +82,14 @@ def prepare_onnx(
 
 
 def prepare_core_ml(
-    config: YoloConfig, cache: Path, report_status: ReportStatus = ignore_status
+    config: Checkpoint,
+    cache: Path,
+    report_status: ReportStatus = ignore_status,
+    imgsz: int | tuple[int, int] | None = None,
 ) -> Path:
     return _prepare(
         config,
-        core_ml_arguments(config),
+        core_ml_arguments(config, imgsz),
         {"coremltools": version("coremltools")},
         "model.mlpackage",
         lambda _exported: None,
@@ -94,7 +99,7 @@ def prepare_core_ml(
 
 
 def _prepare(
-    config: YoloConfig,
+    config: Checkpoint,
     arguments: dict,
     libraries: dict[str, str],
     name: str,
@@ -107,7 +112,7 @@ def _prepare(
     if not Path(config.model).is_file():
         report_status(StatusEvent("preparing", message=MODEL_DOWNLOADING))
     try:
-        source = Path(attempt_download_asset(config.model))
+        source = Path(attempt_download_asset(ultralytics_path(config.model)))
     except ConnectionError:
         report_status(StatusEvent("preparation_failed", message=MODEL_DOWNLOAD_HELP))
         raise
@@ -129,7 +134,7 @@ def _prepare(
         pending = Path(directory)
         checkpoint = pending / "model.pt"
         shutil.copyfile(source, checkpoint)
-        model = YOLO(str(checkpoint), task=config.task)
+        model = YOLO(ultralytics_path(checkpoint), task=config.task)
         exported = Path(model.export(**arguments))
         # Validate before publication. A failed/interrupted export never becomes
         # a reusable cache hit.

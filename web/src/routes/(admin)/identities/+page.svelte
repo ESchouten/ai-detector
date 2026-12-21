@@ -1,35 +1,39 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { invalidate, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { ScanFace, Settings2, X } from '@lucide/svelte';
+	import { ScanFace, Settings2 } from '@lucide/svelte';
 	import * as Alert from '$lib/components/ui/alert';
 	import { Button } from '$lib/components/ui/button';
 	import * as Empty from '$lib/components/ui/empty';
 	import CameraPicture from '$lib/components/camera-picture.svelte';
-	import ConfirmRemove from '$lib/components/confirm-remove.svelte';
 	import FilterChips from '$lib/components/filter-chips.svelte';
+	import LiveNaming from '$lib/components/live-naming.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
 	import { plural } from '$lib/format';
-	import { DAYS_WANTED } from '$lib/individuals';
-	import { errorMessage } from '$lib/remote-calls';
+	import { DAYS_WANTED, isSeenFresh, namingNotice, placeCameraMode } from '$lib/individuals';
 	import type { Identity } from '$lib/live-preview';
-	import LiveNaming from '$lib/components/live-naming.svelte';
+	import { errorMessage } from '$lib/remote-calls';
 	import {
 		getIdentitiesFollowed,
 		getIdentitiesRecognised,
+		getIdentityNames,
+		getIdentityPlaces,
 		getIdentityPresets,
 		getIdentityProvider,
+		getSeenAcross,
 		removeIdentity
 	} from '$lib/remote/identities.remote';
+	import AcrossCameras from './across-cameras.svelte';
 	import IdentityProvider from './identity-provider.svelte';
-	import SightingGroup from './sighting-group.svelte';
-	import SightingPicture from '$lib/components/sighting-picture.svelte';
+	import NameReaders from './name-readers.svelte';
+	import NamedIdentities from './named-identities.svelte';
+	import RenameIdentityDialog from './rename-identity-dialog.svelte';
+	import SuspectNames from './suspect-names.svelte';
 
 	let { data, form } = $props();
 	const overview = $derived(data.overview);
-	// Names to list at most; a herd can have hundreds.
+	// Names to list at most; an installation can have hundreds.
 	const LISTED = 12;
 	const few = $derived(
 		overview.named
@@ -39,40 +43,94 @@
 	let cameraId = $state<string>();
 	const camera = $derived(data.cameras.find((item) => item.id === cameraId) ?? data.cameras.at(0));
 	let naming = $state<Identity | null>(null);
+	let renaming = $state<string | null>(null);
+	let now = $state(Date.now());
 	// Sightings and names come while the page shows, so they are read again every so often; not
 	// while someone names one, whose field would move or go.
 	const REFRESH = 15_000;
+	const SEEN_REFRESH = 5_000;
 	onMount(() => {
 		const timer = setInterval(() => {
 			const typing = document.activeElement instanceof HTMLInputElement;
-			if (naming || typing || document.hidden) return;
-			void invalidateAll().catch(() => undefined);
+			if (naming || renaming || typing || document.hidden) return;
+			void invalidate('app:identities').catch(() => undefined);
 		}, REFRESH);
-		return () => clearInterval(timer);
+		const seenTimer = setInterval(() => {
+			now = Date.now();
+			if (document.hidden) return;
+			void getSeenAcross()
+				.refresh()
+				.catch(() => undefined);
+		}, SEEN_REFRESH);
+		return () => {
+			clearInterval(timer);
+			clearInterval(seenTimer);
+		};
 	});
 	// Naming on more days helps a model recognise; without one the page does not ask for it.
-	const [on, recognised, provider, choice] = $derived(
+	const [on, recognised, places, provider, choice, seenAcross] = $derived(
 		await Promise.all([
 			getIdentitiesFollowed(),
 			getIdentitiesRecognised(),
+			getIdentityPlaces(),
 			getIdentityProvider(),
-			getIdentityPresets()
+			getIdentityPresets(),
+			getSeenAcross()
 		])
 	);
 	const setup = resolve('/identities/setup');
 	const followed = $derived(choice.presets.find(({ id }) => id === choice.followed?.id));
 	const followedMode = $derived(followed?.modes?.find(({ id }) => id === choice.followed?.mode));
 	const watching = $derived(choice.cameras.filter(({ source }) => choice.source.includes(source)));
+	const notice = $derived(
+		namingNotice(
+			recognised,
+			{
+				namedCount: overview.named.length,
+				namedDays: overview.namedDays,
+				hasColour: overview.hasColour
+			},
+			seenAcross
+		)
+	);
 	const unnamed = $derived(!provider && !overview.named.length);
+	const providerUnused = $derived(
+		Boolean(
+			data.cameras.length &&
+			provider &&
+			!provider.problem &&
+			provider.places.length &&
+			!provider.places.some((place) =>
+				data.cameras.some((item) => placeCameraMode(place, item.id) !== 'off')
+			)
+		)
+	);
+	const activeByName = $derived.by(() => {
+		const active: Record<string, string> = {};
+		for (const entry of seenAcross.cameras) {
+			if (!isSeenFresh(entry.updated, now)) continue;
+			for (const individual of entry.individuals)
+				if (!(individual.name in active)) active[individual.name] = entry.label;
+		}
+		return active;
+	});
+	const allNames = $derived(overview.named.map((identity) => identity.name));
 	let removing = $state(false);
 	let failure = $state('');
+
+	async function refreshNames() {
+		await getIdentityNames()
+			.refresh()
+			.catch(() => undefined);
+		await invalidateAll();
+	}
 
 	async function remove(name: string | null) {
 		removing = true;
 		failure = '';
 		try {
 			await removeIdentity(name);
-			await invalidateAll();
+			await refreshNames();
 		} catch (cause) {
 			failure = errorMessage(cause, 'Try again.');
 		} finally {
@@ -85,7 +143,7 @@
 	<PageHeader
 		title="Identities"
 		description={recognised
-			? 'Each group holds sightings that look alike. Give it a name or number once; alerts then name the identities they recognise.'
+			? 'Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise.'
 			: 'An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it.'}
 	>
 		{#snippet actions()}
@@ -152,7 +210,7 @@
 		</Empty.Root>
 	{/if}
 
-	{#if on && (!data.cameras.length || unnamed || provider?.problem)}
+	{#if on && (!data.cameras.length || unnamed || provider?.problem || providerUnused)}
 		<Alert.Root>
 			<Alert.Title>Still to do</Alert.Title>
 			<Alert.Description>
@@ -162,11 +220,20 @@
 					{/if}
 					{#if unnamed}
 						<li>
-							Nobody has a name yet. Connect an identity provider below, or tap one in the live
-							picture.
+							{#if places}
+								Nobody has a name yet. Connect an identity provider below, or tap one in the live
+								picture.
+							{:else}
+								Nobody has a name yet. Tap one in the live picture.
+							{/if}
 						</li>
 					{:else if provider?.problem}
 						<li>The identity provider does not answer, so its places name nobody.</li>
+					{:else if providerUnused}
+						<li>
+							No place of the identity provider is on a camera yet. Choose a camera for each place
+							below.
+						</li>
 					{/if}
 				</ul>
 			</Alert.Description>
@@ -185,12 +252,41 @@
 			<Alert.Description>{failure}</Alert.Description>
 		</Alert.Root>
 	{/if}
-	{#if recognised && overview.named.length && overview.namedDays < 2}
+	{#if notice === 'second'}
+		<Alert.Root>
+			<Alert.Title>Name a second identity</Alert.Title>
+			<Alert.Description>
+				Alerts only suggest names until at least two identities have names.
+			</Alert.Description>
+		</Alert.Root>
+	{:else if notice === 'more-days'}
 		<Alert.Root>
 			<Alert.Title>Name sightings from one more day</Alert.Title>
 			<Alert.Description>
-				Alerts only suggest names until named sightings come from at least two days. From then on
-				they name the identities they are sure of.
+				Alerts only suggest names until named sightings span at least three hours on the first day
+				or two days. From then on they name the identities they are sure of.
+			</Alert.Description>
+		</Alert.Root>
+	{:else if notice === 'waiting'}
+		<Alert.Root>
+			<Alert.Title>Automatic naming is waiting</Alert.Title>
+			<Alert.Description>
+				Alerts only suggest names for now. The named pictures do not yet tell the identities apart
+				surely enough. Name more of them on other days.
+			</Alert.Description>
+		</Alert.Root>
+	{:else if notice === 'night-waiting'}
+		<Alert.Root>
+			<Alert.Title>Night naming is waiting</Alert.Title>
+			<Alert.Description>
+				At night, alerts only suggest names for now. Naming some at night helps.
+			</Alert.Description>
+		</Alert.Root>
+	{:else if notice === 'day-waiting'}
+		<Alert.Root>
+			<Alert.Title>Day naming is waiting</Alert.Title>
+			<Alert.Description>
+				By day, alerts only suggest names for now. Naming some in daylight helps.
 			</Alert.Description>
 		</Alert.Root>
 	{:else if recognised && few.length}
@@ -199,7 +295,7 @@
 			<Alert.Description>
 				<p>
 					An identity named on fewer than three days is recognised less often and can get the name
-					of one that looks like it. Tap it in the live picture or name its groups below.
+					of one that looks like it. Tap it in the live picture or on a recording.
 				</p>
 				<p class="flex flex-wrap gap-x-1 font-medium text-foreground">
 					<span>{few.slice(0, LISTED).join(', ')}</span>
@@ -211,11 +307,9 @@
 		</Alert.Root>
 	{/if}
 
-	<datalist id="identity-names">
-		{#each overview.named as identity (identity.name)}
-			<option value={identity.name}></option>
-		{/each}
-	</datalist>
+	{#if on && seenAcross.cameras.length}
+		<AcrossCameras cameras={seenAcross.cameras} {now} onSelectCamera={(id) => (cameraId = id)} />
+	{/if}
 
 	{#if camera}
 		<section class="flex flex-col gap-3" aria-labelledby="identities-live">
@@ -243,101 +337,32 @@
 				/>
 			{/key}
 		</section>
-		<LiveNaming bind:identity={naming} names="identity-names" />
+		<LiveNaming bind:identity={naming} />
+	{/if}
+
+	{#if seenAcross.suspects.length}
+		<SuspectNames suspects={seenAcross.suspects} />
 	{/if}
 
 	<!-- Off and never used, the page is only the invitation above. -->
-	{#if on || overview.groups.length || overview.named.length}
-		<section class="flex flex-col gap-3" aria-labelledby="identities-unnamed">
-			<h2 id="identities-unnamed" class="text-base font-semibold">To name</h2>
-			{#if overview.groups.length}
-				{#each overview.groups as group (group.ids[0])}
-					<SightingGroup {group} names="identity-names" />
-				{/each}
-				{#if overview.moreGroups}
-					<p class="text-sm text-muted-foreground">
-						{plural(overview.moreGroups, [
-							'# more group follows once these are named.',
-							'# more groups follow once these are named.'
-						])}
-					</p>
-				{/if}
-			{:else}
-				<p class="text-sm text-muted-foreground">
-					Nothing to name. New sightings appear here when a detector with tracking and a
-					segmentation model records an individual.
-				</p>
-			{/if}
-		</section>
-
-		<section class="flex flex-col gap-3" aria-labelledby="identities-named">
-			<h2 id="identities-named" class="text-base font-semibold">Named identities</h2>
-			{#if overview.named.length}
-				<ul class="panel divide-y">
-					{#each overview.named as identity (identity.name)}
-						<li>
-							<details class="group">
-								<summary
-									class="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-3.5"
-								>
-									<span class="text-sm font-medium">{identity.name}</span>
-									<span class="flex flex-wrap justify-end gap-x-1 text-sm text-muted-foreground">
-										<span>{plural(identity.ids.length, ['# sighting', '# sightings'])}</span>
-										<span>·</span>
-										<span>{plural(identity.days, ['# day', '# days'])}</span>
-									</span>
-								</summary>
-								<ul class="flex flex-wrap gap-2 px-4 pb-4">
-									{#each identity.shown as sighting (sighting.id)}
-										<li class="relative size-24 overflow-hidden rounded-lg bg-media">
-											<SightingPicture {sighting} loading="lazy" />
-											<form
-												method="POST"
-												action="?/unname"
-												use:enhance
-												class="absolute top-1 right-1"
-											>
-												<input type="hidden" name="sighting" value={sighting.id} />
-												<button
-													type="submit"
-													aria-label={`Not ${identity.name}: remove the name from this picture`}
-													class="flex size-7 items-center justify-center rounded-full bg-black/65 text-white outline-none hover:bg-black/80 focus-visible:ring-[3px] focus-visible:ring-ring/60"
-												>
-													<X class="size-4" aria-hidden="true" />
-												</button>
-											</form>
-										</li>
-									{/each}
-								</ul>
-								<div class="px-4 pb-4">
-									<ConfirmRemove
-										trigger="Delete…"
-										title={`Delete ${identity.name}?`}
-										description="Its name and all its pictures are deleted for good. When it is named again, by you or an identity provider, it starts anew."
-										keep="Keep"
-										confirm="Delete"
-										disabled={removing}
-										onConfirm={() => remove(identity.name)}
-									/>
-								</div>
-							</details>
-						</li>
-					{/each}
-				</ul>
-				<ConfirmRemove
-					trigger="Delete all identities…"
-					title="Delete all identities?"
-					description="Every name and all pictures kept under the names are deleted for good. Whoever is named again, by you or an identity provider, starts anew."
-					keep="Keep"
-					confirm="Delete all"
-					disabled={removing}
-					onConfirm={() => remove(null)}
-				/>
-			{:else}
-				<p class="text-sm text-muted-foreground">No identities named yet.</p>
-			{/if}
-		</section>
+	{#if on || overview.named.length}
+		<NamedIdentities
+			named={overview.named}
+			{activeByName}
+			lastSeen={seenAcross.last}
+			{removing}
+			onRename={(name) => (renaming = name)}
+			onRemove={remove}
+		/>
 	{/if}
 
-	{#if on}<IdentityProvider cameras={data.cameras} />{/if}
+	{#if on && places}<IdentityProvider cameras={data.cameras} />{/if}
+	{#if on}<NameReaders cameras={data.cameras} />{/if}
 </section>
+
+<RenameIdentityDialog
+	name={renaming}
+	{allNames}
+	onClose={() => (renaming = null)}
+	onRenamed={refreshNames}
+/>

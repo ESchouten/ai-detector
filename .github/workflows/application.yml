@@ -471,6 +471,8 @@ jobs:
           tags: |
             type=semver,pattern={{version}},match=^v(.*)$
             type=ref,event=tag,enable=${{ startsWith(github.ref, 'refs/tags/test-') }}
+            type=raw,value=${{ needs.configuration.outputs.name }},enable=${{ needs.configuration.outputs.channel == 'preview' }}
+            type=raw,value=preview
             ${{ needs.configuration.outputs.branch_tags }}
       - name: Build and push by digest
         id: build

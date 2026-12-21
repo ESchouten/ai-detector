@@ -10,8 +10,9 @@ import pytest
 
 from aidetector.adapters.sources.files import FileSource
 from aidetector.adapters.sources.streams import StreamPool, StreamSource
-from aidetector.bootstrap import build_source
-from aidetector.configuration import SourceConfig
+from aidetector.bootstrap import _publisher, _read_sources, build_source
+from aidetector.configuration import Config, SourceConfig
+from tests.support.individuals import READER_RULES, cow
 from tests.support.media import write_video
 
 
@@ -149,3 +150,61 @@ def test_sampling_at_the_frame_rate_does_not_drop_frames_to_rounding(tmp_path):
     write_video(video, frames=12, fps=10)
     source = FileSource((str(video),), width=1280, interval=0.1)
     assert len([batch for batch in source.batches() if batch.frames]) == 12
+
+
+def test_a_file_source_also_gives_a_picture_as_it_is_in_the_file_where_asked(tmp_path):
+    video, other = tmp_path / "input.avi", tmp_path / "other.avi"
+    write_video(video, frames=2)
+    write_video(other, frames=2)
+    source = FileSource(
+        (str(video), str(other)), width=32, interval=0, whole=(str(video),)
+    )
+    batches = [batch for batch in source.batches() if batch.frames]
+    assert [
+        {name: frames[0].image.shape for name, frames in batch.frames.items()}
+        for batch in batches
+    ] == [{str(video): (24, 32, 3)}] * 2 + [{str(other): (24, 32, 3)}] * 2
+    assert [
+        {name: image.shape for name, image in batch.originals.items()}
+        for batch in batches
+    ] == [{str(video): (48, 64, 3)}] * 2 + [{}] * 2
+
+
+def test_a_detector_gets_whole_pictures_of_the_cameras_a_reader_reads(tmp_path):
+    reader = {"finder": "words.pt", "reader": "reader.onnx", **READER_RULES}
+    follows = {"model": "seg.pt", "task": "segment", "tracking": True}
+
+    def read(cameras):
+        tag = reader if cameras is None else reader | {"cameras": cameras}
+        config = Config.model_validate(
+            {
+                "individuals": cow(providers={"readers": {"ear-tag": tag}}),
+                "detectors": [
+                    {"detection": {"source": ["pen.mp4", "yard.mp4"]}, "yolo": follows},
+                    # It follows no individuals, so nothing is read from its pictures.
+                    {"detection": {"source": ["yard.mp4"]}, "yolo": {"model": "a.pt"}},
+                ],
+            }
+        )
+        return [
+            _read_sources(config.individuals, detector) for detector in config.detectors
+        ]
+
+    assert read(["yard.mp4"]) == [["yard.mp4"], []]
+    assert read(None) == [["pen.mp4", "yard.mp4"], []]
+    assert read([]) == [[], []]
+
+    # A file's pictures are asked of it where it was found.
+    detection = SourceConfig.model_validate({"source": ["pen.mp4", "yard.mp4"]})
+    source = build_source(detection, tmp_path, StreamPool(), whole=["yard.mp4"])
+    assert source.whole == {str(tmp_path / "yard.mp4")}
+    cameras = SourceConfig.model_validate({"source": ["rtsp://pen", "rtsp://yard"]})
+    live = build_source(cameras, tmp_path, StreamPool(), whole=["rtsp://yard"])
+    assert live.whole == {"rtsp://yard"}
+
+    # And whoever follows the individuals is handed them.
+    handed = []
+    follower = SimpleNamespace(observe=lambda *given: handed.append(given))
+    publish = _publisher(None, "detector-1", ["rtsp://yard"], follower)
+    publish("rtsp://yard", "observation", "picture")
+    assert handed == [("rtsp://yard", "observation", "picture")]

@@ -103,6 +103,46 @@ test('saved logs are searchable in the page with conditional refreshes', async (
 	assert.match(await page.text(), /Search logs/);
 });
 
+test('Identities shows learnt and pending overlaps only for fresh cameras', async (t) => {
+	const { directory, base } = await startServer(t);
+	const { individuals, detector } = JSON.parse(
+		await readFile(new URL('../../../config/identity/cow.json', import.meta.url), 'utf8')
+	);
+	const streams = ['Barn', 'Robot', 'Lane', 'Pasture'].map((label, index) => ({
+		label,
+		source: `rtsp://camera${index}.invalid/live`
+	}));
+	const source = streams.map((stream) => stream.source);
+	const [barn, robot, lane, pasture] = source.map((url) =>
+		createHash('sha256').update(url).digest('hex').slice(0, 12)
+	);
+	await writeFile(path.join(directory, 'app.json'), JSON.stringify({ streams }));
+	await writeFile(
+		path.join(directory, 'config.json'),
+		JSON.stringify({ individuals, detectors: [{ ...detector, detection: { source } }] })
+	);
+	const live = { updated: new Date().toISOString(), individuals: [], unnamed: 0 };
+	const cameras = {
+		[barn]: { ...live, overlaps: { [robot]: true, [lane]: false } },
+		[robot]: { ...live, overlaps: { [barn]: true } },
+		[lane]: { ...live, overlaps: { [barn]: false } },
+		[pasture]: { ...live, updated: '2020-01-01T00:00:00', overlaps: { [lane]: true } }
+	};
+	await mkdir(path.join(directory, 'individuals'), { recursive: true });
+	await writeFile(
+		path.join(directory, 'individuals', 'seen.json'),
+		JSON.stringify({ version: 1, cameras, last: {} })
+	);
+	const response = await fetch(base + '/identities');
+	assert.equal(response.status, 200);
+	// Svelte puts hydration markers around the camera name in the translation.
+	const html = (await response.text()).replace(/<!--.*?-->/gs, '');
+	assert.match(html, /Shares a view with Robot/);
+	assert.match(html, /Shares a view with Barn/);
+	assert.match(html, /Looking for a shared view/);
+	assert.doesNotMatch(html, /Shares a view with Lane/);
+});
+
 test('production downloads export filtered recordings and a separate settings backup', async (t) => {
 	const { directory, base } = await startServer(t);
 	const source = 'rtsp://farmer:private-password@camera.example.test/live';

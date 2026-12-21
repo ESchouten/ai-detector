@@ -4,24 +4,32 @@
 individuals/
 ├── names.json                 written by people: sighting ID -> name, which were a Yes, and which to remove
 ├── provided.json              written by the detector: sighting ID -> the name its track had, and who gave it
-├── sharing.json               written by the web application: this farm's code and key in exports
-├── groups.json                written by the detector: unnamed look-alikes
 ├── places.json                written by the detector: per camera and place, how many left it and got a name
-├── exits.json                 written by the detector: per camera and place, how far finding its exit is
-├── floors.json                written by the detector: per two cameras, how far finding the floor they share is
+├── floors.json                written by the detector: shared walking areas per camera pair
+├── seen.json                  written by the detector: recognised individuals per camera now, and where each was last seen
+├── thresholds.json            written by the detector: the naming thresholds it last calculated for a large gallery
+├── passages.jsonl             written by the detector: causal pre-label recognition log per external naming (rotated to passages.jsonl.1)
+├── agrigate.jsonl             written by the detector: received Agrigate provider events with local receive time (rotated to agrigate.jsonl.1)
 └── sightings/<sighting ID>/
     ├── sighting.json          written once by the detector
     ├── crop-1.jpg, ...        the track's best pictures, whole
     ├── vectors-<model>.npy    their embeddings, per model file
+    ├── gray-<model>.npy       grayscale embeddings of colour sightings, for infrared matching
     ├── later-<model>.npy      embeddings of the track's later pictures
-    ├── coat-<models>.json     coat details shared with named pictures
     └── reads.json, read-*.jpg what the readers read on the track's pictures
 ```
 """
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 SightingId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
 
@@ -48,16 +56,9 @@ class SightingRecord(BaseModel):
     # Each picture's outline as [x, y] points in its pixels, empty without a
     # segmentation model; the model sees the pictures grey outside them.
     outlines: list[list[tuple[int, int]]] = []
-
-
-class CoatRecord(BaseModel):
-    """The coat details a named sighting shares with other sightings' pictures."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    version: Literal[1] = 1
-    # Per other sighting, the count for each of its pictures compared, by place.
-    shared: dict[SightingId, dict[int, int]]
+    # True when every saved crop was monochrome (e.g. night infrared); None on
+    # records saved before this field existed.
+    monochrome: bool | None = None
 
 
 class ReadCrop(BaseModel):
@@ -118,6 +119,19 @@ class Given(BaseModel):
     # Who gave it: a `person`, or an identity provider by its name, such as
     # `agrigate`, or a reader by its name, such as `ear-tag`.
     by: str
+    # True when this name came solely from a person confirming the detector's
+    # own guess, so follow-up sightings from the same track never ask in
+    # threshold calibration either.
+    confirmed: bool = False
+
+    @model_serializer(mode="wrap")
+    def _omit_unconfirmed(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, object]:
+        data = dict(handler(self))
+        if not self.confirmed:
+            data.pop("confirmed", None)
+        return data
 
 
 class ProvidedFile(BaseModel):
@@ -204,57 +218,120 @@ class ExitsFile(BaseModel):
 
 
 class Floor(BaseModel):
-    """What a detector has counted to find the floor that two cameras both
-    see: each time a track went on a step on one of them, and which steps on
-    the two were taken together."""
+    """Step counts on one grid, with sparse pairs of cells across two cameras."""
 
     model_config = ConfigDict(extra="forbid")
-
-    # Per cell of each camera's picture, row after row: how many steps were
-    # taken into it while the other camera was watched.
-    first: list[int] = []
-    second: list[int] = []
-    # Per cell of the first camera and cell of the second with it, how many
-    # steps into the two were taken together, and how many a while apart.
+    columns: int = Field(gt=0)
+    rows: int = Field(gt=0)
+    first: list[Annotated[int, Field(ge=0)]]
+    second: list[Annotated[int, Field(ge=0)]]
     together: list[tuple[int, int, int]] = []
     apart: list[tuple[int, int, int]] = []
 
+    @model_validator(mode="after")
+    def check_grid(self) -> "Floor":
+        cells = self.columns * self.rows
+        if len(self.first) != cells or len(self.second) != cells:
+            raise ValueError("Floor counts must match the grid")
+        for counts in (self.together, self.apart):
+            if any(
+                not (0 <= a < cells and 0 <= b < cells and n > 0) for a, b, n in counts
+            ):
+                raise ValueError("Invalid floor cell pair or count")
+        return self
+
+
+SourceKey = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+
 
 class FloorsFile(BaseModel):
-    """Per camera source and a second camera source after it in order, how
-    far finding the floor they share is."""
+    """Counts keyed by source hashes. Camera URLs can include credentials."""
 
     model_config = ConfigDict(extra="forbid")
-
     version: Literal[1] = 1
-    floors: dict[str, dict[str, Floor]] = {}
+    floors: dict[SourceKey, dict[SourceKey, Floor]]
 
 
-class Suggestion(BaseModel):
+class SeenIndividual(BaseModel):
+    """One recognised or given individual currently visible on a camera."""
+
     model_config = ConfigDict(extra="forbid")
 
     name: str
-    score: float
+    sighting: SightingId
+    since: str
+    seen: str
 
 
-class SightingGroup(BaseModel):
-    """Unnamed sightings that look alike, and the named individuals they resemble."""
+class CameraSeen(BaseModel):
+    """Individuals currently tracked on one camera."""
 
     model_config = ConfigDict(extra="forbid")
 
-    sightings: list[SightingId] = Field(min_length=1)
-    suggestions: list[Suggestion]
+    updated: str
+    individuals: list[SeenIndividual] = []
+    unnamed: int = 0
+    # True once the pair sees enough shared cells to exchange names.
+    overlaps: dict[Annotated[str, Field(pattern=r"^[a-f0-9]{12}$")], bool] = {}
 
 
-class GroupsFile(BaseModel):
-    """The latest unnamed sightings in look-alike groups, largest first.
+class LastSeen(BaseModel):
+    """Where a named individual was last seen recognised."""
 
-    Rewritten after new sightings; a sighting named since may still be listed.
-    """
+    model_config = ConfigDict(extra="forbid")
+
+    camera: str = Field(pattern=r"^[a-f0-9]{12}$")
+    seen: str
+    sighting: SightingId
+
+
+class SuspectSighting(BaseModel):
+    """A provider-named sighting that strongly resembles another individual."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: SightingId
+    given: str
+    suggested: str
+    # True when clearly contradicted and held out of matching and threshold
+    # setting until a person confirms, changes, or removes the name.
+    quarantined: bool = False
+
+
+class GraySeen(BaseModel):
+    """Infrared greyscale matching threshold once a monochrome track has run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    threshold: float | None = None
+
+
+class SeenFile(BaseModel):
+    """Live snapshot of recognised individuals across cameras, and where each
+    named individual was last seen. Cameras are named by their 12-character ID,
+    never their address."""
 
     model_config = ConfigDict(extra="forbid")
 
     version: Literal[1] = 1
-    # The model file whose embeddings were grouped.
+    threshold: float | None = None
+    gray: GraySeen | None = None
+    cameras: dict[str, CameraSeen] = {}
+    last: dict[str, LastSeen] = {}
+    suspects: list[SuspectSighting] = []
+    # Full uncapped list of provider-named sightings currently auto-quarantined
+    # out of matching; `suspects` above is capped for the review list.
+    quarantined: list[SightingId] = []
+
+
+class ThresholdsFile(BaseModel):
+    """The naming thresholds last calculated for a large gallery, with the
+    model and precision they hold for. A run starts with them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: Literal[1] = 1
     model: str
-    groups: list[SightingGroup]
+    precision: float
+    colour: float | None = None
+    infrared: float | None = None

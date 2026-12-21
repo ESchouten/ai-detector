@@ -33,6 +33,11 @@ SourceList = Annotated[
 ]
 ProbabilityMap = Annotated[dict[NonEmptyString, Probability], Field(min_length=1)]
 DurationMap = Annotated[dict[NonEmptyString, Duration], Field(min_length=1)]
+PositiveDurationMap = Annotated[
+    dict[NonEmptyString, PositiveDuration], Field(min_length=1)
+]
+PositiveIntMap = Annotated[dict[NonEmptyString, PositiveInt], Field(min_length=1)]
+TrackingMap = Annotated[dict[NonEmptyString, bool], Field(min_length=1)]
 # Two numbers, written so that the schema gives both coordinates a type.
 Point = Annotated[tuple[Probability, ...], Field(min_length=2, max_length=2)]
 Area = Annotated[
@@ -126,22 +131,55 @@ class _ConfigModel(BaseModel):
     )
 
 
+_PER_CLASS = (
+    "One value, or a value per class; a class left out has the default. Classes "
+    "with different values make events of their own."
+)
+
+
 class YoloConfig(_ConfigModel):
     model: NonEmptyString
     task: Literal["detect", "segment"] = "detect"
     confidence: Probability | ProbabilityMap = 0
-    tracking: bool = False
-    time_max: PositiveDuration = 60
-    timeout: Duration = 5
+    tracking: bool | TrackingMap = Field(
+        default=False,
+        description="Follow every class, or say per class: a class set to true "
+        "is followed for the live view and identities and starts no events, and "
+        "the other classes start events without being followed.",
+    )
+    time_max: PositiveDuration | PositiveDurationMap = Field(
+        default=60, description=_PER_CLASS
+    )
+    timeout: Duration | DurationMap = Field(default=5, description=_PER_CLASS)
     cooldown: Duration | DurationMap = 0
     include_trailing_time: Duration = 1
-    frames_min: PositiveInt = 3
+    frames_min: PositiveInt | PositiveIntMap = Field(default=3, description=_PER_CLASS)
     imgsz: PositiveInt = 640
+
+    @model_validator(mode="after")
+    def followed_classes(self) -> YoloConfig:
+        if isinstance(self.tracking, dict):
+            if not self.followed:
+                raise ValueError("A tracking map must follow at least one class")
+            if isinstance(self.confidence, dict) and not self.followed <= set(
+                self.confidence
+            ):
+                raise ValueError(
+                    "A followed class must be selected by the confidence map"
+                )
+        return self
+
+    @property
+    def followed(self) -> frozenset[str]:
+        """The classes a tracking map follows, which start no events."""
+        if isinstance(self.tracking, dict):
+            return frozenset(name for name, follow in self.tracking.items() if follow)
+        return frozenset()
 
     @property
     def outlines_tracks(self) -> bool:
         """Follows objects and outlines them, as recognising individuals needs."""
-        return self.tracking and self.task == "segment"
+        return bool(self.tracking) and self.task == "segment"
 
 
 class SourceConfig(_ConfigModel):
@@ -337,11 +375,62 @@ class HealthcheckConfig(HttpConfig):
     timeout: PositiveDuration = 5
 
 
+def _suffix(value: str) -> str:
+    url = urlsplit(value)
+    path = url.path if url.scheme in {"http", "https"} else value
+    return Path(path).suffix.lower()
+
+
+def _onnx_file(value: str) -> str:
+    if _suffix(value) != ".onnx":
+        raise ValueError("The model must be an ONNX file")
+    return value
+
+
+def _checkpoint_file(value: str) -> str:
+    if _suffix(value) != ".pt":
+        raise ValueError("The model must be a .pt checkpoint")
+    return value
+
+
+OnnxFile = Annotated[NonEmptyString, AfterValidator(_onnx_file)]
+CheckpointFile = Annotated[NonEmptyString, AfterValidator(_checkpoint_file)]
+
+
+class DinoConfig(_ConfigModel):
+    """Check an event's boxes locally with an image model, before any VLM.
+
+    A model trained on the detector's classes judges the boxes by itself. Any
+    model's embeddings compare them with previous manual reviews from the same
+    camera and recordings folder.
+    """
+
+    model: OnnxFile
+    size: PositiveInt = 224
+    mode: Literal["observe", "filter"] = "observe"
+    confidence: Probability | ProbabilityMap = Field(
+        default=0.5,
+        description="The model's score from which a box counts as real, for "
+        "every class it shares with the detector or per class. A class left "
+        "out of a map is not judged.",
+    )
+    examples_min: Annotated[int, Field(ge=1, le=32)] = 3
+    similarity_min: Probability = 0.85
+    margin_min: Probability = 0.05
+
+
 class DetectorConfig(_ConfigModel):
     detection: SourceConfig
     yolo: YoloConfig | None = None
+    dino: DinoConfig | None = None
     vlm: tuple[VLMConfig, ...] = ()
     exporters: ExportersConfig = Field(default_factory=ExportersConfig)
+
+    @model_validator(mode="after")
+    def dino_needs_boxes(self) -> DetectorConfig:
+        if self.dino is not None and self.yolo is None:
+            raise ValueError("DINO event checks need YOLO detection boxes")
+        return self
 
     @property
     def active_vlm(self) -> tuple[VLMConfig, ...]:
@@ -362,51 +451,22 @@ class DetectorConfig(_ConfigModel):
         return {} if value is None else value
 
 
-def _onnx_file(value: str) -> str:
-    url = urlsplit(value)
-    path = url.path if url.scheme in {"http", "https"} else value
-    if Path(path).suffix.lower() != ".onnx":
-        raise ValueError("A model for recognising individuals must be an ONNX file")
-    return value
-
-
-OnnxFile = Annotated[NonEmptyString, AfterValidator(_onnx_file)]
-
-
-class CoatConfig(_ConfigModel):
-    """Compare the coat details of a track and the individuals it resembles most."""
-
-    keypoints: OnnxFile = Field(
-        description="ONNX model that finds a picture's keypoints, as a path or an "
-        "http(s) URL ending in .onnx."
-    )
-    matcher: OnnxFile = Field(
-        description="ONNX model that matches two pictures' keypoints, as a path or "
-        "an http(s) URL ending in .onnx."
-    )
-
-
 class ReaderConfig(_ConfigModel):
     """Read the name an individual carries on itself in characters, such as
     the number on the tag it wears, which is then its name."""
 
-    finder: OnnxFile = Field(
-        description="ONNX model that finds, in a picture of an individual, what "
-        "carries its name, such as a tag, as a path or an http(s) URL ending "
-        "in .onnx."
-    )
-    lines: OnnxFile = Field(
-        description="ONNX model that finds the lines of text on what was found, "
-        "as a path or an http(s) URL ending in .onnx."
+    finder: CheckpointFile = Field(
+        description="Text detector of Ultralytics that finds the words in a "
+        "camera's picture, such as yolo26m-text.pt, as a path or an http(s) URL "
+        "ending in .pt."
     )
     reader: OnnxFile = Field(
-        description="ONNX model that reads a line of text, as a path or an "
-        "http(s) URL ending in .onnx."
+        description="Recognition model of PP-OCR that reads a word, such as "
+        "PP-OCRv6_medium_rec.onnx, as a path or an http(s) URL ending in .onnx."
     )
-    characters: NonEmptyString | None = Field(
-        default=None,
-        description="The characters the reader may read, such as 0123456789, "
-        "of those its model knows; all of them unless given.",
+    size: PositiveInt = Field(
+        description="Pixels of its longer side at which a picture is shown to "
+        "the finder."
     )
     pattern: NonEmptyString | None = Field(
         default=None,
@@ -416,25 +476,20 @@ class ReaderConfig(_ConfigModel):
         "them. Every read counts unless given.",
     )
     interval: Duration = Field(
-        description="Seconds between two looks at a track's picture."
+        description="Seconds between two looks at a camera's picture."
     )
     height_min: PositiveInt = Field(
-        description="Pixels high what the finder found has to be; smaller "
-        "characters read as noise."
+        description="Pixels high the characters of a word have to stand in the "
+        "picture; smaller ones read as noise."
+    )
+    reach: Annotated[float, Field(ge=0)] = Field(
+        description="How far outside an individual's outline a word may be "
+        "and still hang on it, in heights of the word: a tag hangs from an ear, "
+        "and an outline may leave it out. Every other individual's outline has "
+        "to be more than this further from the word."
     )
     finder_confidence: Probability = Field(
-        description="How sure the finder must be of what it found."
-    )
-    lines_confidence: Probability = Field(
-        description="How sure the lines model must be of a line of text."
-    )
-    margin: Probability = Field(
-        description="Share of its size kept around an individual's box and "
-        "around what the finder found, so what sticks out of a box, such as an "
-        "ear, and what hangs tilted are whole."
-    )
-    line_margin: Probability = Field(
-        description="Share of its size kept around a line of text."
+        description="How sure the finder must be of a word."
     )
     confidence: Probability = Field(
         description="How sure the reader must be of the character of a name it "
@@ -444,9 +499,20 @@ class ReaderConfig(_ConfigModel):
         description="Pictures a name must be read on so, to be the individual's name."
     )
     kept_max: PositiveInt = Field(
-        description="The tallest finds of a track that are kept as pictures, to "
-        "train a reader with."
+        description="The tallest words read on a track that are kept as "
+        "pictures, to train a reader with."
     )
+    cameras: tuple[NonEmptyString, ...] | None = Field(
+        default=None,
+        repr=False,
+        description="The camera sources whose pictures this reader reads, of "
+        "those a detector follows the individuals on; all of them unless "
+        "given. With an empty list it reads none and its models are not opened.",
+    )
+
+    def reads(self, source: str) -> bool:
+        """Whether it reads the pictures of this camera source."""
+        return self.cameras is None or source in self.cameras
 
     @field_validator("pattern")
     @classmethod
@@ -465,49 +531,38 @@ ReaderName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]*$")]
 
 
 class DepartureConfig(_ConfigModel):
-    """When an individual has left a place where an identity provider says
-    who is, and whether the provider's word is about it."""
+    """When an individual has come out of a place where an identity provider
+    says who is, and whether the provider's word is about it."""
 
     inside_min: PositiveDuration = Field(
-        description="Seconds its box centre must have been inside the place. "
-        "For a place with an exit, seconds it must still be followed after its "
-        "box came over the exit, where it has then come out."
-    )
-    outside_min: Duration = Field(
-        description="Seconds it must then have been outside the place, to have "
-        "left it; shorter is a box that flickers at the edge. Not for a place "
-        "with an exit."
-    )
-    named_min: Duration = Field(
-        description="Seconds before it was last inside by which the provider "
-        "must have spoken; who is named just then is the next one coming in. "
-        "Not for a place with an exit, where `early_max` says how much later "
-        "the provider may speak."
+        description="Seconds a track must still be followed after its outline "
+        "came over the exit before it counts as having come out."
     )
     named_max: PositiveDuration = Field(
-        description="Seconds before it was last inside, or before it came "
-        "over the exit, from which the provider's word counts."
-    )
-    unseen_max: PositiveDuration = Field(
-        description="Seconds without its box after which another individual no "
-        "longer counts as inside the place. Not for a place with an exit."
+        description="Seconds before it came over the exit from which the "
+        "provider's word counts."
     )
     appeared_max: Duration = Field(
-        description="For a place with an exit: seconds after it was first seen "
-        "within which one whose box comes over the exit counts as first seen "
-        "there; an individual that steps out is often first seen just beside it."
+        description="Seconds after it was first seen within which one whose "
+        "box stays over the exit until its outline reaches it counts as first "
+        "seen there; an individual that steps out is often first seen just "
+        "beside it or momentarily split by gate bars."
     )
     early_max: Duration = Field(
-        description="For a place with an exit: seconds one that came out waits "
-        "for the place to say that it let it out; the camera may see it "
-        "leave before the place says so."
+        description="Seconds one that came out waits for the place to say that "
+        "it let it out; the camera may see it leave before the place says so."
+    )
+    repeat_max: Duration = Field(
+        description="Seconds within which another refusal of the same "
+        "individual cancels the previous refused track's naming and pictures, "
+        "since it never left the place."
     )
 
 
 class FindingConfig(_ConfigModel):
     """How the point where an individual comes out of a place is found, on a
-    camera where nobody marked it: there the individuals a place lets out are
-    first seen, time and again, and seldom anyone else."""
+    camera whose exit for that place is set to `"auto"`: there the individuals
+    a place lets out are first seen, time and again, and seldom anyone else."""
 
     columns: PositiveInt = Field(
         description="The picture is laid out in this many columns of cells; "
@@ -570,7 +625,7 @@ class CamerasConfig(_ConfigModel):
         "lower edge."
     )
     rows: PositiveInt = Field(description="And in this many rows.")
-    stepped_min: Probability = Field(
+    stepped_min: Annotated[float, Field(gt=0, le=1)] = Field(
         description="How far a track must have gone on to have taken a step, "
         "as a fraction of the picture's width and height."
     )
@@ -587,18 +642,17 @@ class CamerasConfig(_ConfigModel):
         description="How many steps must have been taken into a cell before "
         "it can lie on the floor both cameras see."
     )
-    share_min: Probability = Field(
-        description="A cell of one camera and a cell of the other lie on the "
-        "same floor when at least this share of the steps into each was taken "
-        "together with a step into the other or a cell beside it."
+    share_min: Annotated[float, Field(gt=0, le=1)] = Field(
+        description="Fraction of steps into each cell that must coincide "
+        "directly with steps into its partner on the other camera."
     )
     contrast_min: Annotated[float, Field(gt=0)] = Field(
-        description="And at least this many times as many as were taken that "
-        "while apart."
+        description="Minimum ratio of coincident to delayed steps, including "
+        "neighbouring cells on the other camera."
     )
     cells_min: PositiveInt = Field(
-        description="Two cameras see the same floor once this many cells of "
-        "one lie on it."
+        description="Minimum number of distinct matching cells on each camera "
+        "before the two can share names."
     )
     together_min: PositiveInt = Field(
         description="A track without a name takes the name of a track on the "
@@ -607,7 +661,9 @@ class CamerasConfig(_ConfigModel):
     )
 
     @model_validator(mode="after")
-    def apart_is_not_together(self) -> CamerasConfig:
+    def check_grid_and_timing(self) -> CamerasConfig:
+        if self.cells_min > self.rows * self.columns:
+            raise ValueError("cells_min cannot exceed the number of grid cells")
         if self.otherwise <= 2 * self.apart_max:
             raise ValueError("otherwise must be more than twice apart_max")
         return self
@@ -627,27 +683,15 @@ class AgrigateConfig(_ConfigModel):
         repr=False,
         description="The farm service's token, when it asks for one.",
     )
-    places: dict[NonEmptyString, dict[NonEmptyString, Area]] = Field(
+    exits: dict[NonEmptyString, dict[NonEmptyString, Point | Literal["auto"]]] = Field(
         default_factory=dict,
         repr=False,
-        description="Per camera source, the area in its picture of each place "
-        "where the farm service says who is, such as a milking robot, by the "
-        "name or ID the service gives the place. An individual that a detector "
-        "tracks and outlines there gets the place's name for her as she leaves.",
-    )
-    exits: dict[NonEmptyString, dict[NonEmptyString, Point | Area]] = Field(
-        default_factory=dict,
-        repr=False,
-        description="Per camera source, the point in its picture where an "
-        "individual comes out of such a place, as x, y fractions of the "
-        "picture's width and height, for a place where the camera hardly sees "
-        "who stands in it. The individual whose box comes over that point "
-        "gets the place's name for her, instead of the one that leaves the "
-        "place's own area, which then need not be marked: without it, only an "
-        "individual the camera first sees there has come out. An area, as an "
-        "earlier version marked, counts as its middle. On a camera where "
-        "neither is marked for a place, the point is found by itself "
-        "(`providers.finding`).",
+        description="Per camera source, the places watched on that camera and "
+        "where an individual comes out of each: a point as x, y fractions of "
+        "the picture's width and height, or 'auto' to find that point by itself "
+        "(`providers.finding`). Only places listed here are watched on a "
+        "camera. The individual first seen with its outline over the exit "
+        "point gets the place's name for it.",
     )
 
     @field_validator("url")
@@ -660,6 +704,24 @@ class ProvidersConfig(_ConfigModel):
     """What else says who an individual is, besides its looks: identity
     providers."""
 
+    model_config = ConfigDict(
+        json_schema_extra={
+            "if": {
+                "anyOf": [
+                    {"required": [name], "properties": {name: {"type": "object"}}}
+                    for name in ("agrigate", "departure", "finding")
+                ]
+            },
+            "then": {
+                "required": ["departure", "finding"],
+                "properties": {
+                    "departure": {"type": "object"},
+                    "finding": {"type": "object"},
+                },
+            },
+        }
+    )
+
     agrigate: AgrigateConfig | None = Field(
         default=None,
         description="Name the individuals that leave a place where Agrigate's "
@@ -671,13 +733,17 @@ class ProvidersConfig(_ConfigModel):
         "the number on its tag, and name it so; each reader by a name of its "
         "own, such as ear-tag, under which it names.",
     )
-    departure: DepartureConfig = Field(
+    departure: DepartureConfig | None = Field(
+        default=None,
         description="When an individual has left a provider's place and gets "
-        "the name the provider gave there."
+        "the name the provider gave there. Required together with `finding` "
+        "when naming individuals at places.",
     )
-    finding: FindingConfig = Field(
+    finding: FindingConfig | None = Field(
+        default=None,
         description="How the point where an individual comes out of a "
-        "provider's place is found on a camera where it is not marked."
+        "provider's place is found on a camera whose exit is set to 'auto'. "
+        "Required together with `departure` when naming individuals at places.",
     )
     cameras: CamerasConfig | None = Field(
         default=None,
@@ -692,6 +758,20 @@ class ProvidersConfig(_ConfigModel):
         if taken := {"person", "agrigate"} & value.keys():
             raise ValueError(f"A reader cannot be called {min(taken)}")
         return value
+
+    @model_validator(mode="after")
+    def place_rules_complete(self) -> ProvidersConfig:
+        if (self.departure is None) != (self.finding is None):
+            raise ValueError(
+                "providers.departure and providers.finding must be set together"
+            )
+        if self.agrigate is not None and (
+            self.departure is None or self.finding is None
+        ):
+            raise ValueError(
+                "providers.agrigate requires providers.departure and providers.finding"
+            )
+        return self
 
 
 class VisitConfig(_ConfigModel):
@@ -785,14 +865,10 @@ class IndividualsConfig(_ConfigModel):
         description="Share of names that must be right when the installation sets "
         "its naming threshold from its own named sightings.",
     )
-    coat: CoatConfig | None = Field(
-        default=None,
-        description="Also compare coat details; needs pictures of individuals a "
-        "few hundred pixels across.",
-    )
     providers: ProvidersConfig = Field(
+        default_factory=ProvidersConfig,
         description="What else says who an individual is: a place that knows "
-        "who is there, or the name it carries on itself."
+        "who is there, or the name it carries on itself.",
     )
     pictures: PicturesConfig = Field(
         description="Which pictures are kept of an individual that came by a "
@@ -807,12 +883,6 @@ class IndividualsConfig(_ConfigModel):
     @classmethod
     def normalize_labels(cls, value: object) -> object:
         return _sequence(value)
-
-    @model_validator(mode="after")
-    def coat_needs_a_model(self) -> IndividualsConfig:
-        if self.coat is not None and self.model is None:
-            raise ValueError("The coat check needs a model that recognises individuals")
-        return self
 
 
 class OnnxConfig(_ConfigModel):

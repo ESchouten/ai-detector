@@ -8,8 +8,10 @@
 	import * as Alert from '$lib/components/ui/alert';
 	import PageHeader from '$lib/components/page-header.svelte';
 	import { calendarDate, calendarDay, dataSize, plural } from '$lib/format';
+	import { getIdentityStorage } from '$lib/remote/identities.remote';
 	let { data, form } = $props();
 	const used = $derived(data.space.total - data.space.available);
+	const identityStorage = getIdentityStorage();
 </script>
 
 <section class="page-narrow">
@@ -97,4 +99,36 @@
 			<Button type="submit" variant="outline" disabled={!data.managed}>Clear model cache</Button>
 		</form>
 	</section>
+
+	{#await identityStorage}
+		<p class="border-t pt-6 text-sm text-muted-foreground">Checking identity storage…</p>
+	{:then usage}
+		{#if usage}
+			<section class="flex flex-col gap-2 border-t pt-6" aria-labelledby="storage-identities">
+				<h2 id="storage-identities" class="text-base font-semibold">Identities</h2>
+				<p class="flex flex-wrap gap-x-1.5 text-sm tabular-nums">
+					<span class="font-medium">{dataSize(usage.bytes)}</span>
+					<span aria-hidden="true" class="text-muted-foreground">·</span>
+					<span class="text-muted-foreground">
+						{plural(usage.named, ['# named sighting', '# named sightings'])}
+					</span>
+					{#if usage.other}
+						<span aria-hidden="true" class="text-muted-foreground">·</span>
+						<span class="text-muted-foreground">
+							{plural(usage.other, ['# unnamed', '# unnamed'])}
+						</span>
+					{/if}
+				</p>
+				<p class="text-sm text-muted-foreground">
+					Named sightings stay until you delete them on
+					<a
+						href={resolve('/identities')}
+						class="font-medium text-foreground underline underline-offset-4">Identities</a
+					>. Unnamed ones are kept only while live or used by a saved recording.
+				</p>
+			</section>
+		{/if}
+	{:catch}
+		<!-- Leave core disk space and cleanup controls usable if identity sizing fails. -->
+	{/await}
 </section>

@@ -1,16 +1,24 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Plug, SquareDashed } from '@lucide/svelte';
+	import { Check, LoaderCircle, Plug, Plus, Search } from '@lucide/svelte';
 	import * as v from 'valibot';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Field from '$lib/components/ui/field';
+	import * as RadioGroup from '$lib/components/ui/radio-group';
 	import SecretInput from '$lib/components/secret-input.svelte';
-	import { recentMoment } from '$lib/format';
-	import { AGRIGATE_ADDRESS, providerInput, type ProviderPlace } from '$lib/individuals';
+	import { plural, recentMoment } from '$lib/format';
+	import {
+		AGRIGATE_ADDRESS,
+		placeCameraMode,
+		providerInput,
+		type FoundProvider,
+		type ProviderPlace
+	} from '$lib/individuals';
 	import { errorMessage, refresh } from '$lib/remote-calls';
 	import {
+		findIdentityProviders,
 		getIdentityProvider,
 		saveIdentityProvider,
 		savePlace
@@ -29,6 +37,8 @@
 	let pending = $state(false);
 	let error = $state('');
 	let marking = $state<{ place: ProviderPlace; camera: Camera }>();
+	// Agrigate on this computer or its network; undefined while it is looked for.
+	let found = $state<FoundProvider[]>();
 	const host = $derived.by(() => {
 		try {
 			return new URL(saved?.url ?? '').host;
@@ -59,6 +69,17 @@
 		token = saved?.token ?? '';
 		error = '';
 		editing = true;
+		void search();
+	}
+	async function search() {
+		found = undefined;
+		try {
+			found = await findIdentityProviders();
+		} catch {
+			found = [];
+		}
+		// One found, none set yet and no address typed meanwhile: that is the one meant.
+		if (!saved && url === AGRIGATE_ADDRESS && found.length === 1) url = found[0].url;
 	}
 	async function change(save: () => Promise<unknown>) {
 		pending = true;
@@ -87,9 +108,9 @@
 		<h2 id="identity-providers" class="text-base font-semibold">Identity providers</h2>
 		<p class="text-sm leading-relaxed text-muted-foreground">
 			An identity provider knows who is at a place, such as a milking robot or a feeding station.
-			Connect one. Where an individual comes out of each place is found in the cameras’ pictures by
-			itself, or you mark it. An individual that leaves a place then gets the name the place gave
-			it, and pictures of it are saved under that name.
+			Connect one, then choose which camera sees each place and mark its exit or let it be found by
+			itself there. An individual that leaves the place then gets the name it gave, and pictures of
+			it are saved under that name.
 		</p>
 	</div>
 	<div class="panel flex flex-col gap-4 p-4">
@@ -101,6 +122,50 @@
 					connect();
 				}}
 			>
+				<div class="flex flex-col gap-3">
+					<div class="flex flex-wrap items-center justify-between gap-3">
+						<h3 id="agrigate-found" class="text-sm font-medium">Agrigate on your network</h3>
+						<Button variant="outline" size="sm" disabled={!found || pending} onclick={search}>
+							{#if !found}
+								<LoaderCircle data-icon="inline-start" class="animate-spin" aria-hidden="true" />
+							{:else}
+								<Search data-icon="inline-start" aria-hidden="true" />
+							{/if}
+							{found ? 'Search again' : 'Searching…'}
+						</Button>
+					</div>
+					{#if found?.length}
+						<RadioGroup.Root
+							value={url}
+							aria-labelledby="agrigate-found"
+							class="-mx-2 gap-0"
+							disabled={pending}
+							onValueChange={(value) => (url = value)}
+						>
+							{#each found as service, index (service.url)}
+								{@const host = new URL(service.url).hostname}
+								<label
+									for={`agrigate-choice-${index}`}
+									class="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-accent"
+								>
+									<RadioGroup.Item id={`agrigate-choice-${index}`} value={service.url} />
+									<span class="flex min-w-0 flex-col">
+										<span class="text-sm font-medium break-all">
+											{host === 'localhost' ? 'This computer' : host}
+										</span>
+										{#if service.token}
+											<span class="text-xs text-muted-foreground">Asks for its token.</span>
+										{/if}
+									</span>
+								</label>
+							{/each}
+						</RadioGroup.Root>
+					{:else if found}
+						<p role="status" class="text-sm text-muted-foreground">
+							No Agrigate found on this computer or its network. Enter its address below.
+						</p>
+					{/if}
+				</div>
 				<Field.Field>
 					<Field.Label for="agrigate-url">Agrigate address</Field.Label>
 					<Input id="agrigate-url" type="url" bind:value={url} disabled={pending} required />
@@ -165,10 +230,9 @@
 			{#if saved?.places.length}
 				<ul class="flex flex-col divide-y border-t">
 					{#each saved.places as place (place.name)}
-						{@const marked = cameras.filter(
-							(camera) => place.exits[camera.id] ?? place.areas[camera.id]
-						)}
-						{@const found = cameras.filter((camera) => place.found[camera.id])}
+						{@const active = cameras
+							.map((camera) => ({ camera, mode: placeCameraMode(place, camera.id) }))
+							.filter((item) => item.mode !== 'off')}
 						<li
 							class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3 pb-3 last:pb-0"
 						>
@@ -188,28 +252,63 @@
 										Read from {PROGRAMS[place.driver] ?? place.driver}.
 									</p>
 								{/if}
-								<p class="text-sm text-muted-foreground">
-									{#if !place.kind && !saved.problem}
-										Agrigate no longer knows this place.
-									{:else if marked.length}
-										Marked on {marked.map((camera) => camera.label).join(', ')}
-									{:else if !found.length}
-										Where an individual comes out of it is found by itself, once it has let out
-										enough. Choose a camera to mark it yourself.
-									{/if}
-								</p>
-								{#if found.length}
+								{#if !place.kind && !saved.problem}
+									<p class="text-sm text-muted-foreground">Agrigate no longer knows this place.</p>
+								{:else if !active.length}
 									<p class="text-sm text-muted-foreground">
-										Found by itself on {found.map((camera) => camera.label).join(', ')}
+										Not used yet. Choose the camera that sees individuals come out of it.
 									</p>
 								{/if}
-								<!-- Far fewer names than individuals says the place is marked at the wrong spot. -->
-								{#each [...marked, ...found] as camera (camera.id)}
+								{#each active as { camera, mode } (camera.id)}
 									{@const tally = place.named[camera.id]}
-									{#if tally?.left}
+									<p class="text-sm text-muted-foreground">
+										{#if mode === 'marked'}
+											{camera.label}: marked by you
+										{:else if mode === 'found'}
+											{camera.label}: found by itself
+										{:else}
+											{camera.label}: looking, {plural(place.finding[camera.id] ?? 0, [
+												'# let-out',
+												'# let-outs'
+											])} so far
+										{/if}
+									</p>
+									<!-- Far fewer names than individuals says the place is marked at the wrong spot. -->
+									{#if (mode === 'marked' || mode === 'found') && tally?.left}
 										<p class="text-sm text-muted-foreground">
 											Named on {camera.label}: {tally.named} of the last {tally.left} that left.
 										</p>
+										{#if tally.left >= 10 && tally.named / tally.left < 0.3}
+											<p
+												class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-danger-foreground"
+											>
+												<span>
+													Few names on {camera.label}. The camera or exit point may have moved.
+												</span>
+												<Button
+													variant="outline"
+													size="sm"
+													disabled={pending}
+													onclick={() =>
+														change(() =>
+															savePlace({ camera: camera.id, place: place.name, exit: 'auto' })
+														)}
+												>
+													{mode === 'found' ? 'Find again' : 'Find it by itself'}
+												</Button>
+												<Button
+													variant="outline"
+													size="sm"
+													disabled={pending}
+													onclick={() =>
+														change(() =>
+															savePlace({ camera: camera.id, place: place.name, exit: null })
+														)}
+												>
+													Not on this camera
+												</Button>
+											</p>
+										{/if}
 									{/if}
 								{/each}
 								<!-- What the place last said, so a person sees that it speaks. -->
@@ -225,15 +324,18 @@
 							</div>
 							<div class="flex flex-wrap gap-2">
 								{#each cameras as camera (camera.id)}
+									{@const enabled = placeCameraMode(place, camera.id) !== 'off'}
 									<Button
-										variant={marked.includes(camera) || found.includes(camera)
-											? 'secondary'
-											: 'outline'}
+										variant={enabled ? 'secondary' : 'outline'}
 										size="sm"
 										disabled={pending}
 										onclick={() => (marking = { place, camera })}
 									>
-										<SquareDashed data-icon="inline-start" aria-hidden="true" />
+										{#if enabled}
+											<Check data-icon="inline-start" aria-hidden="true" />
+										{:else}
+											<Plus data-icon="inline-start" aria-hidden="true" />
+										{/if}
 										{camera.label}
 									</Button>
 								{/each}

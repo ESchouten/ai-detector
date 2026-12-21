@@ -18,9 +18,9 @@
 	}: {
 		id: string;
 		label: string;
-		/** Makes boxes with an identity buttons, for naming who they are. */
+		/** Makes the individuals buttons, for naming who they are. */
 		onselect?: (box: DetectionBox) => void;
-		/** Makes only the name pills buttons, where a tap on the picture itself does something else. */
+		/** Makes only the names buttons, where a tap on the picture itself does something else. */
 		onpill?: (box: DetectionBox) => void;
 		/** The sighting being named; its outline stands out. */
 		selected?: string;
@@ -42,28 +42,21 @@
 >
 	{#each frames as frame (frame.ruleId)}
 		{#if frame.boxes.length}
-			<svg
-				viewBox={`0 0 ${frame.image.width} ${frame.image.height}`}
-				preserveAspectRatio="xMidYMid meet"
-				class="absolute inset-0 size-full"
+			<div
+				class="absolute inset-0"
 				role={onselect ? 'group' : 'img'}
 				aria-label={`${label} · ${frame.ruleLabel}: ${frame.boxes.map(detectionBoxLabel).join('; ')}`}
 			>
-				<DetectionBoxes
+				<DetectionBoxes {frame} {width} {height} />
+				<IdentityPills
 					{frame}
-					displayWidth={Math.min(width, (height * frame.image.width) / frame.image.height)}
-					{onselect}
+					{width}
+					{height}
+					onselect={onselect ?? onpill}
+					naming={onselect !== undefined}
 					{selected}
 				/>
-			</svg>
-			<IdentityPills
-				{frame}
-				{width}
-				{height}
-				onselect={onselect ?? onpill}
-				naming={onselect !== undefined}
-				{selected}
-			/>
+			</div>
 		{/if}
 	{/each}
 </div>

@@ -2,6 +2,16 @@
 
 What someone replacing an older detector, or reading its files from other software, needs to know or do. Changes that need no action are in the Git history, not here.
 
+## Shared camera views
+
+Readers of `individuals/seen.json` should accept an optional `overlaps` map per camera. Each key is a peer's 12-character camera ID. A true value means the detector has learned a shared area.
+
+If you tested a draft that stored camera addresses in `individuals/floors.json`, stop the detector and remove that file. Addresses may include credentials. Current builds learn the counts again using hashed keys.
+
+## Recordings with local checks
+
+Readers of `metadata.json` should allow an optional `dino` object, with the local check's decision, its `rule` and one entry per judged box in `samples`. Readers of an export ZIP should allow an optional `dino-evaluation.json` at its root. The folders on disk and in the ZIP are unchanged. See [recording exports](../web/README.md#recordings).
+
 ## What stays compatible
 
 - `config.json` keeps its top-level `detectors`, `onnx` and `health`, and gains an optional `individuals`. Sources, VLM configurations, model names and exporters accept one value or a list.
@@ -24,13 +34,16 @@ Run `--check-config` against the saved file and correct what it reports. These a
 - Relative media and model paths resolve against the configuration's folder. Output goes there or to `--data-dir`; downloaded models go to its `models/` folder.
 - Python 3.12 or newer is required. [`.python-version`](.python-version) pins the version used for development, CI and native builds.
 - The generated schema names follow the Python classes: tools that refer to `$defs` directly use `SourceConfig` and `TelegramConfig`.
+- Custom `config.json` files with hand-written `individuals.providers.departure` must include `repeat_max` (seconds; bundled Cow presets set `60` and raise `early_max` to `20`). Installations following a bundled identity preset update automatically.
+- Custom `config.json` files with `individuals.providers.readers` name two models instead of three: `finder` is a text detector of Ultralytics as a `.pt` file or link and `reader` a recognition model of PP-OCR as ONNX. `lines`, `characters`, `lines_confidence`, `margin` and `line_margin` are gone, `size` and `reach` are new and required, and `height_min` is the height of a word's characters instead of a tag's. The [detector's guide](README.md#individuals) lists them with the values tried.
 
 ## Files other software reads
 
 - Each delivered event has an `event_id` in `metadata.json`; metadata written before that has none and stays valid.
+- Disk `strategy: "ALL"` now writes non-best event frames at JPEG quality 85 (instead of re-encoding raw arrays at quality 95); `best.jpg` and `clean.jpg` are still encoded from the raw best frame.
 - A person's review is the optional `review` object in `metadata.json` (`validated`, `source`, `reviewed_at`), written by the web application. `validated` stays the validator's own result.
 - `metadata.json` may carry `individuals` (track, label, sighting, `name` when recognised, and candidates with scores) and `individuals_error`. Both are null when individuals are not recognised; archives without them stay valid.
-- With `individuals` configured, the data folder gains `individuals/`: sightings the detector writes once and removes when they are old and unnamed or a person threw them away, `groups.json` of look-alike unnamed sightings, which the detector replaces after new sightings, `provided.json` of the names an identity provider gave and `places.json` of how many individuals each of its places let out and named, which the detector replaces too, and `names.json`, which people write. `event_id` in `sighting.json` is null for a track saved before its event.
+- With `individuals` configured, the data folder gains `individuals/`: sightings the detector writes once and keeps while named, held live (for a 30-minute monotonic grace window), or referenced by a saved recording (and removes immediately when listed under `discarded`), `provided.json` of the names an identity provider gave (follow-up sightings saved from a confirmed-guess track also carry `"confirmed": true`, omitted when false; downgrading to an earlier detector build requires removing any `"confirmed"` keys from `provided.json`), `places.json` of how many individuals each of its places let out and named, `seen.json` of recognised individuals per 12-character camera ID, last-seen location per name and optional `suspects` awaiting review, which the detector replaces too, `passages.jsonl` (and rotated `passages.jsonl.1`) recording causal pre-label recognition metrics per external naming, and `names.json`, which people write. `event_id` in `sighting.json` is null for a track saved before its event.
 - Live preview boxes gain `identity`, null unless individuals are configured and the track is saved, and `outline`, empty unless a segmentation model outlined a tracked individual. Write `names.json` by replacing the whole file, so the detector never reads it half written. See [individuals](ARCHITECTURE.md#individuals).
 - Status records for the launcher (`--status-json`) and live pictures (`--live-preview`) are versioned protocols between the detector and the web application of the same release. Deploy both from one release.
 

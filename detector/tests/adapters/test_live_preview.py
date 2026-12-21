@@ -7,7 +7,15 @@ from time import monotonic, sleep, time
 import numpy as np
 
 from aidetector.adapters.live_preview import LivePreview, _atomic_json
-from aidetector.domain.models import BoundingBox, Candidate, Individual, Observation
+from aidetector.adapters.media.images import decode_jpeg
+from aidetector.adapters.sources.streams import CapturedFrame
+from aidetector.domain.models import (
+    BoundingBox,
+    Candidate,
+    Frame,
+    Individual,
+    Observation,
+)
 
 
 def wait_for(condition):
@@ -247,3 +255,27 @@ def test_new_run_removes_old_frames_and_owned_temporary_files(tmp_path):
     with LivePreview(tmp_path).open():
         wait_for(lambda: read_record(tmp_path / "session.json"))
         assert [file.name for file in frames.iterdir()] == ["unrelated.txt"]
+
+
+def test_watched_camera_pictures_are_shown_eight_a_second_and_unwatched_not(tmp_path):
+    publisher = LivePreview(tmp_path, interval=0.01)
+    publisher.observer("detector-1", ("watched", "unwatched"))
+    key = lease(tmp_path, "watched")
+    other = hashlib.sha256(b"unwatched").hexdigest()
+    frame = CapturedFrame(
+        Frame(datetime(2026, 1, 1), np.zeros((960, 1920, 3), np.uint8))
+    )
+    with publisher.open(("watched", "unwatched")):
+        session = wait_for(lambda: read_record(tmp_path / "session.json"))
+        assert session["pictures"] == sorted([key, other])
+        wait_for(lambda: publisher.wants("watched", 1.0))
+        assert not publisher.wants("unwatched", 1.0)
+        assert not publisher.wants("not captured", 1.0)
+        publisher.show("watched", frame, 1.0)
+        assert not publisher.wants("watched", 1.1)
+        assert publisher.wants("watched", 1.125)
+        file = tmp_path / "pictures" / f"{key}.jpg"
+        wait_for(file.exists)
+        picture = decode_jpeg(file.read_bytes())
+        assert picture.shape == (480, 960, 3)
+        assert not (tmp_path / "pictures" / f"{other}.jpg").exists()

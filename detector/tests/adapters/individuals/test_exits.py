@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 
-from aidetector.adapters.individuals.places import Places, ProviderPlace
+from aidetector.adapters.individuals.exits import ExitFinder
+from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.records import Finding
 from aidetector.configuration import DepartureConfig, FindingConfig
 from tests.support.individuals import cow
@@ -38,16 +39,16 @@ class Robot:
 
     def left(self, place, after):
         minute = int((after - START).total_seconds() // 60)
-        outs = [(at(60 * visit + 30), str(visit)) for visit in range(minute - 1, 90)]
+        outs = [
+            (at(60 * visit + 30), str(visit), "visitEnded")
+            for visit in range(minute - 1, 90)
+        ]
         return [out for out in outs if out[0] > after and out[0] > START]
 
     def identified(self, place, after):
         return next(
             moment for visit in range(90) if (moment := at(60 * visit + 50)) > after
         )
-
-    def places(self):
-        return self.names
 
 
 def minute(visit, out=GATE, other=None):
@@ -70,14 +71,23 @@ def watch(places, minutes, start=0):
     for visit, boxes in enumerate(minutes, start):
         for second, shown in enumerate(boxes):
             now = at(60 * visit + second)
+            outlines = {
+                track: ((left, top), (right, top), (right, bottom), (left, bottom))
+                for track, (left, top, right, bottom) in shown.items()
+            }
             for place in places:
-                for track, name in place.departures(now, shown).items():
+                for track, name in place.departures(now, shown, outlines).items():
                     named[track] = (60 * visit + second, name)
     return named
 
 
 def unmarked(robot=None, kept=None):
-    return Places([], robot or Robot(), DEPARTURE, FINDING, kept or {})
+    provider = robot or Robot()
+    saved = (kept or {}).get("Robot 1")
+    if saved is not None and saved.exit is not None:
+        return [ProviderPlace("Robot 1", provider, DEPARTURE, saved.exit)]
+    finder = ExitFinder("Robot 1", provider, FINDING, DEPARTURE.early_max, saved)
+    return [ProviderPlace("Robot 1", provider, DEPARTURE, None, finder)]
 
 
 def test_a_place_nobody_marked_finds_where_its_cows_come_out_and_names_them():
@@ -97,6 +107,39 @@ def test_a_place_nobody_marked_finds_where_its_cows_come_out_and_names_them():
     assert place.finding.exit == place.exit
     # What each let-out counted is kept no longer.
     assert place.finding.recent == []
+
+
+def test_tally_starts_once_an_auto_found_exit_is_discovered():
+    class LiveRobot(Robot):
+        def __init__(self):
+            super().__init__()
+            self.now = START
+
+        def left(self, place, after):
+            return [out for out in super().left(place, after) if out[0] <= self.now]
+
+    robot = LiveRobot()
+    places = unmarked(robot)
+    for visit in range(16):
+        boxes = minute(visit)
+        for second, shown in enumerate(boxes):
+            now = at(60 * visit + second)
+            robot.now = now
+            outlines = {
+                track: ((left, top), (right, top), (right, bottom), (left, bottom))
+                for track, (left, top, right, bottom) in shown.items()
+            }
+            for place in places:
+                place.departures(now, shown, outlines)
+        if visit == 11:
+            # Still searching before the 12th window closes.
+            [place] = places
+            assert place.exit is None
+    [place] = places
+    assert place.exit == (14.5 / 32, 9.5 / 24)
+    # Visits 0..11 happened during search and must not count against the tally;
+    # visits 12..15 were all named after discovery.
+    assert place.tally() == (4, 4)
 
 
 def test_no_exit_is_found_before_a_place_has_let_out_enough():
@@ -239,12 +282,41 @@ def test_what_was_counted_on_another_grid_is_counted_anew():
     assert place.finding.windows == 0
 
 
-def test_a_place_marked_by_its_name_or_its_id_is_not_found_again():
-    robot = Robot([("Robot 1", "10.4.1.101"), ("Robot 2", "10.4.1.102")])
-    marked = ProviderPlace("10.4.1.101", None, robot, DEPARTURE, (0.5, 0.5))
-    places = Places([marked], robot, DEPARTURE, FINDING, {})
-    assert [place.name for place in places] == ["10.4.1.101", "Robot 2"]
-    # A place the provider tells of later is watched from then on.
-    robot.names.append(("Robot 3", "10.4.1.103"))
-    assert [place.name for place in places][2:] == ["Robot 3"]
-    assert [place.finding is None for place in places] == [True, False, False]
+def test_exit_finder_logs_slow_down_when_nothing_shows(caplog):
+    caplog.set_level("INFO")
+    watch(unmarked(), [minute(visit, out=None) for visit in range(70)])
+    looking = [m for m in caplog.messages if m.startswith("Looking for where")]
+    # Logs each of the first let_out_min (10), then every 10 up to recent_max
+    # (60), then every 60 — far fewer than one line per let-out.
+    assert len(looking) == 15
+    assert "it let out 10," in looking[9]
+    assert "it let out 20," in looking[10]
+    assert "it let out 60," in looking[14]
+
+
+def test_disconnected_qualifying_clusters_abstain_instead_of_taking_midpoint():
+    from aidetector.adapters.individuals.exits import _exit
+
+    cells = FINDING.columns * FINDING.rows
+    counts = Finding(
+        windows=20,
+        hits=[0] * cells,
+        inside=[0] * cells,
+        outside=[0] * cells,
+        seconds_inside=100.0,
+        seconds_outside=1000.0,
+    )
+    # Two far-apart qualifying cells must not place an exit in empty space between them.
+    left_cell = 4 * FINDING.columns + 4
+    right_cell = 18 * FINDING.columns + 26
+    for cell in (left_cell, right_cell):
+        counts.hits[cell] = 15
+        counts.inside[cell] = 15
+    assert _exit(counts, FINDING) is None
+
+    # A single 8-connected cluster (including diagonal neighbours) still yields its midpoint.
+    counts.hits[right_cell] = counts.inside[right_cell] = 0
+    diag_cell = 5 * FINDING.columns + 5
+    counts.hits[diag_cell] = 15
+    counts.inside[diag_cell] = 15
+    assert _exit(counts, FINDING) == (5.0 / FINDING.columns, 5.0 / FINDING.rows)

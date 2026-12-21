@@ -1,9 +1,10 @@
 import json
+import math
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from queue import Queue
-from threading import Event
+from threading import Event, Semaphore
 
 import cv2
 import numpy as np
@@ -11,6 +12,7 @@ import pytest
 
 from aidetector.adapters.exporters.disk import DiskExporter
 from aidetector.adapters.media.images import shrink_image
+from aidetector.adapters.sources import streams
 from aidetector.adapters.sources.streams import CapturedFrame, StreamPool, StreamSource
 from aidetector.application.ports import camera_id
 from aidetector.bootstrap import run_application
@@ -27,18 +29,25 @@ class Camera:
         self.opened = Event()
         self.opens = 0
         self.releases = 0
+        self.retrieved = []
+        self._decoded = None
 
     def isOpened(self):
         return True
 
-    def read(self):
+    def grab(self):
         item = self.inputs.get(timeout=5)
         while isinstance(item, Event):
             item.set()
             item = self.inputs.get(timeout=5)
         if isinstance(item, Exception):
             raise item
-        return (False, None) if item is None else (True, item)
+        self._decoded = item
+        return item is not None
+
+    def retrieve(self):
+        self.retrieved.append(int(self._decoded[0, 0, 0]))
+        return True, self._decoded
 
     def release(self):
         self.releases += 1
@@ -105,6 +114,56 @@ def test_capture_status_tracks_decoded_frames_and_disconnects(cameras):
         camera.finish()
         assert offline.wait(3), "A failed capture read did not report disconnection"
         assert reports[-1].kind == "offline"
+
+
+def test_frames_no_subscription_keeps_are_decoded_but_not_converted(
+    cameras, monkeypatch
+):
+    now = [0.0]
+    monkeypatch.setattr("aidetector.adapters.sources.streams.monotonic", lambda: now[0])
+    streams = StreamPool()
+    sampled = streams.subscribe(("0",), width=1280, retention=1, interval=2.5)
+    batches = sampled.batches()
+    camera = cameras["0"]
+    with running(streams, cameras):
+        for second, value in enumerate(range(1, 6)):
+            now[0] = float(second)
+            camera.send(value)
+            camera.flush()
+        assert pixels(next(batches), "0") == [4]
+    assert camera.retrieved == [1, 4]
+
+
+class Viewer:
+    def __init__(self, every):
+        self.every = every
+        self.shown = []
+
+    def wants(self, source, sampled_at):
+        return sampled_at % self.every == 0
+
+    def show(self, source, frame, sampled_at):
+        if self.wants(source, sampled_at):
+            self.shown.append((source, int(frame.original.image[0, 0, 0])))
+
+
+def test_a_viewer_gets_the_frames_it_wants_besides_a_detectors_samples(
+    cameras, monkeypatch
+):
+    now = [0.0]
+    monkeypatch.setattr("aidetector.adapters.sources.streams.monotonic", lambda: now[0])
+    viewer = Viewer(every=2)
+    streams = StreamPool(viewer=viewer)
+    streams.subscribe(("0",), width=1280, retention=1, interval=3)
+    assert streams.sources == ("0",)
+    camera = cameras["0"]
+    with running(streams, cameras):
+        for second, value in enumerate(range(1, 6)):
+            now[0] = float(second)
+            camera.send(value)
+            camera.flush()
+    assert viewer.shown == [("0", 1), ("0", 3), ("0", 5)]
+    assert camera.retrieved == [1, 3, 4, 5]
 
 
 def test_one_camera_feeds_fast_and_slow_detectors_without_consuming_each_others_frames(
@@ -185,6 +244,37 @@ def test_each_subscription_keeps_its_own_sampling_resolution_and_retention():
     )
 
 
+def test_a_subscription_also_gives_a_sample_as_the_camera_gave_it_where_asked():
+    source = StreamSource(("0", "1"), width=16, retention=2, interval=1, whole=("0",))
+    started = datetime(2026, 1, 1)
+    batches = source.batches()
+
+    def publish(camera, instant):
+        frame = CapturedFrame(
+            Frame(
+                started + timedelta(seconds=instant),
+                np.full((64, 64, 3), int(instant * 10), dtype=np.uint8),
+            )
+        )
+        source.publish(camera, frame, instant)
+        return frame.original.image
+
+    publish("0", 0.5)
+    sampled = publish("0", 1)
+    publish("1", 1)
+    batch = next(batches)
+    # The shrunk frames as before, and the sample itself whole, of the one
+    # camera it was asked of.
+    assert [frame.image.shape for frame in batch.frames["0"]] == [(16, 16, 3)] * 2
+    assert set(batch.originals) == {"0"}
+    assert batch.originals["0"] is sampled
+    assert batch.frames["0"][-1].image[0, 0, 0] == sampled[0, 0, 0] == 10
+    # It is given once: the next batch has only what came since.
+    publish("1", 2)
+    assert next(batches).originals == {}
+    source.close()
+
+
 def test_an_interval_keeps_frames_between_samples_for_a_smooth_video():
     source = StreamSource(("0",), width=1280, retention=4, interval=1)
     started = datetime(2026, 1, 1)
@@ -227,6 +317,97 @@ def test_sampling_one_camera_does_not_suppress_another_camera():
     batch = next(source.batches())
     assert set(batch.frames) == {"0", "1"}
     assert len(batch.frames["0"]) == len(batch.frames["1"]) == 1
+
+
+def _publish_at(source: StreamSource, camera: str, instant: float) -> None:
+    source.publish(
+        camera,
+        CapturedFrame(
+            Frame(
+                datetime(2026, 1, 1) + timedelta(seconds=instant),
+                np.zeros((8, 8, 3), dtype=np.uint8),
+            )
+        ),
+        instant,
+    )
+
+
+def test_cameras_are_sampled_at_the_same_moments_whatever_their_phase():
+    source = StreamSource(("0", "1"), width=8, retention=1, interval=0.2)
+    sampled: dict[str, list[float]] = {"0": [], "1": []}
+    batches = source.batches()
+    # Two cameras at 15 frames a second, a third of a frame apart.
+    for step in range(45):
+        for camera, phase in (("0", 0.01), ("1", 0.033)):
+            _publish_at(source, camera, phase + step / 15)
+        if step % 5 == 4:
+            batch = next(batches)
+            for camera, frames in batch.frames.items():
+                sampled[camera] += [
+                    (frame.date - datetime(2026, 1, 1)).total_seconds()
+                    for frame in frames
+                ]
+    # Each sample is the first frame on or after a multiple of the interval,
+    # so the cameras never drift apart, as they did when each one sampled an
+    # interval after its own last sample.
+    for camera in sampled:
+        assert all(
+            0 <= instant - 0.2 * math.floor(instant / 0.2 + 1e-9) < 1 / 15
+            for instant in sampled[camera]
+        ), (camera, sampled[camera])
+    assert len(sampled["0"]) == len(sampled["1"]) == 9
+    source.close()
+
+
+def test_a_batch_waits_briefly_for_the_other_cameras_due_at_the_same_moment(
+    monkeypatch,
+):
+    monkeypatch.setattr(streams, "GATHER_SECONDS", 50)
+    source = StreamSource(("0", "1"), width=8, retention=1, interval=100)
+    batches = source.batches()
+    _publish_at(source, "0", 0)
+    _publish_at(source, "1", 0)
+    assert set(next(batches).frames) == {"0", "1"}
+    _publish_at(source, "0", 100)
+    with ThreadPoolExecutor(1) as pool:
+        waiting = pool.submit(lambda: next(batches))
+        # Camera 1 delivers its sample for the same moment while the batch
+        # waits; without waiting it would go to inference on its own.
+        _publish_at(source, "1", 101)
+        assert set(waiting.result(timeout=40).frames) == {"0", "1"}
+    source.close()
+
+
+def test_a_wait_that_ends_without_any_sample_gives_an_empty_batch(monkeypatch):
+    waits = []
+
+    def wait_for(predicate, timeout=None):
+        # The wait for a first sample times out with nothing delivered.
+        waits.append(timeout)
+        return predicate()
+
+    source = StreamSource(("0", "1"), width=8, retention=1, interval=0.2)
+    monkeypatch.setattr(source._condition, "wait_for", wait_for)
+    batch = next(source.batches())
+    assert batch.frames == {}
+    assert waits == [0.5]
+    source.close()
+
+
+def test_a_camera_that_missed_two_moments_does_not_hold_the_others_up(monkeypatch):
+    monkeypatch.setattr(streams, "GATHER_SECONDS", 3600)
+    source = StreamSource(("0", "1"), width=8, retention=3, interval=100)
+    batches = source.batches()
+    _publish_at(source, "0", 0)
+    _publish_at(source, "1", 0)
+    next(batches)
+    for instant in (100, 200, 300):
+        _publish_at(source, "0", instant)
+    with ThreadPoolExecutor(1) as pool:
+        assert set(pool.submit(lambda: next(batches)).result(timeout=20).frames) == {
+            "0"
+        }
+    source.close()
 
 
 def test_resized_frames_are_shared_by_width_without_changing_pixels(cameras):
@@ -370,6 +551,12 @@ def test_application_shares_capture_across_detectors_and_archives_for_both(
         delivered[exporter.config.directory].set()
 
     monkeypatch.setattr(DiskExporter, "export", record_export)
+    inferred = Semaphore(0)
+
+    def report(event):
+        if event.kind == "inference":
+            inferred.release()
+
     model = tmp_path / "model.onnx"
     if use_yolo:
         write_detection_model(model)
@@ -395,11 +582,16 @@ def test_application_shares_capture_across_detectors_and_archives_for_both(
         }
     )
     with ThreadPoolExecutor(max_workers=1) as workers:
-        task = workers.submit(run_application, config, tmp_path, tmp_path, stop)
+        task = workers.submit(run_application, config, tmp_path, tmp_path, stop, report)
         try:
             # Both real models and first-use SDK imports finish before capture starts.
             assert cameras["0"].opened.wait(30)
             cameras["0"].send(50)
+            if use_yolo:
+                # The tracker shows an object from its second picture, so both
+                # detectors take the first before the second comes.
+                assert all(inferred.acquire(timeout=30) for _ in delivered)
+                cameras["0"].send(50)
             assert all(event.wait(3) for event in delivered.values())
         finally:
             stop.set()

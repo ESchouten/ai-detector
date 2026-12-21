@@ -73,7 +73,7 @@ def test_sdk_preparation_exits_before_registration_without_importing_winrt_in_pa
         "windowsml",
     ) as options:
         assert options.half is True
-        assert options.rectangular is False
+        assert options.rectangular is True
     assert lifecycle == [
         "register:" + PROVIDER,
         *(

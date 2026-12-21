@@ -4,6 +4,7 @@ import onnx
 import pytest
 
 from aidetector.adapters.inference import prepared_models
+from aidetector.adapters.inference.export_settings import core_ml_shape
 from aidetector.adapters.inference.onnx import InferenceOptions
 from aidetector.adapters.inference.prepared_models import prepare_core_ml, prepare_onnx
 from aidetector.configuration import OnnxConfig, YoloConfig
@@ -84,6 +85,7 @@ def test_conversion_passes_the_onnx_format_and_settings_to_the_sdk(
             "simplify": True,
             "opset": 19,
             "nms": False,
+            "max_det": 300,
         }
     ]
 
@@ -212,7 +214,14 @@ def test_core_ml_package_is_reused_and_kept_apart_from_onnx_and_other_converters
     assert (first / "Manifest.json").is_file()
     assert not first.with_suffix(".pt").exists()
     assert calls == [
-        {"format": "coreml", "batch": 1, "quantize": 16, "imgsz": 64, "nms": False}
+        {
+            "format": "coreml",
+            "batch": 1,
+            "quantize": 16,
+            "imgsz": 64,
+            "nms": False,
+            "max_det": 300,
+        }
     ]
     assert prepare_onnx(config, OnnxConfig(), 1, InferenceOptions(), cache).parent != (
         first.parent
@@ -220,3 +229,37 @@ def test_core_ml_package_is_reused_and_kept_apart_from_onnx_and_other_converters
     monkeypatch.setattr(prepared_models, "version", lambda _name: "9.1")
     assert prepare_core_ml(config, cache) != first
     assert len(calls) == 3
+
+
+@pytest.mark.parametrize(
+    ("frame_shape", "imgsz", "expected"),
+    [
+        ((720, 1280), 640, (384, 640)),
+        ((608, 1080), 640, (384, 640)),
+        ((480, 640), 640, (480, 640)),
+        ((640, 640), 640, (640, 640)),
+        ((1280, 720), 640, (640, 384)),
+        ((1080, 2560), 640, (288, 640)),
+        ((1080, 1920), 1600, (928, 1600)),
+        ((48, 64), 64, (64, 64)),
+    ],
+)
+def test_core_ml_shape_matches_stride_aligned_letterbox_dimensions(
+    frame_shape, imgsz, expected
+):
+    assert core_ml_shape(frame_shape, imgsz) == expected
+
+
+def test_core_ml_rectangular_export_uses_distinct_cache_and_reuses_square_cache(
+    tmp_path, prepared_checkpoint, monkeypatch
+):
+    source, calls = prepared_checkpoint
+    monkeypatch.setattr(prepared_models, "version", lambda _name: "9.0")
+    config = YoloConfig(model=str(source), imgsz=640)
+    cache = tmp_path / "cache"
+    square = prepare_core_ml(config, cache)
+    assert prepare_core_ml(config, cache, imgsz=(640, 640)) == square
+    wide = prepare_core_ml(config, cache, imgsz=(384, 640))
+    assert wide != square
+    assert prepare_core_ml(config, cache, imgsz=(384, 640)) == wide
+    assert [call["imgsz"] for call in calls] == [640, [384, 640]]

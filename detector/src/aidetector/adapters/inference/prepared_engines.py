@@ -20,10 +20,15 @@ import torch
 from filelock import FileLock
 from ultralytics.utils.downloads import attempt_download_asset
 
-from aidetector.adapters.inference.export_settings import content_key, export_arguments
+from aidetector.adapters.inference.export_settings import (
+    Checkpoint,
+    content_key,
+    export_arguments,
+)
+from aidetector.adapters.inference.model_assets import ultralytics_path
 from aidetector.adapters.inference.onnx import InferenceOptions
 from aidetector.application.ports import ReportStatus, StatusEvent, ignore_status
-from aidetector.configuration import OnnxConfig, YoloConfig
+from aidetector.configuration import OnnxConfig
 
 logger = logging.getLogger(__name__)
 BUILD_TIMEOUT = 1800.0
@@ -51,11 +56,15 @@ class EnginePreparation:
 
     def prepare(
         self,
-        config: YoloConfig,
+        config: Checkpoint,
         onnx: OnnxConfig,
         batch: int,
         options: InferenceOptions,
     ) -> Path | None:
+        # A Jetson's GPU shares the computer's memory with the running detectors,
+        # which leaves a background build too little to find kernels. There the
+        # engine is built before monitoring starts.
+        integrated = torch.cuda.get_device_properties(0).is_integrated
         return prepare_engine(
             config,
             onnx,
@@ -63,7 +72,8 @@ class EnginePreparation:
             options,
             self.cache,
             self._stop,
-            schedule=self._pending.append,
+            schedule=None if integrated else self._pending.append,
+            report_status=self._report_status,
         )
 
     @contextmanager
@@ -138,7 +148,7 @@ def reject_engine(engine: Path, reason: str) -> None:
 
 
 def prepare_engine(
-    config: YoloConfig,
+    config: Checkpoint,
     onnx: OnnxConfig,
     batch: int,
     options: InferenceOptions,
@@ -146,10 +156,11 @@ def prepare_engine(
     stop_requested: Event,
     *,
     schedule: Callable[[Callable[[], Path | None]], None] | None = None,
+    report_status: ReportStatus = ignore_status,
 ) -> Path | None:
     # Resolve stock weights through the SDK. Download/model failures are not
     # optimization failures and must remain visible to the caller.
-    source = Path(attempt_download_asset(config.model))
+    source = Path(attempt_download_asset(ultralytics_path(config.model)))
     arguments = export_arguments(config, onnx, batch, options, "engine")
     arguments["device"] = 0
     # The builder shares this GPU with monitoring. Limit its scratch workspace;
@@ -195,6 +206,12 @@ def prepare_engine(
                 )
                 return None
             reject_engine(engine, "An earlier TensorRT preparation did not complete")
+            report_status(
+                StatusEvent(
+                    "preparing",
+                    message="Optimizing the model for this GPU. This takes several minutes once and is saved for next time…",
+                )
+            )
             try:
                 _build_engine(source, config.task, arguments, engine, stop_requested)
             except (OSError, RuntimeError) as error:
@@ -231,7 +248,11 @@ def _build_engine(source, task, arguments, engine, stop_requested):
         request = pending / "request.json"
         request.write_text(
             json.dumps(
-                {"checkpoint": str(checkpoint), "task": task, "export": arguments}
+                {
+                    "checkpoint": ultralytics_path(checkpoint),
+                    "task": task,
+                    "export": arguments,
+                }
             ),
             encoding="utf-8",
         )

@@ -1,5 +1,5 @@
-"""Find where a place lets its individuals out, on a camera where nobody
-marked it.
+"""Find where a place lets its individuals out, on a camera whose exit is set
+to `"auto"`.
 
 A place says when it lets an individual out and when it identifies the next.
 Between those two the one it let out steps out, and where the camera then
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 from collections import deque
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from math import ceil, hypot
 from typing import Protocol
@@ -31,7 +32,7 @@ GAP = 1.0
 class LettingOut(Protocol):
     """When a place let an individual out and identified the next."""
 
-    def left(self, place: str, after: datetime) -> list[tuple[datetime, str]]: ...
+    def left(self, place: str, after: datetime) -> list[tuple[datetime, str, str]]: ...
 
     def identified(self, place: str, after: datetime) -> datetime | None: ...
 
@@ -107,7 +108,7 @@ class ExitFinder:
         )
         return [
             out
-            for out, _ in outs
+            for out, *_ in outs
             if self._counted < out and out - before <= at <= self._until(out)
         ]
 
@@ -125,7 +126,7 @@ class ExitFinder:
         self._count(horizon)
         counts = self._counts
         over = False
-        for out, _ in self.provider.left(self.place, self._counted):
+        for out, *_ in self.provider.left(self.place, self._counted):
             if self._until(out) > horizon:
                 break
             self._counted, over = out, True
@@ -144,9 +145,10 @@ class ExitFinder:
         if counts.exit is not None:
             counts.recent = []
         self.finding = counts.model_copy(deep=True)
-        if counts.exit is None:
+        if counts.exit is None and _should_log_progress(counts, self.rules):
             # How far it is, for whoever reads the log of a place whose exit
-            # does not get found.
+            # does not get found; quiet after the initial stretch so cameras
+            # that never see the place do not fill the log forever.
             logger.info(
                 "Looking for where an individual comes out of %s: it let out "
                 "%d, at most %d of them were first seen at one spot, and a "
@@ -193,6 +195,17 @@ class ExitFinder:
                 self._seen.setdefault(out, set()).update(cells)
 
 
+def _should_log_progress(counts: Finding, rules: FindingConfig) -> bool:
+    """Log every let-out until `let_out_min`, whenever a candidate point is
+    steady, then at intervals of `let_out_min` up to `recent_max` and
+    `recent_max` thereafter."""
+    if counts.times > 0 or counts.windows <= rules.let_out_min:
+        return True
+    if counts.windows <= rules.recent_max:
+        return counts.windows % rules.let_out_min == 0
+    return counts.windows % rules.recent_max == 0
+
+
 def _since(then: Finding, now: Finding) -> Counted:
     """What was counted between two records of the same counts."""
 
@@ -236,6 +249,24 @@ def _recent_exit(counts: Finding, rules: FindingConfig) -> Point | None:
     return None
 
 
+def _single_component(cells: Sequence[int], columns: int) -> bool:
+    """Whether all qualifying grid cells form one 8-connected cluster."""
+    remaining = {(cell % columns, cell // columns) for cell in cells}
+    stack = [next(iter(remaining))]
+    remaining.remove(stack[0])
+    while stack:
+        col, row = stack.pop()
+        for dc in (-1, 0, 1):
+            for dr in (-1, 0, 1):
+                if dc == 0 and dr == 0:
+                    continue
+                neighbour = (col + dc, row + dr)
+                if neighbour in remaining:
+                    remaining.remove(neighbour)
+                    stack.append(neighbour)
+    return not remaining
+
+
 def _exit(counts: Finding, rules: FindingConfig) -> Point | None:
     """The middle of the cells where a track was first seen in enough of the
     times the place let one out, and far more often then than otherwise."""
@@ -255,7 +286,7 @@ def _exit(counts: Finding, rules: FindingConfig) -> Point | None:
         and counts.inside[cell] / counts.seconds_inside
         >= rules.contrast_min * (counts.outside[cell] + 1) / counts.seconds_outside
     ]
-    if not cells:
+    if not cells or not _single_component(cells, rules.columns):
         return None
     columns = [cell % rules.columns for cell in cells]
     rows = [cell // rules.columns for cell in cells]

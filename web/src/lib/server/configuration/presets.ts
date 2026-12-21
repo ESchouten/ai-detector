@@ -91,13 +91,13 @@ async function updateFollowedPresets(): Promise<void> {
 		const presets = await followedPresets(signal);
 		const ready: DetectorPreset[] = [];
 		for (const preset of newerPresets(await configuration.read(), presets)) {
-			if (await modelAvailable(preset.detector, signal)) ready.push(preset);
+			if (await modelAvailable(preset.detector, signal, DATA_DIRECTORY)) ready.push(preset);
 			else webLog.warn(`The model of preset "${preset.name}" cannot be downloaded now.`);
 		}
 		for (const label of await configuration.followPresets(ready))
 			webLog.info(`Detector "${label}" now has the current settings of its preset.`);
 		const identity = newerIdentity(await configuration.read(), await readIdentities());
-		if (identity && !(await identityAvailable(identity, signal)))
+		if (identity && !(await identityAvailable(identity, signal, DATA_DIRECTORY)))
 			webLog.warn(`The models of identity preset "${identity.name}" cannot be downloaded now.`);
 		else if (identity && (await configuration.followIdentity(identity)))
 			webLog.info(`Identities now have the current settings of preset "${identity.name}".`);

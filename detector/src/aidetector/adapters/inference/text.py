@@ -11,7 +11,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -21,6 +21,9 @@ from aidetector.adapters.inference.onnx import InferenceOptions
 from aidetector.adapters.inference.yolo import open_model
 from aidetector.application.ports import ReportStatus, ignore_status
 from aidetector.configuration import OnnxConfig
+
+if TYPE_CHECKING:
+    from aidetector.adapters.inference.prepared_engines import EnginePreparation
 
 
 @dataclass(frozen=True)
@@ -63,6 +66,7 @@ def open_finder(
     options: InferenceOptions,
     cache_directory: Path,
     report_status: ReportStatus = ignore_status,
+    engines: EnginePreparation | None = None,
 ) -> Generator[TextFinder]:
     """Prepare a text detector and own its model until shutdown. It looks at
     one picture at a time."""
@@ -74,5 +78,6 @@ def open_finder(
         options,
         cache_directory,
         report_status,
+        engines,
     ) as loaded:
         yield TextFinder(loaded, size, confidence, options)

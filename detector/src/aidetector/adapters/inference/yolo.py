@@ -358,7 +358,8 @@ def open_model(
 ) -> Generator[YOLO]:
     """Prepare a model for this installation's accelerator and own its backend
     until shutdown: a checkpoint is converted for it first, unless PyTorch
-    runs it on an NVIDIA graphics card."""
+    runs it on an NVIDIA graphics card, where `engines` may hold a TensorRT
+    engine of it."""
     loaded: YOLO | None = None
     try:
         with _restore_path_classes():

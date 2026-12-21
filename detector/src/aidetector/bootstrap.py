@@ -63,6 +63,7 @@ from aidetector.runtime import DetectorWorker, RunStats, run_detectors
 from aidetector.version import TYPE
 
 if TYPE_CHECKING:
+    from aidetector.adapters.inference.prepared_engines import EnginePreparation
     from aidetector.adapters.inference.yolo import YoloDetector
 
 logger = logging.getLogger(__name__)
@@ -219,6 +220,7 @@ def _open_readers(
     options: InferenceOptions,
     cache_directory: Path,
     report_status: ReportStatus,
+    engines: "EnginePreparation | None",
     resources: ExitStack,
 ) -> dict[str, TextReader]:
     """The readers, their models opened on this installation's accelerator."""
@@ -243,6 +245,7 @@ def _open_readers(
                     options,
                     cache_directory,
                     report_status,
+                    engines,
                 )
             ),
             files[name][1],
@@ -550,6 +553,7 @@ def run_application(
                 options,
                 data_directory / "models" / "prepared",
                 report_status,
+                engines,
                 resources,
             ),
             data_directory,

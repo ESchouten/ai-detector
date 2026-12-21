@@ -13,6 +13,9 @@ if TYPE_CHECKING:
 
 type CompressImage = Callable[[NDArray[np.uint8]], bytes]
 
+type Pixels = NDArray[np.uint8]
+"""A picture's borrowed read-only uint8 H×W×3 BGR pixels."""
+
 
 @dataclass(frozen=True)
 class BoundingBox:

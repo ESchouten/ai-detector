@@ -510,6 +510,10 @@ class ReaderConfig(_ConfigModel):
         "given. With an empty list it reads none and its models are not opened.",
     )
 
+    def reads(self, source: str) -> bool:
+        """Whether it reads the pictures of this camera source."""
+        return self.cameras is None or source in self.cameras
+
     @field_validator("pattern")
     @classmethod
     def regular_expression(cls, value: str | None) -> str | None:

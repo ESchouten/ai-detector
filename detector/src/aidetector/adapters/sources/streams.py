@@ -1,7 +1,7 @@
 import logging
 import math
 from collections import deque
-from collections.abc import Generator
+from collections.abc import Collection, Generator
 from contextlib import contextmanager
 from datetime import datetime
 from threading import Condition, Event, Thread
@@ -9,6 +9,8 @@ from time import monotonic
 from typing import Protocol
 
 import cv2
+import numpy as np
+from numpy.typing import NDArray
 
 from aidetector.adapters.diagnostics import resource_label
 from aidetector.adapters.media.images import even_width, shrink_image
@@ -79,14 +81,23 @@ class StreamSource:
     """One detector's bounded subscription to shared live captures."""
 
     def __init__(
-        self, sources: tuple[str, ...], width: int, retention: int, interval: float
+        self,
+        sources: tuple[str, ...],
+        width: int,
+        retention: int,
+        interval: float,
+        whole: Collection[str] = (),
     ):
+        """The sources in `whole` also give each sample's picture as the
+        camera gave it."""
         self.sources = sources
         self.width = width
         self.retention = retention
         self.interval = interval
+        self.whole = frozenset(whole)
         self._condition = Condition()
         self._frames: dict[str, deque[Frame]] = {}
+        self._originals: dict[str, NDArray[np.uint8]] = {}
         self._between: dict[str, deque[Frame]] = {}
         self._next_keep = dict.fromkeys(sources, 0.0)
         self._next_sample = dict.fromkeys(sources, 0.0)
@@ -119,6 +130,8 @@ class StreamSource:
                 between
             )
             between.clear()
+            if source in self.whole:
+                self._originals[source] = frame.original.image
             self._condition.notify()
 
     def fail(self, error: Exception) -> None:
@@ -152,11 +165,12 @@ class StreamSource:
                         source: tuple(frames) for source, frames in self._frames.items()
                     }
                     self._frames.clear()
+                    originals, self._originals = self._originals, {}
                 advance_to = max(
                     (frames[-1].date for frames in snapshot.values()),
                     default=datetime.now(),
                 )
-                yield SourceBatch(snapshot, advance_to)
+                yield SourceBatch(snapshot, advance_to, originals=originals)
         finally:
             self.close()
 
@@ -188,6 +202,7 @@ class StreamSource:
             self._closed = True
             self._frames.clear()
             self._between.clear()
+            self._originals.clear()
             self._condition.notify_all()
 
 
@@ -204,9 +219,14 @@ class StreamPool:
         self._threads: list[Thread] = []
 
     def subscribe(
-        self, sources: tuple[str, ...], width: int, retention: int, interval: float
+        self,
+        sources: tuple[str, ...],
+        width: int,
+        retention: int,
+        interval: float,
+        whole: Collection[str] = (),
     ) -> StreamSource:
-        subscription = StreamSource(sources, width, retention, interval)
+        subscription = StreamSource(sources, width, retention, interval, whole)
         for source in sources:
             self._subscribers.setdefault(source, []).append(subscription)
         return subscription

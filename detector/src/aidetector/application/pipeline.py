@@ -129,13 +129,19 @@ class DetectionPipeline:
                 for source, frames in batch.frames.items()
             ]
             for event in snapshots:
-                self.publish_observation(event.source, event.observations[-1])
+                self.publish_observation(
+                    event.source,
+                    event.observations[-1],
+                    batch.originals.get(event.source),
+                )
                 self.report_status(StatusEvent("processed", event.source))
             return snapshots
         completed: list[DetectionEvent] = []
         if batch.frames:
             for source, observations in self.detector.detect(batch.frames).items():
-                self.publish_observation(source, observations[-1])
+                self.publish_observation(
+                    source, observations[-1], batch.originals.get(source)
+                )
                 self.report_status(StatusEvent("inference", source))
                 if self.assemble_events:
                     completed.extend(

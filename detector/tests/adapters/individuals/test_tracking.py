@@ -36,6 +36,8 @@ from tests.adapters.individuals.helpers import (
     GREY,
     PLACES,
     SOURCE,
+    TAG,
+    WHITE,
     _done_sighting,
     _observe_span,
     _quadrant_event,
@@ -673,6 +675,31 @@ def test_a_reader_reads_only_the_cameras_it_is_given(tmp_path, monkeypatch):
     register.flush()
     read = here.identity(SOURCE, 1)
     assert read is not None and read.name == "5359"
+
+
+def test_a_reader_reads_the_picture_as_the_camera_gave_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(tracking_module, "LOOKING", 0)
+    register = register_of(tmp_path, tags="5359")
+    identifier = TrackIdentifier(register)
+    # The cow is followed in a shrunk picture, which shows no tag; the
+    # picture the camera gave, twice as large, does.
+    x1, y1, x2, y2 = (2 * side for side in TAG)
+    for second in range(8):
+        seen = observation(1, second, [(1, "412", COW)])
+        original = cv2.resize(seen.image, None, fx=2, fy=2)
+        original[y1:y2, x1:x2] = WHITE
+        identifier.observe(SOURCE, seen, original)
+        register.flush()
+
+    named = identifier.identity(SOURCE, 1)
+    assert named is not None
+    assert named.name == "5359"
+    # What is kept of the read is of that picture: her box in it, and in
+    # that the word.
+    record, _ = tags_of(register, named)
+    assert record.box == (14, 14, 170, 66)
+    folder = register.sightings / named.sighting
+    assert cv2.imread(str(folder / "read-ear-tag-picture.jpg")).shape[:2] == (320, 400)
 
 
 def test_tags_are_not_looked_for_without_a_reader(tmp_path):

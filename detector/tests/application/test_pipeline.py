@@ -81,7 +81,9 @@ def test_observation_callback_receives_the_analyzed_frame_before_event_completio
     pipeline = DetectionPipeline(
         ScoringDetector(),
         EventPolicy(min_frames=3),
-        publish_observation=lambda source, result: published.append((source, result)),
+        publish_observation=lambda source, result, _: published.append(
+            (source, result)
+        ),
     )
     frame = Frame(datetime(2026, 1, 1), np.zeros((8, 8, 3), dtype=np.uint8))
 
@@ -94,12 +96,31 @@ def test_observation_callback_receives_the_analyzed_frame_before_event_completio
     assert result.confidence == {"cow": 0.9}
 
 
+def test_observation_callback_receives_the_picture_a_source_kept_as_the_camera_gave_it():
+    published = []
+    pipeline = DetectionPipeline(
+        ScoringDetector(),
+        publish_observation=lambda source, _, original: published.append(
+            (source, original)
+        ),
+    )
+    frame = Frame(datetime(2026, 1, 1), np.zeros((8, 8, 3), dtype=np.uint8))
+    whole = np.zeros((16, 16, 3), dtype=np.uint8)
+
+    pipeline.process(
+        SourceBatch({"pen": (frame,), "yard": (frame,)}, originals={"pen": whole})
+    )
+
+    assert published == [("pen", whole), ("yard", None)]
+    assert published[0][1] is whole
+
+
 def test_followed_classes_stay_live_without_opening_an_event():
     live = []
     pipeline = DetectionPipeline(
         ScoringDetector(),
         EventPolicy(min_frames=1),
-        publish_observation=lambda source, observation: live.append(observation),
+        publish_observation=lambda source, observation, _: live.append(observation),
         followed=frozenset({"cow"}),
     )
     frame = Frame(datetime(2026, 1, 1), np.zeros((8, 8, 3), dtype=np.uint8))
@@ -111,7 +132,7 @@ def test_followed_classes_stay_live_without_opening_an_event():
 def test_snapshot_pipeline_publishes_without_fabricating_detections():
     published = []
     pipeline = DetectionPipeline(
-        publish_observation=lambda source, result: published.append(result)
+        publish_observation=lambda source, result, _: published.append(result)
     )
     frame = Frame(datetime(2026, 1, 1), np.zeros((8, 8, 3), dtype=np.uint8))
 
@@ -128,7 +149,9 @@ def test_pipeline_without_event_assembly_publishes_observations_without_retainin
     pipeline = DetectionPipeline(
         ScoringDetector(),
         EventPolicy(min_frames=1),
-        publish_observation=lambda source, result: published.append((source, result)),
+        publish_observation=lambda source, result, _: published.append(
+            (source, result)
+        ),
         assemble_events=False,
     )
     frame = Frame(datetime(2026, 1, 1), np.zeros((8, 8, 3), dtype=np.uint8))

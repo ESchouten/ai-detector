@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from contextlib import ExitStack
 from dataclasses import replace
 from functools import cache, partial
@@ -35,7 +35,11 @@ from aidetector.adapters.inference.onnx import (
 )
 from aidetector.adapters.live_preview import LivePreview
 from aidetector.adapters.media.event_media import EventMedia
-from aidetector.adapters.media.images import EVENT_FRAME_JPEG_QUALITY, encode_jpeg
+from aidetector.adapters.media.images import (
+    EVENT_FRAME_JPEG_QUALITY,
+    Image,
+    encode_jpeg,
+)
 from aidetector.adapters.sources.files import FileSource
 from aidetector.adapters.sources.streams import StreamPool, StreamSource
 from aidetector.application.delivery import Destination, EventDelivery
@@ -89,20 +93,49 @@ def build_source(
     directory: Path,
     streams: StreamPool,
     report_status: ReportStatus = ignore_status,
+    whole: Collection[str] = (),
 ) -> FileSource | StreamSource:
+    """The sources in `whole` also give their pictures as the camera gave
+    them, before they were shrunk to `frames_width`."""
     if source_kind(settings.source[0]) != "stream":
+        resolved = _resolved_sources(settings, directory)
         return FileSource(
-            _resolved_sources(settings, directory),
+            resolved,
             width=settings.frames_width,
             interval=settings.interval,
             report_status=report_status,
+            whole=[
+                source
+                for configured, source in zip(settings.source, resolved, strict=True)
+                if configured in whole
+            ],
         )
     return streams.subscribe(
         settings.source,
         width=settings.frames_width,
         retention=settings.frame_retention,
         interval=settings.interval,
+        whole=whole,
     )
+
+
+def _read_sources(
+    individuals: IndividualsConfig | None, settings: DetectorConfig
+) -> list[str]:
+    """The detector's cameras whose pictures a reader reads. What is read is
+    small, so a reader gets those pictures as the camera gave them."""
+    if (
+        individuals is None
+        or settings.yolo is None
+        or not settings.yolo.outlines_tracks
+    ):
+        return []
+    readers = individuals.providers.readers.values()
+    return [
+        source
+        for source in settings.detection.source
+        if any(rules.reads(source) for rules in readers)
+    ]
 
 
 def _resolved_sources(settings: SourceConfig, directory: Path) -> tuple[str, ...]:
@@ -365,8 +398,7 @@ def _identifiers(
                 resolved: [
                     name
                     for name, reader in register.readers.items()
-                    if reader.rules.cameras is None
-                    or configured in reader.rules.cameras
+                    if reader.rules.reads(configured)
                 ]
                 for configured, resolved in cameras
             },
@@ -391,16 +423,16 @@ def _publisher(
 ) -> PublishObservation:
     """Live pictures for viewers, and every track for recognising individuals."""
     show = (
-        preview.observer(rule_id, sources, identifier)
-        if preview is not None
-        else ignore_observation
+        preview.observer(rule_id, sources, identifier) if preview is not None else None
     )
-    if identifier is None:
-        return show
+    if identifier is None and show is None:
+        return ignore_observation
 
-    def publish(source: str, observation: Observation) -> None:
-        identifier.observe(source, observation)
-        show(source, observation)
+    def publish(source: str, observation: Observation, original: Image | None) -> None:
+        if identifier is not None:
+            identifier.observe(source, observation, original)
+        if show is not None:
+            show(source, observation)
 
     return publish
 
@@ -635,7 +667,11 @@ def run_application(
             )
             rule_status = _rule_reporter(report_status, f"detector-{index}")
             source = build_source(
-                settings.detection, config_directory, streams, report_status
+                settings.detection,
+                config_directory,
+                streams,
+                report_status,
+                _read_sources(config.individuals, settings),
             )
             resources.callback(source.close)
             detector: ObjectDetector | None = None

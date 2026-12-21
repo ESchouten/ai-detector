@@ -765,27 +765,23 @@ class VisitConfig(_ConfigModel):
     )
     covered_max: Probability = Field(
         description="Share of its box that may lie inside the outlines of "
-        "others on a picture that is kept; one without an outline counts with "
-        "its box. A picture with more of it under another is taken and not "
-        "kept: it only says whether the track still shows the same individual.",
+        "others on a picture; one without an outline counts with its box.",
     )
     lost_max: Duration = Field(
-        description="Seconds after a followed track was last seen in which a "
-        "new track can go on under its name and with its pictures: a tracker "
-        "may give an individual a new number. Only with a model that "
-        "recognises; without one a new track is never taken for a lost one.",
+        description="Seconds after a track was lost in which a new one may be "
+        "taken to show the same individual, with its name and its pictures: a "
+        "tracker may give an individual a new number. Only with a model that "
+        "recognises.",
     )
     lost_same_min: Probability = Field(
-        description="How like one of that track's pictures the new track's "
-        "first picture has to be for it, as the model that recognises sees "
-        "them, as cosine likeness. It asks more "
-        "than `same_min`: a track says by itself that it is still the same "
-        "individual, and a new one beside it does not.",
+        description="How alike the most alike pictures of the two have to be "
+        "for it, as the model that recognises sees them, as cosine likeness. "
+        "It asks more than `same_min`: a track says by itself that it is still "
+        "the same individual, and a new one does not.",
     )
     lost_distance_max: Probability = Field(
-        description="How far from where the track was last seen such a new "
-        "track may appear, between their boxes' centres, as a share of the "
-        "picture's diagonal.",
+        description="How far from where the one was lost the other may appear, "
+        "between their boxes' centres, as a share of the picture's diagonal.",
     )
     end_away: PositiveDuration = Field(
         description="Seconds out of sight after which the following ends."

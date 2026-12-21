@@ -1,9 +1,13 @@
 import { error, type RequestHandler } from '@sveltejs/kit';
+import path from 'node:path';
+import { DATA_DIRECTORY } from '$lib/server/application-paths';
 import { configuration } from '$lib/server/configuration';
 import { createPictureStream } from '$lib/server/camera-pictures';
 import { cameraSoftwareMissing } from '$lib/server/cameras/connection';
 import { getFfmpegPathWithFallback } from '$lib/server/ffmpeg';
+import { createLivePictureStream } from '$lib/server/live-preview';
 import { previews } from '$lib/server/preview-pool';
+import { sourceKey } from '$lib/server/source-key';
 
 export const GET: RequestHandler = async ({ url, request }) => {
 	const { app } = await configuration.read();
@@ -17,7 +21,13 @@ export const GET: RequestHandler = async ({ url, request }) => {
 	return new Response(
 		createPictureStream(
 			cameras,
-			(source, signal) => previews.open(source, executable, signal),
+			(source, signal) =>
+				createLivePictureStream(
+					path.join(DATA_DIRECTORY, 'live'),
+					sourceKey(source, DATA_DIRECTORY),
+					(stopped) => previews.open(source, executable, stopped),
+					signal
+				),
 			request.signal
 		),
 		{

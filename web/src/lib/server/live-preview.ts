@@ -1,4 +1,4 @@
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import * as v from 'valibot';
 import writeFileAtomic from 'write-file-atomic';
@@ -57,7 +57,9 @@ function targetKey(target: PreviewTarget): string {
 const sessionSchema = v.object({
 	version: v.literal(1),
 	runId: v.string(),
-	updatedAt: v.pipe(v.string(), v.isoTimestamp())
+	updatedAt: v.pipe(v.string(), v.isoTimestamp()),
+	/** The cameras whose pictures the detector shows: those it reads itself. */
+	pictures: v.optional(v.array(v.string()), [])
 });
 
 interface Lease {
@@ -260,4 +262,117 @@ export function createCameraOverlayStream(
 			return close(true);
 		}
 	});
+}
+
+/** A running detector's session is this recent, in milliseconds. */
+const SESSION_FRESH_MS = 6000;
+/** How long a camera's next picture is waited for, like the camera's own preview does. */
+const FIRST_PICTURE_MS = 20_000;
+const NEXT_PICTURE_MS = 8000;
+const PICTURE_POLL_MS = 100;
+
+/**
+ * A camera's live pictures. While the running detector reads the camera, they are the pictures
+ * it shows, so the camera has only one connection: some cameras allow no second stream, and
+ * each connection decodes the whole stream again. Otherwise `openCamera` connects to it.
+ */
+export function createLivePictureStream(
+	directory: string,
+	sourceKey: string,
+	openCamera: (signal: AbortSignal) => ReadableStream<Uint8Array>,
+	signal: AbortSignal
+): ReadableStream<Uint8Array> {
+	const file = path.join(directory, 'pictures', `${sourceKey}.jpg`);
+	let lease: ReturnType<typeof acquireLease> | undefined;
+	let camera: { reader: ReadableStreamDefaultReader<Uint8Array>; stop: AbortController } | undefined;
+	let checkedAt = 0;
+	let shared = false;
+	let shownAt = 0;
+	let waitingSince = Date.now();
+	let ended = false;
+
+	async function detectorShows() {
+		if (Date.now() - checkedAt < 1000) return shared;
+		const session = await readSession(directory).catch(() => null);
+		shared =
+			!!session &&
+			Date.now() - Date.parse(session.updatedAt) <= SESSION_FRESH_MS &&
+			session.pictures.includes(sourceKey);
+		checkedAt = Date.now();
+		return shared;
+	}
+
+	/** The detector's newest picture, when it is newer than the one shown. */
+	async function newPicture() {
+		try {
+			const { mtimeMs } = await stat(file);
+			if (mtimeMs <= shownAt || Date.now() - mtimeMs > NEXT_PICTURE_MS) return null;
+			const picture = await readFile(file);
+			shownAt = mtimeMs;
+			return picture.length ? new Uint8Array(picture) : null;
+		} catch {
+			// Not written yet, or replaced at this moment.
+			return null;
+		}
+	}
+
+	function stopCamera() {
+		camera?.stop.abort();
+		void camera?.reader.cancel().catch(() => undefined);
+		camera = undefined;
+	}
+
+	async function end() {
+		if (ended) return;
+		ended = true;
+		stopCamera();
+		await lease?.release();
+	}
+
+	return new ReadableStream<Uint8Array>(
+		{
+			start() {
+				lease = acquireLease(path.join(directory, 'leases', `${sourceKey}.json`));
+			},
+			async pull(controller) {
+				try {
+					while (!signal.aborted && !ended) {
+						if (await detectorShows()) {
+							stopCamera();
+							const picture = await newPicture();
+							if (picture) {
+								waitingSince = Date.now();
+								controller.enqueue(picture);
+								return;
+							}
+							if (Date.now() - waitingSince > (shownAt ? NEXT_PICTURE_MS : FIRST_PICTURE_MS))
+								break;
+							await new Promise((resolve) => setTimeout(resolve, PICTURE_POLL_MS));
+							continue;
+						}
+						if (!camera) {
+							const stop = new AbortController();
+							camera = {
+								stop,
+								reader: openCamera(AbortSignal.any([signal, stop.signal])).getReader()
+							};
+						}
+						const { value, done } = await camera.reader.read();
+						if (done) break;
+						waitingSince = Date.now();
+						controller.enqueue(value);
+						return;
+					}
+				} catch (error) {
+					await end();
+					controller.error(error);
+					return;
+				}
+				await end();
+				controller.close();
+			},
+			cancel: end
+		},
+		{ highWaterMark: 0 }
+	);
 }

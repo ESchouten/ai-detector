@@ -505,8 +505,8 @@ def run_application(
             for configured in rule.detection.source
         )
         followers: dict[str, TrackIdentifier] = {}
-        streams = StreamPool(report_status)
         preview = LivePreview(data_directory / "live") if live_preview else None
+        streams = StreamPool(report_status, preview)
         compress_frame = partial(encode_jpeg, quality=EVENT_FRAME_JPEG_QUALITY)
         workers: list[DetectorWorker] = []
         for index, settings in enumerate(config.detectors, start=1):
@@ -636,6 +636,7 @@ def run_application(
             )
         health = Healthcheck(config.health) if config.health is not None else None
         if preview is not None:
+            preview.picture(streams.sources)
             resources.enter_context(preview.open())
         resources.enter_context(streams.open())
         report_status(StatusEvent("ready"))

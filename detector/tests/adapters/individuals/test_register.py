@@ -285,12 +285,12 @@ def floor(count):
 
 def test_what_was_found_is_kept_beside_what_others_found(tmp_path):
     register, other = register_of(tmp_path), register_of(tmp_path)
-    register.keep_finding("camera", "Robot 1", Finding(windows=3))
-    other.keep_finding("camera", "Robot 2", Finding(windows=4))
+    register.keep_finding("camera", "Robot 1", Finding(times=3))
+    other.keep_finding("camera", "Robot 2", Finding(times=4))
     register.keep_floors([("a", "b", floor(1))])
     other.keep_floors([("a", "c", floor(2)), ("a", "b", floor(3))])
     assert {
-        place: found.windows for place, found in register.findings()["camera"].items()
+        place: found.times for place, found in register.findings()["camera"].items()
     } == {"Robot 1": 3, "Robot 2": 4}
     assert register.floors() == {"a": {"b": floor(3), "c": floor(2)}}
 

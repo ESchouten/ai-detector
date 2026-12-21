@@ -134,7 +134,8 @@ def test_what_a_place_counts_to_find_its_exit_is_kept_for_the_next_run(tmp_path)
     )
     kept = register.findings()[SOURCE]["Robot 1"]
     # The cell she was first seen in and the eight around it.
-    assert (kept.windows, sum(kept.hits), kept.exit) == (1, 9, None)
+    assert [len(let_out.hits) for let_out in kept.let_outs] == [9]
+    assert kept.exit is None
 
     # Only that place's is written, over the file as it is: a person may
     # have had another place's taken out to have it found again.

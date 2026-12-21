@@ -153,17 +153,20 @@ class PlacesFile(BaseModel):
     places: dict[str, dict[str, Tally]] = {}
 
 
-class Counted(BaseModel):
+class LetOut(BaseModel):
     """What a detector counted from one time a place had let an individual
-    out until the next: the same counts as a `Finding` holds in all, with
-    only the cells that counted."""
+    out until the next, by cell of the picture, row after row."""
 
     model_config = ConfigDict(extra="forbid")
 
-    windows: int
-    hits: dict[int, int] = {}
+    # The cells an individual was first seen in or beside as the place let
+    # this one out.
+    hits: list[int] = []
+    # How many were first seen in or beside each cell in the times the place
+    # let one out, and how many in the rest of the time.
     inside: dict[int, int] = {}
     outside: dict[int, int] = {}
+    # How long those times lasted together, and the rest of the time.
     seconds_inside: float = 0.0
     seconds_outside: float = 0.0
 
@@ -174,6 +177,8 @@ class Finding(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    columns: int = 0
+    rows: int = 0
     # The point, as fractions of the picture's width and height.
     exit: tuple[float, float] | None = None
     # Where it was found when the place last let one out, and how many times
@@ -181,20 +186,8 @@ class Finding(BaseModel):
     # enough.
     seen: tuple[float, float] | None = None
     times: int = 0
-    # How many individuals the place let out while the camera was watched.
-    windows: int = 0
-    # Per cell of the picture, row after row: in how many of those times an
-    # individual was first seen there, and how many were first seen there in
-    # those times and in the rest of the time.
-    hits: list[int] = []
-    inside: list[int] = []
-    outside: list[int] = []
-    # How long those times lasted together, and the rest of the time.
-    seconds_inside: float = 0.0
-    seconds_outside: float = 0.0
-    # The same per time the place let one out, for the last of those times,
-    # oldest first: the exit also shows in the last of them alone.
-    recent: list[Counted] = []
+    # The last times the place let one out, oldest first, until it is found.
+    let_outs: list[LetOut] = []
 
 
 class ExitsFile(BaseModel):

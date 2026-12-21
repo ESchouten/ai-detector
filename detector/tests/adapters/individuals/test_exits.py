@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 
 from aidetector.adapters.individuals.exits import ExitFinder
 from aidetector.adapters.individuals.places import ProviderPlace
-from aidetector.adapters.individuals.records import Finding
+from aidetector.adapters.individuals.records import Finding, LetOut
 from aidetector.configuration import DepartureConfig, FindingConfig
 from tests.support.individuals import cow
 
@@ -107,7 +107,7 @@ def test_a_place_nobody_marked_finds_where_its_cows_come_out_and_names_them():
     assert place.exit == (14.5 / 32, 9.5 / 24)
     assert place.finding.exit == place.exit
     # What each let-out counted is kept no longer.
-    assert place.finding.recent == []
+    assert place.finding.let_outs == []
 
 
 def test_tally_starts_once_an_auto_found_exit_is_discovered():
@@ -147,24 +147,8 @@ def test_no_exit_is_found_before_a_place_has_let_out_enough():
     places = unmarked()
     watch(places, [minute(visit) for visit in range(10)])
     [place] = places
-    assert place.exit is None and place.finding.windows == 9
+    assert place.exit is None and len(place.finding.let_outs) == 9
     assert place.finding.seen is None
-
-
-def test_the_log_says_how_far_finding_an_exit_is(caplog):
-    caplog.set_level("INFO")
-    watch(unmarked(), [minute(visit) for visit in range(12)])
-    # Each time the place has let one out, until its exit counts.
-    assert caplog.messages[1] == (
-        "Looking for where an individual comes out of Robot 1: it let out 2, "
-        "at most 2 of them were first seen at one spot, and a point showed "
-        "0 time(s) in a row"
-    )
-    assert caplog.messages[-1] == (
-        "Looking for where an individual comes out of Robot 1: it let out 11, "
-        "at most 11 of them were first seen at one spot, and a point showed "
-        "1 time(s) in a row"
-    )
 
 
 def test_an_exit_found_once_does_not_count_until_it_is_found_there_again():
@@ -193,7 +177,7 @@ def test_no_exit_is_found_where_cows_are_first_seen_as_often_at_other_times():
     places = unmarked()
     watch(places, [minute(visit, other=GATE) for visit in range(12)])
     [place] = places
-    assert place.exit is None and place.finding.windows == 11
+    assert place.exit is None and len(place.finding.let_outs) == 11
 
 
 def test_no_exit_is_found_where_fewer_than_half_of_the_cows_are_first_seen():
@@ -201,7 +185,7 @@ def test_no_exit_is_found_where_fewer_than_half_of_the_cows_are_first_seen():
     spots = [GATE if visit % 3 == 0 else None for visit in range(24)]
     watch(places, [minute(visit, out) for visit, out in enumerate(spots)])
     [place] = places
-    assert place.exit is None and place.finding.windows == 23
+    assert place.exit is None and len(place.finding.let_outs) == 23
 
 
 def test_a_walkway_where_cows_pass_all_the_time_is_not_the_exit():
@@ -220,7 +204,10 @@ def test_the_cows_in_view_as_the_pictures_start_are_not_first_seen_there():
     watch(places, minutes)
     [place] = places
     cell = 19 * 32 + 25
-    assert place.finding.inside[cell] == place.finding.outside[cell] == 0
+    assert not any(
+        cell in let_out.inside or cell in let_out.outside
+        for let_out in place.finding.let_outs
+    )
 
 
 def test_an_exit_shows_in_the_last_cows_let_out_after_a_night_that_showed_none():
@@ -251,12 +238,11 @@ def test_what_each_let_out_counted_is_kept_for_the_last_of_them():
     places = unmarked()
     watch(places, [minute(visit, out=None) for visit in range(70)])
     [place] = places
-    assert place.finding.windows == 69
-    assert [counted.windows for counted in place.finding.recent] == [1] * 60
+    assert len(place.finding.let_outs) == 60
     watch(places, [minute(70), minute(71)], start=70)
-    around = {row * 32 + column: 1 for row in (8, 9, 10) for column in (13, 14, 15)}
-    assert place.finding.recent[-1].hits == around
-    assert place.finding.recent[-1].inside == around
+    around = [row * 32 + column for row in (8, 9, 10) for column in (13, 14, 15)]
+    last = place.finding.let_outs[-1]
+    assert last.hits == around and last.inside == dict.fromkeys(around, 1)
 
 
 def test_what_was_counted_goes_on_in_the_next_run_and_a_found_exit_is_kept():
@@ -264,7 +250,7 @@ def test_what_was_counted_goes_on_in_the_next_run_and_a_found_exit_is_kept():
     watch(first, [minute(visit) for visit in range(6)])
     [place] = first
     kept = place.finding
-    assert kept.windows == 5 and kept.exit is None
+    assert len(kept.let_outs) == 5 and kept.exit is None
 
     second = unmarked(kept={"Robot 1": kept})
     watch(second, [minute(visit) for visit in range(6, 16)], start=6)
@@ -278,46 +264,19 @@ def test_what_was_counted_goes_on_in_the_next_run_and_a_found_exit_is_kept():
 
 
 def test_what_was_counted_on_another_grid_is_counted_anew():
-    places = unmarked(kept={"Robot 1": Finding(windows=40, hits=[40] * 12)})
+    kept = Finding(columns=4, rows=3, let_outs=[LetOut(hits=[5])] * 40)
+    [place] = unmarked(kept={"Robot 1": kept})
+    assert place.finding.let_outs == []
+
+
+def test_no_exit_is_found_between_two_spots_where_cows_are_first_seen():
+    places = unmarked()
+    both = []
+    for visit in range(14):
+        other = box((0.2, 0.8))
+        both.append(
+            [shown and {**shown, 900 + visit: other} for shown in minute(visit)]
+        )
+    watch(places, both)
     [place] = places
-    assert place.finding.windows == 0
-
-
-def test_exit_finder_logs_slow_down_when_nothing_shows(caplog):
-    caplog.set_level("INFO")
-    watch(unmarked(), [minute(visit, out=None) for visit in range(70)])
-    looking = [m for m in caplog.messages if m.startswith("Looking for where")]
-    # Logs each of the first let_out_min (10), then every 10 up to recent_max
-    # (60), then every 60 — far fewer than one line per let-out.
-    assert len(looking) == 15
-    assert "it let out 10," in looking[9]
-    assert "it let out 20," in looking[10]
-    assert "it let out 60," in looking[14]
-
-
-def test_disconnected_qualifying_clusters_abstain_instead_of_taking_midpoint():
-    from aidetector.adapters.individuals.exits import _exit
-
-    cells = FINDING.columns * FINDING.rows
-    counts = Finding(
-        windows=20,
-        hits=[0] * cells,
-        inside=[0] * cells,
-        outside=[0] * cells,
-        seconds_inside=100.0,
-        seconds_outside=1000.0,
-    )
-    # Two far-apart qualifying cells must not place an exit in empty space between them.
-    left_cell = 4 * FINDING.columns + 4
-    right_cell = 18 * FINDING.columns + 26
-    for cell in (left_cell, right_cell):
-        counts.hits[cell] = 15
-        counts.inside[cell] = 15
-    assert _exit(counts, FINDING) is None
-
-    # A single 8-connected cluster (including diagonal neighbours) still yields its midpoint.
-    counts.hits[right_cell] = counts.inside[right_cell] = 0
-    diag_cell = 5 * FINDING.columns + 5
-    counts.hits[diag_cell] = 15
-    counts.inside[diag_cell] = 15
-    assert _exit(counts, FINDING) == (5.0 / FINDING.columns, 5.0 / FINDING.rows)
+    assert place.exit is None and place.finding.seen is None

@@ -321,7 +321,7 @@ export type ContrastMin = number;
  */
 export type RecentMin = number;
 /**
- * And among at most this many of them.
+ * And among at most this many of them; no more are kept.
  */
 export type RecentMax = number;
 /**

@@ -657,7 +657,9 @@ class FindingConfig(_ConfigModel):
         "the place let out alone, from this many on: a camera that saw none "
         "of them come out for a night finds it the next day all the same."
     )
-    recent_max: PositiveInt = Field(description="And among at most this many of them.")
+    recent_max: PositiveInt = Field(
+        description="And among at most this many of them; no more are kept."
+    )
     found_min: PositiveInt = Field(
         description="How many times in a row, each after the place let "
         "another one out, the exit must be found before it counts."

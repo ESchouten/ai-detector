@@ -530,7 +530,7 @@
           "type": "integer"
         },
         "recent_max": {
-          "description": "And among at most this many of them.",
+          "description": "And among at most this many of them; no more are kept.",
           "exclusiveMinimum": 0,
           "title": "Recent Max",
           "type": "integer"

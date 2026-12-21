@@ -72,6 +72,7 @@ from aidetector.configuration import IndividualsConfig
 
 logger = logging.getLogger(__name__)
 _DEFAULT_CALIBRATE = calibrate
+_DEFAULT_FIND_OUTLIERS = find_outliers
 SIGHTING_CROPS = QUERY_CROPS_MAX
 # Until at least CROSS_DAY_SHARE of asking (individual, calendar-day)
 # appearances belong to individuals seen on two or more calendar days (with at
@@ -115,6 +116,7 @@ PERSON = "person"
 
 
 _ColourKey = tuple[str, tuple[tuple[str, str, bool, bool, int, int], ...]]
+_OutlierKey = tuple[str, tuple[tuple[str, str, str, bool, int], ...]]
 
 
 @dataclass(frozen=True)
@@ -308,6 +310,33 @@ def _quarantine(
         suffix,
     )
     return [sighting for sighting in raw if sighting.id not in dropped], outliers
+
+
+def _quarantine_cached(
+    raw: Sequence[NamedSighting],
+    provided: Collection[str],
+    key: _OutlierKey,
+    cached: tuple[_OutlierKey, list[Outlier]] | None,
+    kind: str = "",
+) -> tuple[
+    list[NamedSighting], list[Outlier], tuple[_OutlierKey, list[Outlier]] | None
+]:
+    """Reuse cached outlier results when non-`later` inputs are unchanged."""
+    if (
+        find_outliers is _DEFAULT_FIND_OUTLIERS
+        and cached is not None
+        and cached[0] == key
+    ):
+        outliers = cached[1]
+        dropped = {item.id for item in outliers}
+        return (
+            [sighting for sighting in raw if sighting.id not in dropped],
+            outliers,
+            cached,
+        )
+    clean, outliers = _quarantine(raw, provided, kind)
+    next_cache = (key, outliers) if find_outliers is _DEFAULT_FIND_OUTLIERS else cached
+    return clean, outliers, next_cache
 
 
 def _joint_threshold(
@@ -590,16 +619,7 @@ class Register:
         self.sides = _Spare(self._work, report_failure)
         self._reading = ThreadPoolExecutor(1, thread_name_prefix="individuals-read")
         self.reading = _Spare(self._reading, _report_reading_failure)
-        # The later pictures of named sightings, and parsed records/embeddings
-        # cached in memory so periodic reloads avoid reading every file again.
-        self._later: dict[str, NDArray[np.float32]] = {}
-        self._records: dict[str, SightingRecord] = {}
-        self._monochrome: dict[str, bool] = {}
-        self._cached_vectors: dict[str, NDArray[np.float32]] = {}
-        self._cached_gray: dict[str, tuple[NDArray[np.float32], bool]] = {}
-        self._cache_rev = 0
-        self._vectors_rev: dict[str, int] = {}
-        self._later_rev: dict[str, int] = {}
+        self._init_caches()
         self._richer = 0
         # Background threshold recomputation (for large galleries), and lazy
         # greyscale gallery builds for monochrome infrared matching on a
@@ -628,6 +648,22 @@ class Register:
         self._tidied = self._started
         self._dirty = False
         self._held: dict[str, float] = {}
+
+    def _init_caches(self) -> None:
+        # The later pictures of named sightings, and parsed records/embeddings
+        # cached in memory so periodic reloads avoid reading every file again.
+        self._later: dict[str, NDArray[np.float32] | None] = {}
+        self._records: dict[str, SightingRecord] = {}
+        self._monochrome: dict[str, bool] = {}
+        self._cached_vectors: dict[str, NDArray[np.float32]] = {}
+        self._cached_gray: dict[str, tuple[NDArray[np.float32], bool]] = {}
+        self._cached_likeness: dict[str, tuple[str, NDArray[np.float32] | None]] = {}
+        self._cache_rev = 0
+        self._vectors_rev: dict[str, int] = {}
+        self._gray_rev: dict[str, int] = {}
+        self._later_rev: dict[str, int] = {}
+        self._colour_outliers_cache: tuple[_OutlierKey, list[Outlier]] | None = None
+        self._gray_outliers_cache: tuple[_OutlierKey, list[Outlier]] | None = None
 
     @property
     def sightings(self) -> Path:
@@ -831,6 +867,8 @@ class Register:
                 result = (vectors, False)
         with self._lock:
             self._cached_gray[record.id] = result
+            self._cache_rev += 1
+            self._gray_rev[record.id] = self._cache_rev
         return result
 
     def _build_gray(self, known: Known) -> tuple[Gallery, float | None]:
@@ -873,7 +911,29 @@ class Register:
                     sighting_id not in known.confirmed,
                 )
             )
-        clean, outliers = _quarantine(named, known.provided, "infrared ")
+        with self._lock:
+            gray_outlier_key: _OutlierKey = (
+                model.key,
+                tuple(
+                    sorted(
+                        (
+                            sighting.id,
+                            sighting.name,
+                            sighting.session,
+                            sighting.id in known.provided,
+                            self._gray_rev.get(sighting.id, 0),
+                        )
+                        for sighting in named
+                    )
+                ),
+            )
+        clean, outliers, self._gray_outliers_cache = _quarantine_cached(
+            named,
+            known.provided,
+            gray_outlier_key,
+            self._gray_outliers_cache,
+            "infrared ",
+        )
         clean_named = _thin_later(clean)
         calibration_named = _calibration_sightings(clean_named, seen_by_id)
         # Centre on the clean named sightings so live IR scores match calibration.
@@ -1051,6 +1111,7 @@ class Register:
         if sighting not in self._later:
             stored = self.sightings / sighting / f"later-{model}.npy"
             if not stored.exists():
+                self._later[sighting] = None
                 return None
             try:
                 vectors = np.load(stored).astype(np.float32)
@@ -1086,7 +1147,11 @@ class Register:
             k: v for k, v in self._cached_vectors.items() if k in names
         }
         self._cached_gray = {k: v for k, v in self._cached_gray.items() if k in names}
+        self._cached_likeness = {
+            k: v for k, v in self._cached_likeness.items() if k in names
+        }
         self._vectors_rev = {k: v for k, v in self._vectors_rev.items() if k in names}
+        self._gray_rev = {k: v for k, v in self._gray_rev.items() if k in names}
         self._later_rev = {k: v for k, v in self._later_rev.items() if k in names}
 
     def _colour_rows(
@@ -1173,7 +1238,24 @@ class Register:
             for sighting_id, name, record, vectors in rows
         ]
         seen_by_id = {sighting_id: record.seen for sighting_id, _, record, _ in rows}
-        clean, outliers = _quarantine(raw_named, state.provided)
+        outlier_key: _OutlierKey = (
+            colour_key[0],
+            tuple(
+                sorted(
+                    (
+                        sighting_id,
+                        name,
+                        record.seen[:10],
+                        sighting_id in state.provided,
+                        self._vectors_rev.get(sighting_id, 0),
+                    )
+                    for sighting_id, name, record, _ in rows
+                )
+            ),
+        )
+        clean, outliers, self._colour_outliers_cache = _quarantine_cached(
+            raw_named, state.provided, outlier_key, self._colour_outliers_cache
+        )
         clean_named = _thin_later(clean)
         named = _calibration_sightings(clean_named, seen_by_id)
         # Centre on the clean named sightings so live scores match calibration.
@@ -1407,8 +1489,10 @@ class Register:
         self._monochrome.pop(sighting, None)
         self._cached_vectors.pop(sighting, None)
         self._cached_gray.pop(sighting, None)
+        self._cached_likeness.pop(sighting, None)
         self._later.pop(sighting, None)
         self._vectors_rev.pop(sighting, None)
+        self._gray_rev.pop(sighting, None)
         self._later_rev.pop(sighting, None)
         staging = self.sightings / ".pending"
         staging.mkdir(parents=True, exist_ok=True)
@@ -1558,18 +1642,10 @@ class Register:
             ]
         )
 
-    def alike_of(self, sighting: str) -> NDArray[np.float32] | None:
-        """A saved sighting's pictures as the likeness model sees them, which
-        is kept beside the sighting once seen; None once the sighting is
-        gone. On the register's thread."""
-        folder = self.sightings / sighting
-        try:
-            record = SightingRecord.model_validate_json(
-                (folder / "sighting.json").read_bytes()
-            )
-        except FileNotFoundError:
-            return None
-        stored = folder / f"likeness-{self.likeness.key}.npy"
+    def _load_likeness_vectors(
+        self, sighting: str, folder: Path, record: SightingRecord, likeness_key: str
+    ) -> NDArray[np.float32] | None:
+        stored = folder / f"likeness-{likeness_key}.npy"
         vectors: NDArray[np.float32] | None = None
         if stored.exists():
             try:
@@ -1591,6 +1667,30 @@ class Register:
                 sighting,
             )
         return vectors[usable] if usable.any() else None
+
+    def alike_of(self, sighting: str) -> NDArray[np.float32] | None:
+        """A saved sighting's pictures as the likeness model sees them, which
+        is kept beside the sighting once seen; None once the sighting is
+        gone. On the register's thread."""
+        likeness_key = self.likeness.key
+        with self._lock:
+            cached = self._cached_likeness.get(sighting)
+            if cached is not None and cached[0] == likeness_key:
+                return cached[1]
+            record = self._records.get(sighting)
+        folder = self.sightings / sighting
+        if record is None:
+            try:
+                record = SightingRecord.model_validate_json(
+                    (folder / "sighting.json").read_bytes()
+                )
+            except FileNotFoundError:
+                return None
+        result = self._load_likeness_vectors(sighting, folder, record, likeness_key)
+        with self._lock:
+            if sighting in self._known.names:
+                self._cached_likeness[sighting] = (likeness_key, result)
+        return result
 
     def kept_of(
         self, name: str, monochrome: bool | None = None
@@ -1841,6 +1941,8 @@ class Register:
                 self._cache_rev += 1
                 self._later_rev[sighting] = self._cache_rev
                 self._richer += 1
+            else:
+                self._later.pop(sighting, None)
 
     def keep_readings(self, sighting: str, readings: Mapping[str, Readings]) -> None:
         """Replace what the readers read for a sighting; a sighting removed

@@ -6,11 +6,12 @@ on one plane above the floor, and eight numbers say where a point of a plane
 that one camera sees is in the picture of another. Two cameras that see the
 same floor see the same individuals there at the same moment, and one such map
 fits where they are. It is found from the tracks alone. Maps are drawn from
-pairs of tracks that walked at the same time, and those that fit best are
-judged by what they explain: whoever steps to a place where the other camera
-sees individuals too must be there in its picture, in one track that stays
-with it for as long as both are seen. Two tracks that stay together, step
-after step, show the same individual.
+pairs of tracks that walked at the same time, and each is judged by the pairs
+that it keeps together for as long as both are seen: the right one does so for
+everyone who crosses the shared floor, while a wrong one fits a pair here and
+there by chance, and about as well as any other wrong one. How well those do
+is seen from the pairs that the best map leaves. Two tracks that stay
+together, step after step, show the same individual.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from collections import deque
 from collections.abc import Callable, Collection, Hashable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from functools import partial
+from functools import cached_property, partial
 from itertools import combinations
 from math import hypot
 
@@ -39,26 +40,29 @@ logger = logging.getLogger(__name__)
 GONE = 2.0
 # The last steps on two cameras are kept, and their floor is looked for when
 # there are this many, and again when there are twice as many as the time
-# before or all that are kept are new.
+# before or, at most, so many more; once it is found, all that are kept.
 STEPS_MIN = 400
-STEPS_MAX = 2000
-# The maps drawn, how many places of each of two pairs of tracks one is drawn
-# from, the most places they are tried on, and how many are judged.
-DRAWN = 600
-OF_EACH = 4
-TRIED = 4000
-JUDGED = 8
-# A camera sees individuals at a place when so many steps were taken there.
-STEPPED = 3
+STEPS_MORE = 2000
+STEPS_MAX = 6000
+# Two tracks can say something of a floor when each took so many steps while
+# the other was seen, and the two together so many.
+WALKED = 2
+WALKED_TOGETHER = 6
 # Two tracks stay together when they are at the same place in this share of
-# the steps that both are seen at.
+# those steps.
 STAYED = 0.7
-# The share of the steps a map must explain, as each of the two cameras sees
-# it, and of how many at least. In made-up barns it was at most 0.1 for two
-# cameras that shared no floor, 0.33 for two lanes on which cows set off at
-# the same moments, and 0.4 to 0.9 for two that did share one.
-EXPLAINED = 0.35
-EXPLAINED_OF = 20
+# The maps drawn, from how many places of each of two pairs of tracks, and how
+# many of the best are made finer.
+DRAWN = 1000
+OF_EACH = 4
+REFINED = 12
+# The right map keeps so many pairs of tracks together, and for this many
+# times the steps of the best map for any others. In made-up barns the best of
+# two cameras that shared no floor had at most 3 times those, 3.7 when cows
+# set off in two lanes at the same moments and as fast, and that of two that
+# did share one 4 to 100 times.
+PAIRS_MIN = 8
+LEAD = 4
 
 
 @dataclass(frozen=True)
@@ -95,9 +99,10 @@ def fitted(here: Numbers, there: Numbers) -> Numbers:
 
 
 def mapped(floor: Numbers, points: Numbers) -> Numbers:
-    """Where points of one picture are in the other; nowhere for one that the
-    other camera has behind it."""
-    there = np.concatenate([points - 0.5, np.ones((len(points), 1))], 1) @ floor.T
+    """Where points of one picture are in the other, by one map or by one for
+    each; nowhere for one that the other camera has behind it."""
+    whole = np.concatenate([points - 0.5, np.ones((len(points), 1))], 1)
+    there = np.einsum("...ij,...j->...i", floor, whole)
     depth = np.where(there[:, 2:] > 0, there[:, 2:], np.nan)
     return there[:, :2] / depth + 0.5
 
@@ -108,96 +113,103 @@ def find(
     """The map from the first camera's picture to the second's and the one
     back, going by the steps on both. The ones `known` are tried too. None
     when the two share no floor."""
-    side = np.array([step.side for step in steps])
-    place = np.array([step.place for step in steps])
-    # A row for every track that the other camera saw at a step: which step,
-    # where the two were in the first picture and the second, and which two.
+    walks = _walks(steps)
+    # Two tracks that no map of their own keeps together never are.
+    own = walks.begins[:, None] + (
+        np.linspace(0, 1, 2 * OF_EACH) * (walks.count[:, None] - 1)
+    ).round().astype(int)
+    floor = _both(walks.here[own], walks.there[own])[:, walks.pair]
+    walks = walks.only(walks.together(floor, near_max) > 0)
+    pairs = len(walks.count)
+    if pairs < PAIRS_MIN:
+        return None
+    random = np.random.default_rng(0)
+    one = random.integers(pairs, size=DRAWN)
+    two = np.stack([one, (one + random.integers(1, pairs, DRAWN)) % pairs], 1)
+    part = (np.arange(OF_EACH) + random.random((DRAWN, 2, OF_EACH))) / OF_EACH
+    drawn = walks.begins[two, None] + (part * walks.count[two, None]).astype(int)
+    drawn = drawn.reshape(DRAWN, -1)
+    floors = list(_both(walks.here[drawn], walks.there[drawn]).swapaxes(0, 1))
+    if known is not None:
+        floors.append(known)
+    together = np.array([walks.together(floor, near_max) for floor in floors])
+
+    def best(of: NDArray[np.bool_]) -> tuple[Numbers, NDArray[np.integer]]:
+        """The map that keeps these pairs together for the most steps, and for
+        how many each."""
+        finest = floors[0], np.zeros(pairs, int)
+        for one in np.argsort((together * of).sum(axis=1))[-REFINED:]:
+            floor, stayed = floors[one], together[one] * of
+            # Drawn from a few places, it is better made from all it fits.
+            while stayed.any():
+                rows = (stayed > 0)[walks.pair]
+                finer = _both(walks.here[rows], walks.there[rows])
+                more = walks.together(finer, near_max) * of
+                if more.sum() <= stayed.sum():
+                    break
+                floor, stayed = finer, more
+            if stayed.sum() > finest[1].sum():
+                finest = floor, stayed
+        return finest
+
+    floor, stayed = best(np.ones(pairs, bool))
+    _, chance = best(stayed == 0)
+    if np.count_nonzero(stayed) < PAIRS_MIN or stayed.sum() < LEAD * chance.sum():
+        return None
+    return floor
+
+
+@dataclass(frozen=True)
+class _Walks:
+    """Two by two, the tracks that two cameras showed at the same time: where
+    the two were at each step that either took, in the first picture and in the
+    second, and which pair they are, one pair after another."""
+
+    here: Numbers
+    there: Numbers
+    pair: NDArray[np.integer]
+
+    @cached_property
+    def count(self) -> NDArray[np.integer]:
+        return np.bincount(self.pair)
+
+    @cached_property
+    def begins(self) -> NDArray[np.integer]:
+        return np.cumsum(self.count) - self.count
+
+    def only(self, pairs: NDArray[np.bool_]) -> _Walks:
+        rows = pairs[self.pair]
+        number = np.cumsum(pairs) - 1
+        return _Walks(self.here[rows], self.there[rows], number[self.pair[rows]])
+
+    def together(self, floor: Numbers, near_max: float) -> NDArray[np.integer]:
+        """At how many steps the two of each pair were at one place, if they
+        stayed together."""
+        near = _apart(floor, self.here, self.there) < near_max
+        times = np.bincount(self.pair[near], minlength=len(self.count))
+        return np.where(times >= STAYED * self.count, times, 0)
+
+
+def _walks(steps: Sequence[Step]) -> _Walks:
+    """Those that both walked."""
     others = np.concatenate([step.others for step in steps])
     at = np.repeat(np.arange(len(steps)), [len(step.others) for step in steps])
+    first = np.array([step.side == 0 for step in steps])[at]
+    place = np.array([step.place for step in steps])[at]
     number = np.array([step.number for step in steps])[at]
-    first = side[at] == 0
-    here = np.where(first[:, None], place[at], others[:, 1:])
-    there = np.where(first[:, None], others[:, 1:], place[at])
-    pair = np.where(first, [number, others[:, 0]], [others[:, 0], number])
-    _, pair = np.unique(pair, axis=1, return_inverse=True)
-    pair = pair.reshape(-1)
-
-    def explained(floor: Numbers) -> float:
-        seen = np.zeros(len(steps), bool)
-        for one in (0, 1):
-            on, theirs = side == one, place[side != one]
-            away = mapped(floor[one], place[on])[:, None] - theirs
-            near = np.linalg.norm(away, axis=2) < near_max
-            seen[on] = np.count_nonzero(near, axis=1) >= STEPPED
-        together = seen[at] & (_apart(floor, here, there) < near_max)
-        times = np.bincount(pair[together], minlength=pair.max() + 1)
-        both = np.bincount(pair[seen[at]], minlength=pair.max() + 1)
-        stayed = times >= np.maximum(OF_EACH, STAYED * both)
-        found = np.zeros(len(steps), bool)
-        found[at[together & stayed[pair]]] = True
-        return min(
-            np.count_nonzero(found & (side == one))
-            / max(EXPLAINED_OF, np.count_nonzero(seen & (side == one)))
-            for one in (0, 1)
-        )
-
-    floors = _fitting(here, there, pair, first, near_max, known)
-    best = max(floors, key=explained, default=None)
-    return None if best is None or explained(best) < EXPLAINED else best
+    here = np.where(first[:, None], place, others[:, 1:])
+    there = np.where(first[:, None], others[:, 1:], place)
+    two = np.where(first, [number, others[:, 0]], [others[:, 0], number])
+    order = np.lexsort(two)
+    two, first = two[:, order], first[order]
+    pair = np.cumsum(np.diff(two, axis=1, prepend=two[:, :1]).any(axis=0))
+    each = np.stack([np.bincount(pair, first), np.bincount(pair, ~first)])
+    walked = (each.min(axis=0) >= WALKED) & (each.sum(axis=0) >= WALKED_TOGETHER)
+    return _Walks(here[order], there[order], pair).only(walked)
 
 
-def _fitting(
-    here: Numbers,
-    there: Numbers,
-    pair: NDArray[np.integer],
-    first: NDArray[np.bool_],
-    near_max: float,
-    known: Numbers | None,
-) -> list[Numbers]:
-    """The maps that put the most pairs of places together, going by the
-    tracks that walked at the same time."""
-    walked = [
-        rows
-        for rows in np.split(
-            np.argsort(pair, kind="stable"), np.cumsum(np.bincount(pair))[:-1]
-        )
-        if 2 * min(np.count_nonzero(first[rows]), np.count_nonzero(~first[rows]))
-        >= OF_EACH
-    ]
-    if len(walked) < 2:
-        return []
-    random = np.random.default_rng(0)
-    drawn = np.array(
-        [
-            np.concatenate(
-                [random.choice(walked[of], OF_EACH, replace=False) for of in two]
-            )
-            for two in random.integers(len(walked), size=(DRAWN, 2))
-        ]
-    )
-    floors = np.stack(_both(here[drawn], there[drawn]), 1)
-    if known is not None:
-        floors = np.concatenate([floors, known[None]])
-    rows = np.concatenate(walked)
-    if len(rows) > TRIED:
-        rows = random.choice(rows, TRIED, replace=False)
-    here, there = here[rows], there[rows]
-    fits = [_apart(floor, here, there) < near_max for floor in floors]
-    fitting = []
-    for fit in sorted(fits, key=np.count_nonzero)[-JUDGED:]:
-        # Drawn from a few places, it fits more once it is made from all those.
-        while np.count_nonzero(fit) >= OF_EACH:
-            floor = np.stack(_both(here[fit], there[fit]))
-            more = _apart(floor, here, there) < near_max
-            if np.count_nonzero(more) <= np.count_nonzero(fit):
-                fitting.append(floor)
-                break
-            fit = more
-    return fitting
-
-
-def _both(here: Numbers, there: Numbers) -> tuple[Numbers, Numbers]:
-    return fitted(here, there), fitted(there, here)
+def _both(here: Numbers, there: Numbers) -> Numbers:
+    return np.stack([fitted(here, there), fitted(there, here)])
 
 
 def _apart(floor: Numbers, here: Numbers, there: Numbers) -> Numbers:
@@ -390,11 +402,12 @@ class Floors[T: Hashable]:
 
     def due(self) -> tuple[tuple[str, str], Callable[[], Numbers | None]] | None:
         """Two cameras whose floor is to be looked for now, and how, which
-        takes up to a second."""
+        takes up to a few seconds."""
         for sources, shared in self._shared.items():
             if shared.taken < shared.next:
                 continue
-            shared.next = min(2 * shared.taken, shared.taken + STEPS_MAX)
+            more = STEPS_MORE if shared.floor is None else STEPS_MAX
+            shared.next = shared.taken + min(shared.taken, more)
             steps = tuple(shared.steps)
             return sources, partial(find, steps, self.rules.near_max, shared.floor)
         return None
@@ -404,7 +417,8 @@ class Floors[T: Hashable]:
     ) -> tuple[str, str, Floor | None] | None:
         """Take in what came of looking for a floor; what to keep of it, if
         that is news. One that is known only goes when as many steps as are
-        kept say so: a camera may have been turned."""
+        kept say so: a camera may have been turned, and what was seen before
+        that says nothing of the floor it sees now."""
         shared = self._shared[sources]
         if floor is None and (shared.floor is None or len(shared.steps) < STEPS_MAX):
             return None
@@ -414,6 +428,8 @@ class Floors[T: Hashable]:
                 *map(camera_id, sources),
                 "no longer see" if floor is None else "see",
             )
+        if floor is None:
+            self._shared[sources] = _Shared()
         shared.floor = floor
         first, second = map(source_key, sources)
         return first, second, None if floor is None else floor.ravel().tolist()

@@ -172,7 +172,7 @@ def test_the_floor_of_a_camera_that_was_turned_is_found_again():
     floors = between()
     begin = crowd(floors, 0, 20)
     assert walk(floors, begin, {"a": WAY}, {"b": THERE}) == both("a", "b")
-    begin = crowd(floors, begin + 20, 60, far=lambda place: (place[1], place[0]))
+    begin = crowd(floors, begin + 20, 75, far=lambda place: (place[1], place[0]))
     assert walk(floors, begin, {"c": WAY}, {"d": THERE}) == set()
     turned = [(y, x) for x, y in WAY]
     assert walk(floors, begin + 20, {"e": WAY}, {"f": turned}) == both("e", "f")

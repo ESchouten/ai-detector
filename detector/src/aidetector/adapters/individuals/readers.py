@@ -48,8 +48,14 @@ Carrier = Callable[[str], str | None]
 HEIGHT = 48
 WIDTH_MIN = 192
 WIDTH_MAX = 3200
-# The share of a word's height shown around it, as PP-OCR's models are shown words.
+# The share of a word's height shown above, below and before it, as PP-OCR's
+# models are shown words.
 AROUND = 0.15
+# The share of a word's height shown beyond its end: the finder's box often
+# stops short of a thin last character, and a number read without its last
+# digit does not count. Before its start no more is shown, since what stands
+# there reads as a first character.
+BEYOND = 0.75
 # The finder's strides: Ultralytics shows it pictures in multiples of this.
 STRIDE = 32
 
@@ -96,14 +102,15 @@ class Word:
         """Top left, top right and bottom left of the word with what is shown
         around it, as the text stands."""
         ax, ay = self.along
-        across = self.length / 2 + AROUND * self.height
+        before = self.length / 2 + AROUND * self.height
+        across = self.length + (AROUND + BEYOND) * self.height
         down = self.height / 2 + AROUND * self.height
         cx, cy = self.middle
-        left, top = cx - ax * across + ay * down, cy - ay * across - ax * down
+        left, top = cx - ax * before + ay * down, cy - ay * before - ax * down
         return np.array(
             [
                 (left, top),
-                (left + 2 * ax * across, top + 2 * ay * across),
+                (left + ax * across, top + ay * across),
                 (left - 2 * ay * down, top + 2 * ax * down),
             ],
             np.float32,
@@ -213,11 +220,11 @@ class TextReader:
 
     def read(self, image: Image, found: Word) -> Reading:
         """What a word found in a BGR picture says."""
-        shown_height = found.height * (1 + 2 * AROUND)
-        shown_length = found.length + 2 * AROUND * found.height
-        width = min(WIDTH_MAX, max(1, round(HEIGHT * shown_length / shown_height)))
+        shown = found.corners
+        across, down = np.linalg.norm(shown[1:] - shown[0], axis=1)
+        width = min(WIDTH_MAX, max(1, round(HEIGHT * float(across / down))))
         # The turn, stretch and shift that put the word's corners on the crop's.
-        corners = np.column_stack([found.corners, np.ones(3)])
+        corners = np.column_stack([shown, np.ones(3)])
         placed = np.linalg.solve(corners, [(0, 0), (width, 0), (0, HEIGHT)]).T
         crop = cv2.warpAffine(
             image,
@@ -343,26 +350,37 @@ class Readings:
 def wearer(
     found: Word, everyone: Sequence[BoundingBox], reach: float
 ) -> BoundingBox | None:
-    """The one individual in a picture that a word hangs on. Its middle is
-    within the individual's outline, or no further from it than `reach`
-    heights of the word, since a segmentation model may leave what hangs on
-    it, such as a tag, out; without an outline, within its box. And it is
-    within no other's box: a tag that hangs against a neighbour may be
-    either's."""
-    x, y = found.middle
-    wearing, within = [], []
+    """The one individual in a picture that a word hangs on: the one whose
+    outline its middle is nearest to, deepest within counting as nearest. The
+    middle is no further outside that outline than `reach` heights of the
+    word, since a segmentation model may leave what hangs on an individual,
+    such as a tag, out; and every other individual's outline is more than
+    `reach` heights further from it, since a tag that hangs against a
+    neighbour may be either's. An individual's box is its outline when it has
+    none; beside an outline a box says nothing, since the box of one that
+    stands askew holds much that is not its own."""
+    nearest: BoundingBox | None = None
+    # How far outside the nearest and the next individual the word's middle
+    # is; below zero within one.
+    least = following = float("inf")
     for box in everyone:
-        inside = box.x1 <= x < box.x2 and box.y1 <= y < box.y2
-        if inside:
-            within.append(box)
         outline = np.asarray(box.outline, np.int32).reshape(-1, 2)
-        if (
-            cv2.pointPolygonTest(outline, found.middle, measureDist=True)
-            >= -reach * found.height
-            if len(outline) >= 3
-            else inside
-        ):
-            wearing.append(box)
-    if len(wearing) != 1 or any(box is not wearing[0] for box in within):
+        if len(outline) < 3:
+            outline = np.array(
+                [
+                    (box.x1, box.y1),
+                    (box.x2, box.y1),
+                    (box.x2, box.y2),
+                    (box.x1, box.y2),
+                ],
+                np.int32,
+            )
+        outside = -cv2.pointPolygonTest(outline, found.middle, measureDist=True)
+        if outside < least:
+            nearest, least, following = box, outside, least
+        else:
+            following = min(following, outside)
+    limit = reach * found.height
+    if least > limit or following - least <= limit:
         return None
-    return wearing[0]
+    return nearest

@@ -53,14 +53,16 @@ def test_a_word_is_read_where_it_is_found(tmp_path):
 
     [word] = read(reader, picture((100, 60, 160, 80)))
 
-    # With a little around it, as the model is shown words.
-    assert word.box == (97, 57, 163, 83)
+    # With a little around it, as the model is shown words, and more beyond
+    # its end, where the finder may have left a character out.
+    assert word.box == (97, 57, 175, 83)
     assert word.height == 20
     assert (word.text, word.confidence) == ("5359", pytest.approx(1, abs=0.02))
     # Cut out at the model's height, in its own proportions.
-    assert word.crop.shape == (48, 122, 3)
+    assert word.crop.shape == (48, 144, 3)
     assert (word.crop[24, 61] == WHITE).all()
     assert (word.crop[1, 61] == RED).all()
+    assert (word.crop[24, 130] == RED).all()
 
 
 def test_a_word_that_hangs_tilted_is_cut_out_upright(tmp_path):
@@ -70,10 +72,10 @@ def test_a_word_that_hangs_tilted_is_cut_out_upright(tmp_path):
         [word] = read(reader, tilted((100, 100, 180, 120), degrees))
 
         assert word.height == pytest.approx(20, abs=2)
-        assert word.crop.shape[1] == pytest.approx(48 * 86 / 26, abs=6)
+        assert word.crop.shape[1] == pytest.approx(48 * 98 / 26, abs=6)
         # Read from left to right as it hangs, never upside down: the grey
         # end of the word, on its right before it was turned, stays right.
-        white, grey = word.crop[24, 40], word.crop[24, word.crop.shape[1] - 25]
+        white, grey = word.crop[24, 40], word.crop[24, 135]
         assert white.min() > 240 and 170 < grey.min() < 210
 
 
@@ -205,26 +207,34 @@ def test_a_word_hangs_on_the_individual_whose_outline_it_is_within_or_near(
     assert wearer(below, [cow], reach=2) is cow
     assert wearer(below, [cow], reach=1) is None
     assert wearer(far, [cow], reach=2) is None
-    # Without an outline her box is all there is to go by.
+    assert wearer(within, [], reach=2) is None
+    # Without an outline her box is her outline.
     plain = individual(100, 40, 200, 140)
     assert wearer(within, [plain], reach=2) is plain
-    assert wearer(below, [plain], reach=2) is None
+    assert wearer(below, [plain], reach=2) is plain
+    assert wearer(far, [plain], reach=2) is None
 
 
-def test_a_word_that_may_be_a_neighbours_hangs_on_nobody(tmp_path):
+def test_a_word_hangs_on_the_nearest_individual_when_the_next_is_far_enough(
+    tmp_path,
+):
     reader = text_reader(tmp_path)
+    # 20 high, its middle at (150, 70): 30 within the cow's outline.
     [found] = reader.found(picture((120, 60, 180, 80)))
     cow = individual(100, 40, 200, 140, ((100, 40), (200, 40), (200, 140), (100, 140)))
-    # A neighbour whose outline is near the word too.
+    # A neighbour whose outline the word is 10 outside: 40 further, twice its height.
     near = individual(160, 40, 300, 140, ((160, 40), (300, 40), (300, 140), (160, 140)))
+    # One a little further off, and one that holds the word as deep as the cow does.
+    next_to = individual(165, 40, 300, 140, ((165, 40), (300, 40), (300, 140)))
+    same = individual(120, 40, 220, 140, ((120, 40), (220, 40), (220, 140), (120, 140)))
     # One whose outline is far from it, with the word in a corner of her box.
     over = individual(140, 40, 300, 200, ((240, 100), (300, 100), (300, 200)))
-    # One whose box and outline are away from it.
-    away = individual(210, 40, 310, 140, ((210, 40), (310, 40), (310, 140)))
 
-    assert wearer(found, [cow, away], reach=0) is cow
     assert wearer(found, [cow, near], reach=2) is None
-    assert wearer(found, [cow, over], reach=0) is None
+    assert wearer(found, [near, cow], reach=1) is cow
+    assert wearer(found, [cow, next_to], reach=2) is cow
+    assert wearer(found, [cow, same], reach=0) is None
+    assert wearer(found, [over, cow], reach=2) is cow
 
 
 def test_an_ultralytics_text_detector_gives_the_corners_of_its_words(tmp_path):

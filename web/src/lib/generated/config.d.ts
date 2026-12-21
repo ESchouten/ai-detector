@@ -204,7 +204,7 @@ export type Interval2 = number;
  */
 export type HeightMin = number;
 /**
- * How far outside an individual's outline a word may be and still hang on it, in heights of the word: a tag hangs from an ear, and an outline may leave it out.
+ * How far outside an individual's outline a word may be and still hang on it, in heights of the word: a tag hangs from an ear, and an outline may leave it out. Every other individual's outline has to be more than this further from the word.
  */
 export type Reach = number;
 /**

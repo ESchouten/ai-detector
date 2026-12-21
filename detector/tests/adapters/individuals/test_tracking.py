@@ -447,12 +447,12 @@ def test_the_number_on_a_tracks_tag_is_its_name_once_two_pictures_agree(
     assert twice.sighting == once.sighting
     record, pictures = tags_of(register, twice)
     assert pictures == ["1.jpg", "2.jpg", "found.jpg", "picture.jpg"]
-    assert (record.name, record.box) == ("5359", (7, 7, 73, 33))
+    assert (record.name, record.box) == ("5359", (7, 7, 85, 33))
     folder = register.sightings / twice.sighting
     assert cv2.imread(str(folder / "read-ear-tag-picture.jpg")).shape[:2] == (160, 200)
     # The word as the reader was shown it.
     read = cv2.imread(str(folder / "read-ear-tag-found.jpg"))
-    assert read.shape[:2] == (48, 122)
+    assert read.shape[:2] == (48, 144)
     assert read[24, 61].min() > 240
 
     # The sighting it was read from is kept under it, as read from her tag.
@@ -594,12 +594,12 @@ def test_a_tag_that_hangs_just_outside_her_outline_and_her_box_is_hers(
     assert read is not None and read.name == "5359"
     # The picture it was read from holds her box and the word beside it.
     record, _ = tags_of(register, read)
-    assert record.box == (0, 7, 52, 29)
+    assert record.box == (0, 7, 61, 29)
     folder = register.sightings / read.sighting
     assert cv2.imread(str(folder / "read-ear-tag-picture.jpg")).shape[:2] == (160, 253)
 
 
-def test_a_word_within_two_individuals_boxes_is_neither_ones(tmp_path, monkeypatch):
+def test_a_word_as_near_to_two_individuals_is_neither_ones(tmp_path, monkeypatch):
     monkeypatch.setattr(tracking_module, "LOOKING", 0)
     register = register_of(tmp_path, tags="5359")
     identifier = TrackIdentifier(register)
@@ -615,7 +615,7 @@ def test_a_word_within_two_individuals_boxes_is_neither_ones(tmp_path, monkeypat
         assert seen is not None and seen.name is None
         assert not (register.sightings / seen.sighting / "reads.json").exists()
 
-    # Where her box alone holds the word, it is hers with a neighbour in view.
+    # Where the neighbour is far from the word, it is hers.
     watch_tagged(identifier, 6, start=20, beside=beside)
     register.flush()
     read = identifier.identity(SOURCE, 1)

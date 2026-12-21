@@ -473,7 +473,8 @@ class ReaderConfig(_ConfigModel):
     reach: Annotated[float, Field(ge=0)] = Field(
         description="How far outside an individual's outline a word may be "
         "and still hang on it, in heights of the word: a tag hangs from an ear, "
-        "and an outline may leave it out."
+        "and an outline may leave it out. Every other individual's outline has "
+        "to be more than this further from the word."
     )
     finder_confidence: Probability = Field(
         description="How sure the finder must be of a word."

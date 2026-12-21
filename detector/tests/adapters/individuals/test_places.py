@@ -2,7 +2,7 @@ from contextlib import ExitStack, nullcontext
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
-from aidetector import bootstrap
+from aidetector import following
 from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.records import Finding
 from aidetector.configuration import DepartureConfig, IndividualsConfig
@@ -320,13 +320,13 @@ def test_places_are_opened_on_the_cameras_they_are_marked_on(monkeypatch, tmp_pa
         def following(self):
             return nullcontext()
 
-    monkeypatch.setattr(bootstrap, "Agrigate", Farm)
+    monkeypatch.setattr(following, "Agrigate", Farm)
     register = SimpleNamespace(findings=lambda: kept, directory=tmp_path)
 
     def opened(exits):
         raw = cow(providers={"agrigate": {"exits": exits}})
         with ExitStack() as stack:
-            places = bootstrap._open_places(IndividualsConfig(**raw), register, stack)
+            places = following.open_places(IndividualsConfig(**raw), register, stack)
             return {
                 camera: [
                     # Whether its exit is still to be found.

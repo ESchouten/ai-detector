@@ -11,30 +11,14 @@ from urllib.parse import urlsplit
 
 from aidetector.adapters.diagnostics import log_detector_configuration
 from aidetector.adapters.dino import DinoValidator
-from aidetector.adapters.exporters.archive_metadata import recorded_sightings
 from aidetector.adapters.exporters.disk import DiskExporter
 from aidetector.adapters.exporters.telegram import TelegramExporter
 from aidetector.adapters.exporters.webhook import WebhookExporter
 from aidetector.adapters.health import Healthcheck
-from aidetector.adapters.individuals.agrigate import Agrigate, Herd
-from aidetector.adapters.individuals.embedding import (
-    EmbeddingModel,
-    input_size,
-    model_key,
-)
-from aidetector.adapters.individuals.exits import ExitFinder
-from aidetector.adapters.individuals.floors import Floors
-from aidetector.adapters.individuals.places import ProviderPlace
-from aidetector.adapters.individuals.readers import TextReader
-from aidetector.adapters.individuals.register import Register
-from aidetector.adapters.individuals.scoring import QUERY_PICTURES
-from aidetector.adapters.individuals.tracking import InsideIdentifier, TrackIdentifier
+from aidetector.adapters.individuals.embedding import EmbeddingModel, model_key
+from aidetector.adapters.individuals.tracking import TrackIdentifier
 from aidetector.adapters.inference.model_assets import resolve_model_path
-from aidetector.adapters.inference.onnx import (
-    InferenceOptions,
-    ModelRequirements,
-    inference_runtime,
-)
+from aidetector.adapters.inference.onnx import ModelRequirements, inference_runtime
 from aidetector.adapters.live_preview import LivePreview
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.media.images import (
@@ -55,11 +39,9 @@ from aidetector.application.ports import (
     ignore_status,
 )
 from aidetector.configuration import (
-    CamerasConfig,
     Config,
     DetectorConfig,
     ExportersConfig,
-    IndividualsConfig,
     OnnxConfig,
     SourceConfig,
     YoloConfig,
@@ -67,11 +49,11 @@ from aidetector.configuration import (
 )
 from aidetector.domain.models import Observation
 from aidetector.domain.policy import Cooldown, EventPolicy, ExportPolicy
+from aidetector.following import Following, IdentityModels, read_sources
 from aidetector.runtime import DetectorWorker, RunStats, run_detectors
 from aidetector.version import TYPE
 
 if TYPE_CHECKING:
-    from aidetector.adapters.inference.prepared_engines import EnginePreparation
     from aidetector.adapters.inference.yolo import YoloDetector
 
 logger = logging.getLogger(__name__)
@@ -122,25 +104,6 @@ def build_source(
     )
 
 
-def _read_sources(
-    individuals: IndividualsConfig | None, settings: DetectorConfig
-) -> list[str]:
-    """The detector's cameras whose pictures a reader reads. What is read is
-    small, so a reader gets those pictures as the camera gave them."""
-    if (
-        individuals is None
-        or settings.yolo is None
-        or not settings.yolo.outlines_tracks
-    ):
-        return []
-    readers = individuals.providers.readers.values()
-    return [
-        source
-        for source in settings.detection.source
-        if any(rules.reads(source) for rules in readers)
-    ]
-
-
 def _resolved_sources(settings: SourceConfig, directory: Path) -> tuple[str, ...]:
     if source_kind(settings.source[0]) == "stream":
         return settings.source
@@ -185,223 +148,6 @@ def build_destinations(
             )
         )
     return tuple(destinations)
-
-
-def _individuals_models(
-    config: IndividualsConfig | None,
-    config_directory: Path,
-    data_directory: Path,
-    report_status: ReportStatus,
-) -> tuple[str | None, EmbeddingModel | None, dict[str, tuple[str, str]]]:
-    """The file of the model that recognises, when configured, the model that
-    says how alike pictures are, and each reader's two files: its finder's and
-    its reader's."""
-    if config is None:
-        return None, None, {}
-
-    def file(model: str) -> str:
-        path = resolve_model_path(
-            model, config_directory, data_directory / "models", report_status
-        )
-        if not Path(path).is_file():
-            message = (
-                "A model for recognising individuals was not found. Check its path."
-            )
-            report_status(StatusEvent("preparation_failed", message=message))
-            raise RuntimeError(message)
-        return path
-
-    # Opened before the inference runtime: it runs on the processor.
-    pictures = file(config.pictures.model)
-    likeness = EmbeddingModel(
-        pictures, model_key(pictures), config.pictures.size, processor=True
-    )
-    # A reader that reads no camera needs no models.
-    readers = {
-        name: (file(rules.finder), file(rules.reader))
-        for name, rules in config.providers.readers.items()
-        if rules.cameras is None or rules.cameras
-    }
-    model = None if config.model is None else file(config.model)
-    return model, likeness, readers
-
-
-def _model_requirements(
-    config: Config, individuals_model: str | None, readers: dict[str, tuple[str, str]]
-) -> tuple[ModelRequirements, ...]:
-    models = [
-        ModelRequirements(
-            settings.yolo.model, settings.yolo.imgsz, len(settings.detection.source)
-        )
-        for settings in config.detectors
-        if settings.yolo is not None
-    ]
-    if individuals_model is not None:
-        models.append(
-            ModelRequirements(
-                individuals_model, input_size(individuals_model), QUERY_PICTURES
-            )
-        )
-    if config.individuals is not None:
-        # A reader's finder looks at one picture at a time.
-        models += [
-            ModelRequirements(
-                finder, config.individuals.providers.readers[name].size, 1
-            )
-            for name, (finder, _) in readers.items()
-        ]
-    return tuple(models)
-
-
-def _open_readers(
-    config: IndividualsConfig | None,
-    files: dict[str, tuple[str, str]],
-    onnx: OnnxConfig,
-    build_type: str,
-    options: InferenceOptions,
-    cache_directory: Path,
-    report_status: ReportStatus,
-    engines: "EnginePreparation | None",
-    resources: ExitStack,
-) -> dict[str, TextReader]:
-    """The readers, their models opened on this installation's accelerator."""
-    if config is None or not files:
-        return {}
-    from aidetector.adapters.inference.text import open_finder
-
-    # With Agrigate a reader names an individual as its places do: by the
-    # number of the animal in the herd that carries what was read.
-    farm = config.providers.agrigate
-    carrier = None if farm is None else Herd(farm).named
-    readers = {}
-    for name, (finder, reader) in files.items():
-        rules = config.providers.readers[name]
-        readers[name] = TextReader(
-            rules,
-            resources.enter_context(
-                open_finder(
-                    finder,
-                    rules.size,
-                    rules.finder_confidence,
-                    onnx,
-                    build_type,
-                    options,
-                    cache_directory,
-                    report_status,
-                    engines,
-                )
-            ),
-            reader,
-            carrier,
-        )
-    return readers
-
-
-def _open_register(
-    config: IndividualsConfig | None,
-    model: str | None,
-    likeness: EmbeddingModel | None,
-    readers: dict[str, TextReader],
-    data_directory: Path,
-    resources: ExitStack,
-) -> Register | None:
-    if config is None or likeness is None:
-        return None
-    register = Register(
-        data_directory / "individuals",
-        None if model is None else EmbeddingModel(model, model_key(model)),
-        likeness,
-        config,
-        readers,
-        recorded=recorded_sightings(data_directory / "detections"),
-    )
-    # Registered before the detectors, so it saves their last sightings after them.
-    resources.callback(register.close)
-    return register
-
-
-def _open_places(
-    config: IndividualsConfig | None, register: Register | None, resources: ExitStack
-) -> Callable[[str, str], list[ProviderPlace]]:
-    """Open the farm service once and return each camera's places: those with
-    an exit configured on it, or with `"auto"`, whose exit is found and kept."""
-    providers = None if config is None else config.providers
-    if (
-        register is None
-        or providers is None
-        or providers.agrigate is None
-        or providers.departure is None
-        or providers.finding is None
-    ):
-        return lambda configured, source: []
-    rules, finding = providers.departure, providers.finding
-    exits = providers.agrigate.exits
-    provider = Agrigate(providers.agrigate, register.directory)
-    resources.enter_context(provider.following())
-    everywhere = {name for names in exits.values() for name in names}
-    kept = register.findings()
-
-    def place(name: str, configured: str, source: str) -> ProviderPlace:
-        marked = exits[configured][name]
-        if marked != "auto":
-            x, y = marked
-            return ProviderPlace(name, provider, rules, (x, y), None, everywhere)
-        saved = kept.get(source, {}).get(name)
-        found = None if saved is None else saved.exit
-        finder = (
-            ExitFinder(name, provider, finding, rules.early_max, saved)
-            if found is None
-            else None
-        )
-        return ProviderPlace(name, provider, rules, found, finder, everywhere)
-
-    return lambda configured, source: [
-        place(name, configured, source) for name in exits.get(configured, {})
-    ]
-
-
-def _identifiers(
-    register: Register | None,
-    settings: DetectorConfig,
-    sources: Sequence[str],
-    followers: dict[str, TrackIdentifier],
-    followed: frozenset[str],
-    places: Callable[[str, str], list[ProviderPlace]],
-    shared: CamerasConfig | None,
-    resources: ExitStack,
-) -> tuple[TrackIdentifier | None, TrackIdentifier | InsideIdentifier | None]:
-    """Choose who follows live tracks and who names individuals in events."""
-    if register is None or settings.yolo is None:
-        return None, None
-    if settings.yolo.outlines_tracks:
-        cameras = list(zip(settings.detection.source, sources, strict=True))
-        follower = TrackIdentifier(
-            register,
-            {
-                resolved: marked
-                for configured, resolved in cameras
-                if (marked := places(configured, resolved))
-            },
-            {
-                resolved: [
-                    name
-                    for name, reader in register.readers.items()
-                    if reader.rules.reads(configured)
-                ]
-                for configured, resolved in cameras
-            },
-            None if shared is None else Floors(shared, sources, register.floors()),
-        )
-        for source in sources:
-            followers.setdefault(source, follower)
-        # After the register's own closing was registered, so before it runs.
-        resources.callback(follower.close)
-        if settings.yolo.followed:
-            return follower, InsideIdentifier(dict.fromkeys(sources, follower))
-        return follower, follower
-    if followed.intersection(settings.detection.source):
-        return None, InsideIdentifier(followers)
-    return None, None
 
 
 def _publisher(
@@ -449,7 +195,7 @@ def _build_type(
 def _dino_models(
     config: Config,
     config_directory: Path,
-    data_directory: Path,
+    model_cache: Path,
     likeness: EmbeddingModel | None,
     report_status: ReportStatus,
 ) -> dict[tuple[str, int | None], EmbeddingModel | None]:
@@ -468,10 +214,7 @@ def _dino_models(
 
         try:
             path = resolve_model_path(
-                rule.dino.model,
-                config_directory,
-                data_directory / "models",
-                report_status,
+                rule.dino.model, config_directory, model_cache, report_status
             )
             embeddings[key] = EmbeddingModel(
                 path, model_key(path), rule.dino.size, processor=True
@@ -584,13 +327,32 @@ def run_application(
         log_detector_configuration(
             index, settings, _resolved_sources(settings.detection, config_directory)
         )
-    individuals_model, likeness, reader_files = _individuals_models(
-        config.individuals, config_directory, data_directory, report_status
+    model_cache = data_directory / "models"
+    prepared = model_cache / "prepared"
+    individuals = (
+        None
+        if config.individuals is None
+        else IdentityModels.resolve(
+            config.individuals, config_directory, model_cache, report_status
+        )
     )
     embeddings = _dino_models(
-        config, config_directory, data_directory, likeness, report_status
+        config,
+        config_directory,
+        model_cache,
+        None if individuals is None else individuals.likeness,
+        report_status,
     )
-    models = _model_requirements(config, individuals_model, reader_files)
+    models = (
+        *(
+            ModelRequirements(
+                rule.yolo.model, rule.yolo.imgsz, len(rule.detection.source)
+            )
+            for rule in config.detectors
+            if rule.yolo is not None
+        ),
+        *([] if individuals is None else individuals.requirements()),
+    )
     build_type, onnx = _build_type(config.onnx, models)
     with ExitStack() as resources:
         report_status(
@@ -602,7 +364,7 @@ def run_application(
                 models,
                 build_type,
                 report_status,
-                data_directory / "models" / "prepared",
+                prepared,
             )
         )
         engines = None
@@ -612,39 +374,31 @@ def run_application(
             )
 
             engines = EnginePreparation(
-                data_directory / "models" / "prepared",
+                prepared,
                 stop_requested,
                 report_status,
             )
-        register = _open_register(
-            config.individuals,
-            individuals_model,
-            likeness,
-            _open_readers(
-                config.individuals,
-                reader_files,
-                onnx,
-                build_type,
-                options,
-                data_directory / "models" / "prepared",
-                report_status,
-                engines,
+        following = None
+        if individuals is not None:
+            from aidetector.adapters.inference.text import open_finder
+
+            following = Following(
+                individuals,
+                config.detectors,
+                data_directory,
+                partial(
+                    open_finder,
+                    onnx=onnx,
+                    build_type=build_type,
+                    options=options,
+                    cache_directory=prepared,
+                    report_status=report_status,
+                    engines=engines,
+                ),
                 resources,
-            ),
-            data_directory,
-            resources,
-        )
-        places = _open_places(config.individuals, register, resources)
-        followed = frozenset(
-            configured
-            for rule in config.detectors
-            if rule.yolo is not None and rule.yolo.outlines_tracks
-            for configured in rule.detection.source
-        )
-        followers: dict[str, TrackIdentifier] = {}
+            )
         preview = LivePreview(data_directory / "live") if live_preview else None
         streams = StreamPool(report_status, preview)
-        compress_frame = partial(encode_jpeg, quality=EVENT_FRAME_JPEG_QUALITY)
         workers: list[DetectorWorker] = []
         for index, settings in enumerate(config.detectors, start=1):
             logger.info(
@@ -660,7 +414,7 @@ def run_application(
                 config_directory,
                 streams,
                 report_status,
-                _read_sources(config.individuals, settings),
+                read_sources(config.individuals, settings),
             )
             resources.callback(source.close)
             detector: ObjectDetector | None = None
@@ -680,7 +434,7 @@ def run_application(
                         "model": resolve_model_path(
                             settings.yolo.model,
                             config_directory,
-                            data_directory / "models",
+                            model_cache,
                             rule_status,
                         )
                     }
@@ -692,12 +446,12 @@ def run_application(
                         source.sources,
                         build_type,
                         options,
-                        cache_directory=data_directory / "models" / "prepared",
+                        cache_directory=prepared,
                         report_status=rule_status,
                         engines=engines,
-                        outlined=register.labels
-                        if register is not None
-                        else frozenset(),
+                        outlined=frozenset()
+                        if following is None
+                        else following.register.labels,
                         areas={
                             resolved: settings.detection.areas[configured]
                             for configured, resolved in zip(
@@ -713,15 +467,10 @@ def run_application(
             verification = _verification(
                 settings, media, embeddings, data_directory, event_labels
             )
-            follower, identifier = _identifiers(
-                register,
-                settings,
-                source.sources,
-                followers,
-                followed,
-                places,
-                None if config.individuals is None else config.individuals.cameras,
-                resources,
+            follower, identifier = (
+                (None, None)
+                if following is None
+                else following.on(settings, source.sources)
             )
             destinations = build_destinations(settings.exporters, data_directory, media)
             # A live detector without destinations or validation (such as the
@@ -742,7 +491,7 @@ def run_application(
                     or verification.enabled
                     or source_kind(settings.detection.source[0]) != "stream"
                 ),
-                compress_image=compress_frame,
+                compress_image=partial(encode_jpeg, quality=EVENT_FRAME_JPEG_QUALITY),
                 followed=settings.yolo.followed if settings.yolo else frozenset(),
                 class_policy=class_policy,
             )
@@ -774,11 +523,14 @@ def run_application(
                     report_status=rule_status,
                 )
             )
-        health = Healthcheck(config.health) if config.health is not None else None
         if preview is not None:
             resources.enter_context(preview.open(streams.sources))
         resources.enter_context(streams.open())
         report_status(StatusEvent("ready"))
         if engines is not None:
             resources.enter_context(engines.running())
-        return run_detectors(tuple(workers), health, stop_requested)
+        return run_detectors(
+            tuple(workers),
+            None if config.health is None else Healthcheck(config.health),
+            stop_requested,
+        )

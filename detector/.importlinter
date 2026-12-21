@@ -10,6 +10,7 @@ layers =
     __main__
     cli | schema
     bootstrap
+    following
     runtime | adapters
     application
     domain | configuration | version

@@ -18,6 +18,7 @@ import hashlib
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from itertools import compress
 
 import numpy as np
 from numpy.typing import NDArray
@@ -109,8 +110,8 @@ class NamedSighting:
 
 def usable_rows(vectors: NDArray[np.floating]) -> NDArray[np.bool_]:
     """Rows that are finite and have positive norm (excludes broken zero rows)."""
-    norms = np.linalg.norm(vectors, axis=1)
-    return np.isfinite(norms) & (norms > 0)
+    squares = np.einsum("ij,ij->i", vectors, vectors)
+    return np.isfinite(squares) & (squares > 0)
 
 
 def _sighting_mean(vectors: NDArray[np.floating]) -> NDArray[np.float64] | None:
@@ -118,6 +119,21 @@ def _sighting_mean(vectors: NDArray[np.floating]) -> NDArray[np.float64] | None:
     if not usable.any():
         return None
     return vectors[usable].mean(axis=0, dtype=np.float64)
+
+
+def _deviations(sightings: Sequence[NamedSighting]) -> dict[str, NDArray[np.float64]]:
+    """For each individual named on more than one occasion, how her sightings
+    differ from her mean one. Names are in the order they first appear."""
+    means: defaultdict[str, list[NDArray[np.float64]]] = defaultdict(list)
+    for sighting in sightings:
+        mean = _sighting_mean(sighting.vectors)
+        if mean is not None:
+            means[sighting.name].append(mean)
+    return {
+        name: np.stack(own) - np.mean(own, axis=0)
+        for name, own in means.items()
+        if len(own) > 1
+    }
 
 
 def _centred_l2(vectors: Vectors, centre: NDArray[np.float64]) -> Vectors:
@@ -184,22 +200,13 @@ class Adaptation:
         """Learnt from the named sightings around `centre`, the mean sighting.
         None until an individual is named on two occasions that differ, the
         least there is to learn from."""
-        mean_list: list[NDArray[np.float64]] = []
-        rows: defaultdict[str, list[int]] = defaultdict(list)
-        for sighting in sightings:
-            mean = _sighting_mean(sighting.vectors)
-            if mean is None:
-                continue
-            rows[sighting.name].append(len(mean_list))
-            mean_list.append(mean)
-        if not mean_list:
-            return None
-        means = np.stack(mean_list)
-        parts = [
-            means[own] - means[own].mean(axis=0)
-            for own in rows.values()
-            if len(own) > 1
-        ]
+        return cls.learnt(list(_deviations(sightings).values()), centre)
+
+    @classmethod
+    def learnt(
+        cls, parts: Sequence[NDArray[np.float64]], centre: NDArray[np.floating]
+    ) -> Adaptation | None:
+        """Learnt from how each individual's sightings differ (`_deviations`)."""
         if not parts:
             return None
         deviations = np.concatenate(parts)
@@ -232,19 +239,24 @@ class Adaptation:
         )
 
     def __call__(self, vectors: Vectors) -> Vectors:
-        adapted = np.zeros(vectors.shape, np.float32)
         usable = usable_rows(vectors)
-        if not usable.any():
-            return adapted
-        moved = vectors[usable] - self._centre32
+        if usable.all():
+            return self._damped(vectors - self._centre32)
+        adapted = np.zeros(vectors.shape, np.float32)
+        adapted[usable] = self._damped(vectors[usable] - self._centre32)
+        return adapted
+
+    def _damped(self, moved: Vectors) -> Vectors:
+        """Pictures less the centre, damped and back at unit length."""
         if self._transform32 is not None:
             moved = moved @ self._transform32
         else:
             assert self._scaled_dirs32 is not None and self._dirs32 is not None
             moved = moved + (moved @ self._scaled_dirs32) @ self._dirs32.T
-        norms = np.linalg.norm(moved, axis=1, keepdims=True)
-        adapted[usable] = moved / np.maximum(norms, np.float32(1e-12))
-        return adapted
+        moved /= np.maximum(
+            np.linalg.norm(moved, axis=1, keepdims=True), np.float32(1e-12)
+        )
+        return moved
 
 
 @dataclass(frozen=True)
@@ -271,11 +283,9 @@ class Gallery:
     ) -> Gallery:
         """`centre` overrides the gallery mean when cross-validation shares one
         across folds; without it, the named sightings' mean is used."""
-        names = tuple(sorted({sighting.name for sighting in sightings}))
-        index = {name: position for position, name in enumerate(names)}
         if not sightings:
             return cls(
-                names,
+                (),
                 np.empty((0, 0), np.float32),
                 np.empty(0, np.intp),
                 offsets=np.zeros(1, np.intp),
@@ -283,28 +293,7 @@ class Gallery:
             )
         if centre is None:
             centre = _centre(sightings)
-        adaptation = Adaptation.of(sightings, centre)
-        ordered = sorted(sightings, key=lambda sighting: index[sighting.name])
-        lengths = [len(sighting.known) for sighting in ordered]
-        counts = np.zeros(len(names), np.intp)
-        for sighting, length in zip(ordered, lengths, strict=True):
-            counts[index[sighting.name]] += length
-        offsets = np.concatenate([np.zeros(1, np.intp), np.cumsum(counts)])
-        vectors = np.concatenate([sighting.known for sighting in ordered])
-        adapted = vectors if adaptation is None else adaptation(vectors)
-        return cls(
-            names,
-            adapted,
-            np.concatenate(
-                [
-                    np.full(length, index[sighting.name], np.intp)
-                    for sighting, length in zip(ordered, lengths, strict=True)
-                ]
-            ),
-            adaptation,
-            offsets,
-            _gallery_bias(adapted, offsets),
-        )
+        return _Named.of(sightings, centre).gallery()
 
     def _adapted(self, vectors: Vectors) -> Vectors:
         return vectors if self.adaptation is None else self.adaptation(vectors)
@@ -382,6 +371,61 @@ class Gallery:
         return [per_row[cuts[i] : cuts[i + 1]].mean(axis=0) for i in range(len(chunk))]
 
 
+@dataclass(frozen=True)
+class _Named:
+    """Named sightings as a gallery takes them: their pictures in the order of
+    their names, and how each individual's sightings differ. The threshold
+    check makes many galleries of the same sightings, each without the names
+    it withholds, so what those share is gathered once."""
+
+    names: tuple[str, ...]
+    # Pictures per name; `pictures` holds them in that order.
+    counts: NDArray[np.intp]
+    pictures: Vectors
+    deviations: dict[str, NDArray[np.float64]]
+    centre: NDArray[np.floating]
+
+    @classmethod
+    def of(
+        cls, sightings: Sequence[NamedSighting], centre: NDArray[np.floating]
+    ) -> _Named:
+        names = tuple(sorted({sighting.name for sighting in sightings}))
+        index = {name: position for position, name in enumerate(names)}
+        ordered = sorted(sightings, key=lambda sighting: index[sighting.name])
+        pictures = [sighting.known for sighting in ordered]
+        counts = np.zeros(len(names), np.intp)
+        for sighting, known in zip(ordered, pictures, strict=True):
+            counts[index[sighting.name]] += len(known)
+        return cls(
+            names, counts, np.concatenate(pictures), _deviations(sightings), centre
+        )
+
+    def gallery(self, withheld: Collection[str] = ()) -> Gallery:
+        kept = np.array([name not in withheld for name in self.names], np.bool_)
+        counts = self.counts[kept]
+        adaptation = Adaptation.learnt(
+            [
+                differing
+                for name, differing in self.deviations.items()
+                if name not in withheld
+            ],
+            self.centre,
+        )
+        pictures = (
+            self.pictures if kept.all() else self.pictures[np.repeat(kept, self.counts)]
+        )
+        adapted = pictures if adaptation is None else adaptation(pictures)
+        offsets = np.concatenate([np.zeros(1, np.intp), np.cumsum(counts)])
+        return Gallery(
+            tuple(compress(self.names, kept)),
+            adapted,
+            np.repeat(np.arange(len(counts), dtype=np.intp), counts),
+            adaptation,
+            offsets,
+            _gallery_bias(adapted, offsets),
+        )
+
+
 def _pool_rows(
     similarity: NDArray[np.float32],
     offsets: NDArray[np.intp],
@@ -417,15 +461,16 @@ def _gallery_bias(vectors: Vectors, offsets: NDArray[np.intp]) -> NDArray[np.flo
     if count < 3 or HUB_WEIGHT == 0.0 or not len(vectors):
         return np.zeros(max(0, count), np.float32)
     probes: list[tuple[int, Vectors]] = []
+    usable = usable_rows(vectors)
     for owner in range(count):
-        own = vectors[int(offsets[owner]) : int(offsets[owner + 1])]
-        usable = own[usable_rows(own)]
-        if not len(usable):
+        first, end = int(offsets[owner]), int(offsets[owner + 1])
+        rows = first + np.flatnonzero(usable[first:end])
+        if not len(rows):
             continue
-        if len(usable) > HUB_PROBES:
-            picks = np.linspace(0, len(usable) - 1, HUB_PROBES).round()
-            usable = usable[np.unique(picks.astype(int))]
-        probes.append((owner, usable))
+        if len(rows) > HUB_PROBES:
+            picks = np.linspace(0, len(rows) - 1, HUB_PROBES).round()
+            rows = rows[np.unique(picks.astype(int))]
+        probes.append((owner, vectors[rows]))
     active_count = len(probes)
     if active_count < 3:
         return np.zeros(count, np.float32)
@@ -1318,29 +1363,26 @@ def calibrate(
                 lambda sighting: sighting.id,
             )
         ]
-        gallery = [sighting for sighting in sightings if sighting.session != session]
-        if len({known.name for known in gallery}) < 2:
-            continue
-        candidates = sorted(
-            {query.name for query in queries} & {known.name for known in gallery}
+        others = _Named.of(
+            [sighting for sighting in sightings if sighting.session != session], centre
         )
+        if len(others.names) < 2:
+            continue
+        candidates = sorted({query.name for query in queries} & set(others.names))
         # A small herd can draw the same strangers many times within a session.
         # Reuse their answers in original draw order and weight; a custom
         # comparison still runs for every draw.
         scored: dict[frozenset[str], list[CalibrationAnswer]] = {}
         for strangers in _withheld_folds(candidates, seed, session):
-            if stopped():
-                return Calibration(None)
             if (
                 compare is by_embedding
                 and (cached := scored.get(strangers)) is not None
             ):
                 answers.extend(cached)
                 continue
-            known = Gallery.of(
-                [sighting for sighting in gallery if sighting.name not in strangers],
-                centre,
-            )
+            if stopped():
+                return Calibration(None)
+            known = others.gallery(strangers)
             fold = _score_fold(queries, known, compare) if known.names else []
             if compare is by_embedding:
                 scored[strangers] = fold

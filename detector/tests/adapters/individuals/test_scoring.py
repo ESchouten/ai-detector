@@ -16,6 +16,7 @@ from aidetector.adapters.individuals.scoring import (
     _centred_l2,
     _sample_by_hash,
     _spare_emptied_strong,
+    by_embedding,
     calibrate,
     decide_together,
     find_outliers,
@@ -1334,39 +1335,87 @@ def test_decide_together_rejects_non_positive_similarity_and_keeps_given_finite(
     assert np.all(no_rival.scores == -np.inf)
 
 
-def test_calibrate_fold_cache_preserves_exact_answers_while_reusing_folds(monkeypatch):
-    from aidetector.adapters.individuals.scoring import by_embedding, calibrate
-
+def test_calibrate_fold_cache_preserves_exact_answers_while_reusing_folds():
     axes = np.eye(4, dtype=np.float32)
     sightings = [
         NamedSighting(f"{name}-{day}", name, f"2026-10-0{day}", axes[i : i + 1])
         for day in (1, 2, 3)
         for i, name in enumerate(("A", "B", "C", "D"))
     ]
-    builds = 0
-    orig_of = Gallery.of
+    # `stopped` is asked before every gallery that is built.
+    builds = []
 
-    def counting_of(*args, **kwargs):
-        nonlocal builds
-        builds += 1
-        return orig_of(*args, **kwargs)
+    def building():
+        builds.append(True)
+        return False
 
-    monkeypatch.setattr(Gallery, "of", staticmethod(counting_of))
-    cached = calibrate(sightings, 0.99, seed=1)
-    cached_builds = builds
+    cached = calibrate(sightings, 0.99, seed=1, stopped=building)
+    cached_builds = len(builds)
 
     # Passing a custom compare wrapper bypasses the cache for an exact reference.
-    builds = 0
+    builds.clear()
     uncached = calibrate(
-        sightings, 0.99, seed=1, compare=lambda q, g: by_embedding(q, g)
+        sightings,
+        0.99,
+        seed=1,
+        compare=lambda q, g: by_embedding(q, g),
+        stopped=building,
     )
-    uncached_builds = builds
 
     assert cached.threshold == uncached.threshold
     assert cached.answers == uncached.answers
     # 3 sessions * 25 draws = 75 uncached builds; only 4 unique 1-stranger sets per session.
-    assert uncached_builds == 75
+    assert len(builds) == 75
     assert cached_builds == 12
+
+
+def test_the_threshold_check_asks_against_the_gallery_those_sightings_make_alone():
+    rng = np.random.default_rng(3)
+
+    def pictures(count):
+        return _centred_l2(rng.normal(size=(count, 6)).astype(np.float32), np.zeros(6))
+
+    sightings = [
+        NamedSighting(
+            f"{name}-{day}-{visit}",
+            name,
+            f"2026-10-0{day}",
+            pictures(3),
+            pictures(visit) if visit else None,
+        )
+        for day in (1, 2, 3)
+        for name in ("412", "233", "87", "15", "9")
+        for visit in range(2)
+    ]
+    # A picture that could not be embedded stays a row of zeros in the gallery.
+    sightings[0].vectors[1] = 0
+    centre = _centre(sightings)
+    asked = []
+
+    def compare(query, known):
+        alone = Gallery.of(
+            [
+                other
+                for other in sightings
+                if other.session != query.session and other.name in known.names
+            ],
+            centre,
+        )
+        assert known.names == alone.names
+        for built, expected in (
+            (known.vectors, alone.vectors),
+            (known.owners, alone.owners),
+            (known.offsets, alone.offsets),
+            (known.bias, alone.bias),
+        ):
+            np.testing.assert_array_equal(built, expected)
+        asked.append(len(known.names))
+        return by_embedding(query, known)
+
+    calibrate(sightings, 0.9, compare=compare)
+
+    # Two of five names are withheld wherever all five are asked for.
+    assert set(asked) == {3}
 
 
 def test_a_stopped_threshold_calculation_gives_up_without_a_threshold():

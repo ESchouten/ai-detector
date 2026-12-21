@@ -155,9 +155,7 @@ class EventIdentifier(Protocol):
     never stops a detector.
     """
 
-    def identify(
-        self, event: DetectionEvent, event_id: str
-    ) -> tuple[Individual, ...]: ...
+    def identify(self, event: DetectionEvent) -> tuple[Individual, ...]: ...
 
 
 class TrackIdentities(Protocol):

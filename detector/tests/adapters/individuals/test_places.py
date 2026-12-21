@@ -28,6 +28,8 @@ class Robot:
     """A provider that names whoever it was told, at the seconds it was told,
     and lets out whoever it was told then."""
 
+    name = "robot"
+
     def __init__(self, named=(), visits=(), out=()):
         self.said = [(at(second), name) for second, name in named]
         self.visits = [(at(start), at(end)) for start, end in visits]
@@ -62,11 +64,18 @@ def walk(place, steps, start=0):
     """Show one picture a second, each with tracks' boxes; what left when."""
     left = {}
     for second, boxes in enumerate(steps, start):
-        for track, name in place.departures(
-            at(second), boxes, rect_outlines(boxes)
-        ).items():
-            left[track] = (second, name)
+        words, _ = place.departures(at(second), boxes, rect_outlines(boxes))
+        left |= {track: (second, word.name) for track, word in words.items()}
     return left
+
+
+def show(place, second, *tracks):
+    """Show the tracks over the exit; what they are called now, and whose
+    name no longer holds."""
+    boxes = dict.fromkeys(tracks, COMING)
+    words, withdrawn = place.departures(at(second), boxes, rect_outlines(boxes))
+    names = {track: word.name for track, word in words.items()}
+    return names, None if withdrawn is None else withdrawn.name
 
 
 # The place's exit is a point at the top of the right half, which the box of
@@ -189,262 +198,153 @@ def test_latest_waiting_track_over_the_exit_claims_a_new_let_out_first():
     assert walk(place, [{1: COMING, 2: COMING}] * 2, start=15) == {2: (15, "45")}
 
 
-def test_repeated_refusal_within_repeat_max_cancels_the_earlier_track():
+def test_repeated_refusal_within_repeat_max_takes_the_earlier_name_back():
     robot = Robot(out=[(10, "61", "refused")])
     place = ProviderPlace("Robot 1", robot, RULES, EXIT)
-    place.departures(at(9), {}, {})
+    show(place, 9)
     assert walk(place, [{1: COMING}] * 4, start=11) == {1: (13, "61")}
     assert place.tally() == (1, 1)
-    # Same cow refused again 30 s later while still behind the gate: track 1 is
-    # cancelled and track 2 gets the real exit.
+    # Same cow refused again 30 s later while still behind the gate: track 1
+    # is not her, and track 2 gets the real exit.
     robot.out.append((at(40), "61", "refused"))
-    assert place.departures(at(41), {2: COMING}, rect_outlines({2: COMING})) == {}
-    assert place.take_cancelled() == [1]
-    assert place.take_cancelled() == []
-    assert walk(place, [{2: COMING}] * 3, start=42) == {2: (43, "61")}
+    assert show(place, 41, 2) == ({}, "61")
+    assert show(place, 42, 2) == ({}, None)
+    assert show(place, 43, 2) == ({2: "61"}, None)
     assert place.tally() == (2, 1)
 
 
-def test_repeated_refusal_resets_same_track_when_still_over_exit():
+def test_a_track_still_over_the_exit_is_whom_the_place_refuses_again():
     robot = Robot(out=[(10, "61", "refused")])
     place = ProviderPlace("Robot 1", robot, RULES, EXIT)
     assert walk(place, [{1: COMING}] * 4, start=11) == {1: (13, "61")}
     robot.out.append((at(35), "61", "refused"))
-    assert place.departures(at(36), {1: COMING}, rect_outlines({1: COMING})) == {}
-    assert place.take_cancelled() == [1]
+    assert show(place, 36, 1) == ({}, "61")
     assert walk(place, [{1: COMING}] * 3, start=37) == {1: (38, "61")}
 
 
-def test_different_cow_served_visit_or_late_refusal_does_not_cancel():
-    # Different cow refused shortly after.
-    robot = Robot(out=[(10, "61", "refused")])
-    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
-    walk(place, [{1: COMING}] * 4, start=11)
-    robot.out.append((at(30), "73", "refused"))
-    place.departures(at(31), {}, {})
-    assert place.take_cancelled() == []
-
-    # Same cow served (visitEnded) rather than refused again.
-    robot = Robot(out=[(10, "61", "refused")])
-    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
-    walk(place, [{1: COMING}] * 4, start=11)
-    robot.out.append((at(30), "61", "visitEnded"))
-    place.departures(at(31), {}, {})
-    assert place.take_cancelled() == []
-
-    # Same cow refused again after repeat_max (60 s).
-    robot = Robot(out=[(10, "61", "refused")])
-    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
-    walk(place, [{1: COMING}] * 4, start=11)
-    robot.out.append((at(75), "61", "refused"))
-    place.departures(at(76), {}, {})
-    assert place.take_cancelled() == []
+def test_only_the_same_cow_refused_again_soon_takes_a_name_back():
+    for second, name, kind in (
+        (30, "73", "refused"),
+        (30, "61", "visitEnded"),
+        (75, "61", "refused"),
+    ):
+        robot = Robot(out=[(10, "61", "refused")])
+        place = ProviderPlace("Robot 1", robot, RULES, EXIT)
+        walk(place, [{1: COMING}] * 4, start=11)
+        robot.out.append((at(second), name, kind))
+        assert show(place, second + 1) == ({}, None)
 
 
-def test_stale_let_out_dropped_when_seen_at_another_watched_place():
-    class MultiRobot:
-        name = "agrigate"
+class Robots:
+    """A provider of several places, each letting out and naming whom it was
+    told."""
 
-        def __init__(self, out_by_place, named_by_place=()):
-            self._out = {
-                p.casefold(): [(at(s), n, k) for s, n, k in items]
-                for p, items in out_by_place.items()
-            }
-            self._named = {
-                p.casefold(): [(at(s), n) for s, n in items]
-                for p, items in dict(named_by_place).items()
-            }
+    name = "agrigate"
 
-        def named(self, place, after, until):
-            hits = [
-                n
-                for m, n in self._named.get(place.casefold(), ())
-                if after < m <= until
-            ]
-            return hits[-1] if hits else None
+    def __init__(self, out, named=()):
+        self.out, self.said = out, dict(named)
 
-        def serving(self, place, when):
-            return False
+    def named(self, place, after, until):
+        names = [
+            name
+            for second, name in self.said.get(place, ())
+            if after < at(second) <= until
+        ]
+        return names[-1] if names else None
 
-        def left(self, place, after):
-            return [e for e in self._out.get(place.casefold(), ()) if e[0] > after]
+    def serving(self, place, when):
+        return False
 
-    # Cow 80 left Robot 1 at t=10, then left Robot 2 at t=25 (followed by cow 12
-    # at t=30 so Robot 2's latest named() is no longer 80). Track arrives at t=40
-    # -> stale let-out of 80 is dropped, _named_until advances to t=10, and
-    # _last_refusal is left untouched.
-    provider = MultiRobot(
-        {
-            "Robot 1": [(10, "80", "visitEnded")],
-            "Robot 2": [(25, "80", "refused"), (30, "12", "visitEnded")],
-            "Melkrobot 1 (Master)": [(15, "80", "visitEnded")],
-        },
-        {"Robot 2": [(30, "12")]},
-    )
-    place = ProviderPlace(
-        "Robot 1", provider, RULES, EXIT, peers=["robot 1", "Robot 2"]
-    )
-    place._last_refusal = (at(10), "80", 99)
-    assert walk(place, [{1: COMING}] * 18, start=40) == {}
-    assert place._named_until == at(10)
-    assert place._last_refusal == (at(10), "80", 99)
-
-    # Drops stale let-out when named() at peer and falls through to a future
-    # let-out inside early_max (20 s).
-    provider_fallthrough = MultiRobot(
-        {"Robot 1": [(10, "80", "visitEnded"), (44, "73", "visitEnded")]},
-        {"Robot 2": [(20, "80")]},
-    )
-    place_ft = ProviderPlace(
-        "Robot 1", provider_fallthrough, RULES, EXIT, peers=["Robot 2"]
-    )
-    assert walk(place_ft, [{1: COMING}] * 7, start=40) == {1: (42, "73")}
-
-    # Same-name peer (different case) and unwatched twin places do NOT suppress.
-    provider_same = MultiRobot(
-        {
-            "Robot 1": [(10, "80", "visitEnded")],
-            "Melkrobot 1 (Master)": [(15, "80", "visitEnded")],
-        },
-        {"robot 1": [(10, "80")]},
-    )
-    place_same = ProviderPlace("Robot 1", provider_same, RULES, EXIT, peers=["robot 1"])
-    assert walk(place_same, [{1: COMING}] * 4, start=20) == {1: (22, "80")}
-
-    # Different cow at peer or activity outside (out_at, came] does NOT suppress.
-    provider_other = MultiRobot(
-        {
-            "Robot 1": [(10, "80", "visitEnded")],
-            "Robot 2": [
-                (10, "80", "refused"),
-                (15, "12", "visitEnded"),
-                (25, "80", "refused"),
-            ],
-        }
-    )
-    place_other = ProviderPlace(
-        "Robot 1", provider_other, RULES, EXIT, peers=["Robot 2"]
-    )
-    assert walk(place_other, [{1: COMING}] * 4, start=20) == {1: (22, "80")}
+    def left(self, place, after):
+        return [
+            (at(second), name, kind)
+            for second, name, kind in self.out.get(place, ())
+            if at(second) > after
+        ]
 
 
-def test_exit_uses_outline_when_supplied_without_per_frame_box_fallback():
+def test_one_that_was_at_another_watched_place_since_is_not_who_comes_out():
+    def named(out, said=(), start=20, others=("Robot 1", "Robot 2")):
+        place = ProviderPlace("Robot 1", Robots(out, said), RULES, EXIT, others=others)
+        return walk(place, [{1: COMING}] * 7, start=start)
+
+    ended = [(10, "80", "visitEnded")]
+    # She left the other since, or it named her; then it is the next that
+    # comes out, if one does soon.
+    other = [(25, "80", "refused"), (30, "12", "visitEnded")]
+    assert named({"Robot 1": ended, "Robot 2": other}, start=40) == {}
+    following = [*ended, (24, "73", "visitEnded")]
+    assert named({"Robot 1": following}, {"Robot 2": [(20, "80")]}) == {1: (22, "73")}
+
+    # Not when the other let her out before, or later than she came out here,
+    # nor when it is no place that is watched.
+    around = [(10, "80", "refused"), (15, "12", "visitEnded"), (25, "80", "refused")]
+    assert named({"Robot 1": ended, "Robot 2": around}) == {1: (22, "80")}
+    twin = {"Robot 1": ended, "Melkrobot 1": [(15, "80", "visitEnded")]}
+    assert named(twin) == {1: (22, "80")}
+
+
+def test_it_is_a_tracks_outline_that_comes_over_the_exit():
     # COMING spans x in [0.6, 0.8], y in [0.15, 0.35]; EXIT is (0.75, 0.2).
-    corner_miss = ((0.6, 0.35), (0.8, 0.35), (0.8, 0.26), (0.6, 0.26))
-    over_exit = ((0.7, 0.16), (0.79, 0.16), (0.79, 0.25), (0.7, 0.25))
+    miss = ((0.6, 0.35), (0.8, 0.35), (0.8, 0.26), (0.6, 0.26))
+    hit = ((0.7, 0.16), (0.79, 0.16), (0.79, 0.25), (0.7, 0.25))
 
-    # Empty corner or dropped/short mask frame does not claim the exit.
-    place = ProviderPlace("Robot 1", Robot(out=[(10, "45")]), RULES, EXIT)
-    frames = [corner_miss, (), ((0.75, 0.2), (0.8, 0.2)), corner_miss, corner_miss]
-    for second, outline in enumerate(frames, start=10):
-        mapped = {1: outline} if outline else {}
-        assert place.departures(at(second), {1: COMING}, mapped) == {}
+    def named(outlines, boxes=None):
+        place = ProviderPlace("Robot 1", Robot(out=[(10, "45")]), RULES, EXIT)
+        words = {}
+        for second, outline in enumerate(outlines, start=10):
+            box = COMING if boxes is None else boxes[second - 10]
+            words |= place.departures(at(second), {1: box}, {1: outline})[0]
+        return {track: word.name for track, word in words.items()}
 
-    # A track whose box covered the exit within appeared_max stays eligible
-    # while its box remains over the exit until its outline reaches it.
-    delayed = ProviderPlace("Robot 1", Robot(out=[(10, "45")]), RULES, EXIT)
-    named = {}
-    for second in range(10, 17):
-        outline = corner_miss if second < 14 else over_exit
-        named |= delayed.departures(at(second), {1: COMING}, {1: outline})
-    assert named == {1: "45"}
-
-    # Leaving the exit before the outline covers it disarms an empty-corner birth
-    # so walking over the exit later than appeared_max (12 s) after it was first
-    # seen cannot claim a let-out.
-    wandered = ProviderPlace("Robot 1", Robot(out=[(24, "45")]), RULES, EXIT)
-    wander_named = {}
-    for second in range(10, 28):
-        cur_box = OUTSIDE if 12 <= second < 23 else COMING
-        outline = over_exit if second >= 23 else corner_miss
-        wander_named |= wandered.departures(at(second), {1: cur_box}, {1: outline})
-    assert wander_named == {}
-
-    # Repeated-refusal cancellation only re-arms when the outline still covers
-    # the exit.
-    refusals = Robot(out=[(10, "61", "refused"), (25, "61", "refused")])
-    ref_place = ProviderPlace("Robot 1", refusals, RULES, EXIT)
-    for second in range(10, 13):
-        ref_place.departures(at(second), {1: COMING}, {1: over_exit})
-    assert ref_place.departures(at(26), {1: COMING}, {1: corner_miss}) == {}
-    assert ref_place.take_cancelled() == [1]
-    assert ref_place._stays[1].left is True
+    # Neither a corner of the box nor a picture without an outline.
+    assert named([miss, (), ((0.75, 0.2), (0.8, 0.2)), miss, miss]) == {}
+    # One whose box covered the exit at first is still it when its outline
+    # comes over it later, as long as it stayed there.
+    assert named([miss] * 14 + [hit] * 3) == {1: "45"}
+    away = [COMING] * 2 + [OUTSIDE] * 11 + [COMING] * 4
+    assert named([miss] * 13 + [hit] * 4, away) == {}
 
 
-def test_open_places_watches_only_whitelisted_camera_place_pairs(monkeypatch, tmp_path):
+def test_places_are_opened_on_the_cameras_they_are_marked_on(monkeypatch, tmp_path):
     kept = {
         "cam-1": {"Robot 1": Finding(exit=(0.4, 0.4))},
         "cam-2": {"Robot 2": Finding(exit=(0.6, 0.2))},
     }
-    log_directories = []
 
-    class StubAgrigate:
-        name = "agrigate"
-
-        def __init__(self, _settings, log_directory=None):
-            log_directories.append(log_directory)
+    class Farm(Robots):
+        def __init__(self, _settings, directory):
+            super().__init__({})
+            assert directory == tmp_path
 
         def following(self):
             return nullcontext()
 
-        def named(self, place, after, until):
-            return None
-
-        def serving(self, place, at):
-            return False
-
-        def left(self, place, after):
-            return []
-
-        def identified(self, place, after):
-            return None
-
-    monkeypatch.setattr(bootstrap, "Agrigate", StubAgrigate)
+    monkeypatch.setattr(bootstrap, "Agrigate", Farm)
     register = SimpleNamespace(findings=lambda: kept, directory=tmp_path)
 
-    def open_with(exits):
-        raw = cow()
-        raw["providers"]["agrigate"] = {
-            "url": "http://localhost:8099",
-            "exits": exits,
-        }
+    def opened(exits):
+        raw = cow(providers={"agrigate": {"exits": exits}})
         with ExitStack() as stack:
-            opener = bootstrap._open_places(IndividualsConfig(**raw), register, stack)
-            return {cam: opener(cam, cam) for cam in ("cam-1", "cam-2")}
+            places = bootstrap._open_places(IndividualsConfig(**raw), register, stack)
+            return {
+                camera: [
+                    # Whether its exit is still to be found.
+                    (place.name, place.exit, place.finding is not None)
+                    for place in places(camera, camera)
+                ]
+                for camera in ("cam-1", "cam-2")
+            }
 
-    # Nothing whitelisted watches nothing on either camera, even with kept exits.
-    opened = open_with({})
-    assert opened == {"cam-1": [], "cam-2": []}
-
-    # Two robots on one camera: one manual and one "auto" (reusing its kept exit
-    # without creating a finder, while Robot 2 without a kept exit starts a finder).
-    opened = open_with(
-        {
-            "cam-1": {"Robot 1": "auto", "Robot 2": "auto"},
-            "cam-2": {"Robot 3": (0.7, 0.3)},
-        }
-    )
-    assert [
-        (p.name, p.exit, p.finding is not None, p.peers) for p in opened["cam-1"]
-    ] == [
-        ("Robot 1", (0.4, 0.4), False, ("Robot 2", "Robot 3")),
-        ("Robot 2", None, True, ("Robot 1", "Robot 3")),
-    ]
-    assert [
-        (p.name, p.exit, p.finding is not None, p.peers) for p in opened["cam-2"]
-    ] == [("Robot 3", (0.7, 0.3), False, ("Robot 1", "Robot 2"))]
-
-    # One robot explicitly enabled on both cameras stays active on both.
-    opened = open_with({"cam-1": {"Robot 1": (0.5, 0.4)}, "cam-2": {"Robot 1": "auto"}})
-    assert [(p.name, p.exit, p.finding is not None) for p in opened["cam-1"]] == [
-        ("Robot 1", (0.5, 0.4), False)
-    ]
-    assert [(p.name, p.exit, p.finding is not None) for p in opened["cam-2"]] == [
-        ("Robot 1", None, True)
-    ]
-    assert log_directories and all(
-        directory == tmp_path for directory in log_directories
-    )
+    assert opened({}) == {"cam-1": [], "cam-2": []}
+    exits = {
+        "cam-1": {"Robot 1": "auto", "Robot 2": "auto"},
+        "cam-2": {"Robot 1": (0.7, 0.3)},
+    }
+    assert opened(exits) == {
+        "cam-1": [("Robot 1", (0.4, 0.4), False), ("Robot 2", None, True)],
+        "cam-2": [("Robot 1", (0.7, 0.3), False)],
+    }
 
 
 def test_unnamed_departure_blocks_earlier_and_later_namings_and_breaks_refusal():
@@ -480,25 +380,5 @@ def test_unnamed_departure_blocks_earlier_and_later_namings_and_breaks_refusal()
     )
     chain_place = ProviderPlace("Robot 1", chain_robot, RULES, EXIT)
     assert walk(chain_place, [{1: COMING}] * 4, start=10) == {1: (12, "61")}
-    walk(chain_place, [{1: COMING}] * 4, start=31)
-    assert chain_place.take_cancelled() == []
-
-
-def test_forget_prevents_reused_track_id_from_being_rearmed_on_refusal():
-    robot = Robot(out=[(10, "61", "refused"), (25, "61", "refused")])
-    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
-    over_exit = ((0.6, 0.15), (0.8, 0.15), (0.8, 0.35), (0.6, 0.35))
-    for second in range(10, 13):
-        place.departures(at(second), {1: COMING}, {1: over_exit})
-    assert place._stays[1].left is True
-
-    # Retire track 1 before ID 1 reappears as a fresh track.
-    place.forget(1)
-    assert 1 not in place._stays
-    place.departures(at(20), {1: COMING}, {1: over_exit})
-    new_stay = place._stays[1]
-    new_stay.left = True
-    place.departures(at(26), {1: COMING}, {1: over_exit})
-    # Repeated refusal still cancels the old track ID, without re-arming the new stay.
-    assert place.take_cancelled() == [1]
-    assert new_stay.left is True
+    for second in range(31, 35):
+        assert show(chain_place, second, 1)[1] is None

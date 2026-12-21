@@ -76,8 +76,9 @@ def watch(places, minutes, start=0):
                 for track, (left, top, right, bottom) in shown.items()
             }
             for place in places:
-                for track, name in place.departures(now, shown, outlines).items():
-                    named[track] = (60 * visit + second, name)
+                words, _ = place.departures(now, shown, outlines)
+                for track, word in words.items():
+                    named[track] = (60 * visit + second, word.name)
     return named
 
 

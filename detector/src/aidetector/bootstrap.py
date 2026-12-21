@@ -23,9 +23,11 @@ from aidetector.adapters.individuals.embedding import (
     model_key,
 )
 from aidetector.adapters.individuals.exits import ExitFinder
+from aidetector.adapters.individuals.floors import Floors
 from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.readers import TextReader
-from aidetector.adapters.individuals.register import SIGHTING_CROPS, Register
+from aidetector.adapters.individuals.register import Register
+from aidetector.adapters.individuals.scoring import QUERY_PICTURES
 from aidetector.adapters.individuals.tracking import InsideIdentifier, TrackIdentifier
 from aidetector.adapters.inference.model_assets import resolve_model_path
 from aidetector.adapters.inference.onnx import (
@@ -53,6 +55,7 @@ from aidetector.application.ports import (
     ignore_status,
 )
 from aidetector.configuration import (
+    CamerasConfig,
     Config,
     DetectorConfig,
     ExportersConfig,
@@ -236,7 +239,7 @@ def _model_requirements(
     if individuals_model is not None:
         models.append(
             ModelRequirements(
-                individuals_model, input_size(individuals_model), SIGHTING_CROPS
+                individuals_model, input_size(individuals_model), QUERY_PICTURES
             )
         )
     if config.individuals is not None:
@@ -320,56 +323,40 @@ def _open_register(
 def _open_places(
     config: IndividualsConfig | None, register: Register | None, resources: ExitStack
 ) -> Callable[[str, str], list[ProviderPlace]]:
-    """Open the farm service once and return each camera's whitelisted places:
-    only places configured under `exits` for that camera are watched, with
-    `"auto"` finding and keeping the exit point on that camera."""
-    if config is None or register is None:
-        return lambda configured, source: []
-    providers = config.providers
+    """Open the farm service once and return each camera's places: those with
+    an exit configured on it, or with `"auto"`, whose exit is found and kept."""
+    providers = None if config is None else config.providers
     if (
-        providers.agrigate is None
+        register is None
+        or providers is None
+        or providers.agrigate is None
         or providers.departure is None
         or providers.finding is None
     ):
         return lambda configured, source: []
-    settings = providers.agrigate
-    rules = providers.departure
-    finding = providers.finding
-    log_directory = getattr(register, "directory", None)
-    provider = Agrigate(
-        settings,
-        log_directory=log_directory if isinstance(log_directory, Path) else None,
-    )
+    rules, finding = providers.departure, providers.finding
+    exits = providers.agrigate.exits
+    provider = Agrigate(providers.agrigate, register.directory)
     resources.enter_context(provider.following())
-    exits = settings.exits
-    whitelisted_anywhere = list(
-        dict.fromkeys(name for names in exits.values() for name in names)
-    )
+    everywhere = {name for names in exits.values() for name in names}
     kept = register.findings()
 
-    def build(name: str, configured: str, source: str) -> ProviderPlace:
+    def place(name: str, configured: str, source: str) -> ProviderPlace:
         marked = exits[configured][name]
-        if marked == "auto":
-            saved = kept.get(source, {}).get(name)
-            if saved is not None and saved.exit is not None:
-                exit_point, finder = saved.exit, None
-            else:
-                exit_point = None
-                finder = ExitFinder(name, provider, finding, rules.early_max, saved)
-        else:
+        if marked != "auto":
             x, y = marked
-            exit_point, finder = (x, y), None
-        return ProviderPlace(
-            name,
-            provider,
-            rules,
-            exit_point,
-            finder,
-            peers=whitelisted_anywhere,
+            return ProviderPlace(name, provider, rules, (x, y), None, everywhere)
+        saved = kept.get(source, {}).get(name)
+        found = None if saved is None else saved.exit
+        finder = (
+            ExitFinder(name, provider, finding, rules.early_max, saved)
+            if found is None
+            else None
         )
+        return ProviderPlace(name, provider, rules, found, finder, everywhere)
 
     return lambda configured, source: [
-        build(name, configured, source) for name in exits.get(configured, {})
+        place(name, configured, source) for name in exits.get(configured, {})
     ]
 
 
@@ -380,6 +367,7 @@ def _identifiers(
     followers: dict[str, TrackIdentifier],
     followed: frozenset[str],
     places: Callable[[str, str], list[ProviderPlace]],
+    shared: CamerasConfig | None,
     resources: ExitStack,
 ) -> tuple[TrackIdentifier | None, TrackIdentifier | InsideIdentifier | None]:
     """Choose who follows live tracks and who names individuals in events."""
@@ -402,6 +390,7 @@ def _identifiers(
                 ]
                 for configured, resolved in cameras
             },
+            None if shared is None else Floors(shared, sources, register.floors()),
         )
         for source in sources:
             followers.setdefault(source, follower)
@@ -731,6 +720,7 @@ def run_application(
                 followers,
                 followed,
                 places,
+                None if config.individuals is None else config.individuals.cameras,
                 resources,
             )
             destinations = build_destinations(settings.exporters, data_directory, media)

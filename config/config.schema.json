@@ -65,6 +65,88 @@
       "title": "AgrigateConfig",
       "type": "object"
     },
+    "CamerasConfig": {
+      "additionalProperties": false,
+      "description": "How the floor that two cameras of one detector both see is found: the\nsame individuals walk there, step for step. One that walks in step with a\ntrack of the other camera there is the same individual.",
+      "properties": {
+        "columns": {
+          "description": "Each picture is laid out in this many columns of cells; an individual stands in the cell under the middle of its box's lower edge.",
+          "exclusiveMinimum": 0,
+          "title": "Columns",
+          "type": "integer"
+        },
+        "rows": {
+          "description": "And in this many rows.",
+          "exclusiveMinimum": 0,
+          "title": "Rows",
+          "type": "integer"
+        },
+        "stepped_min": {
+          "description": "How far a track must have gone on to have taken a step, as a fraction of the picture's width and height.",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Stepped Min",
+          "type": "number"
+        },
+        "apart_max": {
+          "description": "Seconds apart within which a step on one camera and a step on the other were taken together.",
+          "exclusiveMinimum": 0,
+          "title": "Apart Max",
+          "type": "number"
+        },
+        "otherwise": {
+          "description": "Seconds apart around which two steps are counted as not taken together, to compare with: individuals that only walk at the same times of the day step as often this far apart as together.",
+          "exclusiveMinimum": 0,
+          "title": "Otherwise",
+          "type": "number"
+        },
+        "steps_min": {
+          "description": "How many steps must have been taken into a cell before it can lie on the floor both cameras see.",
+          "exclusiveMinimum": 0,
+          "title": "Steps Min",
+          "type": "integer"
+        },
+        "share_min": {
+          "description": "The share of the steps into a cell and of those into its counterpart on the other camera that must have been taken together.",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Share Min",
+          "type": "number"
+        },
+        "contrast_min": {
+          "description": "And how many times as many as were taken apart, with the cells around it.",
+          "exclusiveMinimum": 0,
+          "title": "Contrast Min",
+          "type": "number"
+        },
+        "cells_min": {
+          "description": "On how many cells of each camera the floor must be found.",
+          "exclusiveMinimum": 0,
+          "title": "Cells Min",
+          "type": "integer"
+        },
+        "together_min": {
+          "description": "How many steps two tracks must take together on that floor, with nobody else of either camera there, to show the same individual.",
+          "exclusiveMinimum": 0,
+          "title": "Together Min",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "rows",
+        "stepped_min",
+        "apart_max",
+        "otherwise",
+        "steps_min",
+        "share_min",
+        "contrast_min",
+        "cells_min",
+        "together_min"
+      ],
+      "title": "CamerasConfig",
+      "type": "object"
+    },
     "DepartureConfig": {
       "additionalProperties": false,
       "description": "When an individual has come out of a place where an identity provider\nsays who is, and whether the provider's word is about it.",
@@ -602,6 +684,18 @@
         "providers": {
           "$ref": "#/$defs/ProvidersConfig",
           "description": "What else says who an individual is: a place that knows who is there, or the name it carries on itself."
+        },
+        "cameras": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CamerasConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Go on with an individual from one camera of a detector to another where both see the same floor, which is found by itself."
         },
         "pictures": {
           "$ref": "#/$defs/PicturesConfig",

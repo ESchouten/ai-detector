@@ -70,7 +70,7 @@ class EventDelivery:
         logger.info("Event validation: %s", validation.status.value)
         event_id = uuid4().hex
         result = EventResult(
-            event, validation, event_id, self._identify(event, event_id, validation)
+            event, validation, event_id, self._identify(event, validation)
         )
         self.cooldown.record(result)
         failures = 0
@@ -112,12 +112,12 @@ class EventDelivery:
         return DeliveryReport(result, failures)
 
     def _identify(
-        self, event: DetectionEvent, event_id: str, validation: ValidationResult
+        self, event: DetectionEvent, validation: ValidationResult
     ) -> Identification | None:
         if self.identifier is None or validation.status is ValidationStatus.REJECTED:
             return None
         try:
-            individuals = self.identifier.identify(event, event_id)
+            individuals = self.identifier.identify(event)
         except IdentificationUnavailable as error:
             logger.error("Recognising individuals failed: %s", error)
             return Identification(error=str(error))

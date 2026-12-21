@@ -451,6 +451,60 @@ class DetectorConfig(_ConfigModel):
         return {} if value is None else value
 
 
+class CamerasConfig(_ConfigModel):
+    """How the floor that two cameras of one detector both see is found: the
+    same individuals walk there, step for step. One that walks in step with a
+    track of the other camera there is the same individual."""
+
+    columns: PositiveInt = Field(
+        description="Each picture is laid out in this many columns of cells; "
+        "an individual stands in the cell under the middle of its box's "
+        "lower edge."
+    )
+    rows: PositiveInt = Field(description="And in this many rows.")
+    stepped_min: Annotated[float, Field(gt=0, le=1)] = Field(
+        description="How far a track must have gone on to have taken a step, "
+        "as a fraction of the picture's width and height."
+    )
+    apart_max: PositiveDuration = Field(
+        description="Seconds apart within which a step on one camera and a "
+        "step on the other were taken together."
+    )
+    otherwise: PositiveDuration = Field(
+        description="Seconds apart around which two steps are counted as not "
+        "taken together, to compare with: individuals that only walk at the "
+        "same times of the day step as often this far apart as together."
+    )
+    steps_min: PositiveInt = Field(
+        description="How many steps must have been taken into a cell before "
+        "it can lie on the floor both cameras see."
+    )
+    share_min: Annotated[float, Field(gt=0, le=1)] = Field(
+        description="The share of the steps into a cell and of those into its "
+        "counterpart on the other camera that must have been taken together."
+    )
+    contrast_min: Annotated[float, Field(gt=0)] = Field(
+        description="And how many times as many as were taken apart, with the "
+        "cells around it."
+    )
+    cells_min: PositiveInt = Field(
+        description="On how many cells of each camera the floor must be found."
+    )
+    together_min: PositiveInt = Field(
+        description="How many steps two tracks must take together on that "
+        "floor, with nobody else of either camera there, to show the same "
+        "individual."
+    )
+
+    @model_validator(mode="after")
+    def can_find(self) -> CamerasConfig:
+        if self.cells_min > self.rows * self.columns:
+            raise ValueError("cells_min cannot be more than there are cells")
+        if self.otherwise <= 2 * self.apart_max:
+            raise ValueError("otherwise must be more than twice apart_max")
+        return self
+
+
 class ReaderConfig(_ConfigModel):
     """Read the name an individual carries on itself in characters, such as
     the number on the tag it wears, which is then its name."""
@@ -808,6 +862,11 @@ class IndividualsConfig(_ConfigModel):
         default_factory=ProvidersConfig,
         description="What else says who an individual is: a place that knows "
         "who is there, or the name it carries on itself.",
+    )
+    cameras: CamerasConfig | None = Field(
+        default=None,
+        description="Go on with an individual from one camera of a detector to "
+        "another where both see the same floor, which is found by itself.",
     )
     pictures: PicturesConfig = Field(
         description="Which pictures are kept of an individual that came by a "

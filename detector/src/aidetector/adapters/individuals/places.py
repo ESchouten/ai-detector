@@ -11,17 +11,22 @@ by itself (`exits.py`).
 from __future__ import annotations
 
 import logging
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Hashable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol
 
 from aidetector.adapters.individuals.exits import ExitFinder, Point
+from aidetector.adapters.individuals.records import Given
+from aidetector.adapters.individuals.visits import Word
 from aidetector.configuration import DepartureConfig
 from aidetector.domain.models import Area, inside
 
 # A box by its corners, as fractions of the picture's width and height.
 Box = tuple[float, float, float, float]
+# When a place let an individual out, who, empty when it did not say, and
+# whether it had served or refused it.
+Out = tuple[datetime, str, str]
 
 logger = logging.getLogger(__name__)
 # Seconds without its box after which a track near a place is forgotten. How
@@ -42,7 +47,7 @@ class Provider(Protocol):
 
     def serving(self, place: str, at: datetime) -> bool: ...
 
-    def left(self, place: str, after: datetime) -> list[tuple[datetime, str, str]]: ...
+    def left(self, place: str, after: datetime) -> list[Out]: ...
 
     def identified(self, place: str, after: datetime) -> datetime | None: ...
 
@@ -51,18 +56,28 @@ class Provider(Protocol):
 class _Stay:
     first: datetime
     seen: datetime
-    left: bool = False
-    # Whether the track may have come from the place, and when its outline came
-    # over the exit.
+    # Whether the track may have come from the place, when its outline came
+    # over the exit, and whether it is known what came of it.
     near: bool = False
     came: datetime | None = None
+    left: bool = False
     # Where it was first seen, until that is counted to find the exit.
     born: Point | None = None
 
 
-class ProviderPlace:
+@dataclass
+class _Refused:
+    """The last one the place refused, and what its track was called for it."""
+
+    at: datetime
+    word: Word
+    stay: _Stay
+
+
+class ProviderPlace[T: Hashable]:
     """One place in one camera's picture, and the tracks around its exit. One
-    without a marked exit names nobody until its `finder` has found it."""
+    without a marked exit names nobody until its `finder` has found it. The
+    provider may be slow to say that `others`, its other places, let one out."""
 
     def __init__(
         self,
@@ -71,7 +86,7 @@ class ProviderPlace:
         rules: DepartureConfig,
         exit: Point | None = None,
         finder: ExitFinder | None = None,
-        peers: Collection[str] = (),
+        others: Collection[str] = (),
     ):
         self.name = name
         self.exit = exit
@@ -80,271 +95,23 @@ class ProviderPlace:
         self.finding = None if finder is None else finder.finding
         self.provider = provider
         self.rules = rules
-        seen = {name.casefold()}
-        unique: list[str] = []
-        for peer in peers:
-            key = peer.casefold()
-            if key not in seen:
-                seen.add(key)
-                unique.append(peer)
-        self._peers: tuple[str, ...] = tuple(unique)
-        self._stays: dict[int, _Stay] = {}
+        self._others = [other for other in others if other != name]
+        self._stays: dict[T, _Stay] = {}
         # What the provider said until here has named a track.
         self._named_until = datetime.min
         # Since when the place is watched, and when it named a track.
         self._since: datetime | None = None
         self._named: list[datetime] = []
-        # The last track named by a refusal at an exit (plus its stay object so
-        # a later track reusing the same ID is not re-armed): cancelled if the
-        # same individual is refused again within `repeat_max`.
-        self._last_refusal: tuple[datetime, str, int] | None = None
-        self._last_refusal_stay: _Stay | None = None
-        self._cancelled: list[int] = []
-
-    def forget(self, track_id: int) -> None:
-        """Drop per-track exit state when a tracker ID is retired or reused."""
-        self._stays.pop(track_id, None)
-
-    @property
-    def peers(self) -> tuple[str, ...]:
-        """Other configured place names checked when filtering delayed let-outs."""
-        return self._peers
-
-    def _seen_elsewhere(self, after: datetime, until: datetime, name: str) -> bool:
-        """Whether `name` was named or let out at another watched place strictly
-        after `after` and no later than `until`."""
-        return any(
-            self.provider.named(peer, after, until) == name
-            or any(
-                who == name and event_at <= until
-                for event_at, who, _ in self.provider.left(peer, after)
-            )
-            for peer in self._peers
-        )
-
-    def _over_exit(
-        self,
-        track_id: int,
-        box: Box,
-        outlines: Mapping[int, Area],
-    ) -> bool:
-        """Whether `track_id`'s segmentation outline covers `self.exit`.
-
-        Missing or short outlines never fall back to the bounding box.
-        """
-        if self.exit is None:
-            return False
-        left, top, right, bottom = box
-        if not (left <= self.exit[0] <= right and top <= self.exit[1] <= bottom):
-            return False
-        outline = outlines.get(track_id)
-        return outline is not None and len(outline) >= 3 and inside(outline, *self.exit)
-
-    def _watch_exit(
-        self,
-        now: datetime,
-        track_id: int,
-        box: Box,
-        stay: _Stay,
-        outlines: Mapping[int, Area],
-    ) -> None:
-        if stay.came is not None or self.exit is None:
-            return
-        left, top, right, bottom = box
-        if not (left <= self.exit[0] <= right and top <= self.exit[1] <= bottom):
-            # Disarm an empty-corner birth once the box moves off the exit so a
-            # passer-by cannot stay eligible and claim a much later let-out.
-            stay.near = False
-            return
-        if (now - stay.first).total_seconds() <= self.rules.appeared_max:
-            # One first seen over the exit, or just beside it a moment before,
-            # may have come from the place unseen even if bars briefly keep its
-            # outline off the exit point.
-            stay.near = True
-        if self._over_exit(track_id, box, outlines):
-            stay.came = now
-
-    def _watch(
-        self,
-        now: datetime,
-        boxes: Mapping[int, Box],
-        outlines: Mapping[int, Area],
-    ) -> None:
-        for track_id, stay in list(self._stays.items()):
-            if (now - stay.seen).total_seconds() >= FORGOTTEN:
-                del self._stays[track_id]
-        for track_id, box in boxes.items():
-            left, top, right, bottom = box
-            stay = self._stays.get(track_id)
-            if stay is None:
-                stay = self._stays[track_id] = _Stay(now, now)
-                stay.born = (
-                    None
-                    if self._finder is None
-                    else ((left + right) / 2, (top + bottom) / 2)
-                )
-            stay.seen = now
-            if (
-                self._finder is not None
-                and stay.born is not None
-                and (now - stay.first).total_seconds() >= self._finder.rules.lived_min
-            ):
-                self._finder.born(stay.first, stay.born)
-                stay.born = None
-            self._watch_exit(now, track_id, box, stay, outlines)
-
-    def _come_out(self, now: datetime, track_id: int, stay: _Stay) -> str | None:
-        """Who the place let out, for the track that came over the exit long
-        enough ago, wherever it is now: one may cross the exit in less. Not
-        one that cannot have come out of the place: it was never first seen
-        over or just beside the exit, or the place was busy with its visitor,
-        who is still inside. It is whom the place had let out last when the
-        track came out, unless the place had named the next by then, or else
-        whom it lets out first shortly after: the place may say so a little
-        later than the camera sees it. Each one the place lets out names one
-        track."""
-        if (
-            stay.left
-            or not stay.near
-            or stay.came is None
-            or (now - stay.came).total_seconds() < self.rules.inside_min
-        ):
-            return None
-        if self.provider.serving(self.name, stay.came):
-            # It may still go into the place and come out of it.
-            stay.near = False
-            reason = "the place was busy with its visitor"
-        else:
-            late = stay.came + timedelta(seconds=self.rules.early_max)
-            out = self._let_out(stay.came, late)
-            if out is None and now < late:
-                # The place may yet say that it let it out.
-                return None
-            stay.left = True
-            if out is not None:
-                out_at, name, kind = out
-                self._named_until = out_at
-                if not name:
-                    self._last_refusal = None
-                    self._last_refusal_stay = None
-                    logger.info(
-                        "Track %d came out of %s unnamed: the place did not identify "
-                        "it (%s, %+.1fs)",
-                        track_id,
-                        self.name,
-                        kind,
-                        (stay.came - out_at).total_seconds(),
-                    )
-                    return None
-                if kind == "refused":
-                    self._last_refusal = (out_at, name, track_id)
-                    self._last_refusal_stay = stay
-                else:
-                    self._last_refusal = None
-                    self._last_refusal_stay = None
-                logger.info(
-                    "Track %d came out of %s: %s (%s, %+.1fs)",
-                    track_id,
-                    self.name,
-                    name,
-                    kind,
-                    (stay.came - out_at).total_seconds(),
-                )
-                return name
-            reason = "the place let nobody out"
-        logger.info("Track %d came out of %s unnamed: %s", track_id, self.name, reason)
-        return None
-
-    def _let_out(
-        self, came: datetime, late: datetime
-    ) -> tuple[datetime, str, str] | None:
-        """When the place let out the one that came out at `came`, who (empty
-        when the place did not identify it), and the event kind: nobody that
-        already named a track, or from too long before."""
-        outs = self.provider.left(
-            self.name,
-            max(self._named_until, came - timedelta(seconds=self.rules.named_max)),
-        )
-        before = [out for out in outs if out[0] <= came]
-        if before and self.provider.named(self.name, before[-1][0], came) is None:
-            out_at, name, kind = before[-1]
-            if not name or not self._seen_elsewhere(out_at, came, name):
-                return before[-1]
-            self._named_until = out_at
-            logger.info(
-                "Ignoring stale let-out of %s from %s (%s): seen at another watched "
-                "place before track arrived",
-                name,
-                self.name,
-                kind,
-            )
-        return next((out for out in outs if came < out[0] <= late), None)
-
-    def _check_repeated_refusal(
-        self,
-        now: datetime,
-        boxes: Mapping[int, Box],
-        outlines: Mapping[int, Area],
-    ) -> None:
-        """Cancel the previous refused track's naming when the place refuses
-        the same individual again within `repeat_max`: it stayed inside the
-        place and that short track only showed it behind the gate."""
-        if self._last_refusal is None or self.exit is None:
-            return
-        last_at, last_name, last_track = self._last_refusal
-        last_stay = self._last_refusal_stay
-        later = self.provider.left(self.name, last_at)
-        if not later:
-            if (now - last_at).total_seconds() > self.rules.repeat_max:
-                self._last_refusal = None
-                self._last_refusal_stay = None
-            return
-        next_at, next_name, next_kind = later[0]
-        gap = (next_at - last_at).total_seconds()
-        self._last_refusal = None
-        self._last_refusal_stay = None
-        if (
-            next_kind == "refused"
-            and next_name == last_name
-            and gap <= self.rules.repeat_max
-        ):
-            self._cancelled.append(last_track)
-            if self._named:
-                self._named.pop()
-            # If the same track generation is still standing over the exit, let
-            # the newer refusal name it once it actually leaves.
-            if (
-                (box := boxes.get(last_track)) is not None
-                and (stay := self._stays.get(last_track)) is not None
-                and (last_stay is None or stay is last_stay)
-                and self._over_exit(last_track, box, outlines)
-            ):
-                stay.left = False
-                stay.came = now
-            logger.info(
-                "Cancelled repeated refusal naming of track %d at %s "
-                "(%s refused again after %.0fs)",
-                last_track,
-                self.name,
-                last_name,
-                gap,
-            )
-
-    def take_cancelled(self) -> list[int]:
-        """Track IDs whose refusal namings were cancelled since the last call."""
-        cancelled, self._cancelled = self._cancelled, []
-        return cancelled
+        self._refused: _Refused | None = None
 
     def departures(
-        self,
-        now: datetime,
-        boxes: Mapping[int, Box],
-        outlines: Mapping[int, Area],
-    ) -> dict[int, str]:
-        """The tracks that have just come out at the place's exit, with the
-        name the provider gave there. `boxes` and `outlines` are normalised to
-        fractions of the picture at `now`; exit hits require a track's outline
-        so empty box corners do not claim an exit."""
+        self, now: datetime, boxes: Mapping[T, Box], outlines: Mapping[T, Area]
+    ) -> tuple[dict[T, Word], Word | None]:
+        """What the tracks are called that have just come out at the place's
+        exit, and what no longer holds of what one was called before. `boxes`
+        and `outlines` are where they are now, as fractions of the picture; a
+        track without an outline never comes over the exit, since the corner of
+        a box is not the individual."""
         self._since = self._since or now
         if self._finder is not None:
             self.exit = self._finder.watch(now)
@@ -358,11 +125,169 @@ class ProviderPlace:
                     *self.exit,
                 )
                 self._finder = None
-        self._watch(now, boxes, outlines)
-        self._check_repeated_refusal(now, boxes, outlines)
-        named = self._departed(now, boxes)
-        self._named += [now] * len(named)
-        return named
+        exit = self.exit
+        over = {
+            track
+            for track, outline in outlines.items()
+            if exit is not None and len(outline) >= 3 and inside(outline, *exit)
+        }
+        self._watch(now, boxes, over)
+        withdrawn = self._refused_again(now, over)
+        # Of the tracks waiting over the exit, the one that came latest is
+        # closest to a newly arrived let-out and claims it first.
+        waiting = [track for track in boxes if self._stays[track].came is not None]
+        waiting.sort(key=lambda track: self._stays[track].came or now, reverse=True)
+        words = {
+            track: word
+            for track in waiting
+            if (word := self._come_out(now, self._stays[track])) is not None
+        }
+        self._named += [now] * len(words)
+        return words, withdrawn
+
+    def over(self, box: Box) -> bool:
+        """Whether a box lies over the exit."""
+        if self.exit is None:
+            return False
+        (x, y), (left, top, right, bottom) = self.exit, box
+        return left <= x <= right and top <= y <= bottom
+
+    def _watch(self, now: datetime, boxes: Mapping[T, Box], over: set[T]) -> None:
+        for track, stay in list(self._stays.items()):
+            if (now - stay.seen).total_seconds() >= FORGOTTEN:
+                del self._stays[track]
+        for track, (left, top, right, bottom) in boxes.items():
+            stay = self._stays.get(track)
+            if stay is None:
+                middle = (left + right) / 2, (top + bottom) / 2
+                stay = self._stays[track] = _Stay(now, now, born=middle)
+            stay.seen = now
+            if (
+                self._finder is not None
+                and stay.born is not None
+                and (now - stay.first).total_seconds() >= self._finder.rules.lived_min
+            ):
+                self._finder.born(stay.first, stay.born)
+                stay.born = None
+            if stay.came is not None or self.exit is None:
+                continue
+            if not self.over((left, top, right, bottom)):
+                # One that has gone on from the exit is a passer-by, not who
+                # the place lets out much later.
+                stay.near = False
+                continue
+            if (now - stay.first).total_seconds() <= self.rules.appeared_max:
+                # One first seen over the exit, or just beside it a moment
+                # before, may have come from the place unseen, even while bars
+                # keep its outline off the exit.
+                stay.near = True
+            if track in over:
+                stay.came = now
+
+    def _come_out(self, now: datetime, stay: _Stay) -> Word | None:
+        """What a track is called that came over the exit long enough ago,
+        wherever it is now: one may cross the exit in less. Not one that cannot
+        have come out of the place: it was never first seen over or just beside
+        the exit, or the place was busy with its visitor, who is still inside.
+        It is whom the place had let out last when the track came out, unless
+        the place had named the next by then, or else whom it lets out first
+        shortly after: the place may say so a little later than the camera
+        sees it. Each one the place lets out names one track."""
+        came = stay.came
+        if (
+            came is None
+            or stay.left
+            or not stay.near
+            or (now - came).total_seconds() < self.rules.inside_min
+        ):
+            return None
+        if self.provider.serving(self.name, came):
+            # It may still go into the place and come out of it.
+            stay.near = False
+            logger.info("One came out of %s while it was busy", self.name)
+            return None
+        late = came + timedelta(seconds=self.rules.early_max)
+        out = self._let_out(came, late)
+        if out is None and now < late:
+            # The place may yet say that it let it out.
+            return None
+        stay.left = True
+        if out is None:
+            logger.info("One came out of %s, which let nobody out", self.name)
+            return None
+        at, name, kind = out
+        self._named_until = at
+        self._refused = None
+        logger.info(
+            "%s came out of %s (%s, %+.1fs)",
+            name or "One it did not identify",
+            self.name,
+            kind,
+            (came - at).total_seconds(),
+        )
+        if not name:
+            return None
+        word = Word(Given(name=name, by=self.provider.name))
+        if kind == "refused":
+            self._refused = _Refused(at, word, stay)
+        return word
+
+    def _let_out(self, came: datetime, late: datetime) -> Out | None:
+        """Whom the place let out that came out at `came`: nobody that already
+        named a track, or from too long before."""
+        outs = self.provider.left(
+            self.name,
+            max(self._named_until, came - timedelta(seconds=self.rules.named_max)),
+        )
+        before = [out for out in outs if out[0] <= came]
+        if before and self.provider.named(self.name, before[-1][0], came) is None:
+            at, name, _ = before[-1]
+            if not name or not self._went_elsewhere(name, at, came):
+                return before[-1]
+            self._named_until = at
+            logger.info(
+                "Not who came out of %s: %s was at another place since",
+                self.name,
+                name,
+            )
+        return next((out for out in outs if came < out[0] <= late), None)
+
+    def _went_elsewhere(self, name: str, after: datetime, until: datetime) -> bool:
+        return any(
+            self.provider.named(other, after, until) == name
+            or any(
+                who == name and at <= until
+                for at, who, _ in self.provider.left(other, after)
+            )
+            for other in self._others
+        )
+
+    def _refused_again(self, now: datetime, over: set[T]) -> Word | None:
+        """What a track was called when the place refused one that it refuses
+        again soon after: that one never left the place, and the track only
+        showed it behind the gate."""
+        last = self._refused
+        if last is None:
+            return None
+        again = next(iter(self.provider.left(self.name, last.at)), None)
+        if again is None:
+            if (now - last.at).total_seconds() > self.rules.repeat_max:
+                self._refused = None
+            return None
+        self._refused = None
+        at, name, kind = again
+        if (kind, name) != ("refused", last.word.name) or (
+            at - last.at
+        ).total_seconds() > self.rules.repeat_max:
+            return None
+        if self._named:
+            self._named.pop()
+        if any(self._stays[track] is last.stay for track in over):
+            # Once it leaves, the newer refusal is about it.
+            last.stay.left = False
+            last.stay.came = now
+        logger.info("%s never left %s, which refused it again", name, self.name)
+        return last.word
 
     def tally(self) -> tuple[int, int]:
         """How many individuals the provider says the place let out since it
@@ -378,23 +303,3 @@ class ProviderPlace:
             left = left[:-1]
         self._named = [at for at in self._named if left and at >= left[0]]
         return len(left), min(len(left), len(self._named))
-
-    def _departed(self, now: datetime, boxes: Mapping[int, Box]) -> dict[int, str]:
-        if self.exit is None:
-            return {}
-        named = {}
-        # Among tracks waiting over the exit, the one that came latest is
-        # closest to a newly arrived let-out and claims it first.
-        ordered = sorted(
-            boxes,
-            key=lambda track_id: (
-                self._stays[track_id].came is not None,
-                self._stays[track_id].came or now,
-            ),
-            reverse=True,
-        )
-        for track_id in ordered:
-            name = self._come_out(now, track_id, self._stays[track_id])
-            if name is not None:
-                named[track_id] = name
-        return named

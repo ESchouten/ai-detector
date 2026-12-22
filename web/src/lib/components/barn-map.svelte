@@ -47,7 +47,7 @@
 					const image = frames[id].at(0)?.image;
 					if (!image) return [];
 					return exits.flatMap(({ name, at: [x, y] }) => {
-						const place = onMap(view, [x * image.width, y * image.height], image, map.size / 2);
+						const place = onMap(view, [x * image.width, y * image.height], image, map.level);
 						return place ? [{ name, at: place.at }] : [];
 					});
 				})

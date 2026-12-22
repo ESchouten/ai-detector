@@ -38,13 +38,20 @@ RED = 40, 40, 200
 def painted(places):
     """A floor that is greener to the right and bluer to the front."""
     right, front = np.moveaxis(places / FLOOR, -1, 0)
-    return np.stack([60 + 140 * front, 60 + 140 * right, np.full_like(right, 90)], -1)
+    return np.stack([90 + 120 * front, 90 + 120 * right, np.full_like(right, 130)], -1)
 
 
-def seen(view, stands=None, missed=False, grey=False):
+def tiled(places):
+    """The same floor in tiles of different sizes, with dark joints."""
+    right, front = np.moveaxis(places, -1, 0)
+    joint = (np.sin(right * 3 + np.sin(right)) > 0.8) | (np.sin(front * 4) > 0.8)
+    return painted(places) * np.where(joint, 0.4, 1)[..., None]
+
+
+def seen(view, stands=None, missed=False, grey=False, floor=painted, level=0.0):
     """What a camera shows, with a red cow where one stands, which the
     detector may have missed."""
-    picture = picture_of(view, painted)
+    picture = picture_of(view, floor, level=level)
     boxes = []
     if stands is not None:
         height, width = picture.shape[:2]
@@ -79,11 +86,12 @@ def looking(cameras=CAMERAS, kept=(), **shown):
     return maps
 
 
-def on_map(drawn, source, place):
-    """Where the map has a place, by where the camera shows that."""
+def on_map(drawn, source, place, level=0.0):
+    """Where the map has a place on a floor at this level, by where the camera
+    shows that."""
     view = np.array(list(drawn.cameras[source_key(source)].model_dump().values()))
     view[[FOCAL, HEIGHT]] = np.log(view[[FOCAL, HEIGHT]])
-    shown = in_picture(CAMERAS[source], np.array([place], float), 0.0)
+    shown = in_picture(CAMERAS[source], np.array([place], float), level)
     return on_floor(view, shown, 0.0)[0][0]
 
 
@@ -107,6 +115,28 @@ def test_a_map_shows_the_floor_that_cameras_see(place):
     *shown, solid = colour(drawn, picture, place)
     assert solid == 255
     assert shown == pytest.approx(painted(np.array(place)), abs=12)
+
+
+def test_a_dark_barn_is_lighter_on_its_map():
+    maps = looking(floor=lambda places: painted(places) / 4)
+
+    [(_, picture)] = maps.draw(*said(CAMERAS))
+
+    assert np.median(picture[picture[..., 3] == 255][:, :3]) == pytest.approx(
+        110, abs=5
+    )
+
+
+@pytest.mark.parametrize("level", [-0.4, 0.3])
+def test_the_floor_is_as_low_as_makes_the_cameras_show_the_same(level):
+    """How large and how high cows are differs from herd to herd."""
+    [(drawn, _)] = looking(floor=tiled, level=level).draw(*said(CAMERAS))
+
+    assert drawn.level == pytest.approx(LEVEL - level, abs=0.1)
+    for place in (5, 4), (7, 5), (9, 4):
+        assert on_map(drawn, ONE, place, level) == pytest.approx(
+            on_map(drawn, OTHER, place, level), abs=0.2
+        )
 
 
 def test_nobody_is_on_the_map_who_stood_there():
@@ -163,6 +193,8 @@ def test_the_map_of_a_camera_that_was_moved_is_made_anew():
     [(first, _)] = maps.draw(*said(CAMERAS))
     moved = CAMERAS | {OTHER: camera(tilt=30, height=3, x=14, y=10, turn=-140)}
 
+    maps.forget(source_key(ONE), source_key(OTHER))
+    look(maps, moved)
     [(second, _)] = maps.draw(*said(moved))
 
     assert second.cameras != first.cameras
@@ -212,5 +244,6 @@ def test_a_map_of_more_cameras_stays_until_the_others_are_heard_of():
 
     # Until one of those two no longer sees that floor.
     again.forget(source_key(ONE), source_key(third))
+    look(again)
     [(drawn, _)] = again.draw(*said(CAMERAS))
     assert drawn.cameras.keys() == {source_key(ONE), source_key(OTHER)}

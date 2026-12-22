@@ -240,10 +240,12 @@ class FloorMap(BaseModel):
 
     # By their source keys.
     cameras: dict[str, CameraView]
-    # How large it is, and an individual on it, in metres.
+    # How large it is, an individual on it, and how far the middles of these are
+    # above it, in metres.
     width: float
     height: float
     size: float
+    level: float
     # From how many places that two cameras showed someone at it was made.
     places: int
 

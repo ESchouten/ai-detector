@@ -303,6 +303,7 @@ def floor_map(*cameras):
         width=12,
         height=8,
         size=1.6,
+        level=0.8,
         places=20,
     )
 

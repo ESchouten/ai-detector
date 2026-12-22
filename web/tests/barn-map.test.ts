@@ -22,6 +22,7 @@ const map: BarnMap = {
 	width: 10,
 	height: 8,
 	size: 1.6,
+	level: 0.8,
 	cameras: [
 		{ id: 'left', label: 'Left', view: { ...above, x: 4, y: 4 }, exits: [] },
 		{ id: 'right', label: 'Right', view: { ...above, x: 5.25, y: 4 }, exits: [] }
@@ -47,13 +48,13 @@ const frame = (cameraId: string, ...boxes: DetectionBox[]) =>
 test('a place is on the map where the detector has it', () => {
 	// The same camera and points as in the detector's test_views.py.
 	const view = {
-		...{ focal: 1.2, bend: -0.2, tilt: degrees(30), roll: degrees(10) },
+		...{ focal: 1.2, bend: 0.8, tilt: degrees(30), roll: degrees(10) },
 		...{ height: 3, x: 2, y: 5, turn: degrees(40) }
 	};
 	const at = (x: number, y: number) => onMap(view, [500 + 500 * x, 300 + 500 * y], image, 0.8)!.at;
 	near(at(0, 0), [4.919, 7.449]);
-	near(at(0.5, 0.3), [2.928, 7.892]);
-	near(at(-0.6, -0.1), [6.419, 5.592]);
+	near(at(0.5, 0.3), [2.919, 7.894]);
+	near(at(-0.6, -0.1), [6.429, 5.579]);
 	// Above the horizon there is no floor.
 	assert.equal(onMap({ ...view, roll: 0 }, [500, -500], image, 0.8), null);
 });

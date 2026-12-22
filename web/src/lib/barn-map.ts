@@ -21,10 +21,11 @@ export interface BarnMap {
 	/** The name of its picture, and when that was drawn. */
 	picture: string;
 	drawn: number;
-	/** Its size in metres, and that of an individual. */
+	/** Its size in metres, that of an individual, and how high the middle of one is. */
 	width: number;
 	height: number;
 	size: number;
+	level: number;
 	cameras: MappedCamera[];
 }
 
@@ -66,10 +67,11 @@ export function onMap(
 	const half = image.width / 2;
 	const across = (x - half) / half;
 	const below = (y - image.height / 2) / half;
-	const straight = view.focal * (1 + view.bend * (across ** 2 + below ** 2));
-	const [right, under] = turned([across / straight, below / straight], -view.roll);
+	const bent = Math.min(view.bend * Math.hypot(across, below), 1.5) || 1e-6;
+	const straight = Math.tan(bent) / bent / view.focal;
+	const [right, under] = turned([across * straight, below * straight], -view.roll);
 	const down = Math.sin(view.tilt) + Math.cos(view.tilt) * under;
-	if (straight <= 0 || down <= 0) return null;
+	if (down <= 0) return null;
 	const far = (view.height - level) / down;
 	const ahead = Math.cos(view.tilt) - Math.sin(view.tilt) * under;
 	const [dx, dy] = turned([ahead * far, right * far], view.turn);
@@ -94,7 +96,7 @@ export function whereabouts(map: BarnMap, frames: CameraOverlayFrame[]): Whereab
 				.flatMap(({ image, boxes, ruleId }) =>
 					boxes.filter(isIndividual).flatMap((box) => {
 						const middle: Point = [(box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2];
-						const place = onMap(view, middle, image, map.size / 2);
+						const place = onMap(view, middle, image, map.level);
 						return place && within(map, place.at)
 							? [{ ...place, id, box, key: `${id}#${ruleId}#${box.trackId}` }]
 							: [];

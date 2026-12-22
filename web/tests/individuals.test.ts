@@ -63,7 +63,14 @@ test('the floors that cameras share come with their pictures', async (t) => {
 	assert.deepEqual(await folder.maps(), []);
 
 	const view = { focal: 1, bend: 0, tilt: 1, roll: 0, height: 3, x: 1, y: 2, turn: 0 };
-	const map = { cameras: { ['a'.repeat(64)]: view }, width: 12, height: 8, size: 1.6, places: 40 };
+	const map = {
+		cameras: { ['a'.repeat(64)]: view },
+		width: 12,
+		height: 8,
+		size: 1.6,
+		level: 0.8,
+		places: 40
+	};
 	const name = 'a'.repeat(64);
 	await writeFile(path.join(directory, `map-${name}.webp`), 'picture');
 	await writeJson(path.join(directory, 'maps.json'), { version: 1, maps: { [name]: map } });
@@ -73,6 +80,9 @@ test('the floors that cameras share come with their pictures', async (t) => {
 	assert.ok(Date.now() - drawn < 60_000);
 	assert.equal(folder.mapPicture(picture), path.join(directory, `map-${name}.webp`));
 	assert.equal(folder.mapPicture('../maps.json'), null);
+
+	await rm(folder.mapPicture(picture)!);
+	assert.deepEqual(await folder.maps(), []);
 });
 
 test('overview starts empty and lists named individuals newest sighting first', async (t) => {

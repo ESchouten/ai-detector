@@ -12,7 +12,7 @@ FLOOR = 14, 9
 RATIO = 3 / 4
 
 
-def camera(focal=1.15, bend=-0.15, tilt=30, roll=0, height=3, x=0, y=0, turn=0):
+def camera(focal=1.15, bend=0.7, tilt=30, roll=0, height=3, x=0, y=0, turn=0):
     """The numbers of a camera; angles in degrees."""
     tilt, roll, turn = np.radians([tilt, roll, turn])
     return np.array([np.log(focal), bend, tilt, roll, np.log(height), x, y, turn])
@@ -50,12 +50,12 @@ def met_on(one, other, cows, seed=0):
     return np.hstack([here, there])[seen & seen_there]
 
 
-def picture_of(view, painted, width=320):
-    """What a camera shows of a floor on which `painted` gives the colour of
-    each place, and black where that is not floor."""
+def picture_of(view, painted, width=320, level=0.0):
+    """What a camera shows of a floor at this level on which `painted` gives the
+    colour of each place, and black where that is not floor."""
     height = round(width * RATIO)
     points = np.stack(np.meshgrid(np.arange(width), np.arange(height)), -1)
     points = (points + 0.5 - (width / 2, height / 2)) / (width / 2)
-    places, _ = on_floor(view, points, 0.0)
+    places, _ = on_floor(view, points, level)
     inside = ((places >= 0) & (places < FLOOR)).all(-1)
     return np.where(inside[..., None], painted(places), 0).astype(np.uint8)

@@ -4,8 +4,10 @@ from the individuals they show.
 Individuals of one kind are about as large, so how large one is in a picture
 says how far it is from the camera, and how that changes over the picture says
 how the camera looks at the floor. Where two cameras show the same individual
-says how they hang to each other. The eight numbers of each camera are those
-that fit all of this best, for all cameras together.
+says how they hang to each other. And most of what is straight in a barn, such
+as a slat, a rail or a post, runs along one of its walls or upright. The eight
+numbers of each camera are those that fit all of this best, for all cameras
+together.
 
 Points of a picture are measured from its middle, in halves of its width, with
 y down; places on the floor in metres, seen from above, with y down too.
@@ -21,38 +23,56 @@ from numpy.typing import NDArray
 
 Numbers = NDArray[np.floating]
 # A camera's numbers: the logarithm of its focal length in halves of the
-# picture's width, how much its lens bends lines, how far it looks down and how
-# far it hangs askew, the logarithm of its height, where it hangs, and which
-# way it looks.
+# picture's width, how much its lens bends lines (what it shows at r from the
+# middle, one that does not bend them shows at tan(bend * r) / bend), how far it
+# looks down and how far it hangs askew, the logarithm of its height, where it
+# hangs, and which way it looks.
 FOCAL, BEND, TILT, ROLL, HEIGHT, X, Y, TURN = range(8)
 # What a camera is like before anything is known of it, and how far others are
 # from that.
-USUAL = np.array([np.log(1.15), -0.15, 0.5, 0.0])
-USUAL_SPREAD = np.array([0.2, 0.2, 0.26, 0.26])
+USUAL = np.array([np.log(1.15), 0.7, 0.5, 0.0])
+USUAL_SPREAD = np.array([0.2, 0.4, 0.26, 0.26])
 # How much the size of one individual differs from that of another, as a
 # logarithm, and how far its middle is from that of its box, in its sizes. What
 # is much further off counts for less.
 SIZE_SPREAD = 0.3
 PLACE_SPREAD = 0.3
+# How far what runs along a wall or upright is off that, in radians, and how far
+# the picture shows each end of it from where it is.
+WALL_SPREAD = 0.01
+END_SPREAD = 0.0015
 # So many places say as much as any larger number: they are of few individuals.
+# So do as many straight things, which are parts of few.
 PLACES_COUNT = 60
+# This many times further off than usual, it is wrong, and no more so further.
+WRONG = 10
 STEPS_MAX = 60
 # How far off, in halves of a picture's width, what a camera has behind it is.
 NOWHERE = 5.0
 # Below the horizon by at least this much, a camera sees the floor.
 DOWN_MIN = 0.02
+# A lens shows nothing further from where it looks than about this, in radians.
+BENT_MAX = 1.5
 
 
 def on_floor(view: Numbers, points: Numbers, level: float) -> tuple[Numbers, Numbers]:
     """Where something is that a camera shows at these points, `level` metres
     above the floor, and how far it is in the direction the camera looks."""
-    straight = points / (1 + view[BEND] * (points**2).sum(-1, keepdims=True))
-    right, below = turned(straight / np.exp(view[FOCAL]), -view[ROLL])
+    x, y, down = np.moveaxis(_towards(view, points), -1, 0)
+    far = (np.exp(view[HEIGHT]) - level) / np.maximum(down, DOWN_MIN)
+    return np.stack([x * far + view[X], y * far + view[Y]], -1), far
+
+
+def _towards(view: Numbers, points: Numbers) -> Numbers:
+    """How far along x, along y and down what a camera shows at these points is
+    from it, for each metre in the direction it looks."""
+    out = np.linalg.norm(points, axis=-1, keepdims=True)
+    bent = np.clip(view[BEND] * out, 1e-6, BENT_MAX)
+    straight = points * np.tan(bent) / bent / np.exp(view[FOCAL])
+    right, below = turned(straight, -view[ROLL])
     ahead = np.cos(view[TILT]) - np.sin(view[TILT]) * below
     down = np.sin(view[TILT]) + np.cos(view[TILT]) * below
-    far = (np.exp(view[HEIGHT]) - level) / np.maximum(down, DOWN_MIN)
-    x, y = turned(np.stack([ahead * far, right * far], -1), view[TURN])
-    return np.stack([x + view[X], y + view[Y]], -1), far
+    return np.stack([*turned(np.stack([ahead, right], -1), view[TURN]), down], -1)
 
 
 def in_picture(view: Numbers, places: Numbers, level: float) -> Numbers:
@@ -65,8 +85,9 @@ def in_picture(view: Numbers, places: Numbers, level: float) -> Numbers:
     across = np.stack(turned(np.stack([right, below], -1), view[ROLL]), -1)
     far = np.where(far > 0, far, np.nan)[..., None]
     straight = across * np.exp(view[FOCAL]) / far
-    bent = 1 - 4 * view[BEND] * (straight**2).sum(-1, keepdims=True)
-    return 2 * straight / (1 + np.sqrt(np.maximum(bent, 0)))
+    out = np.linalg.norm(straight, axis=-1, keepdims=True)
+    bent = np.maximum(view[BEND] * out, 1e-6)
+    return straight * np.arctan(bent) / bent
 
 
 def turned(points: Numbers, angle: float) -> tuple[Numbers, Numbers]:
@@ -98,13 +119,15 @@ def apart(one: Numbers, other: Numbers, met: Numbers, level: float) -> Numbers:
 def views(
     places: Mapping[str, Numbers],
     met: Mapping[tuple[str, str], Numbers],
+    straight: Mapping[str, Numbers],
     size: float,
 ) -> dict[str, Numbers]:
     """The numbers of each camera, from rows of where its individuals were and
-    how large, and rows of where two cameras showed the same one. `met` holds
-    enough of the cameras' pairs to get from each to every other."""
+    how large, rows of where two cameras showed the same one, and rows of where
+    both ends of straight things are in its picture. `met` holds enough of the
+    cameras' pairs to get from each to every other. If anything is straight, the
+    walls run along x and y."""
     names = list(places)
-    start = _start(places, met, size)
     level = size / 2
 
     def misfit(all_views: Numbers) -> Numbers:
@@ -120,19 +143,59 @@ def views(
             parts.append(_counted(away / PLACE_SPREAD))
         return np.concatenate(parts)
 
-    # Where the first camera hangs and which way it looks is up to us.
-    free = np.array([[row, one] for row in range(len(names)) for one in range(8)])
-    free = free[(free[:, 0] > 0) | (free[:, 1] < X)]
-    best = _least(misfit, np.stack([start[name] for name in names]), free.T)
+    def off_walls(all_views: Numbers) -> Numbers:
+        by_name = zip(names, all_views, strict=True)
+        return np.concatenate(
+            [_off_walls(view, straight[name]) for name, view in by_name]
+        )
+
+    # Where the first camera hangs is up to us, and so is which way it looks
+    # until it is known which way the walls run.
+    free = np.argwhere(np.ones((len(names), 8)))
+    turning = free[(free[:, 0] > 0) | ((free[:, 1] != X) & (free[:, 1] != Y))]
+    free = turning[(turning[:, 0] > 0) | (turning[:, 1] != TURN)]
+    start = _start(places, met, size)
+    best = np.stack([start[name] for name in names])
+    best = _least(misfit, best, free.T)
+    if any(map(len, straight.values())):
+        ways = (_turned_by(best, turn) for turn in np.radians(range(90)))
+        best = min(ways, key=lambda way: (off_walls(way) ** 2).sum())
+        best = _least(
+            lambda now: np.concatenate([misfit(now), off_walls(now)]),
+            best,
+            turning.T,
+        )
     return dict(zip(names, best, strict=True))
+
+
+def _turned_by(all_views: Numbers, turn: float) -> Numbers:
+    """The same cameras, all turned about the origin."""
+    all_views = all_views.copy()
+    all_views[:, [X, Y]] = np.stack(turned(all_views[:, [X, Y]], turn), -1)
+    all_views[:, TURN] += turn
+    return all_views
+
+
+def _off_walls(view: Numbers, straight: Numbers) -> Numbers:
+    """How far straight things are off running along x, along y or upright,
+    whichever is least, from rows of where a camera shows both their ends."""
+    ends = _towards(view, straight.reshape(-1, 2, 2))
+    ends /= np.linalg.norm(ends, axis=-1, keepdims=True)
+    # Across the plane through the camera and both ends, and as long as they
+    # are apart.
+    across = np.cross(ends[:, 0], ends[:, 1])
+    length = np.linalg.norm(across, axis=1)
+    spread = np.hypot(length * WALL_SPREAD, END_SPREAD / np.exp(view[FOCAL]))
+    return _counted((np.abs(across).min(1) / spread)[:, None])
 
 
 def _counted(off: Numbers) -> Numbers:
     """Rows of how far off something is, in its usual spread: what is further
     than that counts by its distance rather than by its square."""
     distance = np.linalg.norm(off, axis=1, keepdims=True)
-    less = np.sqrt(np.maximum(2 * distance - 1, 1)) / np.maximum(distance, 1)
-    return (off * less).ravel() * min(1, np.sqrt(PLACES_COUNT / len(off)))
+    less = np.sqrt(np.maximum(2 * np.minimum(distance, WRONG) - 1, 1))
+    less /= np.maximum(distance, 1)
+    return (off * less).ravel() * np.sqrt(PLACES_COUNT / max(len(off), PLACES_COUNT))
 
 
 def _least(misfit, start: Numbers, free: Numbers) -> Numbers:

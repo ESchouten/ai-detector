@@ -69,6 +69,7 @@ interface FloorMap {
 	width: number;
 	height: number;
 	size: number;
+	level: number;
 }
 
 interface SightingFile extends Sighting {
@@ -148,15 +149,24 @@ export class IndividualsFolder {
 		});
 	}
 
-	/** The floors that cameras share, each with its picture and when the detector drew that. */
+	/**
+	 * The floors that cameras share, each with its picture and when the detector drew that. One
+	 * whose picture is gone is left out: the detector draws it again.
+	 */
 	async maps(): Promise<(FloorMap & { picture: string; drawn: number })[]> {
 		const file = await readJson<{ maps: Record<string, FloorMap> }>(this.#file('maps.json'));
-		return Promise.all(
+		const maps = await Promise.all(
 			Object.entries(file?.maps ?? {}).map(async ([name, map]) => {
 				const picture = `map-${name}.webp`;
-				return { ...map, picture, drawn: (await stat(this.#file(picture))).mtimeMs };
+				try {
+					return { ...map, picture, drawn: (await stat(this.#file(picture))).mtimeMs };
+				} catch (error) {
+					if (isMissingFile(error)) return null;
+					throw error;
+				}
 			})
 		);
+		return maps.filter((map) => map !== null);
 	}
 
 	mapPicture(picture: string): string | null {

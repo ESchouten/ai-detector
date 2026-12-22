@@ -341,13 +341,17 @@ export type NearMax = number;
  */
 export type SureMin = number;
 /**
+ * How large an individual is on a camera's picture, in metres: the square root of the area of its box. The map of the floor is drawn to this scale.
+ */
+export type Size2 = number;
+/**
  * ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It runs on the processor and need not know the individuals; the numbers below belong to it.
  */
 export type Model4 = string;
 /**
  * Side, in pixels, of the square pictures the model is given, for a model that takes pictures of any size.
  */
-export type Size2 = number | null;
+export type Size3 = number | null;
 /**
  * Seconds it is followed after it came by a name.
  */
@@ -664,13 +668,14 @@ export interface FindingConfig {
 export interface CamerasConfig {
 	near_max: NearMax;
 	sure_min: SureMin;
+	size: Size2;
 }
 /**
  * Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are.
  */
 export interface PicturesConfig {
 	model: Model4;
-	size?: Size2;
+	size?: Size3;
 	visit: VisitConfig;
 	alike_max: AlikeMax;
 }

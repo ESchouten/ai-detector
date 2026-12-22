@@ -4,6 +4,7 @@
 	import { Cctv, Plus } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Empty from '$lib/components/ui/empty';
+	import BarnMap from '$lib/components/barn-map.svelte';
 	import CameraPicture from '$lib/components/camera-picture.svelte';
 	import FilterChips from '$lib/components/filter-chips.svelte';
 	import LiveNaming from '$lib/components/live-naming.svelte';
@@ -16,12 +17,13 @@
 	import { cameraStatusBadge } from '$lib/monitoring';
 	import { getCameras } from '$lib/remote/camera.remote';
 	import { getDetectorPresets } from '$lib/remote/detector.remote';
-	import { getSeenAcross } from '$lib/remote/identities.remote';
+	import { getBarnMaps, getSeenAcross } from '$lib/remote/identities.remote';
 	import { useRuntimeStatus } from '$lib/hooks/runtime-status.svelte';
 	import CameraHistory from './camera-history.svelte';
 	const cameras = $derived(await getCameras());
 	const { presets } = await getDetectorPresets();
 	const seenAcross = $derived(await getSeenAcross());
+	const maps = $derived(await getBarnMaps());
 	const seenByCamera = $derived(new Map(seenAcross.cameras.map((entry) => [entry.id, entry])));
 	const monitor = useRuntimeStatus();
 	const runtime = $derived(monitor.runtime);
@@ -34,9 +36,7 @@
 	onMount(() => {
 		const timer = setInterval(() => {
 			if (view !== 'live' || naming || document.hidden) return;
-			void getSeenAcross()
-				.refresh()
-				.catch(() => undefined);
+			for (const live of [getSeenAcross(), getBarnMaps()]) live.refresh().catch(() => undefined);
 		}, SEEN_REFRESH);
 		return () => clearInterval(timer);
 	});
@@ -69,6 +69,11 @@
 		<CameraHistory />
 	{:else if cameras.length}
 		<ul class="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+			{#each maps as map (map.picture)}
+				<li class="min-w-0 md:col-span-2 2xl:row-span-2">
+					<BarnMap {map} onpill={(box) => (naming = box.identity)} selected={naming?.sighting} />
+				</li>
+			{/each}
 			{#each cameras as camera (camera.id)}
 				{@const status = runtime.cameras.find((item) => item.id === camera.id)}
 				{@const cameraSeen = seenByCamera.get(camera.id)}

@@ -3731,6 +3731,7 @@ msgid "A picture to name no longer exists. Reload the page."
 msgstr "一张待命名的图片已不存在。请重新加载页面。"
 
 #: src/routes/(admin)/identities/[sighting]/[picture]/+server.ts
+#: src/routes/(admin)/streams/maps/[picture]/+server.ts
 msgid "Picture not found."
 msgstr "未找到图片。"
 
@@ -4667,3 +4668,7 @@ msgstr "个体身上带着的名字，例如耳标上的号码，可以从摄像
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Could not save the change. Try again."
 msgstr "无法保存更改。请重试。"
+
+#: src/lib/components/barn-map.svelte
+msgid "The floor that these cameras see, from above"
+msgstr "这些摄像头所见的地面俯视图"

@@ -3758,6 +3758,7 @@ msgid "A picture to name no longer exists. Reload the page."
 msgstr "Una foto a cui dare un nome non esiste più. Ricarica la pagina."
 
 #: src/routes/(admin)/identities/[sighting]/[picture]/+server.ts
+#: src/routes/(admin)/streams/maps/[picture]/+server.ts
 msgid "Picture not found."
 msgstr "Foto non trovata."
 
@@ -4708,3 +4709,7 @@ msgstr "Un nome che un individuo porta su di sé, come il numero di una marca au
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Could not save the change. Try again."
 msgstr "Impossibile salvare la modifica. Riprova."
+
+#: src/lib/components/barn-map.svelte
+msgid "The floor that these cameras see, from above"
+msgstr "Il pavimento che vedono queste telecamere, dall’alto"

@@ -1,5 +1,6 @@
-import { readdir } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import type { CameraView } from '../barn-map.ts';
 import {
 	canonicalName,
 	type IndividualsOverview,
@@ -14,6 +15,7 @@ import { isMissingFile, readJson, writeJson } from './json-file.ts';
 const PICTURES_SHOWN = 12;
 const SUSPECTS_SHOWN = 24;
 const SIGHTING_ID = /^[a-f0-9]{32}$/;
+const MAP_PICTURE = /^map-[a-f0-9]{64}\.webp$/;
 const PICTURE = /^(crop-[1-9]\d*|read-[a-z][a-z0-9-]*-(picture|found))\.jpg$/;
 
 /** What people said of the sightings. */
@@ -59,6 +61,15 @@ export type FoundExits = Record<
 	Record<string, { exit: [number, number] | null; windows?: number }>
 >;
 export type PlaceTallies = Record<string, Record<string, PlaceTally>>;
+
+/** A floor that cameras share, from above, as the detector drew it: see `BarnMap`. */
+interface FloorMap {
+	/** By the cameras' source keys. */
+	cameras: Record<string, CameraView>;
+	width: number;
+	height: number;
+	size: number;
+}
 
 interface SightingFile extends Sighting {
 	/** The camera's source key. */
@@ -135,6 +146,21 @@ export class IndividualsFolder {
 			exits[to] = exits[from];
 			delete exits[from];
 		});
+	}
+
+	/** The floors that cameras share, each with its picture and when the detector drew that. */
+	async maps(): Promise<(FloorMap & { picture: string; drawn: number })[]> {
+		const file = await readJson<{ maps: Record<string, FloorMap> }>(this.#file('maps.json'));
+		return Promise.all(
+			Object.entries(file?.maps ?? {}).map(async ([name, map]) => {
+				const picture = `map-${name}.webp`;
+				return { ...map, picture, drawn: (await stat(this.#file(picture))).mtimeMs };
+			})
+		);
+	}
+
+	mapPicture(picture: string): string | null {
+		return MAP_PICTURE.test(picture) ? this.#file(picture) : null;
 	}
 
 	/** Who is on each camera, by its key, and where each named individual was last seen. */

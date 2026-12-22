@@ -318,6 +318,38 @@ class Readings:
         return ReadRecord(name=self.name, box=(x1, y1, x2, y2), crops=crops), pictures
 
 
+def enlarged(box: BoundingBox, factor: float) -> BoundingBox:
+    """A box in a shrunk picture, as it lies in the picture that is `factor`
+    times as large."""
+    if factor == 1:
+        return box
+    return replace(
+        box,
+        x1=round(box.x1 * factor),
+        y1=round(box.y1 * factor),
+        x2=round(box.x2 * factor),
+        y2=round(box.y2 * factor),
+        outline=tuple((round(x * factor), round(y * factor)) for x, y in box.outline),
+    )
+
+
+def shown_with(
+    image: Image, box: BoundingBox, readings: Sequence[Reading]
+) -> tuple[Image, list[Reading]]:
+    """An individual's picture, cut from a camera's so that it holds its box
+    and what was read on it, and the readings with their place in it."""
+    height, width = image.shape[:2]
+    boxes = [(box.x1, box.y1, box.x2, box.y2), *(reading.box for reading in readings)]
+    left = max(0, min(x1 for x1, *_ in boxes))
+    top = max(0, min(y1 for _, y1, *_ in boxes))
+    right = min(width, max(x2 for *_, x2, _ in boxes))
+    bottom = min(height, max(y2 for *_, y2 in boxes))
+    return image[top:bottom, left:right].copy(), [
+        replace(reading, box=(x1 - left, y1 - top, x2 - left, y2 - top))
+        for reading, (x1, y1, x2, y2) in zip(readings, boxes[1:], strict=True)
+    ]
+
+
 def wearer(
     found: Word, everyone: Sequence[BoundingBox], reach: float
 ) -> BoundingBox | None:

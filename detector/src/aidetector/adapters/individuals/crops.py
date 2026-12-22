@@ -1,10 +1,11 @@
-"""Image cropping, outline masking, monochrome detection, and IR brightening."""
+"""Cut an individual out of a picture, and show it to the models."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from functools import cached_property
 from pathlib import Path
 
 import cv2
@@ -14,25 +15,27 @@ from numpy.typing import NDArray
 from aidetector.adapters.individuals.records import SightingRecord
 from aidetector.adapters.media.images import observation_image
 from aidetector.application.ports import IdentificationUnavailable
+from aidetector.configuration import VisitConfig
 from aidetector.domain.models import BoundingBox, Observation
 
 Image = NDArray[np.uint8]
 Outline = tuple[tuple[int, int], ...]
 
-# Smaller pictures carry too little coat for an embedding.
+# The least pixels of a picture's shorter side.
 SIDE_MIN = 48
 # Kept pictures are shrunk to this longest side; embedding models take less.
 SIDE_MAX = 512
+# Pixels from the picture's edge within which a box touches it.
 EDGE = 2
-COVERED = 0.25
 # Outside an outline is painted this grey for the model, as in the pictures the
 # models were tested on; people see the pictures whole, with the outline drawn.
 BACKGROUND = 127
 # Pixels a saved outline may stray from the segmentation's.
 OUTLINE_TOLERANCE = 1.0
-# Monochrome infrared frames carry zero colour (allowing small JPEG rounding).
-# Dark infrared foregrounds are brightened by multiplicative gain so black coats
-# stay black while dim white coats separate from the grey background.
+# Pictures in infrared light carry no colour but for what JPEG rounds. The
+# brighter pixels of a dark one are brought from their IR_PERCENTILE up to
+# IR_TARGET, all by the same factor, so that a black coat stays black while a dim
+# white one stands out from the grey background.
 MONOCHROME_DIFF = 2
 IR_PERCENTILE = 95
 IR_DARK_MAX = 180.0
@@ -43,29 +46,18 @@ IR_GAIN_MAX = 3.0
 
 @dataclass(frozen=True)
 class Seen:
-    """One cut-out picture of a track with its outline and optional embedding."""
+    """An individual cut out of one picture."""
 
-    area: int
     moment: datetime
     picture: Image
     outline: Outline
+    area: int
+    # As the model that recognises sees it, once it has.
     vector: NDArray[np.float32] | None = None
-    # Nothing was in the way: it shows the individual well enough to keep.
-    clear: bool = True
 
-
-@dataclass(frozen=True)
-class Sighting:
-    """A saved sighting's ID, embeddings, modality, and whole-picture flag."""
-
-    id: str
-    vectors: NDArray[np.float32]
-    monochrome: bool = False
-    whole: bool = True
-
-
-def is_usable_vector(vector: NDArray[np.floating]) -> bool:
-    return bool(np.isfinite(vector).all() and float(np.linalg.norm(vector)) > 0.0)
+    @cached_property
+    def infrared(self) -> bool:
+        return is_monochrome(self.picture)
 
 
 def is_monochrome(picture: Image) -> bool:
@@ -80,15 +72,13 @@ def is_monochrome(picture: Image) -> bool:
 
 
 def to_gray(picture: Image) -> Image:
-    """A 3-channel greyscale copy of a BGR picture, preserving grey background."""
+    """A BGR picture without its colour."""
     gray = cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
     return np.asarray(cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR), np.uint8)
 
 
 def ir_gain(picture: Image, mask: Image | None) -> Image:
-    """Brighten a dark monochrome infrared crop inside `mask` with a
-    multiplicative gain so black coats remain dark while dim white coats lift
-    above the grey mask background."""
+    """Brighten a dark infrared picture by what is inside `mask`."""
     gray = cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
     pixels = gray if mask is None else gray[mask > 0]
     if pixels.size == 0:
@@ -103,8 +93,8 @@ def ir_gain(picture: Image, mask: Image | None) -> Image:
 
 def masked(picture: Image, outline: Sequence[Sequence[int]]) -> Image:
     """What the model sees: everything outside the outline grey, so neighbours
-    in the box do not count towards this individual, and dark monochrome
-    infrared foregrounds brightened by multiplicative gain."""
+    in the box do not count towards this individual, and one in infrared light
+    not too dark."""
     inside: Image | None = None
     if outline:
         inside = np.zeros(picture.shape[:2], np.uint8)
@@ -129,27 +119,13 @@ def padded(picture: Image) -> Image:
     return square
 
 
-def covered(box: BoundingBox, others: Sequence[BoundingBox]) -> bool:
-    area = (box.x2 - box.x1) * (box.y2 - box.y1)
-    for other in others:
-        if other is box:
-            continue
-        width = min(box.x2, other.x2) - max(box.x1, other.x1)
-        height = min(box.y2, other.y2) - max(box.y1, other.y1)
-        if width > 0 and height > 0 and width * height > COVERED * area:
-            return True
-    return False
+def area(box: BoundingBox) -> int:
+    return (box.x2 - box.x1) * (box.y2 - box.y1)
 
 
-def overlaps_any(box: BoundingBox, others: Sequence[BoundingBox]) -> bool:
-    for other in others:
-        if other is box:
-            continue
-        if min(box.x2, other.x2) > max(box.x1, other.x1) and min(
-            box.y2, other.y2
-        ) > max(box.y1, other.y1):
-            return True
-    return False
+def small(box: BoundingBox) -> bool:
+    """Whether it carries too little coat for an embedding."""
+    return min(box.x2 - box.x1, box.y2 - box.y1) < SIDE_MIN
 
 
 def under(box: BoundingBox, others: Sequence[BoundingBox]) -> float:
@@ -171,42 +147,54 @@ def under(box: BoundingBox, others: Sequence[BoundingBox]) -> float:
     ]
     if not overlapping:
         return 0.0
-    area = np.zeros((height, width), np.uint8)
+    filled = np.zeros((height, width), np.uint8)
     for other in overlapping:
         if other.outline:
             points = np.asarray(other.outline, np.int32) - (box.x1, box.y1)
-            cv2.drawContours(area, [points], -1, 1, cv2.FILLED)
+            cv2.drawContours(filled, [points], -1, 1, cv2.FILLED)
         else:
             cv2.rectangle(
-                area,
+                filled,
                 (other.x1 - box.x1, other.y1 - box.y1),
                 (other.x2 - box.x1, other.y2 - box.y1),
                 1,
                 cv2.FILLED,
             )
-    return float(np.count_nonzero(area)) / area.size
+    return float(np.count_nonzero(filled)) / filled.size
 
 
-def is_clear_outline(observation: Observation, box: BoundingBox) -> bool:
-    """Whether `box` lies strictly inside frame edges and has at most `COVERED`
-    of its area under other boxes' outlines (avoiding starving oblique
-    neighbours whose boxes overlap before their bodies do)."""
-    frame_height, frame_width = observation_image(observation).shape[:2]
-    if (
-        box.x1 <= EDGE
-        or box.y1 <= EDGE
-        or box.x2 >= frame_width - EDGE
-        or box.y2 >= frame_height - EDGE
-    ):
-        return False
-    if not overlaps_any(box, observation.boxes):
-        return True
-    return under(box, observation.boxes) <= COVERED
+def edges(observation: Observation, box: BoundingBox) -> int:
+    """How many edges of the picture the box touches."""
+    height, width = observation_image(observation).shape[:2]
+    return (
+        (box.x1 <= EDGE)
+        + (box.y1 <= EDGE)
+        + (box.x2 >= width - EDGE)
+        + (box.y2 >= height - EDGE)
+    )
 
 
-def cut(image: Image, box: BoundingBox) -> tuple[Image, Outline]:
+def hidden(
+    observation: Observation, box: BoundingBox, rules: VisitConfig
+) -> str | None:
+    """What keeps a picture from showing the individual well, if anything. It
+    may touch one edge with enough of the individual in view."""
+    height, width = observation_image(observation).shape[:2]
+    touched = edges(observation, box)
+    if touched > 1:
+        return "at two edges"
+    share = area(box) / (width * height)
+    if share < (rules.edge_area_min if touched else rules.area_min) or small(box):
+        return "too small"
+    if under(box, observation.boxes) > rules.covered_max:
+        return "partly under another"
+    return None
+
+
+def cut(observation: Observation, box: BoundingBox) -> Seen:
     """The box's pixels, and the outline within them when a segmentation model
     gave one."""
+    image = observation_image(observation)
     height, width = image.shape[:2]
     top, left = max(0, box.y1), max(0, box.x1)
     crop = image[top : min(height, box.y2), left : min(width, box.x2)].copy()
@@ -218,13 +206,15 @@ def cut(image: Image, box: BoundingBox) -> tuple[Image, Outline]:
         )
         crop = cv2.resize(crop, size, interpolation=cv2.INTER_AREA)
     if not box.outline:
-        return crop, ()
+        return Seen(observation.date, crop, (), area(box))
     points = np.rint((np.asarray(box.outline) - (left, top)) * scale).astype(np.int32)
     simple = cv2.approxPolyDP(points, OUTLINE_TOLERANCE, closed=True).reshape(-1, 2)
-    return crop, tuple((int(x), int(y)) for x, y in simple)
+    outline = tuple((int(x), int(y)) for x, y in simple)
+    return Seen(observation.date, crop, outline, area(box))
 
 
-def raw_pictures(folder: Path, record: SightingRecord) -> list[Image]:
+def kept_pictures(folder: Path, record: SightingRecord) -> list[Image]:
+    """A saved sighting's pictures, whole."""
     images: list[Image] = []
     for index in range(1, record.crops + 1):
         image = cv2.imread(str(folder / f"crop-{index}.jpg"))
@@ -236,9 +226,9 @@ def raw_pictures(folder: Path, record: SightingRecord) -> list[Image]:
     return images
 
 
-def model_pictures(folder: Path, record: SightingRecord) -> list[Image]:
+def shown(folder: Path, record: SightingRecord) -> list[Image]:
     """A saved sighting's pictures as the models see them."""
-    images = raw_pictures(folder, record)
+    images = kept_pictures(folder, record)
     outlines = record.outlines or [[]] * record.crops
     return [
         masked(image, outline) for image, outline in zip(images, outlines, strict=True)

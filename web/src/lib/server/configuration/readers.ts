@@ -1,4 +1,4 @@
-import { ConfigurationError } from '../../configuration.ts';
+import { ConfigurationError, followedSources } from '../../configuration.ts';
 import type { Configuration, IndividualsConfig } from '../../schema.ts';
 
 type Readers = NonNullable<NonNullable<IndividualsConfig['providers']>['readers']>;
@@ -31,18 +31,11 @@ export function keepCameras(individuals: IndividualsConfig, before?: SavedReader
 	);
 }
 
-/** The camera addresses a detector that follows and outlines individuals watches. */
-function followed({ config }: Configuration): string[] {
-	return config.detectors
-		.filter((rule) => rule.yolo?.tracking && rule.yolo.task === 'segment')
-		.flatMap((rule) => rule.detection.source);
-}
-
 /** The addresses of the followed cameras that every reader reads, or null without a reader. */
 export function readerCameras(document: Configuration): string[] | null {
 	const readers = Object.values(document.config.individuals?.providers?.readers ?? {});
 	if (!readers.length) return null;
-	return followed(document).filter((source) =>
+	return followedSources(document.config).filter((source) =>
 		readers.every(({ cameras }) => !cameras || cameras.includes(source))
 	);
 }
@@ -54,8 +47,8 @@ export function readerCameras(document: Configuration): string[] | null {
 export function chooseReaderCameras(document: Configuration, sources: string[]): void {
 	const readers = Object.values(document.config.individuals?.providers?.readers ?? {});
 	if (!readers.length) throw new ConfigurationError('This identity preset has no reader.');
-	const cameras = followed(document).filter((source) => sources.includes(source));
-	for (const reader of readers) reader.cameras = [...new Set(cameras)];
+	const cameras = followedSources(document.config).filter((source) => sources.includes(source));
+	for (const reader of readers) reader.cameras = cameras;
 }
 
 /** A reader reads a camera at its new address, and no longer one that is gone. */

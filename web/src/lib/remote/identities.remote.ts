@@ -3,17 +3,18 @@ import { command, query } from '$app/server';
 import * as v from 'valibot';
 import {
 	AGRIGATE_ADDRESS,
-	buildProviderPlaces,
 	identityInput,
 	individualNameInput,
+	nameSightingsInput,
 	placeInput,
 	providerInput,
+	providerPlaces,
 	readerCamerasInput,
-	renameIdentityInput,
 	sightingIdInput,
+	type CameraSeen,
 	type SeenAcross
 } from '$lib/individuals';
-import { ConfigurationError } from '$lib/configuration';
+import { ConfigurationError, followedSources } from '$lib/configuration';
 import { agrigatePlaces, findAgrigate } from '$lib/server/agrigate';
 import { DATA_DIRECTORY } from '$lib/server/application-paths';
 import { configuration } from '$lib/server/configuration';
@@ -25,25 +26,22 @@ import { identityAvailable } from '$lib/server/configuration/published-presets';
 import { readerCameras } from '$lib/server/configuration/readers';
 import { configurationAction } from '$lib/server/configuration/request';
 import { individuals } from '$lib/server/individuals';
-import { IdentityProtectedError, SightingMissingError } from '$lib/server/individuals-folder';
+import { SightingMissingError } from '$lib/server/individuals-folder';
 import { folderSize } from '$lib/server/storage';
 
 export const getSighting = query(sightingIdInput, (id) => individuals.sighting(id));
 
-/** Whether individuals are followed, so the Recordings page lists them beside its categories. */
-export const getIdentitiesFollowed = query(
-	async () => !!(await configuration.read()).config.individuals
-);
-
-/** Whether a model recognises them; without one an individual has only the name it was given. */
-export const getIdentitiesRecognised = query(
-	async () => !!(await configuration.read()).config.individuals?.model
-);
-
-/** Whether the active identity settings declare place departure and exit-finding rules. */
-export const getIdentityPlaces = query(async () => {
-	const providers = (await configuration.read()).config.individuals?.providers;
-	return Boolean(providers?.departure && providers.finding);
+/**
+ * Whether individuals are followed, whether a model recognises them, without which one has only
+ * the name it was given, and whether the settings say how providers name at places.
+ */
+export const getIdentitySettings = query(async () => {
+	const { individuals } = (await configuration.read()).config;
+	return {
+		followed: !!individuals,
+		recognised: !!individuals?.model,
+		places: !!individuals?.providers?.departure && !!individuals.providers.finding
+	};
 });
 
 /**
@@ -100,49 +98,46 @@ export const saveIdentity = command(identityInput, ({ id, mode, watched, autoUpd
 	})
 );
 
-export const getNamedIdentities = query(async () => (await individuals.overview()).named);
+export const getIdentityOverview = query(() => individuals.overview());
 
-/** Sorted distinct names currently assigned, for typing suggestions across naming dialogs. */
+/** The names given so far, to choose from while typing one. */
 export const getIdentityNames = query(() => individuals.nameList());
 
-/** Recognised individuals currently tracked per camera, and where each named individual was last seen. */
+/** After this long without an update, what the detector wrote last does not say who is there now. */
+const STALE_MS = 120_000;
+
+/** Who is on each camera now, where each was last seen, and which names to look at. */
 export const getSeenAcross = query(async (): Promise<SeenAcross> => {
-	const [{ app, config }, snapshot] = await Promise.all([configuration.read(), individuals.seen()]);
-	const byKey = new Map<string, { id: string; label: string }>();
-	const watched = app.streams.filter((camera) => {
-		const label = camera.label ?? 'Camera';
-		const key = sourceKey(camera.source, DATA_DIRECTORY).slice(0, 12);
-		byKey.set(key, { id: camera.id, label });
-		return config.detectors.some(
-			(rule) =>
-				rule.yolo?.tracking &&
-				rule.yolo.task === 'segment' &&
-				rule.detection.source.includes(camera.source)
-		);
-	});
-	const cameras = watched.map((camera) => {
-		const key = sourceKey(camera.source, DATA_DIRECTORY).slice(0, 12);
-		const entry = snapshot.cameras[key];
-		return {
-			id: camera.id,
-			label: camera.label ?? 'Camera',
-			updated: entry?.updated ?? null,
-			individuals: entry?.individuals ?? [],
-			unnamed: entry?.unnamed ?? 0
-		};
-	});
-	const last: SeenAcross['last'] = {};
-	for (const [name, entry] of Object.entries(snapshot.last)) {
-		const cam = byKey.get(entry.camera);
-		last[name] = {
-			camera: cam?.id ?? entry.camera,
-			cameraLabel: cam?.label ?? 'Camera',
-			seen: entry.seen,
-			sighting: entry.sighting
-		};
-	}
-	const suspects = await individuals.pendingSuspects(snapshot.suspects, snapshot.quarantined);
-	return { threshold: snapshot.threshold, gray: snapshot.gray, cameras, last, suspects };
+	const [{ app, config }, seen] = await Promise.all([configuration.read(), individuals.seen()]);
+	const followed = followedSources(config);
+	const cameras = app.streams.map(({ id, source, label = 'Camera' }) => ({
+		id,
+		label,
+		followed: followed.includes(source),
+		key: sourceKey(source, DATA_DIRECTORY).slice(0, 12)
+	}));
+	const now = (camera: CameraSeen | undefined) =>
+		camera && Date.now() - Date.parse(camera.updated) <= STALE_MS ? camera : undefined;
+	return {
+		threshold: seen.threshold,
+		gray: seen.gray,
+		cameras: cameras
+			.filter((camera) => camera.followed)
+			.map(({ id, label, key }) => {
+				const { names = [], unnamed = 0 } = now(seen.cameras[key]) ?? {};
+				return { id, label, names, unnamed };
+			}),
+		last: Object.fromEntries(
+			Object.entries(seen.last).map(([name, last]) => [
+				name,
+				{
+					label: cameras.find(({ key }) => key === last.camera)?.label ?? 'Camera',
+					seen: last.seen
+				}
+			])
+		),
+		suspects: await individuals.suspects(seen.suspects)
+	};
 });
 
 /** How many pictures an export of the named identities holds. */
@@ -159,67 +154,42 @@ export const getIdentityStorage = query(async () => {
 	return bytes === null ? null : { bytes, ...counts };
 });
 
-/** Names the sighting a live box shows, as naming it on the Identities page does. */
-export const nameSighting = command(
-	v.object({ sighting: sightingIdInput, name: individualNameInput, confirmed: v.boolean() }),
-	async ({ sighting, name, confirmed }) => {
-		try {
-			return await individuals.name([sighting], name, confirmed);
-		} catch (failure) {
-			if (failure instanceof SightingMissingError) error(400, failure.message);
-			throw failure;
-		}
-	}
-);
-
-/** Takes the assigned name off a single sighting. */
-export const unnameSighting = command(sightingIdInput, (sighting) =>
-	individuals.unname([sighting])
-);
-
-/** Renames a manually named identity, or merges it into an existing one. */
-export const renameIdentity = command(renameIdentityInput, async ({ from, to }) => {
+/** Gives sightings one name, which also renames an individual or merges it with another. */
+export const nameSightings = command(nameSightingsInput, async ({ sightings, name, confirmed }) => {
 	try {
-		return await individuals.rename(from, to);
+		await individuals.name(sightings, name, confirmed);
 	} catch (failure) {
-		if (failure instanceof SightingMissingError || failure instanceof IdentityProtectedError)
-			error(400, failure.message);
+		if (failure instanceof SightingMissingError) error(400, failure.message);
 		throw failure;
 	}
 });
+
+/** Takes the names off sightings. */
+export const unnameSightings = command(v.array(sightingIdInput), (sightings) =>
+	individuals.unname(sightings)
+);
 
 /** Deletes a named identity with its pictures, or all of them with `null`. */
 export const removeIdentity = command(v.nullable(individualNameInput), (name) =>
 	individuals.remove(name)
 );
 
-/**
- * The identity provider as it is set, with its places and where each is marked or found on a
- * camera.
- */
+/** The identity provider as it is set, with its places and how each goes on the cameras. */
 export const getIdentityProvider = query(async () => {
 	const { app, config } = await configuration.read();
 	const agrigate = config.individuals?.providers?.agrigate;
 	if (!agrigate) return null;
-	const [known, foundExits, findingProgress, tallies] = await Promise.all([
+	const [known, found, tallies] = await Promise.all([
 		agrigatePlaces(agrigate),
-		individuals.foundExits(),
-		individuals.findingProgress(),
+		individuals.exits(),
 		individuals.tallies()
 	]);
-	const places = buildProviderPlaces({
-		known: Array.isArray(known) ? known : [],
-		streams: app.streams,
-		exits: agrigate.exits,
-		foundExits,
-		findingProgress,
-		tallies
-	});
+	const answers = Array.isArray(known);
 	return {
 		url: agrigate.url ?? AGRIGATE_ADDRESS,
 		token: agrigate.token ?? '',
-		problem: Array.isArray(known) ? null : known,
-		places
+		problem: answers ? null : known,
+		places: providerPlaces(answers ? known : [], app.streams, agrigate.exits ?? {}, found, tallies)
 	};
 });
 

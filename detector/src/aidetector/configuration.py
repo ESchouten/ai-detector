@@ -451,6 +451,25 @@ class DetectorConfig(_ConfigModel):
         return {} if value is None else value
 
 
+class CamerasConfig(_ConfigModel):
+    """When tracks on two cameras of one detector that both see the same floor
+    show the same individual: they are at the same places there, and look
+    alike. Where that floor lies in the two pictures is found from the tracks
+    that look most alike."""
+
+    near_max: Annotated[float, Field(gt=0)] = Field(
+        description="How far from the one a track on the other camera may be "
+        "to be at the same place, in sizes of its box: the square root of its "
+        "area."
+    )
+    sure_min: Annotated[float, Field(gt=0)] = Field(
+        description="How sure it must be that two tracks are the same "
+        "individual, and how much surer than of anyone else either may be. "
+        "One place where they are together adds at most 2, and what they look "
+        "like at most 6."
+    )
+
+
 class ReaderConfig(_ConfigModel):
     """Read the name an individual carries on itself in characters, such as
     the number on the tag it wears, which is then its name."""
@@ -603,7 +622,9 @@ class FindingConfig(_ConfigModel):
         "the place let out alone, from this many on: a camera that saw none "
         "of them come out for a night finds it the next day all the same."
     )
-    recent_max: PositiveInt = Field(description="And among at most this many of them.")
+    recent_max: PositiveInt = Field(
+        description="And among at most this many of them; no more are kept."
+    )
     found_min: PositiveInt = Field(
         description="How many times in a row, each after the place let "
         "another one out, the exit must be found before it counts."
@@ -737,27 +758,23 @@ class VisitConfig(_ConfigModel):
     )
     covered_max: Probability = Field(
         description="Share of its box that may lie inside the outlines of "
-        "others on a picture that is kept; one without an outline counts with "
-        "its box. A picture with more of it under another is taken and not "
-        "kept: it only says whether the track still shows the same individual.",
+        "others on a picture; one without an outline counts with its box.",
     )
     lost_max: Duration = Field(
-        description="Seconds after a followed track was last seen in which a "
-        "new track can go on under its name and with its pictures: a tracker "
-        "may give an individual a new number. Only with a model that "
-        "recognises; without one a new track is never taken for a lost one.",
+        description="Seconds after a track was lost in which a new one may be "
+        "taken to show the same individual, with its name and its pictures: a "
+        "tracker may give an individual a new number. Only with a model that "
+        "recognises.",
     )
     lost_same_min: Probability = Field(
-        description="How like one of that track's pictures the new track's "
-        "first picture has to be for it, as the model that recognises sees "
-        "them, as cosine likeness. It asks more "
-        "than `same_min`: a track says by itself that it is still the same "
-        "individual, and a new one beside it does not.",
+        description="How alike the most alike pictures of the two have to be "
+        "for it, as the model that recognises sees them, as cosine likeness. "
+        "It asks more than `same_min`: a track says by itself that it is still "
+        "the same individual, and a new one does not.",
     )
     lost_distance_max: Probability = Field(
-        description="How far from where the track was last seen such a new "
-        "track may appear, between their boxes' centres, as a share of the "
-        "picture's diagonal.",
+        description="How far from where the one was lost the other may appear, "
+        "between their boxes' centres, as a share of the picture's diagonal.",
     )
     end_away: PositiveDuration = Field(
         description="Seconds out of sight after which the following ends."
@@ -808,6 +825,11 @@ class IndividualsConfig(_ConfigModel):
         default_factory=ProvidersConfig,
         description="What else says who an individual is: a place that knows "
         "who is there, or the name it carries on itself.",
+    )
+    cameras: CamerasConfig | None = Field(
+        default=None,
+        description="Go on with an individual from one camera of a detector to "
+        "another where both see the same floor, which is found by itself.",
     )
     pictures: PicturesConfig = Field(
         description="Which pictures are kept of an individual that came by a "

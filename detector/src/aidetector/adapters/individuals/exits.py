@@ -11,19 +11,17 @@ tracks are first seen there in those times and in the rest of the time.
 
 from __future__ import annotations
 
-import logging
-from collections import deque
-from collections.abc import Sequence
+from collections import Counter, deque
+from collections.abc import Collection
 from datetime import datetime, timedelta
 from math import ceil, hypot
 from typing import Protocol
 
-from aidetector.adapters.individuals.records import Counted, Finding
+from aidetector.adapters.individuals.records import Finding, LetOut
 from aidetector.configuration import FindingConfig
 
 Point = tuple[float, float]
 
-logger = logging.getLogger(__name__)
 # Seconds between two pictures from which the camera was not watched in
 # between.
 GAP = 1.0
@@ -53,19 +51,17 @@ class ExitFinder:
         self.place = place
         self.provider = provider
         self.rules = rules
-        cells = rules.columns * rules.rows
-        if kept is None or len(kept.hits) != cells:
-            kept = Finding(hits=[0] * cells, inside=[0] * cells, outside=[0] * cells)
-        # What is counted so far, and what it was when the place had last let
-        # one out: that is kept, as a new record each time.
-        self._counts = kept.model_copy(deep=True)
+        if kept is None or (kept.columns, kept.rows) != (rules.columns, rules.rows):
+            kept = Finding(columns=rules.columns, rows=rules.rows)
+        # What is kept of it: a new record each time the place let one out.
         self.finding = kept
         self._settled = timedelta(seconds=max(rules.before, rules.lived_min) + late)
         # The pictures and the tracks first seen that are not counted yet.
         self._pictures: deque[tuple[datetime, float]] = deque()
         self._born: deque[tuple[datetime, list[int]]] = deque()
-        # Per time the place let one out that is not over yet, the cells
-        # where a track was first seen.
+        # What is counted since the place last let one out, and per time it
+        # did that is not over yet, the cells where a track was first seen.
+        self._counting = LetOut()
         self._seen: dict[datetime, set[int]] = {}
         self._last: datetime | None = None
         # Since when the pictures come without a gap, and until when the
@@ -124,173 +120,107 @@ class ExitFinder:
         self._last = now
         horizon = now - self._settled
         self._count(horizon)
-        counts = self._counts
-        over = False
         for out, *_ in self.provider.left(self.place, self._counted):
-            if self._until(out) > horizon:
+            if self._until(out) > horizon or self.finding.exit is not None:
                 break
-            self._counted, over = out, True
-            counts.windows += 1
-            for cell in self._seen.pop(out, ()):
-                counts.hits[cell] += 1
-        if not over:
-            return None
-        counts.recent.append(_since(self.finding, counts))
-        while (
-            sum(counted.windows for counted in counts.recent[1:])
-            >= self.rules.recent_max
-        ):
-            del counts.recent[0]
-        self._confirm(_exit(counts, self.rules) or _recent_exit(counts, self.rules))
-        if counts.exit is not None:
-            counts.recent = []
-        self.finding = counts.model_copy(deep=True)
-        if counts.exit is None and _should_log_progress(counts, self.rules):
-            # How far it is, for whoever reads the log of a place whose exit
-            # does not get found; quiet after the initial stretch so cameras
-            # that never see the place do not fill the log forever.
-            logger.info(
-                "Looking for where an individual comes out of %s: it let out "
-                "%d, at most %d of them were first seen at one spot, and a "
-                "point showed %d time(s) in a row",
-                self.place,
-                counts.windows,
-                max(counts.hits),
-                counts.times,
-            )
-        return counts.exit
+            self._counted = out
+            self._counting.hits = sorted(self._seen.pop(out, ()))
+            self._found(self._counting)
+            self._counting = LetOut()
+        return self.finding.exit
 
-    def _confirm(self, point: Point | None) -> None:
-        """The exit, once it is found about where it was the time before,
-        often enough in a row: where tracks happen to be first seen in the
-        times a place lets one out that the camera does not see, a point shows
-        once and is gone or elsewhere the next time."""
-        counts, rules = self._counts, self.rules
+    def _found(self, let_out: LetOut) -> None:
+        """Look for the exit with one more individual let out. It counts once
+        it is found about where it was the time before, often enough in a
+        row: where tracks happen to be first seen in the times a place lets
+        one out that the camera does not see, a point shows once and is gone
+        or elsewhere the next time."""
+        rules, before = self.rules, self.finding
+        let_outs = [*before.let_outs, let_out][-rules.recent_max :]
+        seen = _exit(let_outs, rules)
         steady = (
-            point is not None
-            and counts.seen is not None
-            and hypot(point[0] - counts.seen[0], point[1] - counts.seen[1])
+            seen is not None
+            and before.seen is not None
+            and hypot(seen[0] - before.seen[0], seen[1] - before.seen[1])
             <= rules.moved_max
         )
-        counts.times = 0 if point is None else counts.times + 1 if steady else 1
-        counts.seen = point
-        if point is not None and counts.times >= rules.found_min:
-            counts.exit = point
+        times = 0 if seen is None else before.times + 1 if steady else 1
+        found = times >= rules.found_min
+        self.finding = Finding(
+            columns=rules.columns,
+            rows=rules.rows,
+            exit=seen if found else None,
+            seen=seen,
+            times=times,
+            let_outs=[] if found else let_outs,
+        )
 
     def _count(self, horizon: datetime) -> None:
         """Count the pictures and the tracks first seen until `horizon`."""
-        counts = self._counts
+        counting = self._counting
         while self._pictures and self._pictures[0][0] <= horizon:
             at, step = self._pictures.popleft()
             if self._letting_out(at):
-                counts.seconds_inside += step
+                counting.seconds_inside += step
             else:
-                counts.seconds_outside += step
+                counting.seconds_outside += step
         while self._born and self._born[0][0] <= horizon:
             at, cells = self._born.popleft()
             outs = self._letting_out(at)
+            counted = counting.inside if outs else counting.outside
             for cell in cells:
-                (counts.inside if outs else counts.outside)[cell] += 1
+                counted[cell] = counted.get(cell, 0) + 1
             for out in outs:
                 self._seen.setdefault(out, set()).update(cells)
 
 
-def _should_log_progress(counts: Finding, rules: FindingConfig) -> bool:
-    """Log every let-out until `let_out_min`, whenever a candidate point is
-    steady, then at intervals of `let_out_min` up to `recent_max` and
-    `recent_max` thereafter."""
-    if counts.times > 0 or counts.windows <= rules.let_out_min:
-        return True
-    if counts.windows <= rules.recent_max:
-        return counts.windows % rules.let_out_min == 0
-    return counts.windows % rules.recent_max == 0
-
-
-def _since(then: Finding, now: Finding) -> Counted:
-    """What was counted between two records of the same counts."""
-
-    def more(before: list[int], after: list[int]) -> dict[int, int]:
-        return {
-            cell: count - before[cell]
-            for cell, count in enumerate(after)
-            if count > before[cell]
+def _exit(let_outs: list[LetOut], rules: FindingConfig) -> Point | None:
+    """The middle of the cells where a track was first seen in enough of the
+    times the place let one out, and far more often then than otherwise: as
+    the fewest of the last of those times show it, or all of them. What was
+    counted while a camera could not see who came out, as in the dark, would
+    otherwise hide for hours an exit that shows as soon as it can."""
+    hits: Counter[int] = Counter()
+    inside: Counter[int] = Counter()
+    outside: Counter[int] = Counter()
+    seconds_inside = seconds_outside = 0.0
+    for count, let_out in enumerate(reversed(let_outs), 1):
+        hits.update(let_out.hits)
+        inside.update(let_out.inside)
+        outside.update(let_out.outside)
+        seconds_inside += let_out.seconds_inside
+        seconds_outside += let_out.seconds_outside
+        enough = rules.let_out_min if count == len(let_outs) else rules.recent_min
+        if count < enough or not seconds_inside or not seconds_outside:
+            continue
+        hits_min = ceil(count * rules.share_min)
+        # One more outside than was counted: a cell where nobody was seen yet
+        # outside those times has not shown that nobody is.
+        cells = {
+            (cell % rules.columns, cell // rules.columns)
+            for cell, hit in hits.items()
+            if hit >= hits_min
+            and inside[cell] / seconds_inside
+            >= rules.contrast_min * (outside[cell] + 1) / seconds_outside
         }
-
-    return Counted(
-        windows=now.windows - then.windows,
-        hits=more(then.hits, now.hits),
-        inside=more(then.inside, now.inside),
-        outside=more(then.outside, now.outside),
-        seconds_inside=now.seconds_inside - then.seconds_inside,
-        seconds_outside=now.seconds_outside - then.seconds_outside,
-    )
-
-
-def _recent_exit(counts: Finding, rules: FindingConfig) -> Point | None:
-    """The exit as the last times the place let one out show it alone, the
-    fewest of them that do: what was counted while a camera could not see who
-    came out, as in the dark, would otherwise hide for days an exit that
-    shows as soon as it can."""
-    cells = len(counts.hits)
-    last = Finding(hits=[0] * cells, inside=[0] * cells, outside=[0] * cells)
-    for counted in reversed(counts.recent):
-        last.windows += counted.windows
-        last.seconds_inside += counted.seconds_inside
-        last.seconds_outside += counted.seconds_outside
-        for total, more in (
-            (last.hits, counted.hits),
-            (last.inside, counted.inside),
-            (last.outside, counted.outside),
-        ):
-            for cell, count in more.items():
-                total[cell] += count
-        if last.windows >= rules.recent_min and (point := _exit(last, rules)):
-            return point
+        if cells and _one_spot(cells):
+            columns, rows = zip(*cells, strict=True)
+            return (
+                (min(columns) + max(columns) + 1) / 2 / rules.columns,
+                (min(rows) + max(rows) + 1) / 2 / rules.rows,
+            )
     return None
 
 
-def _single_component(cells: Sequence[int], columns: int) -> bool:
-    """Whether all qualifying grid cells form one 8-connected cluster."""
-    remaining = {(cell % columns, cell // columns) for cell in cells}
-    stack = [next(iter(remaining))]
-    remaining.remove(stack[0])
-    while stack:
-        col, row = stack.pop()
-        for dc in (-1, 0, 1):
-            for dr in (-1, 0, 1):
-                if dc == 0 and dr == 0:
-                    continue
-                neighbour = (col + dc, row + dr)
-                if neighbour in remaining:
-                    remaining.remove(neighbour)
-                    stack.append(neighbour)
-    return not remaining
-
-
-def _exit(counts: Finding, rules: FindingConfig) -> Point | None:
-    """The middle of the cells where a track was first seen in enough of the
-    times the place let one out, and far more often then than otherwise."""
-    if (
-        counts.windows < rules.let_out_min
-        or not counts.seconds_inside
-        or not counts.seconds_outside
-    ):
-        return None
-    hits_min = ceil(counts.windows * rules.share_min)
-    # One more outside than was counted: a cell where nobody was seen yet
-    # outside those times has not shown that nobody is.
-    cells = [
-        cell
-        for cell, hits in enumerate(counts.hits)
-        if hits >= hits_min
-        and counts.inside[cell] / counts.seconds_inside
-        >= rules.contrast_min * (counts.outside[cell] + 1) / counts.seconds_outside
-    ]
-    if not cells or not _single_component(cells, rules.columns):
-        return None
-    columns = [cell % rules.columns for cell in cells]
-    rows = [cell // rules.columns for cell in cells]
-    return (
-        (min(columns) + max(columns) + 1) / 2 / rules.columns,
-        (min(rows) + max(rows) + 1) / 2 / rules.rows,
-    )
+def _one_spot(cells: Collection[tuple[int, int]]) -> bool:
+    """Whether the cells all touch one another."""
+    left = set(cells)
+    reached = [left.pop()]
+    while reached:
+        column, row = reached.pop()
+        beside = {
+            cell for cell in left if max(abs(cell[0] - column), abs(cell[1] - row)) == 1
+        }
+        left -= beside
+        reached.extend(beside)
+    return not left

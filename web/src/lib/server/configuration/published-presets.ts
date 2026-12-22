@@ -79,7 +79,7 @@ export function identityModels(individuals: IndividualsConfig | null | undefined
 }
 
 /** Where the detector caches a URL-named model under `<directory>/models/`, matching `model_assets.py`. */
-export function cachedModelPath(directory: string, model: string): string | null {
+function cachedModelPath(directory: string, model: string): string | null {
 	let parsed: URL;
 	try {
 		parsed = new URL(model);
@@ -124,7 +124,7 @@ export async function identityAvailable(
 }
 
 /** Whether a model can be downloaded now; one that is a file, already cached, or none, always can. */
-export async function downloadable(
+async function downloadable(
 	model: string | null | undefined,
 	signal: AbortSignal,
 	directory?: string

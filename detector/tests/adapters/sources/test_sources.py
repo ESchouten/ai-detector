@@ -10,8 +10,9 @@ import pytest
 
 from aidetector.adapters.sources.files import FileSource
 from aidetector.adapters.sources.streams import StreamPool, StreamSource
-from aidetector.bootstrap import _publisher, _read_sources, build_source
+from aidetector.bootstrap import _publisher, build_source
 from aidetector.configuration import Config, SourceConfig
+from aidetector.following import read_sources
 from tests.support.individuals import READER_RULES, cow
 from tests.support.media import write_video
 
@@ -187,7 +188,7 @@ def test_a_detector_gets_whole_pictures_of_the_cameras_a_reader_reads(tmp_path):
             }
         )
         return [
-            _read_sources(config.individuals, detector) for detector in config.detectors
+            read_sources(config.individuals, detector) for detector in config.detectors
         ]
 
     assert read(["yard.mp4"]) == [["yard.mp4"], []]

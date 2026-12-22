@@ -121,7 +121,9 @@ export class DetectionArchive {
 				.filter((entry) => entry.isDirectory())
 				.map((entry) => entry.name)
 				.sort();
-			this.directories.set(directory, { modified: mtimeMs, names });
+			// Another recording may still come within the same tick of the folder's clock.
+			if (Date.now() - mtimeMs > 2000)
+				this.directories.set(directory, { modified: mtimeMs, names });
 			return names;
 		} catch (error) {
 			if (isMissingFile(error)) {

@@ -197,12 +197,9 @@ msgstr "Ouvrez le tableau de bord via localhost sur l’ordinateur qui exécute 
 #: src/lib/remote/camera.remote.ts
 #: src/lib/remote/identities.remote.ts
 #: src/lib/remote/identities.remote.ts
-#: src/lib/remote/identities.remote.ts
-#: src/lib/remote/identities.remote.ts
 #: src/lib/server/cameras/relocation.ts
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/installation-import/metadata.ts
-#: src/routes/(admin)/identities/+page.server.ts
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Camera"
 msgstr "Caméra"
@@ -3756,29 +3753,13 @@ msgstr "Saisissez un nom ou un numéro."
 msgid "Use at most 40 characters."
 msgstr "Utilisez 40 caractères au maximum."
 
-#: src/lib/individuals.ts
-msgid "Keep at least one picture to name."
-msgstr "Gardez au moins une photo à nommer."
-
 #: src/lib/server/individuals-folder.ts
 msgid "A picture to name no longer exists. Reload the page."
 msgstr "Une photo à nommer n’existe plus. Rechargez la page."
 
-#: src/routes/(admin)/identities/+page.server.ts
-msgid "Reload the page and try again."
-msgstr "Rechargez la page et réessayez."
-
 #: src/routes/(admin)/identities/[sighting]/[picture]/+server.ts
 msgid "Picture not found."
 msgstr "Photo introuvable."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Could not save the name"
-msgstr "Impossible d’enregistrer le nom"
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Name sightings from one more day"
-msgstr "Nommez des observations d’un autre jour"
 
 #: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/named-identities.svelte
@@ -3834,7 +3815,6 @@ msgstr "Nommer {0}"
 msgid "On camera now"
 msgstr "À l’image maintenant"
 
-#: src/lib/components/live-naming.svelte
 #: src/lib/components/live-naming.svelte
 msgid "Could not save the name. Try again."
 msgstr "Impossible d’enregistrer le nom. Réessayez."
@@ -4439,20 +4419,10 @@ msgstr "Nommés sur {0} : {1} des {2} derniers sortis."
 msgid "Mark this point"
 msgstr "Marquer ce point"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Find it by itself"
 msgstr "Le trouver automatiquement"
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Try again."
-msgstr "Réessayez."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Could not delete"
-msgstr "Suppression impossible"
 
 #: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete…"
@@ -4492,11 +4462,6 @@ msgstr "Chaque nom et toutes les images conservées sous ces noms sont supprimé
 msgid "Delete all"
 msgstr "Tout supprimer"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
-msgstr "Les alertes ne font que suggérer des noms tant que les observations nommées ne couvrent pas au moins trois heures le premier jour ou deux jours. Ensuite, elles nomment les identités dont elles sont sûres."
-
-#: src/routes/(admin)/identities/across-cameras.svelte
 #: src/routes/(admin)/storage/+page.svelte
 #: src/routes/(admin)/streams/+page.svelte
 msgid "# unnamed"
@@ -4504,14 +4469,6 @@ msgid_plural "# unnamed"
 msgstr[0] "# sans nom"
 msgstr[1] "# sans nom"
 msgstr[2] "# sans nom"
-
-#: src/routes/(admin)/identities/across-cameras.svelte
-msgid "None seen"
-msgstr "Aucune vue"
-
-#: src/routes/(admin)/identities/across-cameras.svelte
-msgid "Waiting for pictures"
-msgstr "En attente d’images"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
@@ -4521,11 +4478,6 @@ msgstr[0] "# sortie"
 msgstr[1] "# sorties"
 msgstr[2] "# sorties"
 
-#. 0: recentMoment(entry.updated)
-#: src/routes/(admin)/identities/across-cameras.svelte
-msgid "Last updated {0}"
-msgstr "Dernière mise à jour {0}"
-
 #: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Check these names"
 msgstr "Vérifier ces noms"
@@ -4534,21 +4486,17 @@ msgstr "Vérifier ces noms"
 msgid "These automatic names look like another individual."
 msgstr "Ces noms automatiques ressemblent à un autre animal."
 
-#: src/routes/(admin)/identities/suspect-names.svelte
-msgid "· Held out of matching until checked."
-msgstr "· Écarté de la reconnaissance jusqu’à vérification."
-
-#. 0: suspect.given; 1: suspect.suggested
+#. 0: given; 1: suggested
 #: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Named {0} automatically, looks like {1}."
 msgstr "Nommé {0} automatiquement, ressemble à {1}."
 
-#. 0: suspect.suggested
+#. 0: suggested
 #: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Change to {0}"
 msgstr "Remplacer par {0}"
 
-#. 0: suspect.given
+#. 0: given
 #: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Keep as {0}"
 msgstr "Garder {0}"
@@ -4563,7 +4511,7 @@ msgstr "Retirer le nom"
 msgid "Find by name or number"
 msgstr "Rechercher par nom ou numéro"
 
-#. 0: activeCamera
+#. 0: here.label
 #: src/routes/(admin)/identities/named-identities.svelte
 msgid "On {0} now"
 msgstr "Sur {0} maintenant"
@@ -4577,7 +4525,6 @@ msgstr "Aucune identité correspondante."
 msgid "Few names on {0}. The camera or exit point may have moved."
 msgstr "Peu de noms sur {0}. La caméra ou le point de sortie a peut-être bougé."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Find again"
 msgstr "Rechercher à nouveau"
@@ -4585,18 +4532,6 @@ msgstr "Rechercher à nouveau"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
 msgstr "Une identité nommée sur moins de trois jours est reconnue moins souvent et peut recevoir le nom d’une autre qui lui ressemble. Touchez-la sur l’image en direct ou sur un enregistrement."
-
-#: src/lib/server/individuals-folder.ts
-msgid "This identity no longer exists. Reload the page."
-msgstr "Cette identité n’existe plus. Rechargez la page."
-
-#: src/lib/server/individuals-folder.ts
-msgid "Names from an identity provider or reader cannot be renamed."
-msgstr "Les noms provenant d’un fournisseur d’identité ou d’un lecteur ne peuvent pas être renommés."
-
-#: src/routes/(admin)/identities/rename-identity-dialog.svelte
-msgid "Could not rename the identity. Try again."
-msgstr "Impossible de renommer l’identité. Réessayez."
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise."
@@ -4614,12 +4549,12 @@ msgstr "Les deux deviennent une seule identité avec toutes leurs images. Les en
 msgid "Recordings made before keep the old name."
 msgstr "Les enregistrements précédents gardent l’ancien nom."
 
-#. 0: name
+#. 0: identity.name
 #: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Rename {0}"
 msgstr "Renommer {0}"
 
-#. 0: mergeTarget
+#. 0: merged
 #: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Merge with {0}"
 msgstr "Fusionner avec {0}"
@@ -4633,24 +4568,12 @@ msgid "Names could not be given to this recording."
 msgstr "Aucun nom n’a pu être attribué à cet enregistrement."
 
 #: src/routes/(admin)/identities/+page.svelte
-msgid "Name a second identity"
-msgstr "Nommez une deuxième identité"
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Alerts only suggest names until at least two identities have names."
-msgstr "Les alertes proposent seulement des noms tant qu’au moins deux identités ne sont pas nommées."
-
-#: src/routes/(admin)/identities/+page.svelte
 msgid "Automatic naming is waiting"
 msgstr "La reconnaissance automatique attend"
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Alerts only suggest names for now. The named pictures do not yet tell the identities apart surely enough. Name more of them on other days."
 msgstr "Pour l’instant, les alertes proposent seulement des noms. Les images nommées ne distinguent pas encore les identités assez sûrement. Nommez-en d’autres sur d’autres jours."
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Night naming is waiting"
-msgstr "La reconnaissance de nuit attend"
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "At night, alerts only suggest names for now. Naming some at night helps."
@@ -4687,15 +4610,10 @@ msgstr "Ce préréglage d’identité ne nomme personne aux emplacements."
 msgid "Nobody has a name yet. Tap one in the live picture."
 msgstr "Personne n’a encore de nom. Touchez-en un sur l’image en direct."
 
-#: src/routes/(admin)/identities/across-cameras.svelte
-msgid "Across cameras"
-msgstr "Sur l’ensemble des caméras"
-
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
 msgstr "Téléchargez les photos de chaque identité nommée et un manifeste contenant leurs noms dans un seul ZIP."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Not on this camera"
 msgstr "Pas sur cette caméra"
@@ -4718,7 +4636,7 @@ msgstr "{0} : indiqué par vous"
 msgid "{0}: found by itself"
 msgstr "{0} : trouvé automatiquement"
 
-#. 0: camera.label; 1: plural(place.finding[camera.id] ?? 0, [ '# let-out', '# let-outs' ])
+#. 0: camera.label; 1: plural(counted, ['# let-out', '# let-outs'])
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "{0}: looking, {1} so far"
 msgstr "{0} : recherche, {1} jusqu’ici"
@@ -4738,14 +4656,10 @@ msgid "No place of the identity provider is on a camera yet. Choose a camera for
 msgstr "Aucun endroit du fournisseur d’identité n’est encore associé à une caméra. Choisissez une caméra pour chaque endroit ci-dessous."
 
 #: src/routes/(admin)/identities/+page.svelte
-msgid "Day naming is waiting"
-msgstr "La reconnaissance de jour attend"
-
-#: src/routes/(admin)/identities/+page.svelte
 msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
 msgstr "Le jour, les alertes proposent seulement des noms pour l’instant. En nommer quelques-unes en plein jour aide."
 
-#. 0: place.name; 1: plural(counted, ['# let-out', '# let-outs'])
+#. 0: place.name; 1: plural(used.counted, ['# let-out', '# let-outs'])
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Looking for where individuals come out of {0} on this camera: {1} so far. Tap where one comes out to mark it yourself."
 msgstr "Recherche de l’endroit où les individus sortent de {0} sur cette caméra : {1} jusqu’ici. Touchez l’endroit où l’un d’eux sort pour l’indiquer vous-même."
@@ -4790,3 +4704,7 @@ msgstr "Noms lus dans l’image"
 #: src/routes/(admin)/identities/name-readers.svelte
 msgid "A name an individual carries on itself, such as the number on an ear tag, can be read from a camera’s picture and is then its name. Turn this on for the cameras that see the individuals from close by: the characters have to stand large enough in the picture to be read."
 msgstr "Un nom qu’un individu porte sur lui, comme le numéro d’une boucle d’oreille, peut être lu dans l’image d’une caméra et devient alors son nom. Activez cette option pour les caméras qui voient les individus de près : les caractères doivent être assez grands dans l’image pour être lus."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Could not save the change. Try again."
+msgstr "Impossible d’enregistrer la modification. Réessayez."

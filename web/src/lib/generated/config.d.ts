@@ -321,7 +321,7 @@ export type ContrastMin = number;
  */
 export type RecentMin = number;
 /**
- * And among at most this many of them.
+ * And among at most this many of them; no more are kept.
  */
 export type RecentMax = number;
 /**
@@ -332,6 +332,14 @@ export type FoundMin = number;
  * And it lies at most this far from where it was found the time before, as a fraction of the picture's width and height.
  */
 export type MovedMax = number;
+/**
+ * How far from the one a track on the other camera may be to be at the same place, in sizes of its box: the square root of its area.
+ */
+export type NearMax = number;
+/**
+ * How sure it must be that two tracks are the same individual, and how much surer than of anyone else either may be. One place where they are together adds at most 2, and what they look like at most 6.
+ */
+export type SureMin = number;
 /**
  * ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It runs on the processor and need not know the individuals; the numbers below belong to it.
  */
@@ -361,19 +369,19 @@ export type AreaMin = number;
  */
 export type EdgeAreaMin = number;
 /**
- * Share of its box that may lie inside the outlines of others on a picture that is kept; one without an outline counts with its box. A picture with more of it under another is taken and not kept: it only says whether the track still shows the same individual.
+ * Share of its box that may lie inside the outlines of others on a picture; one without an outline counts with its box.
  */
 export type CoveredMax = number;
 /**
- * Seconds after a followed track was last seen in which a new track can go on under its name and with its pictures: a tracker may give an individual a new number. Only with a model that recognises; without one a new track is never taken for a lost one.
+ * Seconds after a track was lost in which a new one may be taken to show the same individual, with its name and its pictures: a tracker may give an individual a new number. Only with a model that recognises.
  */
 export type LostMax = number;
 /**
- * How like one of that track's pictures the new track's first picture has to be for it, as the model that recognises sees them, as cosine likeness. It asks more than `same_min`: a track says by itself that it is still the same individual, and a new one beside it does not.
+ * How alike the most alike pictures of the two have to be for it, as the model that recognises sees them, as cosine likeness. It asks more than `same_min`: a track says by itself that it is still the same individual, and a new one does not.
  */
 export type LostSameMin = number;
 /**
- * How far from where the track was last seen such a new track may appear, between their boxes' centres, as a share of the picture's diagonal.
+ * How far from where the one was lost the other may appear, between their boxes' centres, as a share of the picture's diagonal.
  */
 export type LostDistanceMax = number;
 /**
@@ -540,6 +548,10 @@ export interface IndividualsConfig {
 	labels: Labels;
 	precision?: Precision;
 	providers?: ProvidersConfig;
+	/**
+	 * Go on with an individual from one camera of a detector to another where both see the same floor, which is found by itself.
+	 */
+	cameras?: CamerasConfig | null;
 	pictures: PicturesConfig;
 }
 /**
@@ -642,6 +654,16 @@ export interface FindingConfig {
 	recent_max: RecentMax;
 	found_min: FoundMin;
 	moved_max: MovedMax;
+}
+/**
+ * When tracks on two cameras of one detector that both see the same floor
+ * show the same individual: they are at the same places there, and look
+ * alike. Where that floor lies in the two pictures is found from the tracks
+ * that look most alike.
+ */
+export interface CamerasConfig {
+	near_max: NearMax;
+	sure_min: SureMin;
 }
 /**
  * Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are.

@@ -6,12 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { unzipSync } from 'fflate';
 import * as v from 'valibot';
-import {
-	buildProviderPlaces,
-	identityInput,
-	placeCameraMode,
-	placeInput
-} from '../src/lib/individuals.ts';
+import { identityInput, placeInput, providerPlaces, suggestsOnly } from '../src/lib/individuals.ts';
 import { agrigatePlaces, findAgrigate, hostsToAsk } from '../src/lib/server/agrigate.ts';
 import {
 	identityVersion,
@@ -21,11 +16,7 @@ import {
 import { identityFromFile } from '../src/lib/server/configuration/preset-files.ts';
 import { readerCameras } from '../src/lib/server/configuration/readers.ts';
 import { exportIdentities } from '../src/lib/server/identities-export.ts';
-import {
-	IdentityProtectedError,
-	IndividualsFolder,
-	SightingMissingError
-} from '../src/lib/server/individuals-folder.ts';
+import { IndividualsFolder, SightingMissingError } from '../src/lib/server/individuals-folder.ts';
 import { readJson, writeJson } from '../src/lib/server/json-file.ts';
 import {
 	cowIndividuals,
@@ -69,27 +60,18 @@ async function sighting(directory: string, sightingId: string, seen: string) {
 test('overview starts empty and lists named individuals newest sighting first', async (t) => {
 	const directory = await temporaryDirectory(t, 'individuals-');
 	const folder = new IndividualsFolder(directory);
-	assert.deepEqual(await folder.overview(), {
-		unnamed: 0,
-		named: [],
-		namedDays: 0,
-		hasColour: false
-	});
+	assert.deepEqual(await folder.overview(), { named: [], hasColour: false });
 
 	await sighting(directory, id('1'), '2026-10-01T12:00:00');
 	await sighting(directory, id('2'), '2026-10-01T12:05:00');
 	await sighting(directory, id('3'), '2026-10-02T08:00:00');
 	await folder.name([id('3')], '233');
 
-	const overview = await folder.overview();
-	assert.equal(overview.unnamed, 2);
-	assert.deepEqual(overview.named, [
+	assert.deepEqual((await folder.overview()).named, [
 		{
 			name: '233',
 			ids: [id('3')],
-			shown: [
-				{ id: id('3'), seen: '2026-10-02T08:00:00', crops: 1, outlines: [outline], reads: [] }
-			],
+			shown: [{ id: id('3'), seen: '2026-10-02T08:00:00', crops: 1, outlines: [outline] }],
 			days: 1,
 			provided: false
 		}
@@ -105,7 +87,6 @@ test('naming reuses existing spelling ignoring case, keeping exact match when du
 	assert.equal(await folder.name([id('1')], 'Bella'), 'Bella');
 	assert.equal(await folder.name([id('2')], 'bella'), 'Bella');
 	assert.deepEqual(await folder.nameList(), ['Bella']);
-	assert.deepEqual(await folder.sightingNames(), { [id('1')]: 'Bella', [id('2')]: 'Bella' });
 
 	// Pre-existing mixed casings keep an exact match when typed.
 	await writeJson(path.join(directory, 'names.json'), {
@@ -119,7 +100,7 @@ test('naming reuses existing spelling ignoring case, keeping exact match when du
 	assert.equal(await folder.name([id('4')], 'BELLA'), 'Bella');
 });
 
-test('rename updates manual identities, fixes casing, merges into existing names and blocks provider names', async (t) => {
+test('naming all sightings of an individual renames it or merges it with another', async (t) => {
 	const directory = await temporaryDirectory(t, 'individuals-');
 	const folder = new IndividualsFolder(directory);
 	for (const digit of ['1', '2', '3', '4'])
@@ -128,40 +109,33 @@ test('rename updates manual identities, fixes casing, merges into existing names
 		version: 1,
 		names: {
 			[id('3')]: { name: '412', by: 'agrigate' },
-			[id('4')]: { name: '99', by: 'agrigate' }
+			[id('4')]: { name: 'bella', by: 'person' }
 		}
 	});
-	await folder.name([id('1')], 'bella', true);
+	await folder.name([id('1')], 'bella');
 	await folder.name([id('2')], 'rosie');
-	// Overriding a mislabelled provider sighting to a manual name does not lock that manual name.
-	await folder.name([id('4')], 'bella');
+	const named = async () =>
+		new Map((await folder.overview()).named.map((individual) => [individual.name, individual]));
+	const rename = async (name: string, to: string) =>
+		folder.name((await named()).get(name)!.ids, to);
 
-	const before = new Map((await folder.overview()).named.map((item) => [item.name, item.provided]));
+	// A provider would give its name again, so that is not one to rename; what the detector kept
+	// of a track a person named is the person's own.
 	assert.deepEqual(
-		before,
-		new Map([
+		[...(await named()).values()].map(({ name, provided }) => [name, provided]),
+		[
 			['412', true],
 			['bella', false],
 			['rosie', false]
-		])
+		]
 	);
 
-	// Recasing a lone manual identity is allowed.
-	assert.equal(await folder.rename('bella', 'Bella'), 'Bella');
-	const afterRecase = JSON.parse(await readFile(path.join(directory, 'names.json'), 'utf8'));
-	assert.deepEqual(afterRecase.confirmed, [id('1')]);
-	assert.equal(afterRecase.names[id('1')], 'Bella');
-	assert.equal(afterRecase.names[id('4')], 'Bella');
-
-	// Merging into another identity adopts its existing spelling, including provider names.
-	assert.equal(await folder.rename('Bella', 'ROSIE'), 'rosie');
-	assert.equal(await folder.rename('rosie', '412'), '412');
+	// Its own old spelling is no other name to follow; that of another individual is.
+	assert.equal(await rename('bella', 'Bella'), 'Bella');
+	assert.equal(await rename('Bella', 'ROSIE'), 'rosie');
+	assert.deepEqual((await named()).get('rosie')?.ids, [id('4'), id('2'), id('1')]);
+	assert.equal(await rename('rosie', '412'), '412');
 	assert.deepEqual(await folder.nameList(), ['412']);
-
-	// Provider-named identities stay locked even after a person explicitly saves the same name.
-	await folder.name([id('3')], '412');
-	await assert.rejects(folder.rename('412', '500'), IdentityProtectedError);
-	await assert.rejects(folder.rename('missing', '500'), SightingMissingError);
 });
 
 test('overview caches immutable sighting summaries beyond the displayed pictures and evicts deleted folders', async (t) => {
@@ -228,7 +202,6 @@ test('naming writes the whole names file the detector reads, and a name can be t
 			['412', [id('2'), id('1')]]
 		]
 	);
-	assert.equal(overview.namedDays, 2);
 
 	// A box on the live picture looks up the sighting it shows.
 	assert.deepEqual(await folder.sighting(id('3')), {
@@ -245,7 +218,6 @@ test('naming writes the whole names file the detector reads, and a name can be t
 		(await folder.overview()).named.map((identity) => identity.ids),
 		[[id('3')], [id('1')]]
 	);
-	assert.equal((await folder.overview()).unnamed, 1);
 });
 
 test("a name given by a Yes to the detector's guess is marked so, until it is typed or taken off", async (t) => {
@@ -295,7 +267,6 @@ test('a sighting has the name an identity provider gave it, until a person names
 	await folder.name([id('2')], '87');
 	await folder.unname([id('1')]);
 	assert.deepEqual(await named(), [['87', [id('2'), id('3')]]]);
-	assert.equal((await folder.overview()).unnamed, 1);
 	assert.deepEqual(await unnamed(), [id('1')]);
 
 	// Its own name taken off again, it has no name: not the provider's either.
@@ -331,8 +302,7 @@ test("a deleted identity is gone with every sighting under its name, a provider'
 		overview.named.map((identity) => [identity.name, identity.ids]),
 		[['87', [id('4'), id('3')]]]
 	);
-	// Not to name again either: the detector removes them.
-	assert.equal(overview.unnamed, 0);
+	// The detector removes them.
 	assert.deepEqual(JSON.parse(await readFile(path.join(directory, 'names.json'), 'utf8')), {
 		version: 1,
 		names: { [id('3')]: '87' },
@@ -393,9 +363,6 @@ test('a sighting carries the name a reader read on it once the detector is sure 
 	});
 	const read = { reader: 'ear-tag', name: '5359', box: [40, 34, 70, 84] };
 	assert.deepEqual((await folder.sighting(id('1')))?.reads, [read]);
-	await folder.name([id('1')], '5359');
-	const [identity] = (await folder.overview()).named;
-	assert.deepEqual(identity.shown[0].reads, [read]);
 });
 
 const { departure, finding } = cowIndividuals().providers;
@@ -479,7 +446,7 @@ test('how the naming at a place goes is read as the detector wrote it, and nothi
 test('where the detector found a place’s exit is read, and taken out to have it found again', async (t) => {
 	const directory = await temporaryDirectory(t, 'individuals-');
 	const folder = new IndividualsFolder(directory);
-	assert.deepEqual(await folder.foundExits(), {});
+	assert.deepEqual(await folder.exits(), {});
 	await folder.forgetExit('rtsp://camera.local/barn', 'Robot 1');
 	const counting = { exit: null, windows: 4, hits: [0, 4] };
 	const exits = {
@@ -490,10 +457,7 @@ test('where the detector found a place’s exit is read, and taken out to have i
 	};
 	const file = path.join(directory, 'exits.json');
 	await writeJson(file, { version: 1, exits });
-	// One that is still being counted is not found yet.
-	assert.deepEqual(await folder.foundExits(), {
-		'rtsp://camera.local/barn': { 'Robot 1': [0.45, 0.4] }
-	});
+	assert.deepEqual(await folder.exits(), exits);
 	await folder.forgetExit('rtsp://camera.local/barn', 'Robot 1');
 	await folder.forgetExit('rtsp://camera.local/other', 'Robot 1');
 	assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), {
@@ -925,66 +889,19 @@ test('the named sightings are exported with their names and manifest', async (t)
 	assert.equal(await readJson(path.join(directory, 'sharing.json')), null);
 });
 
-test('seen snapshot and exit-finder progress default empty and read detector files', async (t) => {
+test('who is seen is read as the detector wrote it, and nothing before it did', async (t) => {
 	const directory = await temporaryDirectory(t, 'individuals-');
 	const folder = new IndividualsFolder(directory);
-	assert.deepEqual(await folder.seen(), {
-		threshold: null,
-		gray: null,
-		cameras: {},
-		last: {},
-		suspects: [],
-		quarantined: []
-	});
-	assert.deepEqual(await folder.findingProgress(), {});
-
+	const nothing = { threshold: null, gray: null, cameras: {}, last: {}, suspects: [] };
+	assert.deepEqual(await folder.seen(), nothing);
 	const snapshot = {
-		version: 1,
 		threshold: 0.24,
-		cameras: {
-			aaaaaaaaaaaa: {
-				updated: '2026-12-06T09:30:00',
-				individuals: [
-					{
-						name: '15',
-						sighting: id('1'),
-						since: '2026-12-06T09:29:00',
-						seen: '2026-12-06T09:30:00'
-					}
-				],
-				unnamed: 2
-			}
-		},
-		last: {
-			'15': { camera: 'aaaaaaaaaaaa', seen: '2026-12-06T09:30:00', sighting: id('1') }
-		}
+		gray: { threshold: 0.28 },
+		cameras: { aaaaaaaaaaaa: { updated: '2026-12-06T09:30:00', names: ['15'], unnamed: 2 } },
+		last: { '15': { camera: 'aaaaaaaaaaaa', seen: '2026-12-06T09:30:00' } }
 	};
 	await writeJson(path.join(directory, 'seen.json'), snapshot);
-	assert.deepEqual(await folder.seen(), {
-		threshold: 0.24,
-		gray: null,
-		cameras: snapshot.cameras,
-		last: snapshot.last,
-		suspects: [],
-		quarantined: []
-	});
-
-	await writeJson(path.join(directory, 'seen.json'), { ...snapshot, gray: { threshold: 0.28 } });
-	assert.deepEqual((await folder.seen()).gray, { threshold: 0.28 });
-
-	await writeJson(path.join(directory, 'exits.json'), {
-		version: 1,
-		exits: {
-			'rtsp://cam1/stream': {
-				'Robot 1': { exit: null, windows: 7 },
-				'Robot 2': { exit: [0.5, 0.4], windows: 12 },
-				'Robot 3': { exit: null, windows: 0 }
-			}
-		}
-	});
-	assert.deepEqual(await folder.findingProgress(), {
-		'rtsp://cam1/stream': { 'Robot 1': 7 }
-	});
+	assert.deepEqual(await folder.seen(), { ...nothing, ...snapshot });
 });
 
 test('identityInput ignores any custom model field', () => {
@@ -993,82 +910,39 @@ test('identityInput ignores any custom model field', () => {
 	if (parsed.success) assert.equal('model' in parsed.output, false);
 });
 
-test('pendingSuspects enriches unresolved provider suspects and filters resolved ones', async (t) => {
-	const { isSeenFresh } = await import('../src/lib/individuals.ts');
+test('a doubted name is asked about and left out of an export until a person looked at it', async (t) => {
 	const directory = await temporaryDirectory(t, 'individuals-');
 	const folder = new IndividualsFolder(directory);
-	await sighting(directory, id('1'), '2026-12-06T08:00:00');
-	await sighting(directory, id('2'), '2026-12-06T09:00:00');
-	await sighting(directory, id('3'), '2026-12-06T10:00:00');
-	await writeJson(path.join(directory, 'provided.json'), {
-		version: 1,
-		names: {
-			[id('1')]: { name: '45', by: 'agrigate' },
-			[id('2')]: { name: '89', by: 'agrigate' },
-			[id('3')]: { name: '89', by: 'agrigate' }
-		}
-	});
-	const raw = [
-		{ id: id('1'), given: '45', suggested: '89', quarantined: true },
-		{ id: id('9'), given: '12', suggested: '89', quarantined: false }
-	];
-	const pending = await folder.pendingSuspects(raw);
-	assert.equal(pending.length, 1);
-	assert.equal(pending[0].sighting.id, id('1'));
-	assert.equal(pending[0].reference?.id, id('3'));
-	assert.equal(pending[0].quarantined, true);
-
-	// Confirming or unnaming immediately removes it before the detector rewrites seen.json.
-	await folder.name([id('1')], '89');
-	assert.deepEqual(await folder.pendingSuspects(raw), []);
-
-	// Freshness window is 2 minutes.
-	const base = Date.parse('2026-12-06T10:00:00Z');
-	assert.equal(isSeenFresh(null, base), false);
-	assert.equal(isSeenFresh('not-a-date', base), false);
-	assert.equal(isSeenFresh('2026-12-06T09:58:01Z', base), true);
-	assert.equal(isSeenFresh('2026-12-06T09:57:59Z', base), false);
-});
-
-test('named excludes uncapped quarantined and pending suspect provider sightings until reviewed', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
-	const overflowId = '0'.repeat(30) + '1a';
-	await sighting(directory, id('1'), '2026-12-06T08:00:00');
-	await sighting(directory, id('2'), '2026-12-06T09:00:00');
-	await sighting(directory, id('3'), '2026-12-06T10:00:00');
-	await sighting(directory, overflowId, '2026-12-06T11:00:00');
+	for (const digit of ['1', '2', '3']) await sighting(directory, id(digit), '2026-12-06T08:00:00');
 	await writeJson(path.join(directory, 'provided.json'), {
 		version: 1,
 		names: {
 			[id('1')]: { name: '45', by: 'agrigate' },
 			[id('2')]: { name: '67', by: 'agrigate' },
-			[id('3')]: { name: '89', by: 'agrigate' },
-			[overflowId]: { name: '89', by: 'agrigate' }
+			[id('3')]: { name: '89', by: 'agrigate' }
 		}
 	});
 	const suspects = [
-		{ id: id('1'), given: '45', suggested: '89', quarantined: true },
-		{ id: id('2'), given: '67', suggested: '89', quarantined: false }
+		{ id: id('1'), given: '45', suggested: '89' },
+		{ id: id('2'), given: '67', suggested: '89' },
+		{ id: id('9'), given: '12', suggested: '89' }
 	];
-	await writeJson(path.join(directory, 'seen.json'), {
-		version: 1,
-		threshold: 0.35,
-		cameras: {},
-		last: {},
-		suspects,
-		quarantined: [id('1'), overflowId]
-	});
+	await writeJson(path.join(directory, 'seen.json'), { version: 1, suspects });
+	const asked = async () =>
+		(await folder.suspects(suspects)).map((one) => [one.sighting.id, one.given, one.suggested]);
+	assert.deepEqual(await asked(), [
+		[id('1'), '45', '89'],
+		[id('2'), '67', '89']
+	]);
+	assert.deepEqual(
+		(await folder.named()).map((item) => item.id),
+		[id('3')]
+	);
 
-	assert.deepEqual((await folder.named()).map((item) => item.id).sort(), [id('3')]);
-
-	// Reference selection for review cards skips quarantined sightings beyond the capped list.
-	const pending = await folder.pendingSuspects(suspects, [id('1'), overflowId]);
-	assert.equal(pending[0].reference?.id, id('3'));
-
-	// Once a person confirms or changes a flagged sighting, it is exported with its confirmed flag.
-	await folder.name([id('1')], '89', false);
+	// It is settled at once, before the detector writes its file again.
+	await folder.name([id('1')], '89');
 	await folder.name([id('2')], '67', true);
+	assert.deepEqual(await asked(), []);
 	assert.deepEqual(
 		(await folder.named()).map((item) => [item.id, item.name, item.source, item.confirmed]).sort(),
 		[
@@ -1205,135 +1079,76 @@ test('savePlace stores auto to whitelist a camera, moves it with the camera addr
 	assert.equal(saved.config.individuals?.providers?.agrigate?.exits, undefined);
 });
 
-test('buildProviderPlaces derives marked, found, looking (including 0), and off states from config', () => {
-	const streams = [
-		{ id: 'cam-1', source: 'rtsp://camera.local/cam-1' },
-		{ id: 'cam-2', source: 'rtsp://camera.local/cam-2' }
-	];
-	const known = [
-		{ name: 'Robot 1', kind: 'milkingRobot', driver: 'astronaut', connected: true, last: null },
-		{ name: 'Robot 2', kind: 'milkingRobot', driver: 'astronaut', connected: true, last: null },
-		{ name: 'Robot 3', kind: 'milkingRobot', driver: 'astronaut', connected: true, last: null }
-	];
-	const places = buildProviderPlaces({
-		known,
-		streams,
-		exits: {
-			'rtsp://camera.local/cam-1': {
-				'Robot 1': [0.4, 0.5],
-				'Robot 2': 'auto'
-			},
-			'rtsp://camera.local/cam-2': {
-				'Robot 2': 'auto',
-				'Robot 3': 'auto'
+test('a place goes by what is set on each camera, not by what was kept of it before', () => {
+	const [first, second] = ['rtsp://camera.local/cam-1', 'rtsp://camera.local/cam-2'];
+	const robot = { kind: 'milkingRobot', driver: 'astronaut', connected: true, last: null };
+	const tally = { left: 10, named: 9 };
+	const places = providerPlaces(
+		[
+			{ name: 'Robot 1', ...robot },
+			{ name: 'Robot 2', ...robot }
+		],
+		[
+			{ id: 'cam-1', source: first },
+			{ id: 'cam-2', source: second }
+		],
+		{
+			[first]: { 'Robot 1': [0.4, 0.5], 'Robot 2': 'auto' },
+			[second]: { 'Robot 2': 'auto', Gone: 'auto' }
+		},
+		{
+			[first]: { 'Robot 2': { exit: [0.6, 0.3], windows: 12 } },
+			[second]: { 'Robot 1': { exit: [0.5, 0.5] }, 'Robot 2': { exit: null, windows: 4 } }
+		},
+		{ [first]: { 'Robot 1': tally }, [second]: { 'Robot 1': tally } }
+	);
+	const looking = { exit: null, marked: false, tally: null };
+	assert.deepEqual(places, [
+		{
+			name: 'Robot 1',
+			...robot,
+			cameras: { 'cam-1': { exit: [0.4, 0.5], marked: true, counted: 0, tally } }
+		},
+		{
+			name: 'Robot 2',
+			...robot,
+			cameras: {
+				'cam-1': { exit: [0.6, 0.3], marked: false, counted: 12, tally: null },
+				'cam-2': { ...looking, counted: 4 }
 			}
 		},
-		foundExits: {
-			'rtsp://camera.local/cam-1': { 'Robot 2': [0.6, 0.3], 'Robot 3': [0.2, 0.2] },
-			'rtsp://camera.local/cam-2': { 'Robot 1': [0.5, 0.5] }
-		},
-		findingProgress: {
-			'rtsp://camera.local/cam-1': { 'Robot 3': 7 },
-			'rtsp://camera.local/cam-2': { 'Robot 2': 4 }
-		},
-		tallies: {
-			'rtsp://camera.local/cam-1': {
-				'Robot 1': { left: 12, named: 11 },
-				'Robot 2': { left: 10, named: 9 },
-				'Robot 3': { left: 10, named: 1 }
-			},
-			'rtsp://camera.local/cam-2': {
-				'Robot 1': { left: 10, named: 2 },
-				'Robot 2': { left: 5, named: 0 }
-			}
+		// One the provider no longer knows is listed as long as it is set.
+		{
+			name: 'Gone',
+			kind: null,
+			driver: null,
+			connected: false,
+			last: null,
+			cameras: { 'cam-2': { ...looking, counted: 0 } }
 		}
-	});
-	const byName = Object.fromEntries(places.map((item) => [item.name, item]));
-
-	// Robot 1: marked on cam-1 (with tally), off on cam-2 despite stale exits/tallies.
-	assert.equal(placeCameraMode(byName['Robot 1'], 'cam-1'), 'marked');
-	assert.equal(placeCameraMode(byName['Robot 1'], 'cam-2'), 'off');
-	assert.deepEqual(byName['Robot 1'].exits, { 'cam-1': [0.4, 0.5] });
-	assert.deepEqual(byName['Robot 1'].found, {});
-	assert.deepEqual(byName['Robot 1'].named, { 'cam-1': { left: 12, named: 11 } });
-
-	// Robot 2: auto-found on cam-1 (with tally), auto-looking (4 let-outs, no tally) on cam-2.
-	assert.equal(placeCameraMode(byName['Robot 2'], 'cam-1'), 'found');
-	assert.equal(placeCameraMode(byName['Robot 2'], 'cam-2'), 'looking');
-	assert.deepEqual(byName['Robot 2'].found, { 'cam-1': [0.6, 0.3] });
-	assert.deepEqual(byName['Robot 2'].finding, { 'cam-2': 4 });
-	assert.deepEqual(byName['Robot 2'].named, { 'cam-1': { left: 10, named: 9 } });
-
-	// Robot 3: off on cam-1 despite stale exits/finding/tallies, auto-looking with 0 let-outs on cam-2.
-	assert.equal(placeCameraMode(byName['Robot 3'], 'cam-1'), 'off');
-	assert.equal(placeCameraMode(byName['Robot 3'], 'cam-2'), 'looking');
-	assert.deepEqual(byName['Robot 3'].found, {});
-	assert.deepEqual(byName['Robot 3'].finding, { 'cam-2': 0 });
-	assert.deepEqual(byName['Robot 3'].named, {});
+	]);
 });
 
-test('overview reports hasColour and namingNotice handles day, night and IR-only thresholds', async (t) => {
-	const { namingNotice } = await import('../src/lib/individuals.ts');
+test('it is said on which pictures alerts only suggest names', async (t) => {
 	const directory = await temporaryDirectory(t, 'individuals-');
 	const folder = new IndividualsFolder(directory);
-	const monoId = id('a');
-	await writeJson(path.join(directory, 'sightings', monoId, 'sighting.json'), {
-		version: 1,
-		id: monoId,
-		camera: 'a'.repeat(12),
-		label: 'cow',
-		track: 1,
-		seen: '2026-10-01T22:00:00',
-		crops: 1,
-		outlines: [],
-		monochrome: true
-	});
-	await folder.name([monoId], '412');
-	assert.equal((await folder.overview()).hasColour, false);
+	const waiting = async (threshold: number | null, gray: { threshold: number | null } | null) =>
+		suggestsOnly(await folder.overview(), { threshold, gray });
+	assert.equal(await waiting(null, null), null);
 
-	const colourId = id('b');
-	await writeJson(path.join(directory, 'sightings', colourId, 'sighting.json'), {
-		version: 1,
-		id: colourId,
-		camera: 'a'.repeat(12),
-		label: 'cow',
-		track: 2,
-		seen: '2026-10-02T10:00:00',
-		crops: 1,
-		outlines: [],
-		monochrome: false
-	});
-	await folder.name([colourId], '233');
-	assert.equal((await folder.overview()).hasColour, true);
+	// Named in infrared light alone, by day there is nobody to name.
+	const dark = path.join(directory, 'sightings', id('1'), 'sighting.json');
+	await sighting(directory, id('1'), '2026-10-01T22:00:00');
+	await writeJson(dark, { ...(await readJson<object>(dark)), monochrome: true });
+	await folder.name([id('1')], '412');
+	assert.equal(await waiting(null, null), 'always');
+	assert.equal(await waiting(null, { threshold: null }), 'always');
+	assert.equal(await waiting(null, { threshold: 0.3 }), null);
 
-	const irOnly = { namedCount: 4, namedDays: 2, hasColour: false };
-	const mixed = { namedCount: 4, namedDays: 2, hasColour: true };
-	assert.equal(namingNotice(false, mixed, { threshold: null, gray: null }), null);
-	assert.equal(
-		namingNotice(
-			true,
-			{ namedCount: 1, namedDays: 1, hasColour: true },
-			{ threshold: null, gray: null }
-		),
-		'second'
-	);
-	assert.equal(
-		namingNotice(
-			true,
-			{ namedCount: 3, namedDays: 1, hasColour: true },
-			{ threshold: null, gray: null }
-		),
-		'more-days'
-	);
-	assert.equal(namingNotice(true, mixed, { threshold: null, gray: null }), 'waiting');
-	assert.equal(
-		namingNotice(true, mixed, { threshold: 0.3, gray: { threshold: null } }),
-		'night-waiting'
-	);
-	assert.equal(
-		namingNotice(true, mixed, { threshold: null, gray: { threshold: 0.28 } }),
-		'day-waiting'
-	);
-	assert.equal(namingNotice(true, irOnly, { threshold: null, gray: { threshold: 0.28 } }), null);
-	assert.equal(namingNotice(true, mixed, { threshold: 0.3, gray: { threshold: 0.28 } }), null);
+	await sighting(directory, id('2'), '2026-10-02T10:00:00');
+	await folder.name([id('2')], '233');
+	assert.equal(await waiting(null, { threshold: 0.3 }), 'day');
+	assert.equal(await waiting(0.4, { threshold: null }), 'night');
+	assert.equal(await waiting(0.4, { threshold: 0.3 }), null);
+	assert.equal(await waiting(0.4, null), null);
 });

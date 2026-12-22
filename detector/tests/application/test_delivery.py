@@ -304,8 +304,8 @@ class Identifier:
         self.error = error
         self.calls = []
 
-    def identify(self, event, event_id):
-        self.calls.append((event, event_id))
+    def identify(self, event):
+        self.calls.append(event)
         if self.error:
             raise self.error
         return self.individuals
@@ -327,7 +327,7 @@ def test_results_carry_the_individuals_recognised_in_the_event(caplog):
     delivered = event()
     delivery.deliver(delivered)
     result = exporter.results[0]
-    assert identifier.calls == [(delivered, result.id)]
+    assert identifier.calls == [delivered]
     assert result.identification == Identification(individuals)
     assert [individual.name for individual in individuals] == ["412", None]
     assert "Individuals: 412, 233/87" in caplog.text

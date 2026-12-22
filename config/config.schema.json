@@ -65,6 +65,30 @@
       "title": "AgrigateConfig",
       "type": "object"
     },
+    "CamerasConfig": {
+      "additionalProperties": false,
+      "description": "When tracks on two cameras of one detector that both see the same floor\nshow the same individual: they are at the same places there, and look\nalike. Where that floor lies in the two pictures is found from the tracks\nthat look most alike.",
+      "properties": {
+        "near_max": {
+          "description": "How far from the one a track on the other camera may be to be at the same place, in sizes of its box: the square root of its area.",
+          "exclusiveMinimum": 0,
+          "title": "Near Max",
+          "type": "number"
+        },
+        "sure_min": {
+          "description": "How sure it must be that two tracks are the same individual, and how much surer than of anyone else either may be. One place where they are together adds at most 2, and what they look like at most 6.",
+          "exclusiveMinimum": 0,
+          "title": "Sure Min",
+          "type": "number"
+        }
+      },
+      "required": [
+        "near_max",
+        "sure_min"
+      ],
+      "title": "CamerasConfig",
+      "type": "object"
+    },
     "DepartureConfig": {
       "additionalProperties": false,
       "description": "When an individual has come out of a place where an identity provider\nsays who is, and whether the provider's word is about it.",
@@ -448,7 +472,7 @@
           "type": "integer"
         },
         "recent_max": {
-          "description": "And among at most this many of them.",
+          "description": "And among at most this many of them; no more are kept.",
           "exclusiveMinimum": 0,
           "title": "Recent Max",
           "type": "integer"
@@ -602,6 +626,18 @@
         "providers": {
           "$ref": "#/$defs/ProvidersConfig",
           "description": "What else says who an individual is: a place that knows who is there, or the name it carries on itself."
+        },
+        "cameras": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CamerasConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Go on with an individual from one camera of a detector to another where both see the same floor, which is found by itself."
         },
         "pictures": {
           "$ref": "#/$defs/PicturesConfig",
@@ -1291,27 +1327,27 @@
           "type": "number"
         },
         "covered_max": {
-          "description": "Share of its box that may lie inside the outlines of others on a picture that is kept; one without an outline counts with its box. A picture with more of it under another is taken and not kept: it only says whether the track still shows the same individual.",
+          "description": "Share of its box that may lie inside the outlines of others on a picture; one without an outline counts with its box.",
           "maximum": 1,
           "minimum": 0,
           "title": "Covered Max",
           "type": "number"
         },
         "lost_max": {
-          "description": "Seconds after a followed track was last seen in which a new track can go on under its name and with its pictures: a tracker may give an individual a new number. Only with a model that recognises; without one a new track is never taken for a lost one.",
+          "description": "Seconds after a track was lost in which a new one may be taken to show the same individual, with its name and its pictures: a tracker may give an individual a new number. Only with a model that recognises.",
           "minimum": 0,
           "title": "Lost Max",
           "type": "number"
         },
         "lost_same_min": {
-          "description": "How like one of that track's pictures the new track's first picture has to be for it, as the model that recognises sees them, as cosine likeness. It asks more than `same_min`: a track says by itself that it is still the same individual, and a new one beside it does not.",
+          "description": "How alike the most alike pictures of the two have to be for it, as the model that recognises sees them, as cosine likeness. It asks more than `same_min`: a track says by itself that it is still the same individual, and a new one does not.",
           "maximum": 1,
           "minimum": 0,
           "title": "Lost Same Min",
           "type": "number"
         },
         "lost_distance_max": {
-          "description": "How far from where the track was last seen such a new track may appear, between their boxes' centres, as a share of the picture's diagonal.",
+          "description": "How far from where the one was lost the other may appear, between their boxes' centres, as a share of the picture's diagonal.",
           "maximum": 1,
           "minimum": 0,
           "title": "Lost Distance Max",

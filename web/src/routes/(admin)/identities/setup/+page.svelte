@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import * as v from 'valibot';
 	import { Plus } from '@lucide/svelte';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import CameraSelection from '$lib/components/camera-selection.svelte';
 	import ConfirmRemove from '$lib/components/confirm-remove.svelte';
@@ -15,19 +15,13 @@
 	import { Switch } from '$lib/components/ui/switch';
 	import type { Areas } from '$lib/detector-editor';
 	import { identityInput } from '$lib/individuals';
-	import { errorMessage, refresh } from '$lib/remote-calls';
-	import {
-		getIdentitiesFollowed,
-		getIdentitiesRecognised,
-		getIdentityPresets,
-		getIdentityProvider,
-		saveIdentity
-	} from '$lib/remote/identities.remote';
+	import { errorMessage } from '$lib/remote-calls';
+	import { getIdentityPresets, saveIdentity } from '$lib/remote/identities.remote';
 
 	// Identities are turned on by choosing a preset, as a detector is made from one: its file says
 	// what is recognised and with which models, and identities follow that file from then on. A
 	// preset can bring the detector that follows the individuals, on the cameras a person chooses.
-	const [on, choice] = $derived(await Promise.all([getIdentitiesFollowed(), getIdentityPresets()]));
+	const choice = $derived(await getIdentityPresets());
 	// The form starts from what is saved, read once.
 	const saved = untrack(() => choice);
 	const [only, ...more] = saved.presets;
@@ -56,15 +50,7 @@
 		pending = true;
 		try {
 			await saveIdentity(input);
-			await Promise.all([
-				refresh(
-					getIdentitiesFollowed(),
-					getIdentitiesRecognised(),
-					getIdentityPresets(),
-					getIdentityProvider()
-				),
-				invalidateAll()
-			]);
+			await refreshAll();
 			await goto(back.href);
 		} catch (cause) {
 			error = errorMessage(cause, 'Could not save settings.');
@@ -75,7 +61,7 @@
 </script>
 
 <section class="page-narrow">
-	<PageHeader {back} title={on ? 'Change identities' : 'Turn on identities'} />
+	<PageHeader {back} title={choice.on ? 'Change identities' : 'Turn on identities'} />
 	{#if choice.warning}
 		<Alert.Root variant="destructive">
 			<Alert.Title>Identity presets are unavailable</Alert.Title>
@@ -176,7 +162,7 @@
 			</Button>
 			<Button variant="outline" href={back.href} disabled={pending}>Cancel</Button>
 		</div>
-		{#if on}
+		{#if choice.on}
 			<ConfirmRemove
 				trigger="Turn identities off…"
 				title="Turn identities off?"

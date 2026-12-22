@@ -1,7 +1,7 @@
 import {
 	AGRIGATE_ADDRESS,
 	type FoundProvider,
-	type KnownProviderPlace,
+	type ProviderPlace,
 	type ProviderProblem
 } from '../individuals.ts';
 import { localAddresses, neighbours, open } from './cameras/discovery.ts';
@@ -22,7 +22,7 @@ interface Place {
 export async function agrigatePlaces(settings: {
 	url?: string;
 	token?: string | null;
-}): Promise<KnownProviderPlace[] | ProviderProblem> {
+}): Promise<Omit<ProviderPlace, 'cameras'>[] | ProviderProblem> {
 	const address = (settings.url ?? AGRIGATE_ADDRESS).replace(/\/+$/, '');
 	try {
 		const response = await fetch(`${address}/api/identity/places`, {

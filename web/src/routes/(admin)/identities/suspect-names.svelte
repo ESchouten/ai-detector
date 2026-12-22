@@ -1,20 +1,27 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
 	import { Button } from '$lib/components/ui/button';
 	import SightingPicture from '$lib/components/sighting-picture.svelte';
 	import { recentMoment } from '$lib/format';
-	import type { SuspectAcross } from '$lib/individuals';
-	import { getSeenAcross } from '$lib/remote/identities.remote';
+	import type { NamedIndividual, SeenAcross } from '$lib/individuals';
+	import { nameSightings, unnameSightings } from '$lib/remote/identities.remote';
 
-	let { suspects }: { suspects: SuspectAcross[] } = $props();
+	let {
+		suspects,
+		named,
+		saving,
+		change
+	}: {
+		suspects: SeenAcross['suspects'];
+		named: NamedIndividual[];
+		saving: boolean;
+		change: (save: () => Promise<unknown>) => Promise<void>;
+	} = $props();
 
-	function refreshSeenAfter() {
-		return async ({ update }: { update: () => Promise<void> }) => {
-			await update();
-			await getSeenAcross()
-				.refresh()
-				.catch(() => undefined);
-		};
+	/** A picture of the one it looks like, to compare it with. */
+	function pictured(name: string) {
+		return named
+			.find((individual) => individual.name === name)
+			?.shown.find(({ id }) => !suspects.some(({ sighting }) => sighting.id === id));
 	}
 </script>
 
@@ -24,50 +31,44 @@
 		<p class="text-sm text-muted-foreground">These automatic names look like another individual.</p>
 	</div>
 	<ul class="flex flex-col gap-3">
-		{#each suspects as suspect (suspect.sighting.id)}
+		{#each suspects as { sighting, given, suggested } (sighting.id)}
+			{@const other = pictured(suggested)}
+			{@const name = (chosen: string) =>
+				change(() => nameSightings({ sightings: [sighting.id], name: chosen, confirmed: false }))}
 			<li class="panel flex flex-col gap-3 p-4">
 				<div class="flex flex-wrap items-start gap-3">
-					<div class="flex flex-col gap-1">
-						<div class="relative size-24 overflow-hidden rounded-lg bg-media">
-							<SightingPicture sighting={suspect.sighting} loading="lazy" />
-						</div>
-						<span class="text-xs text-muted-foreground">{suspect.given}</span>
-					</div>
-					{#if suspect.reference}
-						<div class="flex flex-col gap-1">
-							<div class="relative size-24 overflow-hidden rounded-lg bg-media">
-								<SightingPicture sighting={suspect.reference} loading="lazy" />
+					{#each [{ picture: sighting, called: given }, { picture: other, called: suggested }] as { picture, called } (called)}
+						{#if picture}
+							<div class="flex flex-col gap-1">
+								<div class="relative size-24 overflow-hidden rounded-lg bg-media">
+									<SightingPicture sighting={picture} loading="lazy" />
+								</div>
+								<span class="text-xs text-muted-foreground">{called}</span>
 							</div>
-							<span class="text-xs text-muted-foreground">{suspect.suggested}</span>
-						</div>
-					{/if}
+						{/if}
+					{/each}
 					<div class="flex min-w-0 flex-1 basis-48 flex-col gap-1">
 						<p class="text-sm font-medium">
-							Named {suspect.given} automatically, looks like {suspect.suggested}.
+							Named {given} automatically, looks like {suggested}.
 						</p>
-						<p class="text-xs text-muted-foreground">
-							{recentMoment(suspect.sighting.seen)}
-							{#if suspect.quarantined}
-								· Held out of matching until checked.
-							{/if}
-						</p>
+						<p class="text-xs text-muted-foreground">{recentMoment(sighting.seen)}</p>
 					</div>
 				</div>
 				<div class="flex flex-wrap gap-2">
-					<form method="POST" action="?/name" use:enhance={refreshSeenAfter}>
-						<input type="hidden" name="sighting" value={suspect.sighting.id} />
-						<input type="hidden" name="name" value={suspect.suggested} />
-						<Button type="submit" size="sm">Change to {suspect.suggested}</Button>
-					</form>
-					<form method="POST" action="?/name" use:enhance={refreshSeenAfter}>
-						<input type="hidden" name="sighting" value={suspect.sighting.id} />
-						<input type="hidden" name="name" value={suspect.given} />
-						<Button type="submit" variant="outline" size="sm">Keep as {suspect.given}</Button>
-					</form>
-					<form method="POST" action="?/unname" use:enhance={refreshSeenAfter}>
-						<input type="hidden" name="sighting" value={suspect.sighting.id} />
-						<Button type="submit" variant="ghost" size="sm">Remove name</Button>
-					</form>
+					<Button size="sm" disabled={saving} onclick={() => name(suggested)}>
+						Change to {suggested}
+					</Button>
+					<Button variant="outline" size="sm" disabled={saving} onclick={() => name(given)}>
+						Keep as {given}
+					</Button>
+					<Button
+						variant="ghost"
+						size="sm"
+						disabled={saving}
+						onclick={() => change(() => unnameSightings([sighting.id]))}
+					>
+						Remove name
+					</Button>
 				</div>
 			</li>
 		{/each}

@@ -116,15 +116,15 @@ def test_a_farm_service_that_is_away_is_asked_again_until_it_answers(
         url = farm.url
     agrigate = Agrigate(AgrigateConfig(url=url))
     with agrigate.following():
-        wait_for(lambda: "Agrigate does not say who is where" in caplog.text)
+        wait_for(lambda: "Agrigate does not say who is at which place" in caplog.text)
         assert url not in caplog.text
         farm = FarmService()
         farm.happen("identified", "73", at(0))
         with farm.serving(int(url.rsplit(":", 1)[1])):
             assert wait_for(lambda: agrigate.named("Robot 1", LONG_AGO, at(1))) == "73"
             # Before the service closes: its going away is told once more.
-            wait_for(lambda: "Agrigate answers again" in caplog.text)
-            assert caplog.text.count("Agrigate does not say who is where") == 1
+            wait_for(lambda: "Agrigate says who is at which place again" in caplog.text)
+            assert caplog.text.count("Agrigate does not say who is at which place") == 1
 
 
 def test_a_farm_service_started_again_is_followed_from_its_beginning(farm):
@@ -192,94 +192,42 @@ def test_unnamed_departures_are_included_in_left_in_order(farm):
         assert agrigate.named("Robot 1", at(10), at(100)) is None
 
 
-def test_events_are_journalled_with_receive_time_and_places_logged_once(
-    farm, tmp_path, caplog
-):
-    caplog.set_level(logging.INFO)
-    farm.happen("identified", "73", at(0), place=("10.4.1.101", "Robot 1"))
-    farm.happen("visitEnded", "73", at(60), place=("10.4.1.101", "Robot 1"))
-    farm.happen("identified", "15", at(30), place=("gate-1", "Selection Gate"))
-    agrigate = Agrigate(
-        AgrigateConfig(url=farm.url, token="farm-secret"),
-        log_directory=tmp_path,
-    )
-    with agrigate.following():
-        wait_for(lambda: agrigate.named("Selection Gate", LONG_AGO, at(90)) == "15")
-    log_file = tmp_path / agrigate_module.EVENT_LOG_FILE
-    lines = [
-        json.loads(line)
-        for line in log_file.read_text(encoding="utf-8").splitlines()
-        if line
-    ]
-    assert len(lines) == 3
-    assert [line["kind"] for line in lines] == [
-        "identified",
-        "visitEnded",
-        "identified",
-    ]
-    assert lines[0]["place"] == {
-        "id": "10.4.1.101",
-        "name": "Robot 1",
-        "kind": "milkingRobot",
-    }
-    assert lines[0]["animal"] == {"number": "73", "name": ""}
-    assert "responder" not in lines[0]["animal"]
-    assert isinstance(lines[0]["received"], int) and lines[0]["received"] > 0
-    assert "farm-secret" not in log_file.read_text(encoding="utf-8")
-    # Each newly seen place is logged once at INFO.
-    assert caplog.text.count("Agrigate reports place Robot 1") == 1
-    assert caplog.text.count("Agrigate reports place Selection Gate") == 1
-    # Written JSONL replays directly back into Agrigate._heard().
-    replayed = Agrigate(AgrigateConfig(url=farm.url))
-    replayed._heard(lines)
-    assert replayed.left("Robot 1", LONG_AGO) == [(at(60), "73", "visitEnded")]
-    assert replayed.named("Selection Gate", LONG_AGO, at(90)) == "15"
-
-
-def test_event_log_rotates_and_io_errors_do_not_break_polling(tmp_path, caplog):
-    caplog.set_level(logging.WARNING)
-    config = AgrigateConfig(url="http://127.0.0.1:1")
-    agrigate = Agrigate(config, log_directory=tmp_path, log_max_bytes=120)
-    for seq in range(1, 5):
-        agrigate._heard(
-            [
-                {
-                    "seq": seq,
-                    "time": round(at(seq * 10).timestamp() * 1000),
-                    "kind": "visitEnded",
-                    "place": {"id": "10.4.1.101", "name": "Robot 1"},
-                    "animal": {
-                        "number": str(seq),
-                        "name": "",
-                        "lifeNumber": "PRIVATE-ID",
-                    },
-                }
-            ]
-        )
-    active = tmp_path / agrigate_module.EVENT_LOG_FILE
-    rotated = tmp_path / agrigate_module.EVENT_LOG_ROTATED
-    assert active.exists() and rotated.exists()
-    combined = active.read_text(encoding="utf-8") + rotated.read_text(encoding="utf-8")
-    assert "PRIVATE-ID" not in combined
-
-    # A broken log path (file where a directory is expected) logs once and still records in memory.
-    blocked = tmp_path / "not-a-dir"
-    blocked.write_text("file", encoding="utf-8")
-    failing = Agrigate(config, log_directory=blocked)
-    event = {
-        "seq": 1,
-        "time": round(at(10).timestamp() * 1000),
+def said(second, number):
+    return {
+        "seq": second,
+        "time": round(at(second).timestamp() * 1000),
         "kind": "visitEnded",
-        "place": {"id": "10.4.1.101", "name": "Robot 1"},
-        "animal": {"number": "73"},
+        "place": {"id": "10.4.1.101", "name": "Robot 1", "kind": "milkingRobot"},
+        "animal": {"number": number, "name": "", "lifeNumber": "NL 673122467 5"},
     }
-    failing._heard([event])
-    failing._heard([event])
-    assert failing.left("Robot 1", LONG_AGO) == [
-        (at(10), "73", "visitEnded"),
-        (at(10), "73", "visitEnded"),
-    ]
-    assert caplog.text.count("Cannot write Agrigate log") == 1
+
+
+def test_what_places_said_is_written_down_and_can_be_heard_again(tmp_path):
+    first = Agrigate(AgrigateConfig(url="http://127.0.0.1:1"), tmp_path)
+    first.heard(said(0, "73"))
+    first.heard(said(60, "412"))
+
+    written = (tmp_path / "agrigate.jsonl").read_text(encoding="utf-8")
+    # A life number stays out of what a user sends for help.
+    assert "673122467" not in written
+    again = Agrigate(AgrigateConfig(url="http://127.0.0.1:1"))
+    for line in written.splitlines():
+        again.heard(json.loads(line))
+    assert (
+        again.left("Robot 1", LONG_AGO)
+        == first.left("Robot 1", LONG_AGO)
+        == [(at(0), "73", "visitEnded"), (at(60), "412", "visitEnded")]
+    )
+
+
+def test_what_is_written_down_is_limited(tmp_path, monkeypatch):
+    monkeypatch.setattr(agrigate_module, "JOURNAL_MAX", 400)
+    agrigate = Agrigate(AgrigateConfig(url="http://127.0.0.1:1"), tmp_path)
+    for second in range(20):
+        agrigate.heard(said(second, "73"))
+    files = sorted(tmp_path.iterdir())
+    assert [file.name for file in files] == ["agrigate.jsonl", "agrigate.jsonl.1"]
+    assert all(file.stat().st_size <= 400 for file in files)
 
 
 def animal(number, life="", work=""):
@@ -340,9 +288,8 @@ def test_a_herd_that_is_not_told_is_reported_once_and_the_last_one_stands(
 
     messages = [record.getMessage() for record in caplog.records]
     assert [message.split(" (")[0] for message in messages] == [
-        "Agrigate knows 1 animals in the herd",
         "Agrigate does not say who is in the herd",
-        "Agrigate knows 1 animals in the herd",
+        "Agrigate says who is in the herd again",
     ]
-    assert "it refuses the token" in messages[1]
+    assert "it refuses the token" in messages[0]
     assert "secret" not in caplog.text and service.url not in caplog.text

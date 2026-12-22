@@ -5,28 +5,29 @@ individuals/
 ├── names.json                 written by people: sighting ID -> name, which were a Yes, and which to remove
 ├── provided.json              written by the detector: sighting ID -> the name its track had, and who gave it
 ├── places.json                written by the detector: per camera and place, how many left it and got a name
-├── seen.json                  written by the detector: recognised individuals per camera now, and where each was last seen
-├── thresholds.json            written by the detector: the naming thresholds it last calculated for a large gallery
-├── passages.jsonl             written by the detector: causal pre-label recognition log per external naming (rotated to passages.jsonl.1)
-├── agrigate.jsonl             written by the detector: received Agrigate provider events with local receive time (rotated to agrigate.jsonl.1)
+├── seen.json                  written by the detector: who is on each camera now, and where each was last seen
+├── exits.json                 written by the detector: per camera and place, what is counted to find its exit
+├── floors.json                written by the detector: per two cameras, how the floor both see lies in their pictures
+├── thresholds.json            written by the detector: the naming thresholds it last set for a large gallery
+├── agrigate.jsonl             written by the detector: what the farm service said and when, for diagnostics
 └── sightings/<sighting ID>/
     ├── sighting.json          written once by the detector
     ├── crop-1.jpg, ...        the track's best pictures, whole
     ├── vectors-<model>.npy    their embeddings, per model file
-    ├── gray-<model>.npy       grayscale embeddings of colour sightings, for infrared matching
-    ├── later-<model>.npy      embeddings of the track's later pictures
+    ├── gray-<model>.npy       their embeddings in grey, to compare with infrared pictures
+    ├── likeness-<model>.npy   as the model sees them that says which pictures differ
     └── reads.json, read-*.jpg what the readers read on the track's pictures
 ```
 """
 
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    SerializerFunctionWrapHandler,
-    model_serializer,
 )
 
 SightingId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
@@ -48,14 +49,12 @@ class SightingRecord(BaseModel):
     # Source time the track was first seen, or when it left the place where a
     # provider named it, in this computer's local time.
     seen: str
-    # The event that saved it; tracks seen before their event are saved without.
-    event_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     crops: int = Field(ge=1)
     # Each picture's outline as [x, y] points in its pixels, empty without a
     # segmentation model; the model sees the pictures grey outside them.
     outlines: list[list[tuple[int, int]]] = []
-    # True when every saved crop was monochrome (e.g. night infrared); None on
-    # records saved before this field existed.
+    # Whether every picture is without colour, as in infrared light; None in a
+    # record of before that was kept.
     monochrome: bool | None = None
 
 
@@ -117,19 +116,8 @@ class Given(BaseModel):
     # Who gave it: a `person`, or an identity provider by its name, such as
     # `agrigate`, or a reader by its name, such as `ear-tag`.
     by: str
-    # True when this name came solely from a person confirming the detector's
-    # own guess, so follow-up sightings from the same track never ask in
-    # threshold calibration either.
+    # Whether a person only said Yes to the detector's own guess.
     confirmed: bool = False
-
-    @model_serializer(mode="wrap")
-    def _omit_unconfirmed(
-        self, handler: SerializerFunctionWrapHandler
-    ) -> dict[str, object]:
-        data = dict(handler(self))
-        if not self.confirmed:
-            data.pop("confirmed", None)
-        return data
 
 
 class ProvidedFile(BaseModel):
@@ -162,17 +150,20 @@ class PlacesFile(BaseModel):
     places: dict[str, dict[str, Tally]] = {}
 
 
-class Counted(BaseModel):
+class LetOut(BaseModel):
     """What a detector counted from one time a place had let an individual
-    out until the next: the same counts as a `Finding` holds in all, with
-    only the cells that counted."""
+    out until the next, by cell of the picture, row after row."""
 
     model_config = ConfigDict(extra="forbid")
 
-    windows: int
-    hits: dict[int, int] = {}
+    # The cells an individual was first seen in or beside as the place let
+    # this one out.
+    hits: list[int] = []
+    # How many were first seen in or beside each cell in the times the place
+    # let one out, and how many in the rest of the time.
     inside: dict[int, int] = {}
     outside: dict[int, int] = {}
+    # How long those times lasted together, and the rest of the time.
     seconds_inside: float = 0.0
     seconds_outside: float = 0.0
 
@@ -183,6 +174,8 @@ class Finding(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    columns: int = 0
+    rows: int = 0
     # The point, as fractions of the picture's width and height.
     exit: tuple[float, float] | None = None
     # Where it was found when the place last let one out, and how many times
@@ -190,20 +183,8 @@ class Finding(BaseModel):
     # enough.
     seen: tuple[float, float] | None = None
     times: int = 0
-    # How many individuals the place let out while the camera was watched.
-    windows: int = 0
-    # Per cell of the picture, row after row: in how many of those times an
-    # individual was first seen there, and how many were first seen there in
-    # those times and in the rest of the time.
-    hits: list[int] = []
-    inside: list[int] = []
-    outside: list[int] = []
-    # How long those times lasted together, and the rest of the time.
-    seconds_inside: float = 0.0
-    seconds_outside: float = 0.0
-    # The same per time the place let one out, for the last of those times,
-    # oldest first: the exit also shows in the last of them alone.
-    recent: list[Counted] = []
+    # The last times the place let one out, oldest first, until it is found.
+    let_outs: list[LetOut] = []
 
 
 class ExitsFile(BaseModel):
@@ -215,35 +196,39 @@ class ExitsFile(BaseModel):
     exits: dict[str, dict[str, Finding]] = {}
 
 
-class SeenIndividual(BaseModel):
-    """One recognised or given individual currently visible on a camera."""
+# Where a place in one camera's picture is in another's, and the way back: two
+# homographies, row after row, of places from the picture's middle, as fractions
+# of it.
+Floor = Annotated[list[float], Field(min_length=18, max_length=18)]
+
+
+class FloorsFile(BaseModel):
+    """Per two cameras of one detector, by their source keys, how the floor
+    both see lies in their pictures; None when it no longer does."""
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str
-    sighting: SightingId
-    since: str
-    seen: str
+    version: Literal[1] = 1
+    floors: dict[str, dict[str, Floor | None]] = {}
 
 
 class CameraSeen(BaseModel):
-    """Individuals currently tracked on one camera."""
+    """Who is on one camera now: those with a name, and how many have none."""
 
     model_config = ConfigDict(extra="forbid")
 
     updated: str
-    individuals: list[SeenIndividual] = []
+    names: list[str] = []
     unnamed: int = 0
 
 
 class LastSeen(BaseModel):
-    """Where a named individual was last seen recognised."""
+    """Where and when someone was last seen under a name."""
 
     model_config = ConfigDict(extra="forbid")
 
     camera: str = Field(pattern=r"^[a-f0-9]{12}$")
     seen: str
-    sighting: SightingId
 
 
 class SuspectSighting(BaseModel):
@@ -254,13 +239,10 @@ class SuspectSighting(BaseModel):
     id: SightingId
     given: str
     suggested: str
-    # True when clearly contradicted and held out of matching and threshold
-    # setting until a person confirms, changes, or removes the name.
-    quarantined: bool = False
 
 
 class GraySeen(BaseModel):
-    """Infrared greyscale matching threshold once a monochrome track has run."""
+    """The naming threshold in infrared light, once there was a track in it."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -268,9 +250,8 @@ class GraySeen(BaseModel):
 
 
 class SeenFile(BaseModel):
-    """Live snapshot of recognised individuals across cameras, and where each
-    named individual was last seen. Cameras are named by their 12-character ID,
-    never their address."""
+    """Who is on each camera now, where each was last seen, and which names to
+    look at. Cameras go by their 12-character ID, never their address."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -279,10 +260,8 @@ class SeenFile(BaseModel):
     gray: GraySeen | None = None
     cameras: dict[str, CameraSeen] = {}
     last: dict[str, LastSeen] = {}
+    # First those nobody is compared with until a person looked at them.
     suspects: list[SuspectSighting] = []
-    # Full uncapped list of provider-named sightings currently auto-quarantined
-    # out of matching; `suspects` above is capped for the review list.
-    quarantined: list[SightingId] = []
 
 
 class ThresholdsFile(BaseModel):
@@ -296,3 +275,46 @@ class ThresholdsFile(BaseModel):
     precision: float
     colour: float | None = None
     infrared: float | None = None
+
+
+@dataclass(frozen=True)
+class Names:
+    """What the sightings are called: what a person said in `NamesFile`, and
+    else what a provider did."""
+
+    called: Mapping[str, str] = field(default_factory=dict)
+    # Those among them that a provider named, or that a Yes did.
+    provided: frozenset[str] = frozenset()
+    confirmed: frozenset[str] = frozenset()
+    # Those a person took a provider's name off, and those thrown away.
+    unnamed: frozenset[str] = frozenset()
+    discarded: frozenset[str] = frozenset()
+    # Which names.json it was: when it was changed, and its size.
+    said: tuple[int, int] | None = None
+
+    @classmethod
+    def of(
+        cls,
+        said: tuple[int, int] | None,
+        file: NamesFile,
+        provided: Mapping[str, Given],
+    ) -> "Names":
+        own = {
+            sighting: given
+            for sighting, given in provided.items()
+            if sighting not in file.names and sighting not in file.unnamed
+        }
+        called = {sighting: given.name for sighting, given in own.items()} | file.names
+        yes = {sighting for sighting, given in own.items() if given.confirmed}
+        return cls(
+            called,
+            frozenset(own),
+            frozenset(called.keys() & (yes | set(file.confirmed))),
+            frozenset(file.unnamed),
+            frozenset(file.discarded) - called.keys(),
+            said,
+        )
+
+    def person(self, sighting: str) -> str | None:
+        """What a person called it."""
+        return None if sighting in self.provided else self.called.get(sighting)

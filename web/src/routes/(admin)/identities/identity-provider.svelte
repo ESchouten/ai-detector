@@ -11,7 +11,6 @@
 	import { plural, recentMoment } from '$lib/format';
 	import {
 		AGRIGATE_ADDRESS,
-		placeCameraMode,
 		providerInput,
 		type FoundProvider,
 		type ProviderPlace
@@ -230,9 +229,6 @@
 			{#if saved?.places.length}
 				<ul class="flex flex-col divide-y border-t">
 					{#each saved.places as place (place.name)}
-						{@const active = cameras
-							.map((camera) => ({ camera, mode: placeCameraMode(place, camera.id) }))
-							.filter((item) => item.mode !== 'off')}
 						<li
 							class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3 pb-3 last:pb-0"
 						>
@@ -254,59 +250,30 @@
 								{/if}
 								{#if !place.kind && !saved.problem}
 									<p class="text-sm text-muted-foreground">Agrigate no longer knows this place.</p>
-								{:else if !active.length}
+								{:else if !cameras.some(({ id }) => id in place.cameras)}
 									<p class="text-sm text-muted-foreground">
 										Not used yet. Choose the camera that sees individuals come out of it.
 									</p>
 								{/if}
-								{#each active as { camera, mode } (camera.id)}
-									{@const tally = place.named[camera.id]}
+								{#each cameras.filter(({ id }) => id in place.cameras) as camera (camera.id)}
+									{@const { exit, marked, counted, tally } = place.cameras[camera.id]}
 									<p class="text-sm text-muted-foreground">
-										{#if mode === 'marked'}
+										{#if marked}
 											{camera.label}: marked by you
-										{:else if mode === 'found'}
+										{:else if exit}
 											{camera.label}: found by itself
 										{:else}
-											{camera.label}: looking, {plural(place.finding[camera.id] ?? 0, [
-												'# let-out',
-												'# let-outs'
-											])} so far
+											{camera.label}: looking, {plural(counted, ['# let-out', '# let-outs'])} so far
 										{/if}
 									</p>
-									<!-- Far fewer names than individuals says the place is marked at the wrong spot. -->
-									{#if (mode === 'marked' || mode === 'found') && tally?.left}
+									{#if exit && tally?.left}
 										<p class="text-sm text-muted-foreground">
 											Named on {camera.label}: {tally.named} of the last {tally.left} that left.
 										</p>
+										<!-- Far fewer names than individuals says the place is marked at the wrong spot. -->
 										{#if tally.left >= 10 && tally.named / tally.left < 0.3}
-											<p
-												class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-danger-foreground"
-											>
-												<span>
-													Few names on {camera.label}. The camera or exit point may have moved.
-												</span>
-												<Button
-													variant="outline"
-													size="sm"
-													disabled={pending}
-													onclick={() =>
-														change(() =>
-															savePlace({ camera: camera.id, place: place.name, exit: 'auto' })
-														)}
-												>
-													{mode === 'found' ? 'Find again' : 'Find it by itself'}
-												</Button>
-												<Button
-													variant="outline"
-													size="sm"
-													disabled={pending}
-													onclick={() =>
-														change(() =>
-															savePlace({ camera: camera.id, place: place.name, exit: null })
-														)}
-												>
-													Not on this camera
-												</Button>
+											<p class="text-sm text-danger-foreground">
+												Few names on {camera.label}. The camera or exit point may have moved.
 											</p>
 										{/if}
 									{/if}
@@ -324,7 +291,7 @@
 							</div>
 							<div class="flex flex-wrap gap-2">
 								{#each cameras as camera (camera.id)}
-									{@const enabled = placeCameraMode(place, camera.id) !== 'off'}
+									{@const enabled = camera.id in place.cameras}
 									<Button
 										variant={enabled ? 'secondary' : 'outline'}
 										size="sm"

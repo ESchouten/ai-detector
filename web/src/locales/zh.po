@@ -197,12 +197,9 @@ msgstr "请在运行 AI Detector 的电脑上打开 localhost 控制面板来导
 #: src/lib/remote/camera.remote.ts
 #: src/lib/remote/identities.remote.ts
 #: src/lib/remote/identities.remote.ts
-#: src/lib/remote/identities.remote.ts
-#: src/lib/remote/identities.remote.ts
 #: src/lib/server/cameras/relocation.ts
 #: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/installation-import/metadata.ts
-#: src/routes/(admin)/identities/+page.server.ts
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Camera"
 msgstr "摄像头"
@@ -3729,29 +3726,13 @@ msgstr "请输入名称或编号。"
 msgid "Use at most 40 characters."
 msgstr "最多使用 40 个字符。"
 
-#: src/lib/individuals.ts
-msgid "Keep at least one picture to name."
-msgstr "请至少保留一张待命名的图片。"
-
 #: src/lib/server/individuals-folder.ts
 msgid "A picture to name no longer exists. Reload the page."
 msgstr "一张待命名的图片已不存在。请重新加载页面。"
 
-#: src/routes/(admin)/identities/+page.server.ts
-msgid "Reload the page and try again."
-msgstr "请重新加载页面后重试。"
-
 #: src/routes/(admin)/identities/[sighting]/[picture]/+server.ts
 msgid "Picture not found."
 msgstr "未找到图片。"
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Could not save the name"
-msgstr "无法保存名称"
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Name sightings from one more day"
-msgstr "再为一天的记录命名"
 
 #: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/identities/named-identities.svelte
@@ -3805,7 +3786,6 @@ msgstr "为 {0} 命名"
 msgid "On camera now"
 msgstr "当前在画面中"
 
-#: src/lib/components/live-naming.svelte
 #: src/lib/components/live-naming.svelte
 msgid "Could not save the name. Try again."
 msgstr "无法保存名称。请重试。"
@@ -4404,20 +4384,10 @@ msgstr "在 {0} 上已命名：最近离开的 {2} 个中的 {1} 个。"
 msgid "Mark this point"
 msgstr "标记这个点"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Find it by itself"
 msgstr "自动查找"
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Try again."
-msgstr "请重试。"
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Could not delete"
-msgstr "无法删除"
 
 #: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete…"
@@ -4457,35 +4427,17 @@ msgstr "所有名称及其下保存的所有图片将被永久删除。当您或
 msgid "Delete all"
 msgstr "全部删除"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Alerts only suggest names until named sightings span at least three hours on the first day or two days. From then on they name the identities they are sure of."
-msgstr "在已命名的记录覆盖首日至少三小时或两天之前，通知只会建议名称。此后会直接标出确认的身份。"
-
-#: src/routes/(admin)/identities/across-cameras.svelte
 #: src/routes/(admin)/storage/+page.svelte
 #: src/routes/(admin)/streams/+page.svelte
 msgid "# unnamed"
 msgid_plural "# unnamed"
 msgstr[0] "# 个未命名"
 
-#: src/routes/(admin)/identities/across-cameras.svelte
-msgid "None seen"
-msgstr "未见到"
-
-#: src/routes/(admin)/identities/across-cameras.svelte
-msgid "Waiting for pictures"
-msgstr "等待画面"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "# let-out"
 msgid_plural "# let-outs"
 msgstr[0] "# 次放出"
-
-#. 0: recentMoment(entry.updated)
-#: src/routes/(admin)/identities/across-cameras.svelte
-msgid "Last updated {0}"
-msgstr "上次更新 {0}"
 
 #: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Check these names"
@@ -4495,21 +4447,17 @@ msgstr "核对这些名称"
 msgid "These automatic names look like another individual."
 msgstr "这些自动标注的名称看起来像另一头个体。"
 
-#: src/routes/(admin)/identities/suspect-names.svelte
-msgid "· Held out of matching until checked."
-msgstr "· 核对前暂不参与识别。"
-
-#. 0: suspect.given; 1: suspect.suggested
+#. 0: given; 1: suggested
 #: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Named {0} automatically, looks like {1}."
 msgstr "自动标注为 {0}，看起来像 {1}。"
 
-#. 0: suspect.suggested
+#. 0: suggested
 #: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Change to {0}"
 msgstr "改为 {0}"
 
-#. 0: suspect.given
+#. 0: given
 #: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Keep as {0}"
 msgstr "保留为 {0}"
@@ -4524,7 +4472,7 @@ msgstr "移除名称"
 msgid "Find by name or number"
 msgstr "按名称或编号查找"
 
-#. 0: activeCamera
+#. 0: here.label
 #: src/routes/(admin)/identities/named-identities.svelte
 msgid "On {0} now"
 msgstr "当前在 {0}"
@@ -4538,7 +4486,6 @@ msgstr "没有匹配的个体。"
 msgid "Few names on {0}. The camera or exit point may have moved."
 msgstr "摄像头 {0} 标注较少，摄像头或出口位置可能已移动。"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Find again"
 msgstr "重新查找"
@@ -4546,18 +4493,6 @@ msgstr "重新查找"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
 msgstr "只在不到三天里命名过的身份较少被认出，还可能被当成与它相像的另一个。请在实时画面或录像中点按它。"
-
-#: src/lib/server/individuals-folder.ts
-msgid "This identity no longer exists. Reload the page."
-msgstr "该身份已不存在。请刷新页面。"
-
-#: src/lib/server/individuals-folder.ts
-msgid "Names from an identity provider or reader cannot be renamed."
-msgstr "来自身份提供方或读取器的名称无法重命名。"
-
-#: src/routes/(admin)/identities/rename-identity-dialog.svelte
-msgid "Could not rename the identity. Try again."
-msgstr "无法重命名该身份。请重试。"
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise."
@@ -4575,12 +4510,12 @@ msgstr "两者将合并为同一个身份并保留全部照片。此前的录像
 msgid "Recordings made before keep the old name."
 msgstr "此前的录像仍保留旧名称。"
 
-#. 0: name
+#. 0: identity.name
 #: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Rename {0}"
 msgstr "重命名 {0}"
 
-#. 0: mergeTarget
+#. 0: merged
 #: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Merge with {0}"
 msgstr "与 {0} 合并"
@@ -4594,24 +4529,12 @@ msgid "Names could not be given to this recording."
 msgstr "无法为此录像分配名称。"
 
 #: src/routes/(admin)/identities/+page.svelte
-msgid "Name a second identity"
-msgstr "请命名第二个身份"
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Alerts only suggest names until at least two identities have names."
-msgstr "在至少命名两个身份之前，警报只会提供名称建议。"
-
-#: src/routes/(admin)/identities/+page.svelte
 msgid "Automatic naming is waiting"
 msgstr "自动命名正在等待中"
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Alerts only suggest names for now. The named pictures do not yet tell the identities apart surely enough. Name more of them on other days."
 msgstr "警报目前仅提供名称建议。已命名的照片还不足以可靠地区分各个身份，请在其他日子继续命名更多照片。"
-
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Night naming is waiting"
-msgstr "夜间命名正在等待中"
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "At night, alerts only suggest names for now. Naming some at night helps."
@@ -4646,15 +4569,10 @@ msgstr "此身份预设不会在位置处命名个体。"
 msgid "Nobody has a name yet. Tap one in the live picture."
 msgstr "目前还没有已命名的个体。请在实时画面中点按一个个体。"
 
-#: src/routes/(admin)/identities/across-cameras.svelte
-msgid "Across cameras"
-msgstr "所有摄像头概览"
-
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
 msgstr "将每个已命名身份的照片以及包含其名称的清单下载为一个 ZIP 文件。"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Not on this camera"
 msgstr "不在此摄像头上"
@@ -4677,7 +4595,7 @@ msgstr "{0}：已由您标出"
 msgid "{0}: found by itself"
 msgstr "{0}：已自动找到"
 
-#. 0: camera.label; 1: plural(place.finding[camera.id] ?? 0, [ '# let-out', '# let-outs' ])
+#. 0: camera.label; 1: plural(counted, ['# let-out', '# let-outs'])
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "{0}: looking, {1} so far"
 msgstr "{0}：正在查找，目前已计 {1}"
@@ -4697,14 +4615,10 @@ msgid "No place of the identity provider is on a camera yet. Choose a camera for
 msgstr "身份提供方的地点尚未关联到任何摄像头。请在下方为每个地点选择摄像头。"
 
 #: src/routes/(admin)/identities/+page.svelte
-msgid "Day naming is waiting"
-msgstr "白天命名正在等待中"
-
-#: src/routes/(admin)/identities/+page.svelte
 msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
 msgstr "白天警报目前仅提供名称建议，在日光下命名一些个体会有所帮助。"
 
-#. 0: place.name; 1: plural(counted, ['# let-out', '# let-outs'])
+#. 0: place.name; 1: plural(used.counted, ['# let-out', '# let-outs'])
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "Looking for where individuals come out of {0} on this camera: {1} so far. Tap where one comes out to mark it yourself."
 msgstr "正在此摄像头上查找个体从 {0} 出来的位置：目前已计 {1}。点按个体出来的位置可自行标出。"
@@ -4749,3 +4663,7 @@ msgstr "从画面中读取的名字"
 #: src/routes/(admin)/identities/name-readers.svelte
 msgid "A name an individual carries on itself, such as the number on an ear tag, can be read from a camera’s picture and is then its name. Turn this on for the cameras that see the individuals from close by: the characters have to stand large enough in the picture to be read."
 msgstr "个体身上带着的名字，例如耳标上的号码，可以从摄像头画面中读取，并成为它的名字。请为能近距离看到个体的摄像头开启此功能：字符在画面中必须足够大才能被读取。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Could not save the change. Try again."
+msgstr "无法保存更改。请重试。"

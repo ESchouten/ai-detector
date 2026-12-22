@@ -62,13 +62,8 @@ function diagnosticRedactor(...documents: unknown[]) {
 
 type DiagnosticRedactor = ReturnType<typeof diagnosticRedactor>;
 
-const INDIVIDUAL_JSON_FILES = ['exits.json', 'places.json'] as const;
-const INDIVIDUAL_JSONL_FILES = [
-	'agrigate.jsonl',
-	'agrigate.jsonl.1',
-	'passages.jsonl',
-	'passages.jsonl.1'
-] as const;
+const INDIVIDUAL_JSON_FILES = ['exits.json', 'places.json', 'floors.json'] as const;
+const INDIVIDUAL_JSONL_FILES = ['agrigate.jsonl', 'agrigate.jsonl.1'] as const;
 
 function redactJsonl(content: string, redact: DiagnosticRedactor): string {
 	return content
@@ -177,7 +172,7 @@ export async function* diagnosticFiles(
 			content: redact.text(await readFile(path.join(directory, 'logs', entry.name), 'utf8'))
 		};
 	}
-	// Individual exit-finding, provider and causal passage diagnostics (never images or sightings).
+	// Individual exit-finding, shared-floor and provider diagnostics (never images or sightings).
 	yield* individualDiagnosticFiles(directory, redact);
 	// TensorRT engines and the models Windows ML compiled: the eight latest build logs of each.
 	for (const [folder, name] of [

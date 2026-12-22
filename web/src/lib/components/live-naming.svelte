@@ -1,16 +1,16 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
 	import { identityGuess, type Identity } from '$lib/live-preview';
 	import { errorMessage } from '$lib/remote-calls';
 	import {
-		getIdentitiesRecognised,
 		getIdentityNames,
+		getIdentitySettings,
 		getSighting,
-		nameSighting,
-		unnameSighting
+		nameSightings,
+		unnameSightings
 	} from '$lib/remote/identities.remote';
 	import ReadPictures from './read-pictures.svelte';
 	import SightingPicture from './sighting-picture.svelte';
@@ -40,34 +40,17 @@
 		declined = false;
 	});
 
-	async function save(given: string, confirmed: boolean) {
+	/** Gives the individual a name, or takes it off with `null`. */
+	async function save(given: string | null, confirmed = false) {
 		if (!identity) return;
 		saving = true;
 		message = '';
+		const sightings = [identity.sighting];
 		try {
-			await nameSighting({ sighting: identity.sighting, name: given, confirmed });
+			if (given === null) await unnameSightings(sightings);
+			else await nameSightings({ sightings, name: given, confirmed });
 			identity = null;
-			await getIdentityNames()
-				.refresh()
-				.catch(() => undefined);
-			await invalidateAll();
-		} catch (cause) {
-			message = errorMessage(cause, 'Could not save the name. Try again.');
-		} finally {
-			saving = false;
-		}
-	}
-	async function removeName() {
-		if (!identity) return;
-		saving = true;
-		message = '';
-		try {
-			await unnameSighting(identity.sighting);
-			identity = null;
-			await getIdentityNames()
-				.refresh()
-				.catch(() => undefined);
-			await invalidateAll();
+			await refreshAll();
 		} catch (cause) {
 			message = errorMessage(cause, 'Could not save the name. Try again.');
 		} finally {
@@ -93,7 +76,7 @@
 						Shown as {identity.name}. Enter another name or number if that is wrong.
 					{:else if identity.candidates.length}
 						Looks most like {identity.candidates[0].name}, but not enough to be sure.
-					{:else if await getIdentitiesRecognised()}
+					{:else if (await getIdentitySettings()).recognised}
 						Give it a name or number; the camera then recognises it.
 					{:else}
 						Give it a name or number.
@@ -125,7 +108,7 @@
 						class="flex flex-col gap-2"
 						onsubmit={(event) => {
 							event.preventDefault();
-							void save(name, false);
+							void save(name);
 						}}
 					>
 						<label for="live-name" class="text-sm font-medium">Name or number</label>
@@ -141,7 +124,7 @@
 							/>
 							<Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
 							{#if canRemove}
-								<Button type="button" variant="ghost" disabled={saving} onclick={removeName}>
+								<Button type="button" variant="ghost" disabled={saving} onclick={() => save(null)}>
 									Remove name
 								</Button>
 							{/if}

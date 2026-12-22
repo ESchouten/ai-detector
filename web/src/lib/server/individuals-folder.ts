@@ -3,41 +3,49 @@ import path from 'node:path';
 import {
 	canonicalName,
 	type IndividualsOverview,
-	type NamedIndividual,
 	type PlaceTally,
 	type SeenSnapshot,
 	type Sighting,
-	type SuspectAcross,
-	type SuspectSighting
+	type SightingRead
 } from '../individuals.ts';
 import { isMissingFile, readJson, writeJson } from './json-file.ts';
 
-/** How many pictures each named individual lists at first. */
+/** How many pictures each named individual lists at first, and how many doubted names are asked about. */
 const PICTURES_SHOWN = 12;
+const SUSPECTS_SHOWN = 24;
 const SIGHTING_ID = /^[a-f0-9]{32}$/;
 const PICTURE = /^(crop-[1-9]\d*|read-[a-z][a-z0-9-]*-(picture|found))\.jpg$/;
 
+/** What people said of the sightings. */
 interface NamesFile {
 	version: 1;
 	names: Record<string, string>;
-	/** Sightings named by a Yes to the detector's guess; its threshold check never asks with them. */
+	/** Those named by a Yes to the detector's guess; its threshold check never asks with them. */
 	confirmed?: string[];
-	/** Sightings a person took an identity provider's name off. */
+	/** Those a person took a provider's name off. */
 	unnamed?: string[];
-	/** Sightings without a name that a person threw away; the detector removes them. */
+	/** Those without a name that a person threw away; the detector removes them. */
 	discarded?: string[];
 }
 
-/** The name its track had when the detector kept a sighting, and who gave it. */
+/** The name a sighting has, and who gave it: `person`, or a provider or reader by its name. */
 interface Given {
 	name: string;
 	by: string;
 	confirmed?: boolean;
 }
 
-/** The names sightings came with, which the detector writes. */
-interface ProvidedFile {
-	names: Record<string, Given>;
+/** What the sightings are called, as people and the detector left it. */
+interface Names {
+	/** What a person called them. */
+	own: Record<string, string>;
+	/** The names they came with, also where a person said otherwise since. */
+	provided: Record<string, Given>;
+	/** What each is called now: by a person, or else as it came, unless a person took that off. */
+	given: Map<string, Given>;
+	confirmed: Set<string>;
+	unnamed: Set<string>;
+	discarded: Set<string>;
 }
 
 /** What the detector's readers keep in a sighting, by reader; only a name one is sure of is shown. */
@@ -45,486 +53,272 @@ interface ReadsFile {
 	readers: Record<string, { name: string | null; box: [number, number, number, number] | null }>;
 }
 
-/** How the naming at an identity provider's places goes, per camera address and place. */
-interface PlacesFile {
-	places: Record<string, Record<string, PlaceTally>>;
+/** Per camera address and place: its exit once the detector found it, and the let-outs counted for that. */
+export type FoundExits = Record<
+	string,
+	Record<string, { exit: [number, number] | null; windows?: number }>
+>;
+export type PlaceTallies = Record<string, Record<string, PlaceTally>>;
+
+interface SightingFile extends Sighting {
+	/** The camera's source key. */
+	camera: string;
+	/** The class the detector tracked it as, such as `cow`, and the tracker's number. */
+	label: string;
+	track: number;
+	/** Whether it was taken in infrared light; null on older records. */
+	monochrome: boolean | null;
 }
 
-/** What the detector counts to find a place's exit on a camera, and the exit once found. */
-interface ExitsFile {
-	version: 1;
-	exits: Record<string, Record<string, { exit: [number, number] | null; windows?: number }>>;
-}
-
-interface SeenFile extends SeenSnapshot {
-	version: 1;
+export interface NamedSighting extends SightingFile {
+	name: string;
+	/** Who gave the name, as in `Given`. */
+	source: string;
+	/** True when a person confirmed the detector's own guess rather than typing or picking a name. */
+	confirmed: boolean;
 }
 
 export class SightingMissingError extends Error {}
 
-export class IdentityProtectedError extends Error {}
-
-interface SightingSummary {
-	seen: string;
-	monochrome: boolean | null;
-}
-
-export interface NamedSighting extends Pick<Sighting, 'id' | 'seen' | 'crops' | 'outlines'> {
-	/** The camera's source key. */
-	camera: string;
-	/** The class the detector tracked it as, such as `cow`. */
-	label: string;
-	/** Per-camera tracker ID that produced this sighting. */
-	track: number;
-	name: string;
-	/**
-	 * Who gave the name: `person`, a reader by its name, such as `ear-tag`, or an identity provider,
-	 * such as `agrigate`.
-	 */
-	source: string;
-	/** True when a person confirmed the detector's own guess rather than typing or picking a name. */
-	confirmed: boolean;
-	/** True when every saved crop was monochrome (e.g. night infrared), or null on older records. */
-	monochrome: boolean | null;
-}
-
-const day = (seen: string) => seen.slice(0, 10);
-
-function activeProvided(
-	provided: Record<string, Given>,
-	unnamed: Set<string>
-): Record<string, Given> {
-	return Object.fromEntries(Object.entries(provided).filter(([id]) => !unnamed.has(id)));
-}
-
-function effectiveNames(
-	own: Record<string, string>,
-	provided: Record<string, Given>
-): Record<string, string> {
-	const came = Object.entries(provided).map(([id, { name }]) => [id, name]);
-	return { ...Object.fromEntries(came), ...own };
-}
-
-function compareNames(a: string, b: string): number {
-	return a.localeCompare(b, undefined, { numeric: true });
-}
+const compareNames = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+const days = (sightings: { seen: string }[]) =>
+	new Set(sightings.map(({ seen }) => seen.slice(0, 10))).size;
 
 /**
  * The detector's individuals folder (see the detector's architecture). The detector writes
  * sightings and provided.json, and removes discarded or expired unnamed sightings; this service
- * writes only names.json, whole, one change at a time.
+ * writes only names.json, whole, one change at a time, and exits.json when an exit is to be found
+ * again.
  */
 export class IndividualsFolder {
 	readonly directory: string;
 	#changes: Promise<unknown> = Promise.resolve();
-	#seen = new Map<string, SightingSummary>();
+	/** What is listed of every sighting: a sighting never changes, and there can be thousands. */
+	#summaries = new Map<string, Pick<SightingFile, 'seen' | 'monochrome'>>();
 
 	constructor(directory: string) {
 		this.directory = directory;
 	}
 
-	get #names(): string {
-		return path.join(this.directory, 'names.json');
+	#file(...names: string[]): string {
+		return path.join(this.directory, ...names);
 	}
 
-	#sighting(id: string): string {
-		return path.join(this.directory, 'sightings', id);
+	/** How the naming at each place goes, as the detector wrote it last. */
+	async tallies(): Promise<PlaceTallies> {
+		return (await readJson<{ places: PlaceTallies }>(this.#file('places.json')))?.places ?? {};
 	}
 
-	async #provided(): Promise<Record<string, Given>> {
-		const file = await readJson<ProvidedFile>(path.join(this.directory, 'provided.json'));
-		return file?.names ?? {};
+	async exits(): Promise<FoundExits> {
+		return (await readJson<{ exits: FoundExits }>(this.#file('exits.json')))?.exits ?? {};
 	}
 
-	/** What the detector last wrote of how the naming at each place goes, per camera address. */
-	async tallies(): Promise<PlacesFile['places']> {
-		const file = await readJson<PlacesFile>(path.join(this.directory, 'places.json'));
-		return file?.places ?? {};
+	async #changeExits(change: (exits: FoundExits) => void): Promise<void> {
+		const exits = await this.exits();
+		const before = JSON.stringify(exits);
+		change(exits);
+		if (JSON.stringify(exits) !== before)
+			await writeJson(this.#file('exits.json'), { version: 1, exits });
 	}
 
-	/** Where the detector found that a place lets its individuals out, per camera address. */
-	async foundExits(): Promise<Record<string, Record<string, [number, number]>>> {
-		const file = await readJson<ExitsFile>(path.join(this.directory, 'exits.json'));
-		return Object.fromEntries(
-			Object.entries(file?.exits ?? {}).map(([source, places]) => [
-				source,
-				Object.fromEntries(
-					Object.entries(places).flatMap(([place, { exit }]) => (exit ? [[place, exit]] : []))
-				)
-			])
-		);
+	/** Has the detector, started again, find a place's exit on a camera anew. */
+	forgetExit(source: string, place: string): Promise<void> {
+		return this.#changeExits((exits) => {
+			delete exits[source]?.[place];
+		});
 	}
 
-	/** How many let-outs the detector has counted so far on cameras whose exit is not found yet. */
-	async findingProgress(): Promise<Record<string, Record<string, number>>> {
-		const file = await readJson<ExitsFile>(path.join(this.directory, 'exits.json'));
-		return Object.fromEntries(
-			Object.entries(file?.exits ?? {}).map(([source, places]) => [
-				source,
-				Object.fromEntries(
-					Object.entries(places).flatMap(([place, { exit, windows }]) =>
-						!exit && windows && windows > 0 ? [[place, windows]] : []
-					)
-				)
-			])
-		);
+	/** What is kept of finding exits on a camera follows it to its new address. */
+	moveExits(from: string, to: string): Promise<void> {
+		return this.#changeExits((exits) => {
+			if (!exits[from]) return;
+			exits[to] = exits[from];
+			delete exits[from];
+		});
 	}
 
-	/** Live snapshot of recognised individuals per camera key, and where each was last seen. */
+	/** Who is on each camera, by its key, and where each named individual was last seen. */
 	async seen(): Promise<SeenSnapshot> {
-		const file = await readJson<SeenFile>(path.join(this.directory, 'seen.json'));
 		return {
-			threshold: file?.threshold ?? null,
-			gray: file?.gray ?? null,
-			cameras: file?.cameras ?? {},
-			last: file?.last ?? {},
-			suspects: file?.suspects ?? [],
-			quarantined: file?.quarantined ?? []
+			threshold: null,
+			gray: null,
+			cameras: {},
+			last: {},
+			suspects: [],
+			...(await readJson<SeenSnapshot>(this.#file('seen.json')))
 		};
 	}
 
-	async #latestForNames(
-		wanted: Set<string>,
-		own: Record<string, string>,
-		provided: Record<string, Given>,
-		discarded: Set<string>,
-		excluded: Set<string>
-	): Promise<Map<string, Sighting>> {
-		const entries: [string, string][] = [
-			...Object.entries(provided)
-				.filter(
-					([id, given]) =>
-						!(id in own) && !discarded.has(id) && !excluded.has(id) && wanted.has(given.name)
-				)
-				.map(([id, given]): [string, string] => [id, given.name]),
-			...Object.entries(own).filter(([, name]) => wanted.has(name))
-		];
-		const summaries = await Promise.all(entries.map(([id]) => this.#summary(id)));
-		const latestId = new Map<string, { id: string; seen: string }>();
-		summaries.forEach((summary, index) => {
-			if (!summary) return;
-			const [id, name] = entries[index];
-			const current = latestId.get(name);
-			if (!current || summary.seen > current.seen) latestId.set(name, { id, seen: summary.seen });
-		});
-		const pairs = [...latestId.entries()];
-		const records = await Promise.all(pairs.map(([, { id }]) => this.#record(id)));
-		const latest = new Map<string, Sighting>();
-		records.forEach((record, index) => {
-			if (record) latest.set(pairs[index][0], record);
-		});
-		return latest;
+	async #sightingIds(): Promise<Set<string>> {
+		let names: string[] = [];
+		try {
+			names = await readdir(this.#file('sightings'));
+		} catch (error) {
+			if (!isMissingFile(error)) throw error;
+		}
+		const ids = new Set(names.filter((name) => SIGHTING_ID.test(name)));
+		for (const id of this.#summaries.keys()) if (!ids.has(id)) this.#summaries.delete(id);
+		return ids;
 	}
 
-	/**
-	 * Suspect provider-named sightings still awaiting review, skipping any already named,
-	 * unnamed, or discarded by a person, each paired with a reference sighting of the suggested
-	 * individual when one exists.
-	 */
-	async pendingSuspects(
-		suspects: SuspectSighting[],
-		quarantined: string[] = []
-	): Promise<SuspectAcross[]> {
-		if (!suspects.length) return [];
-		const { own, provided, discarded } = await this.#given();
-		const active = suspects.filter(
-			(item) => !(item.id in own) && item.id in provided && !discarded.has(item.id)
+	async #sighting(id: string): Promise<SightingFile | null> {
+		const file = await readJson<SightingFile>(this.#file('sightings', id, 'sighting.json'));
+		return (
+			file && { ...file, id, outlines: file.outlines ?? [], monochrome: file.monochrome ?? null }
 		);
-		if (!active.length) return [];
-		const excluded = new Set([
-			...quarantined,
-			...suspects.filter((item) => item.quarantined).map((item) => item.id)
+	}
+
+	async #summary(id: string) {
+		let summary = this.#summaries.get(id);
+		if (!summary) {
+			const file = await this.#sighting(id);
+			if (!file) return null;
+			summary = { seen: file.seen, monochrome: file.monochrome };
+			this.#summaries.set(id, summary);
+		}
+		return summary;
+	}
+
+	/** A sighting as pages show it, without what the detector keeps for itself. */
+	async #shown(id: string): Promise<Sighting | null> {
+		const file = await this.#sighting(id);
+		return file && { id, seen: file.seen, crops: file.crops, outlines: file.outlines };
+	}
+
+	async #names(): Promise<Names> {
+		const [file, kept] = await Promise.all([
+			readJson<NamesFile>(this.#file('names.json')),
+			readJson<{ names: Record<string, Given> }>(this.#file('provided.json'))
 		]);
-		const wanted = new Set(active.map((item) => item.suggested));
-		const [records, latest] = await Promise.all([
-			Promise.all(active.map((item) => this.#record(item.id))),
-			this.#latestForNames(wanted, own, provided, discarded, excluded)
-		]);
-		return active.flatMap((item, index) => {
-			const record = records[index];
-			if (!record) return [];
-			return [
-				{
-					sighting: record,
-					reference: latest.get(item.suggested) ?? null,
-					given: item.given,
-					suggested: item.suggested,
-					quarantined: item.quarantined
-				}
-			];
-		});
+		const own = file?.names ?? {};
+		const provided = kept?.names ?? {};
+		const confirmed = new Set(file?.confirmed);
+		const unnamed = new Set(file?.unnamed);
+		const given = new Map(Object.entries(provided).filter(([id]) => !unnamed.has(id)));
+		for (const [id, name] of Object.entries(own))
+			given.set(id, { name, by: 'person', confirmed: confirmed.has(id) });
+		return { own, provided, given, confirmed, unnamed, discarded: new Set(file?.discarded) };
 	}
 
 	/**
-	 * Take out what the detector kept of finding a place's exit on a camera, so that the detector,
-	 * started again, finds it anew.
-	 */
-	async forgetExit(source: string, place: string): Promise<void> {
-		const file = path.join(this.directory, 'exits.json');
-		const kept = await readJson<ExitsFile>(file);
-		if (!kept?.exits[source]?.[place]) return;
-		delete kept.exits[source][place];
-		await writeJson(file, kept);
-	}
-
-	/**
-	 * What the detector kept of finding exits on a camera follows the camera to its new address,
-	 * before the detector starts again there.
-	 */
-	async moveExits(from: string, to: string): Promise<void> {
-		const file = path.join(this.directory, 'exits.json');
-		const kept = await readJson<ExitsFile>(file);
-		if (!kept?.exits[from]) return;
-		kept.exits[to] = kept.exits[from];
-		delete kept.exits[from];
-		await writeJson(file, kept);
-	}
-
-	/**
-	 * The names people gave, those sightings came with that no person took off, and the sightings
-	 * a person threw away.
-	 */
-	async #given(): Promise<{
-		own: Record<string, string>;
-		confirmed: Set<string>;
-		provided: Record<string, Given>;
-		discarded: Set<string>;
-	}> {
-		const [file, provided] = await Promise.all([
-			readJson<NamesFile>(this.#names),
-			this.#provided()
-		]);
-		for (const id of file?.unnamed ?? []) delete provided[id];
-		return {
-			own: file?.names ?? {},
-			confirmed: new Set(file?.confirmed),
-			provided,
-			discarded: new Set(file?.discarded)
-		};
-	}
-
-	/**
-	 * Every sighting's name: a person's own, or else the one it came with. And the sightings thrown
-	 * away, which the detector may not have removed yet.
-	 */
-	async #readNames(): Promise<{ names: Record<string, string>; discarded: Set<string> }> {
-		const { own, provided, discarded } = await this.#given();
-		return { names: effectiveNames(own, provided), discarded };
-	}
-
-	/** Effective name per sighting ID (person override above provider/reader). */
-	async sightingNames(): Promise<Record<string, string>> {
-		return (await this.#readNames()).names;
-	}
-
-	/**
-	 * Lookup of effective sighting names for filtering recordings: returns the assigned name when
-	 * set, `null` when the sighting folder is discarded or missing, and `undefined` for a present
-	 * unnamed sighting so callers can fall back to the name recorded with the event.
+	 * The name of a sighting for filtering recordings: `null` when it is gone, and `undefined` for
+	 * one without a name, whose recording can still tell the name of then.
 	 */
 	async nameLookup(): Promise<(sighting: string) => string | null | undefined> {
-		const [ids, { names, discarded }] = await Promise.all([this.#sightingIds(), this.#readNames()]);
-		const present = new Set(ids);
-		return (sighting: string) => {
-			if (!present.has(sighting) || discarded.has(sighting)) return null;
-			return Object.hasOwn(names, sighting) ? names[sighting] : undefined;
+		const [ids, { given, discarded }] = await Promise.all([this.#sightingIds(), this.#names()]);
+		return (id) => (ids.has(id) && !discarded.has(id) ? given.get(id)?.name : null);
+	}
+
+	/** The names that are given now, in order. */
+	async nameList(): Promise<string[]> {
+		const { given } = await this.#names();
+		return [...new Set([...given.values()].map(({ name }) => name))].sort(compareNames);
+	}
+
+	async sightingCounts(): Promise<{ named: number; other: number }> {
+		const [ids, { given }] = await Promise.all([this.#sightingIds(), this.#names()]);
+		const named = [...ids].filter((id) => given.has(id)).length;
+		return { named, other: ids.size - named };
+	}
+
+	/** Every named individual with its latest sightings first. */
+	async overview(): Promise<IndividualsOverview> {
+		const [ids, { given, provided }] = await Promise.all([this.#sightingIds(), this.#names()]);
+		const sightings = await Promise.all(
+			[...given]
+				.filter(([id]) => ids.has(id))
+				.map(async ([id, { name }]) => {
+					const summary = await this.#summary(id);
+					return summary && { id, name, ...summary };
+				})
+		);
+		const named = sightings.filter((item) => item !== null);
+		const byName = Map.groupBy(named, ({ name }) => name);
+		return {
+			named: await Promise.all(
+				[...byName.entries()]
+					.sort(([a], [b]) => compareNames(a, b))
+					.map(async ([name, own]) => {
+						own.sort((a, b) => b.seen.localeCompare(a.seen));
+						const shown = own.slice(0, PICTURES_SHOWN).map(({ id }) => this.#shown(id));
+						return {
+							name,
+							ids: own.map(({ id }) => id),
+							shown: (await Promise.all(shown)).filter((item) => item !== null),
+							days: days(own),
+							provided: own.some(
+								({ id }) => provided[id]?.name === name && provided[id].by !== 'person'
+							)
+						};
+					})
+			),
+			hasColour: named.some(({ monochrome }) => !monochrome)
 		};
 	}
 
-	/** Sorted distinct names currently assigned, without reading individual sighting folders. */
-	async nameList(): Promise<string[]> {
-		return [...new Set(Object.values(await this.sightingNames()))].sort(compareNames);
-	}
-
-	/** Counts of existing sighting folders: currently named versus unnamed (excluding pending). */
-	async sightingCounts(): Promise<{ named: number; other: number }> {
-		const [ids, { names }] = await Promise.all([this.#sightingIds(), this.#readNames()]);
-		let named = 0;
-		for (const id of ids) if (id in names) named++;
-		return { named, other: ids.length - named };
+	/** The doubted names that a person has not looked at yet, with the sightings they are of. */
+	async suspects(doubted: SeenSnapshot['suspects']) {
+		const { own, given } = await this.#names();
+		const pending = doubted.filter(({ id }) => given.has(id) && !(id in own));
+		const found = await Promise.all(
+			pending.slice(0, SUSPECTS_SHOWN).map(async ({ id, ...suspect }) => {
+				const sighting = await this.#shown(id);
+				return sighting && { ...suspect, sighting };
+			})
+		);
+		return found.filter((item) => item !== null);
 	}
 
 	/**
 	 * Every named sighting as the detector saved it, with its name and who gave that: what a model
-	 * is trained with. Unresolved provider-named sightings listed as quarantined (uncapped) or
-	 * pending suspects in `seen.json` are left out until a person confirms or changes their name.
+	 * is trained with. Doubted names are left out until a person confirms or changes them.
 	 */
 	async named(): Promise<NamedSighting[]> {
-		const [{ own, confirmed, provided }, { suspects, quarantined }] = await Promise.all([
-			this.#given(),
-			this.seen()
-		]);
-		const flagged = new Set([...quarantined, ...suspects.map((item) => item.id)]);
-		const ids = Object.keys({ ...provided, ...own }).filter((id) => id in own || !flagged.has(id));
+		const [{ own, given }, { suspects }] = await Promise.all([this.#names(), this.seen()]);
+		const doubted = new Set(suspects.map(({ id }) => id).filter((id) => !(id in own)));
 		const named = await Promise.all(
-			ids.map(async (id) => {
-				const record = await readJson<
-					Omit<NamedSighting, 'name' | 'source' | 'confirmed' | 'monochrome'> & {
-						monochrome?: boolean | null;
-					}
-				>(path.join(this.#sighting(id), 'sighting.json'));
-				const given = id in own ? { name: own[id], by: 'person' } : provided[id];
-				return (
-					record && {
-						...record,
-						id,
-						name: given.name,
-						source: given.by,
-						confirmed: id in own ? confirmed.has(id) : Boolean(provided[id]?.confirmed),
-						monochrome: record.monochrome ?? null
-					}
-				);
-			})
+			[...given]
+				.filter(([id]) => !doubted.has(id))
+				.map(async ([id, { name, by, confirmed = false }]) => {
+					const file = await this.#sighting(id);
+					return file && { ...file, name, source: by, confirmed };
+				})
 		);
-		return named.filter((item) => !!item);
+		return named.filter((item) => item !== null);
 	}
 
-	async #summary(id: string): Promise<SightingSummary | null> {
-		const cached = this.#seen.get(id);
-		if (cached) return cached;
-		const record = await readJson<{ seen: string; monochrome?: boolean | null }>(
-			path.join(this.#sighting(id), 'sighting.json')
-		);
-		if (!record) return null;
-		const summary: SightingSummary = {
-			seen: record.seen,
-			monochrome: record.monochrome ?? null
-		};
-		this.#seen.set(id, summary);
-		return summary;
-	}
-
-	async #record(id: string): Promise<Sighting | null> {
-		const [record, reads] = await Promise.all([
-			readJson<Sighting & { monochrome?: boolean | null }>(
-				path.join(this.#sighting(id), 'sighting.json')
-			),
-			readJson<ReadsFile>(path.join(this.#sighting(id), 'reads.json'))
-		]);
-		if (record && !this.#seen.has(id)) {
-			this.#seen.set(id, { seen: record.seen, monochrome: record.monochrome ?? null });
-		}
-		return (
-			record && {
-				id,
-				seen: record.seen,
-				crops: record.crops,
-				outlines: record.outlines ?? [],
-				reads: Object.entries(reads?.readers ?? {}).flatMap(([reader, { name, box }]) =>
-					name && box ? [{ reader, name, box }] : []
-				)
-			}
-		);
-	}
-
-	async #records(ids: string[]): Promise<Sighting[]> {
-		return (await Promise.all(ids.map((id) => this.#record(id)))).filter((item) => !!item);
-	}
-
-	async #sightingIds(): Promise<string[]> {
-		try {
-			return (await readdir(path.join(this.directory, 'sightings'))).filter((name) =>
-				SIGHTING_ID.test(name)
-			);
-		} catch (error) {
-			if (isMissingFile(error)) return [];
-			throw error;
-		}
-	}
-
-	async overview(): Promise<IndividualsOverview> {
-		const [ids, { own, provided, discarded }] = await Promise.all([
-			this.#sightingIds(),
-			this.#given()
-		]);
-		const present = new Set(ids);
-		for (const cachedId of this.#seen.keys())
-			if (!present.has(cachedId)) this.#seen.delete(cachedId);
-		const names = effectiveNames(own, provided);
-		const unnamed = ids.filter((id) => !(id in names) && !discarded.has(id)).length;
-		const namedIds = Object.keys(names).filter((id) => present.has(id));
-		const summaries = await Promise.all(namedIds.map((id) => this.#summary(id)));
-		const byName = new Map<string, { id: string; seen: string }[]>();
-		const providedNames = new Set<string>();
-		const allDays = new Set<string>();
-		let hasColour = false;
-		summaries.forEach((summary, index) => {
-			if (!summary) return;
-			const id = namedIds[index];
-			const name = names[id];
-			allDays.add(day(summary.seen));
-			if (summary.monochrome !== true) hasColour = true;
-			if (provided[id]?.name === name) providedNames.add(name);
-			const group = byName.get(name);
-			if (group) group.push({ id, seen: summary.seen });
-			else byName.set(name, [{ id, seen: summary.seen }]);
-		});
-		const entries = [...byName.entries()].sort(([a], [b]) => compareNames(a, b));
-		const individuals: NamedIndividual[] = await Promise.all(
-			entries.map(async ([name, sightings]) => {
-				sightings.sort((a, b) => b.seen.localeCompare(a.seen));
-				return {
-					name,
-					ids: sightings.map((sighting) => sighting.id),
-					shown: await this.#records(sightings.slice(0, PICTURES_SHOWN).map((s) => s.id)),
-					days: new Set(sightings.map((sighting) => day(sighting.seen))).size,
-					provided: providedNames.has(name)
-				};
-			})
-		);
-		return {
-			unnamed,
-			named: individuals,
-			namedDays: allDays.size,
-			hasColour
-		};
-	}
-
-	/** One sighting and the name a person gave it, or null once it is gone. */
-	async sighting(id: string): Promise<(Sighting & { name: string | null }) | null> {
+	/** One sighting with its name and what was read on it, or null once it is gone. */
+	async sighting(
+		id: string
+	): Promise<(Sighting & { name: string | null; reads: SightingRead[] }) | null> {
 		if (!SIGHTING_ID.test(id)) return null;
-		const [record, { names }] = await Promise.all([this.#record(id), this.#readNames()]);
-		return record && { ...record, name: names[id] ?? null };
+		const [sighting, { given }, read] = await Promise.all([
+			this.#shown(id),
+			this.#names(),
+			readJson<ReadsFile>(this.#file('sightings', id, 'reads.json'))
+		]);
+		const reads = Object.entries(read?.readers ?? {}).flatMap(([reader, { name, box }]) =>
+			name && box ? [{ reader, name, box }] : []
+		);
+		return sighting && { ...sighting, name: given.get(id)?.name ?? null, reads };
 	}
 
-	#change<T>(
-		update: (
-			names: Record<string, string>,
-			confirmed: Set<string>,
-			unnamed: Set<string>,
-			discarded: Set<string>,
-			provided: Record<string, Given>,
-			kept: Set<string>
-		) => Promise<T>
-	): Promise<T> {
+	#change<T>(update: (names: Names, ids: Set<string>) => T): Promise<T> {
 		const change = this.#changes.then(async () => {
-			const [file, provided, existing] = await Promise.all([
-				readJson<NamesFile>(this.#names),
-				this.#provided(),
-				this.#sightingIds()
-			]);
-			const kept = new Set(existing);
-			for (const cachedId of this.#seen.keys())
-				if (!kept.has(cachedId)) this.#seen.delete(cachedId);
-			const names = file?.names ?? {};
-			const confirmed = new Set(file?.confirmed);
-			const unnamed = new Set(file?.unnamed);
-			const discarded = new Set(file?.discarded);
-			const result = await update(names, confirmed, unnamed, discarded, provided, kept);
-			// Only a sighting a provider named can have that name taken off.
-			const off = [...unnamed].filter((id) => id in provided && !(id in names));
-			const named = new Set([
-				...Object.keys(names),
-				...Object.keys(provided).filter((id) => !off.includes(id))
-			]);
-			await writeJson(this.#names, {
+			const [names, ids] = await Promise.all([this.#names(), this.#sightingIds()]);
+			const result = update(names, ids);
+			const { own, provided, confirmed, unnamed, discarded } = names;
+			// Only a sighting that came with a name can have that taken off, and only one without a
+			// name is thrown away, which is listed until the detector removed it.
+			const off = [...unnamed].filter((id) => id in provided && !(id in own));
+			const named = (id: string) => id in own || (id in provided && !off.includes(id));
+			await writeJson(this.#file('names.json'), {
 				version: 1,
-				names,
+				names: own,
 				confirmed: [...confirmed],
 				unnamed: off,
-				// Only one without a name is thrown away, and it is listed until the detector removed it.
-				discarded: [...discarded].filter((id) => kept.has(id) && !named.has(id))
-			});
+				discarded: [...discarded].filter((id) => ids.has(id) && !named(id))
+			} satisfies NamesFile);
 			return result;
 		});
 		this.#changes = change.catch(() => undefined);
@@ -532,73 +326,45 @@ export class IndividualsFolder {
 	}
 
 	/**
-	 * Gives sightings one name, reusing an existing spelling that differs only by case. `confirmed`
-	 * says the name was a Yes to the detector's own guess, not typed or picked by the person.
+	 * Gives sightings one name, in the spelling other sightings have it when that differs only by
+	 * case. `confirmed` says it was a Yes to the detector's own guess, not typed or picked.
 	 */
 	name(sightings: string[], name: string, confirmed = false): Promise<string> {
-		return this.#change(async (names, yeses, unnamed, _discarded, provided, kept) => {
-			const current = effectiveNames(names, activeProvided(provided, unnamed));
-			const chosen = canonicalName(name, Object.values(current));
+		return this.#change((names, ids) => {
+			if (!sightings.every((id) => ids.has(id)))
+				throw new SightingMissingError('A picture to name no longer exists. Reload the page.');
+			const others = [...names.given].filter(([id]) => !sightings.includes(id));
+			const spelled = others.map(([, given]) => given.name);
+			const chosen = canonicalName(name, spelled);
 			for (const id of sightings) {
-				if (!SIGHTING_ID.test(id) || !kept.has(id) || !(await this.#summary(id)))
-					throw new SightingMissingError('A picture to name no longer exists. Reload the page.');
-				names[id] = chosen;
-				if (confirmed) yeses.add(id);
-				else yeses.delete(id);
+				names.own[id] = chosen;
+				if (confirmed) names.confirmed.add(id);
+				else names.confirmed.delete(id);
 			}
 			return chosen;
 		});
 	}
 
-	/**
-	 * Renames a manually named identity, or merges it into an existing identity (including one from
-	 * an identity provider or reader). Refuses when any current sighting under `from` still carries
-	 * a name from an identity provider or reader.
-	 */
-	rename(from: string, to: string): Promise<string> {
-		return this.#change(async (names, _yeses, unnamed, discarded, provided) => {
-			const liveProvided = activeProvided(provided, unnamed);
-			const current = effectiveNames(names, liveProvided);
-			const matches = Object.keys(current).filter(
-				(id) => current[id] === from && !discarded.has(id)
-			);
-			if (!matches.length)
-				throw new SightingMissingError('This identity no longer exists. Reload the page.');
-			if (matches.some((id) => liveProvided[id]?.name === from))
-				throw new IdentityProtectedError(
-					'Names from an identity provider or reader cannot be renamed.'
-				);
-			const others = Object.values(current).filter((value) => value !== from);
-			const target = canonicalName(to, others);
-			if (target === from) return from;
-			for (const id of matches) names[id] = target;
-			return target;
-		});
-	}
-
-	/** Takes the names off sightings, an identity provider's too; they wait to be named again. */
+	/** Takes the names off sightings, also those they came with. */
 	unname(sightings: string[]): Promise<void> {
-		return this.#change(async (names, yeses, unnamed) => {
+		return this.#change((names) => {
 			for (const id of sightings) {
-				delete names[id];
-				yeses.delete(id);
-				unnamed.add(id);
+				delete names.own[id];
+				names.confirmed.delete(id);
+				names.unnamed.add(id);
 			}
 		});
 	}
 
-	/**
-	 * Deletes a named individual, or all of them with `null`: every sighting under the name loses it
-	 * and is thrown away, so the detector removes its pictures.
-	 */
+	/** Deletes a named individual, or all of them with `null`, and the pictures under the name. */
 	remove(name: string | null): Promise<void> {
-		return this.#change(async (names, yeses, unnamed, discarded, provided) => {
-			const given = effectiveNames(names, activeProvided(provided, unnamed));
-			for (const id of Object.keys(given).filter((id) => name === null || given[id] === name)) {
-				delete names[id];
-				yeses.delete(id);
-				unnamed.add(id);
-				discarded.add(id);
+		return this.#change((names) => {
+			for (const [id, given] of names.given) {
+				if (name !== null && given.name !== name) continue;
+				delete names.own[id];
+				names.confirmed.delete(id);
+				names.unnamed.add(id);
+				names.discarded.add(id);
 			}
 		});
 	}
@@ -606,7 +372,7 @@ export class IndividualsFolder {
 	/** Where a sighting's picture is, for a picture name such as crop-1.jpg or read-ear-tag-found.jpg. */
 	picture(sighting: string, picture: string): string | null {
 		return SIGHTING_ID.test(sighting) && PICTURE.test(picture)
-			? path.join(this.#sighting(sighting), picture)
+			? this.#file('sightings', sighting, picture)
 			: null;
 	}
 }

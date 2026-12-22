@@ -67,40 +67,24 @@
     },
     "CamerasConfig": {
       "additionalProperties": false,
-      "description": "When tracks on two cameras of one detector that both see the same floor\nshow the same individual: they walk there together. Where that floor lies\nin the two pictures is found from where the individuals walk.",
+      "description": "When tracks on two cameras of one detector that both see the same floor\nshow the same individual: they are at the same places there, and look\nalike. Where that floor lies in the two pictures is found from the tracks\nthat look most alike.",
       "properties": {
-        "stepped_min": {
-          "description": "How far the middle of a track's box must have gone on for the track to have taken a step, as a fraction of the picture's width and height.",
-          "exclusiveMinimum": 0,
-          "maximum": 1,
-          "title": "Stepped Min",
-          "type": "number"
-        },
-        "apart_max": {
-          "description": "Seconds apart within which what the two cameras see counts as seen at the same moment.",
-          "exclusiveMinimum": 0,
-          "title": "Apart Max",
-          "type": "number"
-        },
         "near_max": {
-          "description": "How far from the one a track on the other camera may be to be at the same place, as a fraction of the picture's width and height.",
+          "description": "How far from the one a track on the other camera may be to be at the same place, in sizes of its box: the square root of its area.",
           "exclusiveMinimum": 0,
-          "maximum": 1,
           "title": "Near Max",
           "type": "number"
         },
-        "together_min": {
-          "description": "At how many steps in a row two tracks must have been at the same place, not counting those at which another was there too, to show the same individual.",
+        "sure_min": {
+          "description": "How sure it must be that two tracks are the same individual, and how much surer than of anyone else either may be. One place where they are together adds at most 2, and what they look like at most 6.",
           "exclusiveMinimum": 0,
-          "title": "Together Min",
-          "type": "integer"
+          "title": "Sure Min",
+          "type": "number"
         }
       },
       "required": [
-        "stepped_min",
-        "apart_max",
         "near_max",
-        "together_min"
+        "sure_min"
       ],
       "title": "CamerasConfig",
       "type": "object"

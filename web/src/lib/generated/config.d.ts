@@ -333,21 +333,13 @@ export type FoundMin = number;
  */
 export type MovedMax = number;
 /**
- * How far the middle of a track's box must have gone on for the track to have taken a step, as a fraction of the picture's width and height.
- */
-export type SteppedMin = number;
-/**
- * Seconds apart within which what the two cameras see counts as seen at the same moment.
- */
-export type ApartMax = number;
-/**
- * How far from the one a track on the other camera may be to be at the same place, as a fraction of the picture's width and height.
+ * How far from the one a track on the other camera may be to be at the same place, in sizes of its box: the square root of its area.
  */
 export type NearMax = number;
 /**
- * At how many steps in a row two tracks must have been at the same place, not counting those at which another was there too, to show the same individual.
+ * How sure it must be that two tracks are the same individual, and how much surer than of anyone else either may be. One place where they are together adds at most 2, and what they look like at most 6.
  */
-export type TogetherMin = number;
+export type SureMin = number;
 /**
  * ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It runs on the processor and need not know the individuals; the numbers below belong to it.
  */
@@ -665,14 +657,13 @@ export interface FindingConfig {
 }
 /**
  * When tracks on two cameras of one detector that both see the same floor
- * show the same individual: they walk there together. Where that floor lies
- * in the two pictures is found from where the individuals walk.
+ * show the same individual: they are at the same places there, and look
+ * alike. Where that floor lies in the two pictures is found from the tracks
+ * that look most alike.
  */
 export interface CamerasConfig {
-	stepped_min: SteppedMin;
-	apart_max: ApartMax;
 	near_max: NearMax;
-	together_min: TogetherMin;
+	sure_min: SureMin;
 }
 /**
  * Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are.

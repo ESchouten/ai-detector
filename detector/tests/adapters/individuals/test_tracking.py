@@ -6,7 +6,7 @@ from itertools import pairwise
 
 import numpy as np
 
-from aidetector.adapters.individuals.floors import Floors
+from aidetector.adapters.individuals.floors import Floors, Found
 from aidetector.adapters.individuals.tracking import InsideIdentifier, TrackIdentifier
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import camera_id, source_key
@@ -527,7 +527,7 @@ def test_one_that_walks_past_two_cameras_is_one_individual(tmp_path):
     assert called(identifier, 1) == "412"
     assert called(identifier, 1, OTHER) is None
 
-    walk(identifier, range(5, 10), cows)
+    walk(identifier, range(5, 14), cows)
     assert called(identifier, 1) == called(identifier, 1, OTHER) == "412"
 
 
@@ -535,13 +535,15 @@ def test_a_floor_that_is_found_is_used_and_kept_for_the_next_run(tmp_path, monke
     register = register_of(tmp_path, recognising=False)
     floors = Floors(CamerasConfig(**cow()["cameras"]), (SOURCE, OTHER), {})
     sources = OTHER, SOURCE
-    due = iter([(sources, lambda: np.reshape(SAME, (2, 3, 3)))])
+    looks = {None: np.zeros(4)}
+    found = Found(np.reshape(SAME, (2, 3, 3)), (looks, looks), 0, 1)
+    due = iter([(sources, lambda: found)])
     monkeypatch.setattr(floors, "due", lambda: next(due, None))
     identifier = TrackIdentifier(register, floors=floors)
     for camera in sources:
         watch(identifier, 5, [(1, "412", PLACES[1])], camera)
     assert register.floors() == {source_key(OTHER): {source_key(SOURCE): SAME}}
-    walk(identifier, range(5, 10), dict.fromkeys(sources, [(1, "412")]))
+    walk(identifier, range(5, 14), dict.fromkeys(sources, [(1, "412")]))
     say(register, {who(identifier, 1).sighting: "412"})
     assert called(identifier, 1, OTHER) == "412"
 
@@ -552,7 +554,7 @@ def test_what_is_said_of_one_on_one_camera_holds_on_the_others(tmp_path):
     identifier = TrackIdentifier(register, floors=floor(*cameras))
     for camera in cameras:
         watch(identifier, 5, [(1, "412", PLACES[1])], camera)
-    walk(identifier, range(5, 10), dict.fromkeys(cameras, [(1, "412")]), cameras)
+    walk(identifier, range(5, 14), dict.fromkeys(cameras, [(1, "412")]), cameras)
     _, second, third = (who(identifier, 1, camera) for camera in cameras)
 
     def names():

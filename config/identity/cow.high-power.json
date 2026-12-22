@@ -20,10 +20,8 @@
             "alike_max": 0.8
         },
         "cameras": {
-            "stepped_min": 0.04,
-            "apart_max": 1,
-            "near_max": 0.05,
-            "together_min": 4
+            "near_max": 0.5,
+            "sure_min": 6
         },
         "providers": {
             "departure": {

@@ -453,27 +453,20 @@ class DetectorConfig(_ConfigModel):
 
 class CamerasConfig(_ConfigModel):
     """When tracks on two cameras of one detector that both see the same floor
-    show the same individual: they walk there together. Where that floor lies
-    in the two pictures is found from where the individuals walk."""
+    show the same individual: they are at the same places there, and look
+    alike. Where that floor lies in the two pictures is found from the tracks
+    that look most alike."""
 
-    stepped_min: Annotated[float, Field(gt=0, le=1)] = Field(
-        description="How far the middle of a track's box must have gone on for "
-        "the track to have taken a step, as a fraction of the picture's width "
-        "and height."
-    )
-    apart_max: PositiveDuration = Field(
-        description="Seconds apart within which what the two cameras see "
-        "counts as seen at the same moment."
-    )
-    near_max: Annotated[float, Field(gt=0, le=1)] = Field(
+    near_max: Annotated[float, Field(gt=0)] = Field(
         description="How far from the one a track on the other camera may be "
-        "to be at the same place, as a fraction of the picture's width and "
-        "height."
+        "to be at the same place, in sizes of its box: the square root of its "
+        "area."
     )
-    together_min: PositiveInt = Field(
-        description="At how many steps in a row two tracks must have been at "
-        "the same place, not counting those at which another was there too, "
-        "to show the same individual."
+    sure_min: Annotated[float, Field(gt=0)] = Field(
+        description="How sure it must be that two tracks are the same "
+        "individual, and how much surer than of anyone else either may be. "
+        "One place where they are together adds at most 2, and what they look "
+        "like at most 6."
     )
 
 

@@ -12,7 +12,8 @@ person who names its sighting. It is followed from then on, and the pictures
 that differ from those kept under the name are saved as a sighting with that
 name (`visits.py`). Tracks that show the same individual are joined
 (`tracks.py`), and what is known of one then holds for all: one goes on where
-another was lost, or walks together with one on another camera (`floors.py`).
+another was lost, or is at the same places as one on another camera and looks
+like it (`floors.py`).
 """
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ from aidetector.adapters.individuals.crops import (
     hidden,
     masked,
 )
-from aidetector.adapters.individuals.floors import Floors, Numbers
+from aidetector.adapters.individuals.floors import Floors, Found
 from aidetector.adapters.individuals.galleries import Known
 from aidetector.adapters.individuals.naming import Asked, decide
 from aidetector.adapters.individuals.places import ProviderPlace
@@ -146,7 +147,7 @@ class TrackIdentifier:
         register: Register,
         places: Mapping[str, Sequence[ProviderPlace[Track]]] | None = None,
         reading: Mapping[str, Collection[str]] | None = None,
-        floors: Floors[Track] | None = None,
+        floors: Floors | None = None,
     ):
         self.register = register
         self._places = places or {}
@@ -686,20 +687,16 @@ class TrackIdentifier:
         observation: Observation,
         seen: Mapping[Track, BoundingBox],
     ) -> None:
-        """Join the tracks that walk together with one on another camera."""
+        """Join the tracks that are the same individual as one on another
+        camera."""
         if self._floors is None:
             return
-        middles = {
-            track: ((left + right) / 2, (top + bottom) / 2)
-            for track, (left, top, right, bottom) in zip(
-                seen, _places(observation, seen.values()), strict=True
-            )
-        }
-        for one, other in self._floors.watch(camera.source, observation.date, middles):
+        places = dict(zip(seen, _places(observation, seen.values()), strict=True))
+        for one, other in self._floors.watch(camera.source, observation.date, places):
             if join(one, other):
                 self._changed(one.someone)
                 logger.info(
-                    "Track %d on camera %s walks together with %d on camera %s",
+                    "Track %d on camera %s is the same as %d on camera %s",
                     one.number,
                     camera_id(one.camera),
                     other.number,
@@ -713,14 +710,14 @@ class TrackIdentifier:
                 )
 
     def _find_floor(
-        self, sources: tuple[str, str], find: Callable[[], Numbers | None]
+        self, sources: tuple[str, str], find: Callable[[], Found | None]
     ) -> None:
-        floor = find()
+        found = find()
         with self._lock:
             assert self._floors is not None
-            found = self._floors.learn(sources, floor)
-        if found is not None:
-            self.register.keep_floor(*found)
+            floor = self._floors.learn(sources, found)
+        if floor is not None:
+            self.register.keep_floor(*floor)
 
     # Who they are
 

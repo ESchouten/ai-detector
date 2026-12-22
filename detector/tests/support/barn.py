@@ -50,7 +50,7 @@ def met_on(one, other, cows, seed=0):
     return np.hstack([here, there])[seen & seen_there]
 
 
-def picture_of(view, painted, width=640):
+def picture_of(view, painted, width=320):
     """What a camera shows of a floor on which `painted` gives the colour of
     each place, and black where that is not floor."""
     height = round(width * RATIO)

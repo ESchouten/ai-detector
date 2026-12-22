@@ -1,5 +1,6 @@
 """Drawing the floor that cameras share from above."""
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 import cv2
@@ -22,6 +23,8 @@ from tests.support.barn import (
 )
 from tests.support.individuals import cow
 
+# Seconds after which a place where nobody is counts as empty.
+EMPTY = 300
 START = datetime(2026, 10, 1, 12)
 RULES = CamerasConfig(**cow()["cameras"])
 ONE, OTHER = "rtsp://one.invalid/stream", "rtsp://other.invalid/stream"
@@ -38,21 +41,21 @@ def painted(places):
     return np.stack([60 + 140 * front, 60 + 140 * right, np.full_like(right, 90)], -1)
 
 
-def seen(view, after=0, stands=None, grey=False):
-    """What a camera shows so many seconds after the start, with a red cow
-    where one stands."""
+def seen(view, stands=None, missed=False, grey=False):
+    """What a camera shows, with a red cow where one stands, which the
+    detector may have missed."""
     picture = picture_of(view, painted)
     boxes = []
     if stands is not None:
         height, width = picture.shape[:2]
         [(x, y)] = in_picture(view, np.array([stands]), LEVEL) * width / 2
         x, y = round(x + width / 2), round(y + height / 2)
-        boxes = [BoundingBox(x - 50, y - 50, x + 50, y + 50, "cow", 0.9)]
-        cv2.rectangle(picture, (x - 50, y - 50), (x + 50, y + 50), RED, cv2.FILLED)
+        if not missed:
+            boxes = [BoundingBox(x - 25, y - 25, x + 25, y + 25, "cow", 0.9)]
+        cv2.rectangle(picture, (x - 25, y - 25), (x + 25, y + 25), RED, cv2.FILLED)
     if grey:
         picture = np.repeat(picture[..., :1], 3, axis=2)
-    date = START + timedelta(seconds=after)
-    return Observation(date, picture, {}, tuple(boxes))
+    return Observation(START, picture, {}, tuple(boxes))
 
 
 def said(cameras, count=300, seed=0):
@@ -63,10 +66,16 @@ def said(cameras, count=300, seed=0):
     return places, {(ONE, OTHER): met_on(one, other, cows, seed)}
 
 
+def look(maps, cameras=CAMERAS, since=0, until=EMPTY, **shown):
+    for source, view in cameras.items():
+        picture = seen(view, **shown)
+        for after in range(since, until, 10):
+            maps.look(source, replace(picture, date=START + timedelta(seconds=after)))
+
+
 def looking(cameras=CAMERAS, kept=(), **shown):
     maps = Maps(RULES, kept)
-    for source, view in cameras.items():
-        maps.look(source, seen(view, **shown))
+    look(maps, cameras, **shown)
     return maps
 
 
@@ -103,8 +112,9 @@ def test_a_map_shows_the_floor_that_cameras_see(place):
 def test_nobody_is_on_the_map_who_stood_there():
     place = 7, 5
     maps = looking(stands=place)
-    for source, view in CAMERAS.items():
-        maps.look(source, seen(view, after=10, stands=(4, 3)))
+    look(maps, since=EMPTY, until=EMPTY + 60, stands=place, missed=True)
+    look(maps, since=EMPTY + 60, until=EMPTY + 120, stands=place)
+    look(maps, since=EMPTY + 120, until=2 * EMPTY + 120, stands=(4, 3))
 
     [(drawn, picture)] = maps.draw(*said(CAMERAS))
 
@@ -132,6 +142,22 @@ def test_a_map_is_made_better_with_many_more_places():
     assert second.cameras != first.cameras
 
 
+@pytest.mark.parametrize("turned", [0, 180])
+def test_a_map_that_is_made_anew_is_not_upside_down(turned):
+    maps = looking()
+    [(first, picture)] = maps.draw(*said(CAMERAS, count=60))
+    for view in first.cameras.values():
+        view.turn += np.radians(turned)
+        if turned:
+            view.x, view.y = first.width - view.x, first.height - view.y
+
+    [(second, _)] = looking(kept=[(first, picture)]).draw(*said(CAMERAS, count=300))
+
+    assert second.cameras != first.cameras
+    for source, view in second.cameras.items():
+        assert np.cos(view.turn - first.cameras[source].turn) > 0.9
+
+
 def test_the_map_of_a_camera_that_was_moved_is_made_anew():
     maps = looking()
     [(first, _)] = maps.draw(*said(CAMERAS))
@@ -152,7 +178,7 @@ def test_cameras_that_do_not_agree_have_no_map():
 
 def test_there_is_no_map_before_every_camera_was_seen_in_colour():
     maps = looking({ONE: CAMERAS[ONE]})
-    maps.look(OTHER, seen(CAMERAS[OTHER], grey=True))
+    look(maps, {OTHER: CAMERAS[OTHER]}, grey=True)
 
     assert list(maps.draw(*said(CAMERAS))) == []
 

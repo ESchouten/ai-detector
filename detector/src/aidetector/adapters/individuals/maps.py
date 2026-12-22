@@ -34,9 +34,12 @@ logger = logging.getLogger(__name__)
 # Seconds between two pictures from which the empty floor is kept, how wide,
 # and by how much each brings it nearer to itself. So a pixel ends up where as
 # many are lighter as darker, which is not who stood there unseen for a while.
+# Somebody who lies there for hours is missed now and then, so a pixel is free
+# after so many pictures in a row without anybody.
 LOOKING = 10.0
 WIDTH = 960
 STEP = 2
+FREE = 30
 # A camera is placed by at most so many of the last places where individuals
 # were, and to another by at most so many that they share, the clearest.
 PLACES_MAX = 600
@@ -60,8 +63,9 @@ class EmptyFloor:
     """What a camera sees while nobody is there, from its pictures in colour."""
 
     def __init__(self) -> None:
-        # See-through where somebody always was.
+        # See-through where it was never free.
         self.picture: Image | None = None
+        self._free = np.zeros((0, 0), np.uint8)
         self._looked = datetime.min
 
     def look(self, observation: Observation) -> None:
@@ -72,7 +76,7 @@ class EmptyFloor:
             return
         self._looked = observation.date
         picture = cv2.cvtColor(shrink_image(image, WIDTH), cv2.COLOR_BGR2BGRA)
-        free = np.full(picture.shape[:2], 255, np.uint8)
+        free = np.ones(picture.shape[:2], np.uint8)
         scale = picture.shape[1] / image.shape[1]
         for box in observation.boxes:
             corners = [
@@ -83,11 +87,13 @@ class EmptyFloor:
             ]
             around = np.array(box.outline or corners) * scale
             cv2.drawContours(free, [around.astype(np.int32)], -1, 0, cv2.FILLED)
-        picture[..., 3] = cv2.erode(free, np.ones((9, 9), np.uint8))
+        free = cv2.erode(free, np.ones((9, 9), np.uint8))
         before = self.picture
         if before is None or before.shape != picture.shape:
-            self.picture = picture
-            return
+            before = np.zeros_like(picture)
+            self._free = np.zeros_like(free)
+        self._free = (np.minimum(self._free, FREE) + 1) * free
+        picture[..., 3] = np.where(self._free >= FREE, 255, 0)
         now = np.where(picture[..., 3:] > 0, picture, before)
         steps = np.where(before[..., 3:] > 0, STEP, 255).astype(np.uint8)
         lighter = np.minimum(cv2.subtract(now, before), steps)
@@ -168,7 +174,12 @@ class Maps:
                         ", ".join(map(camera_id, group)),
                     )
                     continue
-                drawn, before = _laid(found, here, self._size, known), None
+                hung = {
+                    source: view
+                    for kept, _ in self._kept
+                    for source, view in kept.cameras.items()
+                }
+                drawn, before = _laid(found, here, self._size, known, hung), None
             picture = _picture(drawn, here, empty, before)
             self._kept = [
                 kept for kept in self._kept if names.isdisjoint(kept[0].cameras)
@@ -238,9 +249,11 @@ def _laid(
     places: Mapping[str, Numbers],
     size: float,
     known: int,
+    hung: Mapping[str, CameraView],
 ) -> FloorMap:
     """The map of cameras that see it like this, around where individuals were
-    and the cameras hang, and turned so that it is wider than high."""
+    and the cameras hang. It is turned so that it is wider than high, and not
+    upside down for who knows the cameras as they `hung` on the one before."""
     seen = []
     for source, view in found.items():
         there, _ = on_floor(view, places[source][:, :2], size / 2)
@@ -248,13 +261,20 @@ def _laid(
     spots = np.concatenate(seen)
     x, y = np.linalg.svd(spots - spots.mean(0), full_matrices=False)[2][0]
     turn = -np.arctan2(y, x)
+    looked = [
+        view[TURN] + turn - hung[key].turn
+        for source, view in found.items()
+        if (key := source_key(source)) in hung
+    ]
+    if np.cos(looked).sum() < 0:
+        turn += np.pi
     spots = np.stack(turned(spots, turn), 1)
-    hung = np.array([[*turned(view[[X, Y]], turn)] for view in found.values()])
+    hang = np.array([[*turned(view[[X, Y]], turn)] for view in found.values()])
     low, high = np.percentile(spots, [1, 99], axis=0)
-    left_top = np.minimum(low - AROUND, hung.min(0) - AROUND / 2)
-    right_bottom = np.maximum(high + AROUND, hung.max(0) + AROUND / 2)
+    left_top = np.minimum(low - AROUND, hang.min(0) - AROUND / 2)
+    right_bottom = np.maximum(high + AROUND, hang.max(0) + AROUND / 2)
     cameras = {}
-    for (source, view), at in zip(found.items(), hung - left_top, strict=True):
+    for (source, view), at in zip(found.items(), hang - left_top, strict=True):
         cameras[source_key(source)] = _kept_view(
             np.array([*view[:X], *at, view[TURN] + turn])
         )
@@ -291,7 +311,7 @@ def _picture(
         shown = np.nan_to_num(shown, nan=-columns).astype(np.float32)
         seen = cv2.remap(empty[source], shown, None, cv2.INTER_LINEAR)
         sharp = _sharp(view, spots)
-        weight = np.where(sharp >= SCALE_MIN, sharp, 0)[..., None] ** 4
+        weight = np.where(sharp >= SCALE_MIN, sharp, 0)[..., None] ** 8
         weight = weight * seen[..., 3:]
         colour += seen[..., :3] * weight
         total += weight

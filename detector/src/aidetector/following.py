@@ -17,6 +17,7 @@ from aidetector.adapters.individuals.embedding import (
 )
 from aidetector.adapters.individuals.exits import ExitFinder
 from aidetector.adapters.individuals.floors import Floors
+from aidetector.adapters.individuals.maps import Maps
 from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.readers import Finder, TextReader
 from aidetector.adapters.individuals.register import Register
@@ -157,6 +158,7 @@ class Following:
                 for configured, source in cameras
             },
             None if shared is None else Floors(shared, sources, self.register.floors()),
+            None if shared is None else Maps(shared, self.register.maps()),
         )
         for source in sources:
             self._followers.setdefault(source, follower)

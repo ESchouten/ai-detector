@@ -13,6 +13,7 @@ from threading import Lock
 from time import monotonic, sleep
 from uuid import uuid4
 
+import cv2
 import numpy as np
 from pydantic import BaseModel, ValidationError
 
@@ -32,10 +33,12 @@ from aidetector.adapters.individuals.records import (
     ExitsFile,
     Finding,
     Floor,
+    FloorMap,
     FloorsFile,
     Given,
     GraySeen,
     LastSeen,
+    MapsFile,
     Names,
     NamesFile,
     PlacesFile,
@@ -50,7 +53,7 @@ from aidetector.adapters.individuals.records import (
 from aidetector.adapters.individuals.scoring import NamedSighting, Vectors, usable
 from aidetector.adapters.individuals.work import Worker
 from aidetector.adapters.media import MediaError
-from aidetector.adapters.media.images import encode_jpeg
+from aidetector.adapters.media.images import encode_jpeg, encode_webp
 from aidetector.application.ports import IdentificationUnavailable
 from aidetector.configuration import IndividualsConfig
 
@@ -576,15 +579,59 @@ class Register:
 
     def keep_floor(self, first: str, second: str, floor: Floor | None) -> None:
         """Keep what a detector found, over the file as it is now: others
-        write theirs."""
+        write theirs. A map on which they share one goes when they do not."""
         try:
             floors = self.floors()
             floors.setdefault(first, {})[second] = floor
             self._write("floors.json", FloorsFile(floors=floors))
+            if floor is None:
+                maps = {
+                    name: drawn
+                    for name, drawn in self._maps().items()
+                    if not {first, second} <= drawn.cameras.keys()
+                }
+                self._write("maps.json", MapsFile(maps=maps))
         except OSError as error:
             raise IdentificationUnavailable(
                 f"Cannot keep the floors that cameras share: {error}"
             ) from error
+
+    def maps(self) -> list[tuple[FloorMap, Image | None]]:
+        """The maps of the floors that cameras share, with their pictures."""
+        return [
+            (drawn, cv2.imread(str(self._map_picture(name)), cv2.IMREAD_UNCHANGED))
+            for name, drawn in self._maps().items()
+        ]
+
+    def keep_map(self, drawn: FloorMap, picture: Image) -> None:
+        """Keep a map for the web application to show, instead of any other
+        with one of its cameras."""
+        name = min(drawn.cameras)
+        others = {
+            other: one
+            for other, one in self._maps().items()
+            if one.cameras.keys().isdisjoint(drawn.cameras)
+        }
+        try:
+            self.directory.mkdir(parents=True, exist_ok=True)
+            _replace(self._map_picture(name), encode_webp(picture))
+            self._write("maps.json", MapsFile(maps={**others, name: drawn}))
+        except OSError as error:
+            raise IdentificationUnavailable(
+                f"Cannot keep the map of a floor: {error}"
+            ) from error
+
+    def _maps(self) -> dict[str, FloorMap]:
+        try:
+            return self._read(MapsFile, "maps.json").maps
+        except ValidationError:
+            logger.warning(
+                "What was kept of the maps is not understood; drawing them again"
+            )
+            return {}
+
+    def _map_picture(self, name: str) -> Path:
+        return self.directory / f"map-{name}.webp"
 
     def flush(self) -> None:
         """Wait for what is read, saved and compared."""

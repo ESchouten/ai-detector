@@ -8,6 +8,8 @@ individuals/
 ├── seen.json                  written by the detector: who is on each camera now, and where each was last seen
 ├── exits.json                 written by the detector: per camera and place, what is counted to find its exit
 ├── floors.json                written by the detector: per two cameras, how the floor both see lies in their pictures
+├── maps.json                  written by the detector: the floors that cameras share, and how each looks at them
+├── map-<name>.webp            and each of those floors from above, while nobody is on it
 ├── thresholds.json            written by the detector: the naming thresholds it last set for a large gallery
 ├── agrigate.jsonl             written by the detector: what the farm service said and when, for diagnostics
 └── sightings/<sighting ID>/
@@ -210,6 +212,49 @@ class FloorsFile(BaseModel):
 
     version: Literal[1] = 1
     floors: dict[str, dict[str, Floor | None]] = {}
+
+
+class CameraView(BaseModel):
+    """How a camera hangs above the floor and looks at it, as `views.py` finds
+    it: its focal length in halves of its picture's width, how much its lens
+    bends lines, how far it looks down and hangs askew, its height, where on
+    the map it is, and which way it looks from there, clockwise from the
+    right. In metres and radians."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    focal: float
+    bend: float
+    tilt: float
+    roll: float
+    height: float
+    x: float
+    y: float
+    turn: float
+
+
+class FloorMap(BaseModel):
+    """A floor that some cameras of one detector see, from above."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # By their source keys.
+    cameras: dict[str, CameraView]
+    # How large it is, and an individual on it, in metres.
+    width: float
+    height: float
+    size: float
+    # From how many places that two cameras showed someone at it was made.
+    places: int
+
+
+class MapsFile(BaseModel):
+    """The floors that cameras share, by the name in that of its picture."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: Literal[1] = 1
+    maps: dict[str, FloorMap] = {}
 
 
 class CameraSeen(BaseModel):

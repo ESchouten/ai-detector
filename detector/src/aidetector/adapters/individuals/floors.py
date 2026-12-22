@@ -20,7 +20,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
-from itertools import combinations
+from itertools import combinations, compress
 from math import hypot, sqrt
 from operator import itemgetter
 
@@ -156,6 +156,9 @@ class Found:
     centres: tuple[Centres, Centres]
     usual: float
     spread: float
+    # Where the pairs of tracks were that the floor puts together, the clearest
+    # first, in rows of a middle and size in the one picture and in the other.
+    met: Numbers
 
     def alike(self, here: Sequence[_Walk], there: Sequence[_Walk]) -> Numbers:
         """What it says of every two that they look so much alike: the
@@ -222,8 +225,13 @@ def find(
         _together(here[one].places, there[other].places)
         for one, other in np.column_stack(np.unravel_index(clearest, clear.shape))
     ]
-    floor = _floor([pair for pair in pairs if len(pair)], near_max, known)
-    return Found(floor, centres, usual, spread)
+    pairs = [pair for pair in pairs if len(pair)]
+    floor = _floor(pairs, near_max, known)
+    met = np.empty((0, 6))
+    if floor is not None and pairs:
+        stay = _stay(floor, pairs, near_max)
+        met = np.concatenate([met, *compress(pairs, stay)])
+    return Found(floor, centres, usual, spread, met)
 
 
 def _together(one: Numbers, other: Numbers) -> Numbers:
@@ -390,6 +398,9 @@ class _Shared:
     # looked for next.
     found: Found | None = None
     next: float | None = None
+    # Where both last showed the same tracks often enough to say how they hang
+    # to each other: at night they may show too few.
+    met: Numbers | None = None
     pairs: dict[tuple[Track, Track], _Pair] = field(default_factory=dict)
 
 
@@ -481,6 +492,34 @@ class Floors:
             (first.here[row], second.here[column]) for row, column in np.argwhere(same)
         ]
 
+    def places(self) -> dict[str, Numbers]:
+        """Where the tracks of each camera were, the last ones last, in rows of
+        a middle and size."""
+        return {
+            source: np.concatenate(
+                [np.empty((0, 3)), *(one.places[:, 2:] for one in camera.walked())]
+            )
+            for source, camera in self._cameras.items()
+        }
+
+    def met(self) -> dict[tuple[str, str], Numbers]:
+        """Where every two cameras that share a floor showed the same tracks,
+        the clearest first, in rows of a middle and size in the picture of
+        each."""
+        return {
+            sources: shared.met
+            for sources, shared in self._shared.items()
+            if shared.met is not None
+        }
+
+    @property
+    def waiting(self) -> bool:
+        """Whether a floor is to be looked for now."""
+        return any(
+            shared.next is not None and self._now >= shared.next
+            for shared in self._shared.values()
+        )
+
     def due(self) -> tuple[tuple[str, str], Callable[[], Found | None]] | None:
         """Two cameras whose floor is to be looked for now, and how, which
         takes up to a few seconds."""
@@ -503,6 +542,8 @@ class Floors:
         if found is None:
             return None
         shared.found, before, shared.floor = found, shared.floor, found.floor
+        if found.floor is None or len(found.met) >= PLACES_MIN:
+            shared.met = None if found.floor is None else found.met
         if found.floor is before:
             return None
         if before is None or found.floor is None:

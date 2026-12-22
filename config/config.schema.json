@@ -80,11 +80,18 @@
           "exclusiveMinimum": 0,
           "title": "Sure Min",
           "type": "number"
+        },
+        "size": {
+          "description": "How large an individual is on a camera's picture, in metres: the square root of the area of its box. The map of the floor is drawn to this scale.",
+          "exclusiveMinimum": 0,
+          "title": "Size",
+          "type": "number"
         }
       },
       "required": [
         "near_max",
-        "sure_min"
+        "sure_min",
+        "size"
       ],
       "title": "CamerasConfig",
       "type": "object"

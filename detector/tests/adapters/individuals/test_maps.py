@@ -1,0 +1,190 @@
+"""Drawing the floor that cameras share from above."""
+
+from datetime import datetime, timedelta
+
+import cv2
+import numpy as np
+import pytest
+
+from aidetector.adapters.individuals.maps import Maps
+from aidetector.adapters.individuals.views import FOCAL, HEIGHT, in_picture, on_floor
+from aidetector.application.ports import source_key
+from aidetector.configuration import CamerasConfig
+from aidetector.domain.models import BoundingBox, Observation
+from tests.support.barn import (
+    FLOOR,
+    LEVEL,
+    camera,
+    met_on,
+    picture_of,
+    shown_on,
+    standing,
+)
+from tests.support.individuals import cow
+
+START = datetime(2026, 10, 1, 12)
+RULES = CamerasConfig(**cow()["cameras"])
+ONE, OTHER = "rtsp://one.invalid/stream", "rtsp://other.invalid/stream"
+CAMERAS = {
+    ONE: camera(tilt=35, height=3.5, x=-1, y=-1, turn=35),
+    OTHER: camera(tilt=30, height=3, x=15, y=0, turn=145),
+}
+RED = 40, 40, 200
+
+
+def painted(places):
+    """A floor that is greener to the right and bluer to the front."""
+    right, front = np.moveaxis(places / FLOOR, -1, 0)
+    return np.stack([60 + 140 * front, 60 + 140 * right, np.full_like(right, 90)], -1)
+
+
+def seen(view, after=0, stands=None, grey=False):
+    """What a camera shows so many seconds after the start, with a red cow
+    where one stands."""
+    picture = picture_of(view, painted)
+    boxes = []
+    if stands is not None:
+        height, width = picture.shape[:2]
+        [(x, y)] = in_picture(view, np.array([stands]), LEVEL) * width / 2
+        x, y = round(x + width / 2), round(y + height / 2)
+        boxes = [BoundingBox(x - 50, y - 50, x + 50, y + 50, "cow", 0.9)]
+        cv2.rectangle(picture, (x - 50, y - 50), (x + 50, y + 50), RED, cv2.FILLED)
+    if grey:
+        picture = np.repeat(picture[..., :1], 3, axis=2)
+    date = START + timedelta(seconds=after)
+    return Observation(date, picture, {}, tuple(boxes))
+
+
+def said(cameras, count=300, seed=0):
+    """Where so many cows were on two cameras, and where both show them."""
+    cows = standing(count, seed)
+    places = {source: shown_on(view, cows, seed) for source, view in cameras.items()}
+    one, other = cameras.values()
+    return places, {(ONE, OTHER): met_on(one, other, cows, seed)}
+
+
+def looking(cameras=CAMERAS, kept=(), **shown):
+    maps = Maps(RULES, kept)
+    for source, view in cameras.items():
+        maps.look(source, seen(view, **shown))
+    return maps
+
+
+def on_map(drawn, source, place):
+    """Where the map has a place, by where the camera shows that."""
+    view = np.array(list(drawn.cameras[source_key(source)].model_dump().values()))
+    view[[FOCAL, HEIGHT]] = np.log(view[[FOCAL, HEIGHT]])
+    shown = in_picture(CAMERAS[source], np.array([place], float), 0.0)
+    return on_floor(view, shown, 0.0)[0][0]
+
+
+def colour(drawn, picture, place):
+    x, y = on_map(drawn, ONE, place) * picture.shape[1] / drawn.width
+    return picture[round(y), round(x)]
+
+
+@pytest.mark.parametrize("place", [(4, 3), (7, 5), (10, 3)])
+def test_a_map_shows_the_floor_that_cameras_see(place):
+    [(drawn, picture)] = looking().draw(*said(CAMERAS))
+
+    assert drawn.width > drawn.height
+    assert picture.shape[0] / picture.shape[1] == pytest.approx(
+        drawn.height / drawn.width, abs=0.01
+    )
+    # Both cameras have it at the same place, in the colour that it is.
+    assert on_map(drawn, ONE, place) == pytest.approx(
+        on_map(drawn, OTHER, place), abs=0.4
+    )
+    *shown, solid = colour(drawn, picture, place)
+    assert solid == 255
+    assert shown == pytest.approx(painted(np.array(place)), abs=12)
+
+
+def test_nobody_is_on_the_map_who_stood_there():
+    place = 7, 5
+    maps = looking(stands=place)
+    for source, view in CAMERAS.items():
+        maps.look(source, seen(view, after=10, stands=(4, 3)))
+
+    [(drawn, picture)] = maps.draw(*said(CAMERAS))
+
+    *shown, solid = colour(drawn, picture, place)
+    assert solid == 255
+    assert shown == pytest.approx(painted(np.array(place)), abs=12)
+
+
+def test_a_map_stays_as_it_is_while_it_is_right():
+    maps = looking()
+    [(first, _)] = maps.draw(*said(CAMERAS))
+
+    [(second, _)] = maps.draw(*said(CAMERAS, seed=1))
+
+    assert second == first
+
+
+def test_a_map_is_made_better_with_many_more_places():
+    maps = looking()
+    [(first, _)] = maps.draw(*said(CAMERAS, count=60))
+
+    [(second, _)] = maps.draw(*said(CAMERAS, count=300))
+
+    assert second.places > 2 * first.places
+    assert second.cameras != first.cameras
+
+
+def test_the_map_of_a_camera_that_was_moved_is_made_anew():
+    maps = looking()
+    [(first, _)] = maps.draw(*said(CAMERAS))
+    moved = CAMERAS | {OTHER: camera(tilt=30, height=3, x=14, y=10, turn=-140)}
+
+    [(second, _)] = maps.draw(*said(moved))
+
+    assert second.cameras != first.cameras
+
+
+def test_cameras_that_do_not_agree_have_no_map():
+    places, met = said(CAMERAS)
+    rows = met[ONE, OTHER]
+    rows[:, 3:] = np.random.default_rng(0).permutation(rows[:, 3:])
+
+    assert list(looking().draw(places, met)) == []
+
+
+def test_there_is_no_map_before_every_camera_was_seen_in_colour():
+    maps = looking({ONE: CAMERAS[ONE]})
+    maps.look(OTHER, seen(CAMERAS[OTHER], grey=True))
+
+    assert list(maps.draw(*said(CAMERAS))) == []
+
+
+def test_what_an_earlier_run_drew_stays_where_somebody_stands_now():
+    place = 7, 5
+    kept = list(looking().draw(*said(CAMERAS)))
+
+    [(drawn, picture)] = looking(kept=kept, stands=place).draw(*said(CAMERAS))
+
+    assert drawn == kept[0][0]
+    assert colour(drawn, picture, place) == pytest.approx(
+        [*painted(np.array(place)), 255], abs=12
+    )
+
+
+def test_a_map_of_more_cameras_stays_until_the_others_are_heard_of():
+    """After a start at night, two of three cameras may show enough first."""
+    third = "rtsp://third.invalid/stream"
+    maps = looking(CAMERAS | {third: camera(tilt=30, x=7, y=11, turn=-90)})
+    places, met = said(CAMERAS)
+    cows = standing(300)
+    view = camera(tilt=30, x=7, y=11, turn=-90)
+    places[third] = shown_on(view, cows)
+    met[ONE, third] = met_on(CAMERAS[ONE], view, cows)
+    [(whole, picture)] = maps.draw(places, met)
+    assert len(whole.cameras) == 3
+
+    again = looking(kept=[(whole, picture)])
+    assert list(again.draw(*said(CAMERAS))) == []
+
+    # Until one of those two no longer sees that floor.
+    again.forget(source_key(ONE), source_key(third))
+    [(drawn, _)] = again.draw(*said(CAMERAS))
+    assert drawn.cameras.keys() == {source_key(ONE), source_key(OTHER)}

@@ -180,7 +180,9 @@ class Register:
             raise IdentificationUnavailable("Named sightings are invalid") from error
 
     def _merge(self) -> None:
-        self._names = Names.of(*self._said, self._provided or {})
+        names = Names.of(*self._said, self._provided or {})
+        if names != self._names:
+            self._names = names
 
     def _read[T: BaseModel](self, kind: type[T], name: str) -> T:
         """A file of the folder, or an empty one when there is none."""

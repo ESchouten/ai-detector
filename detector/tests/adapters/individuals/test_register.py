@@ -48,7 +48,9 @@ def test_a_persons_name_comes_before_a_providers(tmp_path):
     assert names.provided == {kept}
     assert names.discarded == {thrown}
     assert (names.person(own), names.person(kept)) == ("412", None)
-    # Nothing changed, so it is the same again.
+    # What was thrown away is gone too, and nothing else changed, so it is the
+    # same again.
+    register.flush()
     assert register.names(latest=True) is names
     assert nameless not in names.called
 

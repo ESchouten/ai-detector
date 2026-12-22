@@ -63,11 +63,13 @@ FINER = 12
 # A map puts two tracks together when they are at one place in this share of
 # those. It is a floor when it does so for so many of the pairs that are most
 # clearly more like each other than like anyone else, with so many places
-# between them: one place each says little of a map that is drawn from it.
+# between them: one place each says little of a map that is drawn from it. One
+# that is known is no longer when it does so for fewer.
 TOGETHER = 0.7
 CLEAREST = 30
 PAIRS_MIN = 10
 PLACES_MIN = 20
+KNOWN_MIN = 3
 # Two tracks are held to be one or not by the last places where they were both
 # seen. One where they rest counts again every minute, so many times.
 VOTES = 8
@@ -197,8 +199,8 @@ def find(
     known: Numbers | None,
 ) -> Found | None:
     """What two cameras' tracks say, with no floor when they share none, and
-    the one that is `known` when no other is better. None when there are too
-    few to compare."""
+    the one that is `known` while they do not contradict it. None when there
+    are too few to compare."""
     if not here or not there:
         return None
     centres = _centres(here), _centres(there)
@@ -237,20 +239,22 @@ def _floor(
     pairs: Sequence[Numbers], near_max: float, known: Numbers | None
 ) -> Numbers | None:
     """The map that puts most of these pairs of tracks together, if it does so
-    for enough of the clearest, which come first. The one `known` is as good
-    when it puts more of them together."""
+    for enough of the clearest, which come first. Otherwise the one `known`,
+    unless it does so for too few: then a camera was moved."""
     clearest = pairs[:CLEAREST]
     if len(clearest) < PAIRS_MIN:
-        return None
+        return known
     floor = _best(clearest, near_max)
     stay = _stay(floor, clearest, near_max)
     places = np.array([len(pair) for pair in clearest])
-    if stay.sum() < PAIRS_MIN or places[stay].sum() < PLACES_MIN:
-        return None
-    found = _finer(floor, pairs, near_max)
-    if known is not None:
-        found = max(found, _finer(known, pairs, near_max), key=itemgetter(1))
-    return found[0]
+    if stay.sum() >= PAIRS_MIN and places[stay].sum() >= PLACES_MIN:
+        floors = [floor] if known is None else [floor, known]
+        finer = (_finer(one, pairs, near_max) for one in floors)
+        return max(finer, key=itemgetter(1))[0]
+    if known is not None and len(clearest) == CLEAREST:
+        if _stay(known, clearest, near_max).sum() < KNOWN_MIN:
+            return None
+    return known
 
 
 def _best(pairs: Sequence[Numbers], near_max: float) -> Numbers:
@@ -492,23 +496,24 @@ class Floors:
 
     def learn(
         self, sources: tuple[str, str], found: Found | None
-    ) -> tuple[str, str, Floor] | None:
-        """Take in what came of looking for a floor; what to keep of it. One
-        that is known stays until another is found: at night there may be
-        nobody to find it by."""
+    ) -> tuple[str, str, Floor | None] | None:
+        """Take in what came of looking for a floor; what to keep of it from
+        now on, where that is something else."""
         shared = self._shared[sources]
         if found is None:
             return None
-        shared.found = found
-        if found.floor is None:
+        shared.found, before, shared.floor = found, shared.floor, found.floor
+        if found.floor is before:
             return None
-        if shared.floor is None:
+        if before is None or found.floor is None:
             logger.info(
-                "Cameras %s and %s see the same floor", *map(camera_id, sources)
+                "Cameras %s and %s %s",
+                *map(camera_id, sources),
+                "see the same floor" if before is None else "no longer see one floor",
             )
-        shared.floor = found.floor
         first, second = map(source_key, sources)
-        return first, second, found.floor.ravel().tolist()
+        kept = None if found.floor is None else found.floor.ravel().tolist()
+        return first, second, kept
 
 
 def _doubtful(apart: Numbers, near_max: float) -> NDArray[np.bool_]:

@@ -177,6 +177,16 @@ def test_a_floor_that_is_known_stays_while_there_is_nobody_to_find_it_by():
     assert Barn(floors, cows=3, seed=1).live(400) == {(0, 0), (1, 1), (2, 2)}
 
 
+def test_a_floor_that_cameras_no_longer_share_is_forgotten(caplog):
+    caplog.set_level("INFO")
+    barn = Barn(between(known()), strangers=True)
+    for _ in range(6):
+        barn.live(LOOKING)
+    [(*_, floor)] = barn.kept
+    assert floor is None
+    assert "no longer see one floor" in caplog.text
+
+
 def test_the_floor_of_a_camera_that_was_turned_is_found_again():
     floors = between(known())
     barn = Barn(floors, far=lambda place: (place[1], place[0]))

@@ -47,6 +47,9 @@ PLACES_COUNT = 60
 # This many times further off than usual, it is wrong, and no more so further.
 WRONG = 10
 STEPS_MAX = 60
+# How far the middle of an individual is above the floor, in its sizes: where
+# several stand and others lie, a little under half of one.
+MIDDLE = 0.4
 # How far off, in halves of a picture's width, what a camera has behind it is.
 NOWHERE = 5.0
 # Below the horizon by at least this much, a camera sees the floor.
@@ -128,7 +131,7 @@ def views(
     cameras' pairs to get from each to every other. If anything is straight, the
     walls run along x and y."""
     names = list(places)
-    level = size / 2
+    level = MIDDLE * size
 
     def misfit(all_views: Numbers) -> Numbers:
         by_name = dict(zip(names, all_views, strict=True))
@@ -233,13 +236,13 @@ def _start(
 ) -> dict[str, Numbers]:
     """Every camera as they usually are, at the height that makes individuals
     as large as they are, and beside the one it shares most places with."""
-    level = size / 2
+    level = MIDDLE * size
     found = {}
     for name, rows in places.items():
         view = np.array([*USUAL, 0.0, 0.0, 0.0, 0.0])
         _, far = on_floor(view, rows[:, :2], level)
         higher = size * np.exp(view[FOCAL]) / rows[:, 2] / far * (1 - level) + level
-        view[HEIGHT] = np.log(np.clip(np.median(higher), 2 * level, 20))
+        view[HEIGHT] = np.log(np.clip(np.median(higher), size, 20))
         found[name] = view
     placed = {next(iter(places))}
     while len(placed) < len(places):

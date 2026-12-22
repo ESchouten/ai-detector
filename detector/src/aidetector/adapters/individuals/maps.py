@@ -9,13 +9,13 @@ from datetime import datetime
 
 import cv2
 import numpy as np
-from numpy.typing import NDArray
 
 from aidetector.adapters.individuals.crops import Image, is_monochrome
 from aidetector.adapters.individuals.records import CameraView, FloorMap
 from aidetector.adapters.individuals.views import (
     FOCAL,
     HEIGHT,
+    MIDDLE,
     TURN,
     Numbers,
     X,
@@ -63,14 +63,6 @@ SIDE_MAX = 1400
 SCALE_MIN = 10
 # Barns are dark: half of a map is at least so light, of 255.
 LIGHT = 110
-# How far the middles of individuals may be above the floor, in their sizes,
-# and how much less alike two cameras may show it there for each size away from
-# half of one, squared. Marks on it are compared that are between so many
-# metres wide, in pictures of so many pixels to a metre.
-LEVELS = np.arange(0.2, 1.1, 0.025)
-LEVEL_UNUSUAL = 0.1
-MARKS = 0.16, 0.5
-MARKS_SCALE = 12
 
 
 class EmptyFloor:
@@ -192,7 +184,7 @@ class Maps:
                     source: _straight(picture) for source, picture in empty.items()
                 }
                 found = views(here, shared, straight, self._size)
-                if not self._right(found, shared, self._size / 2):
+                if not self._right(found, shared, MIDDLE * self._size):
                     logger.info(
                         "No map of cameras %s: none fits what they show",
                         ", ".join(map(camera_id, group)),
@@ -203,8 +195,7 @@ class Maps:
                     for kept, _ in self._kept
                     for source, view in kept.cameras.items()
                 }
-                level = _level(found, shared, empty, self._size)
-                drawn = _laid(found, here, self._size, level, known, hung)
+                drawn = _laid(found, here, self._size, known, hung)
                 before = None
             picture = _picture(drawn, empty, before)
             self._kept = [
@@ -256,11 +247,13 @@ def _straight(picture: Image) -> Numbers:
     ends = np.reshape(found, (-1, 2, 2))
     # Where it is not known how the floor looks, its picture has an edge too.
     known = cv2.erode(picture[..., 3], np.ones((9, 9), np.uint8))
-    columns, rows = np.moveaxis(ends.astype(int), -1, 0)
+    height, width = grey.shape
+    # An end can be found just outside the picture.
+    inside = np.clip(ends.astype(int), 0, [width - 1, height - 1])
+    columns, rows = np.moveaxis(inside, -1, 0)
     ends = ends[(known[rows, columns] > 0).all(1)]
     length = np.linalg.norm(ends[:, 1] - ends[:, 0], axis=1)
     ends = ends[np.argsort(-length)[:STRAIGHT_MAX]]
-    height, width = grey.shape
     # Pixels are counted by their middles.
     ends = ends + 0.5 - np.array([width, height]) / 2
     return (ends / (width / 2)).reshape(-1, 4)
@@ -295,18 +288,15 @@ def _laid(
     found: Mapping[str, Numbers],
     places: Mapping[str, Numbers],
     size: float,
-    level: float,
     known: int,
     hung: Mapping[str, CameraView],
 ) -> FloorMap:
     """The map of cameras that see it like this, around where individuals were
     and the cameras hang, with its walls along its sides: turned as the one
-    before was, on which the cameras `hung`, or else so that it is wide. Their
-    middles are at `level`, and half a size above where the views have the
-    floor."""
+    before was, on which the cameras `hung`, or else so that it is wide."""
     seen = []
     for source, view in found.items():
-        there, _ = on_floor(view, places[source][:, :2], size / 2)
+        there, _ = on_floor(view, places[source][:, :2], MIDDLE * size)
         seen.append(there[_sharp(view, there) >= SCALE_MIN])
     spots = np.concatenate(seen)
     across, down = np.ptp(np.percentile(spots, [1, 99], axis=0), axis=0)
@@ -326,9 +316,8 @@ def _laid(
     right_bottom = np.maximum(high + AROUND, hang.max(0) + AROUND / 2)
     cameras = {}
     for (source, view), at in zip(found.items(), hang - left_top, strict=True):
-        high = np.log(np.exp(view[HEIGHT]) - size / 2 + level)
         cameras[source_key(source)] = _kept_view(
-            np.array([*view[:HEIGHT], high, *at, view[TURN] + turn])
+            np.array([*view[: HEIGHT + 1], *at, view[TURN] + turn])
         )
     width, height = (right_bottom - left_top).tolist()
     return FloorMap(
@@ -336,51 +325,9 @@ def _laid(
         width=width,
         height=height,
         size=size,
-        level=level,
+        level=MIDDLE * size,
         places=known,
     )
-
-
-def _level(
-    found: Mapping[str, Numbers],
-    met: Mapping[tuple[str, str], Numbers],
-    empty: Mapping[str, Image],
-    size: float,
-) -> float:
-    """How far the middles of individuals are above the floor: so far that the
-    cameras that share it show it most alike. The views have them at half a
-    size, whatever it is."""
-
-    def marks(
-        source: str, spots: Numbers, level: float
-    ) -> tuple[Numbers, NDArray[np.bool_]]:
-        view = found[source]
-        seen = _from_above(empty[source], view, spots, size / 2 - level)
-        there = (seen[..., 3] == 255) & (_sharp(view, spots) >= MARKS_SCALE)
-        weight = there.astype(np.float32)
-        # The light differs between cameras by a factor.
-        light = np.log(cv2.cvtColor(seen, cv2.COLOR_BGRA2GRAY) + np.float32(8))
-        fine, coarse = (
-            cv2.GaussianBlur(light * weight, (0, 0), width * MARKS_SCALE)
-            / np.maximum(cv2.GaussianBlur(weight, (0, 0), width * MARKS_SCALE), 1e-3)
-            for width in MARKS
-        )
-        return fine - coarse, there
-
-    alike = -LEVEL_UNUSUAL * (LEVELS - 0.5) ** 2
-    for (one, other), places in met.items():
-        shared, _ = on_floor(found[one], places[:, :2], size / 2)
-        low, high = np.percentile(shared, [1, 99], axis=0) + [[-AROUND], [AROUND]]
-        columns, rows = np.ceil((high - low) * MARKS_SCALE)
-        spots = np.stack(np.meshgrid(np.arange(columns), np.arange(rows)), -1)
-        spots = low + spots / MARKS_SCALE
-        for index, level in enumerate(LEVELS * size):
-            here, seen = marks(one, spots, level)
-            there, also = marks(other, spots, level)
-            here, there = here[seen & also], there[seen & also]
-            size_of_both = np.sqrt((here @ here) * (there @ there))
-            alike[index] += here @ there / max(size_of_both, 1e-9) / len(met)
-    return float(LEVELS[alike.argmax()] * size)
 
 
 def _from_above(picture: Image, view: Numbers, spots: Numbers, level: float) -> Image:

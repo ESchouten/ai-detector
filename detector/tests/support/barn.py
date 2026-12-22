@@ -6,7 +6,7 @@ from aidetector.adapters.individuals.views import in_picture, on_floor
 
 # How large its cows are, in metres, and how high their middles.
 SIZE = 1.6
-LEVEL = SIZE / 2
+LEVEL = 0.4 * SIZE
 FLOOR = 14, 9
 # Of every camera's picture, the height for its width.
 RATIO = 3 / 4
@@ -50,12 +50,12 @@ def met_on(one, other, cows, seed=0):
     return np.hstack([here, there])[seen & seen_there]
 
 
-def picture_of(view, painted, width=320, level=0.0):
-    """What a camera shows of a floor at this level on which `painted` gives the
-    colour of each place, and black where that is not floor."""
+def picture_of(view, painted, width=320):
+    """What a camera shows of a floor on which `painted` gives the colour of each
+    place, and black where that is not floor."""
     height = round(width * RATIO)
     points = np.stack(np.meshgrid(np.arange(width), np.arange(height)), -1)
     points = (points + 0.5 - (width / 2, height / 2)) / (width / 2)
-    places, _ = on_floor(view, points, level)
+    places, _ = on_floor(view, points, 0.0)
     inside = ((places >= 0) & (places < FLOOR)).all(-1)
     return np.where(inside[..., None], painted(places), 0).astype(np.uint8)

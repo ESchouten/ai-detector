@@ -132,6 +132,8 @@ class Track:
         # that recognises sees them, which are all of colour or all infrared.
         self.looked = seen
         self.looks: list[Vectors] = []
+        # How many looks in a row showed another.
+        self.strange = 0
         self.infrared: bool | None = None
         self.evidence: Evidence | None = None
         self.visit: Visit | None = None

@@ -97,6 +97,9 @@ FORGOTTEN = 600.0
 # spread over a long track and do not become ever more.
 LOOKING = 2.0
 LOOKS = 32
+# After so many looks in a row that show one that is not there itself, a
+# tracker's number is on that one.
+WENT_OVER = 3
 # What the readers read on a track is written at most every so many seconds.
 KEEPING = 30.0
 # Seconds of source time between two times it is written who is on a camera,
@@ -312,6 +315,8 @@ class TrackIdentifier:
             return
         else:
             every = max(LOOKING, (now - track.first).total_seconds() / LOOKS)
+        if track.strange:
+            every = LOOKING
         waited = (now - track.looked).total_seconds() >= every
         if not waited or not self.register.worker.free:
             return
@@ -349,8 +354,8 @@ class TrackIdentifier:
         with self._lock:
             if track.infrared not in (None, seen.infrared):
                 return
-            others = [
-                other.sighting.vectors
+            others = {
+                other: nearest([other.sighting.vectors], look)
                 for other in track.beside
                 if other.sighting is not None
                 and other.sighting.whole
@@ -359,9 +364,13 @@ class TrackIdentifier:
                     other.someone.name is None
                     or other.someone.name != track.someone.name
                 )
-            ]
-            if track.looks and nearest(others, look) > nearest(track.looks, look):
-                return
+            }
+            if track.looks and others:
+                likest = max(others, key=others.__getitem__)
+                if others[likest] > nearest(track.looks, look):
+                    self._doubt(track, likest, seen.moment)
+                    return
+            track.strange = 0
             track.infrared = seen.infrared
             if whole:
                 track.looks.append(look)
@@ -369,6 +378,31 @@ class TrackIdentifier:
             self._go_on(track.camera)
         if visit is not None:
             visit.take(seen, look, self.register)
+
+    def _doubt(self, track: Track, other: Track, moment: datetime) -> None:
+        """Take in that a track looks like another one. That says little while
+        the other is there and looks like itself. Else the number is on the
+        other, and the two numbers have changed places."""
+        itself = any(
+            one.camera == track.camera and one.last >= moment and not one.strange
+            for one in other.someone.tracks
+        )
+        track.strange = 1 if itself else track.strange + 1
+        camera = self._cameras[track.camera]
+        if track.strange < WENT_OVER or camera.numbered.get(track.number) is not track:
+            return
+        logger.info(
+            "Number %d on camera %s went from one individual to that of %d",
+            track.number,
+            camera_id(track.camera),
+            other.number,
+        )
+        track.number, other.number = other.number, track.number
+        camera.numbered |= {track.number: track, other.number: other}
+        track.strange = other.strange = 0
+        other.last = max(other.last, moment)
+        self._changed(track.someone)
+        self._changed(other.someone)
 
     def _go_on(self, source: str) -> None:
         """Join the new tracks on a camera with those that were lost where

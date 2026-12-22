@@ -290,7 +290,7 @@ def test_a_number_that_jumps_to_a_neighbour_teaches_nothing_wrong(tmp_path):
     assert before is not None and before.name == "412"
     # The tracker's number 1 moves to the cow that was beside it.
     watch(identifier, range(8, 30), [(1, "233", PLACES[1])])
-    assert who(identifier, 1) == before
+    assert called(identifier, 1) == "233"
 
 
 def test_looks_at_a_track_stay_spread_over_all_its_time(tmp_path, monkeypatch):

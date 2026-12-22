@@ -3745,6 +3745,7 @@ msgid "A picture to name no longer exists. Reload the page."
 msgstr "A picture to name no longer exists. Reload the page."
 
 #: src/routes/(admin)/identities/[sighting]/[picture]/+server.ts
+#: src/routes/(admin)/streams/maps/[picture]/+server.ts
 msgid "Picture not found."
 msgstr "Picture not found."
 
@@ -4688,3 +4689,7 @@ msgstr "A name an individual carries on itself, such as the number on an ear tag
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Could not save the change. Try again."
 msgstr "Could not save the change. Try again."
+
+#: src/lib/components/barn-map.svelte
+msgid "The floor that these cameras see, from above"
+msgstr "The floor that these cameras see, from above"

@@ -6,7 +6,7 @@ from random import Random
 import numpy as np
 import pytest
 
-from aidetector.adapters.individuals.floors import Floors, fitted
+from aidetector.adapters.individuals.floors import Floors, Found, fitted
 from aidetector.adapters.individuals.tracks import Track
 from aidetector.application.ports import source_key
 from aidetector.configuration import CamerasConfig
@@ -169,6 +169,28 @@ def test_the_floor_is_kept_for_the_next_run():
     [(first, second, floor)] = barn.kept
     assert (first, second) == (source_key(FAR), source_key(NEAR))
     assert Barn(between(floor)).live(400)
+
+
+def test_where_two_cameras_showed_the_same_cows_is_known_with_their_floor():
+    floors = between()
+    barn = Barn(floors)
+    assert floors.met() == {}
+    barn.live(LOOKING)
+    # The far camera is the first of the two: by their addresses.
+    [((first, second), rows)] = floors.met().items()
+    assert (first, second) == (FAR, NEAR)
+    seen = np.array([from_there(place) for place in rows[:, 3:5]])
+    assert np.median(np.abs(rows[:, :2] - seen)) < 0.01
+    assert floors.places()[NEAR].shape[1] == 3
+
+    # At night there may be too few to say it anew, and a camera can be moved.
+    floor = np.array(known()).reshape(2, 3, 3)
+    looks = {None: np.zeros(32)}
+    for found, left in ((floor, rows.tolist()), (None, None)):
+        few = Found(found, (looks, looks), 0, 1, rows[:3])
+        floors.learn((FAR, NEAR), few)
+        met = floors.met().get((FAR, NEAR))
+        assert (None if met is None else met.tolist()) == left
 
 
 def test_a_floor_that_is_known_stays_while_there_is_nobody_to_find_it_by():

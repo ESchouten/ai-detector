@@ -41,6 +41,7 @@ from aidetector.adapters.individuals.crops import (
 )
 from aidetector.adapters.individuals.floors import Floors, Found
 from aidetector.adapters.individuals.galleries import Known
+from aidetector.adapters.individuals.maps import Maps
 from aidetector.adapters.individuals.naming import Asked, decide
 from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.readers import (
@@ -138,9 +139,9 @@ class _Camera:
 class TrackIdentifier:
     """One detector's view of the register: a tracker's numbers mean nothing
     elsewhere. `places` are the places marked on each source, `reading` the
-    readers that read its pictures, all of them unless given, and `floors`
-    what its cameras both see. Its tracks belong to the lock; whatever takes
-    time runs on the register's threads without it."""
+    readers that read its pictures, all of them unless given, `floors` what its
+    cameras both see and `maps` how that is drawn. Its tracks belong to the
+    lock; whatever takes time runs on the register's threads without it."""
 
     def __init__(
         self,
@@ -148,11 +149,13 @@ class TrackIdentifier:
         places: Mapping[str, Sequence[ProviderPlace[Track]]] | None = None,
         reading: Mapping[str, Collection[str]] | None = None,
         floors: Floors | None = None,
+        maps: Maps | None = None,
     ):
         self.register = register
         self._places = places or {}
         self._reading = reading
         self._floors = floors
+        self._maps = maps
         self._finding: Future[None] | None = None
         self._cameras: dict[str, _Camera] = {}
         self._names = Names()
@@ -691,6 +694,8 @@ class TrackIdentifier:
         camera."""
         if self._floors is None:
             return
+        if self._maps is not None:
+            self._maps.look(camera.source, observation)
         places = dict(zip(seen, _places(observation, seen.values()), strict=True))
         for one, other in self._floors.watch(camera.source, observation.date, places):
             if join(one, other):
@@ -712,12 +717,23 @@ class TrackIdentifier:
     def _find_floor(
         self, sources: tuple[str, str], find: Callable[[], Found | None]
     ) -> None:
+        """Look for the floor of two cameras, and once that was done for all,
+        draw them."""
         found = find()
         with self._lock:
             assert self._floors is not None
             floor = self._floors.learn(sources, found)
+            waiting = self._floors.waiting
+            places, met = self._floors.places(), self._floors.met()
         if floor is not None:
             self.register.keep_floor(*floor)
+        if self._maps is None:
+            return
+        if floor is not None and floor[2] is None:
+            self._maps.forget(*floor[:2])
+        if not waiting:
+            for drawn, picture in self._maps.draw(places, met):
+                self.register.keep_map(drawn, picture)
 
     # Who they are
 

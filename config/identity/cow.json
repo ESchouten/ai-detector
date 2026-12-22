@@ -21,7 +21,8 @@
         },
         "cameras": {
             "near_max": 0.5,
-            "sure_min": 6
+            "sure_min": 6,
+            "size": 1.6
         },
         "providers": {
             "departure": {

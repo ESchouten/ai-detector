@@ -7,6 +7,7 @@ from itertools import pairwise
 import numpy as np
 
 from aidetector.adapters.individuals.floors import Floors, Found
+from aidetector.adapters.individuals.maps import Maps
 from aidetector.adapters.individuals.tracking import InsideIdentifier, TrackIdentifier
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import camera_id, source_key
@@ -34,6 +35,7 @@ from tests.adapters.individuals.helpers import (
     watch,
     who,
 )
+from tests.support import barn
 from tests.support.individuals import cow
 
 EVERYONE = [(track, coat, PLACES[track - 1]) for track, coat in enumerate(COATS, 1)]
@@ -536,7 +538,7 @@ def test_a_floor_that_is_found_is_used_and_kept_for_the_next_run(tmp_path, monke
     floors = Floors(CamerasConfig(**cow()["cameras"]), (SOURCE, OTHER), {})
     sources = OTHER, SOURCE
     looks = {None: np.zeros(4)}
-    found = Found(np.reshape(SAME, (2, 3, 3)), (looks, looks), 0, 1)
+    found = Found(np.reshape(SAME, (2, 3, 3)), (looks, looks), 0, 1, np.empty((0, 6)))
     due = iter([(sources, lambda: found)])
     monkeypatch.setattr(floors, "due", lambda: next(due, None))
     identifier = TrackIdentifier(register, floors=floors)
@@ -546,6 +548,28 @@ def test_a_floor_that_is_found_is_used_and_kept_for_the_next_run(tmp_path, monke
     walk(identifier, range(5, 14), dict.fromkeys(sources, [(1, "412")]))
     say(register, {who(identifier, 1).sighting: "412"})
     assert called(identifier, 1, OTHER) == "412"
+
+
+def test_a_floor_that_is_found_is_drawn_for_the_web_application(tmp_path, monkeypatch):
+    register = register_of(tmp_path)
+    rules = CamerasConfig(**cow()["cameras"])
+    floors = Floors(rules, (SOURCE, OTHER), {})
+    sources = OTHER, SOURCE
+    looks = {None: np.zeros(4)}
+    met = barn.met_on(
+        barn.camera(tilt=35, x=-1, y=-1, turn=35),
+        barn.camera(tilt=30, x=15, turn=145),
+        barn.standing(300),
+    )
+    found = Found(np.reshape(SAME, (2, 3, 3)), (looks, looks), 0, 1, met)
+    due = iter([None] * 15 + [(sources, lambda: found)])
+    monkeypatch.setattr(floors, "due", lambda: next(due, None))
+    identifier = TrackIdentifier(register, floors=floors, maps=Maps(rules, []))
+    for source in sources:
+        watch(identifier, 8, [(1, "412", PLACES[1])], source)
+    [(drawn, picture)] = register.maps()
+    assert drawn.cameras.keys() == set(map(source_key, sources))
+    assert picture is not None
 
 
 def test_what_is_said_of_one_on_one_camera_holds_on_the_others(tmp_path):

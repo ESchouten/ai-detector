@@ -8,7 +8,9 @@ import pytest
 from aidetector.adapters.individuals import register as register_module
 from aidetector.adapters.individuals.records import (
     CameraSeen,
+    CameraView,
     Finding,
+    FloorMap,
     Given,
 )
 from aidetector.application.ports import IdentificationUnavailable
@@ -46,7 +48,9 @@ def test_a_persons_name_comes_before_a_providers(tmp_path):
     assert names.provided == {kept}
     assert names.discarded == {thrown}
     assert (names.person(own), names.person(kept)) == ("412", None)
-    # Nothing changed, so it is the same again.
+    # What was thrown away is gone too, and nothing else changed, so it is the
+    # same again.
+    register.flush()
     assert register.names(latest=True) is names
     assert nameless not in names.called
 
@@ -273,6 +277,7 @@ def test_a_failing_disk_is_told(tmp_path, monkeypatch):
         lambda: register.keep_tallies("camera", {"Robot 1": (2, 1)}),
         lambda: register.keep_finding("camera", "Robot 1", Finding()),
         lambda: register.keep_floor("a", "b", None),
+        lambda: register.keep_map(floor_map("a", "b"), DRAWN),
     ):
         with pytest.raises(IdentificationUnavailable, match="No space left"):
             failing()
@@ -291,12 +296,64 @@ def test_what_was_found_is_kept_beside_what_others_found(tmp_path):
     assert register.floors() == {"a": {"b": None, "c": [2.0] * 18}}
 
 
+def floor_map(*cameras):
+    view = CameraView(
+        focal=1.2, bend=-0.1, tilt=0.5, roll=0, height=3, x=1, y=2, turn=0
+    )
+    return FloorMap(
+        cameras=dict.fromkeys(cameras, view),
+        width=12,
+        height=8,
+        size=1.6,
+        level=0.8,
+        places=20,
+    )
+
+
+# A floor that is see-through on its left.
+DRAWN = np.full((16, 24, 4), 200, np.uint8)
+DRAWN[:, :12, 3] = 0
+
+
+def test_a_map_is_kept_with_its_picture(tmp_path):
+    register = register_of(tmp_path)
+    assert register.maps() == []
+    register.keep_map(floor_map("b", "a"), DRAWN)
+
+    [(kept, picture)] = register_of(tmp_path).maps()
+
+    assert kept == floor_map("a", "b")
+    assert (register.directory / "map-a.webp").is_file()
+    assert picture is not None
+    assert picture[:, :, 3].tolist() == DRAWN[:, :, 3].tolist()
+
+
+def test_a_camera_is_on_one_map(tmp_path):
+    register = register_of(tmp_path)
+    register.keep_map(floor_map("a", "b"), DRAWN)
+    register.keep_map(floor_map("d", "e"), DRAWN)
+    register.keep_map(floor_map("b", "c"), DRAWN)
+    assert {frozenset(kept.cameras) for kept, _ in register.maps()} == {
+        frozenset("bc"),
+        frozenset("de"),
+    }
+
+
+def test_a_map_goes_when_its_cameras_share_no_floor_any_more(tmp_path):
+    register = register_of(tmp_path)
+    register.keep_map(floor_map("a", "b"), DRAWN)
+    register.keep_floor("a", "c", None)
+    assert len(register.maps()) == 1
+    register.keep_floor("a", "b", None)
+    assert register.maps() == []
+
+
 def test_what_was_found_and_is_not_understood_is_found_again(tmp_path):
     register = register_of(tmp_path)
     register.directory.mkdir()
-    for name in ("exits.json", "floors.json", "seen.json", "thresholds.json"):
-        (register.directory / name).write_text('{"version": 9}')
+    for name in ("exits", "floors", "maps", "seen", "thresholds"):
+        (register.directory / f"{name}.json").write_text('{"version": 9}')
     again = register_of(tmp_path)
-    assert (again.findings(), again.floors()) == ({}, {})
+    assert (again.findings(), again.floors(), again.maps()) == ({}, {}, [])
     again.keep_seen("a" * 12, snapshot())
     assert content(again, "seen.json")["version"] == 1

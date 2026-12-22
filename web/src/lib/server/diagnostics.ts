@@ -62,7 +62,7 @@ function diagnosticRedactor(...documents: unknown[]) {
 
 type DiagnosticRedactor = ReturnType<typeof diagnosticRedactor>;
 
-const INDIVIDUAL_JSON_FILES = ['exits.json', 'places.json', 'floors.json'] as const;
+const INDIVIDUAL_JSON_FILES = ['exits.json', 'places.json', 'floors.json', 'maps.json'] as const;
 const INDIVIDUAL_JSONL_FILES = ['agrigate.jsonl', 'agrigate.jsonl.1'] as const;
 
 function redactJsonl(content: string, redact: DiagnosticRedactor): string {

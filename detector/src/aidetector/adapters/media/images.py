@@ -40,14 +40,21 @@ def shrink_image(image: Image, width_max: int) -> Image:
 
 
 def encode_jpeg(image: Image, quality: int = 95) -> bytes:
+    return _encoded(image, "JPEG", cv2.IMWRITE_JPEG_QUALITY, quality)
+
+
+def encode_webp(image: Image, quality: int = 80) -> bytes:
+    """A picture that can be see-through in places, unlike a JPEG."""
+    return _encoded(image, "WebP", cv2.IMWRITE_WEBP_QUALITY, quality)
+
+
+def _encoded(image: Image, kind: str, setting: int, quality: int) -> bytes:
     try:
-        success, encoded = cv2.imencode(
-            ".jpg", image, (cv2.IMWRITE_JPEG_QUALITY, quality)
-        )
+        success, encoded = cv2.imencode(f".{kind.lower()}", image, (setting, quality))
     except cv2.error as error:
-        raise MediaError("JPEG encoding failed") from error
+        raise MediaError(f"{kind} encoding failed") from error
     if not success:
-        raise MediaError("JPEG encoding failed")
+        raise MediaError(f"{kind} encoding failed")
     return encoded.tobytes()
 
 

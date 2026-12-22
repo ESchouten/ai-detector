@@ -3771,6 +3771,7 @@ msgid "A picture to name no longer exists. Reload the page."
 msgstr "Фото для присвоения имени больше не существует. Обновите страницу."
 
 #: src/routes/(admin)/identities/[sighting]/[picture]/+server.ts
+#: src/routes/(admin)/streams/maps/[picture]/+server.ts
 msgid "Picture not found."
 msgstr "Фото не найдено."
 
@@ -4728,3 +4729,7 @@ msgstr "Имя, которое особь носит на себе, наприм
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Could not save the change. Try again."
 msgstr "Не удалось сохранить изменение. Попробуйте ещё раз."
+
+#: src/lib/components/barn-map.svelte
+msgid "The floor that these cameras see, from above"
+msgstr "Пол, который видят эти камеры, сверху"

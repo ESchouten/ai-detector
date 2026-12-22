@@ -3745,6 +3745,7 @@ msgid "A picture to name no longer exists. Reload the page."
 msgstr "Een foto die je wilt benoemen bestaat niet meer. Laad de pagina opnieuw."
 
 #: src/routes/(admin)/identities/[sighting]/[picture]/+server.ts
+#: src/routes/(admin)/streams/maps/[picture]/+server.ts
 msgid "Picture not found."
 msgstr "Foto niet gevonden."
 
@@ -4688,3 +4689,7 @@ msgstr "Een naam die een individu zelf draagt, zoals het nummer op een oormerk, 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Could not save the change. Try again."
 msgstr "De wijziging kon niet worden opgeslagen. Probeer het opnieuw."
+
+#: src/lib/components/barn-map.svelte
+msgid "The floor that these cameras see, from above"
+msgstr "De vloer die deze camera’s zien, van bovenaf"

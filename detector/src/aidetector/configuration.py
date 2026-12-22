@@ -468,6 +468,11 @@ class CamerasConfig(_ConfigModel):
         "One place where they are together adds at most 2, and what they look "
         "like at most 6."
     )
+    size: Annotated[float, Field(gt=0)] = Field(
+        description="How large an individual is on a camera's picture, in "
+        "metres: the square root of the area of its box. The map of the floor "
+        "is drawn to this scale."
+    )
 
 
 class ReaderConfig(_ConfigModel):

@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { command, query } from '$app/server';
 import * as v from 'valibot';
+import type { BarnMap } from '$lib/barn-map';
 import {
 	AGRIGATE_ADDRESS,
 	identityInput,
@@ -138,6 +139,29 @@ export const getSeenAcross = query(async (): Promise<SeenAcross> => {
 		),
 		suspects: await individuals.suspects(seen.suspects)
 	};
+});
+
+/** The floors that two or more cameras share, for the live page to show who is where on them. */
+export const getBarnMaps = query(async (): Promise<BarnMap[]> => {
+	const [{ app, config }, maps, found] = await Promise.all([
+		configuration.read(),
+		individuals.maps(),
+		individuals.exits()
+	]);
+	const marked = config.individuals?.providers?.agrigate?.exits ?? {};
+	const places = providerPlaces([], app.streams, marked, found, {});
+	return maps
+		.map(({ cameras, ...map }) => ({
+			...map,
+			cameras: app.streams.flatMap(({ id, source, label = 'Camera' }) => {
+				const view = cameras[sourceKey(source, DATA_DIRECTORY)];
+				const exits = places.flatMap(({ name, cameras: on }) =>
+					on[id]?.exit ? [{ name, at: on[id].exit }] : []
+				);
+				return view ? [{ id, label, view, exits }] : [];
+			})
+		}))
+		.filter(({ cameras }) => cameras.length > 1);
 });
 
 /** How many pictures an export of the named identities holds. */

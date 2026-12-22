@@ -132,8 +132,10 @@ class Track:
         # that recognises sees them, which are all of colour or all infrared.
         self.looked = seen
         self.looks: list[Vectors] = []
-        # How many looks in a row showed another.
-        self.strange = 0
+        # The looks since it is where a neighbour was lost, until it is clear
+        # which of the two they show, and when those were lost for which it is.
+        self.doubtful: list[Vectors] = []
+        self.settled: dict[Track, datetime] = {}
         self.infrared: bool | None = None
         self.evidence: Evidence | None = None
         self.visit: Visit | None = None

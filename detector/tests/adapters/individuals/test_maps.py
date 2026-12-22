@@ -125,6 +125,19 @@ def test_a_dark_barn_is_lighter_on_its_map():
     )
 
 
+def test_what_is_on_a_dull_floor_stands_out_on_its_map():
+    def dull(places):
+        return painted(places) * 0.8 + slatted(places) * 0.2
+
+    [(drawn, picture)] = looking(floor=dull).draw(*said(CAMERAS))
+
+    # In the middle of a slit, and between two.
+    places = [(6.6, 5), (7.23, 5)]
+    slit, beside = (colour(drawn, picture, place)[:3].mean() for place in places)
+    was = np.subtract(*(dull(np.array(place)).mean() for place in places[::-1]))
+    assert beside - slit > 1.2 * was
+
+
 def test_what_is_straight_may_run_out_of_the_picture():
     [(drawn, _)] = looking(floor=slatted).draw(*said(CAMERAS))
 

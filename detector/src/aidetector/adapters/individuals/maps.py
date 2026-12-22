@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 # Somebody who lies there for hours is missed now and then, so a pixel is free
 # after so many pictures in a row without anybody.
 LOOKING = 10.0
-WIDTH = 960
+WIDTH = 1280
 STEP = 2
 FREE = 30
 # A camera is placed by at most so many of the last places where individuals
@@ -60,9 +60,13 @@ FADING = 0.4
 SCALE = 50
 SIDE_MAX = 1400
 # What a camera shows in fewer pixels to a metre is only streaks.
-SCALE_MIN = 10
-# Barns are dark: half of a map is at least so light, of 255.
+SCALE_MIN = 13
+# Barns are dark: half of a map is at least so light, of 255. And a floor is
+# dull: what is on it is made to stand out by at most so much, in tiles of so
+# many metres.
 LIGHT = 110
+CONTRAST = 1.5
+CONTRAST_TILE = 4
 
 
 class EmptyFloor:
@@ -366,6 +370,16 @@ def _picture(
     inside = cv2.distanceTransform(known.astype(np.uint8), cv2.DIST_L2, 3)
     solid = np.minimum(inside / (FADING * scale), 1)
     picture = (np.dstack([colour, solid]) * 255).round().astype(np.uint8)
+    picture[..., :3] = _clearer(picture[..., :3], CONTRAST_TILE * scale)
     if before is None or before.shape != picture.shape:
         return picture
     return np.where(picture[..., 3:] < before[..., 3:], before, picture)
+
+
+def _clearer(picture: Image, tile: float) -> Image:
+    """A picture in which what is light and dark in each tile stands out."""
+    height, width = picture.shape[:2]
+    tiles = max(1, round(width / tile)), max(1, round(height / tile))
+    light = cv2.cvtColor(picture, cv2.COLOR_BGR2LAB)
+    light[..., 0] = cv2.createCLAHE(CONTRAST, tiles).apply(light[..., 0])
+    return cv2.cvtColor(light, cv2.COLOR_LAB2BGR)

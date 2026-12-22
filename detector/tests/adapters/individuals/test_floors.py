@@ -152,6 +152,45 @@ def test_cows_on_one_straight_walkway_say_where_it_lies_too():
     assert walk(floors, 500, {"a": along}, {"b": back}) == both("a", "b")
 
 
+def in_strip(random):
+    """Where a cow is as she crosses a strip far from both cameras."""
+    begin, end = random.choice([(0.6, 0.95), (0.95, 0.6)])
+    y = random.uniform(0.05, 0.25)
+    return [(begin + (end - begin) * along / WALK, y) for along in range(WALK)]
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_a_thin_strip_far_away_is_a_floor_two_cameras_share_too(seed):
+    random = Random(seed)
+    floors = between()
+    for time in range(60):
+        # Both see one cow cross the strip, but only roughly where, and each
+        # sees another elsewhere that sets off in her own time.
+        shared = in_strip(random)
+        x, y = random.gauss(0, 0.03), random.gauss(0, 0.03)
+        roughly = [(there[0] + x, there[1] + y) for there in map(from_there, shared)]
+        ways = [
+            (source, track, begin, way)
+            for source, strip in ((NEAR, shared), (FAR, roughly))
+            for track, begin, way in (
+                ("strip", 0, strip),
+                (time, random.randint(0, 8), crossing(random)),
+            )
+        ]
+        for second in range(WALK + 8):
+            for source in (NEAR, FAR):
+                standing = {
+                    track: way[second - begin]
+                    for camera, track, begin, way in ways
+                    if camera == source and 0 <= second - begin < WALK
+                }
+                floors.watch(source, at(30 * time + second), standing)
+            look(floors)
+    here = in_strip(random)
+    there = [from_there(place) for place in here]
+    assert walk(floors, 1800, {"a": here}, {"b": there}) == both("a", "b")
+
+
 def test_the_floor_is_kept_for_the_next_run():
     floors = between()
     random = Random(1)
@@ -172,7 +211,7 @@ def test_the_floor_of_a_camera_that_was_turned_is_found_again():
     floors = between()
     begin = crowd(floors, 0, 20)
     assert walk(floors, begin, {"a": WAY}, {"b": THERE}) == both("a", "b")
-    begin = crowd(floors, begin + 20, 75, far=lambda place: (place[1], place[0]))
+    begin = crowd(floors, begin + 20, 70, far=lambda place: (place[1], place[0]))
     assert walk(floors, begin, {"c": WAY}, {"d": THERE}) == set()
     turned = [(y, x) for x, y in WAY]
     assert walk(floors, begin + 20, {"e": WAY}, {"f": turned}) == both("e", "f")

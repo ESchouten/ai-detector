@@ -40,7 +40,7 @@ logger = logging.getLogger(__name__)
 GONE = 2.0
 # The last steps on two cameras are kept, and their floor is looked for when
 # there are this many, and again when there are twice as many as the time
-# before or, at most, so many more; once it is found, all that are kept.
+# before or, at most, so many more.
 STEPS_MIN = 400
 STEPS_MORE = 2000
 STEPS_MAX = 6000
@@ -57,10 +57,10 @@ DRAWN = 1000
 OF_EACH = 4
 REFINED = 12
 # The right map keeps so many pairs of tracks together, and for this many
-# times the steps of the best map for any others. In made-up barns the best of
-# two cameras that shared no floor had at most 3 times those, 3.7 when cows
-# set off in two lanes at the same moments and as fast, and that of two that
-# did share one 4 to 100 times.
+# times the steps of the best map for the others. In made-up barns the best of
+# two cameras that shared no floor had at most 3.8 times those, and only when
+# cows set off at the same moments on both, and that of two that did share one
+# 4 to 100 times.
 PAIRS_MIN = 8
 LEAD = 4
 
@@ -153,7 +153,9 @@ def find(
         return finest
 
     floor, stayed = best(np.ones(pairs, bool))
-    _, chance = best(stayed == 0)
+    # A strip far away is seen so loosely that no one map keeps everyone there
+    # together, and another that is almost the same is not by chance.
+    _, chance = best(walks.together(floor, 2 * near_max) == 0)
     if np.count_nonzero(stayed) < PAIRS_MIN or stayed.sum() < LEAD * chance.sum():
         return None
     return floor
@@ -406,8 +408,7 @@ class Floors[T: Hashable]:
         for sources, shared in self._shared.items():
             if shared.taken < shared.next:
                 continue
-            more = STEPS_MORE if shared.floor is None else STEPS_MAX
-            shared.next = shared.taken + min(shared.taken, more)
+            shared.next = shared.taken + min(shared.taken, STEPS_MORE)
             steps = tuple(shared.steps)
             return sources, partial(find, steps, self.rules.near_max, shared.floor)
         return None
@@ -417,8 +418,7 @@ class Floors[T: Hashable]:
     ) -> tuple[str, str, Floor | None] | None:
         """Take in what came of looking for a floor; what to keep of it, if
         that is news. One that is known only goes when as many steps as are
-        kept say so: a camera may have been turned, and what was seen before
-        that says nothing of the floor it sees now."""
+        kept say so: a camera may have been turned."""
         shared = self._shared[sources]
         if floor is None and (shared.floor is None or len(shared.steps) < STEPS_MAX):
             return None
@@ -428,8 +428,6 @@ class Floors[T: Hashable]:
                 *map(camera_id, sources),
                 "no longer see" if floor is None else "see",
             )
-        if floor is None:
-            self._shared[sources] = _Shared()
         shared.floor = floor
         first, second = map(source_key, sources)
         return first, second, None if floor is None else floor.ravel().tolist()

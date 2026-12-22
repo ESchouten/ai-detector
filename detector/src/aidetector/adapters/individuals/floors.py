@@ -155,7 +155,7 @@ def find(
     floor, stayed = best(np.ones(pairs, bool))
     # A strip far away is seen so loosely that no one map keeps everyone there
     # together, and another that is almost the same is not by chance.
-    _, chance = best(walks.together(floor, 2 * near_max) == 0)
+    _, chance = best(walks.together(floor, 3 * near_max) == 0)
     if np.count_nonzero(stayed) < PAIRS_MIN or stayed.sum() < LEAD * chance.sum():
         return None
     return floor

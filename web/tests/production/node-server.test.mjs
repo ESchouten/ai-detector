@@ -10,6 +10,7 @@ import { parse, stringify } from 'devalue';
 import { unzipSync } from 'fflate';
 // The adapter bundles the manifest into a chunk with a hashed name; this is the one it bundled.
 import { manifest } from '../../.svelte-kit/output/server/manifest.js';
+import cow from '../../../config/kind/cow.json' with { type: 'json' };
 import { cameraSource, startServer } from './server.mjs';
 
 const names = ['startDetector', 'saveCamera', 'saveDetector', 'restoreBackup', 'setLanguage'];
@@ -686,21 +687,27 @@ test(
 );
 
 test(
-	'a detector that follows a published preset takes its new model once that can be downloaded',
+	'a published preset brings its new model once that can be downloaded, and a published kind its words',
 	{ skip: process.platform === 'win32', timeout: 30000 },
 	async (t) => {
 		const source = 'rtsp://camera.example.test/workshop';
 		let modelPublished = false;
 		const github = createServer((request, response) => {
 			const origin = `http://${request.headers.host}`;
-			if (request.url === '/folder')
-				return response.end(
-					JSON.stringify([{ name: 'workshop.json', download_url: `${origin}/workshop.json` }])
-				);
-			if (request.url === '/workshop.json')
-				return response.end(
-					JSON.stringify({ detection: { interval: 2 }, yolo: { model: `${origin}/v2.pt` } })
-				);
+			const listing = (...names) =>
+				names.map((name) => ({ name, download_url: `${origin}/${name}` }));
+			const answer = {
+				'/config/kind': listing('goat.json'),
+				'/goat.json': {
+					...cow,
+					presets: ['workshop'],
+					tasks: [{ name: 'Goats', about: 'Workshop sees a goat.', preset: 'workshop' }]
+				},
+				'/config/detector': listing('workshop.json'),
+				'/workshop.json': { detection: { interval: 2 }, yolo: { model: `${origin}/v2.pt` } },
+				'/config/identity': listing()
+			}[request.url];
+			if (answer) return response.end(JSON.stringify(answer));
 			response.statusCode = request.url === '/v2.pt' && modelPublished ? 200 : 404;
 			response.end();
 		});
@@ -731,7 +738,7 @@ test(
 		// The preset names a model that is not there yet: the detector keeps what works.
 		const early = await startServer(t, {
 			prepare,
-			env: { AIDETECTOR_PRESETS_URL: `${published}/folder` }
+			env: { AIDETECTOR_PRESETS_URL: `${published}/config` }
 		});
 		assert.equal(await model(early), 'workshop-v1.onnx');
 		assert.match(early.logs(), /The model of preset "Workshop" cannot be downloaded now/);
@@ -739,9 +746,11 @@ test(
 		modelPublished = true;
 		const later = await startServer(t, {
 			prepare,
-			env: { AIDETECTOR_PRESETS_URL: `${published}/folder` }
+			env: { AIDETECTOR_PRESETS_URL: `${published}/config` }
 		});
 		assert.equal(await model(later), `${published}/v2.pt`);
+		const setup = await (await send(`${later.base}/setup?step=detectors`)).text();
+		assert.match(setup, /Workshop sees a goat\./);
 		assert.match(
 			await (await send(`${later.base}/logs/output`)).text(),
 			/Detector "Workshop rule" now has the current settings/

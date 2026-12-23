@@ -14,7 +14,7 @@
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
-	import { wordsFor } from '#lib/kinds/index.ts';
+	import { wordsFor } from '#lib/kinds.ts';
 	import type { Watched } from '#lib/schema.ts';
 	import {
 		getIdentityPresets,
@@ -71,7 +71,10 @@
 </script>
 
 <section class="page-narrow">
-	<PageHeader {back} title={kind?.followed ? 'Change identities' : wordsFor(chosen?.kind).turnOn} />
+	<PageHeader
+		{back}
+		title={kind?.followed ? 'Change identities' : wordsFor(page.data.kinds, chosen?.kind).turnOn}
+	/>
 
 	{#if choice.warning}
 		<Alert.Root variant="destructive">

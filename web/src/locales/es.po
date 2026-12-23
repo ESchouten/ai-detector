@@ -3071,7 +3071,7 @@ msgstr "Se parece más a"
 msgid "Name or number"
 msgstr "Nombre o número"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -3079,13 +3079,13 @@ msgstr "Nombre o número"
 msgid "Identities"
 msgstr "Identidades"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "No identities named yet."
 msgstr "Todavía no hay identidades con nombre."
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Named identities"
 msgstr "Identidades con nombre"
 
@@ -3118,7 +3118,7 @@ msgstr "Se parece más a {0}, pero no lo suficiente para estar seguro."
 msgid "Give it a name or number; the camera then recognises it."
 msgstr "Póngale un nombre o número; después la cámara lo reconoce."
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Who is this?"
 msgstr "¿Quién es?"
 
@@ -3126,7 +3126,7 @@ msgstr "¿Quién es?"
 msgid "Its pictures were removed. Wait for the box to show it again."
 msgstr "Sus fotos se eliminaron. Espere a que el recuadro lo vuelva a mostrar."
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "Toque uno en la imagen para indicar quién es. Se puede nombrar unos segundos después de que aparezca."
 
@@ -3438,7 +3438,7 @@ msgstr[1] "# días"
 msgstr[2] "# días"
 
 #. 0: name
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Is this {0}?"
 msgstr "¿Es {0}?"
 
@@ -3620,7 +3620,7 @@ msgstr "<0/>Cambiar"
 msgid "Identities are off"
 msgstr "Las identidades están desactivadas"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Turn on identities"
 msgstr "Activar identidades"
 
@@ -4011,74 +4011,6 @@ msgstr "Un preajuste de identidades es para un solo tipo de individuo."
 msgid "Kind"
 msgstr "Tipo"
 
-#: src/lib/kinds/cow.ts
-msgid "Name"
-msgstr "Nombre"
-
-#: src/lib/kinds/cow.ts
-msgid "Group"
-msgstr "Grupo"
-
-#: src/lib/kinds/cow.ts
-msgid "Lactation number"
-msgstr "Número de lactancia"
-
-#: src/lib/kinds/cow.ts
-msgid "Last calving"
-msgstr "Último parto"
-
-#: src/lib/kinds/cow.ts
-msgid "Since calving"
-msgstr "Desde el parto"
-
-#: src/lib/kinds/cow.ts
-msgid "Fertility"
-msgstr "Reproducción"
-
-#: src/lib/kinds/cow.ts
-msgid "Not pregnant"
-msgstr "No gestante"
-
-#: src/lib/kinds/cow.ts
-msgid "Inseminated"
-msgstr "Inseminada"
-
-#: src/lib/kinds/cow.ts
-msgid "Pregnant"
-msgstr "Gestante"
-
-#: src/lib/kinds/cow.ts
-msgid "Do not inseminate"
-msgstr "No inseminar"
-
-#: src/lib/kinds/cow.ts
-msgid "Since last heat"
-msgstr "Desde el último celo"
-
-#: src/lib/kinds/cow.ts
-msgid "Since last insemination"
-msgstr "Desde la última inseminación"
-
-#: src/lib/kinds/cow.ts
-msgid "Inseminations this lactation"
-msgstr "Inseminaciones en esta lactancia"
-
-#: src/lib/kinds/cow.ts
-msgid "Expected to calve"
-msgstr "Parto previsto"
-
-#: src/lib/kinds/cow.ts
-msgid "Dry off"
-msgstr "Secado"
-
-#: src/lib/kinds/cow.ts
-msgid "Born"
-msgstr "Nacimiento"
-
-#: src/lib/kinds/cow.ts
-msgid "Life number"
-msgstr "Número de identificación"
-
 #: src/lib/server/runtime-status.ts
 msgid "No AI model answered. Check the connection. The log says more."
 msgstr "Ningún modelo de IA ha respondido. Compruebe la conexión. El registro ofrece más detalles."
@@ -4191,57 +4123,19 @@ msgstr ""
 "\n"
 "No se incluyen las grabaciones, los modelos, los preajustes propios ni los\n"
 "dispositivos conectados.\n"
+""
 
 #: src/lib/server/settings-backup.ts
 msgid "This file is not a settings backup of AI Detector."
 msgstr "Este archivo no es una copia de seguridad de los ajustes de AI Detector."
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Give an individual a name or number in the live picture or on a recording. Alerts and recordings then say who it is."
 msgstr "Dé un nombre o número a un individuo en la imagen en directo o en una grabación. Los avisos y las grabaciones dirán entonces quién es."
 
 #: src/lib/server/message-words.ts
 msgid "Is this detection correct?"
 msgstr "¿Es correcta esta detección?"
-
-#: src/lib/kinds/cow.ts
-msgid "Cows"
-msgstr "Vacas"
-
-#: src/lib/kinds/cow.ts
-msgid "Give a cow a name or number in the live picture or on a recording. Alerts and recordings then say which cow it is."
-msgstr "Dé un nombre o número a una vaca en la imagen en directo o en una grabación. Los avisos y las grabaciones dirán entonces qué vaca es."
-
-#: src/lib/kinds/cow.ts
-#: src/lib/kinds/cow.ts
-msgid "Recognise cows"
-msgstr "Reconocer vacas"
-
-#: src/lib/kinds/cow.ts
-msgid "Tap a cow in the picture to say which one it is. It can be named a few seconds after it appears."
-msgstr "Toque una vaca en la imagen para decir cuál es. Se le puede dar nombre unos segundos después de que aparezca."
-
-#: src/lib/kinds/cow.ts
-msgid "Named cows"
-msgstr "Vacas con nombre"
-
-#: src/lib/kinds/cow.ts
-msgid "No cow has a name yet."
-msgstr "Ninguna vaca tiene nombre todavía."
-
-#: src/lib/kinds/cow.ts
-msgid "Which cow is this?"
-msgstr "¿Qué vaca es?"
-
-#. 0: name
-#: src/lib/kinds/cow.ts
-msgid "Is this cow {0}?"
-msgstr "¿Es la vaca {0}?"
-
-#. 0: name
-#: src/lib/kinds/cow.ts
-msgid "Cow {0}"
-msgstr "Vaca {0}"
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Connect an identity provider below, or give one a name in the live picture."
@@ -4286,26 +4180,6 @@ msgstr "Marque qué debe vigilar cada cámara; todo lo demás se ajusta por uste
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Choose who gets the alerts, then start. Monitoring keeps running in the background, also when this page is closed."
 msgstr "Elija quién recibe los avisos y luego inicie. La vigilancia sigue en segundo plano, también con esta página cerrada."
-
-#: src/lib/kinds/cow.ts
-msgid "Heat"
-msgstr "Celo"
-
-#: src/lib/kinds/cow.ts
-msgid "Cow Catcher sees one cow mount another."
-msgstr "Cow Catcher ve que una vaca monta a otra."
-
-#: src/lib/kinds/cow.ts
-msgid "Calving"
-msgstr "Parto"
-
-#: src/lib/kinds/cow.ts
-msgid "Calving Catcher sees a calving start, from the water bag to the calf."
-msgstr "Calving Catcher ve empezar un parto, desde la bolsa de aguas hasta el ternero."
-
-#: src/lib/kinds/cow.ts
-msgid "Each cow is followed, and recognised by her coat once you gave her a name or number."
-msgstr "Se sigue a cada vaca, y se la reconoce por su pelaje en cuanto usted le dé un nombre o número."
 
 #: src/lib/components/setup-detection.svelte
 msgid "No camera"

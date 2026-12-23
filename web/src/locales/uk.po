@@ -3082,7 +3082,7 @@ msgstr "Найбільше схоже на"
 msgid "Name or number"
 msgstr "Ім’я або номер"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -3090,13 +3090,13 @@ msgstr "Ім’я або номер"
 msgid "Identities"
 msgstr "Особини"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "No identities named yet."
 msgstr "Поки немає особин з іменами."
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Named identities"
 msgstr "Особини з іменами"
 
@@ -3129,7 +3129,7 @@ msgstr "Найбільше схоже на {0}, але недостатньо д
 msgid "Give it a name or number; the camera then recognises it."
 msgstr "Дайте ім’я або номер; після цього камера впізнаватиме цю особину."
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Who is this?"
 msgstr "Хто це?"
 
@@ -3137,7 +3137,7 @@ msgstr "Хто це?"
 msgid "Its pictures were removed. Wait for the box to show it again."
 msgstr "Фото цієї особини видалено. Зачекайте, доки рамка знову її покаже."
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "Торкніться особини на зображенні, щоб указати, хто це. Назвати її можна за кілька секунд після появи."
 
@@ -3451,7 +3451,7 @@ msgstr[2] "# днів"
 msgstr[3] "# дня"
 
 #. 0: name
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Is this {0}?"
 msgstr "Це {0}?"
 
@@ -3634,7 +3634,7 @@ msgstr "<0/>Змінити"
 msgid "Identities are off"
 msgstr "Особини вимкнено"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Turn on identities"
 msgstr "Увімкнути особин"
 
@@ -4028,74 +4028,6 @@ msgstr "Шаблон розпізнавання особин призначен�
 msgid "Kind"
 msgstr "Вид"
 
-#: src/lib/kinds/cow.ts
-msgid "Name"
-msgstr "Кличка"
-
-#: src/lib/kinds/cow.ts
-msgid "Group"
-msgstr "Група"
-
-#: src/lib/kinds/cow.ts
-msgid "Lactation number"
-msgstr "Номер лактації"
-
-#: src/lib/kinds/cow.ts
-msgid "Last calving"
-msgstr "Останній отел"
-
-#: src/lib/kinds/cow.ts
-msgid "Since calving"
-msgstr "Від отелу"
-
-#: src/lib/kinds/cow.ts
-msgid "Fertility"
-msgstr "Відтворення"
-
-#: src/lib/kinds/cow.ts
-msgid "Not pregnant"
-msgstr "Не тільна"
-
-#: src/lib/kinds/cow.ts
-msgid "Inseminated"
-msgstr "Осіменена"
-
-#: src/lib/kinds/cow.ts
-msgid "Pregnant"
-msgstr "Тільна"
-
-#: src/lib/kinds/cow.ts
-msgid "Do not inseminate"
-msgstr "Не осіменяти"
-
-#: src/lib/kinds/cow.ts
-msgid "Since last heat"
-msgstr "Від останньої охоти"
-
-#: src/lib/kinds/cow.ts
-msgid "Since last insemination"
-msgstr "Від останнього осіменіння"
-
-#: src/lib/kinds/cow.ts
-msgid "Inseminations this lactation"
-msgstr "Осіменінь за цю лактацію"
-
-#: src/lib/kinds/cow.ts
-msgid "Expected to calve"
-msgstr "Очікуваний отел"
-
-#: src/lib/kinds/cow.ts
-msgid "Dry off"
-msgstr "Запуск"
-
-#: src/lib/kinds/cow.ts
-msgid "Born"
-msgstr "Дата народження"
-
-#: src/lib/kinds/cow.ts
-msgid "Life number"
-msgstr "Ідентифікаційний номер"
-
 #: src/lib/server/runtime-status.ts
 msgid "No AI model answered. Check the connection. The log says more."
 msgstr "Жодна модель ШІ не відповіла. Перевірте підключення. Подробиці є в журналі."
@@ -4207,57 +4139,19 @@ msgstr ""
 "першому кроці нового встановлення.\n"
 "\n"
 "Записи, моделі, власні шаблони та підключені пристрої не включено.\n"
+""
 
 #: src/lib/server/settings-backup.ts
 msgid "This file is not a settings backup of AI Detector."
 msgstr "Цей файл не є резервною копією налаштувань AI Detector."
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Give an individual a name or number in the live picture or on a recording. Alerts and recordings then say who it is."
 msgstr "Дайте особині ім’я або номер на зображенні в реальному часі чи в записі. Після цього сповіщення та записи повідомляють, хто це."
 
 #: src/lib/server/message-words.ts
 msgid "Is this detection correct?"
 msgstr "Це виявлення правильне?"
-
-#: src/lib/kinds/cow.ts
-msgid "Cows"
-msgstr "Корови"
-
-#: src/lib/kinds/cow.ts
-msgid "Give a cow a name or number in the live picture or on a recording. Alerts and recordings then say which cow it is."
-msgstr "Дайте корові ім’я або номер на зображенні в реальному часі чи в записі. Після цього сповіщення та записи повідомляють, яка це корова."
-
-#: src/lib/kinds/cow.ts
-#: src/lib/kinds/cow.ts
-msgid "Recognise cows"
-msgstr "Розпізнавати корів"
-
-#: src/lib/kinds/cow.ts
-msgid "Tap a cow in the picture to say which one it is. It can be named a few seconds after it appears."
-msgstr "Торкніться корови на зображенні, щоб указати, яка це. Ім’я можна дати за кілька секунд після її появи."
-
-#: src/lib/kinds/cow.ts
-msgid "Named cows"
-msgstr "Корови з іменами"
-
-#: src/lib/kinds/cow.ts
-msgid "No cow has a name yet."
-msgstr "Жодна корова ще не має імені."
-
-#: src/lib/kinds/cow.ts
-msgid "Which cow is this?"
-msgstr "Яка це корова?"
-
-#. 0: name
-#: src/lib/kinds/cow.ts
-msgid "Is this cow {0}?"
-msgstr "Це корова {0}?"
-
-#. 0: name
-#: src/lib/kinds/cow.ts
-msgid "Cow {0}"
-msgstr "Корова {0}"
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Connect an identity provider below, or give one a name in the live picture."
@@ -4302,26 +4196,6 @@ msgstr "Позначте, за чим має стежити кожна каме�
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Choose who gets the alerts, then start. Monitoring keeps running in the background, also when this page is closed."
 msgstr "Виберіть, хто отримує сповіщення, і почніть. Спостереження триває у фоні, навіть коли ця сторінка закрита."
-
-#: src/lib/kinds/cow.ts
-msgid "Heat"
-msgstr "Охота"
-
-#: src/lib/kinds/cow.ts
-msgid "Cow Catcher sees one cow mount another."
-msgstr "Cow Catcher бачить, як одна корова стрибає на іншу."
-
-#: src/lib/kinds/cow.ts
-msgid "Calving"
-msgstr "Отелення"
-
-#: src/lib/kinds/cow.ts
-msgid "Calving Catcher sees a calving start, from the water bag to the calf."
-msgstr "Calving Catcher бачить початок отелення, від плідного міхура до теляти."
-
-#: src/lib/kinds/cow.ts
-msgid "Each cow is followed, and recognised by her coat once you gave her a name or number."
-msgstr "За кожною коровою ведеться стеження, і її впізнають за мастю, щойно ви дасте їй ім’я або номер."
 
 #: src/lib/components/setup-detection.svelte
 msgid "No camera"

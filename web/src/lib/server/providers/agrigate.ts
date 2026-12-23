@@ -2,7 +2,6 @@ import * as v from 'valibot';
 import type { KnownIndividual, PlaceEvent } from '../../generated/contract.ts';
 import type { Known } from '../../facts.ts';
 import type { FoundProvider } from '../../individuals.ts';
-import { facts } from '../../kinds/cow.ts';
 import { localAddresses, neighbours, open } from '../cameras/discovery.ts';
 import { Unanswered, type KnownPlace, type Provider } from './provider.ts';
 
@@ -134,7 +133,7 @@ export class Agrigate implements Provider {
 			}));
 	}
 
-	/** Agrigate calls the facts of a cow what they are called here. */
+	/** Its own names of the facts of a cow are those that the kind has them by. */
 	async facts(name: string): Promise<Known> {
 		const known = await this.ask(
 			`/api/animals/${encodeURIComponent(name)}`,
@@ -144,8 +143,8 @@ export class Agrigate implements Provider {
 		// It also answers with the one whose transponder has this number.
 		if (known.number !== name) return {};
 		return Object.fromEntries(
-			facts().flatMap(({ id }) => {
-				const { success, output } = v.safeParse(Fact, known[id]);
+			Object.entries(known).flatMap(([id, value]) => {
+				const { success, output } = v.safeParse(Fact, value);
 				return success ? [[id, output]] : [];
 			})
 		);

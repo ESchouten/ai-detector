@@ -1,12 +1,12 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { readable } from '#lib/facts.ts';
-	import { KINDS } from '#lib/kinds/index.ts';
 	import { getFacts } from '#lib/remote/identities.remote.ts';
 
 	// What the connected systems know of an individual; nothing when there is none.
 	let { kind, name }: { kind: string; name: string } = $props();
 	const facts = $derived(
-		readable(KINDS[kind]?.facts() ?? [], getFacts({ kind, name }).current ?? {})
+		readable(page.data.kinds?.[kind]?.facts ?? [], getFacts({ kind, name }).current ?? {})
 	);
 </script>
 

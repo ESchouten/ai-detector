@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { refreshAll } from '$app/navigation';
 	import type { LiveIdentity } from '#lib/generated/contract.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
-	import { wordsFor } from '#lib/kinds/index.ts';
+	import { wordsFor } from '#lib/kinds.ts';
 	import { identityGuess } from '#lib/live-boxes.ts';
 	import {
 		getIdentityNames,
@@ -65,7 +66,9 @@
 			{const { kind } = $derived(identity)}
 			<Dialog.Header>
 				<Dialog.Title>
-					{guess ? wordsFor(kind).isIt(guess) : wordsFor(kind).who}
+					{guess
+						? wordsFor(page.data.kinds, kind).isIt(guess)
+						: wordsFor(page.data.kinds, kind).who}
 				</Dialog.Title>
 				<Dialog.Description>
 					{#if identity.name !== null}

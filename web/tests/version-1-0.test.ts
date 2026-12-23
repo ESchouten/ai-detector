@@ -7,6 +7,7 @@ import { fromVersion10, isVersion10 } from '../src/lib/server/configuration/vers
 import { installationNotes } from '../src/lib/server/installation-notes.ts';
 import { writeJson } from '../src/lib/server/json-file.ts';
 import { settingsStore } from './support/configuration.ts';
+import './support/kinds.ts';
 
 const fixture = async (name: 'config' | 'app') =>
 	JSON.parse(await readFile(new URL(`fixtures/version-1-0/${name}.json`, import.meta.url), 'utf8'));

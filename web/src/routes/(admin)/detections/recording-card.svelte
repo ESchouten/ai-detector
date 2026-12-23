@@ -1,9 +1,10 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { Play } from '@lucide/svelte';
 	import Pill from '#lib/components/pill.svelte';
 	import { categoryName, recordingVerdict, type Detection } from '#lib/detections.ts';
 	import { clipLength, percent, timeOfDay } from '#lib/format.ts';
-	import { wordsFor } from '#lib/kinds/index.ts';
+	import { wordsFor } from '#lib/kinds.ts';
 	import { identityLabel } from '#lib/live-boxes.ts';
 	import ReviewButtons from '#lib/components/review-buttons.svelte';
 	import { recordingMedia } from '#lib/components/recording-viewer.svelte';
@@ -27,7 +28,7 @@
 	const individuals = $derived(
 		(entry.individuals ?? []).flatMap((individual) => {
 			const label = identityLabel(individual);
-			return label ? [wordsFor(individual.kind).called(label)] : [];
+			return label ? [wordsFor(page.data.kinds, individual.kind).called(label)] : [];
 		})
 	);
 </script>

@@ -1,6 +1,5 @@
 import { command, query } from '$app/server';
 import * as v from 'valibot';
-import { KINDS } from '#lib/kinds/index.ts';
 import { configuration } from '#lib/server/configuration/index.ts';
 import {
 	readIdentities,
@@ -9,6 +8,7 @@ import {
 	validPresets
 } from '#lib/server/configuration/presets.ts';
 import { camerasDetecting, camerasRecognising } from '#lib/server/configuration/tasks.ts';
+import { knownTasks } from '#lib/server/kinds.ts';
 import { UserError } from '#lib/user-error.ts';
 
 /** The preset of a task, unless this installation has none of that name. */
@@ -22,9 +22,8 @@ async function presetOf({ preset, identity }: { preset: string; identity?: boole
 /** What can be done on a camera, and the cameras on which it is done. */
 export const getTasks = query(async () => {
 	const config = await configuration.read();
-	const known = Object.values(KINDS).flatMap((kind) => kind?.tasks() ?? []);
 	const offered = await Promise.all(
-		known.map(async (task) => {
+		knownTasks().map(async (task) => {
 			const preset = await presetOf(task);
 			if (!preset) return [];
 			const cameras =

@@ -18,13 +18,13 @@ import {
 	type SeenAcross
 } from '#lib/individuals.ts';
 import { followedCameras, withIds } from '#lib/configuration.ts';
-import { KINDS } from '#lib/kinds/index.ts';
 import { configuration } from '#lib/server/configuration/index.ts';
 import { identityDetector, presetFile } from '#lib/server/configuration/followed-presets.ts';
 import { presetChoices, readableName } from '#lib/server/configuration/preset-files.ts';
 import { readIdentities, requireModels } from '#lib/server/configuration/presets.ts';
 import { readerCameras } from '#lib/server/configuration/readers.ts';
 import { individuals } from '#lib/server/individuals.ts';
+import { knownKinds } from '#lib/server/kinds.ts';
 import { Agrigate, findAgrigate } from '#lib/server/providers/agrigate.ts';
 import { connected } from '#lib/server/providers/index.ts';
 import { Unanswered } from '#lib/server/providers/provider.ts';
@@ -38,12 +38,13 @@ export const getSighting = query(sightingInput, ({ kind, id }) =>
 /** The kinds of individuals that are followed, and those of which something is still kept. */
 export const getIndividualKinds = query(async (): Promise<IndividualKind[]> => {
 	const [config, folders] = await Promise.all([configuration.read(), individuals.all()]);
+	const known = knownKinds();
 	const kinds = new Set([...Object.keys(config.individuals), ...folders.map(({ kind }) => kind)]);
 	return [...kinds].map((id) => {
 		const settings = config.individuals[id];
 		return {
 			id,
-			name: KINDS[id]?.words().title ?? readableName(id),
+			name: known[id]?.words.title ?? readableName(id),
 			followed: !!settings,
 			recognised: !!settings?.model,
 			places: !!settings?.places && Agrigate.kind === id

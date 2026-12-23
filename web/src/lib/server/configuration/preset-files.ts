@@ -2,9 +2,10 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as v from 'valibot';
 import { normalizeConfig, normalizeDetector } from '../../configuration.ts';
-import { kindOfPreset } from '../../kinds/index.ts';
+import { isLocale, type Locale } from '../../locales.ts';
 import type { DetectorPreset, IdentityPreset, PresetInfo } from '../../schema.ts';
 import { UserError } from '../../user-error.ts';
+import { kindOfPreset, type KindPreset } from '../kinds.ts';
 
 /** A file name as people read it: `cow-catcher` is Cow Catcher, `low-power` is Low Power. */
 export function readableName(id: string): string {
@@ -103,6 +104,49 @@ function identitySettings(input: unknown): Omit<IdentityPreset, 'id' | 'name'> {
 	return { kind, individuals, detector: { ...brought, kind } };
 }
 
+const texts = v.record(v.string(), v.string());
+/** A text with a place for the name of one. */
+const naming = v.pipe(v.string(), v.includes('{name}'));
+const fact = { id: v.string(), name: v.string() };
+const kindShape = v.object({
+	presets: v.array(v.string()),
+	words: v.object({
+		title: v.string(),
+		about: v.string(),
+		turnOn: v.string(),
+		tap: v.string(),
+		named: v.string(),
+		noneNamed: v.string(),
+		who: v.string(),
+		isIt: naming,
+		called: naming
+	}),
+	tasks: v.array(
+		v.object({
+			name: v.string(),
+			about: v.string(),
+			preset: v.string(),
+			identity: v.optional(v.boolean())
+		})
+	),
+	facts: v.array(
+		v.variant('type', [
+			v.object({ ...fact, type: v.literal('number'), unit: v.optional(v.literal('day')) }),
+			v.object({ ...fact, type: v.literal('date') }),
+			v.object({ ...fact, type: v.literal('text') }),
+			v.object({ ...fact, type: v.literal('choice'), choices: texts })
+		])
+	),
+	translations: v.optional(v.record(v.custom<Locale>(isLocale), texts), {})
+});
+
+function kindSettings(input: unknown): Omit<KindPreset, 'id' | 'name'> {
+	const { success, output, issues } = v.safeParse(kindShape, input);
+	if (success) return output;
+	const fields = new Set(issues.map((issue) => v.getDotPath(issue) ?? '(root)'));
+	throw new UserError(/* @wc-ignore */ `${[...fields].join(', ')} is missing or invalid.`);
+}
+
 /** A preset named after its file, with what `settings` reads from the file. */
 function fromFile<T>(file: string, input: unknown, settings: (input: unknown) => T) {
 	const id = path.basename(file, '.json');
@@ -125,6 +169,9 @@ export function presetFromFile(file: string, input: unknown): DetectorPreset {
 }
 export const identityFromFile = (file: string, input: unknown): IdentityPreset =>
 	fromFile(file, input, identitySettings);
+/** What the application knows of the kind that the file is named after. */
+export const kindFromFile = (file: string, input: unknown): KindPreset =>
+	fromFile(file, input, kindSettings);
 
 async function readPresetFile<T>(file: string, read: (file: string, input: unknown) => T) {
 	let contents: string;

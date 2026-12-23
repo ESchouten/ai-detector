@@ -13,6 +13,7 @@ import { presetFile } from '../src/lib/server/configuration/followed-presets.ts'
 import type { DetectorConfig } from '../src/lib/schema.ts';
 import { cowIndividuals, readerRules, readTestPresets } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
+import './support/kinds.ts';
 import { UserError } from '../src/lib/user-error.ts';
 
 const fixture = (t: TestContext) => temporaryDirectory(t, 'detector-presets-');

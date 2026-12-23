@@ -5,58 +5,81 @@ import type { DetectorPreset, IdentityPreset } from '../../schema.ts';
 import { preview } from '../../version.ts';
 import { UserError } from '../../user-error.ts';
 import { DATA_DIRECTORY } from '../application-paths.ts';
+import { rememberKinds } from '../kinds.ts';
 import { webLog } from '../web-log.ts';
 import { newerIdentities, newerPresets } from './followed-presets.ts';
 import { configuration } from './index.ts';
-import { bundledPresets, identityFromFile, loadPresets } from './preset-files.ts';
+import {
+	bundledPresets,
+	identityFromFile,
+	kindFromFile,
+	loadPresets,
+	presetFromFile
+} from './preset-files.ts';
 import {
 	identityAvailable,
 	modelAvailable,
-	PUBLISHED_PRESETS,
 	publishedPresets,
 	withPublished
 } from './published-presets.ts';
 
-const bundledConfigurations = import.meta.glob('../../../../../config/detector/*.json', {
-	eager: true,
-	import: 'default'
-});
-// Identity presets come with the application; none are published between its versions yet.
-const bundledIdentities = import.meta.glob('../../../../../config/identity/*.json', {
-	eager: true,
-	import: 'default'
-});
 const directory = path.join(DATA_DIRECTORY, 'presets');
-const identityDirectory = path.join(directory, 'identity');
 /**
  * Where newer presets are published; empty for none. Development and test builds keep the
  * presets they were built with, which may be ahead of the published ones.
  */
-const source = process.env.AIDETECTOR_PRESETS_URL ?? (dev || preview ? '' : PUBLISHED_PRESETS);
+const source =
+	process.env.AIDETECTOR_PRESETS_URL ??
+	(dev || preview ? '' : 'https://api.github.com/repos/ESchouten/ai-detector/contents/config');
 const DAY = 24 * 60 * 60 * 1000;
-/** As last fetched while this application runs. */
-let published: DetectorPreset[] = [];
 
 /**
- * This installation's own detector presets replace the bundled and the published ones. A folder
- * that holds only its own identities leaves those in place.
+ * One folder of `config/`: the presets that came with the application, and the newer ones that
+ * are published there. Those in this installation's `own` folder replace both.
  */
-function hasOwnPresets(): boolean {
-	return existsSync(directory) && readdirSync(directory).some((name) => name.endsWith('.json'));
+function presetFolder<T extends { id: string }>(
+	name: string,
+	own: string,
+	files: Record<string, unknown>,
+	fromFile: (file: string, input: unknown) => T
+) {
+	const bundled = () => bundledPresets(files, fromFile);
+	/** As last fetched while this application runs. */
+	let published: T[] = [];
+	const hasOwn = () => existsSync(own) && readdirSync(own).some((file) => file.endsWith('.json'));
+	return {
+		bundled,
+		read: async () => (hasOwn() ? loadPresets(own, fromFile) : withPublished(bundled(), published)),
+		async fetch(signal: AbortSignal): Promise<void> {
+			if (source && !hasOwn())
+				published = await publishedPresets(`${source}/${name}`, fromFile, signal);
+		}
+	};
 }
 
-export async function readPresets(): Promise<DetectorPreset[]> {
-	return hasOwnPresets()
-		? loadPresets(directory)
-		: withPublished(bundledPresets(bundledConfigurations), published);
-}
+const kinds = presetFolder(
+	'kind',
+	path.join(directory, 'kind'),
+	import.meta.glob('../../../../../config/kind/*.json', { eager: true, import: 'default' }),
+	kindFromFile
+);
+rememberKinds(kinds.bundled());
+const detectors = presetFolder(
+	'detector',
+	directory,
+	import.meta.glob('../../../../../config/detector/*.json', { eager: true, import: 'default' }),
+	presetFromFile
+);
+const identities = presetFolder(
+	'identity',
+	path.join(directory, 'identity'),
+	import.meta.glob('../../../../../config/identity/*.json', { eager: true, import: 'default' }),
+	identityFromFile
+);
 
-/** The identities to turn on: this installation's own in `presets/identity/`, else the bundled ones. */
-export async function readIdentities(): Promise<IdentityPreset[]> {
-	return existsSync(identityDirectory)
-		? loadPresets(identityDirectory, identityFromFile)
-		: bundledPresets(bundledIdentities, identityFromFile);
-}
+export const readPresets = detectors.read;
+/** The identities to turn on. */
+export const readIdentities = identities.read;
 
 /** These presets, or none while a file of them is invalid. */
 export async function validPresets<T>(read: () => Promise<T[]>): Promise<T[]> {
@@ -68,11 +91,11 @@ export async function validPresets<T>(read: () => Promise<T[]>): Promise<T[]> {
 	}
 }
 
-/** The presets detectors follow: this installation's own, else the published ones, fetched now. */
-async function followedPresets(signal: AbortSignal): Promise<DetectorPreset[]> {
-	if (!source || hasOwnPresets()) return readPresets();
-	published = await publishedPresets(source, signal);
-	return published;
+/** The presets as they are published now, and what the application knows of each kind with them. */
+async function fetchPresets(signal: AbortSignal): Promise<void> {
+	await kinds.fetch(signal);
+	rememberKinds(await kinds.read());
+	await Promise.all([detectors.fetch(signal), identities.fetch(signal)]);
 }
 
 /**
@@ -88,9 +111,9 @@ async function updateFollowedPresets(): Promise<void> {
 			webLog.info(
 				'The saved identity settings did not fit this version; identities have the settings of their preset again.'
 			);
-		const presets = await followedPresets(signal);
+		await fetchPresets(signal);
 		const ready: DetectorPreset[] = [];
-		for (const preset of newerPresets(await configuration.read(), presets)) {
+		for (const preset of newerPresets(await configuration.read(), await readPresets())) {
 			if (await modelAvailable(preset.detector, signal, DATA_DIRECTORY)) ready.push(preset);
 			else webLog.warn(`The model of preset "${preset.name}" cannot be downloaded now.`);
 		}

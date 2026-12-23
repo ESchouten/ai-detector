@@ -3049,7 +3049,7 @@ msgstr "最像"
 msgid "Name or number"
 msgstr "名称或编号"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -3057,13 +3057,13 @@ msgstr "名称或编号"
 msgid "Identities"
 msgstr "身份"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "No identities named yet."
 msgstr "尚未命名任何身份。"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Named identities"
 msgstr "已命名的身份"
 
@@ -3096,7 +3096,7 @@ msgstr "最像 {0}，但还不足以确定。"
 msgid "Give it a name or number; the camera then recognises it."
 msgstr "为它命名或编号；之后摄像头就能识别它。"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Who is this?"
 msgstr "这是谁？"
 
@@ -3104,7 +3104,7 @@ msgstr "这是谁？"
 msgid "Its pictures were removed. Wait for the box to show it again."
 msgstr "它的图片已被删除。请等待方框再次显示它。"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "点按画面中的一个个体，说明它是谁。它出现几秒后即可命名。"
 
@@ -3412,7 +3412,7 @@ msgid_plural "# days"
 msgstr[0] "# 天"
 
 #. 0: name
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Is this {0}?"
 msgstr "这是 {0} 吗？"
 
@@ -3592,7 +3592,7 @@ msgstr "<0/>更改"
 msgid "Identities are off"
 msgstr "身份功能已关闭"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Turn on identities"
 msgstr "开启身份功能"
 
@@ -3977,74 +3977,6 @@ msgstr "一个身份预设只用于一种个体。"
 msgid "Kind"
 msgstr "种类"
 
-#: src/lib/kinds/cow.ts
-msgid "Name"
-msgstr "名字"
-
-#: src/lib/kinds/cow.ts
-msgid "Group"
-msgstr "牛群分组"
-
-#: src/lib/kinds/cow.ts
-msgid "Lactation number"
-msgstr "胎次"
-
-#: src/lib/kinds/cow.ts
-msgid "Last calving"
-msgstr "上次产犊"
-
-#: src/lib/kinds/cow.ts
-msgid "Since calving"
-msgstr "产犊至今"
-
-#: src/lib/kinds/cow.ts
-msgid "Fertility"
-msgstr "繁殖"
-
-#: src/lib/kinds/cow.ts
-msgid "Not pregnant"
-msgstr "未怀孕"
-
-#: src/lib/kinds/cow.ts
-msgid "Inseminated"
-msgstr "已配种"
-
-#: src/lib/kinds/cow.ts
-msgid "Pregnant"
-msgstr "已怀孕"
-
-#: src/lib/kinds/cow.ts
-msgid "Do not inseminate"
-msgstr "不再配种"
-
-#: src/lib/kinds/cow.ts
-msgid "Since last heat"
-msgstr "上次发情至今"
-
-#: src/lib/kinds/cow.ts
-msgid "Since last insemination"
-msgstr "上次配种至今"
-
-#: src/lib/kinds/cow.ts
-msgid "Inseminations this lactation"
-msgstr "本胎配种次数"
-
-#: src/lib/kinds/cow.ts
-msgid "Expected to calve"
-msgstr "预产期"
-
-#: src/lib/kinds/cow.ts
-msgid "Dry off"
-msgstr "干奶"
-
-#: src/lib/kinds/cow.ts
-msgid "Born"
-msgstr "出生日期"
-
-#: src/lib/kinds/cow.ts
-msgid "Life number"
-msgstr "终身编号"
-
 #: src/lib/server/runtime-status.ts
 msgid "No AI model answered. Check the connection. The log says more."
 msgstr "没有 AI 模型作出回答。请检查连接。日志中有更多信息。"
@@ -4154,57 +4086,19 @@ msgstr ""
 "要恢复它，请在“设置”中或在新安装的第一步中选择“恢复备份”。\n"
 "\n"
 "不包含录像、模型、自己的预设和已连接的设备。\n"
+""
 
 #: src/lib/server/settings-backup.ts
 msgid "This file is not a settings backup of AI Detector."
 msgstr "此文件不是 AI Detector 的设置备份。"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Give an individual a name or number in the live picture or on a recording. Alerts and recordings then say who it is."
 msgstr "在实时画面或录像中为个体指定名称或编号。之后通知和录像会说明它是谁。"
 
 #: src/lib/server/message-words.ts
 msgid "Is this detection correct?"
 msgstr "此检测正确吗？"
-
-#: src/lib/kinds/cow.ts
-msgid "Cows"
-msgstr "奶牛"
-
-#: src/lib/kinds/cow.ts
-msgid "Give a cow a name or number in the live picture or on a recording. Alerts and recordings then say which cow it is."
-msgstr "在实时画面或录像中为奶牛指定名称或编号。之后通知和录像会说明是哪头奶牛。"
-
-#: src/lib/kinds/cow.ts
-#: src/lib/kinds/cow.ts
-msgid "Recognise cows"
-msgstr "识别奶牛"
-
-#: src/lib/kinds/cow.ts
-msgid "Tap a cow in the picture to say which one it is. It can be named a few seconds after it appears."
-msgstr "点按画面中的一头奶牛，说明它是哪一头。它出现几秒后即可命名。"
-
-#: src/lib/kinds/cow.ts
-msgid "Named cows"
-msgstr "已命名的奶牛"
-
-#: src/lib/kinds/cow.ts
-msgid "No cow has a name yet."
-msgstr "还没有奶牛有名称。"
-
-#: src/lib/kinds/cow.ts
-msgid "Which cow is this?"
-msgstr "这是哪头奶牛？"
-
-#. 0: name
-#: src/lib/kinds/cow.ts
-msgid "Is this cow {0}?"
-msgstr "这是奶牛 {0} 吗？"
-
-#. 0: name
-#: src/lib/kinds/cow.ts
-msgid "Cow {0}"
-msgstr "奶牛 {0}"
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Connect an identity provider below, or give one a name in the live picture."
@@ -4249,26 +4143,6 @@ msgstr "勾选每个摄像头要留意的内容；其余的都会为你设置好
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Choose who gets the alerts, then start. Monitoring keeps running in the background, also when this page is closed."
 msgstr "选择谁接收通知，然后开始。即使关闭此页面，监控也会在后台继续运行。"
-
-#: src/lib/kinds/cow.ts
-msgid "Heat"
-msgstr "发情"
-
-#: src/lib/kinds/cow.ts
-msgid "Cow Catcher sees one cow mount another."
-msgstr "Cow Catcher 会发现一头奶牛爬跨另一头。"
-
-#: src/lib/kinds/cow.ts
-msgid "Calving"
-msgstr "产犊"
-
-#: src/lib/kinds/cow.ts
-msgid "Calving Catcher sees a calving start, from the water bag to the calf."
-msgstr "Calving Catcher 会发现产犊开始，从羊水袋到小牛出生。"
-
-#: src/lib/kinds/cow.ts
-msgid "Each cow is followed, and recognised by her coat once you gave her a name or number."
-msgstr "每头奶牛都会被跟踪；为它指定名称或编号后，会根据毛色花纹识别它。"
 
 #: src/lib/components/setup-detection.svelte
 msgid "No camera"

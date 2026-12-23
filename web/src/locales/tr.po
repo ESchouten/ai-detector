@@ -3060,7 +3060,7 @@ msgstr "En çok benzediği"
 msgid "Name or number"
 msgstr "Ad veya numara"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -3068,13 +3068,13 @@ msgstr "Ad veya numara"
 msgid "Identities"
 msgstr "Kimlikler"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "No identities named yet."
 msgstr "Henüz adlandırılmış kimlik yok."
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Named identities"
 msgstr "Adlandırılmış kimlikler"
 
@@ -3107,7 +3107,7 @@ msgstr "En çok şuna benziyor: {0}, ama emin olmak için yeterli değil."
 msgid "Give it a name or number; the camera then recognises it."
 msgstr "Bir ad veya numara verin; kamera onu daha sonra tanır."
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Who is this?"
 msgstr "Bu kim?"
 
@@ -3115,7 +3115,7 @@ msgstr "Bu kim?"
 msgid "Its pictures were removed. Wait for the box to show it again."
 msgstr "Fotoğrafları kaldırıldı. Çerçeve onu yeniden gösterene kadar bekleyin."
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "Kim olduğunu belirtmek için görüntüde birine dokunun. Göründükten birkaç saniye sonra adlandırılabilir."
 
@@ -3425,7 +3425,7 @@ msgstr[0] "# gün"
 msgstr[1] "# gün"
 
 #. 0: name
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Is this {0}?"
 msgstr "Bu {0} mi?"
 
@@ -3606,7 +3606,7 @@ msgstr "<0/>Değiştir"
 msgid "Identities are off"
 msgstr "Kimlikler kapalı"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Turn on identities"
 msgstr "Kimlikleri aç"
 
@@ -3994,74 +3994,6 @@ msgstr "Bir kimlik hazır ayarı tek bir birey türü içindir."
 msgid "Kind"
 msgstr "Tür"
 
-#: src/lib/kinds/cow.ts
-msgid "Name"
-msgstr "Ad"
-
-#: src/lib/kinds/cow.ts
-msgid "Group"
-msgstr "Grup"
-
-#: src/lib/kinds/cow.ts
-msgid "Lactation number"
-msgstr "Laktasyon sayısı"
-
-#: src/lib/kinds/cow.ts
-msgid "Last calving"
-msgstr "Son buzağılama"
-
-#: src/lib/kinds/cow.ts
-msgid "Since calving"
-msgstr "Buzağılamadan beri"
-
-#: src/lib/kinds/cow.ts
-msgid "Fertility"
-msgstr "Üreme"
-
-#: src/lib/kinds/cow.ts
-msgid "Not pregnant"
-msgstr "Gebe değil"
-
-#: src/lib/kinds/cow.ts
-msgid "Inseminated"
-msgstr "Tohumlandı"
-
-#: src/lib/kinds/cow.ts
-msgid "Pregnant"
-msgstr "Gebe"
-
-#: src/lib/kinds/cow.ts
-msgid "Do not inseminate"
-msgstr "Tohumlanmasın"
-
-#: src/lib/kinds/cow.ts
-msgid "Since last heat"
-msgstr "Son kızgınlıktan beri"
-
-#: src/lib/kinds/cow.ts
-msgid "Since last insemination"
-msgstr "Son tohumlamadan beri"
-
-#: src/lib/kinds/cow.ts
-msgid "Inseminations this lactation"
-msgstr "Bu laktasyondaki tohumlamalar"
-
-#: src/lib/kinds/cow.ts
-msgid "Expected to calve"
-msgstr "Beklenen buzağılama"
-
-#: src/lib/kinds/cow.ts
-msgid "Dry off"
-msgstr "Kuruya çıkarma"
-
-#: src/lib/kinds/cow.ts
-msgid "Born"
-msgstr "Doğum"
-
-#: src/lib/kinds/cow.ts
-msgid "Life number"
-msgstr "Küpe numarası"
-
 #: src/lib/server/runtime-status.ts
 msgid "No AI model answered. Check the connection. The log says more."
 msgstr "Hiçbir yapay zekâ modeli yanıt vermedi. Bağlantıyı kontrol edin. Ayrıntılar günlükte yazıyor."
@@ -4173,57 +4105,19 @@ msgstr ""
 "seçeneğini seçin.\n"
 "\n"
 "Kayıtlar, modeller, kendi hazır ayarlarınız ve bağlı cihazlar dahil değildir.\n"
+""
 
 #: src/lib/server/settings-backup.ts
 msgid "This file is not a settings backup of AI Detector."
 msgstr "Bu dosya bir AI Detector ayar yedeği değil."
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Give an individual a name or number in the live picture or on a recording. Alerts and recordings then say who it is."
 msgstr "Canlı görüntüde veya bir kayıtta bir bireye ad ya da numara verin. Bildirimler ve kayıtlar bundan sonra kim olduğunu söyler."
 
 #: src/lib/server/message-words.ts
 msgid "Is this detection correct?"
 msgstr "Bu algılama doğru mu?"
-
-#: src/lib/kinds/cow.ts
-msgid "Cows"
-msgstr "İnekler"
-
-#: src/lib/kinds/cow.ts
-msgid "Give a cow a name or number in the live picture or on a recording. Alerts and recordings then say which cow it is."
-msgstr "Canlı görüntüde veya bir kayıtta bir ineğe ad ya da numara verin. Bildirimler ve kayıtlar bundan sonra hangi inek olduğunu söyler."
-
-#: src/lib/kinds/cow.ts
-#: src/lib/kinds/cow.ts
-msgid "Recognise cows"
-msgstr "İnekleri tanı"
-
-#: src/lib/kinds/cow.ts
-msgid "Tap a cow in the picture to say which one it is. It can be named a few seconds after it appears."
-msgstr "Hangi inek olduğunu söylemek için görüntüde bir ineğe dokunun. Göründükten birkaç saniye sonra ad verilebilir."
-
-#: src/lib/kinds/cow.ts
-msgid "Named cows"
-msgstr "Adı olan inekler"
-
-#: src/lib/kinds/cow.ts
-msgid "No cow has a name yet."
-msgstr "Henüz hiçbir ineğin adı yok."
-
-#: src/lib/kinds/cow.ts
-msgid "Which cow is this?"
-msgstr "Bu hangi inek?"
-
-#. 0: name
-#: src/lib/kinds/cow.ts
-msgid "Is this cow {0}?"
-msgstr "Bu, {0} adlı inek mi?"
-
-#. 0: name
-#: src/lib/kinds/cow.ts
-msgid "Cow {0}"
-msgstr "İnek {0}"
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Connect an identity provider below, or give one a name in the live picture."
@@ -4268,26 +4162,6 @@ msgstr "Her kameranın neye dikkat edeceğini işaretleyin; geri kalan her şey 
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Choose who gets the alerts, then start. Monitoring keeps running in the background, also when this page is closed."
 msgstr "Bildirimleri kimin alacağını seçin, sonra başlatın. İzleme, bu sayfa kapalıyken de arka planda sürer."
-
-#: src/lib/kinds/cow.ts
-msgid "Heat"
-msgstr "Kızgınlık"
-
-#: src/lib/kinds/cow.ts
-msgid "Cow Catcher sees one cow mount another."
-msgstr "Cow Catcher bir ineğin diğerinin üzerine atladığını görür."
-
-#: src/lib/kinds/cow.ts
-msgid "Calving"
-msgstr "Buzağılama"
-
-#: src/lib/kinds/cow.ts
-msgid "Calving Catcher sees a calving start, from the water bag to the calf."
-msgstr "Calving Catcher, su kesesinden buzağıya kadar buzağılamanın başladığını görür."
-
-#: src/lib/kinds/cow.ts
-msgid "Each cow is followed, and recognised by her coat once you gave her a name or number."
-msgstr "Her inek izlenir ve ona bir ad ya da numara verdikten sonra postundan tanınır."
 
 #: src/lib/components/setup-detection.svelte
 msgid "No camera"

@@ -3060,7 +3060,7 @@ msgstr "Looks most like"
 msgid "Name or number"
 msgstr "Name or number"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -3068,13 +3068,13 @@ msgstr "Name or number"
 msgid "Identities"
 msgstr "Identities"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "No identities named yet."
 msgstr "No identities named yet."
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Named identities"
 msgstr "Named identities"
 
@@ -3107,7 +3107,7 @@ msgstr "Looks most like {0}, but not enough to be sure."
 msgid "Give it a name or number; the camera then recognises it."
 msgstr "Give it a name or number; the camera then recognises it."
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Who is this?"
 msgstr "Who is this?"
 
@@ -3115,7 +3115,7 @@ msgstr "Who is this?"
 msgid "Its pictures were removed. Wait for the box to show it again."
 msgstr "Its pictures were removed. Wait for the box to show it again."
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 
@@ -3425,7 +3425,7 @@ msgstr[0] "# day"
 msgstr[1] "# days"
 
 #. 0: name
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Is this {0}?"
 msgstr "Is this {0}?"
 
@@ -3606,7 +3606,7 @@ msgstr "<0/>Change"
 msgid "Identities are off"
 msgstr "Identities are off"
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Turn on identities"
 msgstr "Turn on identities"
 
@@ -3994,74 +3994,6 @@ msgstr "An identity preset is for one kind of individual."
 msgid "Kind"
 msgstr "Kind"
 
-#: src/lib/kinds/cow.ts
-msgid "Name"
-msgstr "Name"
-
-#: src/lib/kinds/cow.ts
-msgid "Group"
-msgstr "Group"
-
-#: src/lib/kinds/cow.ts
-msgid "Lactation number"
-msgstr "Lactation number"
-
-#: src/lib/kinds/cow.ts
-msgid "Last calving"
-msgstr "Last calving"
-
-#: src/lib/kinds/cow.ts
-msgid "Since calving"
-msgstr "Since calving"
-
-#: src/lib/kinds/cow.ts
-msgid "Fertility"
-msgstr "Fertility"
-
-#: src/lib/kinds/cow.ts
-msgid "Not pregnant"
-msgstr "Not pregnant"
-
-#: src/lib/kinds/cow.ts
-msgid "Inseminated"
-msgstr "Inseminated"
-
-#: src/lib/kinds/cow.ts
-msgid "Pregnant"
-msgstr "Pregnant"
-
-#: src/lib/kinds/cow.ts
-msgid "Do not inseminate"
-msgstr "Do not inseminate"
-
-#: src/lib/kinds/cow.ts
-msgid "Since last heat"
-msgstr "Since last heat"
-
-#: src/lib/kinds/cow.ts
-msgid "Since last insemination"
-msgstr "Since last insemination"
-
-#: src/lib/kinds/cow.ts
-msgid "Inseminations this lactation"
-msgstr "Inseminations this lactation"
-
-#: src/lib/kinds/cow.ts
-msgid "Expected to calve"
-msgstr "Expected to calve"
-
-#: src/lib/kinds/cow.ts
-msgid "Dry off"
-msgstr "Dry off"
-
-#: src/lib/kinds/cow.ts
-msgid "Born"
-msgstr "Born"
-
-#: src/lib/kinds/cow.ts
-msgid "Life number"
-msgstr "Life number"
-
 #: src/lib/server/runtime-status.ts
 msgid "No AI model answered. Check the connection. The log says more."
 msgstr "No AI model answered. Check the connection. The log says more."
@@ -4179,52 +4111,13 @@ msgstr ""
 msgid "This file is not a settings backup of AI Detector."
 msgstr "This file is not a settings backup of AI Detector."
 
-#: src/lib/kinds/index.ts
+#: src/lib/kinds.ts
 msgid "Give an individual a name or number in the live picture or on a recording. Alerts and recordings then say who it is."
 msgstr "Give an individual a name or number in the live picture or on a recording. Alerts and recordings then say who it is."
 
 #: src/lib/server/message-words.ts
 msgid "Is this detection correct?"
 msgstr "Is this detection correct?"
-
-#: src/lib/kinds/cow.ts
-msgid "Cows"
-msgstr "Cows"
-
-#: src/lib/kinds/cow.ts
-msgid "Give a cow a name or number in the live picture or on a recording. Alerts and recordings then say which cow it is."
-msgstr "Give a cow a name or number in the live picture or on a recording. Alerts and recordings then say which cow it is."
-
-#: src/lib/kinds/cow.ts
-#: src/lib/kinds/cow.ts
-msgid "Recognise cows"
-msgstr "Recognise cows"
-
-#: src/lib/kinds/cow.ts
-msgid "Tap a cow in the picture to say which one it is. It can be named a few seconds after it appears."
-msgstr "Tap a cow in the picture to say which one it is. It can be named a few seconds after it appears."
-
-#: src/lib/kinds/cow.ts
-msgid "Named cows"
-msgstr "Named cows"
-
-#: src/lib/kinds/cow.ts
-msgid "No cow has a name yet."
-msgstr "No cow has a name yet."
-
-#: src/lib/kinds/cow.ts
-msgid "Which cow is this?"
-msgstr "Which cow is this?"
-
-#. 0: name
-#: src/lib/kinds/cow.ts
-msgid "Is this cow {0}?"
-msgstr "Is this cow {0}?"
-
-#. 0: name
-#: src/lib/kinds/cow.ts
-msgid "Cow {0}"
-msgstr "Cow {0}"
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Connect an identity provider below, or give one a name in the live picture."
@@ -4269,26 +4162,6 @@ msgstr "Tick what each camera should watch for; everything else is set for you. 
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Choose who gets the alerts, then start. Monitoring keeps running in the background, also when this page is closed."
 msgstr "Choose who gets the alerts, then start. Monitoring keeps running in the background, also when this page is closed."
-
-#: src/lib/kinds/cow.ts
-msgid "Heat"
-msgstr "Heat"
-
-#: src/lib/kinds/cow.ts
-msgid "Cow Catcher sees one cow mount another."
-msgstr "Cow Catcher sees one cow mount another."
-
-#: src/lib/kinds/cow.ts
-msgid "Calving"
-msgstr "Calving"
-
-#: src/lib/kinds/cow.ts
-msgid "Calving Catcher sees a calving start, from the water bag to the calf."
-msgstr "Calving Catcher sees a calving start, from the water bag to the calf."
-
-#: src/lib/kinds/cow.ts
-msgid "Each cow is followed, and recognised by her coat once you gave her a name or number."
-msgstr "Each cow is followed, and recognised by her coat once you gave her a name or number."
 
 #: src/lib/components/setup-detection.svelte
 msgid "No camera"

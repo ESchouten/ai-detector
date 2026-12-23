@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { configuration } from '#lib/server/configuration/index.ts';
+import { knownKinds } from '#lib/server/kinds.ts';
 import { UserError } from '#lib/user-error.ts';
 import type { LayoutServerLoad } from './$types';
 
@@ -14,4 +15,5 @@ export const load: LayoutServerLoad = async () => {
 		if (cause instanceof UserError) error(500, cause.message);
 		throw cause;
 	}
+	return { kinds: knownKinds() };
 };

@@ -7,7 +7,7 @@
 	import * as Empty from '#lib/components/ui/empty/index.ts';
 	import FilterChips from '#lib/components/filter-chips.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
-	import { wordsFor, wordsForAll } from '#lib/kinds/index.ts';
+	import { wordsFor, wordsForAll } from '#lib/kinds.ts';
 	import { getIdentityPresets, getIndividualKinds } from '#lib/remote/identities.remote.ts';
 	import KindIdentities from './kind-identities.svelte';
 
@@ -19,7 +19,12 @@
 	);
 	/** While nobody is followed, the words are for whom that can be turned on. */
 	const words = $derived(
-		kind ? wordsFor(kind.id) : wordsForAll(presets.map(({ kind: id }) => ({ id })))
+		kind
+			? wordsFor(page.data.kinds, kind.id)
+			: wordsForAll(
+					page.data.kinds,
+					presets.map(({ kind: id }) => ({ id }))
+				)
 	);
 	const setup = $derived(resolve(kind ? `identities/setup?kind=${kind.id}` : 'identities/setup'));
 </script>

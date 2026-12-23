@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { ScanFace } from '@lucide/svelte';
 	import type { LiveIdentity } from '#lib/generated/contract.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
@@ -8,7 +9,7 @@
 	import { plural } from '#lib/format.ts';
 	import { keepFresh } from '#lib/hooks/keep-fresh.ts';
 	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
-	import { wordsFor } from '#lib/kinds/index.ts';
+	import { wordsFor } from '#lib/kinds.ts';
 	import { DAYS_WANTED, suggestsOnly, type IndividualKind } from '#lib/individuals.ts';
 	import { refresh } from '#lib/remote-calls.ts';
 	import {
@@ -24,7 +25,7 @@
 
 	// What is kept of one kind of individual, and how naming them goes.
 	let { kind }: { kind: IndividualKind } = $props();
-	const words = $derived(wordsFor(kind.id));
+	const words = $derived(wordsFor(page.data.kinds, kind.id));
 	const [provider, choice, overview, seen] = $derived(
 		await Promise.all([
 			kind.places ? getIdentityProvider() : null,

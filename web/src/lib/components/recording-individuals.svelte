@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import type { LiveIdentity } from '#lib/generated/contract.ts';
 	import type { Detection } from '#lib/detections.ts';
-	import { wordsFor } from '#lib/kinds/index.ts';
+	import { wordsFor } from '#lib/kinds.ts';
 	import { identityLabel } from '#lib/live-boxes.ts';
 	import { getSighting } from '#lib/remote/identities.remote.ts';
 	import LiveNaming from './live-naming.svelte';
@@ -44,7 +45,9 @@
 					<span class="relative size-12 overflow-hidden rounded-md bg-media">
 						<SightingPicture {sighting} loading="lazy" />
 					</span>
-					{label ? wordsFor(identity.kind).called(label) : wordsFor(identity.kind).who}
+					{label
+						? wordsFor(page.data.kinds, identity.kind).called(label)
+						: wordsFor(page.data.kinds, identity.kind).who}
 				</button>
 			</li>
 		{/each}

@@ -12,7 +12,7 @@
 	} from '#lib/remote/detections.remote.ts';
 	import { getIndividualKinds } from '#lib/remote/identities.remote.ts';
 	import { individualNameInput } from '#lib/individuals.ts';
-	import { wordsFor, wordsForAll } from '#lib/kinds/index.ts';
+	import { wordsFor, wordsForAll } from '#lib/kinds.ts';
 	import { STAGES } from '#lib/schema.ts';
 	import {
 		categoryName,
@@ -315,7 +315,7 @@
 						options={[
 							...types.map((value) => ({ value, label: categoryName(value) })),
 							...(followed.length
-								? [{ value: IDENTITIES, label: wordsForAll(followed).title }]
+								? [{ value: IDENTITIES, label: wordsForAll(page.data.kinds, followed).title }]
 								: [])
 						]}
 						onChange={(value) =>
@@ -328,7 +328,9 @@
 					<FilterChips
 						label="Individual"
 						value={individual}
-						options={[{ value: individual, label: wordsFor(kind).called(individual) }]}
+						options={[
+							{ value: individual, label: wordsFor(page.data.kinds, kind).called(individual) }
+						]}
 						onChange={() => updateSearchParams(type, stage)}
 					/>
 				{/if}

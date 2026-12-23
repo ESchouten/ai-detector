@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import type { Snippet } from 'svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import AppSidebar from './app-sidebar.svelte';
@@ -6,7 +7,7 @@
 	import MobileHeader from './mobile-header.svelte';
 	import MobileNav from './mobile-nav.svelte';
 	import { useRuntimeStatus } from '#lib/hooks/runtime-status.svelte.ts';
-	import { wordsForAll } from '#lib/kinds/index.ts';
+	import { wordsForAll } from '#lib/kinds.ts';
 	import { mainNavigation } from '#lib/navigation.ts';
 	import { getIndividualKinds } from '#lib/remote/identities.remote.ts';
 
@@ -17,7 +18,12 @@
 	// Settings that cannot be read are reported by the page that needs them.
 	const kinds = $derived(await getIndividualKinds().catch(() => []));
 	const navigation = $derived(
-		mainNavigation(wordsForAll(kinds.filter(({ followed }) => followed)).title)
+		mainNavigation(
+			wordsForAll(
+				page.data.kinds,
+				kinds.filter(({ followed }) => followed)
+			).title
+		)
 	);
 </script>
 

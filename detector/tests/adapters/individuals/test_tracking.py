@@ -77,10 +77,15 @@ def test_tracks_seen_together_are_never_recognised_as_the_same_individual(tmp_pa
 
     # Seen apart, two cows with one coat are each taken for 412.
     watch(identifier, 6, [(1, "412", PLACES[0])])
-    watch(identifier, range(60, 66), [(2, "412", PLACES[3])])
+    watch(identifier, range(8, 14), [(2, "412", PLACES[3])])
     assert [called(identifier, 1), called(identifier, 2)] == ["412", "412"]
 
-    # Seen together, only one of them can be 412.
+    # As soon as they are in one picture, only one of them can be 412.
+    both = [(1, "412", PLACES[0]), (2, "412", PLACES[3])]
+    watch(identifier, range(14, 15), both)
+    assert [called(identifier, 1), called(identifier, 2)].count("412") == 1
+
+    # So it is in an event.
     twins = [(3, "412", PLACES[0]), (4, "412", PLACES[1])]
     watch(identifier, 6, twins, day=3)
     individuals = identifier.identify(event(range(6), twins, day=3))

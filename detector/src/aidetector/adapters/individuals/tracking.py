@@ -217,13 +217,14 @@ class TrackIdentifier:
         met = one.met.get(other)
         if met is None:
             one.met[other] = other.met[one] = Met(now)
-            return
-        before, met.seconds = met.seconds, met.seconds + seconds
-        if before < TOGETHER <= met.seconds:
-            self._changed(one.someone)
-            self._changed(other.someone)
+        else:
+            before, met.seconds = met.seconds, met.seconds + seconds
+            if not before < TOGETHER <= met.seconds:
+                return
             if one.someone is other.someone:
                 self._part(max(one, other, key=lambda track: track.first))
+        self._changed(one.someone)
+        self._changed(other.someone)
 
     def _part(self, track: Track) -> Someone:
         """Take a track to show another individual than those it was joined
@@ -330,7 +331,7 @@ class TrackIdentifier:
         else:
             every = max(LOOKING, (now - track.first).total_seconds() / LOOKS)
         if track.strange:
-            every = LOOKING
+            every = min(every, LOOKING)
         waited = (now - track.looked).total_seconds() >= every
         if not waited or not self.register.worker.free:
             return

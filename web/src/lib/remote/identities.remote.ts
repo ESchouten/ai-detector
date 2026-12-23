@@ -20,12 +20,10 @@ import {
 } from '#lib/individuals.ts';
 import { ConfigurationError, followedCameras, withIds } from '#lib/configuration.ts';
 import { KINDS } from '#lib/kinds/index.ts';
-import { DATA_DIRECTORY } from '#lib/server/application-paths.ts';
 import { configuration } from '#lib/server/configuration/index.ts';
 import { identityDetector, presetFile } from '#lib/server/configuration/followed-presets.ts';
 import { presetChoices, readableName } from '#lib/server/configuration/preset-files.ts';
-import { readIdentities } from '#lib/server/configuration/presets.ts';
-import { identityAvailable } from '#lib/server/configuration/published-presets.ts';
+import { readIdentities, requireModels } from '#lib/server/configuration/presets.ts';
 import { readerCameras } from '#lib/server/configuration/readers.ts';
 import { configurationAction } from '#lib/server/configuration/request.ts';
 import { individuals } from '#lib/server/individuals.ts';
@@ -94,14 +92,6 @@ export const getIdentityPresets = query(async () => {
 		return { presets: [], cameras, warning: cause.message };
 	}
 });
-
-/** Whether the models can be had now: one that cannot be fetched would stop monitoring. */
-async function requireModels(preset: Parameters<typeof identityAvailable>[0]): Promise<void> {
-	if (!(await identityAvailable(preset, AbortSignal.timeout(10_000), DATA_DIRECTORY)))
-		throw new ConfigurationError(
-			'The models of this preset cannot be downloaded now. Try again later.'
-		);
-}
 
 /**
  * Follow the kind of individual that the preset with this ID is for, as that sets it in this

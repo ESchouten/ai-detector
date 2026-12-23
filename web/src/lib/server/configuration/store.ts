@@ -41,6 +41,7 @@ import {
 } from './followed-presets.ts';
 import { chooseReaderCameras } from './readers.ts';
 import { dated, SettingsFiles, type SettingsPaths } from './settings-files.ts';
+import { detectOn, recogniseOn } from './tasks.ts';
 
 interface Runtime {
 	validate(config: Config): Promise<void>;
@@ -265,6 +266,17 @@ export class ConfigurationStore {
 
 	deleteDetector(id: string): Promise<void> {
 		return this.update((config) => deleteDetector(config, id));
+	}
+
+	/** What the setup asks: each of these presets followed on these cameras and on no others. */
+	saveTasks(
+		tasks: { preset: DetectorPreset | IdentityPreset; cameras: string[] }[]
+	): Promise<void> {
+		return this.update((config) => {
+			for (const { preset, cameras } of tasks)
+				if ('kind' in preset) recogniseOn(config, preset, cameras);
+				else detectOn(config, preset, cameras);
+		});
 	}
 
 	saveLanguage(language: Locale): Promise<void> {

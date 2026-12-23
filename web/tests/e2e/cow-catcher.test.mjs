@@ -61,8 +61,9 @@ test(
 			await page.locator('#camera-name-0').fill('Barn');
 			await page.getByRole('button', { name: 'Add 1 camera' }).click();
 
-			// Cow Catcher watches the only camera; Phone is connected from the detector editor.
-			await page.getByText('Cow Catcher', { exact: true }).click();
+			// The camera watches for heat, which Cow Catcher does, and Phone gets the alerts.
+			await page.getByRole('checkbox', { name: 'Heat' }).click();
+			await page.getByRole('button', { name: 'Continue' }).click();
 			await page.getByRole('button', { name: 'Connect Telegram' }).click();
 			const dialog = page.getByRole('dialog');
 			await dialog.locator('#notification-token').fill(token);
@@ -70,12 +71,12 @@ test(
 			const link = await dialog.getByRole('link', { name: 'Open Telegram' }).getAttribute('href');
 			telegram.start(token, new URL(link).searchParams.get('start'));
 			await dialog.locator('#notification-name').fill('Phone');
-			await dialog.getByRole('button', { name: 'Use this recipient' }).click();
-			await page.getByRole('button', { name: 'Save detector' }).click();
+			await dialog.getByRole('button', { name: 'Save recipient' }).click();
+			await page.getByText('Alerts go to Phone.').waitFor();
 
-			// The last step makes way once the detector runs, which then gets its model.
+			// The last step makes way once the camera is watched, for which a model is downloaded.
 			await page.getByRole('button', { name: 'Start monitoring' }).click();
-			await page.waitForURL(/\/detections$/);
+			await page.waitForURL(/\/streams$/, { timeout: 5 * MINUTE });
 
 			// Barn group: the same bot, its chat ID typed in, quiet for the next hour.
 			await page.goto(`${base}/notifications/add`);
@@ -131,7 +132,7 @@ test(
 			const [alert] = alerts(chat);
 			assert.equal(alert.method, 'sendVideo');
 			assert.equal(alert.payload.video.type, 'video/mp4');
-			assert.match(alert.payload.caption, /^\d+%\n\d+ second\(s\)$/);
+			assert.match(alert.payload.caption, /^\d+%\n\d+ s$/);
 			assert.equal(alert.payload.disable_notification, silent);
 			assert.match(alert.payload.reply_markup, /review:.+:approved/);
 		}

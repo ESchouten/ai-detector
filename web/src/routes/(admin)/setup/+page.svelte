@@ -7,26 +7,21 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import CameraAdd from '#lib/components/camera-add.svelte';
 	import CameraPicture from '#lib/components/camera-picture.svelte';
-	import CategoryDot from '#lib/components/category-dot.svelte';
-	import DetectorEditor from '#lib/components/detector-editor.svelte';
 	import RestoreBackup from '#lib/components/restore-backup.svelte';
+	import SetupDetection from '#lib/components/setup-detection.svelte';
 	import SetupFinish from '#lib/components/setup-finish.svelte';
 	import SetupSteps from '#lib/components/setup-steps.svelte';
 	import { getCameras } from '#lib/remote/camera.remote.ts';
 	import { getDetectors } from '#lib/remote/detector.remote.ts';
 	import { setupStep } from '#lib/setup.ts';
-	import { cameraSummary } from '#lib/cameras.ts';
 
 	const [cameras, detectors] = $derived(await Promise.all([getCameras(), getDetectors()]));
 	const step = $derived(
 		setupStep(page.url.searchParams.get('step'), cameras.length, detectors.length)
 	);
-	// The first camera and detector open their form directly; later visits show what is saved.
+	// Without a camera its form opens directly; later visits show the saved ones.
 	let addingCamera = $state(untrack(() => cameras.length === 0));
-	let addingDetector = $state(untrack(() => detectors.length === 0));
-	let editingDetector = $state<string>();
-	let savingDetector = $state(false);
-	const edited = $derived(detectors.find((item) => item.id === editingDetector));
+	let saving = $state(false);
 
 	const headings = {
 		cameras: {
@@ -37,33 +32,29 @@
 		detectors: {
 			title: 'Choose what to detect',
 			description:
-				'Pick a preset and the cameras it should watch. You can add more detectors later.'
+				'Tick what each camera should watch for; everything else is set for you. A camera without a tick is for live viewing only.'
 		},
 		finish: {
 			title: 'Start monitoring',
-			description: 'Monitoring keeps running in the background, also when this page is closed.'
+			description:
+				'Choose who gets the alerts, then start. Monitoring keeps running in the background, also when this page is closed.'
 		}
 	};
 
 	async function show(next: 'detectors' | 'finish') {
 		await goto(resolve(`setup?step=${next}`));
 	}
-	// Navigate first: the editors finish updating before they are taken off the page.
+	// Navigate first: the form finishes updating before it is taken off the page.
 	async function camerasAdded() {
 		await show('detectors');
 		addingCamera = false;
-	}
-	async function detectorSaved() {
-		await show('finish');
-		addingDetector = false;
-		editingDetector = undefined;
 	}
 </script>
 
 <svelte:head><title>Set up · AI Detector</title></svelte:head>
 
 <section class="mx-auto flex w-full max-w-3xl flex-col gap-8">
-	<SetupSteps current={step} hasCameras={cameras.length > 0} disabled={savingDetector} />
+	<SetupSteps current={step} hasCameras={cameras.length > 0} disabled={saving} />
 
 	<header class="flex flex-col gap-2">
 		<h1 class="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
@@ -111,59 +102,7 @@
 			</div>
 		{/if}
 	{:else if step === 'detectors'}
-		{#if addingDetector || edited}
-			{#key editingDetector}
-				<DetectorEditor
-					bind:pending={savingDetector}
-					initial={edited}
-					onDone={detectorSaved}
-					onCancel={detectors.length
-						? async () => {
-								addingDetector = false;
-								editingDetector = undefined;
-							}
-						: undefined}
-				/>
-			{/key}
-			{#if !detectors.length}
-				<div class="border-t pt-6">
-					<Button variant="ghost" disabled={savingDetector} href={resolve('setup?step=finish')}>
-						Skip — use the cameras for live viewing only
-					</Button>
-				</div>
-			{/if}
-		{:else}
-			<ul class="panel divide-y">
-				{#each detectors as { id, name, preset, cameras: watched } (id)}
-					<li class="flex items-center gap-3 px-4 py-3.5">
-						<CategoryDot seed={preset?.id ?? name} />
-						<div class="flex min-w-0 flex-1 flex-col">
-							<p class="text-sm font-medium">{name}</p>
-							<p class="text-sm text-muted-foreground">
-								{cameraSummary(watched, cameras)}
-							</p>
-						</div>
-						<Button
-							variant="outline"
-							size="sm"
-							aria-label={`Edit ${name}`}
-							onclick={() => (editingDetector = id)}
-						>
-							Edit
-						</Button>
-					</li>
-				{/each}
-			</ul>
-			<div class="flex flex-wrap gap-3">
-				<Button size="lg" href={resolve('setup?step=finish')}>
-					Continue<ArrowRight data-icon="inline-end" aria-hidden="true" />
-				</Button>
-
-				<Button size="lg" variant="outline" onclick={() => (addingDetector = true)}>
-					<Plus data-icon="inline-start" aria-hidden="true" />Add another detector
-				</Button>
-			</div>
-		{/if}
+		<SetupDetection bind:pending={saving} onDone={() => show('finish')} />
 	{:else}
 		<SetupFinish />
 	{/if}

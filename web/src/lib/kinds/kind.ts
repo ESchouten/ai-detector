@@ -22,8 +22,20 @@ export interface Words {
 	called(name: string): string;
 }
 
+/** Something the setup offers to do on a camera, as a preset sets it. */
+export interface Task {
+	name: string;
+	/** What it looks for, in one line. */
+	about: string;
+	/** The ID of a detector preset, or of an identity preset when it is to recognise them. */
+	preset: string;
+	identity?: boolean;
+}
+
 /** What the application knows of a kind of individual. */
 export interface Kind {
+	/** What the setup offers. */
+	tasks(): Task[];
 	words(): Words;
 	/** What can be known of one. */
 	facts(): Fact[];

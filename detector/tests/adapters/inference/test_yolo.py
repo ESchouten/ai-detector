@@ -175,7 +175,7 @@ def test_a_setting_for_a_class_that_the_model_lacks_is_an_error(settings):
         YoloDetector(LoadedModel(Model()), config, ("pen",))
 
 
-def test_a_tracking_map_keeps_untracked_detections_on_the_first_frame_and_ages_empty_frames():
+def test_a_tracking_map_leaves_the_other_classes_unfollowed_and_forgets_who_left():
     class MixedModel(Model):
         boxes = [[5, 6, 9, 10, 0.9, 1], [1, 1, 50, 50, 0.93, 0]]
 
@@ -189,22 +189,26 @@ def test_a_tracking_map_keeps_untracked_detections_on_the_first_frame_and_ages_e
         YoloConfig(model="barn.pt", tracking={"cow": True}),
         ("a", "b"),
     )
-    initial = detector.detect({"a": (frame(),), "b": (frame(),)})
+    [horse, _] = detector.detect({"a": (frame(),), "b": (frame(),)})["a"][0].boxes
+    assert horse.track_id is None
     assert len(model.calls) == 1
     assert model.calls[0]["batch"] == 2
     assert model.calls[0]["classes"] == [0, 1]
-    assert initial["a"][0].boxes[0].track_id is None
-    first = initial["a"][0].boxes[1].track_id
-    other = initial["b"][0].boxes[1].track_id
+    second = detector.detect({"a": (frame(1),), "b": (frame(1),)})
+    assert second["a"][0].boxes[0].track_id is None
+    first = second["a"][0].boxes[1].track_id
+    other = second["b"][0].boxes[1].track_id
     assert first is not None and other is not None
+    model.boxes = [[2, 2, 51, 51, 0.9, 0]]
+    [back] = detector.detect({"b": (frame(5),)})["b"][0].boxes
+    assert back.track_id == other
     model.boxes = []
-    for i in range(1, 34):
+    for i in range(2, 13):
         assert detector.detect({"a": (frame(i),)})["a"][0].boxes == ()
     model.boxes = [[2, 2, 51, 51, 0.9, 0]]
-    detector.detect({"a": (frame(34),)})
-    final = detector.detect({"b": (frame(35),), "a": (frame(35),)})
-    assert final["a"][0].boxes[0].track_id not in {None, first}
-    assert final["b"][0].boxes[0].track_id == other
+    detector.detect({"a": (frame(13),)})
+    [new] = detector.detect({"a": (frame(14),)})["a"][0].boxes
+    assert new.track_id not in {None, first}
 
 
 def test_mixed_segmentation_keeps_masks_for_identity_and_only_details_in_events(
@@ -236,9 +240,10 @@ def test_mixed_segmentation_keeps_masks_for_identity_and_only_details_in_events(
                 publish_observation=lambda source, obs, _: live.append(obs),
                 followed=settings.followed,
             )
-            pipeline.process(SourceBatch({"pen": (frame(), frame(1))}))
+            for i in range(2):
+                pipeline.process(SourceBatch({"pen": (frame(i),)}))
             [event] = pipeline.finish()
-    [latest] = live
+    latest = live[-1]
     (cow,) = [b for b in latest.boxes if b.label == "cow"]
     assert cow.track_id is not None
     assert cow.outline and min(x for x, _ in cow.outline) < 20

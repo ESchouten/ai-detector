@@ -1,12 +1,13 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { Config } from '../schema.ts';
 import { UserError } from '../user-error.ts';
 import { readJson, writeJson } from './json-file.ts';
+import { webLog } from './web-log.ts';
 
 const execute = promisify(execFile);
 /** The first driver branch that runs CUDA 13. */
@@ -150,7 +151,45 @@ export async function prepareNvidiaRuntime(options: Preparation): Promise<Detect
 	if (device.capability >= 8 && (await prepareTensorRt(options, command, uv, directory, env))) {
 		command.args.push('--prefer-tensorrt');
 	}
+	try {
+		await removeEarlier(options, uv, directory, env);
+	} catch (error) {
+		signal.throwIfAborted();
+		webLog.warn('Could not remove earlier NVIDIA packages', error);
+	}
 	return command;
+}
+
+/** The name and version of each package in an environment, as its folder says: `torch-2.16.0.dist-info`. */
+async function packagesIn(environment: string): Promise<string[]> {
+	const folder = path.join(environment, /* @wc-ignore */ 'Lib', 'site-packages');
+	const names = existsSync(folder) ? await readdir(folder) : [];
+	return names.filter((name) => name.endsWith('.dist-info'));
+}
+
+/**
+ * Removes the environments of other versions of the application. uv's cache holds the same files
+ * by hard link, so what this version does not use goes there first; the rest stays for the next.
+ */
+async function removeEarlier(
+	{ run, report }: Preparation,
+	uv: string,
+	directory: string,
+	env: NodeJS.ProcessEnv
+): Promise<void> {
+	const parent = path.dirname(directory);
+	const used = await packagesIn(directory);
+	for (const name of await readdir(parent)) {
+		if (name === path.basename(directory)) continue;
+		report('Removing NVIDIA packages of an earlier version…');
+		const earlier = path.join(parent, name);
+		const replaced = (await packagesIn(earlier)).filter((item) => !used.includes(item));
+		if (replaced.length) {
+			const packages = replaced.map((item) => item.split('-')[0]);
+			await run(uv, ['cache', 'clean', '--no-config', ...packages], 300000, env);
+		}
+		await rm(earlier, { recursive: true, force: true });
+	}
 }
 
 /** Optional optimization: an unavailable TensorRT installation never disables working CUDA. */

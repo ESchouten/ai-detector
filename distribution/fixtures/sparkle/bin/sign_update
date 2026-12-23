@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""Stands in for Sparkle's own: puts a signature at the end of a list, or checks it."""
+
+import hashlib
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[-1])
+content, _, signature = path.read_text().partition("<!-- ")
+expected = hashlib.sha256((sys.stdin.read() + content).encode()).hexdigest()
+if "--verify" in sys.argv:
+    sys.exit("Another signature" if signature != f"{expected} -->" else 0)
+path.write_text(f"{content}<!-- {expected} -->")

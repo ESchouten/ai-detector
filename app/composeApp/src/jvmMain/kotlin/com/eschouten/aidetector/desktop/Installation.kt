@@ -36,9 +36,9 @@ object Installation {
   /** How the server starts: the detector that came with this copy, or what AIDETECTOR_SERVER says. */
   val server: List<String> = System.getenv("AIDETECTOR_SERVER")?.split(' ')?.filter(String::isNotEmpty) ?: listOf(
     when (os) {
-      Os.Windows -> "detector/aidetector.exe"
-      Os.Mac -> "detector/aidetector.app/Contents/MacOS/aidetector"
-      Os.Linux -> "detector/aidetector"
+      Os.Windows -> "aidetector/aidetector.exe"
+      Os.Mac -> "aidetector.app/Contents/MacOS/aidetector"
+      Os.Linux -> "aidetector/aidetector"
     }.let { File(resources ?: File("."), it).path },
   )
 

@@ -25,6 +25,10 @@ from aidetector.server.cameras.stream import FIRST_PICTURE, NEXT_PICTURE, pictur
 from aidetector.server.problems import Problem
 
 LINGER = 20.0
+AGAIN = 5.0
+AGAIN_AT_MOST = 60.0
+"""Seconds after which a camera that shows nothing is asked again: longer every
+time, since some lock out whoever keeps asking."""
 
 
 @dataclass(frozen=True)
@@ -80,6 +84,8 @@ class _Reading:
     task: asyncio.Task[None]
     end: asyncio.TimerHandle | None = None
     """When it stops, after the last viewer left."""
+    dark: bool = False
+    """It shows nothing, and is asked again later."""
 
 
 class Live:
@@ -106,6 +112,9 @@ class Live:
         viewer.pictures = frozenset(pictures & there)
         viewer.frames = frozenset(frames & there)
         self._viewers.add(viewer)
+        for camera in viewer.pictures & self._readings.keys():
+            if self._readings[camera].dark:
+                viewer.offer(Picture(camera, None))
         self._arrange()
 
     def leave(self, viewer: Viewer) -> None:
@@ -199,13 +208,17 @@ class Live:
         self._dark[camera] = loop.call_later(within, self._show, camera, None)
 
     async def _pass_on(self, camera: str, source: str) -> None:
-        with contextlib.suppress(Problem):
-            async with contextlib.aclosing(self._read(source)) as given:
-                async for jpeg in given:
-                    self._show(camera, jpeg)
-        # It is tried again when someone looks again.
-        self._readings.pop(camera, None)
-        self._show(camera, None)
+        pause = AGAIN
+        while True:
+            with contextlib.suppress(Problem):
+                async with contextlib.aclosing(self._read(source)) as given:
+                    async for jpeg in given:
+                        pause, self._readings[camera].dark = AGAIN, False
+                        self._show(camera, jpeg)
+            self._readings[camera].dark = True
+            self._show(camera, None)
+            await asyncio.sleep(pause)
+            pause = min(2 * pause, AGAIN_AT_MOST)
 
     def _stop(self, camera: str) -> None:
         reading = self._readings.pop(camera)

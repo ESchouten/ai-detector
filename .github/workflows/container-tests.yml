@@ -54,11 +54,11 @@ jobs:
           tags: ai-detector:test
           load: true
           cache-from: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }}
-      - name: Check the container's detector and its FFmpeg
+      - name: Check the container's detector and the FFmpeg it uses
         timeout-minutes: 5
         run: |
           docker run --rm --entrypoint sh ai-detector:test -c \
-            '/app/aidetector --version && "$(/app/aidetector --ffmpeg | python3 -c "import json, sys; print(json.load(sys.stdin))")" -version'
+            '/app/aidetector --version && "$(python3 -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")" -version'
       - name: Check the container serves the app, records an event and stops gracefully
         timeout-minutes: 5
-        run: docker run --rm --entrypoint python3 --volume "$GITHUB_WORKSPACE/distribution/smoke.py:/smoke.py:ro" ai-detector:test /smoke.py aidetector
+        run: docker run --rm --entrypoint python3 --volume "$GITHUB_WORKSPACE/distribution/smoke.py:/smoke.py:ro" ai-detector:test /smoke.py aidetector --serve --attached

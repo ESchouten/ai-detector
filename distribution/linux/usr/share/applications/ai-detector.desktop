@@ -8,6 +8,7 @@ Icon=/opt/ai-detector/lib/AI Detector.png
 Terminal=false
 Categories=AudioVideo;Video;
 StartupNotify=false
+StartupWMClass=com-eschouten-aidetector-desktop-MainKt
 Actions=Quit;
 
 [Desktop Action Quit]

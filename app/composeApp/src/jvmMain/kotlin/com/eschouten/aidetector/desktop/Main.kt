@@ -58,6 +58,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
@@ -80,8 +81,9 @@ fun main(args: Array<String>) {
     "--quit" in args -> exitProcess(if (one.ask(OneApp.Ask.Quit)) 0 else 1)
     one.ask(if (background) OneApp.Ask.Nothing else OneApp.Ask.Show) -> return
   }
-  // An entry of version 1.0, or of a copy that was elsewhere, has to become one of this copy.
-  if (isNew || SignIn.isOn) SignIn.set(true)
+  // An entry of version 1.0, or of a copy that was elsewhere, has to become one of this copy. One
+  // that is only tried, with a folder of its own, leaves it alone.
+  if (System.getenv("AIDETECTOR_DATA_DIR") == null && (isNew || SignIn.isOn)) SignIn.set(true)
 
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
   val server = LocalServer(Installation.data, Installation.server, Installation.browserApp)
@@ -98,6 +100,8 @@ fun main(args: Array<String>) {
     Desktop.getDesktop().addAppEventListener(AppReopenedListener { showing.ask() })
   }
   application {
+    // It goes on without a window, also where there is no icon beside the clock.
+    LaunchedEffect(Unit) { awaitCancellation() }
     LaunchedEffect(Unit) { speak(spoken(computer.languages)) }
     val tray = rememberTrayState()
     if (isTraySupported) Tray(painterResource(Res.drawable.mark), tray, "AI Detector", onAction = showing::ask) {

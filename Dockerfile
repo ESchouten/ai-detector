@@ -12,8 +12,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app/app
 COPY app .
-ARG REF_NAME=main
-RUN AIDETECTOR_VERSION="$REF_NAME" ./gradlew --no-daemon --console=plain :composeApp:wasmJsBrowserDistribution
+RUN ./gradlew --no-daemon --console=plain :composeApp:wasmJsBrowserDistribution
 
 FROM --platform=linux/amd64 ultralytics/ultralytics:${ULTRALYTICS_TAG_AMD64} AS runtime-amd64
 

@@ -78,12 +78,6 @@ def verify_prepared_cache(executable: Path, config: Path, root: Path) -> None:
     assert hashlib.sha256(prepared.read_bytes()).hexdigest() == digest
 
 
-def verify_ffmpeg(executable: Path) -> None:
-    """The application reads cameras with the one that comes with the detector."""
-    found = subprocess.check_output([str(executable), "--ffmpeg"], timeout=120)
-    subprocess.run([json.loads(found), "-version"], check=True, timeout=30)
-
-
 def assert_verification_schema(request: dict) -> None:
     response_format = request["response_format"]
     assert response_format["type"] == "json_schema"
@@ -124,7 +118,6 @@ def verify_requests(requests: list[tuple[str, dict]], expected_events: int) -> N
 def verify(
     executable: Path, model_format: str = "onnx", windows_ml: bool = False
 ) -> None:
-    verify_ffmpeg(executable)
     requests: list[tuple[str, dict]] = []
 
     class LocalService(BaseHTTPRequestHandler):

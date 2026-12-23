@@ -15,7 +15,7 @@ buildscript {
   }
 }
 
-// The release it is built for, as the detector's version. Without one it is a development build.
-extra["appVersion"] = providers.environmentVariable("AIDETECTOR_VERSION").orElse("0.0.0").get().removePrefix("v")
+// The release it is of. Without one it is a build of one's own.
+extra["appVersion"] = providers.environmentVariable("AIDETECTOR_VERSION").orElse("0.0.0").get()
 // <run>.0.0: one numbering of releases and previews together, which stores and updaters compare.
 extra["buildVersion"] = providers.environmentVariable("AIDETECTOR_BUILD_VERSION").orElse("1.0.0").get()

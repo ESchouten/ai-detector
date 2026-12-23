@@ -13,7 +13,7 @@ from release_signatures import sign_feed, verify_feed
 
 class SignatureTest(unittest.TestCase):
     def test_matches_the_fixture_the_desktop_app_and_1_0_verify(self):
-        # app/composeApp DesktopUpdatesTest reads the same file.
+        # UpdatesTest.kt of the app reads the same file.
         fixture = json.loads(
             (Path(__file__).parent / "fixtures/signed-update.json").read_text()
         )
@@ -47,7 +47,7 @@ class SignatureTest(unittest.TestCase):
     def test_unsigned_metadata_and_mismatched_signing_key_are_rejected(self):
         with self.assertRaises(KeyError):
             verify_feed(b'{"Assets":[]}', PUBLIC_KEY, "windows-x64")
-        with self.assertRaisesRegex(ValueError, "does not match"):
+        with self.assertRaisesRegex(ValueError, "does not belong"):
             sign_feed(
                 b"feed",
                 PRIVATE_KEY,

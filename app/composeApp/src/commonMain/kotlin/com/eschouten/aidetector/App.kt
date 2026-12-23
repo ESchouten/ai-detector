@@ -100,7 +100,8 @@ private fun AppAt(server: Server, code: String, onServer: ((Server?) -> Unit)?) 
   }
   DisposableEffect(Unit) { onDispose { session.api.close() } }
   val context = LocalPlatformContext.current
-  CompositionLocalProvider(LocalSession provides session, LocalImages provides remember { imageLoader(context, session.api) }) {
+  val images = remember { imageLoader(context, session.api, keeps = platform.computer == null) }
+  CompositionLocalProvider(LocalSession provides session, LocalImages provides images) {
     when (val state = session.state) {
       Session.State.Opening -> Waiting()
       Session.State.Unpaired -> ConnectPage(server.address, code, asksWhere = onServer != null) { paired ->

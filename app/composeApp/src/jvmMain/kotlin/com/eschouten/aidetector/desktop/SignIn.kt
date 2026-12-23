@@ -15,6 +15,9 @@ object SignIn {
   private val agent = File(Installation.home, "Library/LaunchAgents/$MAC.plist")
   private val entry = File(System.getenv("XDG_CONFIG_HOME") ?: "${Installation.home}/.config", "autostart/ai-detector.desktop")
 
+  /** What an entry says that is turned off, here or in Ubuntu's own list of them. */
+  private val OFF = setOf("Hidden=true", "X-GNOME-Autostart-enabled=false")
+
   /** Of the Ubuntu package, for everybody who has no entry of their own. */
   private val everybody = File("/etc/xdg/autostart/ai-detector.desktop")
 
@@ -22,7 +25,7 @@ object SignIn {
     get() = when (Installation.os) {
       Os.Windows -> run("reg", "query", WINDOWS, "/v", NAME)
       Os.Mac -> agent.isFile
-      Os.Linux -> if (entry.isFile) "Hidden=true" !in entry.readLines() else everybody.isFile
+      Os.Linux -> if (entry.isFile) entry.readLines().none(OFF::contains) else everybody.isFile
     }
 
   /** Only for a copy that was installed. */

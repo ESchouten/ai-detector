@@ -82,7 +82,6 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
         action="store_true",
         help="Create an offline example configuration without overwriting a file",
     )
-    action.add_argument("--ffmpeg", action="store_true", help=argparse.SUPPRESS)
     action.add_argument("--helper", help=argparse.SUPPRESS)
     action.add_argument(
         "--serve",
@@ -123,12 +122,6 @@ def _tool(args: argparse.Namespace) -> int | None:
         from aidetector.adapters.inference.helper import main as run_task
 
         return run_task(args.helper)
-    if args.ffmpeg:
-        # The application uses the one that comes with the detector too.
-        from imageio_ffmpeg import get_ffmpeg_exe
-
-        print(json.dumps(get_ffmpeg_exe()))
-        return 0
     if args.serve:
         from aidetector.server.main import serve
 

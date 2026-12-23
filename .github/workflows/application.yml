@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 concurrency:
-  # Both channels publish one combined feed, and official releases move the image's
-  # latest tag. Keep releases ordered across channels.
+  # Every release changes the one list of updates, and an official one moves the image's
+  # latest tag.
   group: application-releases
   cancel-in-progress: false
 
@@ -25,9 +25,7 @@ jobs:
       build_version: ${{ steps.release.outputs.build_version }}
       tag: ${{ steps.release.outputs.tag }}
       channel: ${{ steps.release.outputs.channel }}
-      feed_tag: ${{ steps.release.outputs.feed_tag }}
       feed_url: ${{ steps.release.outputs.feed_url }}
-      channels_url: ${{ steps.release.outputs.channels_url }}
       release_url: ${{ steps.release.outputs.release_url }}
       branch_tags: ${{ steps.branches.outputs.tags }}
     steps:
@@ -88,7 +86,6 @@ jobs:
       APP_VERSION: ${{ needs.configuration.outputs.version }}
       APP_BUILD_VERSION: ${{ needs.configuration.outputs.build_version }}
       UPDATE_CHANNEL: ${{ needs.configuration.outputs.channel }}
-      CHANNELS_URL: ${{ needs.configuration.outputs.channels_url }}
       UPDATE_FEED: ${{ needs.configuration.outputs.feed_url }}
       RELEASE_URL: ${{ needs.configuration.outputs.release_url }}
       SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
@@ -104,7 +101,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          MARKER: detector-${{ env.PLATFORM }}-${{ hashFiles('detector/src/**', 'detector/pyproject.toml', 'detector/uv.lock', 'detector/.python-version', 'distribution/build.py', 'distribution/nvidia_runtime.py', 'distribution/nvidia/**', 'distribution/pyinstaller-hooks/**', '.github/workflows/application.yml', '.github/actions/setup-distribution/action.yml') }}
+          MARKER: detector-${{ env.PLATFORM }}-${{ hashFiles('detector/src/**', 'detector/pyproject.toml', 'detector/uv.lock', 'detector/.python-version', 'config/**', 'distribution/build.py', 'distribution/nvidia_runtime.py', 'distribution/nvidia/**', 'distribution/pyinstaller-hooks/**', '.github/workflows/application.yml', '.github/actions/setup-distribution/action.yml') }}
         run: |
           echo "marker=$MARKER" >> "$GITHUB_OUTPUT"
           # Official releases are always frozen afresh.
@@ -128,13 +125,11 @@ jobs:
         run: |
           # Git Bash tar needs a POSIX path, not RUNNER_TEMP's Windows drive path.
           runner_temp=$(cd "$RUNNER_TEMP" && pwd)
-          tar -xf "$runner_temp/earlier-build/native-build.tar" 'detector/dist/${{ env.DETECTOR_FOLDER }}'
+          tar -xf "$runner_temp/earlier-build/native-build.tar" "$DETECTOR"
           rm -rf "$runner_temp/earlier-build"
-          python distribution/build.py stamp-detector 'detector/dist/${{ env.DETECTOR_FOLDER }}' --ref "$GITHUB_REF_NAME"
-          executable="detector/dist/${{ env.DETECTOR_FOLDER }}/aidetector${{ env.EXE_SUFFIX }}"
-          if [ '${{ runner.os }}' = macOS ]; then executable="detector/dist/${{ env.DETECTOR_FOLDER }}/Contents/MacOS/aidetector"; fi
+          python distribution/build.py stamp "$DETECTOR" --ref "$GITHUB_REF_NAME" --channel "$UPDATE_CHANNEL"
           # The detector must start and report this build, or it is frozen again below.
-          reported=$("$executable" --version)
+          reported=$("$DETECTOR_PROGRAM" --version)
           echo "$reported"
           [[ "$reported" == *"$GITHUB_REF_NAME"* ]]
           echo "reused=true" >> "$GITHUB_OUTPUT"
@@ -142,13 +137,12 @@ jobs:
         if: steps.reuse.outputs.reused != 'true'
         run: |
           mkdir -p .reports
-          python distribution/build.py detector --ref "$GITHUB_REF_NAME" 2>&1 | tee .reports/detector-build.log
+          python distribution/build.py detector --ref "$GITHUB_REF_NAME" --channel "$UPDATE_CHANNEL" 2>&1 | tee .reports/detector-build.log
       - name: Smoke test packaged detector
         if: steps.reuse.outputs.reused != 'true'
         working-directory: detector
         run: |
-          executable="dist/${{ env.DETECTOR_FOLDER }}/aidetector${{ env.EXE_SUFFIX }}"
-          if [ '${{ runner.os }}' = macOS ]; then executable="dist/${{ env.DETECTOR_FOLDER }}/Contents/MacOS/aidetector"; fi
+          executable="../$DETECTOR_PROGRAM"
           uv run --no-sync python -m tests.support.smoke_package "$executable" 2>&1 | tee ../.reports/detector-smoke-onnx.log
           uv run --no-sync python -m tests.support.smoke_package "$executable" --model-format pt 2>&1 | tee ../.reports/detector-smoke-pt.log
           if [ '${{ runner.os }}' = Windows ]; then
@@ -158,7 +152,7 @@ jobs:
         # Tar preserves executable permissions and macOS framework symlinks.
         run: |
           export COPYFILE_DISABLE=1
-          tar -cf native-build.tar 'detector/dist/${{ env.DETECTOR_FOLDER }}'
+          tar -cf native-build.tar "$DETECTOR"
       - name: Upload binaries
         uses: actions/upload-artifact@v7
         with:
@@ -293,17 +287,12 @@ jobs:
           pattern: AI-Detector-*
           path: downloads
           merge-multiple: true
-      - name: Download updater files
+      - name: Download the lists of updates with this release in them
         uses: actions/download-artifact@v8
         with:
-          pattern: update-files-*
-          path: downloads
+          pattern: update-feeds-*
+          path: update-feeds
           merge-multiple: true
-      - name: Keep updater feeds separate from versioned downloads
-        run: |
-          mkdir update-feeds
-          mv downloads/appcast.xml downloads/releases.win.json downloads/releases.osx.json update-feeds/
-          mv downloads/channel-updates update-feeds/channels
       - name: Zip the Windows installer for download
         working-directory: downloads
         run: |
@@ -339,28 +328,19 @@ jobs:
 
             Install the download for your computer: extract the Windows ZIP and run its setup program, open the macOS disk image and drag AI Detector to Applications, or install the Ubuntu desktop package. Open **AI Detector** and follow the setup. The detector, its server and FFmpeg are included.
 
-            Closing the window leaves monitoring active: AI Detector stays in the tray or menu bar, and other devices reach it in their browser. Pause explicitly when you want monitoring to stay paused. AI Detector opens after you sign in; monitoring before sign-in is not promised.
+            Closing the window leaves monitoring active: AI Detector stays beside the clock, and other devices reach it in their browser. Pause explicitly when you want monitoring to stay paused. AI Detector opens after you sign in; monitoring before sign-in is not promised.
 
             Updates are authenticated using AI Detector’s own signing key. These downloads have no Windows publisher certificate or Apple notarization; OS warnings or execution restrictions can apply. Packaging targets: Windows 10 22H2+ / Windows 11 x64, macOS 14+ Apple Silicon, Ubuntu 22.04/24.04 amd64. Windows downloads CUDA dependencies on first use when a supported NVIDIA GPU is present. GPU and camera qualification remains specific to the tested hardware.
 
             Choose one download: `*-windows-x64-setup.zip`, `*-macos-arm64.dmg`, or `*-linux-amd64.deb`. The `.nupkg` assets are used by automatic updates; you do not need to download them yourself.
-      - name: Publish application before promoting update feeds
+      - name: Publish the release, and then offer it to installed apps
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.configuration.outputs.tag }}
-          UPDATE_FEED_TAG: ${{ needs.configuration.outputs.feed_tag }}
-          UPDATE_CHANNEL: ${{ needs.configuration.outputs.channel }}
         run: |
           gh release edit "$RELEASE_TAG" --draft=false
-          if ! gh release view "$UPDATE_FEED_TAG" >/dev/null 2>&1; then
-            gh release create "$UPDATE_FEED_TAG" --title "Application $UPDATE_CHANNEL update feeds" --notes "Signed $UPDATE_CHANNEL desktop updater metadata. Installers are attached to versioned application releases." --prerelease --latest=false
-          fi
-          gh release upload "$UPDATE_FEED_TAG" update-feeds/appcast.xml update-feeds/releases.win.json update-feeds/releases.osx.json --clobber
-          if ! gh release view app-update-channels >/dev/null 2>&1; then
-            gh release create app-update-channels --title "Application update channels" --notes "Signed desktop updater metadata for official and preview releases." --prerelease --latest=false
-          fi
-          gh release upload app-update-channels update-feeds/channels/appcast.xml update-feeds/channels/releases.win.json update-feeds/channels/releases.osx.json --clobber
+          gh release upload app-update-channels update-feeds/* --clobber
 
   # Every build also publishes the container image, which holds the detector, its
   # server and the app for browsers.
@@ -412,11 +392,11 @@ jobs:
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }}
           cache-to: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }},mode=max
-      - name: Check the container serves setup, has working FFmpeg and can run its detector
+      - name: Check the container serves the app, records an event and stops
         timeout-minutes: 5
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
-        run: docker run --rm --entrypoint python3 --volume "$GITHUB_WORKSPACE/distribution/smoke.py:/smoke.py:ro" "$IMAGE@$DIGEST" /smoke.py aidetector
+        run: docker run --rm --entrypoint python3 --volume "$GITHUB_WORKSPACE/distribution/smoke.py:/smoke.py:ro" "$IMAGE@$DIGEST" /smoke.py aidetector --serve --attached
       - name: Export tested digest
         env:
           DIGEST: ${{ steps.build.outputs.digest }}

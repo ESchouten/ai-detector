@@ -20,20 +20,21 @@ runs:
           ../distribution/requirements.txt
     # Velopack's vpk packs the Windows and Mac installers and updates.
     - uses: actions/setup-dotnet@v6
-      if: runner.os != 'Linux'
       with:
         dotnet-version: ${{ steps.versions.outputs.dotnet }}
     - name: Restore the installer tool
-      if: runner.os != 'Linux'
       shell: bash
       run: dotnet tool restore --tool-manifest distribution/dotnet-tools.json
     - name: Select native build target
       shell: bash
       env:
         PLATFORM: ${{ runner.os == 'Windows' && 'windows-x64' || runner.os == 'macOS' && 'macos-arm64' || 'linux-x64' }}
-        EXE_SUFFIX: ${{ runner.os == 'Windows' && '.exe' || '' }}
+        # What PyInstaller makes in detector/dist, and the program in it.
         DETECTOR_FOLDER: ${{ runner.os == 'macOS' && 'aidetector.app' || 'aidetector' }}
+        DETECTOR_PROGRAM: ${{ runner.os == 'macOS' && 'Contents/MacOS/aidetector' || runner.os == 'Windows' && 'aidetector.exe' || 'aidetector' }}
       run: |
-        echo "PLATFORM=$PLATFORM" >> "$GITHUB_ENV"
-        echo "EXE_SUFFIX=$EXE_SUFFIX" >> "$GITHUB_ENV"
-        echo "DETECTOR_FOLDER=$DETECTOR_FOLDER" >> "$GITHUB_ENV"
+        {
+          echo "PLATFORM=$PLATFORM"
+          echo "DETECTOR=detector/dist/$DETECTOR_FOLDER"
+          echo "DETECTOR_PROGRAM=detector/dist/$DETECTOR_FOLDER/$DETECTOR_PROGRAM"
+        } >> "$GITHUB_ENV"

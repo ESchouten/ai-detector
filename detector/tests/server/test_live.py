@@ -96,17 +96,27 @@ async def test_a_camera_is_let_go_when_nobody_looks_any_more(cameras, monkeypatc
     await until(lambda: not cameras.reading)
 
 
-async def test_a_camera_that_moved_or_stopped_is_read_anew(cameras):
+async def test_a_camera_that_moved_is_read_anew(cameras):
     viewer = cameras.look(["barn"])
     await sent(viewer)
     cameras.sources["barn"] = "rtsp://moved/live"
     cameras.live.look(viewer, {"barn"}, set())
     assert await sent(viewer) == [Picture("barn", b"rtsp://moved/live")]
+
+
+async def test_a_camera_that_shows_nothing_is_asked_again_while_someone_looks(
+    cameras, monkeypatch
+):
+    monkeypatch.setattr(live, "AGAIN", 0.05)
+    viewer = cameras.look(["barn"])
+    await sent(viewer)
     cameras.gone.set()
     assert await sent(viewer) == [Picture("barn", None)]
+    # Who comes now is told at once, and gives no cause to ask sooner.
+    assert await sent(cameras.look(["barn"])) == [Picture("barn", None)]
+    assert cameras.read_ever == ["rtsp://barn/live"]
     cameras.gone.clear()
-    cameras.live.look(viewer, {"barn"}, set())
-    assert await sent(viewer) == [Picture("barn", b"rtsp://moved/live")]
+    assert await sent(viewer) == [Picture("barn", b"rtsp://barn/live")]
 
 
 async def test_a_camera_the_detector_reads_is_shown_by_the_detector(cameras):

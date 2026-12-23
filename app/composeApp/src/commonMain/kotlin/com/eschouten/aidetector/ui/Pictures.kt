@@ -22,10 +22,12 @@ import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.crossfade
 import com.eschouten.aidetector.api.Api
 
-/** Gets pictures as the rest of the app does, with the key of this device. */
-fun imageLoader(context: PlatformContext, api: Api): ImageLoader = ImageLoader.Builder(context)
+/** Gets pictures as the rest of the app does, with the key of this device. The computer that they
+ *  are on [keeps] no copy of them. */
+fun imageLoader(context: PlatformContext, api: Api, keeps: Boolean): ImageLoader = ImageLoader.Builder(context)
   .components { add(KtorNetworkFetcherFactory(httpClient = { api.http })) }
   .crossfade(true)
+  .apply { if (!keeps) diskCache(null) }
   .build()
 
 val LocalImages = staticCompositionLocalOf<ImageLoader> { error("No installation is open") }

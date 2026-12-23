@@ -31,11 +31,15 @@
 		let cancelled = false;
 		let dispose = () => {};
 		async function createEditor() {
-			const [{ default: EditorWorker }, { default: JsonWorker }, monaco] = await Promise.all([
-				import('monaco-editor/editor/editor.worker?worker'),
-				import('monaco-editor/language/json/json.worker?worker'),
-				import('monaco-editor')
-			]);
+			// Only the parts for JSON: the whole of Monaco brings over eighty languages.
+			const [monaco, { jsonDefaults }, { default: EditorWorker }, { default: JsonWorker }] =
+				await Promise.all([
+					import('monaco-editor/editor/editor.api'),
+					import('monaco-editor/languages/features/json/register'),
+					import('monaco-editor/editor/editor.worker?worker'),
+					import('monaco-editor/language/json/json.worker?worker'),
+					import('monaco-editor/features/register.all')
+				]);
 			if (cancelled) return;
 			self.MonacoEnvironment = {
 				getWorker: (_, label) => (label === 'json' ? new JsonWorker() : new EditorWorker())
@@ -55,7 +59,7 @@
 				registeredSchema = schemaUri;
 				// Monaco gives $schema precedence over fileMatch. Bind that URI to the
 				// bundled schema too, so suggestions and diagnostics remain offline.
-				monaco.json.jsonDefaults.setDiagnosticsOptions({
+				jsonDefaults.setDiagnosticsOptions({
 					validate: true,
 					schemaValidation: 'error',
 					allowComments: false,

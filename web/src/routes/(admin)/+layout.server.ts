@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
-import { ConfigurationError } from '#lib/configuration.ts';
 import { configuration } from '#lib/server/configuration/index.ts';
+import { UserError } from '#lib/user-error.ts';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -11,7 +11,7 @@ export const load: LayoutServerLoad = async () => {
 	try {
 		await configuration.read();
 	} catch (cause) {
-		if (cause instanceof ConfigurationError) error(500, cause.message);
+		if (cause instanceof UserError) error(500, cause.message);
 		throw cause;
 	}
 };

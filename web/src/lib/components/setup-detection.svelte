@@ -8,17 +8,18 @@
 	import CategoryDot from '#lib/components/category-dot.svelte';
 	import DetectorEditor from '#lib/components/detector-editor.svelte';
 	import { cameraSummary } from '#lib/cameras.ts';
-	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import type { Attempt } from '#lib/hooks/attempt.svelte.ts';
+	import { refresh } from '#lib/remote-calls.ts';
 	import { getCameras } from '#lib/remote/camera.remote.ts';
 	import { getDetectors } from '#lib/remote/detector.remote.ts';
 	import { getTasks, saveTasks } from '#lib/remote/setup.remote.ts';
 
 	// The second step: a person ticks per camera what to do there, and presets fill in the rest.
 	let {
-		pending = $bindable(false),
+		saving,
 		onDone
 	}: {
-		pending?: boolean;
+		saving: Attempt;
 		onDone: () => Promise<void>;
 	} = $props();
 	const [cameras, detectors, tasks] = $derived(
@@ -33,34 +34,30 @@
 	);
 	/** The other detector that is edited, or a new one. */
 	let editing = $state<string | true>();
-	let error = $state('');
 
 	function tick(task: number, chosen: string[]) {
 		ticked = ticked.with(task, chosen);
 	}
-	async function save() {
-		pending = true;
-		error = '';
-		try {
+	function edit(detector?: string | true) {
+		saving.error = '';
+		editing = detector;
+	}
+	const save = () =>
+		saving.run(async () => {
 			await saveTasks(
 				tasks.map(({ preset, identity }, task) => ({ preset, identity, cameras: ticked[task] }))
 			);
 			await refresh(getCameras(), getDetectors(), getTasks());
 			await onDone();
-		} catch (cause) {
-			error = errorMessage(cause, 'Could not save settings.');
-		} finally {
-			pending = false;
-		}
-	}
+		}, 'Could not save settings.');
 </script>
 
 {#if editing}
 	<DetectorEditor
-		bind:pending
+		{saving}
 		initial={detectors.find(({ id }) => id === editing)}
-		onDone={async () => void (editing = undefined)}
-		onCancel={async () => void (editing = undefined)}
+		onDone={async () => edit()}
+		onCancel={async () => edit()}
 	/>
 {:else}
 	<div class="flex flex-col gap-8">
@@ -77,7 +74,7 @@
 							<Button
 								variant="outline"
 								size="sm"
-								disabled={pending}
+								disabled={saving.pending}
 								onclick={() => tick(task, all ? [] : cameras.map(({ id }) => id))}
 							>
 								{all ? 'No camera' : 'All cameras'}
@@ -91,7 +88,7 @@
 				{#each cameras as camera (camera.id)}
 					<li class="panel overflow-hidden">
 						<CameraPicture id={camera.id} label={camera.name} />
-						<fieldset class="flex flex-col py-1.5" disabled={pending}>
+						<fieldset class="flex flex-col py-1.5" disabled={saving.pending}>
 							<legend class="sr-only">{camera.name}</legend>
 							{#each tasks as { name }, task (task)}
 								{const id = $derived(`task-${task}-${camera.id}`)}
@@ -101,7 +98,7 @@
 								>
 									<Checkbox
 										{id}
-										disabled={pending}
+										disabled={saving.pending}
 										checked={ticked[task].includes(camera.id)}
 										onCheckedChange={(checked) =>
 											tick(
@@ -131,9 +128,9 @@
 						<Button
 							variant="outline"
 							size="sm"
-							disabled={pending}
+							disabled={saving.pending}
 							aria-label={`Edit ${name}`}
-							onclick={() => (editing = id)}
+							onclick={() => edit(id)}
 						>
 							Edit
 						</Button>
@@ -141,18 +138,18 @@
 				{/each}
 			</ul>
 		{/if}
-		{#if error}
+		{#if saving.error}
 			<Alert.Root variant="destructive">
 				<Alert.Title>Setup needs attention</Alert.Title>
-				<Alert.Description>{error}</Alert.Description>
+				<Alert.Description>{saving.error}</Alert.Description>
 			</Alert.Root>
 		{/if}
 		<div class="flex flex-wrap gap-3">
-			<Button size="lg" disabled={pending} onclick={save}>
-				{pending ? 'Saving…' : 'Continue'}
-				{#if !pending}<ArrowRight data-icon="inline-end" aria-hidden="true" />{/if}
+			<Button size="lg" disabled={saving.pending} onclick={save}>
+				{saving.pending ? 'Saving…' : 'Continue'}
+				{#if !saving.pending}<ArrowRight data-icon="inline-end" aria-hidden="true" />{/if}
 			</Button>
-			<Button size="lg" variant="outline" disabled={pending} onclick={() => (editing = true)}>
+			<Button size="lg" variant="outline" disabled={saving.pending} onclick={() => edit(true)}>
 				<Plus data-icon="inline-start" aria-hidden="true" />
 				{tasks.length ? 'Detect something else' : 'Add a detector'}
 			</Button>

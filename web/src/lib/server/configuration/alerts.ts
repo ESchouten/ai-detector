@@ -1,13 +1,13 @@
 import type * as v from 'valibot';
 import {
 	alertsTo,
-	ConfigurationError,
 	newId,
 	normalizeRecipient,
 	type alarmInput,
 	type recipientInput
 } from '../../configuration.ts';
 import type { Config, DetectorConfig, DetectorPreset, Recipient } from '../../schema.ts';
+import { UserError } from '../../user-error.ts';
 import { withPresetTelegram } from './followed-presets.ts';
 
 /** Whether two recipients are the same bot in the same chat, whatever they are called. */
@@ -15,7 +15,7 @@ const sameChat = (a: Recipient, b?: Recipient) => a.token === b?.token && a.chat
 
 function chosen({ detectors }: Config, ids: string[]): void {
 	if (!ids.every((id) => Object.hasOwn(detectors, id)))
-		throw new ConfigurationError('A selected detector no longer exists.');
+		throw new UserError('A selected detector no longer exists.');
 }
 
 /** `presets` give the Telegram settings of the detectors that follow them. */
@@ -28,14 +28,14 @@ export function saveRecipient(
 	const recipient = normalizeRecipient(input.recipient);
 	const id = input.id ?? newId('recipient', recipients);
 	if (input.id !== undefined && !Object.hasOwn(recipients, id))
-		throw new ConfigurationError('This recipient no longer exists.');
+		throw new UserError('This recipient no longer exists.');
 	if (!input.received && !sameChat(recipient, recipients[id]))
-		throw new ConfigurationError(
+		throw new UserError(
 			'Confirm that you received the test alert before enabling new or changed connection details.'
 		);
 	for (const [other, saved] of Object.entries(recipients))
 		if (other !== id && (saved.name === recipient.name || sameChat(saved, recipient)))
-			throw new ConfigurationError('This recipient or name already exists.');
+			throw new UserError('This recipient or name already exists.');
 	recipients[id] = recipient;
 	const selected = input.detectors;
 	if (!selected) return id;
@@ -54,8 +54,7 @@ function stopAlerts({ exporters }: DetectorConfig, recipient: string): void {
 }
 
 export function deleteRecipient({ recipients, detectors }: Config, id: string): void {
-	if (!Object.hasOwn(recipients, id))
-		throw new ConfigurationError('This recipient no longer exists.');
+	if (!Object.hasOwn(recipients, id)) throw new UserError('This recipient no longer exists.');
 	delete recipients[id];
 	for (const detector of Object.values(detectors)) stopAlerts(detector, id);
 }

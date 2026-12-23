@@ -83,8 +83,7 @@ export function clipLength(seconds: number): string {
 }
 
 /**
- * Megabytes below one gigabyte, where gigabytes would read as 0.0 GB. One decimal below 100,
- * so that the amount copied during an import is seen to move.
+ * Megabytes below one gigabyte, where gigabytes would read as 0.0 GB. One decimal below 100.
  */
 export function dataSize(bytes: number): string {
 	const small = bytes < 1024 ** 3;

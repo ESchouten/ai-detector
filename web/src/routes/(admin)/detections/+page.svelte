@@ -23,6 +23,7 @@
 		type Detection
 	} from '#lib/detections.ts';
 	import type { ManualReview } from '#lib/generated/contract.ts';
+	import { errorMessage } from '#lib/remote-calls.ts';
 	import { resolve } from '$app/paths';
 	import { onMount, untrack } from 'svelte';
 	import ExportRecordings from '#lib/components/export-recordings.svelte';
@@ -69,7 +70,7 @@
 	let isLoading = $state(true);
 	let hasMore = $state(true);
 	let nextOffset = $state(0);
-	let errorMessage = $state<string | null>(null);
+	let failure = $state<string | null>(null);
 	let requestVersion = 0;
 	let reviewVersion = 0;
 	let hasNewRecordings = $state(false);
@@ -131,7 +132,7 @@
 		const version = requestVersion;
 
 		isLoading = true;
-		errorMessage = null;
+		failure = null;
 
 		try {
 			const query = getDetectionPage({
@@ -153,9 +154,9 @@
 				: [...entries, ...result.items.filter((entry) => !current.has(detectionKey(entry)))];
 			nextOffset = result.nextOffset;
 			hasMore = result.hasMore;
-		} catch (error) {
+		} catch (cause) {
 			if (version === requestVersion) {
-				errorMessage = error instanceof Error ? error.message : 'Failed to load recordings.';
+				failure = errorMessage(cause, 'Failed to load recordings.');
 			}
 		} finally {
 			if (version === requestVersion) {
@@ -269,7 +270,7 @@
 			untrack(() => {
 				entries = [];
 				hasNewRecordings = false;
-				errorMessage = null;
+				failure = null;
 				isLoading = false;
 			});
 		} else untrack(() => void loadNextPage(true, filters));
@@ -371,7 +372,7 @@
 				</div>
 			{/each}
 		</div>
-	{:else if detectionsByDay.length === 0 && !errorMessage}
+	{:else if detectionsByDay.length === 0 && !failure}
 		<Empty.Root class="border border-dashed">
 			<Empty.Header>
 				<Empty.Media variant="icon"><Film aria-hidden="true" /></Empty.Media>
@@ -414,9 +415,9 @@
 		</div>
 	{/if}
 
-	{#if errorMessage}
+	{#if failure}
 		<div class="flex flex-wrap items-center gap-3">
-			<p class="text-sm font-medium text-danger-foreground">{errorMessage}</p>
+			<p class="text-sm font-medium text-danger-foreground">{failure}</p>
 			<Button type="button" size="sm" variant="outline" onclick={() => void loadNextPage()}>
 				Try again
 			</Button>

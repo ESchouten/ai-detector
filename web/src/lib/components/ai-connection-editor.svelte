@@ -10,8 +10,9 @@
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { AI_STUDIO_KEYS, GEMINI_MODELS } from '#lib/ai-check.ts';
 	import { uniqueName, type WithId } from '#lib/configuration.ts';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import type { AiConnection } from '#lib/schema.ts';
-	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { refresh } from '#lib/remote-calls.ts';
 	import {
 		deleteConnection,
 		getConnections,
@@ -24,10 +25,9 @@
 		initial,
 		onSaved,
 		onCancel
-
-		/** Told the ID of the connection. */
 	}: {
 		initial?: WithId<AiConnection>;
+		/** Told the ID of the connection. */
 		onSaved: (id: string) => void | Promise<void>;
 		onCancel: () => void;
 	} = $props();
@@ -49,14 +49,10 @@
 				!initial.url &&
 				Boolean(initial.key?.trim()))
 	);
-	let busy = $state(false);
-	let message = $state('');
+	const saving = new Attempt();
 
-	async function save(event: SubmitEvent) {
-		event.preventDefault();
-		busy = true;
-		message = '';
-		try {
+	const save = () =>
+		saving.run(async () => {
 			const { id, ...settings } = { id: undefined, model: GEMINI_MODELS, ...initial };
 			const connection = {
 				...settings,
@@ -67,32 +63,23 @@
 			const saved = await saveConnection({ id, connection });
 			await refresh(getConnections(), getDetectors());
 			await onSaved(saved);
-		} catch (cause) {
-			message = errorMessage(cause, 'Could not save this connection.');
-		} finally {
-			busy = false;
-		}
-	}
-	async function remove(id: string) {
-		busy = true;
-		message = '';
-		try {
+		}, 'Could not save this connection.');
+	const remove = (id: string) =>
+		saving.run(async () => {
 			await deleteConnection(id);
 			await refresh(getConnections(), getDetectors());
 			onCancel();
-		} catch (cause) {
-			message = errorMessage(cause, 'Could not remove this connection.');
-		} finally {
-			busy = false;
-		}
-	}
+		}, 'Could not remove this connection.');
 </script>
 
 <form
 	novalidate
-	onsubmit={save}
+	onsubmit={(event) => {
+		event.preventDefault();
+		void save();
+	}}
 	oninput={() => {
-		message = '';
+		saving.error = '';
 	}}
 	class="flex flex-col gap-6"
 >
@@ -100,7 +87,7 @@
 		{#if initial}
 			<Field.Field class="max-w-md">
 				<Field.Label for="ai-name">Connection name</Field.Label>
-				<Input id="ai-name" bind:value={name} required disabled={busy} />
+				<Input id="ai-name" bind:value={name} required disabled={saving.pending} />
 			</Field.Field>
 		{/if}
 		{#if isGemini}
@@ -122,7 +109,13 @@
 			</ol>
 			<Field.Field>
 				<Field.Label for="ai-key">API key</Field.Label>
-				<SecretInput id="ai-key" name="API key" bind:value={key} required disabled={busy} />
+				<SecretInput
+					id="ai-key"
+					name="API key"
+					bind:value={key}
+					required
+					disabled={saving.pending}
+				/>
 				<Field.Description>
 					Kept on this computer. Clips of detected events are sent to Google to be checked.
 				</Field.Description>
@@ -149,18 +142,18 @@
 		The key is checked with a test image before it is saved. Detectors waiting for an AI check start
 		using this connection. You can turn it off for each detector.
 	</p>
-	{#if message}
+	{#if saving.error}
 		<Alert.Root variant="destructive">
 			<Alert.Title>Connection needs attention</Alert.Title>
-			<Alert.Description>{message}</Alert.Description>
+			<Alert.Description>{saving.error}</Alert.Description>
 		</Alert.Root>
 	{/if}
 	<div class="flex flex-wrap gap-3">
-		<Button type="submit" disabled={busy || (isGemini && !key.trim())}>
-			{busy ? 'Connecting…' : 'Connect'}
+		<Button type="submit" disabled={saving.pending || (isGemini && !key.trim())}>
+			{saving.pending ? 'Connecting…' : 'Connect'}
 		</Button>
 
-		<Button onclick={onCancel} variant="outline" disabled={busy}>Cancel</Button>
+		<Button onclick={onCancel} variant="outline" disabled={saving.pending}>Cancel</Button>
 	</div>
 </form>
 {#if initial}
@@ -173,7 +166,7 @@
 			description="A detector that uses this connection must be given another one, or none, first."
 			keep="Keep connection"
 			confirm="Remove connection"
-			disabled={busy}
+			disabled={saving.pending}
 			onConfirm={() => remove(connection.id)}
 		/>
 	</div>

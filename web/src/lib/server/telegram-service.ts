@@ -1,9 +1,9 @@
+import { UserError } from '../user-error.ts';
 import { configuration } from './configuration/index.ts';
 import { recordings } from './recordings.ts';
 import { TelegramInbox } from './telegram-inbox.ts';
 import { TelegramPairings } from './telegram-pairing.ts';
 import { reviewTelegramDetection } from './telegram-reviews.ts';
-import { ConfigurationError } from '../configuration.ts';
 import { webLog } from './web-log.ts';
 
 const savedRecipients = async () => Object.values((await configuration.read()).recipients);
@@ -39,9 +39,7 @@ export function startTelegramReviews(): void {
 						if (!controller.signal.aborted)
 							webLog.warn(
 								`Telegram reviews will retry in 30 seconds: ${
-									error instanceof ConfigurationError
-										? error.message
-										: 'Could not read or save a review.'
+									error instanceof UserError ? error.message : 'Could not read or save a review.'
 								}`,
 								error
 							);

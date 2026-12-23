@@ -1,9 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 import * as v from 'valibot';
-import { ConfigurationError } from '../../configuration.ts';
 import { kindOfPreset } from '../../kinds/index.ts';
 import { phoneAlarmUrl } from '../../phone-alarm.ts';
 import { DEFAULT_SCHEMA_URL } from '../../schema.ts';
+import { UserError } from '../../user-error.ts';
 import { cameraId } from './cameras.ts';
 
 // The settings as versions up to 1.0 saved them: config.json for the detector and app.json for
@@ -96,7 +96,7 @@ function read<T>(name: string, schema: v.GenericSchema<unknown, T>, saved: unkno
 	if (result.success) return result.output;
 	// Only where it is: the message itself can quote an address or a password.
 	const fields = new Set(result.issues.map((issue) => v.getDotPath(issue) ?? '(root)'));
-	throw new ConfigurationError(
+	throw new UserError(
 		`Check ${name}: ${[...fields].join(', ')}. These settings are invalid or missing.`
 	);
 }

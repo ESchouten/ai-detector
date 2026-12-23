@@ -3,7 +3,6 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, type TestContext } from 'node:test';
-import { ConfigurationError } from '../src/lib/configuration.ts';
 import {
 	bundledPresets,
 	identityFromFile,
@@ -14,6 +13,7 @@ import { presetFile } from '../src/lib/server/configuration/followed-presets.ts'
 import type { DetectorConfig } from '../src/lib/schema.ts';
 import { cowIndividuals, readerRules, readTestPresets } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
+import { UserError } from '../src/lib/user-error.ts';
 
 const fixture = (t: TestContext) => temporaryDirectory(t, 'detector-presets-');
 
@@ -155,7 +155,7 @@ test('a preset’s Telegram object sets part of its alerts, never the recipient'
 		await preset(telegram);
 		await assert.rejects(
 			loadPresets(directory),
-			(cause) => cause instanceof ConfigurationError && cause.message.includes(file)
+			(cause) => cause instanceof UserError && cause.message.includes(file)
 		);
 	}
 });
@@ -305,7 +305,7 @@ test('invalid preset files identify the problem file and never fall back to anot
 		assert.ok(choices.warning?.includes(file));
 		await assert.rejects(
 			read(),
-			(cause) => cause instanceof ConfigurationError && cause.message === choices.warning
+			(cause) => cause instanceof UserError && cause.message === choices.warning
 		);
 	}
 });

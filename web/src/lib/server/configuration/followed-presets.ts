@@ -1,13 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import * as v from 'valibot';
-import {
-	ConfigurationError,
-	detectorSettings,
-	newId,
-	normalizeConfig,
-	uniqueName
-} from '../../configuration.ts';
+import { detectorSettings, newId, normalizeConfig, uniqueName } from '../../configuration.ts';
 import type {
 	Config,
 	DetectorConfig,
@@ -16,6 +10,7 @@ import type {
 	IndividualsConfig,
 	Watched
 } from '../../schema.ts';
+import { UserError } from '../../user-error.ts';
 
 /** A preset as settings name it, in one of its modes or none. */
 export interface PresetChoice {
@@ -120,7 +115,7 @@ export function applyIdentity(
 		}
 	};
 	if (!detector || !following) return;
-	if (!Object.keys(cameras).length) throw new ConfigurationError('Choose at least one camera.');
+	if (!Object.keys(cameras).length) throw new UserError('Choose at least one camera.');
 	const taken = Object.values(config.detectors).map((other) => other.name);
 	config.detectors[following] = { ...detector, name: uniqueName(name, taken), cameras };
 }
@@ -168,7 +163,7 @@ export function refitIdentity(saved: unknown, presets: IdentityPreset[]): Config
 		for (const { preset, followed } of refitted) applyIdentity(config, preset, followed);
 		return config;
 	} catch (error) {
-		if (error instanceof ConfigurationError) return undefined;
+		if (error instanceof UserError) return undefined;
 		throw error;
 	}
 }

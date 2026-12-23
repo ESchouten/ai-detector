@@ -2,10 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { isHttpError } from '@sveltejs/kit';
-import { ConfigurationError, normalizeConfig } from '../src/lib/configuration.ts';
+import * as v from 'valibot';
+import { normalizeConfig } from '../src/lib/configuration.ts';
 import { DEFAULT_SCHEMA_URL } from '../src/lib/schema.ts';
-import { configurationAction } from '../src/lib/server/configuration/request.ts';
 import { ConfigurationStore } from '../src/lib/server/configuration/store.ts';
 import { writeJson } from '../src/lib/server/json-file.ts';
 import { ManagedDetector } from '../src/lib/server/managed-detector.ts';
@@ -17,6 +16,7 @@ import {
 	settingsStore
 } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
+import { UserError, wordsOf } from '../src/lib/user-error.ts';
 
 const barn = { name: 'Barn', source: 'rtsp://camera.local/first' };
 const yard = { name: 'Yard', source: 'rtsp://camera.local/second' };
@@ -99,7 +99,7 @@ test('settings are refused with the place of each fault, and without quoting wha
 		assert.throws(
 			() => normalizeConfig(input),
 			(error: unknown) => {
-				assert.ok(error instanceof ConfigurationError);
+				assert.ok(error instanceof UserError);
 				assert.match(error.message, message);
 				assert.doesNotMatch(error.message, /private-(task|key)|camera\.local/);
 				return true;
@@ -113,7 +113,7 @@ test('settings that cannot be read name their file, are left as they are and can
 	for (const damaged of ['{broken', 'null', JSON.stringify({ ...saved, unknown: true })]) {
 		await writeFile(files.config, damaged);
 		await assert.rejects(store.read(), (error: Error) => {
-			assert.ok(error instanceof ConfigurationError);
+			assert.ok(error instanceof UserError);
 			assert.ok(damaged === 'null' || error.message.includes(files.config), error.message);
 			return true;
 		});
@@ -150,30 +150,13 @@ test('a settings file that is gone is not a new installation when there were set
 	assert.deepEqual({ ...written, cameras: {} }, none);
 });
 
-test('expected failures reach the person as something to act on, and defects do not', async () => {
-	await assert.rejects(
-		configurationAction(() =>
-			Promise.reject(new ConfigurationError('This detector no longer exists.'))
-		),
-		(failure) => {
-			assert.ok(isHttpError(failure, 400));
-			assert.equal(failure.body.message, 'This detector no longer exists.');
-			return true;
-		}
+test('an error written for the person is told as it is, and a defect is not', () => {
+	assert.equal(wordsOf(new UserError('Add a camera first.')), 'Add a camera first.');
+	assert.throws(
+		() => v.parse(v.pipe(v.string(), v.minLength(1, 'Enter a name.')), ''),
+		(failure) => wordsOf(failure) === 'Enter a name.'
 	);
-	// A check that fails before anything is awaited is the same kind of answer.
-	await assert.rejects(
-		configurationAction(() => {
-			throw new ConfigurationError('Add a camera first.');
-		}),
-		(failure) => isHttpError(failure, 400)
-	);
-	assert.equal(await configurationAction(() => 'saved'), 'saved');
-	const defect = new Error('Unexpected implementation defect');
-	await assert.rejects(
-		configurationAction(() => Promise.reject(defect)),
-		(failure) => failure === defect
-	);
+	assert.equal(wordsOf(new Error('Unexpected implementation defect')), undefined);
 });
 
 test('changes run one at a time from reading to applying, and a refused one does not stop the next', async (t) => {
@@ -197,7 +180,7 @@ test('changes run one at a time from reading to applying, and a refused one does
 	const refused = store.saveDetector({ detector: detectorOn([], { name: 'No camera' }) });
 	const second = store.saveDetector({ detector: detectorOn(['yard'], { name: 'Second' }) });
 	gate.resolve();
-	await assert.rejects(refused, ConfigurationError);
+	await assert.rejects(refused, UserError);
 	assert.deepEqual(await Promise.all([first, second]), ['detector-1', 'detector-2']);
 	assert.deepEqual(applied, [['detector-1'], ['detector-1', 'detector-2']]);
 });

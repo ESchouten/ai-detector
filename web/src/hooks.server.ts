@@ -9,6 +9,7 @@ import { individuals } from '#lib/server/individuals.ts';
 import { previews } from '#lib/server/preview-pool.ts';
 import { access, authorizeRequest } from '#lib/server/access.ts';
 import { webLog } from '#lib/server/web-log.ts';
+import { wordsOf } from '#lib/user-error.ts';
 import { version } from '#lib/version.ts';
 import { CONFIG_PATH, DATA_DIRECTORY } from '#lib/server/application-paths.ts';
 import { negotiateLocale, SOURCE_LOCALE } from '#lib/locales.ts';
@@ -48,9 +49,14 @@ export const init: ServerInit = async () => {
 	}
 };
 
-export const handleError: HandleServerError = ({ error, event, kind }) => {
+export const handleError: HandleServerError = ({ error, event, kind, issues }) => {
 	// An error with its own words for the person is an answer, not a fault.
 	if (kind === 'app') return;
+	const message = kind === 'validation' ? issues[0].message : wordsOf(error);
+	if (message) {
+		webLog.info(`Refused: ${message}`);
+		return { status: 400, message };
+	}
 	webLog.error(
 		`Request failed: ${event.request.method} ${event.route.id ?? 'unknown route'}`,
 		error

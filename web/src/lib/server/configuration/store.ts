@@ -1,7 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type * as v from 'valibot';
 import {
-	ConfigurationError,
 	normalizeConfig,
 	type alarmInput,
 	type cameraInput,
@@ -18,6 +17,7 @@ import type {
 } from '../../individuals.ts';
 import type { Locale } from '../../locales.ts';
 import type { CameraDevice, Config, DetectorPreset, IdentityPreset } from '../../schema.ts';
+import { UserError } from '../../user-error.ts';
 import type { CameraMove } from '../cameras/identity.ts';
 import { serialQueue } from '../serial.ts';
 import { deleteConnection, saveConnection } from './ai-connections.ts';
@@ -146,7 +146,7 @@ export class ConfigurationStore {
 	recover(): Promise<void> {
 		return this.enqueue(async () => {
 			const config = await this.files.lastValid();
-			if (!config) throw new ConfigurationError('No previous valid settings are available.');
+			if (!config) throw new UserError('No previous valid settings are available.');
 			await this.replaceAll(config, 'invalid');
 		});
 	}
@@ -243,7 +243,7 @@ export class ConfigurationStore {
 
 	saveAlarmOutages(enabled: boolean): Promise<void> {
 		return this.update(({ alarm }) => {
-			if (!alarm) throw new ConfigurationError('Set up the phone alarm first.');
+			if (!alarm) throw new UserError('Set up the phone alarm first.');
 			alarm.outages = enabled;
 		});
 	}
@@ -298,7 +298,7 @@ export class ConfigurationStore {
 		return this.enqueue(async () => {
 			const current = await this.load();
 			if (!isDeepStrictEqual(current, opened))
-				throw new ConfigurationError(
+				throw new UserError(
 					'Settings changed since you opened the editor. Reload the saved settings before applying your changes.'
 				);
 			await this.persist(current, forgetChangedPresets(normalizeConfig(input)));
@@ -398,7 +398,7 @@ export class ConfigurationStore {
 				await this.load();
 				return false;
 			} catch (error) {
-				if (!(error instanceof ConfigurationError)) throw error;
+				if (!(error instanceof UserError)) throw error;
 			}
 			const { settings, old } = await this.files.saved();
 			const config = refitIdentity(settings, await presets());

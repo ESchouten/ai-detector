@@ -5,12 +5,8 @@ import * as v from 'valibot';
 import { PRIVATE_IP } from '../../../../desktop/network-addresses.ts';
 import type { CameraConnectionInput, CameraProfile, DiscoveredCamera } from '../../cameras.ts';
 import type { Camera } from '../../schema.ts';
-import {
-	cameraAddress,
-	cameraStream,
-	CameraConnectionError,
-	connectionFailure
-} from './connection.ts';
+import { UserError } from '../../user-error.ts';
+import { cameraAddress, cameraStream, connectionFailure } from './connection.ts';
 import { webLog } from '../web-log.ts';
 
 const probeReply = v.object({
@@ -53,7 +49,7 @@ export function discoveredCameras(replies: unknown[]): DiscoveredCamera[] {
 				break;
 			} catch (cause) {
 				// Discovery replies are external input; one malformed address must not hide other devices.
-				if (!(cause instanceof CameraConnectionError)) throw cause;
+				if (!(cause instanceof UserError)) throw cause;
 			}
 		}
 	}
@@ -218,24 +214,23 @@ export async function resolveCameraStream(
 			return [{ token, name: name ?? `Camera ${token}` }];
 		});
 		if (!profiles.length)
-			throw new CameraConnectionError(
+			throw new UserError(
 				'This device did not provide a video stream. Check that camera streaming is enabled or enter its stream URL manually.'
 			);
 		const selected = input.profileToken ?? profiles[0].token;
 		if (!profiles.some((profile) => profile.token === selected))
-			throw new CameraConnectionError(
+			throw new UserError(
 				'That camera channel is no longer available. Connect again and choose a channel.'
 			);
 		const stream = await camera.media.getStreamUri({ protocol: 'RTSP', profileToken: selected });
-		if (!stream?.uri)
-			throw new CameraConnectionError('The camera did not return a stream address.');
+		if (!stream?.uri) throw new UserError('The camera did not return a stream address.');
 		return {
 			source: cameraStream(stream.uri, input.username, input.password),
 			profiles,
 			onvif: { address: `${address.origin}${address.pathname}`, profile: selected }
 		};
 	} catch (cause) {
-		if (cause instanceof CameraConnectionError) throw cause;
+		if (cause instanceof UserError) throw cause;
 		const status = cause instanceof OnvifError ? cause.statusCode : undefined;
 		// The person is told what to do; the log keeps what the camera or the SDK said.
 		webLog.warn(

@@ -19,11 +19,10 @@
 		map,
 		onpill,
 		selected
-
-		/** The sighting being named; it stands out. */
 	}: {
 		map: BarnMap;
 		onpill: (box: LiveBox) => void;
+		/** The sighting being named; it stands out. */
 		selected?: string;
 	} = $props();
 	/** Everyone moves on in one go, for as long as it takes until the next. */

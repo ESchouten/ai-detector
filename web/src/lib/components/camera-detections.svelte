@@ -24,15 +24,14 @@
 		onselect,
 		onpill,
 		selected
-
-		/** Makes the individuals buttons, for naming who they are. */
-		/** Makes only the names buttons, where a tap on the picture itself does something else. */
-		/** The sighting being named; its outline stands out. */
 	}: {
 		id: string;
 		label: string;
+		/** Makes the individuals buttons, for naming who they are. */
 		onselect?: (box: LiveBox) => void;
+		/** Makes only the names buttons, where a tap on the picture itself does something else. */
 		onpill?: (box: LiveBox) => void;
+		/** The sighting being named; its outline stands out. */
 		selected?: string;
 	} = $props();
 	let frames = $state.raw<LiveFrame[]>([]);

@@ -4,49 +4,36 @@ import path from 'node:path';
 import type { Config } from '../schema.ts';
 import { archivePath, type DetectionArchive } from './archive.ts';
 import { identityModels } from './configuration/published-presets.ts';
+import { UserError } from '../user-error.ts';
 import { isMissingFile } from './json-file.ts';
+
+/** For what is gone, or was never there: nothing. */
+function absent(error: unknown): null {
+	if (isMissingFile(error)) return null;
+	throw error;
+}
 
 /** Free space where recordings go; before the first one, the folder they will be made in. */
 export async function diskSpace(directory: string) {
-	// Checking must not create the folder: importing an earlier installation needs it absent.
-	const { bsize, bavail, blocks } = await statfs(directory).catch((error) => {
-		if (isMissingFile(error)) return statfs(path.dirname(directory));
-		throw error;
-	});
+	const { bsize, bavail, blocks } =
+		(await statfs(directory).catch(absent)) ?? (await statfs(path.dirname(directory)));
 	const available = bsize * bavail;
 	const total = bsize * blocks;
 	return { available, total, low: available < Math.max(2 * 1024 ** 3, total * 0.05) };
 }
 
-/** Total size in bytes of regular files under `directory`, skipping symbolic links, or null if absent. */
+/** The bytes of all files under `directory`, which can change meanwhile, without what links point to. */
 export async function folderSize(directory: string): Promise<number | null> {
-	let entries;
-	try {
-		entries = await readdir(directory, { withFileTypes: true });
-	} catch (error) {
-		if (isMissingFile(error)) return null;
-		throw error;
-	}
-	let total = 0;
-	const stack = entries.map((entry) => ({ entry, full: path.join(directory, entry.name) }));
-	while (stack.length) {
-		const current = stack.pop()!;
-		if (current.entry.isSymbolicLink()) continue;
-		try {
-			if (current.entry.isDirectory()) {
-				const children = await readdir(current.full, { withFileTypes: true });
-				for (const child of children)
-					stack.push({ entry: child, full: path.join(current.full, child.name) });
-			} else if (current.entry.isFile()) {
-				const info = await lstat(current.full);
-				if (info.isFile()) total += info.size;
-			}
-		} catch (error) {
-			if (isMissingFile(error)) continue;
-			throw error;
-		}
-	}
-	return total;
+	const entries = await readdir(directory, { withFileTypes: true }).catch(absent);
+	if (!entries) return null;
+	const sizes = await Promise.all(
+		entries.map(async (entry) => {
+			const full = path.join(directory, entry.name);
+			if (entry.isDirectory()) return folderSize(full);
+			return entry.isFile() ? (await lstat(full).catch(absent))?.size : 0;
+		})
+	);
+	return sizes.reduce<number>((total, size) => total + (size ?? 0), 0);
 }
 
 export async function recordingCleanup(archive: DetectionArchive, before: string) {
@@ -71,7 +58,9 @@ export async function removeRecordings(
 ): Promise<number> {
 	const preview = await recordingCleanup(archive, before);
 	if (preview.revision !== revision)
-		throw new Error('The recordings changed. Check the number of recordings and confirm again.');
+		throw new UserError(
+			'The recordings changed. Check the number of recordings and confirm again.'
+		);
 	let removed = 0;
 	try {
 		for (const location of preview.locations) {
@@ -108,14 +97,8 @@ export async function clearModelCache(directory: string, config: Config): Promis
 			];
 		})
 	);
-	let entries;
-	try {
-		entries = await readdir(models, { withFileTypes: true });
-	} catch (error) {
-		if (isMissingFile(error)) return;
-		throw error;
-	}
-	for (const entry of entries) {
+	const entries = await readdir(models, { withFileTypes: true }).catch(absent);
+	for (const entry of entries ?? []) {
 		if (entry.isSymbolicLink() || retained.has(entry.name)) continue;
 		if (entry.isDirectory() && (entry.name === 'prepared' || /^[a-f0-9]{16}$/.test(entry.name)))
 			await rm(path.join(models, entry.name), { recursive: true });

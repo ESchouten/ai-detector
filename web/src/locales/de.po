@@ -325,10 +325,6 @@ msgstr "TensorRT konnte nicht vorbereitet werden. PyTorch/CUDA wird verwendet. {
 msgid "Could not save the TensorRT retry time: {0}"
 msgstr "Der Zeitpunkt für den nächsten TensorRT-Versuch konnte nicht gespeichert werden: {0}"
 
-#: src/lib/server/storage.ts
-msgid "The recordings changed. Check the number of recordings and confirm again."
-msgstr "Die Aufnahmen haben sich geändert. Prüfen Sie die Anzahl der Aufnahmen und bestätigen Sie erneut."
-
 #: src/lib/server/runtime-status.ts
 msgid "Telegram alert"
 msgstr "Telegram-Benachrichtigung"
@@ -606,10 +602,6 @@ msgstr "Es sind keine früheren gültigen Einstellungen verfügbar."
 msgid "Settings changed since you opened the editor. Reload the saved settings before applying your changes."
 msgstr "Die Einstellungen wurden geändert, seit Sie den Editor geöffnet haben. Laden Sie die gespeicherten Einstellungen neu, bevor Sie Ihre Änderungen anwenden."
 
-#: src/routes/(admin)/camera-checks/+server.ts
-msgid "Choose a camera stream before checking its picture."
-msgstr "Wählen Sie einen Kamerastream, bevor Sie das Bild prüfen."
-
 #: src/lib/components/page-error.svelte
 #: src/routes/(admin)/[...catchall]/+page.ts
 msgid "Page not found"
@@ -623,20 +615,15 @@ msgstr "Verbinden Sie diesen Computer mit Ihrem lokalen Netzwerk und versuchen S
 msgid "Use another connected device to remove this browser."
 msgstr "Verwenden Sie ein anderes verbundenes Gerät, um diesen Browser zu entfernen."
 
-#: src/routes/(admin)/storage/+page.server.ts
-#: src/routes/(admin)/storage/+page.server.ts
+#: src/lib/remote/storage.remote.ts
 msgid "Choose a valid date, today or earlier."
 msgstr "Wählen Sie ein gültiges Datum, heute oder früher."
 
-#: src/routes/(admin)/storage/+page.server.ts
+#: src/routes/(admin)/storage/+page.svelte
 msgid "Recordings could not be removed."
 msgstr "Die Aufnahmen konnten nicht entfernt werden."
 
-#: src/routes/(admin)/storage/+page.server.ts
-msgid "Prepared models and unused model downloads removed. Current source models were kept."
-msgstr "Vorbereitete Modelle und ungenutzte Modell-Downloads wurden entfernt. Die aktuellen Quellmodelle wurden behalten."
-
-#: src/routes/(admin)/storage/+page.server.ts
+#: src/routes/(admin)/storage/+page.svelte
 msgid "The cache could not be cleared."
 msgstr "Der Cache konnte nicht geleert werden."
 
@@ -775,8 +762,7 @@ msgstr "Verbunden"
 msgid "Added"
 msgstr "Hinzugefügt"
 
-#: src/lib/components/camera-add.svelte
-#: src/lib/components/camera-settings.svelte
+#: src/lib/components/camera-discovery.svelte
 msgid "Camera search failed. Check the network and try again."
 msgstr "Die Kamerasuche ist fehlgeschlagen. Prüfen Sie das Netzwerk und versuchen Sie es erneut."
 
@@ -792,28 +778,25 @@ msgstr "Dieses Bild konnte nicht geprüft werden. Versuchen Sie es erneut."
 msgid "Could not add this camera. Try again."
 msgstr "Diese Kamera konnte nicht hinzugefügt werden. Versuchen Sie es erneut."
 
-#: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-discovery.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Searching…"
 msgstr "Suche läuft…"
 
-#: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-discovery.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Search again"
 msgstr "Erneut suchen"
 
-#: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-discovery.svelte
 msgid "Cameras on your network"
 msgstr "Kameras in Ihrem Netzwerk"
 
-#: src/lib/components/camera-add.svelte
+#: src/lib/components/camera-discovery.svelte
 msgid "Looking for cameras…"
 msgstr "Kameras werden gesucht…"
 
-#: src/lib/components/camera-add.svelte
+#: src/lib/components/camera-discovery.svelte
 msgid "Already added"
 msgstr "Bereits hinzugefügt"
 
@@ -837,7 +820,7 @@ msgid "Try again"
 msgstr "Erneut versuchen"
 
 #: src/lib/components/camera-add.svelte
-#: src/lib/components/camera-discovery.svelte
+#: src/lib/components/camera-settings.svelte
 msgid "Enter a stream URL instead"
 msgstr "Stattdessen eine Stream-URL eingeben"
 
@@ -953,11 +936,7 @@ msgstr "Weitere Verbindung hinzufügen"
 msgid "Let AI look at each clip before an alert is sent, to filter out false alarms. The preset supplies the question."
 msgstr "Lassen Sie eine KI jeden Clip ansehen, bevor eine Benachrichtigung gesendet wird, um Fehlalarme herauszufiltern. Die Voreinstellung liefert die Frage."
 
-#: src/lib/components/camera-discovery.svelte
-msgid "Discovered cameras"
-msgstr "Gefundene Kameras"
-
-#: src/lib/components/camera-discovery.svelte
+#: src/lib/components/camera-settings.svelte
 msgid "Choose from the list instead"
 msgstr "Stattdessen aus der Liste wählen"
 
@@ -1571,18 +1550,6 @@ msgid "Open Telegram"
 msgstr "Telegram öffnen"
 
 #: src/lib/components/telegram-connection.svelte
-msgid "Choose your recipient below."
-msgstr "Wählen Sie unten Ihren Empfänger."
-
-#: src/lib/components/telegram-connection.svelte
-msgid "Send a message to your bot, then try again. In a group, mention the bot in your message."
-msgstr "Senden Sie eine Nachricht an Ihren Bot und versuchen Sie es erneut. Erwähnen Sie den Bot in einer Gruppe in Ihrer Nachricht."
-
-#: src/lib/components/telegram-connection.svelte
-msgid "Could not find Telegram chats."
-msgstr "Es konnten keine Telegram-Chats gefunden werden."
-
-#: src/lib/components/telegram-connection.svelte
 msgid "The test could not be sent. Check your bot and recipient."
 msgstr "Der Test konnte nicht gesendet werden. Prüfen Sie Ihren Bot und den Empfänger."
 
@@ -1654,29 +1621,12 @@ msgid "A channel"
 msgstr "Ein Kanal"
 
 #: src/lib/components/telegram-connection.svelte
-#: src/lib/components/telegram-connection.svelte
 msgid "Send alerts to"
 msgstr "Benachrichtigungen senden an"
 
 #: src/lib/components/telegram-connection.svelte
-msgid "Finding chats…"
-msgstr "Chats werden gesucht…"
-
-#: src/lib/components/telegram-connection.svelte
-msgid "Find chats"
-msgstr "Chats suchen"
-
-#: src/lib/components/telegram-connection.svelte
-msgid "Choose a recipient"
-msgstr "Empfänger wählen"
-
-#: src/lib/components/telegram-connection.svelte
 msgid "Telegram chat ID"
 msgstr "Telegram-Chat-ID"
-
-#: src/lib/components/telegram-connection.svelte
-msgid "For a group, add your bot and send a message mentioning it. Find the chat below, or enter its chat ID."
-msgstr "Für eine Gruppe: Fügen Sie Ihren Bot hinzu und senden Sie eine Nachricht, in der Sie ihn erwähnen. Suchen Sie unten den Chat oder geben Sie die Chat-ID ein."
 
 #: src/lib/components/telegram-connection.svelte
 msgid "Checking your bot…"
@@ -2117,7 +2067,6 @@ msgid "Review removed"
 msgstr "Bewertung entfernt"
 
 #: src/lib/components/review-buttons.svelte
-#: src/routes/(admin)/storage/+page.svelte
 msgid "Review"
 msgstr "Bewerten"
 
@@ -2294,12 +2243,12 @@ msgstr "Speicher"
 msgid "Recordings are kept until you remove them. Nothing is deleted automatically."
 msgstr "Aufnahmen bleiben erhalten, bis Sie sie entfernen. Nichts wird automatisch gelöscht."
 
-#. 0: dataSize(data.space.available)
+#. 0: dataSize(space.available)
 #: src/routes/(admin)/storage/+page.svelte
 msgid "{0} free"
 msgstr "{0} frei"
 
-#. 0: dataSize(used); 1: dataSize(data.space.total)
+#. 0: dataSize(used); 1: dataSize(space.total)
 #: src/routes/(admin)/storage/+page.svelte
 msgid "{0} used of {1}"
 msgstr "{0} von {1} belegt"
@@ -2321,20 +2270,12 @@ msgid "Remove old recordings"
 msgstr "Alte Aufnahmen entfernen"
 
 #: src/routes/(admin)/storage/+page.svelte
-msgid "Choose a date to see how many recordings would be removed. Export the ones you want to keep first from <0>Recordings</0>."
-msgstr "Wählen Sie ein Datum, um zu sehen, wie viele Aufnahmen entfernt würden. Exportieren Sie zuerst unter <0>Aufnahmen</0> diejenigen, die Sie behalten möchten."
-
-#: src/routes/(admin)/storage/+page.svelte
 msgid "Recordings before"
 msgstr "Aufnahmen vor dem"
 
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Removing them cannot be undone. Settings and newer recordings are kept."
 msgstr "Das Entfernen kann nicht rückgängig gemacht werden. Einstellungen und neuere Aufnahmen bleiben erhalten."
-
-#: src/routes/(admin)/storage/+page.svelte
-msgid "There is nothing to remove before this date."
-msgstr "Vor diesem Datum gibt es nichts zu entfernen."
 
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Model cache"
@@ -2541,7 +2482,7 @@ msgid_plural "Watching # cameras."
 msgstr[0] "# Kamera überwacht."
 msgstr[1] "# Kameras überwacht."
 
-#: src/routes/(admin)/storage/+page.server.ts
+#: src/routes/(admin)/storage/+page.svelte
 msgid "Removed # recording."
 msgid_plural "Removed # recordings."
 msgstr[0] "# Aufnahme entfernt."
@@ -2586,18 +2527,12 @@ msgid_plural "# cameras"
 msgstr[0] "# Kamera"
 msgstr[1] "# Kameras"
 
-#. 0: calendarDate(form.before); 0: calendarDate(form.before)
+#. 0: calendarDate(before); 0: calendarDate(before)
 #: src/routes/(admin)/storage/+page.svelte
 msgid "# recording before {0}"
 msgid_plural "# recordings before {0}"
 msgstr[0] "# Aufnahme vor dem {0}"
 msgstr[1] "# Aufnahmen vor dem {0}"
-
-#: src/routes/(admin)/storage/+page.svelte
-msgid "Remove # recording"
-msgid_plural "Remove # recordings"
-msgstr[0] "# Aufnahme entfernen"
-msgstr[1] "# Aufnahmen entfernen"
 
 #: src/routes/(admin)/settings/+page.svelte
 msgid "Used on every device and for replies in Telegram."
@@ -4198,23 +4133,23 @@ msgstr "Die Verbindung zur Kamera ist abgebrochen. Verbindung wird wiederhergest
 
 #: src/routes/(admin)/settings/+page.svelte
 msgid "Backup"
-msgstr ""
+msgstr "Sicherung"
 
 #: src/routes/(admin)/settings/+page.svelte
 msgid "Recordings and model files are not included."
-msgstr ""
+msgstr "Aufnahmen und Modelldateien sind nicht enthalten."
 
 #: src/routes/recovery/+page.svelte
 msgid "Go back to the last settings AI Detector could read, or restore a backup. The current files are kept as copies for troubleshooting. Recordings are kept."
-msgstr ""
+msgstr "Kehren Sie zu den letzten Einstellungen zurück, die AI Detector lesen konnte, oder stellen Sie eine Sicherung wieder her. Die aktuellen Dateien bleiben als Kopien zur Fehlersuche erhalten. Aufnahmen bleiben erhalten."
 
 #: src/routes/recovery/+page.svelte
 msgid "There are no earlier settings here to go back to. Restore a backup, or ask for help with the diagnostics."
-msgstr ""
+msgstr "Hier gibt es keine früheren Einstellungen, zu denen Sie zurückkehren können. Stellen Sie eine Sicherung wieder her oder bitten Sie mit den Diagnosedaten um Hilfe."
 
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Setting up again? A backup of your settings brings everything back."
-msgstr ""
+msgstr "Richten Sie neu ein? Eine Sicherung Ihrer Einstellungen bringt alles zurück."
 
 #: src/lib/server/settings-backup.ts
 msgid ""
@@ -4229,151 +4164,198 @@ msgid ""
 "Recordings, models, own presets and connected devices are not included.\n"
 ""
 msgstr ""
+"Sicherung der Einstellungen von AI Detector\n"
+"\n"
+"Enthält Kameras, Detektoren und Benachrichtigungseinstellungen, einschließlich\n"
+"gespeicherter Passwörter und Tokens. Halten Sie diese ZIP-Datei privat.\n"
+"\n"
+"Wählen Sie zum Wiederherstellen Sicherung wiederherstellen in den Einstellungen\n"
+"oder im ersten Schritt einer neuen Installation.\n"
+"\n"
+"Aufnahmen, Modelle, eigene Vorlagen und verbundene Geräte sind nicht enthalten.\n"
 
 #: src/lib/server/settings-backup.ts
 msgid "This file is not a settings backup of AI Detector."
-msgstr ""
+msgstr "Diese Datei ist keine Sicherung der Einstellungen von AI Detector."
 
 #: src/lib/kinds/index.ts
 msgid "Give an individual a name or number in the live picture or on a recording. Alerts and recordings then say who it is."
-msgstr ""
+msgstr "Geben Sie einem Individuum im Livebild oder bei einer Aufnahme einen Namen oder eine Nummer. Benachrichtigungen und Aufnahmen sagen dann, wer es ist."
 
 #: src/lib/server/message-words.ts
 msgid "Is this detection correct?"
-msgstr ""
+msgstr "Ist diese Erkennung richtig?"
 
 #: src/lib/kinds/cow.ts
 msgid "Cows"
-msgstr ""
+msgstr "Kühe"
 
 #: src/lib/kinds/cow.ts
 msgid "Give a cow a name or number in the live picture or on a recording. Alerts and recordings then say which cow it is."
-msgstr ""
+msgstr "Geben Sie einer Kuh im Livebild oder bei einer Aufnahme einen Namen oder eine Nummer. Benachrichtigungen und Aufnahmen sagen dann, welche Kuh es ist."
 
 #: src/lib/kinds/cow.ts
 #: src/lib/kinds/cow.ts
 msgid "Recognise cows"
-msgstr ""
+msgstr "Kühe erkennen"
 
 #: src/lib/kinds/cow.ts
 msgid "Tap a cow in the picture to say which one it is. It can be named a few seconds after it appears."
-msgstr ""
+msgstr "Tippen Sie auf eine Kuh im Bild, um zu sagen, welche es ist. Sie kann wenige Sekunden nach ihrem Erscheinen benannt werden."
 
 #: src/lib/kinds/cow.ts
 msgid "Named cows"
-msgstr ""
+msgstr "Benannte Kühe"
 
 #: src/lib/kinds/cow.ts
 msgid "No cow has a name yet."
-msgstr ""
+msgstr "Noch keine Kuh hat einen Namen."
 
 #: src/lib/kinds/cow.ts
 msgid "Which cow is this?"
-msgstr ""
+msgstr "Welche Kuh ist das?"
 
 #. 0: name
 #: src/lib/kinds/cow.ts
 msgid "Is this cow {0}?"
-msgstr ""
+msgstr "Ist das Kuh {0}?"
 
 #. 0: name
 #: src/lib/kinds/cow.ts
 msgid "Cow {0}"
-msgstr ""
+msgstr "Kuh {0}"
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Connect an identity provider below, or give one a name in the live picture."
-msgstr ""
+msgstr "Verbinden Sie unten einen Identitätsanbieter oder geben Sie einem Tier im Livebild einen Namen."
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Give one a name in the live picture."
-msgstr ""
+msgstr "Geben Sie einem Tier im Livebild einen Namen."
 
 #: src/lib/components/restore-backup.svelte
 msgid "The backup could not be restored. Try again."
-msgstr ""
+msgstr "Die Sicherung konnte nicht wiederhergestellt werden. Versuchen Sie es erneut."
 
 #: src/lib/components/restore-backup.svelte
 msgid "Restore a backup"
-msgstr ""
+msgstr "Sicherung wiederherstellen"
 
 #: src/lib/components/restore-backup.svelte
 msgid "The cameras, detectors and alert settings in the backup replace those here. Recordings stay."
-msgstr ""
+msgstr "Die Kameras, Detektoren und Benachrichtigungseinstellungen der Sicherung ersetzen die hiesigen. Aufnahmen bleiben erhalten."
 
 #: src/lib/components/restore-backup.svelte
 msgid "Backup file"
-msgstr ""
+msgstr "Sicherungsdatei"
 
 #: src/lib/components/restore-backup.svelte
 msgid "Restoring…"
-msgstr ""
+msgstr "Wird wiederhergestellt…"
 
 #: src/lib/components/restore-backup.svelte
 msgid "Restore"
-msgstr ""
+msgstr "Wiederherstellen"
 
 #: src/lib/components/restore-backup.svelte
 msgid "<0/>Restore a backup"
-msgstr ""
+msgstr "<0/>Sicherung wiederherstellen"
 
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Tick what each camera should watch for; everything else is set for you. A camera without a tick is for live viewing only."
-msgstr ""
+msgstr "Kreuzen Sie an, worauf jede Kamera achten soll; alles andere wird für Sie eingestellt. Eine Kamera ohne Häkchen dient nur zum Livesehen."
 
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Choose who gets the alerts, then start. Monitoring keeps running in the background, also when this page is closed."
-msgstr ""
+msgstr "Wählen Sie, wer die Benachrichtigungen bekommt, und starten Sie dann. Die Überwachung läuft im Hintergrund weiter, auch wenn diese Seite geschlossen ist."
 
 #: src/lib/kinds/cow.ts
 msgid "Heat"
-msgstr ""
+msgstr "Brunst"
 
 #: src/lib/kinds/cow.ts
 msgid "Cow Catcher sees one cow mount another."
-msgstr ""
+msgstr "Cow Catcher sieht, wie eine Kuh eine andere bespringt."
 
 #: src/lib/kinds/cow.ts
 msgid "Calving"
-msgstr ""
+msgstr "Kalbung"
 
 #: src/lib/kinds/cow.ts
 msgid "Calving Catcher sees a calving start, from the water bag to the calf."
-msgstr ""
+msgstr "Calving Catcher sieht den Beginn einer Kalbung, von der Fruchtblase bis zum Kalb."
 
 #: src/lib/kinds/cow.ts
 msgid "Each cow is followed, and recognised by her coat once you gave her a name or number."
-msgstr ""
+msgstr "Jede Kuh wird verfolgt und an ihrem Fell erkannt, sobald Sie ihr einen Namen oder eine Nummer gegeben haben."
 
 #: src/lib/components/setup-detection.svelte
 msgid "No camera"
-msgstr ""
+msgstr "Keine Kamera"
 
 #: src/lib/components/setup-detection.svelte
 msgid "All cameras"
-msgstr ""
+msgstr "Alle Kameras"
 
 #: src/lib/components/setup-detection.svelte
 msgid "Continue"
-msgstr ""
+msgstr "Weiter"
 
 #: src/lib/components/setup-detection.svelte
 msgid "Detect something else"
-msgstr ""
+msgstr "Etwas anderes erkennen"
 
 #: src/lib/components/setup-finish.svelte
 msgid "A Telegram message with the footage of each event."
-msgstr ""
+msgstr "Eine Telegram-Nachricht mit den Aufnahmen jedes Ereignisses."
 
 #: src/lib/components/setup-finish.svelte
 msgid "A loud alarm through the ntfy app, also at night."
-msgstr ""
+msgstr "Ein lauter Alarm über die ntfy-App, auch nachts."
 
 #: src/lib/components/setup-finish.svelte
 msgid "Without alerts, recordings still appear in this app."
-msgstr ""
+msgstr "Ohne Benachrichtigungen erscheinen Aufnahmen trotzdem in dieser App."
 
 #: src/routes/(admin)/settings/+page.svelte
 #: src/routes/(admin)/settings/+page.svelte
 msgid "Cameras, detectors and alert settings in one ZIP."
-msgstr ""
+msgstr "Kameras, Detektoren und Benachrichtigungseinstellungen in einer ZIP-Datei."
+
+#: src/lib/components/telegram-connection.svelte
+msgid "Add your bot to a group or channel before you enter its chat ID."
+msgstr "Fügen Sie Ihren Bot einer Gruppe oder einem Kanal hinzu, bevor Sie die Chat-ID eingeben."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Could not read the recordings."
+msgstr "Die Aufnahmen konnten nicht gelesen werden."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Remove these recordings…"
+msgstr "Diese Aufnahmen entfernen…"
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Remove # recording?"
+msgid_plural "Remove # recordings?"
+msgstr[0] "# Aufnahme entfernen?"
+msgstr[1] "# Aufnahmen entfernen?"
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Keep recordings"
+msgstr "Aufnahmen behalten"
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Remove"
+msgstr "Entfernen"
+
+#: src/lib/server/storage.ts
+msgid "The recordings changed. Check the number of recordings and confirm again."
+msgstr "Die Aufnahmen haben sich geändert. Prüfen Sie die Anzahl der Aufnahmen und bestätigen Sie erneut."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Prepared models and unused model downloads removed. Current source models were kept."
+msgstr "Vorbereitete Modelle und ungenutzte Modell-Downloads wurden entfernt. Die aktuellen Quellmodelle wurden behalten."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Choose a date to see how many recordings would be removed. Export the ones you want to keep first from <0>Recordings</0>."
+msgstr "Wählen Sie ein Datum, um zu sehen, wie viele Aufnahmen entfernt würden. Exportieren Sie zuerst unter <0>Aufnahmen</0> diejenigen, die Sie behalten möchten."

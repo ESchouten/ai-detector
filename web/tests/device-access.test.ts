@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { readFile, writeFile } from 'node:fs/promises';
-import { DeviceAccess, PairingError, localDashboard } from '../src/lib/server/device-access.ts';
+import { DeviceAccess, localDashboard } from '../src/lib/server/device-access.ts';
 import {
 	installationNotes,
 	noteOutages,
@@ -9,6 +9,7 @@ import {
 } from '../src/lib/server/installation-notes.ts';
 import { writeJson } from '../src/lib/server/json-file.ts';
 import { settingsStore } from './support/configuration.ts';
+import { UserError } from '../src/lib/user-error.ts';
 
 const camera = { name: 'Barn', source: 'rtsp://camera.local/live' };
 
@@ -44,10 +45,10 @@ test('pairing expires and wrong codes exhaust a bounded number of attempts', asy
 	const access = new DeviceAccess(files.app, () => now);
 	const expired = access.createPairing();
 	now = expired.expires;
-	await assert.rejects(access.pair(expired.code, 'Phone'), PairingError);
+	await assert.rejects(access.pair(expired.code, 'Phone'), UserError);
 	const limited = access.createPairing();
 	for (let attempt = 0; attempt < 10; attempt++)
-		await assert.rejects(access.pair('incorrect', 'Phone'), PairingError);
+		await assert.rejects(access.pair('incorrect', 'Phone'), UserError);
 	await assert.rejects(access.pair(limited.code, 'Phone'), /expired/);
 	const fresh = access.createPairing();
 	assert.ok(await access.identify(await access.pair(fresh.code, 'Phone')));

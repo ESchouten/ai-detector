@@ -199,7 +199,7 @@ What depends on the installation stands beside it: a camera's `exits` says where
 ## Working on it
 
 ```sh
-uv sync --locked --extra default
+uv sync --locked --extra default --extra server
 uv run --no-sync pytest tests/test_reference_flow.py
 ```
 

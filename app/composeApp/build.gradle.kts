@@ -78,9 +78,12 @@ compose.desktop {
         packageBuildVersion = System.getenv("AIDETECTOR_BUILD_VERSION") ?: version
         minimumSystemVersion = "14.0"
         infoPlist {
+          // 1.0's Sparkle checks that its update carries the release key too.
+          val key = System.getenv("AIDETECTOR_UPDATE_KEY")?.let { "<key>SUPublicEDKey</key><string>$it</string>" }.orEmpty()
           extraKeysRawXml = """
             <key>NSLocalNetworkUsageDescription</key>
             <string>AI Detector connects to cameras on your local network to watch them and record what happens.</string>
+            $key
           """
         }
       }

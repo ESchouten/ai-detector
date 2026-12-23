@@ -73,25 +73,15 @@ name = "aidetector"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "babel" },
     { name = "certifi" },
-    { name = "fastapi" },
-    { name = "httpx" },
-    { name = "ifaddr" },
     { name = "imageio-ffmpeg" },
     { name = "lap" },
     { name = "numpy" },
-    { name = "onvif-zeep-async" },
     { name = "opencv-python" },
     { name = "pillow" },
     { name = "pydantic" },
-    { name = "python-multipart" },
     { name = "requests" },
     { name = "ultralytics" },
-    { name = "uvicorn" },
-    { name = "websockets" },
-    { name = "wsdiscovery" },
-    { name = "zeroconf" },
 ]
 
 [package.optional-dependencies]
@@ -113,6 +103,18 @@ nvidia = [
     { name = "torch", version = "2.16.0+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "sys_platform == 'win32' and extra == 'extra-10-aidetector-nvidia' or extra == 'extra-10-aidetector-default' and (extra == 'extra-10-aidetector-nvidia' or extra == 'extra-10-aidetector-windowsml') or extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-windowsml'" },
     { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' and extra == 'extra-10-aidetector-nvidia' or extra == 'extra-10-aidetector-default' and (extra == 'extra-10-aidetector-nvidia' or extra == 'extra-10-aidetector-windowsml') or extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-windowsml'" },
     { name = "torchvision", version = "0.29.2+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "sys_platform == 'win32' and extra == 'extra-10-aidetector-nvidia' or extra == 'extra-10-aidetector-default' and (extra == 'extra-10-aidetector-nvidia' or extra == 'extra-10-aidetector-windowsml') or extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-windowsml'" },
+]
+server = [
+    { name = "babel" },
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "ifaddr" },
+    { name = "onvif-zeep-async" },
+    { name = "python-multipart" },
+    { name = "uvicorn" },
+    { name = "websockets" },
+    { name = "wsdiscovery" },
+    { name = "zeroconf" },
 ]
 windowsml = [
     { name = "onnx" },
@@ -142,12 +144,12 @@ tensorrt = [
 
 [package.metadata]
 requires-dist = [
-    { name = "babel", specifier = ">=2.19" },
+    { name = "babel", marker = "extra == 'server'", specifier = ">=2.19" },
     { name = "certifi", specifier = ">=2026.6.17" },
     { name = "coremltools", marker = "sys_platform == 'darwin' and extra == 'default'", specifier = ">=9.0" },
-    { name = "fastapi", specifier = ">=0.168.4" },
-    { name = "httpx", specifier = ">=0.29" },
-    { name = "ifaddr", specifier = ">=0.2" },
+    { name = "fastapi", marker = "extra == 'server'", specifier = ">=0.168.4" },
+    { name = "httpx", marker = "extra == 'server'", specifier = ">=0.29" },
+    { name = "ifaddr", marker = "extra == 'server'", specifier = ">=0.2" },
     { name = "imageio-ffmpeg", specifier = ">=0.6.0" },
     { name = "lap", specifier = ">=0.5.12" },
     { name = "numpy", specifier = ">=1.26,<2.4" },
@@ -161,11 +163,11 @@ requires-dist = [
     { name = "onnxslim", marker = "extra == 'default'", specifier = ">=0.1.87" },
     { name = "onnxslim", marker = "extra == 'nvidia'", specifier = ">=0.1.87" },
     { name = "onnxslim", marker = "extra == 'windowsml'", specifier = ">=0.1.87" },
-    { name = "onvif-zeep-async", specifier = ">=4.3" },
+    { name = "onvif-zeep-async", marker = "extra == 'server'", specifier = ">=4.3" },
     { name = "opencv-python", specifier = ">=5" },
     { name = "pillow", specifier = ">=12" },
     { name = "pydantic", specifier = ">=2.12.5" },
-    { name = "python-multipart", specifier = ">=0.0.37" },
+    { name = "python-multipart", marker = "extra == 'server'", specifier = ">=0.0.37" },
     { name = "requests", specifier = ">=2.32" },
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'default'", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "aidetector", extra = "default" } },
     { name = "torch", marker = "sys_platform != 'linux' and extra == 'default'" },
@@ -176,14 +178,14 @@ requires-dist = [
     { name = "torchvision", marker = "sys_platform == 'win32' and extra == 'nvidia'", index = "https://download.pytorch.org/whl/cu132", conflict = { package = "aidetector", extra = "nvidia" } },
     { name = "torchvision", marker = "sys_platform != 'win32' and extra == 'nvidia'", index = "https://pypi.org/simple", conflict = { package = "aidetector", extra = "nvidia" } },
     { name = "ultralytics", specifier = ">=8.4.254,<9" },
-    { name = "uvicorn", specifier = ">=0.58" },
+    { name = "uvicorn", marker = "extra == 'server'", specifier = ">=0.58" },
     { name = "wasdk-microsoft-windows-ai-machinelearning", extras = ["all"], marker = "extra == 'windowsml'", specifier = ">=1.8.260209005" },
     { name = "wasdk-microsoft-windows-applicationmodel-dynamicdependency-bootstrap", marker = "extra == 'windowsml'", specifier = ">=1.8.260209005" },
-    { name = "websockets", specifier = ">=17.4" },
-    { name = "wsdiscovery", specifier = ">=2.1.2" },
-    { name = "zeroconf", specifier = ">=0.154.1" },
+    { name = "websockets", marker = "extra == 'server'", specifier = ">=17.4" },
+    { name = "wsdiscovery", marker = "extra == 'server'", specifier = ">=2.1.2" },
+    { name = "zeroconf", marker = "extra == 'server'", specifier = ">=0.154.1" },
 ]
-provides-extras = ["default", "nvidia", "windowsml"]
+provides-extras = ["server", "default", "nvidia", "windowsml"]
 
 [package.metadata.requires-dev]
 dev = [

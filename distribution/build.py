@@ -66,6 +66,8 @@ def build_detector(args) -> Path:
             (ROOT / "detector/.python-version").read_text().strip(),
             "--extra",
             extra,
+            "--extra",
+            "server",
             cwd=ROOT / "detector",
         )
     # Ultralytics loads models and trackers by name. ImageIO's FFmpeg binary and
@@ -206,6 +208,7 @@ def build_app(args) -> Path:
         **os.environ,
         "AIDETECTOR_VERSION": args.version,
         "AIDETECTOR_BUILD_VERSION": args.build_version or args.version,
+        **({"AIDETECTOR_UPDATE_KEY": args.public_key} if args.update_feed else {}),
     }
     output = APP / "composeApp/build/compose/binaries/main/app"
     shutil.rmtree(output, ignore_errors=True)

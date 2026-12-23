@@ -52,7 +52,7 @@ The web application starts and stops the detector, through `ManagedDetector`, an
 Use uv, Node, pnpm and Bun. `distribution/toolchain.json` pins Node, Bun and the other desktop tools, and `web/package.json` pins pnpm. Python 3.12 is the minimum supported version; uv selects the exact development and build version from [`detector/.python-version`](detector/.python-version). CI and the downloadable Windows CUDA runtime use the same pin. From the repository root:
 
 ```sh
-uv sync --project detector --locked --extra default
+uv sync --project detector --locked --extra default --extra server
 pnpm --dir web install --frozen-lockfile
 ```
 

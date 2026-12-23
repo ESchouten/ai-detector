@@ -81,7 +81,7 @@ Install uv, Node, pnpm and Bun. Python is pinned in [`detector/.python-version`]
 One command builds a complete preview for the computer it runs on, checks setup, detection and graceful shutdown, and creates the installer:
 
 ```sh
-uv run --project detector --extra default --with-requirements distribution/requirements.txt python distribution/build.py all
+uv run --project detector --extra default --extra server --with-requirements distribution/requirements.txt python distribution/build.py all
 ```
 
 It checks the host, the tools and the output folder before compiling. Previews have version `0.0.0` and updates disabled, and the command never installs the result. Use `--output` for another empty folder and `--detector PATH` to reuse an already frozen detector. Run one build at a time per checkout.
@@ -93,7 +93,7 @@ Install one inference extra at a time: `default`, `nvidia` or `windowsml`. On Li
 Fast checks:
 
 ```sh
-uv run --project detector --extra default --with-requirements distribution/requirements.txt python -m unittest discover -s distribution -p 'test_*.py'
+uv run --project detector --extra default --extra server --with-requirements distribution/requirements.txt python -m unittest discover -s distribution -p 'test_*.py'
 pnpm --dir web quality
 bun test ./web/desktop/host.test.ts
 ```

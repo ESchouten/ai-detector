@@ -56,9 +56,9 @@ RUN pip list --format=freeze | grep -E "^(torch|torchvision|torchaudio)==" > con
 COPY detector/pyproject.toml ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     if [ "$TARGETARCH" = "amd64" ]; then \
-        uv pip install --system --break-system-packages --constraint constraints.txt -r pyproject.toml --extra nvidia; \
+        uv pip install --system --break-system-packages --constraint constraints.txt -r pyproject.toml --extra nvidia --extra server; \
     else \
-        uv pip install --system --break-system-packages --constraint constraints.txt -r pyproject.toml; \
+        uv pip install --system --break-system-packages --constraint constraints.txt -r pyproject.toml --extra server; \
     fi
 
 # Setup a non-root user

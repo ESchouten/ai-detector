@@ -5,7 +5,6 @@ import json
 import os
 import re
 import shutil
-import stat
 import tempfile
 import tomllib
 import unittest

@@ -17,7 +17,12 @@ dependencies = [
     "requests>=2.32",
     "ultralytics>=8.4.254,<9",
     "lap>=0.5.12",
-    # The server: `aidetector serve`.
+]
+
+[project.optional-dependencies]
+# `aidetector --serve`, the app's server. Every download has it; the environment
+# Windows makes for NVIDIA cards only runs the detector.
+server = [
     "fastapi>=0.168.4",
     "uvicorn>=0.58",
     "websockets>=17.4",
@@ -30,8 +35,6 @@ dependencies = [
     # Dates in the words of each language, in notices the server sends.
     "babel>=2.19",
 ]
-
-[project.optional-dependencies]
 default = [
     "torch",
     "torchvision",

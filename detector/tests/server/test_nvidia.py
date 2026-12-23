@@ -51,7 +51,10 @@ def test_the_first_card_from_turing_on_is_chosen_and_what_is_not_understood_is_n
 
 @pytest.fixture
 def computer(tmp_path, monkeypatch):
-    """A Windows computer with an NVIDIA card, as nvidia-smi tells it."""
+    """A Windows computer with an NVIDIA card, as nvidia-smi tells it, played
+    by POSIX programs."""
+    if sys.platform == "win32":
+        pytest.skip("POSIX programs")
     bundle = tmp_path / "nvidia-runtime"
     bundle.mkdir()
     (bundle / "runtime.json").write_text(json.dumps({"python": "3.12.14"}))

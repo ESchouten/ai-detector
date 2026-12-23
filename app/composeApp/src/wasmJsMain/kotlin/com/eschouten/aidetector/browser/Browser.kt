@@ -5,6 +5,9 @@ package com.eschouten.aidetector.browser
 import com.eschouten.aidetector.api.Api
 import com.eschouten.aidetector.ui.HomeScreen
 import com.eschouten.aidetector.ui.Platform
+import kotlin.coroutines.resume
+import kotlin.js.ExperimentalWasmJsInterop
+import kotlin.js.Promise
 import kotlinx.browser.document
 import kotlinx.browser.window
 import kotlinx.coroutines.await
@@ -19,9 +22,6 @@ import org.w3c.dom.get
 import org.w3c.dom.set
 import org.w3c.files.Blob
 import org.w3c.files.get
-import kotlin.coroutines.resume
-import kotlin.js.ExperimentalWasmJsInterop
-import kotlin.js.Promise
 
 internal object Browser : Platform {
   override val deviceName = nameOf(window.navigator.userAgent)

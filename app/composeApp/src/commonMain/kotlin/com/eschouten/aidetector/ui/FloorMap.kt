@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -37,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -146,7 +146,7 @@ private fun BoxWithConstraintsScope.Somebody(who: Whereabouts, floor: Floor, cho
         val body = Path().apply {
           if (who.facing == null) addOval(Rect(center, long * 0.3f))
           else {
-            addRoundRect(androidx.compose.ui.geometry.RoundRect(Rect(center - Offset(long * 0.5f, long * 0.18f), Size(long * 0.76f, long * 0.36f)), CornerRadius(long * 0.16f)))
+            addRoundRect(RoundRect(Rect(center - Offset(long * 0.5f, long * 0.18f), Size(long * 0.76f, long * 0.36f)), CornerRadius(long * 0.16f)))
             addOval(Rect(center + Offset(long * 0.22f, -long * 0.09f), Size(long * 0.3f, long * 0.18f)))
           }
         }

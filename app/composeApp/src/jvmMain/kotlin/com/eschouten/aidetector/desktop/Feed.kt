@@ -1,8 +1,6 @@
 package com.eschouten.aidetector.desktop
 
 import com.eschouten.aidetector.api.json
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import java.lang.module.ModuleDescriptor.Version
 import java.security.GeneralSecurityException
 import java.security.KeyFactory
@@ -10,6 +8,8 @@ import java.security.PublicKey
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 import kotlin.io.encoding.Base64
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 /** A package among the updates. The names are Velopack's, and the last two are of a release of AI
  *  Detector (distribution/updates.py). */

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -90,11 +90,11 @@ import com.eschouten.aidetector.ui.margin
 import com.eschouten.aidetector.ui.pagePadding
 import com.eschouten.aidetector.ui.rememberWork
 import com.eschouten.aidetector.ui.shade
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.toLocalDateTime
-import kotlin.time.Instant
 
 @Composable
 fun listed(filter: Filter): Listed {
@@ -268,7 +268,7 @@ fun ReviewButtons(recording: Recording, onReviewed: (Recording) -> Unit) {
     listOf(Stage.Right to true, Stage.Wrong to false).forEach { (stage, right) ->
       val its = recording.stage == stage
       val icon = if (right) (if (its) Icons.RightFilled else Icons.Right) else if (its) Icons.WrongFilled else Icons.Wrong
-      androidx.compose.material3.IconButton({ say(right) }, enabled = !work.busy) {
+      IconButton({ say(right) }, enabled = !work.busy) {
         Icon(icon, words(stage), tint = if (its) stage.tone.shade.ink else MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }

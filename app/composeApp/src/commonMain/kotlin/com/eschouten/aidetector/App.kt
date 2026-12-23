@@ -49,8 +49,8 @@ import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.Platform
 import com.eschouten.aidetector.ui.Theme
 import com.eschouten.aidetector.ui.Waiting
-import com.eschouten.aidetector.ui.look
 import com.eschouten.aidetector.ui.imageLoader
+import com.eschouten.aidetector.ui.look
 
 /** The app at an installation. A phone knows [none][server] at first, and asks where one is; it
  *  keeps what it hears through [onServer]. The [code] is one that somebody scanned. */

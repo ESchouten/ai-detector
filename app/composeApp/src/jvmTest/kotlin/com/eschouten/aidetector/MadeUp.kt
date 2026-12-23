@@ -32,9 +32,9 @@ import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.WebSocketSession
 import io.ktor.websocket.send
-import kotlinx.coroutines.runBlocking
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.runBlocking
 
 /** An installation whose server answers what a test says, and otherwise as little as the API's
  *  description allows. */

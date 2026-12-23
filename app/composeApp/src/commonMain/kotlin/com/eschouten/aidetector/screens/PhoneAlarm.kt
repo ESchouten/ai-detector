@@ -1,7 +1,6 @@
 // The alarm that rings on phones, through the ntfy app.
 package com.eschouten.aidetector.screens
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +32,6 @@ import com.eschouten.aidetector.ui.ScanCode
 import com.eschouten.aidetector.ui.Section
 import com.eschouten.aidetector.ui.Show
 import com.eschouten.aidetector.ui.SideButton
-import com.eschouten.aidetector.ui.Space
 import com.eschouten.aidetector.ui.Step
 import com.eschouten.aidetector.ui.SwitchLine
 import com.eschouten.aidetector.ui.loaded

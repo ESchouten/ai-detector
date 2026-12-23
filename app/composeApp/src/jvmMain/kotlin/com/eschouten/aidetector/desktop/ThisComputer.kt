@@ -10,9 +10,6 @@ import com.eschouten.aidetector.ui.Computer
 import com.eschouten.aidetector.ui.Platform
 import com.eschouten.aidetector.ui.Updates
 import io.ktor.utils.io.jvm.javaio.toInputStream
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
@@ -23,6 +20,9 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.URI
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The computer that the app and its server are on. */
 class ThisComputer(scope: CoroutineScope) : Platform, Computer {

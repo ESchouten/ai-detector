@@ -3,11 +3,6 @@ package com.eschouten.aidetector.desktop
 import com.eschouten.aidetector.desktop.LocalServer.State
 import com.eschouten.aidetector.desktop.LocalServer.Why
 import com.sun.net.httpserver.HttpServer
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.net.InetSocketAddress
 import java.nio.file.Files
@@ -18,6 +13,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 /** A program that does as the server does: it notes where it listens, and stops when it is told to. */
 object MadeUpServer {

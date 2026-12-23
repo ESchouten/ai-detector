@@ -11,25 +11,27 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -51,10 +53,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import com.eschouten.aidetector.resources.Res
@@ -169,7 +174,7 @@ private fun Bar(pages: Pages) {
         icon = {
           BadgedBox({ if (place.route == Route.Live && health.alarming) Badge() }) { Icon(if (chosen) place.chosen else place.icon, null) }
         },
-        label = { Text(place.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        label = { Word(place.name, LocalTextStyle.current) },
       )
     }
   }
@@ -177,6 +182,11 @@ private fun Bar(pages: Pages) {
 
 @Composable
 private fun Mark(modifier: Modifier = Modifier) = Image(painterResource(Res.drawable.mark), null, modifier.size(32.dp).clip(MaterialTheme.shapes.small))
+
+/** The word under an icon, a little smaller in a language where it is long. */
+@Composable
+private fun Word(text: String, style: TextStyle) =
+  Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(8.sp, style.fontSize, .5.sp), style = style)
 
 /** Icons with a word under them. */
 @Composable
@@ -197,7 +207,7 @@ private fun Rail(pages: Pages, onMonitoring: () -> Unit) = Column(
       Alignment.CenterHorizontally,
     ) {
       Icon(if (chosen) place.chosen else place.icon, null)
-      Text(place.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+      Word(place.name, MaterialTheme.typography.labelSmall)
     }
   }
   Spacer(Modifier.weight(1f))
@@ -208,7 +218,7 @@ private fun Rail(pages: Pages, onMonitoring: () -> Unit) = Column(
     Alignment.CenterHorizontally,
   ) {
     Dot(health.tone)
-    Text(health.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+    Text(health.title, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
   }
 }
 

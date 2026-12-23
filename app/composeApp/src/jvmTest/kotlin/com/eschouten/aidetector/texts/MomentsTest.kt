@@ -1,9 +1,5 @@
 package com.eschouten.aidetector.texts
 
-import kotlinx.datetime.DatePeriod
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.minus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Clock
@@ -11,12 +7,17 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.minus
 
 class MomentsTest {
   @Test
   fun aDayIsCalledByHowLongAgoItIs() {
     assertEquals("today", day(today()))
-    assertEquals("yesterday 09:05", moment(LocalDateTime(today().minus(DatePeriod(days = 1)), kotlinx.datetime.LocalTime(9, 5))))
+    assertEquals("yesterday 09:05", moment(LocalDateTime(today().minus(DatePeriod(days = 1)), LocalTime(9, 5))))
     assertEquals("23 Dec 2019", day(LocalDate(2019, 12, 23)))
   }
 

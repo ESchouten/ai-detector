@@ -72,6 +72,8 @@ fun IdentityProviders(kind: Kind) {
 
 // ---- where it is ------------------------------------------------------------------------
 
+private fun computerAt(address: String) = hostOf(address).let { if (it == "localhost") t("This computer") else it }
+
 @Composable
 private fun search(): Loaded<List<FoundAgrigate>> {
   val session = LocalSession.current
@@ -89,7 +91,7 @@ private fun NotConnected(onEdit: () -> Unit) {
   Line(
     "Agrigate",
     when {
-      found.isNotEmpty() -> t("Found at {address}", "address" to found.joinToString { hostOf(it.url) })
+      found.isNotEmpty() -> t("Found: {address}", "address" to found.joinToString { computerAt(it.url) })
       search.busy -> t("Looking for it on the network…")
       else -> t("It was not found on this network.")
     },
@@ -118,7 +120,7 @@ private fun Connection(kind: Kind, agrigate: AgrigateAt?, onDone: () -> Unit) {
       onDone()
     }
   }
-  found.forEach { each -> ChoiceLine(each.url, each.url == address, { address = each.url }, if (each.token) t("Asks for a token") else null) }
+  found.forEach { each -> ChoiceLine(computerAt(each.url), each.url == address, { address = each.url }, if (each.token) t("Asks for a token") else null) }
   Block {
     if (found.isEmpty() && !search.busy) Quiet(t("It was not found on this network. Fill in its address."))
     ProblemNote(search.problem)
@@ -164,7 +166,7 @@ private fun Places(kind: Kind, agrigate: AgrigateAt, onEdit: () -> Unit) {
     AgrigateTrouble.Token -> t("Agrigate refuses this token.")
     null -> null
   }
-  Line("Agrigate", trouble ?: hostOf(agrigate.url), Icons.Agrigate, tone = trouble?.let { Tone.Bad }) { QuietButton(t("Change"), onEdit) }
+  Line("Agrigate", trouble ?: computerAt(agrigate.url), Icons.Agrigate, tone = trouble?.let { Tone.Bad }) { QuietButton(t("Change"), onEdit) }
   if (state != null && trouble == null && state.places.isEmpty()) Block { Quiet(t("Agrigate has no place yet where it knows who is there.")) }
   state?.places.orEmpty().forEach { place ->
     val about = buildList {

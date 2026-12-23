@@ -1,8 +1,8 @@
 package com.eschouten.aidetector.desktop
 
 import com.eschouten.aidetector.api.json
-import kotlinx.serialization.Serializable
 import java.io.File
+import kotlinx.serialization.Serializable
 
 enum class Os { Windows, Mac, Linux }
 

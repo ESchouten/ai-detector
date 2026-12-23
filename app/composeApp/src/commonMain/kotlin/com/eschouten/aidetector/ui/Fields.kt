@@ -2,24 +2,28 @@
 package com.eschouten.aidetector.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
@@ -27,23 +31,51 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldLabelScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.eschouten.aidetector.texts.t
+
+/** What stands in a field, beside the [value] that the page keeps of it. Typing does not wait for the
+ *  page, or letters that come faster than it draws would change places. */
+@Composable
+private fun typed(value: String, onChange: (String) -> Unit): TextFieldState {
+  val field = rememberTextFieldState(value)
+  var told by remember { mutableStateOf(value) }
+  val change by rememberUpdatedState(onChange)
+  LaunchedEffect(field) {
+    snapshotFlow { field.text.toString() }.collect {
+      if (it != told) {
+        told = it
+        change(it)
+      }
+    }
+  }
+  // The page may keep something else than was typed, or change it by itself.
+  val differs = value != told
+  SideEffect {
+    if (differs) {
+      told = value
+      field.setTextAndPlaceCursorAtEnd(value)
+    }
+  }
+  return field
+}
 
 @Composable
 fun Field(
@@ -58,30 +90,24 @@ fun Field(
   onDone: (() -> Unit)? = null,
   style: TextStyle = MaterialTheme.typography.bodyLarge,
 ) {
-  var shown by remember { mutableStateOf(!secret) }
-  OutlinedTextField(
-    value,
-    onChange,
-    modifier.fillMaxWidth(),
-    label = { Text(label) },
-    placeholder = example?.let { { Text(it, color = MaterialTheme.colorScheme.outline) } },
-    supportingText = help?.let { { Text(it) } },
-    singleLine = true,
-    textStyle = style,
-    shape = MaterialTheme.shapes.medium,
-    visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
-    keyboardOptions = KeyboardOptions(
-      autoCorrectEnabled = keyboard == KeyboardType.Text && !secret,
-      keyboardType = if (secret) KeyboardType.Password else keyboard,
-      imeAction = if (onDone == null) ImeAction.Next else ImeAction.Done,
-    ),
-    keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
-    trailingIcon = if (!secret) null else {
-      {
-        val text = if (shown) t("Hide") else t("Show")
-        IconAction(if (shown) Icons.Hide else Icons.Show, text, { shown = !shown })
-      }
-    },
+  val field = typed(value, onChange)
+  val title: @Composable TextFieldLabelScope.() -> Unit = { Text(label) }
+  val hint: (@Composable () -> Unit)? = example?.let { { Text(it, color = MaterialTheme.colorScheme.outline) } }
+  val under: (@Composable () -> Unit)? = help?.let { { Text(it) } }
+  val action = if (onDone == null) ImeAction.Next else ImeAction.Done
+  val done = onDone?.let { KeyboardActionHandler { _ -> it() } }
+  if (!secret) return OutlinedTextField(
+    field, modifier.fillMaxWidth(), textStyle = style, label = title, placeholder = hint, supportingText = under,
+    keyboardOptions = KeyboardOptions(autoCorrectEnabled = keyboard == KeyboardType.Text, keyboardType = keyboard, imeAction = action),
+    onKeyboardAction = done, lineLimits = TextFieldLineLimits.SingleLine, shape = MaterialTheme.shapes.medium,
+  )
+  var shown by remember { mutableStateOf(false) }
+  OutlinedSecureTextField(
+    field, modifier.fillMaxWidth(), textStyle = style, label = title, placeholder = hint, supportingText = under,
+    trailingIcon = { IconAction(if (shown) Icons.Hide else Icons.Show, if (shown) t("Hide") else t("Show"), { shown = !shown }) },
+    textObfuscationMode = if (shown) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
+    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = action),
+    onKeyboardAction = done, shape = MaterialTheme.shapes.medium,
   )
 }
 

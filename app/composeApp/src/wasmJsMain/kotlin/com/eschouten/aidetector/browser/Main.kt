@@ -12,9 +12,9 @@ import com.eschouten.aidetector.rememberPages
 import com.eschouten.aidetector.routeAt
 import com.eschouten.aidetector.wayTo
 import com.github.terrakok.navigation3.browser.ChronologicalBrowserNavigation
-import kotlinx.browser.window
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.toJsString
+import kotlinx.browser.window
 
 /** The app in a browser, which comes from the server that it talks to. */
 fun main() {

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
@@ -107,7 +108,7 @@ private fun RowScope.Beside(pictures: List<Pair<String, List<Point>>>) = repeat(
   val modifier = Modifier.weight(1f).aspectRatio(1f)
   pictures.getOrNull(index)?.let { (url, outline) ->
     OutlinedPicture(url, outline, null, modifier.clip(MaterialTheme.shapes.medium))
-  } ?: androidx.compose.foundation.layout.Spacer(modifier)
+  } ?: Spacer(modifier)
 }
 
 @Composable

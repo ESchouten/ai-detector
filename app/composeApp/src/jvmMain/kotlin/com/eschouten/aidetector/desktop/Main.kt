@@ -46,12 +46,6 @@ import com.eschouten.aidetector.ui.MainButton
 import com.eschouten.aidetector.ui.QuietButton
 import com.eschouten.aidetector.ui.Theme
 import com.eschouten.aidetector.ui.look
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.painterResource
 import java.awt.Desktop
 import java.awt.Dimension
 import java.awt.GraphicsEnvironment
@@ -61,6 +55,12 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
 
 /** The app that people install on the computer of AI Detector. It keeps the server running, with
  *  or without its window, and shows the same app as phones and browsers do.

@@ -4,7 +4,6 @@ package com.eschouten.aidetector.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -60,15 +59,15 @@ import com.eschouten.aidetector.ui.Tone
 import com.eschouten.aidetector.ui.even
 import com.eschouten.aidetector.ui.loaded
 import com.eschouten.aidetector.ui.shade
-import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.LocalTime
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
 import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 
 private const val HOUR = 1
 private const val DAY = 24
@@ -87,7 +86,7 @@ private fun history(hours: Int): Loaded<History> {
 fun DaysPage() {
   val cameras = LocalSession.current.snapshot.cameras
   var hours by rememberSaveable { mutableStateOf(DAY) }
-  Page(t("The last days"), PageWidth.media, t("When the cameras were watched, and what was recorded")) {
+  Page(t("The last days"), PageWidth.media) {
     OneOf(periods(), hours, { hours = it })
     history(hours).Show { history ->
       Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {

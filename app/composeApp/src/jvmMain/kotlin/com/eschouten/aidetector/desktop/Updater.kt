@@ -7,10 +7,6 @@ import com.eschouten.aidetector.ui.Platform
 import com.eschouten.aidetector.ui.Updates
 import com.eschouten.aidetector.ui.Updates.Failure
 import com.eschouten.aidetector.ui.Updates.State
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.net.URI
@@ -21,6 +17,10 @@ import java.net.http.HttpResponse.BodyHandlers
 import java.security.MessageDigest
 import kotlin.io.path.createTempDirectory
 import kotlin.system.exitProcess
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** New versions for Windows and the Mac. They come from the list that the release key signed, and
  *  only a package that is just as it says there is given to Velopack, which puts it in place once

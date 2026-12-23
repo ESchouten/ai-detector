@@ -51,11 +51,11 @@ import com.eschouten.aidetector.ui.Tone
 import com.eschouten.aidetector.ui.even
 import com.eschouten.aidetector.ui.loaded
 import com.eschouten.aidetector.ui.rememberWork
-import kotlinx.coroutines.delay
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlinx.coroutines.delay
 
 private fun at(seconds: Double) = Instant.fromEpochMilliseconds((seconds * 1000).toLong())
 

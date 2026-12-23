@@ -1,6 +1,14 @@
 // Dates, times and sizes, as people write them in the language on the screen.
 package com.eschouten.aidetector.texts
 
+import kotlin.math.pow
+import kotlin.math.roundToLong
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -10,14 +18,6 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
-import kotlin.math.pow
-import kotlin.math.roundToLong
-import kotlin.time.Clock
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Instant
 
 fun Instant.here(): LocalDateTime = toLocalDateTime(TimeZone.currentSystemDefault())
 

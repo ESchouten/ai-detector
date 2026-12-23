@@ -3,6 +3,9 @@ package com.eschouten.aidetector.texts
 import com.eschouten.aidetector.api.Described
 import com.eschouten.aidetector.api.Problem
 import com.eschouten.aidetector.api.repository
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -11,9 +14,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class TextsTest {
   private val sources = repository.resolve("app/composeApp/src").walk()

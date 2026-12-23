@@ -1,10 +1,10 @@
 // How watching goes, and what the cameras show.
 package com.eschouten.aidetector.api
 
+import kotlin.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
-import kotlin.time.Instant
 
 /** What went wrong: a code, which `texts/Problems.kt` puts into words, and what its words need. */
 @Serializable

@@ -11,17 +11,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
 import com.eschouten.aidetector.SettingsPage
 import com.eschouten.aidetector.Unsaved
@@ -100,16 +103,17 @@ fun TextPage() {
 private fun SettingsText(opened: JsonObject, onReload: () -> Unit) {
   val session = LocalSession.current
   val before = remember(opened) { shown.encodeToString(opened) }
-  var text by remember(opened) { mutableStateOf(before) }
+  val field = remember(opened) { TextFieldState(before, TextRange.Zero) }
+  val changed by remember(opened) { derivedStateOf { !field.text.contentEquals(before) } }
   var wrong by remember(opened) { mutableStateOf<String?>(null) }
   val work = rememberWork()
-  Unsaved(text != before)
+  Unsaved(changed)
   Column(Modifier.fillMaxSize().padding(pagePadding()).imePadding(), Arrangement.spacedBy(Space.m)) {
     Quiet(t("All settings, also those without a page of their own. The passwords and keys are in it."))
     wrong?.let { Note(t("This is not valid JSON: {detail}", "detail" to it), Tone.Bad) }
     ProblemNote(work.problem)
     OutlinedTextField(
-      text, { text = it }, Modifier.fillMaxWidth().weight(1f),
+      field, Modifier.fillMaxWidth().weight(1f),
       textStyle = MaterialTheme.typography.bodySmall,
       shape = MaterialTheme.shapes.medium,
       keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
@@ -117,17 +121,17 @@ private fun SettingsText(opened: JsonObject, onReload: () -> Unit) {
     Buttons {
       MainButton(t("Save"), {
         wrong = null
-        val changed = try {
-          Json.parseToJsonElement(text).jsonObject
+        val settings = try {
+          Json.parseToJsonElement(field.text.toString()).jsonObject
         } catch (malformed: IllegalArgumentException) {
           wrong = malformed.message.orEmpty().lineSequence().first()
           return@MainButton
         }
         work.start {
-          session.take(session.api.replaceSettings(changed, opened))
+          session.take(session.api.replaceSettings(settings, opened))
           onReload()
         }
-      }, busy = work.busy, enabled = text != before)
+      }, busy = work.busy, enabled = changed)
       QuietButton(t("Open them again"), onReload, icon = Icons.Refresh, enabled = !work.busy)
     }
   }

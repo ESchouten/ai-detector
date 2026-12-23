@@ -4,7 +4,6 @@ package com.eschouten.aidetector.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -71,7 +70,6 @@ import com.eschouten.aidetector.ui.MoreMenu
 import com.eschouten.aidetector.ui.Note
 import com.eschouten.aidetector.ui.Over
 import com.eschouten.aidetector.ui.PageFrame
-import com.eschouten.aidetector.ui.PageWidth
 import com.eschouten.aidetector.ui.Picture
 import com.eschouten.aidetector.ui.ProblemNote
 import com.eschouten.aidetector.ui.Quiet

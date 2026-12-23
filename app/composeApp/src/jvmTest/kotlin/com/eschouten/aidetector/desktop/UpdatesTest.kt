@@ -2,15 +2,15 @@ package com.eschouten.aidetector.desktop
 
 import com.eschouten.aidetector.api.json
 import com.eschouten.aidetector.api.repository
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import java.security.MessageDigest
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 class UpdatesTest {
   /** What the installers' own tests sign, too. */

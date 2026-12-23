@@ -68,13 +68,13 @@ import com.eschouten.aidetector.api.TaskChoice
 import com.eschouten.aidetector.api.Trouble
 import com.eschouten.aidetector.api.Watched
 import com.eschouten.aidetector.api.json
-import kotlinx.datetime.LocalDateTime
-import kotlinx.serialization.json.JsonObject
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+import kotlinx.datetime.LocalDateTime
+import kotlinx.serialization.json.JsonObject
 
 /** What a person does with the app, from the screen to the server and back. */
 @OptIn(ExperimentalTestApi::class)
@@ -322,7 +322,7 @@ class AppTest {
       press("Next")
       assertEquals(listOf(TaskChoice("cow-catcher", false, listOf("barn")), TaskChoice("cow", true, listOf("barn"))), sent("PUT tasks"))
       see("Identity providers")
-      see("Found at 192.168.1.30")
+      see("Found: 192.168.1.30")
       press("Connect")
       assertEquals(AgrigateAt("http://192.168.1.30:8080"), sent("PUT agrigate"))
       press("Robot 1")

@@ -60,7 +60,6 @@ import com.eschouten.aidetector.ui.Pick
 import com.eschouten.aidetector.ui.ProblemNote
 import com.eschouten.aidetector.ui.Quiet
 import com.eschouten.aidetector.ui.QuietButton
-import com.eschouten.aidetector.ui.SideButton
 import com.eschouten.aidetector.ui.Space
 import com.eschouten.aidetector.ui.Tone
 import com.eschouten.aidetector.ui.margin

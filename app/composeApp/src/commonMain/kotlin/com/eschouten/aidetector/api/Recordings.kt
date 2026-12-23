@@ -1,12 +1,12 @@
 // What was recorded, who was seen, and the computer they are kept on.
 package com.eschouten.aidetector.api
 
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
-import kotlin.time.Instant
 
 /** What a person made of a recording, or else the AI that looked at it. */
 @Serializable

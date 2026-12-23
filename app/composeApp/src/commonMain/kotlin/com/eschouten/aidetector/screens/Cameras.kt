@@ -256,16 +256,16 @@ private fun Choosing(onConnect: (List<FoundCamera>) -> Unit) {
       t("Address"), address, { address = it }, example = "192.168.1.20", keyboard = KeyboardType.Uri, onDone = connect,
       help = t("Of the camera, or of its stream, which begins with rtsp://"),
     )
-    SideButton(t("Add another address"), {
-      typed += FoundCamera(address.trim(), "").also { ticked[it] = true }
-      address = ""
-    }, icon = Icons.Add, enabled = address.isNotBlank())
   }
   Buttons {
     MainButton(
       if (chosen.isEmpty()) t("Connect") else counted(chosen.size, "Connect {count} camera", "Connect {count} cameras"),
       connect, enabled = chosen.isNotEmpty(),
     )
+    if (address.isNotBlank()) QuietButton(t("Add another address"), {
+      typed += FoundCamera(address.trim(), "").also { ticked[it] = true }
+      address = ""
+    }, icon = Icons.Add)
   }
 }
 

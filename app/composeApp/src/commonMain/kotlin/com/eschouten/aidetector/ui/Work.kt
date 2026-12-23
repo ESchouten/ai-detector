@@ -14,11 +14,11 @@ import com.eschouten.aidetector.api.Problem
 import com.eschouten.aidetector.app.Session
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.texts.words
+import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.time.Duration
 
 val LocalSession = staticCompositionLocalOf<Session> { error("No installation is open") }
 

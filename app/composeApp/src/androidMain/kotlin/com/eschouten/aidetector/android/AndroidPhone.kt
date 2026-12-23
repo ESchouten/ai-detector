@@ -16,12 +16,12 @@ import com.eschouten.aidetector.api.Api
 import com.eschouten.aidetector.api.Problem
 import com.eschouten.aidetector.ui.Platform
 import io.ktor.utils.io.jvm.javaio.toInputStream
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** A phone or tablet. It has to be made before the [activity] starts, because of the files that it
  *  asks for. */

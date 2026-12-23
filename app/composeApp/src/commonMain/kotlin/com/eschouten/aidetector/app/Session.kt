@@ -13,6 +13,7 @@ import com.eschouten.aidetector.api.RevisionsTold
 import com.eschouten.aidetector.api.Snapshot
 import com.eschouten.aidetector.api.Status
 import com.eschouten.aidetector.api.StatusTold
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -21,7 +22,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration.Companion.seconds
 
 /** What the app knows of an installation. While it runs, that follows what the server tells. */
 @Stable

@@ -1,6 +1,7 @@
 // What a person set, as the server gives it, and the changes the app asks for.
 package com.eschouten.aidetector.api
 
+import kotlin.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -286,7 +287,7 @@ data class Place(
 )
 
 @Serializable
-data class Visitor(val name: String, val at: kotlin.time.Instant)
+data class Visitor(val name: String, val at: Instant)
 
 /** Where the individuals of a place come out in a camera's picture. */
 @Serializable

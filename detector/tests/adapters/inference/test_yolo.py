@@ -325,14 +325,13 @@ def test_real_onnx_tracking_keeps_independent_per_source_trackers_without_paddin
     prepared,
 ):
     path = tmp_path / "detector.onnx"
-    # Unsure enough for the tracker to wait for a second look.
-    write_detection_model(path, score=0.8)
+    write_detection_model(path)
     settings = YoloConfig(
         model=str(path), imgsz=64, confidence={"cow": 0.5}, tracking=True
     )
     onnx = OnnxConfig(provider="CPUExecutionProvider")
     models = (ModelRequirements(str(path), image_size=64, batch_size=2),)
-    seen = {"cow": pytest.approx(0.8)}
+    seen = {"cow": pytest.approx(0.9)}
     with (
         inference_runtime(onnx, models, "default", prepared) as runtime,
         open_detector(settings, ("0", "1"), runtime) as detector,
@@ -469,8 +468,9 @@ def test_real_onnx_yolo_batching_tracking_and_session_lifetime(
             second = detector.detect({"1": (later,)})
             assert set(first) == {"0", "1"}
             assert set(second) == {"1"}
+            # The tracker shows an object from the second frame it is seen in.
             seen = {"cow": pytest.approx(0.9)}
-            assert first["0"][0].confidence == seen
+            assert first["0"][0].confidence == ({} if tracking else seen)
             assert second["1"][0].confidence == seen
             assert second["1"][0].date == later.date
             assert second["1"][0].boxes[0].x1 == 10

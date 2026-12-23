@@ -92,11 +92,12 @@ Major versions are not proposed. List them with `pnpm --dir web outdated` and `u
 | --- | --- | --- |
 | TensorRT on Windows with NVIDIA | The version pinned in `detector/pyproject.toml` | Someone checks a newer one on an NVIDIA computer |
 | NumPy | 2.3, the last that coremltools 9 converts models with on a Mac; other platforms keep the same version | coremltools converts with NumPy 2.4 |
+| Ultralytics | 8.4.243, the last with the tracker names were measured with | A newer tracker keeps cows apart as well in a full barn |
 | `typescript` | 6 | `typescript-eslint` accepts 7 |
 | `@types/node`, `@types/bun` | Node 26 and the Bun version in `distribution/toolchain.json` | Those runtimes move |
 | Container base images in the `Dockerfile` | Their pinned digests | Someone qualifies a newer one, as the comments there say |
 
-An update of Ultralytics deserves a comparison of detections before and after on recorded pictures: a release can change which head of a model it runs by default, how a prepared backend is reused or how models are downloaded, without any test failing.
+An update of Ultralytics deserves a comparison of detections and tracks before and after on recorded pictures: a release can change how its tracker follows, which head of a model it runs by default, how a prepared backend is reused or how models are downloaded, without any test failing.
 
 ## Changing a feature
 

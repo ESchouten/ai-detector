@@ -15,7 +15,9 @@ dependencies = [
     "pillow>=12",
     "pydantic>=2.12.5",
     "requests>=2.32",
-    "ultralytics>=8.4.254,<9",
+    # The tracker as rewritten in 8.4.244 loses who is who in a full barn: a
+    # number goes over to another cow almost three times as often.
+    "ultralytics>=8.4.243,<8.4.244",
     "lap>=0.5.12",
 ]
 

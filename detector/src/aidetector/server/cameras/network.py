@@ -24,6 +24,16 @@ def local_addresses() -> list[tuple[str, str]]:
     return found
 
 
+def lan_addresses() -> list[str]:
+    """Where other devices reach this computer; not link-local addresses,
+    which a computer gives itself when no network gave it one."""
+    return [
+        address
+        for _, address in local_addresses()
+        if not address.startswith("169.254.")
+    ]
+
+
 def neighbours(address: str) -> list[str]:
     """The other addresses of a home or farm network this computer is on."""
     ip = ipaddress.ip_address(address)

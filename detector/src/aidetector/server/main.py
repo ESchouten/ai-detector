@@ -25,7 +25,7 @@ from zeroconf.asyncio import AsyncZeroconf
 
 from aidetector.server.api import create_app
 from aidetector.server.app import Server
-from aidetector.server.cameras.network import local_addresses
+from aidetector.server.cameras.network import lan_addresses
 from aidetector.server.logs import server_logging
 from aidetector.server.notes import Notes
 from aidetector.server.paths import Paths, data_directory
@@ -51,14 +51,6 @@ def bind(host: str, ports: list[int]) -> socket.socket:
         server.listen(128)
         return server
     raise OSError(errno.EADDRINUSE, "no port")
-
-
-def lan_addresses() -> list[str]:
-    return [
-        address
-        for _, address in local_addresses()
-        if not address.startswith("169.254.")
-    ]
 
 
 @contextlib.asynccontextmanager

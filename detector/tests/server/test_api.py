@@ -40,7 +40,10 @@ def test_this_computer_may_do_everything_and_a_phone_only_pair(local, phone):
     problem(phone.get("/api/v1/settings"), 401, "pair_first")
     problem(phone.post("/api/v1/pair", json={"code": "123456"}), 400, "pairing_expired")
 
-    code = local.post("/api/v1/devices/pairing").json()["code"]
+    pairing = local.post("/api/v1/devices/pairing").json()
+    # The phone finds this computer by name, or by an address on the network.
+    assert pairing["addresses"][0] == "aidetector.local"
+    code = pairing["code"]
     paired = phone.post("/api/v1/pair", json={"code": code, "name": "Phone"})
     assert paired.status_code == 200
     assert "httponly" in paired.headers["set-cookie"].lower()

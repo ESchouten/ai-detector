@@ -770,14 +770,8 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                1,
-                24,
-                168
-              ],
-              "type": "integer",
-              "default": 24,
-              "title": "Hours"
+              "$ref": "#/components/schemas/Hours",
+              "default": 24
             }
           }
         ],
@@ -4796,6 +4790,16 @@
         ],
         "title": "History"
       },
+      "Hours": {
+        "type": "integer",
+        "enum": [
+          1,
+          24,
+          168
+        ],
+        "title": "Hours",
+        "description": "How far back the history goes; a query's text is read as one of these."
+      },
       "IdentityChange": {
         "properties": {
           "id": {
@@ -5408,12 +5412,20 @@
           "expires": {
             "type": "number",
             "title": "Expires"
+          },
+          "addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Addresses"
           }
         },
         "type": "object",
         "required": [
           "code",
-          "expires"
+          "expires",
+          "addresses"
         ],
         "title": "PairingCode"
       },

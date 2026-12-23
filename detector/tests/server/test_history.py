@@ -94,3 +94,14 @@ def test_a_removed_camera_stops_and_days_older_than_thirty_are_deleted(tmp_path)
         (at(6, 9), at(6, 10), "stopped"),
     ]
     assert sorted(p.name for p in tmp_path.iterdir()) == ["2026-10-06.jsonl", "alive"]
+
+
+def test_the_app_asks_for_the_last_hour_day_or_week_and_nothing_between(local):
+    for hours in (1, 24, 168):
+        answer = local.get("/api/v1/cameras/history", params={"hours": hours})
+        assert answer.status_code == 200
+        history = answer.json()
+        since = datetime.fromisoformat(history["since"])
+        until = datetime.fromisoformat(history["until"])
+        assert round((until - since).total_seconds() / 3600) == hours
+    assert local.get("/api/v1/cameras/history", params={"hours": 5}).status_code == 422

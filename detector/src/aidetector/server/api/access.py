@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from aidetector.server.about import PREVIEW, VERSION
 from aidetector.server.access import COOKIE, LOCAL, YEAR
 from aidetector.server.api.common import The, device, local_only
+from aidetector.server.cameras.network import lan_addresses
 
 router = APIRouter(tags=["access"])
 
@@ -85,10 +86,20 @@ def revoke(id: str, server: The) -> None:
 class PairingCode(BaseModel):
     code: str
     expires: float
+    addresses: list[str]
+    """Where the device to pair finds this server: by name, then by each address."""
 
 
 @router.post("/devices/pairing", dependencies=[Depends(local_only)])
-def pairing(server: The) -> PairingCode:
+def pairing(server: The, request: Request) -> PairingCode:
     """A code that pairs one device in the next five minutes; only this computer gives one."""
     code, expires = server.access.create_pairing()
-    return PairingCode(code=code, expires=expires)
+    port = request.url.port
+    suffix = f":{port}" if port not in (None, 80) else ""
+    return PairingCode(
+        code=code,
+        expires=expires,
+        addresses=[
+            f"{host}{suffix}" for host in ("aidetector.local", *lan_addresses())
+        ],
+    )

@@ -3,7 +3,8 @@ when each was watched."""
 
 import asyncio
 from datetime import datetime, timedelta
-from typing import Annotated, Literal
+from enum import IntEnum
+from typing import Annotated
 
 from fastapi import APIRouter
 from fastapi.responses import FileResponse
@@ -198,8 +199,16 @@ class History(BaseModel):
     """Of a camera that was removed, or from before recordings told their camera."""
 
 
+class Hours(IntEnum):
+    """How far back the history goes; a query's text is read as one of these."""
+
+    hour = 1
+    day = 24
+    week = 168
+
+
 @router.get("/cameras/history")
-async def history(server: The, hours: Literal[1, 24, 168] = 24) -> History:
+async def history(server: The, hours: Hours = Hours.day) -> History:
     """When each camera was watched and what it recorded."""
     until = datetime.now().astimezone()
     since = until - timedelta(hours=hours)

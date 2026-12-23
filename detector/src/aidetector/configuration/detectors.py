@@ -217,6 +217,11 @@ class DinoConfig(ConfigModel):
 class DetectorConfig(ConfigModel):
     name: NonEmptyString | None = None
     preset: PresetConfig | None = None
+    kind: Id | None = Field(
+        default=None,
+        description="The kind of individual it is about, such as cow. Its "
+        "recordings and webhooks say so.",
+    )
     cameras: dict[Id, WatchedConfig] = Field(
         min_length=1,
         description="The cameras it watches, by their IDs.",

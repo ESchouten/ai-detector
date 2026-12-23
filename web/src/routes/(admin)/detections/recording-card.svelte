@@ -2,7 +2,9 @@
 	import { Play } from '@lucide/svelte';
 	import Pill from '#lib/components/pill.svelte';
 	import { categoryName, recordingVerdict, type Detection } from '#lib/detections.ts';
-	import { clipLength, oneOf, percent, timeOfDay } from '#lib/format.ts';
+	import { clipLength, percent, timeOfDay } from '#lib/format.ts';
+	import { wordsFor } from '#lib/kinds/index.ts';
+	import { identityLabel } from '#lib/live-boxes.ts';
 	import ReviewButtons from '#lib/components/review-buttons.svelte';
 	import { recordingMedia } from '#lib/components/recording-viewer.svelte';
 
@@ -22,17 +24,11 @@
 	const verdict = $derived(recordingVerdict(entry, showRejectionSource));
 	const time = $derived(timeOfDay(entry.start));
 	const dismissed = $derived(entry.stage === 'rejected');
-	// A recognised individual by name, otherwise the names it resembles most.
 	const individuals = $derived(
-		(entry.individuals ?? [])
-			.map(
-				(individual) =>
-					individual.name ??
-					(individual.candidates.length
-						? `${oneOf(individual.candidates.map((candidate) => candidate.name))}?`
-						: '')
-			)
-			.filter((name) => name)
+		(entry.individuals ?? []).flatMap((individual) => {
+			const label = identityLabel(individual);
+			return label ? [wordsFor(individual.kind).called(label)] : [];
+		})
 	);
 </script>
 

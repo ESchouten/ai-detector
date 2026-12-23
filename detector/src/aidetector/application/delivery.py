@@ -50,8 +50,10 @@ class EventDelivery:
         verification: VerificationPipeline = _NO_VERIFICATION,
         report_status: ReportStatus = ignore_status,
         identifier: EventIdentifier | None = None,
+        kind: str | None = None,
     ):
         self.detector = detector
+        self.kind = kind
         self.destinations = destinations
         self.cooldown = cooldown
         self.verification = verification
@@ -76,6 +78,7 @@ class EventDelivery:
             validation,
             id=uuid4().hex,
             detector=self.detector,
+            kind=self.kind,
             identification=self._identify(event, validation),
         )
         self.cooldown.record(result)

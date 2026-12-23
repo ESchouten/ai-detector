@@ -4,6 +4,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
+	import { wordsFor } from '#lib/kinds/index.ts';
 	import { identityGuess } from '#lib/live-boxes.ts';
 	import { errorMessage } from '#lib/remote-calls.ts';
 	import {
@@ -71,7 +72,7 @@
 			{const { kind } = $derived(identity)}
 			<Dialog.Header>
 				<Dialog.Title>
-					{#if guess}Is this {guess}?{:else}Who is this?{/if}
+					{guess ? wordsFor(kind).isIt(guess) : wordsFor(kind).who}
 				</Dialog.Title>
 				<Dialog.Description>
 					{#if identity.name !== null}

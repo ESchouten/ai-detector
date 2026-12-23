@@ -7,6 +7,7 @@
 	import FilterChips from '#lib/components/filter-chips.svelte';
 	import LiveNaming from '#lib/components/live-naming.svelte';
 	import { plural } from '#lib/format.ts';
+	import { wordsFor } from '#lib/kinds/index.ts';
 	import { DAYS_WANTED, suggestsOnly, type IndividualKind } from '#lib/individuals.ts';
 	import { errorMessage, refresh } from '#lib/remote-calls.ts';
 	import {
@@ -22,6 +23,7 @@
 
 	// What is kept of one kind of individual, and how naming them goes.
 	let { kind }: { kind: IndividualKind } = $props();
+	const words = $derived(wordsFor(kind.id));
 	const [provider, choice, overview, seen] = $derived(
 		await Promise.all([
 			kind.places ? getIdentityProvider() : null,
@@ -139,11 +141,11 @@
 				{/if}
 				{#if unnamed}
 					<li>
+						{words.noneNamed}
 						{#if kind.places}
-							Nobody has a name yet. Connect an identity provider below, or tap one in the live
-							picture.
+							Connect an identity provider below, or give one a name in the live picture.
 						{:else}
-							Nobody has a name yet. Tap one in the live picture.
+							Give one a name in the live picture.
 						{/if}
 					</li>
 				{:else if provider?.problem}
@@ -199,9 +201,7 @@
 {#if camera}
 	<section class="flex flex-col gap-3" aria-labelledby="identities-live">
 		<h2 id="identities-live" class="text-base font-semibold">On camera now</h2>
-		<p class="text-sm text-muted-foreground">
-			Tap one in the picture to say who it is. It can be named a few seconds after it appears.
-		</p>
+		<p class="text-sm text-muted-foreground">{words.tap}</p>
 		{#if seen.cameras.length > 1}
 			<FilterChips
 				label="Camera"

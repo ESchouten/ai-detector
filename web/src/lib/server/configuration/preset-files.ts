@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as v from 'valibot';
 import { ConfigurationError, normalizeConfig, normalizeDetector } from '../../configuration.ts';
+import { kindOfPreset } from '../../kinds/index.ts';
 import type { DetectorPreset, IdentityPreset, PresetInfo } from '../../schema.ts';
 
 /** A file name as people read it: `cow-catcher` is Cow Catcher, `low-power` is Low Power. */
@@ -99,7 +100,7 @@ function identitySettings(input: unknown): Omit<IdentityPreset, 'id' | 'name'> {
 		throw new ConfigurationError(
 			'The detector of an identity preset follows and outlines: "tracking": true and "task": "segment".'
 		);
-	return { kind, individuals, detector: brought };
+	return { kind, individuals, detector: { ...brought, kind } };
 }
 
 /** A preset named after its file, with what `settings` reads from the file. */
@@ -113,8 +114,15 @@ function fromFile<T>(file: string, input: unknown, settings: (input: unknown) =>
 	}
 }
 
-export const presetFromFile = (file: string, input: unknown): DetectorPreset =>
-	fromFile(file, input, presetSettings);
+/**
+ * A preset that does not say which kind of individual it is about gets that from the kind: the
+ * published presets are also read by version 1.0, which refuses what it does not know.
+ */
+export function presetFromFile(file: string, input: unknown): DetectorPreset {
+	const { detector, ...preset } = fromFile(file, input, presetSettings);
+	const kind = detector.kind ?? kindOfPreset(preset.id);
+	return { ...preset, detector: { ...detector, ...(kind && { kind }) } };
+}
 export const identityFromFile = (file: string, input: unknown): IdentityPreset =>
 	fromFile(file, input, identitySettings);
 

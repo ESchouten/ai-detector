@@ -214,20 +214,14 @@ export function uniqueName(name: string, used: Iterable<string>): string {
 
 /**
  * The IDs of the cameras a kind of individual is followed on: those of a detector that tracks with
- * a segmentation model, since they are recognised by their outlined pictures, unless a preset
- * brought that detector for another kind.
+ * a segmentation model, since they are recognised by their outlined pictures, unless that is about
+ * another kind.
  */
-export function followedCameras(
-	{ detectors, individuals }: Pick<Config, 'detectors' | 'individuals'>,
-	kind: string
-): Set<string> {
-	const others = Object.entries(individuals)
-		.filter(([id]) => id !== kind)
-		.map(([, { preset }]) => preset?.detector);
-	const following = Object.entries(detectors).filter(
-		([id, { yolo }]) => yolo?.tracking && yolo.task === 'segment' && !others.includes(id)
+export function followedCameras({ detectors }: Pick<Config, 'detectors'>, kind: string) {
+	const following = Object.values(detectors).filter(
+		({ yolo, kind: about }) => yolo?.tracking && yolo.task === 'segment' && (about ?? kind) === kind
 	);
-	return new Set(following.flatMap(([, { cameras }]) => Object.keys(cameras)));
+	return new Set(following.flatMap(({ cameras }) => Object.keys(cameras)));
 }
 
 /** Whether this detector alerts the recipient with this ID. */
@@ -241,12 +235,16 @@ export function alerted(detectors: DetectorConfig[], recipients: WithId<Recipien
 		.map(({ name }) => name);
 }
 
-/** What a preset gives a detector: neither its name nor its cameras, checks and delivery. */
+/**
+ * What a preset gives a detector: neither its name nor its cameras, checks and delivery. The kind
+ * it is about follows from which preset it is.
+ */
 export function detectorSettings(detector: DetectorConfig) {
 	return {
 		...detector,
 		name: undefined,
 		preset: undefined,
+		kind: undefined,
 		cameras: undefined,
 		vlm: undefined,
 		exporters: undefined

@@ -12,6 +12,7 @@
 	} from '#lib/remote/detections.remote.ts';
 	import { getIndividualKinds } from '#lib/remote/identities.remote.ts';
 	import { individualNameInput } from '#lib/individuals.ts';
+	import { wordsFor, wordsForAll } from '#lib/kinds/index.ts';
 	import { STAGES } from '#lib/schema.ts';
 	import {
 		categoryName,
@@ -62,7 +63,7 @@
 	const [types, recordingPresets, kinds] = $derived(
 		await Promise.all([getTypes(), getRecordingPresets(), getIndividualKinds()])
 	);
-	const followed = $derived(kinds.some(({ followed }) => followed));
+	const followed = $derived(kinds.filter(({ followed }) => followed));
 
 	let entries = $state<Detection[]>([]);
 	let isLoading = $state(true);
@@ -304,15 +305,17 @@
 	{/if}
 
 	<div class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between">
-		{#if followed || types.length > 1 || (!identities && individual)}
+		{#if followed.length || types.length > 1 || (!identities && individual)}
 			<div class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center">
-				{#if followed || types.length > 1}
+				{#if followed.length || types.length > 1}
 					<FilterChips
 						label="Category"
 						value={identities ? IDENTITIES : type}
 						options={[
 							...types.map((value) => ({ value, label: categoryName(value) })),
-							...(followed ? [{ value: IDENTITIES, label: 'Identities' }] : [])
+							...(followed.length
+								? [{ value: IDENTITIES, label: wordsForAll(followed).title }]
+								: [])
 						]}
 						onChange={(value) =>
 							value === IDENTITIES
@@ -324,7 +327,7 @@
 					<FilterChips
 						label="Individual"
 						value={individual}
-						options={[{ value: individual, label: individual }]}
+						options={[{ value: individual, label: wordsFor(kind).called(individual) }]}
 						onChange={() => updateSearchParams(type, stage)}
 					/>
 				{/if}

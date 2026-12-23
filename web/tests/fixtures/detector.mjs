@@ -76,8 +76,9 @@ function stop() {
 for await (const line of createInterface({ input: process.stdin })) {
 	const command = JSON.parse(line);
 	if (command.type === 'stop') break;
+	if (command.type === 'words') console.log(`Told to ask: ${command.question}`);
 	// What it is asked to show, it sees.
-	for (const camera of command.pictures)
+	for (const camera of command.pictures ?? [])
 		console.log(JSON.stringify({ type: 'picture', camera, jpeg: btoa(`picture of ${camera}`) }));
 }
 stop();

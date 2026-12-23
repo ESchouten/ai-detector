@@ -96,6 +96,10 @@ export interface DetectorConfig {
 	name?: string | null;
 	preset?: PresetConfig | null;
 	/**
+	 * The kind of individual it is about, such as cow. Its recordings and webhooks say so.
+	 */
+	kind?: string | null;
+	/**
 	 * The cameras it watches, by their IDs.
 	 */
 	cameras: {

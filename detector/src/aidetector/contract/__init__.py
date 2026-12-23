@@ -26,6 +26,7 @@ from aidetector.contract.messages import (
     StatusRecord,
     Stop,
     Watch,
+    Words,
 )
 from aidetector.contract.recordings import EventMetadata, ManualReview
 from aidetector.contract.shape import Shape
@@ -52,3 +53,4 @@ class Contract(Shape):
     watch: Watch
     happened: Happened
     known: Known
+    words: Words

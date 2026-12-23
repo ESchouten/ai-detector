@@ -62,6 +62,7 @@ test('the settings of version 1.0 become one file in which everything is told on
 		[yard]: { area: saved.config.detectors[0].detection.areas[config.cameras[yard].source] }
 	});
 	assert.deepEqual(mounts.yolo, saved.config.detectors[0].yolo);
+	assert.deepEqual([mounts.kind, calvings.kind], ['cow', 'cow']);
 	assert.deepEqual(mounts.vlm, [
 		{
 			prompt: 'Is one cow mounting another cow in this image or video?',

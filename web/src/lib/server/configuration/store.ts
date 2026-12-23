@@ -45,7 +45,7 @@ import { invalidCopy, SettingsFiles, type SettingsPaths } from './settings-files
 interface Runtime {
 	validate(config: Config): Promise<void>;
 	apply(): Promise<void>;
-	/** Names changed, for which the detector runs on. */
+	/** Names or the language changed, for which the detector runs on. */
 	rename(config: Config): void;
 	stop(): Promise<void>;
 	fail(error: unknown): void;

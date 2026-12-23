@@ -90,6 +90,7 @@ def test_configured_minimum_blocks_a_single_new_class_during_cooldown(
                 "include_trailing_time": 0,
                 "cooldown": {"calf": 43200, "legs": 1800},
             },
+            kind="cow",
             exporters={"disk": {"directory": "calving"}},
         )
     )
@@ -100,7 +101,9 @@ def test_configured_minimum_blocks_a_single_new_class_during_cooldown(
         (tmp_path / "detections/calving/unvalidated").glob("*/metadata.json")
     )
     assert len(recordings) == 1
-    assert json.loads(recordings[0].read_text())["confidences"] == {"calf": 0.91}
+    recording = json.loads(recordings[0].read_text())
+    assert recording["confidences"] == {"calf": 0.91}
+    assert (recording["detector"], recording["kind"]) == ("detector-1", "cow")
     assert "Event skipped: not enough frames outside cooldown" in caplog.messages
 
 

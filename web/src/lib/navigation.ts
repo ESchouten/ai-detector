@@ -24,8 +24,11 @@ export interface NavItem {
 
 // The lists are functions so their titles are written in the language of each request.
 
-/** The sidebar and the phone's tabs: what people open every day, and Settings for the rest. */
-export function mainNavigation(): NavItem[] {
+/**
+ * The sidebar and the phone's tabs: what people open every day, and Settings for the rest.
+ * `individuals` is what those are called that are followed, such as Cows.
+ */
+export function mainNavigation(individuals: string): NavItem[] {
 	return [
 		{
 			title: 'Recordings',
@@ -40,7 +43,7 @@ export function mainNavigation(): NavItem[] {
 		},
 
 		{
-			title: 'Identities',
+			title: individuals,
 			href: resolve('identities'),
 			icon: ScanFaceIcon
 		},

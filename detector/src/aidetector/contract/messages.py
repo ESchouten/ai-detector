@@ -163,7 +163,18 @@ class Known(Shape):
     individuals: list[KnownIndividual]
 
 
-Command = Stop | Watch | Happened | Known
+class Words(Shape):
+    """To the detector: how its messages to people say something, in the
+    language of the application."""
+
+    type: Literal["words"] = "words"
+    question: str = "Is this detection correct?"
+    individuals: dict[Id, str] = {}
+    """What an individual of a kind is called in full, with its name or number
+    in the place of `{name}`."""
+
+
+Command = Stop | Watch | Happened | Known | Words
 COMMANDS: TypeAdapter[Command] = TypeAdapter(
     Annotated[Command, Field(discriminator="type")]
 )

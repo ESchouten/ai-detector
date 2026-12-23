@@ -1,4 +1,22 @@
 import type { Fact } from '../facts.ts';
+import type { Words } from './kind.ts';
+
+export const presets = ['cow-catcher', 'calving-catcher', 'calving-catcher-tailup'];
+
+export function words(): Words {
+	return {
+		title: 'Cows',
+		about:
+			'Give a cow a name or number in the live picture or on a recording. Alerts and recordings then say which cow it is.',
+		turnOn: 'Recognise cows',
+		tap: 'Tap a cow in the picture to say which one it is. It can be named a few seconds after it appears.',
+		named: 'Named cows',
+		noneNamed: 'No cow has a name yet.',
+		who: 'Which cow is this?',
+		isIt: (name) => `Is this cow ${name}?`,
+		called: (name) => `Cow ${name}`
+	};
+}
 
 /** What can be known of a cow. */
 export function facts(): Fact[] {

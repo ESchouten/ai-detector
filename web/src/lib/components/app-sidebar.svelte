@@ -9,10 +9,10 @@
 	import StatusDot from './status-dot.svelte';
 	import ThemeToggle from './theme-toggle.svelte';
 	import type { MonitoringSummary } from '#lib/monitoring.ts';
-	import { mainNavigation, REPOSITORY_URL } from '#lib/navigation.ts';
+	import { REPOSITORY_URL, type NavItem } from '#lib/navigation.ts';
 	import { version } from '#lib/version.ts';
 
-	let { summary }: { summary: MonitoringSummary } = $props();
+	let { summary, navigation }: { summary: MonitoringSummary; navigation: NavItem[] } = $props();
 	const statusPage = resolve('status');
 </script>
 
@@ -49,7 +49,7 @@
 		</a>
 	</Sidebar.Header>
 	<Sidebar.Content>
-		<NavMain items={mainNavigation()} />
+		<NavMain items={navigation} />
 		<NavMain
 			class="mt-auto"
 			items={[{ title: 'Help on GitHub', href: REPOSITORY_URL, icon: LifeBuoyIcon }]}

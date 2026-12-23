@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { isActive, mainNavigation } from '#lib/navigation.ts';
-	const items = $derived(mainNavigation());
+	import { isActive, type NavItem } from '#lib/navigation.ts';
+	let { items }: { items: NavItem[] } = $props();
 </script>
 
 <nav

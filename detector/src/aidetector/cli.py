@@ -10,7 +10,7 @@ from typing import TextIO
 
 from aidetector.adapters.diagnostics import diagnostic_logging, log_environment
 from aidetector.application.ports import ReportStatus, ignore_status
-from aidetector.configuration import Config, ConfigurationError, load_config
+from aidetector.configuration.settings import Config, ConfigurationError, load_config
 from aidetector.version import REF_NAME, TYPE
 
 logger = logging.getLogger(__name__)
@@ -26,13 +26,14 @@ def default_config_path() -> Path:
 def initial_config() -> dict:
     return {
         "$schema": f"https://raw.githubusercontent.com/ESchouten/ai-detector/{REF_NAME}/config/config.schema.json",
-        "detectors": [
-            {
-                "detection": {"source": ["video.mp4"]},
+        "cameras": {"entrance": {"source": "video.mp4"}},
+        "detectors": {
+            "people": {
+                "cameras": {"entrance": {}},
                 "yolo": {"model": "yolo11n.pt", "confidence": 0.5, "frames_min": 3},
                 "exporters": {"disk": {}},
             }
-        ],
+        },
     }
 
 
@@ -119,9 +120,7 @@ def _init_config(config_path: Path) -> int:
     except OSError as error:
         print(f"Cannot create configuration: {error}", file=sys.stderr)
         return 2
-    print(
-        f"Created {config_path}. Configure sources and detection rules before running."
-    )
+    print(f"Created {config_path}. Set your cameras and detectors before running.")
     return 0
 
 

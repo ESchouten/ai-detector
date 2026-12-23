@@ -28,10 +28,12 @@ from aidetector.adapters.inference.yolo import (
 from aidetector.application.pipeline import DetectionPipeline
 from aidetector.application.ports import SourceBatch
 from aidetector.bootstrap import run_application
-from aidetector.configuration import Config, OnnxConfig, YoloConfig
+from aidetector.configuration.detectors import YoloConfig
+from aidetector.configuration.settings import Config, OnnxConfig
 from aidetector.domain.models import Frame
 from aidetector.domain.policy import EventPolicy
 from tests.support.onnx_model import write_detection_model
+from tests.support.settings import watching
 
 
 def result(boxes=(), *, tracking=False):
@@ -298,8 +300,8 @@ def test_tracking_runs_only_active_sources_when_a_camera_is_absent():
     assert set(second) == {"two"}
     first_batch, second_batch = (call["source"] for call in model.calls)
     assert isinstance(first_batch, InMemoryStreamBatch)
-    assert first_batch.sources == ["source-0"]
-    assert second_batch.sources == ["source-1"]
+    assert first_batch.sources == ["one"]
+    assert second_batch.sources == ["two"]
     assert first_batch.images == [first_frame.image]
     assert second_batch.images == [second_frame.image]
     assert all(call["persist"] and call["batch"] == 1 for call in model.calls)
@@ -442,9 +444,10 @@ def test_real_onnx_yolo_batching_tracking_and_session_lifetime(
     write_detection_model(path)
     config = Config.model_validate(
         {
-            "detectors": [
-                {
-                    "detection": {"source": ["0", "1"]},
+            "cameras": {"barn": {"source": "0"}, "yard": {"source": "1"}},
+            "detectors": {
+                "detector-1": {
+                    "cameras": {"barn": {}, "yard": {}},
                     "yolo": {
                         "model": str(path),
                         "imgsz": 64,
@@ -452,7 +455,7 @@ def test_real_onnx_yolo_batching_tracking_and_session_lifetime(
                         "tracking": tracking,
                     },
                 }
-            ],
+            },
             "onnx": {"provider": "CPUExecutionProvider"},
         }
     )
@@ -468,7 +471,7 @@ def test_real_onnx_yolo_batching_tracking_and_session_lifetime(
     current = frame()
     image_ref = ref(current.image)
     later = Frame(current.date + timedelta(seconds=1), current.image)
-    settings = config.detectors[0].yolo
+    settings = config.detectors["detector-1"].yolo
     models = (ModelRequirements(str(path), image_size=64, batch_size=2),)
     with inference_runtime(config.onnx, models, "default") as options:
         with open_detector(
@@ -555,16 +558,14 @@ def test_failed_detector_startup_releases_the_loaded_predictor(tmp_path, monkeyp
     monkeypatch.setattr("aidetector.adapters.inference.yolo.YOLO", record_model)
     config = Config.model_validate(
         {
-            "detectors": [
-                {
-                    "detection": {"source": "input.png"},
-                    "yolo": {
-                        "model": str(model_path),
-                        "confidence": {"unknown": 0.5},
-                        "imgsz": 64,
-                    },
-                }
-            ],
+            **watching(
+                "input.png",
+                yolo={
+                    "model": str(model_path),
+                    "confidence": {"unknown": 0.5},
+                    "imgsz": 64,
+                },
+            ),
             "onnx": {"provider": "CPUExecutionProvider"},
         }
     )

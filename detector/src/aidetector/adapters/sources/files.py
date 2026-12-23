@@ -1,6 +1,6 @@
 import logging
 import math
-from collections.abc import Collection, Generator
+from collections.abc import Collection, Generator, Mapping
 from datetime import datetime, timedelta
 from threading import Event
 from urllib.parse import urlsplit
@@ -14,10 +14,9 @@ from aidetector.application.ports import (
     SourceBatch,
     SourceError,
     StatusEvent,
-    camera_id,
     ignore_status,
 )
-from aidetector.configuration import source_kind
+from aidetector.configuration.common import source_kind
 from aidetector.domain.models import Frame
 
 logger = logging.getLogger(__name__)
@@ -26,16 +25,16 @@ logger = logging.getLogger(__name__)
 class FileSource:
     def __init__(
         self,
-        sources: tuple[str, ...],
+        cameras: Mapping[str, str],
         width: int,
         interval: float,
         started_at: datetime | None = None,
         report_status: ReportStatus = ignore_status,
         whole: Collection[str] = (),
     ):
-        """The sources in `whole` also give each picture as it is in the
-        file."""
-        self.sources = sources
+        """`cameras` says the file of each, by its ID. Those in `whole` also give
+        each picture as it is in the file."""
+        self.cameras = cameras
         self.width = width
         self.interval = interval
         self.whole = frozenset(whole)
@@ -44,14 +43,14 @@ class FileSource:
         self._stop = Event()
 
     def batches(self) -> Generator[SourceBatch, None, None]:
-        for index, source in enumerate(self.sources):
+        for index, (camera, source) in enumerate(self.cameras.items()):
             if self._stop.is_set():
                 return
             logger.info(
                 "Reading file source %d/%d [%s]: %s",
                 index + 1,
-                len(self.sources),
-                camera_id(source),
+                len(self.cameras),
+                camera,
                 resource_label(source),
             )
             started_at = self.started_at or datetime.now()
@@ -59,22 +58,22 @@ class FileSource:
                 image = cv2.imread(source)
                 if image is None:
                     raise SourceError(f"Cannot read image source {index + 1}")
-                self.report_status(StatusEvent("frame", source))
-                yield self._batch(source, started_at, image)
+                self.report_status(StatusEvent("frame", camera))
+                yield self._batch(camera, started_at, image)
             else:
-                yield from self._video(source, index, started_at)
-            logger.info("Finished file source %d/%d", index + 1, len(self.sources))
-            yield SourceBatch({}, finished_sources=(source,))
+                yield from self._video(camera, source, index, started_at)
+            logger.info("Finished file source %d/%d", index + 1, len(self.cameras))
+            yield SourceBatch({}, finished=(camera,))
 
-    def _batch(self, source: str, date: datetime, image: Image) -> SourceBatch:
+    def _batch(self, camera: str, date: datetime, image: Image) -> SourceBatch:
         frame = Frame(date, shrink_image(image, self.width))
         return SourceBatch(
-            {source: (frame,)},
-            originals={source: image} if source in self.whole else {},
+            {camera: (frame,)},
+            originals={camera: image} if camera in self.whole else {},
         )
 
     def _video(
-        self, source: str, index: int, started_at: datetime
+        self, camera: str, source: str, index: int, started_at: datetime
     ) -> Generator[SourceBatch, None, None]:
         capture = (
             cv2.VideoCapture(
@@ -107,8 +106,8 @@ class FileSource:
                 if elapsed < next_sample:
                     continue
                 next_sample = elapsed + timedelta(seconds=self.interval)
-                self.report_status(StatusEvent("frame", source))
-                yield self._batch(source, started_at + elapsed, image)
+                self.report_status(StatusEvent("frame", camera))
+                yield self._batch(camera, started_at + elapsed, image)
         finally:
             capture.release()
 

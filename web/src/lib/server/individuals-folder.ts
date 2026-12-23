@@ -96,28 +96,12 @@ export class IndividualsFolder {
 		return (await this.#written('exits', 'exits.json'))?.exits ?? {};
 	}
 
-	async #changeExits(change: (exits: ExitsFile['exits']) => void): Promise<void> {
-		const exits = await this.exits();
-		const before = JSON.stringify(exits);
-		change(exits);
-		if (JSON.stringify(exits) !== before)
-			await writeJson(this.#file('exits.json'), { version: 1, exits } satisfies ExitsFile);
-	}
-
 	/** Has the detector, started again, find a place's exit on a camera anew. */
-	forgetExit(source: string, place: string): Promise<void> {
-		return this.#changeExits((exits) => {
-			delete exits[source]?.[place];
-		});
-	}
-
-	/** What is kept of finding exits on a camera follows it to its new address. */
-	moveExits(from: string, to: string): Promise<void> {
-		return this.#changeExits((exits) => {
-			if (!exits[from]) return;
-			exits[to] = exits[from];
-			delete exits[from];
-		});
+	async forgetExit(camera: string, place: string): Promise<void> {
+		const exits = await this.exits();
+		if (!exits[camera]?.[place]) return;
+		delete exits[camera][place];
+		await writeJson(this.#file('exits.json'), { version: 1, exits } satisfies ExitsFile);
 	}
 
 	/**
@@ -144,7 +128,7 @@ export class IndividualsFolder {
 		return MAP_PICTURE.test(picture) ? this.#file(picture) : null;
 	}
 
-	/** Who is on each camera, by its key, and where each named individual was last seen. */
+	/** Who is on each camera, by its ID, and where each named individual was last seen. */
 	async seen(): Promise<SeenFile> {
 		return (await this.#written('seen', 'seen.json')) ?? checked('seen', {});
 	}

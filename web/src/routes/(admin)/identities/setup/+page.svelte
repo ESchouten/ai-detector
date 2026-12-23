@@ -13,9 +13,9 @@
 	import * as Field from '$lib/components/ui/field';
 	import * as RadioGroup from '$lib/components/ui/radio-group';
 	import { Switch } from '$lib/components/ui/switch';
-	import type { Areas } from '$lib/detector-editor';
 	import { identityInput } from '$lib/individuals';
 	import { errorMessage } from '$lib/remote-calls';
+	import type { Watched } from '$lib/schema';
 	import { getIdentityPresets, saveIdentity } from '$lib/remote/identities.remote';
 
 	// Identities are turned on by choosing a preset, as a detector is made from one: its file says
@@ -28,12 +28,9 @@
 	let preset = $state(saved.followed?.id ?? (more.length ? '' : (only?.id ?? '')));
 	let mode = $state(saved.followed?.mode ?? '');
 	let autoUpdate = $state(saved.autoUpdate);
-	let selected = $state(
-		saved.source.length || saved.cameras.length !== 1
-			? [...saved.source]
-			: [saved.cameras[0].source]
+	let watched = $state.raw<Watched>(
+		saved.cameras.length === 1 ? { [saved.cameras[0].id]: {}, ...saved.watched } : saved.watched
 	);
-	let areas = $state<Areas | undefined>(structuredClone(saved.areas));
 	let pending = $state(false);
 	let error = $state('');
 	const chosen = $derived(choice.presets.find(({ id }) => id === preset));
@@ -76,7 +73,7 @@
 				id: preset,
 				mode,
 				autoUpdate,
-				watched: chosen?.cameras ? { source: selected, areas: $state.snapshot(areas) } : undefined
+				watched: chosen?.cameras ? watched : undefined
 			});
 		}}
 	>
@@ -140,7 +137,7 @@
 		</Field.Set>
 		{#if chosen?.cameras}
 			{#if choice.cameras.length}
-				<CameraSelection cameras={choice.cameras} bind:selected bind:areas disabled={pending} />
+				<CameraSelection cameras={choice.cameras} bind:watched disabled={pending} />
 			{:else}
 				<Alert.Root>
 					<Alert.Title>Add a camera first</Alert.Title>
@@ -157,7 +154,10 @@
 			<p role="alert" class="text-sm text-danger-foreground">{error}</p>
 		{/if}
 		<div class="flex flex-wrap gap-3">
-			<Button type="submit" disabled={pending || !chosen || (chosen.cameras && !selected.length)}>
+			<Button
+				type="submit"
+				disabled={pending || !chosen || (chosen.cameras && !Object.keys(watched).length)}
+			>
 				{pending ? 'Saving…' : 'Save'}
 			</Button>
 			<Button variant="outline" href={back.href} disabled={pending}>Cancel</Button>

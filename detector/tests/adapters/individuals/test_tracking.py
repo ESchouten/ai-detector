@@ -10,8 +10,7 @@ from aidetector.adapters.individuals.floors import Floors, Found
 from aidetector.adapters.individuals.maps import Maps
 from aidetector.adapters.individuals.tracking import InsideIdentifier, TrackIdentifier
 from aidetector.adapters.media.images import encode_jpeg
-from aidetector.application.ports import camera_id, source_key
-from aidetector.configuration import CamerasConfig
+from aidetector.configuration.individuals import FloorConfig
 from aidetector.domain.models import BoundingBox, DetectionEvent, Observation
 from tests.adapters.individuals.helpers import (
     COATS,
@@ -55,7 +54,7 @@ def test_a_track_is_saved_once_it_was_seen_a_while_and_a_person_can_name_it(tmp_
     kept = record(register, unnamed.sighting)
     assert (kept.seen, kept.camera, kept.crops) == (
         "2026-10-01T12:00:00",
-        camera_id(SOURCE),
+        SOURCE,
         4,
     )
     assert who(identifier, 2) is None
@@ -436,7 +435,7 @@ def test_who_is_on_a_camera_is_written_for_the_web_application(tmp_path):
         (3, (200, 220, 240), PLACES[2]),
     ]
     watch(identifier, 11, cows)
-    camera = camera_id(SOURCE)
+    camera = SOURCE
     seen = content(register, "seen.json")
     assert (seen["version"], seen["threshold"] is not None) == (1, True)
     here = seen["cameras"][camera]
@@ -566,7 +565,7 @@ def test_without_a_model_that_recognises_a_new_track_is_nobody_known(tmp_path):
 # On two cameras
 
 
-THIRD = "rtsp://camera.invalid/third"
+THIRD = "yard"
 
 
 # A floor that lies in the same places in both pictures.
@@ -575,10 +574,8 @@ SAME = [1.0, 0, 0, 0, 1, 0, 0, 0, 1] * 2
 
 def floor(*cameras):
     """Of each two cameras next to each other, that they see one floor."""
-    floors = {
-        source_key(a): {source_key(b): SAME} for a, b in pairwise(sorted(cameras))
-    }
-    return Floors(CamerasConfig(**cow()["cameras"]), cameras, floors)
+    floors = {a: {b: SAME} for a, b in pairwise(sorted(cameras))}
+    return Floors(FloorConfig(**cow()["floor"]), cameras, floors)
 
 
 def walk(identifier, seconds, cows, cameras=(SOURCE, OTHER)):
@@ -611,7 +608,7 @@ def test_one_that_walks_past_two_cameras_is_one_individual(tmp_path):
 
 def test_a_floor_that_is_found_is_used_and_kept_for_the_next_run(tmp_path, monkeypatch):
     register = register_of(tmp_path, recognising=False)
-    floors = Floors(CamerasConfig(**cow()["cameras"]), (SOURCE, OTHER), {})
+    floors = Floors(FloorConfig(**cow()["floor"]), (SOURCE, OTHER), {})
     sources = OTHER, SOURCE
     looks = {None: np.zeros(4)}
     found = Found(np.reshape(SAME, (2, 3, 3)), (looks, looks), 0, 1, np.empty((0, 6)))
@@ -620,7 +617,7 @@ def test_a_floor_that_is_found_is_used_and_kept_for_the_next_run(tmp_path, monke
     identifier = TrackIdentifier(register, floors=floors)
     for camera in sources:
         watch(identifier, 5, [(1, "412", PLACES[1])], camera)
-    assert register.floors() == {source_key(OTHER): {source_key(SOURCE): SAME}}
+    assert register.floors() == {OTHER: {SOURCE: SAME}}
     walk(identifier, range(5, 14), dict.fromkeys(sources, [(1, "412")]))
     say(register, {who(identifier, 1).sighting: "412"})
     assert called(identifier, 1, OTHER) == "412"
@@ -628,7 +625,7 @@ def test_a_floor_that_is_found_is_used_and_kept_for_the_next_run(tmp_path, monke
 
 def test_a_floor_that_is_found_is_drawn_for_the_web_application(tmp_path, monkeypatch):
     register = register_of(tmp_path)
-    rules = CamerasConfig(**cow()["cameras"])
+    rules = FloorConfig(**cow()["floor"])
     floors = Floors(rules, (SOURCE, OTHER), {})
     sources = OTHER, SOURCE
     looks = {None: np.zeros(4)}
@@ -644,7 +641,7 @@ def test_a_floor_that_is_found_is_drawn_for_the_web_application(tmp_path, monkey
     for source in sources:
         watch(identifier, 8, [(1, "412", PLACES[1])], source)
     [(drawn, picture)] = register.maps()
-    assert drawn.cameras.keys() == set(map(source_key, sources))
+    assert drawn.cameras.keys() == set(sources)
     assert picture is not None
 
 

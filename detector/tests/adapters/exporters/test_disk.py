@@ -13,8 +13,8 @@ from aidetector.adapters.exporters.archive_metadata import recorded_sightings
 from aidetector.adapters.exporters.disk import DiskExporter
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.event_media import EventMedia
-from aidetector.application.ports import DeliveryError, camera_id
-from aidetector.configuration import DiskConfig
+from aidetector.application.ports import DeliveryError
+from aidetector.configuration.detectors import DiskConfig
 from aidetector.contract.recordings import EventMetadata
 from aidetector.domain.models import (
     Candidate,
@@ -78,7 +78,7 @@ def test_archive_publication_retries_a_concurrent_timestamp_collision(
     metadata = EventMetadata.model_validate_json(metadata_path.read_text())
     assert metadata.timestamp == metadata_path.parent.name
     assert metadata.event_id == result.id
-    assert metadata.camera == camera_id(result.event.source)
+    assert metadata.camera == result.event.camera
     assert metadata.timestamp == "2026-01-01T00-00-00.000001"
     assert len(list((tmp_path / "cow/unvalidated").iterdir())) == 2
     assert list((tmp_path / "cow/.pending").iterdir()) == []

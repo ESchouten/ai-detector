@@ -2,19 +2,15 @@ import { configuration } from './configuration/index.ts';
 import { recordings } from './recordings.ts';
 import { TelegramInbox } from './telegram-inbox.ts';
 import { TelegramPairings } from './telegram-pairing.ts';
-import { reviewTelegramDetection, telegramConnections } from './telegram-reviews.ts';
+import { reviewTelegramDetection } from './telegram-reviews.ts';
 import { ConfigurationError } from '../configuration.ts';
 import { webLog } from './web-log.ts';
 
+const savedRecipients = async () => Object.values((await configuration.read()).recipients);
+
 const inbox = new TelegramInbox(async (token, update, signal) => {
 	if (!update.callback_query?.data?.startsWith('review:')) return;
-	await reviewTelegramDetection(
-		recordings,
-		telegramConnections(await configuration.read()),
-		token,
-		update,
-		signal
-	);
+	await reviewTelegramDetection(recordings, await savedRecipients(), token, update, signal);
 });
 export const telegramPairings = new TelegramPairings(Date.now, inbox);
 
@@ -30,9 +26,7 @@ export function startTelegramReviews(): void {
 	async function poll() {
 		let delay = 1000;
 		try {
-			const tokens = new Set(
-				telegramConnections(await configuration.read()).map(({ token }) => token)
-			);
+			const tokens = new Set((await savedRecipients()).map(({ token }) => token));
 			for (const token of retries.keys()) if (!tokens.has(token)) retries.delete(token);
 			await Promise.all(
 				[...tokens].map(async (token) => {

@@ -25,7 +25,7 @@
 	const rows = $derived([
 		...history.cameras,
 		...(history.others.length
-			? [{ id: '', label: 'Other recordings', stretches: [], detections: history.others }]
+			? [{ id: '', name: 'Other recordings', stretches: [], detections: history.others }]
 			: [])
 	]);
 
@@ -81,30 +81,22 @@
 			]}
 			onChange={(value) => (hours = value === '1' ? 1 : value === '168' ? 168 : 24)}
 		/>
-		{#if history.recorded}
-			<ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-				{#each Object.values(states) as state (state.label)}
-					<li class="flex items-center gap-1.5">
-						<span class={['size-3 rounded-sm', state.class]} aria-hidden="true"></span>{state.label}
-					</li>
-				{/each}
-			</ul>
-		{/if}
+		<ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+			{#each Object.values(states) as state (state.label)}
+				<li class="flex items-center gap-1.5">
+					<span class={['size-3 rounded-sm', state.class]} aria-hidden="true"></span>{state.label}
+				</li>
+			{/each}
+		</ul>
 	</div>
-	{#if !history.recorded}
-		<p class="text-sm text-muted-foreground">
-			This installation runs its detector separately, so it does not know when cameras were watched.
-			Recordings are shown.
-		</p>
-	{/if}
 
 	<ul class="flex flex-col gap-4">
 		{#each rows as row (row.id)}
 			{@const watched = watchedTime(row.stretches)}
 			<li class="grid gap-x-4 gap-y-1.5 md:grid-cols-[11rem_minmax(0,1fr)] md:items-center">
 				<div class="flex min-w-0 items-baseline justify-between gap-3 md:flex-col md:gap-0">
-					<p class="min-w-0 truncate text-sm font-semibold">{row.label}</p>
-					{#if history.recorded && row.id}
+					<p class="min-w-0 truncate text-sm font-semibold">{row.name}</p>
+					{#if row.id}
 						<p class="shrink-0 text-xs text-muted-foreground">
 							{watched ? `Watched ${duration(watched)}` : 'Not watched'}
 						</p>

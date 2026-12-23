@@ -70,7 +70,6 @@ from aidetector.adapters.individuals.tracks import (
 )
 from aidetector.adapters.individuals.visits import Visit, Word, nearest
 from aidetector.adapters.media.images import observation_image
-from aidetector.application.ports import camera_id
 from aidetector.contract.individuals import CameraSeen, Finding, Given, SightingFile
 from aidetector.domain.models import (
     NEARBY,
@@ -119,7 +118,7 @@ OFTEN = 3
 class _Camera:
     """What a detector follows on one camera."""
 
-    source: str
+    id: str
     places: Sequence[ProviderPlace[Track]]
     readers: Mapping[str, TextReader]
     # Those seen lately, oldest first, and the last of each number.
@@ -141,7 +140,7 @@ class _Camera:
 
 class TrackIdentifier:
     """One detector's view of the register: a tracker's numbers mean nothing
-    elsewhere. `places` are the places marked on each source, `reading` the
+    elsewhere. `places` are the places marked on each camera, `reading` the
     readers that read its pictures, all of them unless given, `floors` what its
     cameras both see and `maps` how that is drawn. Its tracks belong to the
     lock; whatever takes time runs on the register's threads without it."""
@@ -167,7 +166,7 @@ class TrackIdentifier:
             logger.info(
                 "Naming the individuals that leave %s on camera %s",
                 ", ".join(place.name for place in marked),
-                camera_id(source),
+                source,
             )
 
     # Watching
@@ -176,8 +175,8 @@ class TrackIdentifier:
         self, source: str, observation: Observation, original: Image | None = None
     ) -> None:
         """Watch an observation's tracks; cheap enough to call for every one.
-        `original` is its picture as the camera gave it, when the source kept
-        that: the readers read it, since what they read is small."""
+        `original` is its picture as the camera gave it, when that was
+        kept: the readers read it, since what they read is small."""
         now = observation.date
         with self._lock:
             camera = self._camera(source)
@@ -271,7 +270,7 @@ class TrackIdentifier:
         )
         track = camera.numbered.get(number)
         if track is None or (now - track.last).total_seconds() >= GONE:
-            track = camera.numbered[number] = Track(camera.source, number, label, now)
+            track = camera.numbered[number] = Track(camera.id, number, label, now)
             camera.tracks.append(track)
             # Who comes out of a place says the place.
             if not any(place_.over(place) for place_ in camera.places):
@@ -407,7 +406,7 @@ class TrackIdentifier:
         logger.info(
             "Number %d on camera %s went to the individual of number %d",
             track.number,
-            camera_id(track.camera),
+            track.camera,
             other.number,
         )
         since, mine, theirs = track.strange[0], track.number, other.number
@@ -444,7 +443,7 @@ class TrackIdentifier:
                 logger.info(
                     "Track %d on camera %s goes on where %d was lost",
                     track.number,
-                    camera_id(source),
+                    source,
                     lost.number,
                 )
 
@@ -487,7 +486,7 @@ class TrackIdentifier:
     ) -> str:
         record = SightingFile(
             id=uuid4().hex,
-            camera=camera_id(track.camera),
+            camera=track.camera,
             label=track.label,
             track=track.number,
             seen=since.isoformat(),
@@ -633,14 +632,12 @@ class TrackIdentifier:
             if camera.findings.setdefault(place.name, finding) is not finding:
                 camera.findings[place.name] = finding
                 submit(
-                    partial(
-                        self.register.keep_finding, camera.source, place.name, finding
-                    )
+                    partial(self.register.keep_finding, camera.id, place.name, finding)
                 )
         tallies = {place.name: place.tally() for place in camera.places}
         if tallies != camera.tallies:
             camera.tallies = tallies
-            submit(partial(self.register.keep_tallies, camera.source, tallies))
+            submit(partial(self.register.keep_tallies, camera.id, tallies))
 
     def _read_soon(
         self,
@@ -747,17 +744,17 @@ class TrackIdentifier:
         if self._floors is None:
             return
         if self._maps is not None:
-            self._maps.look(camera.source, observation)
+            self._maps.look(camera.id, observation)
         places = dict(zip(seen, _places(observation, seen.values()), strict=True))
-        for one, other in self._floors.watch(camera.source, observation.date, places):
+        for one, other in self._floors.watch(camera.id, observation.date, places):
             if join(one, other):
                 self._changed(one.someone)
                 logger.info(
                     "Track %d on camera %s is the same as %d on camera %s",
                     one.number,
-                    camera_id(one.camera),
+                    one.camera,
                     other.number,
-                    camera_id(other.camera),
+                    other.camera,
                 )
         if self._finding is None or self._finding.done():
             due = self._floors.due()
@@ -829,7 +826,7 @@ class TrackIdentifier:
             individuals = {
                 track: asked[track.someone].individual(track, track.sighting.id)
                 for track in tracks
-                if track.camera == camera.source and track.sighting is not None
+                if track.camera == camera.id and track.sighting is not None
             }
             camera.decided = known, changes, individuals
         return individuals
@@ -876,7 +873,7 @@ class TrackIdentifier:
             held = [track.sighting.id for track in here if track.sighting is not None]
         self.register.hold(held)
         self.register.keep_seen(
-            camera_id(camera.source),
+            camera.id,
             CameraSeen(
                 updated=now.isoformat(),
                 names=sorted(set(names)),
@@ -884,14 +881,14 @@ class TrackIdentifier:
             ),
         )
 
-    def identity(self, source: str, track_id: int) -> Individual | None:
+    def identity(self, camera: str, track_id: int) -> Individual | None:
         """What the live pictures show for a track; None until it is saved."""
         with self._lock:
-            camera = self._cameras.get(source)
-            track = None if camera is None else camera.numbered.get(track_id)
-        if camera is None or track is None or track.sighting is None:
+            watched = self._cameras.get(camera)
+            track = None if watched is None else watched.numbered.get(track_id)
+        if watched is None or track is None or track.sighting is None:
             return None
-        return self._decided(camera).get(track)
+        return self._decided(watched).get(track)
 
     def identify(self, event: DetectionEvent) -> tuple[Individual, ...]:
         """Who an event's tracks are, in the order they appear, going by its
@@ -903,7 +900,7 @@ class TrackIdentifier:
             if box.track_id is not None and box.label in self.register.labels
         )
         with self._lock:
-            camera = self._cameras.get(event.source)
+            camera = self._cameras.get(event.camera)
             if camera is None:
                 return ()
             tracks = [
@@ -919,7 +916,7 @@ class TrackIdentifier:
         such as one that finds a mounting: the tracks inside its boxes, those
         most often inside first."""
         with self._lock:
-            camera = self._cameras.get(event.source)
+            camera = self._cameras.get(event.camera)
             if camera is None:
                 return ()
             tracks = {track: tuple(track.places) for track in camera.tracks}
@@ -990,13 +987,13 @@ class TrackIdentifier:
 class InsideIdentifier:
     """For a detector that follows no individuals itself, such as one that
     finds a mounting: its events carry the individuals that a detector which
-    does follow them saw inside their boxes on the same source."""
+    does follow them saw inside their boxes on the same camera."""
 
     def __init__(self, followers: Mapping[str, TrackIdentifier]):
         self.followers = followers
 
     def identify(self, event: DetectionEvent) -> tuple[Individual, ...]:
-        follower = self.followers.get(event.source)
+        follower = self.followers.get(event.camera)
         return () if follower is None else follower.identify_inside(event)
 
 

@@ -31,7 +31,8 @@ from aidetector.adapters.inference.prepared_engines import (
 )
 from aidetector.adapters.inference.tensorrt_worker import build_and_test
 from aidetector.adapters.inference.yolo import open_detector
-from aidetector.configuration import Config, OnnxConfig, YoloConfig
+from aidetector.configuration.detectors import YoloConfig
+from aidetector.configuration.settings import Config, OnnxConfig
 
 
 @pytest.fixture
@@ -84,13 +85,14 @@ def cuda_monitoring(tmp_path, monkeypatch, gpu_builder, sizes, gpu_available):
     assert cv2.imwrite(str(tmp_path / "input.png"), np.zeros((64, 64, 3), np.uint8))
     return Config.model_validate(
         {
-            "detectors": [
-                {
-                    "detection": {"source": "input.png"},
+            "cameras": {"barn": {"source": "input.png"}},
+            "detectors": {
+                f"detector-{size}": {
+                    "cameras": {"barn": {}},
                     "yolo": {"model": str(gpu_builder.source), "imgsz": size},
                 }
                 for size in sizes
-            ]
+            },
         }
     )
 
@@ -223,9 +225,9 @@ def test_monitoring_opens_both_detectors_before_starting_background_preparation(
         config, tmp_path, tmp_path, report_status=report, prefer_tensorrt=True
     )
     assert len(results) == 2
-    assert {event.rule_id for event in statuses if event.kind == "inference"} == {
-        "detector-1",
-        "detector-2",
+    assert {event.detector for event in statuses if event.kind == "inference"} == {
+        "detector-64",
+        "detector-96",
     }
     ready = next(index for index, event in enumerate(statuses) if event.kind == "ready")
     assert all(event.kind != "preparing" for event in statuses[ready + 1 :])

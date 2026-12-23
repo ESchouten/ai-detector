@@ -3,7 +3,7 @@ places that name them, and who follows them on each detector's cameras."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager, ExitStack
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,10 +26,12 @@ from aidetector.adapters.individuals.tracking import InsideIdentifier, TrackIden
 from aidetector.adapters.inference.model_assets import resolve_model_path
 from aidetector.adapters.inference.onnx import ModelRequirements
 from aidetector.application.ports import ReportStatus, StatusEvent
-from aidetector.configuration import DetectorConfig, IndividualsConfig
+from aidetector.configuration.detectors import DetectorConfig
+from aidetector.configuration.individuals import IndividualsConfig
+from aidetector.configuration.settings import Config, ProvidersConfig
 
-# The places marked on a camera, by its configured and its resolved source.
-type Places = Callable[[str, str], list[ProviderPlace]]
+# The places marked on a camera.
+type Places = Callable[[str], list[ProviderPlace]]
 # Opens a reader's finder from its file, its pictures' size and its confidence.
 type OpenFinder = Callable[[str, int, float], AbstractContextManager[Finder]]
 
@@ -40,7 +42,7 @@ class IdentityModels:
     recognises, when one is configured, and of each reader its two files: its
     finder's and its reader's."""
 
-    config: IndividualsConfig
+    rules: IndividualsConfig
     likeness: EmbeddingModel
     recognising: str | None
     readers: Mapping[str, tuple[str, str]]
@@ -48,7 +50,8 @@ class IdentityModels:
     @classmethod
     def resolve(
         cls,
-        config: IndividualsConfig,
+        config: Config,
+        rules: IndividualsConfig,
         directory: Path,
         cache: Path,
         report_status: ReportStatus,
@@ -64,18 +67,17 @@ class IdentityModels:
             return path
 
         # Opened before the inference runtime: it runs on the processor.
-        pictures = file(config.pictures.model)
+        pictures = file(rules.pictures.model)
         return cls(
-            config,
+            rules,
             EmbeddingModel(
-                pictures, model_key(pictures), config.pictures.size, processor=True
+                pictures, model_key(pictures), rules.pictures.size, processor=True
             ),
-            None if config.model is None else file(config.model),
+            None if rules.model is None else file(rules.model),
             {
-                name: (file(rules.finder), file(rules.reader))
-                for name, rules in config.providers.readers.items()
-                # One that reads no camera needs no models.
-                if rules.cameras is None or rules.cameras
+                name: (file(reader.finder), file(reader.reader))
+                for name, reader in rules.readers.items()
+                if any(name in camera.readers for camera in config.cameras.values())
             },
         )
 
@@ -92,7 +94,7 @@ class IdentityModels:
             ]
         )
         return recognising + [
-            ModelRequirements(finder, self.config.providers.readers[name].size, 1)
+            ModelRequirements(finder, self.rules.readers[name].size, 1)
             for name, (finder, _) in self.readers.items()
         ]
 
@@ -104,12 +106,13 @@ class Following:
     def __init__(
         self,
         models: IdentityModels,
-        detectors: Sequence[DetectorConfig],
+        config: Config,
         data_directory: Path,
         open_finder: OpenFinder,
         resources: ExitStack,
     ):
-        config = self._config = models.config
+        self._rules = models.rules
+        self._cameras = config.cameras
         self._resources = resources
         self.register = Register(
             data_directory / "individuals",
@@ -117,89 +120,81 @@ class Following:
             if models.recognising is None
             else EmbeddingModel(models.recognising, model_key(models.recognising)),
             models.likeness,
-            config,
-            open_readers(models, open_finder, resources),
+            models.rules,
+            open_readers(models, config.providers, open_finder, resources),
             recorded=recorded_sightings(data_directory / "detections"),
         )
         # Registered before the detectors, so it saves their last sightings after them.
         resources.callback(self.register.close)
-        self._places = open_places(config, self.register, resources)
+        self._places = open_places(config, models.rules, self.register, resources)
         self._followed = {
-            source
-            for settings in detectors
-            if _follows(settings)
-            for source in settings.detection.source
+            camera
+            for settings in config.detectors.values()
+            if settings.follows_individuals
+            for camera in settings.cameras
         }
         self._followers: dict[str, TrackIdentifier] = {}
 
     def on(
-        self, settings: DetectorConfig, sources: Sequence[str]
+        self, settings: DetectorConfig
     ) -> tuple[TrackIdentifier | None, TrackIdentifier | InsideIdentifier | None]:
         """Who follows a detector's live tracks and who names the individuals
-        in its events, with its `sources` as they were resolved."""
+        in its events."""
         if settings.yolo is None:
             return None, None
-        if not _follows(settings):
-            if self._followed.isdisjoint(settings.detection.source):
+        if not settings.follows_individuals:
+            if self._followed.isdisjoint(settings.cameras):
                 return None, None
             return None, InsideIdentifier(self._followers)
-        cameras = list(zip(settings.detection.source, sources, strict=True))
-        readers = self._config.providers.readers
-        shared = self._config.cameras
+        floor = self._rules.floor
         follower = TrackIdentifier(
             self.register,
             {
-                source: marked
-                for configured, source in cameras
-                if (marked := self._places(configured, source))
+                camera: places
+                for camera in settings.cameras
+                if (places := self._places(camera))
             },
-            {
-                source: [name for name in readers if readers[name].reads(configured)]
-                for configured, source in cameras
-            },
-            None if shared is None else Floors(shared, sources, self.register.floors()),
-            None if shared is None else Maps(shared, self.register.maps()),
+            {camera: self._cameras[camera].readers for camera in settings.cameras},
+            None
+            if floor is None
+            else Floors(floor, settings.cameras, self.register.floors()),
+            None if floor is None else Maps(floor, self.register.maps()),
         )
-        for source in sources:
-            self._followers.setdefault(source, follower)
+        for camera in settings.cameras:
+            self._followers.setdefault(camera, follower)
         # After the register's own closing was registered, so before it runs.
         self._resources.callback(follower.close)
         if settings.yolo.followed:
-            return follower, InsideIdentifier(dict.fromkeys(sources, follower))
+            return follower, InsideIdentifier(dict.fromkeys(settings.cameras, follower))
         return follower, follower
 
 
-def _follows(settings: DetectorConfig) -> bool:
-    return settings.yolo is not None and settings.yolo.outlines_tracks
-
-
-def read_sources(
-    config: IndividualsConfig | None, settings: DetectorConfig
-) -> list[str]:
+def read_cameras(config: Config, settings: DetectorConfig) -> list[str]:
     """The detector's cameras whose pictures a reader reads. What is read is
     small, so a reader gets those pictures as the camera gave them."""
-    if config is None or not _follows(settings):
+    if config.individuals is None or not settings.follows_individuals:
         return []
+    readers = config.individuals.readers.keys()
     return [
-        source
-        for source in settings.detection.source
-        if any(rules.reads(source) for rules in config.providers.readers.values())
+        camera
+        for camera in settings.cameras
+        if not readers.isdisjoint(config.cameras[camera].readers)
     ]
 
 
 def open_readers(
     models: IdentityModels,
+    providers: ProvidersConfig,
     open_finder: OpenFinder,
     resources: ExitStack,
 ) -> dict[str, TextReader]:
     # With Agrigate a reader names an individual as its places do: by the
     # number of the animal in the herd that carries what was read.
-    providers = models.config.providers
     farm = providers.agrigate
     carrier = None if farm is None or not models.readers else Herd(farm).named
     readers = {}
     for name, (found, reader) in models.readers.items():
-        rules = providers.readers[name]
+        rules = models.rules.readers[name]
         finder = open_finder(found, rules.size, rules.finder_confidence)
         opened = resources.enter_context(finder)
         readers[name] = TextReader(rules, opened, reader, carrier)
@@ -207,33 +202,34 @@ def open_readers(
 
 
 def open_places(
-    config: IndividualsConfig, register: Register, resources: ExitStack
+    config: Config, rules: IndividualsConfig, register: Register, resources: ExitStack
 ) -> Places:
     """Open the farm service once and return each camera's places: those with
-    an exit configured on it, or with `"auto"`, whose exit is found and kept."""
-    farm, rules = config.providers.agrigate, config.providers.departure
-    finding = config.providers.finding
-    if farm is None or rules is None or finding is None:
-        return lambda configured, source: []
+    an exit marked on it, or with `"auto"`, whose exit is found and kept."""
+    farm, places = config.providers.agrigate, rules.places
+    exits = {
+        camera: settings.exits.get("agrigate", {})
+        for camera, settings in config.cameras.items()
+    }
+    if farm is None or places is None:
+        return lambda camera: []
     provider = Agrigate(farm, register.directory)
     resources.enter_context(provider.following())
-    everywhere = {name for names in farm.exits.values() for name in names}
+    everywhere = {name for marked in exits.values() for name in marked}
     kept = register.findings()
 
-    def place(name: str, configured: str, source: str) -> ProviderPlace:
-        marked = farm.exits[configured][name]
-        if marked != "auto":
+    def place(camera: str, name: str) -> ProviderPlace:
+        marked = exits[camera][name]
+        finder = None
+        if marked == "auto":
+            saved = kept.get(camera, {}).get(name)
+            exit = None if saved is None else saved.exit
+            if exit is None:
+                early_max = places.departure.early_max
+                finder = ExitFinder(name, provider, places.finding, early_max, saved)
+        else:
             x, y = marked
-            return ProviderPlace(name, provider, rules, (x, y), None, everywhere)
-        saved = kept.get(source, {}).get(name)
-        exit = None if saved is None else saved.exit
-        finder = (
-            ExitFinder(name, provider, finding, rules.early_max, saved)
-            if exit is None
-            else None
-        )
-        return ProviderPlace(name, provider, rules, exit, finder, everywhere)
+            exit = x, y
+        return ProviderPlace(name, provider, places.departure, exit, finder, everywhere)
 
-    return lambda configured, source: [
-        place(name, configured, source) for name in farm.exits.get(configured, {})
-    ]
+    return lambda camera: [place(camera, name) for name in exits[camera]]

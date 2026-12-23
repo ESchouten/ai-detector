@@ -12,7 +12,8 @@ from aidetector.adapters.sources.files import FileSource
 from aidetector.application.delivery import Destination, EventDelivery
 from aidetector.application.pipeline import DetectionPipeline, VerificationPipeline
 from aidetector.bootstrap import run_application
-from aidetector.configuration import Config, DiskConfig
+from aidetector.configuration.detectors import DiskConfig
+from aidetector.configuration.settings import Config
 from aidetector.contract.recordings import EventMetadata
 from aidetector.domain.models import (
     BoundingBox,
@@ -22,6 +23,7 @@ from aidetector.domain.models import (
 )
 from aidetector.domain.policy import Cooldown, EventPolicy, ExportPolicy
 from tests.support.media import write_video
+from tests.support.settings import watching
 
 
 class ScheduledDetector:
@@ -78,22 +80,19 @@ def test_configured_minimum_blocks_a_single_new_class_during_cooldown(
     write_video(tmp_path / "input.avi")
     (tmp_path / "test.pt").write_bytes(b"stand-in for the inference adapter")
     config = Config.model_validate(
-        {
-            "detectors": [
-                {
-                    "detection": {"source": "input.avi", "frames_width": 64},
-                    "yolo": {
-                        "model": "test.pt",
-                        "frames_min": 3,
-                        "time_max": 0.5,
-                        "timeout": 0,
-                        "include_trailing_time": 0,
-                        "cooldown": {"calf": 43200, "legs": 1800},
-                    },
-                    "exporters": {"disk": {"directory": "calving"}},
-                }
-            ]
-        }
+        watching(
+            "input.avi",
+            detection={"frames_width": 64},
+            yolo={
+                "model": "test.pt",
+                "frames_min": 3,
+                "time_max": 0.5,
+                "timeout": 0,
+                "include_trailing_time": 0,
+                "cooldown": {"calf": 43200, "legs": 1800},
+            },
+            exporters={"disk": {"directory": "calving"}},
+        )
     )
     caplog.set_level("INFO")
     run_application(config, tmp_path, tmp_path)
@@ -113,7 +112,7 @@ def test_video_to_validated_archive_uses_real_media_and_flushes_at_eof(
     video = tmp_path / "input.avi"
     write_video(video)
     source = FileSource(
-        (str(video),), width=1280, interval=0, started_at=datetime(2026, 1, 1)
+        {"barn": str(video)}, width=1280, interval=0, started_at=datetime(2026, 1, 1)
     )
     pipeline = DetectionPipeline(
         ScheduledDetector(),
@@ -167,7 +166,7 @@ def test_no_yolo_flow_archives_unclassified_frames_without_overwriting(tmp_path)
     video = tmp_path / "input.avi"
     write_video(video, frames=1)
     source = FileSource(
-        (str(video),), width=1280, interval=0, started_at=datetime(2026, 1, 1)
+        {"barn": str(video)}, width=1280, interval=0, started_at=datetime(2026, 1, 1)
     )
     pipeline = DetectionPipeline()
     batch = next(source.batches())
@@ -197,14 +196,16 @@ def test_each_file_flushes_before_the_next_file_is_read(tmp_path):
     first, second = tmp_path / "first.avi", tmp_path / "second.avi"
     write_video(first, frames=4)
     write_video(second, frames=4)
-    source = FileSource((str(first), str(second)), width=1280, interval=0)
+    source = FileSource(
+        {"barn": str(first), "yard": str(second)}, width=1280, interval=0
+    )
     pipeline = DetectionPipeline(ScheduledDetector(), EventPolicy(min_frames=3))
     ended = []
     for batch in source.batches():
-        if str(second) in batch.frames:
-            assert ended == [str(first)]
-        ended.extend(event.source for event in pipeline.process(batch))
-    assert ended == [str(first)]
+        if "yard" in batch.frames:
+            assert ended == ["barn"]
+        ended.extend(event.camera for event in pipeline.process(batch))
+    assert ended == ["barn"]
     assert pipeline.finish() == []
 
 
@@ -230,21 +231,18 @@ def test_run_application_compresses_non_best_window_frames_end_to_end(
     write_video(tmp_path / "input.avi")
     (tmp_path / "test.pt").write_bytes(b"stand-in")
     config = Config.model_validate(
-        {
-            "detectors": [
-                {
-                    "detection": {"source": "input.avi", "frames_width": 64},
-                    "yolo": {
-                        "model": "test.pt",
-                        "frames_min": 3,
-                        "time_max": 10,
-                        "timeout": 2,
-                        "include_trailing_time": 0.2,
-                    },
-                    "exporters": {"disk": {"directory": "calving", "strategy": "ALL"}},
-                }
-            ]
-        }
+        watching(
+            "input.avi",
+            detection={"frames_width": 64},
+            yolo={
+                "model": "test.pt",
+                "frames_min": 3,
+                "time_max": 10,
+                "timeout": 2,
+                "include_trailing_time": 0.2,
+            },
+            exporters={"disk": {"directory": "calving", "strategy": "ALL"}},
+        )
     )
 
     run_application(config, tmp_path, tmp_path)

@@ -33,7 +33,8 @@ from aidetector.application.ports import (
     StatusEvent,
     ignore_status,
 )
-from aidetector.configuration import OnnxConfig, YoloConfig
+from aidetector.configuration.detectors import YoloConfig
+from aidetector.configuration.settings import OnnxConfig
 from aidetector.domain.models import Area, BoundingBox, Frame, Observation, inside
 
 logger = logging.getLogger(__name__)
@@ -45,13 +46,13 @@ if TYPE_CHECKING:
 
 
 class InMemoryStreamBatch(LoadStreams):
-    """Ultralytics loader adapter that gives every tracker a stable source slot
-    and the rate its source runs at, in frames a second."""
+    """Ultralytics loader adapter that gives every tracker its camera and the
+    rate that runs at, in frames a second."""
 
     def __init__(
-        self, paths: list[str], images: list[NDArray[np.uint8]], fps: list[float]
+        self, cameras: list[str], images: list[NDArray[np.uint8]], fps: list[float]
     ):
-        self.sources = paths
+        self.sources = cameras
         self.images = images
         self.fps = fps
         self.bs = len(images)
@@ -98,9 +99,9 @@ class ClassTracker:
 def _class_trackers(
     classes: dict[int, tuple[str, float]],
     labels: frozenset[str],
-    sources: tuple[str, ...],
+    cameras: tuple[str, ...],
 ) -> dict[str, ClassTracker]:
-    """One ByteTrack per source for the classes a tracking map follows."""
+    """One ByteTrack per camera for the classes a tracking map follows."""
     from ultralytics.utils import YAML
     from ultralytics.utils.checks import check_yaml
 
@@ -112,7 +113,7 @@ def _class_trackers(
         )
     followed = [ids[label] for label in labels]
     settings = Namespace(**YAML.load(check_yaml("bytetrack.yaml")))
-    return {source: ClassTracker(followed, settings) for source in sources}
+    return {camera: ClassTracker(followed, settings) for camera in cameras}
 
 
 def map_observations(
@@ -175,10 +176,10 @@ SUMMARY_SECONDS = 30
 # Named, so an Ultralytics upgrade cannot change it unnoticed: individuals are
 # recognised per track. Ultralytics Tracker tells neighbours apart by what the
 # detection model itself sees of them, and reckons in seconds, so the batch
-# tells it the rate of each source.
+# tells it the rate of each camera.
 TRACKER = "ultralytics-tracker.yaml"
 
-# The rate of a source whose frame is given again: next to no time has passed.
+# The rate of a camera whose frame is given again: next to no time has passed.
 # The SDK takes rates below 1000 frames a second.
 REPEATED = 999.0
 
@@ -194,7 +195,7 @@ class YoloDetector:
         self,
         model: YOLO,
         config: YoloConfig,
-        sources: tuple[str, ...],
+        cameras: tuple[str, ...],
         options: InferenceOptions,
         areas: Mapping[str, Area] | None = None,
         outlined: frozenset[str] = frozenset(),
@@ -204,11 +205,11 @@ class YoloDetector:
         self.tracking = bool(config.tracking)
         # Individuals are named per track, so only tracked boxes need outlines.
         self.outlined = outlined if config.tracking else frozenset()
-        self.sources = sources
+        self.cameras = cameras
         self.areas = areas or {}
         self.classes = resolve_classes(model.names, config.confidence)
         self.class_trackers = (
-            _class_trackers(self.classes, config.followed, sources)
+            _class_trackers(self.classes, config.followed, cameras)
             if config.followed
             else {}
         )
@@ -226,9 +227,6 @@ class YoloDetector:
             "rect": options.rectangular,
             "verbose": logger.isEnabledFor(logging.DEBUG),
             **SDK_SETTINGS,
-        }
-        self._source_slots = {
-            source: f"source-{index}" for index, source in enumerate(sources)
         }
         self._trackers: dict[tuple[int, str], Any] = {}
         self._last_dates: dict[str, datetime] = {}
@@ -266,12 +264,12 @@ class YoloDetector:
         self._used_shapes.add(shape)
         return model
 
-    def _source_rates(self, frames: Frames, sources: tuple[str, ...]) -> list[float]:
+    def _rates(self, frames: Frames, cameras: tuple[str, ...]) -> list[float]:
         rates: list[float] = []
-        for source in sources:
-            date = frames[source][-1].date
-            previous = self._last_dates.get(source, date)
-            self._last_dates[source] = date
+        for camera in cameras:
+            date = frames[camera][-1].date
+            previous = self._last_dates.get(camera, date)
+            self._last_dates[camera] = date
             rates.append(
                 min(1 / (date - previous).total_seconds(), REPEATED)
                 if date > previous
@@ -279,56 +277,50 @@ class YoloDetector:
             )
         return rates
 
-    def _track_sources(
+    def _track(
         self,
         model: YOLO,
-        sources: tuple[str, ...],
+        cameras: tuple[str, ...],
         images: list[NDArray[np.uint8]],
         rates: list[float],
     ) -> list[Results]:
-        paths = [
-            self._source_slots.get(source, f"source-{index}")
-            for index, source in enumerate(sources)
-        ]
-        source_batch = InMemoryStreamBatch(paths, images, rates)
+        batch = InMemoryStreamBatch(list(cameras), images, rates)
         model_id = id(model)
         predictor: Any = getattr(model, "predictor", None)
         initialized = bool(getattr(predictor, "trackers", None))
         if predictor is not None and initialized:
             template = predictor.trackers[0]
-            for source in sources:
-                key = (model_id, source)
+            for camera in cameras:
+                key = (model_id, camera)
                 if key not in self._trackers:
                     self._trackers[key] = type(template)(args=copy(template.args))
-            predictor.trackers = [self._trackers[(model_id, s)] for s in sources]
-            predictor.vid_path = [None] * len(sources)
+            predictor.trackers = [self._trackers[(model_id, s)] for s in cameras]
+            predictor.vid_path = [None] * len(cameras)
         results = list(
             model.track(
                 # The SDK annotation omits LoadStreams instances, which its
                 # loader dispatch accepts. Keep the mismatch at this boundary.
-                source=cast(Any, source_batch),
+                source=cast(Any, batch),
                 persist=True,
                 stream=True,
-                batch=len(sources),
+                batch=len(cameras),
                 **self._arguments,
             )
         )
         predictor = getattr(model, "predictor", None)
         if predictor is not None and not initialized:
             trackers = getattr(predictor, "trackers", None) or ()
-            if len(trackers) == len(sources):
-                for source, tracker in zip(sources, trackers, strict=True):
-                    self._trackers[(model_id, source)] = tracker
+            if len(trackers) == len(cameras):
+                for camera, tracker in zip(cameras, trackers, strict=True):
+                    self._trackers[(model_id, camera)] = tracker
         return results
 
     def _infer_group(
-        self, model: YOLO, frames: Frames, sources: tuple[str, ...]
+        self, model: YOLO, frames: Frames, cameras: tuple[str, ...]
     ) -> list[Results]:
-        images = [frames[source][-1].image for source in sources]
+        images = [frames[camera][-1].image for camera in cameras]
         if self.tracking and not self.class_trackers:
-            return self._track_sources(
-                model, sources, images, self._source_rates(frames, sources)
-            )
+            return self._track(model, cameras, images, self._rates(frames, cameras))
         # Only a request for embeddings returns tensors instead of results.
         return cast(
             list[Results],
@@ -337,43 +329,43 @@ class YoloDetector:
 
     def detect(self, frames: Frames) -> dict[str, tuple[Observation, ...]]:
         started = perf_counter()
-        sources = tuple(frames)
-        images = [frames[source][-1].image for source in sources]
+        cameras = tuple(frames)
+        images = [frames[camera][-1].image for camera in cameras]
         if self._prepare_shape is not None:
             groups: dict[tuple[int, int], list[str]] = {}
-            for source in sources:
-                shape = core_ml_shape(frames[source][-1].image.shape[:2], self._imgsz)
-                groups.setdefault(shape, []).append(source)
+            for camera in cameras:
+                shape = core_ml_shape(frames[camera][-1].image.shape[:2], self._imgsz)
+                groups.setdefault(shape, []).append(camera)
             keep_square = self._square_shape in groups
-            by_source: dict[str, Results] = {}
+            by_camera: dict[str, Results] = {}
             for shape, group in groups.items():
-                group_sources = tuple(group)
+                group_cameras = tuple(group)
                 group_results = self._infer_group(
                     self._model_for_shape(shape, keep_square=keep_square),
                     frames,
-                    group_sources,
+                    group_cameras,
                 )
-                for source, item in zip(group_sources, group_results, strict=True):
-                    by_source[source] = item
-            results = [by_source[source] for source in sources]
+                for camera, item in zip(group_cameras, group_results, strict=True):
+                    by_camera[camera] = item
+            results = [by_camera[camera] for camera in cameras]
         else:
-            results = self._infer_group(self.model, frames, sources)
+            results = self._infer_group(self.model, frames, cameras)
         predicted = perf_counter()
         mapped = {
-            source: map_observations(
+            camera: map_observations(
                 result,
-                frames[source],
+                frames[camera],
                 self.classes,
-                self.areas.get(source),
+                self.areas.get(camera),
                 self.outlined,
-                tracker=self.class_trackers.get(source),
+                tracker=self.class_trackers.get(camera),
             )
-            for source, result in zip(sources, results, strict=True)
+            for camera, result in zip(cameras, results, strict=True)
         }
         mapping_ms = (perf_counter() - predicted) * 1000
         elapsed_ms = (perf_counter() - started) * 1000
         logger.debug(
-            "%s time: %.1fms for %d frame(s), %.1fms/frame (%d active source(s)); "
+            "%s time: %.1fms for %d frame(s), %.1fms/frame (%d active camera(s)); "
             "SDK ms/frame=%s; result mapping=%.1fms; input shapes=%s",
             "Track" if self.tracking else "Predict",
             elapsed_ms,
@@ -514,7 +506,7 @@ def open_core_ml_shape(
 def open_detector(
     config: YoloConfig,
     onnx: OnnxConfig,
-    sources: tuple[str, ...],
+    cameras: tuple[str, ...],
     build_type: str,
     options: InferenceOptions,
     cache_directory: pathlib.Path,
@@ -541,7 +533,7 @@ def open_detector(
     with open_model(
         config,
         onnx,
-        len(sources),
+        len(cameras),
         build_type,
         options,
         cache_directory,
@@ -549,7 +541,7 @@ def open_detector(
         engines,
     ) as loaded:
         detector = YoloDetector(
-            loaded, config, sources, options, areas, outlined, prepare_shape
+            loaded, config, cameras, options, areas, outlined, prepare_shape
         )
         try:
             yield detector

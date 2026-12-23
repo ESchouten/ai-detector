@@ -1,15 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, symlink } from 'node:fs/promises';
 import path from 'node:path';
-import { isValiError } from 'valibot';
 import { ConfigurationError } from '../../configuration.ts';
 import type { ImportStatus, ImportSummary } from '../../installation-import.ts';
-import { STAGES, type Configuration } from '../../schema.ts';
-import type { ConfigurationStore } from '../configuration/store.ts';
+import { STAGES, type Config } from '../../schema.ts';
+import { isEmptySetup, type ConfigurationStore } from '../configuration/store.ts';
 import { readJson, writeJson } from '../json-file.ts';
 import { serialQueue } from '../serial.ts';
 import { webLog } from '../web-log.ts';
-import { readLegacyConfiguration } from './configuration.ts';
+import { readInstallation } from './configuration.ts';
 import {
 	availableSpace,
 	collectFiles,
@@ -23,7 +22,7 @@ import {
 
 interface ImportJob {
 	summary: ImportSummary;
-	document: Configuration;
+	config: Config;
 	files: ImportFile[];
 	settings: ImportFile[];
 	keepRecordings?: boolean;
@@ -102,20 +101,25 @@ export class InstallationImport {
 			await this.requireEmptySetup();
 			await mkdir(this.destination, { recursive: true });
 			const source = await sourceDirectory(input, this.destination);
-			const { document, files: references, notes } = await readLegacyConfiguration(source);
+			const { config, files: references, notes } = await readInstallation(source);
 			const [recordings, presets, files, settings] = await Promise.all([
 				collectFiles(source, 'detections'),
 				collectFiles(source, 'presets'),
 				Promise.all(references.map(fileInfo)),
 				this.settingsFiles(source)
 			]);
-			const allFiles = [...recordings, ...presets, ...files];
+			// A file that the settings name can be in one of the folders.
+			const allFiles = [
+				...new Map(
+					[...files, ...recordings, ...presets].map((file) => [file.relative, file])
+				).values()
+			];
 			const summary: ImportSummary = {
 				id: randomUUID(),
 				source,
 				destination: this.destination,
-				cameras: document.app.streams.length,
-				detectors: document.config.detectors.length,
+				cameras: Object.keys(config.cameras).length,
+				detectors: Object.keys(config.detectors).length,
 				recordings: recordings.filter(isRecording).length,
 				bytes: allFiles.reduce((total, file) => total + file.bytes, 0),
 				recordingBytes: recordings.reduce((total, file) => total + file.bytes, 0),
@@ -124,7 +128,7 @@ export class InstallationImport {
 			await this.requireAvailableFolders(allFiles);
 			await rm(this.staging, { recursive: true, force: true });
 			await mkdir(this.staging, { mode: 0o700 });
-			this.job = { summary, document, files: allFiles, settings };
+			this.job = { summary, config, files: allFiles, settings };
 			await writeJson(this.manifest, this.job);
 			this.status = { phase: 'ready', summary, copiedBytes: 0, totalBytes: summary.bytes };
 			return summary;
@@ -163,8 +167,7 @@ export class InstallationImport {
 	}
 
 	private async requireEmptySetup(): Promise<void> {
-		const { config, app } = await this.configuration.read();
-		if (config.detectors.length || app.streams.length || app.telegrams.length || app.llms.length)
+		if (!isEmptySetup(await this.configuration.read()))
 			throw new ConfigurationError(
 				'This application already has a setup. Import is available before adding cameras or detectors.'
 			);
@@ -191,7 +194,7 @@ export class InstallationImport {
 		for (const file of job.settings) await verifySource(file);
 		if (!job.publishing) await this.stage(job);
 		this.status.message = 'Saving your setup…';
-		await this.configuration.initialize(job.document, () => this.publish(job), job.publishing);
+		await this.configuration.initialize(job.config, () => this.publish(job), job.publishing);
 		// Remove the private manifest (which contains configuration credentials) after commit.
 		await rm(this.staging, { recursive: true, force: true });
 		this.job = undefined;
@@ -264,7 +267,7 @@ function isRecording(file: ImportFile): boolean {
 }
 
 export function importError(error: unknown): string {
-	if (error instanceof ConfigurationError || isValiError(error)) return error.message;
+	if (error instanceof ConfigurationError) return error.message;
 	const code = (error as NodeJS.ErrnoException).code;
 	if (code === 'ENOENT')
 		return 'The old folder or a file could not be found. Connect the drive and choose the folder again.';

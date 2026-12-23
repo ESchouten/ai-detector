@@ -6,18 +6,16 @@ import type { CameraRuntimeStatus, RuntimeStatus } from '../src/lib/runtime.ts';
 
 const camera: CameraRuntimeStatus = {
 	id: 'camera-1',
-	label: 'Barn',
-	sourceKey: 'source-1',
+	name: 'Barn',
 	state: 'monitoring',
 	lastFrameAt: null
 };
 const runtime: RuntimeStatus = {
-	managed: true,
 	phase: 'running',
 	message: 'Monitoring 2 cameras.',
 	dataDirectory: '/data',
 	readiness: 'monitoring',
-	cameras: [camera, { ...camera, id: 'camera-2', label: 'Yard' }]
+	cameras: [camera, { ...camera, id: 'camera-2', name: 'Yard' }]
 };
 const scope = { stale: false, configured: true };
 
@@ -118,7 +116,7 @@ test('a detector that keeps stopping is a problem in every step of its next atte
 	);
 });
 
-test('a lost connection outranks the last known state; missing detectors and external detectors are not alarms', () => {
+test('a lost connection outranks the last known state; missing detectors are not alarms', () => {
 	const stale = monitoringSummary(runtime, { stale: true, configured: true });
 	assert.deepEqual([stale.label, stale.attention, stale.action], ['Connection lost', true, null]);
 	const viewing = monitoringSummary(
@@ -126,14 +124,6 @@ test('a lost connection outranks the last known state; missing detectors and ext
 		{ stale: false, configured: false }
 	);
 	assert.deepEqual([viewing.label, viewing.attention], ['Live view only', false]);
-	const external = monitoringSummary(
-		{ ...runtime, managed: false, phase: 'stopped', readiness: 'idle', cameras: [] },
-		scope
-	);
-	assert.deepEqual(
-		[external.label, external.attention, external.action],
-		['Runs separately', false, null]
-	);
 });
 
 test('camera badges distinguish connection, processing and recording problems', () => {
@@ -172,10 +162,6 @@ test('paused and unknown status never claim monitoring or an old camera failure'
 		tone: 'neutral'
 	});
 	assert.equal(cameraStatusBadge(camera, runtime, true).label, 'Status unavailable');
-	assert.equal(
-		cameraStatusBadge(camera, { ...runtime, managed: false }, false).label,
-		'Status unavailable'
-	);
 	assert.equal(
 		cameraStatusBadge(undefined, { ...runtime, readiness: 'preparing' }, false).label,
 		'Preparing'

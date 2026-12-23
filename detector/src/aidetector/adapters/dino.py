@@ -27,8 +27,7 @@ from pydantic import ValidationError
 from aidetector.adapters.exporters.disk import category
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.images import Image, decode_jpeg, observation_image
-from aidetector.application.ports import camera_id
-from aidetector.configuration import DinoConfig, DiskConfig
+from aidetector.configuration.detectors import DinoConfig, DiskConfig
 from aidetector.contract.recordings import EventMetadata
 from aidetector.domain.models import (
     BoundingBox,
@@ -184,7 +183,7 @@ class DinoValidator:
         positive: list[Vector] = []
         negative: list[Vector] = []
         seen: set[str] = set()
-        camera = camera_id(event.source)
+        camera = event.camera
         assert self.model is not None
         folders = {self.archive / category(disk, event) for disk in self.disks}
         for path, meta in _records(folders, event.start):

@@ -2,32 +2,79 @@
 
 What someone replacing an older detector, or reading its files from other software, needs to know or do. Changes that need no action are in the Git history, not here.
 
+## Settings of version 1.0
+
+`config.json` now holds everything a person sets, with cameras, recipients and AI connections each told once and used by their ID; the [configuration guide](../config/README.md#how-configjson-is-laid-out) shows how. The application converts the settings of version 1.0 when it starts. Nothing needs to be done, but going back to an earlier version means putting the copies ending in `.version-1.0` back.
+
+A detector that runs without the application refuses the old form. Start from what `--init-config` writes, or convert the file:
+
+| Version 1.0 | Now |
+| --- | --- |
+| `"detectors": [{ … }]` | `"detectors": { "mounting": { … } }`, each under an ID of your choice |
+| `detection.source` | An entry of `cameras` with that `source`, whose ID the detector lists under `cameras` |
+| `detection.areas.<source>` | `area` with that camera, in the detector's `cameras` |
+| `exporters.telegram` with `token`, `chat`, `quiet` | An entry of `recipients`, named in `exporters.telegram[].recipient` |
+| `vlm` with `model`, `key`, `url`, `headers` | An entry of `ai_connections`, named in `vlm[].connection`; an entry whose `key` was null gets none and is not asked |
+| A webhook to ntfy made by **Connect ntfy** | `alarm.topic`, and `exporters.alarm: true` |
+
+So this file of version 1.0:
+
+```json
+{
+  "detectors": [
+    {
+      "detection": { "source": "rtsp://192.168.1.20/stream", "interval": 1 },
+      "yolo": { "model": "yolo11n.pt" },
+      "exporters": { "disk": {}, "telegram": { "token": "123:abc", "chat": "456" } }
+    }
+  ]
+}
+```
+
+becomes:
+
+```json
+{
+  "cameras": { "de5191ff1518": { "source": "rtsp://192.168.1.20/stream" } },
+  "recipients": { "farmer": { "token": "123:abc", "chat": "456" } },
+  "detectors": {
+    "people": {
+      "cameras": { "de5191ff1518": {} },
+      "detection": { "interval": 1 },
+      "yolo": { "model": "yolo11n.pt" },
+      "exporters": { "disk": {}, "telegram": { "recipient": "farmer" } }
+    }
+  }
+}
+```
+
+A camera's ID is what its recordings are kept under. Those of version 1.0 carry the first 12 characters of the SHA-256 of its address, as in `metadata.json`: use them as the ID to keep the recordings with the camera.
+
 ## Recordings with local checks
 
 Readers of `metadata.json` should allow an optional `dino` object, with the local check's decision, its `rule` and one entry per judged box in `samples`. Readers of an export ZIP should allow an optional `dino-evaluation.json` at its root. The folders on disk and in the ZIP are unchanged. See [recording exports](../web/README.md#recordings).
 
 ## What stays compatible
 
-- `config.json` keeps its top-level `detectors`, `onnx` and `health`, and gains an optional `individuals`. Sources, VLM configurations, model names and exporters accept one value or a list.
+- Settings of version 1.0 are [converted](#settings-of-version-10) by the application. Questions, model names and exporters accept one value or a list.
 - Archives stay readable: `detections/<category>/<stage>/<timestamp>/` with `best.jpg`, `clean.jpg`, an optional `video.mp4` and `metadata.json` with its existing required fields.
-- Runtime data lives outside the installed program. An upgrade does not rewrite configuration or recordings.
+- Runtime data lives outside the installed program. An upgrade does not rewrite recordings, and keeps the settings it converts.
 - Docker, macOS, Windows CUDA and Windows ML builds remain supported. Whether a GPU provider actually runs can only be checked on that hardware.
 
 ## Configuration written for an earlier detector
 
 Run `--check-config` against the saved file and correct what it reports. These are deliberate differences from earlier releases:
 
-- Configuration is validated before anything starts and is never repaired or rewritten. Unknown options are errors; remove `yolo.strategy`, which never had an effect.
+- The detector validates its configuration before anything starts and never repairs or rewrites it. Unknown options are errors; remove `yolo.strategy`, which never had an effect.
 - Nothing creates a configuration implicitly. A missing file is an error; `--init-config` writes a template and refuses to overwrite.
 - `frames_min` defaults to `3` on every platform. Set `6` explicitly to keep the old CUDA default. It counts matching observations in an event; they need not be consecutive. Delivery also requires that many observations with a class outside cooldown. Observations containing only classes still in cooldown cannot qualify a new alert, and another class's alert does not restart their cooldown.
-- Verification is switched by `key` alone. A null or omitted key turns an entry off and no longer falls back to credentials from the environment; `""` selects an unauthenticated local service. Add the key to every verifier that should keep running.
+- Verification is switched by `connection` alone. A question without one is not asked, and nothing falls back to credentials from the environment. A connection without a `key` is an unauthenticated local service.
 - A verifier must answer exactly `{"detected": true}` or `{"detected": false}`. Custom providers and fixtures that return `confidence` or `reasoning` are rejected.
 - Failed verification is its own outcome. It does not send ordinary Telegram or webhook notifications; disk may keep the event under `unvalidated` with `validation_error`.
 - Disk `directory` is one category name under `detections/`, such as `mounts`. Move an old absolute output root to `--data-dir` and choose a category name.
 - Put finite files and live streams in separate detector definitions. Unsupported URL schemes, missing hosts, out-of-range ports and HTTP image URLs fail the check instead of reconnecting forever.
 - Relative media and model paths resolve against the configuration's folder. Output goes there or to `--data-dir`; downloaded models go to its `models/` folder.
 - Python 3.12 or newer is required. [`.python-version`](.python-version) pins the version used for development, CI and native builds.
-- The generated schema names follow the Python classes: tools that refer to `$defs` directly use `SourceConfig` and `TelegramConfig`.
 
 ## Files other software reads
 
@@ -66,7 +113,7 @@ GPU inference and TensorRT are checked on a Jetson Orin Nano with JetPack 7.2 an
 
 ## Upgrade steps
 
-1. Keep the current executable or container available, and copy `config.json`.
+1. Keep the current executable or container available, and copy `config.json` and `app.json`.
 2. Check the saved configuration with the replacement. Correct only what it reports.
 3. Run a recording into a separate data folder and compare how events are grouped and delivered.
 4. Stop the old detector before starting the replacement on the same output folder. Never run two versions against one live folder.

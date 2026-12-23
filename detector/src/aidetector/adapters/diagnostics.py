@@ -1,5 +1,6 @@
 """Useful startup context and bounded log files, without dumping configuration secrets."""
 
+import hashlib
 import json
 import logging
 import os
@@ -7,15 +8,15 @@ import platform
 import re
 import ssl
 import sys
-from collections.abc import Generator
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from importlib.metadata import PackageNotFoundError, version
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from aidetector.application.ports import camera_id, source_key
-from aidetector.configuration import Config, DetectorConfig, source_kind
+from aidetector.configuration.common import source_kind
+from aidetector.configuration.settings import Config
 
 logger = logging.getLogger(__name__)
 _URL = re.compile(r"(?:https?|rtsps?|tcp|udp)://[^\s\"'<>]+", re.IGNORECASE)
@@ -43,17 +44,20 @@ def resource_label(value: str) -> str:
 
 
 def _secrets(config: Config) -> tuple[str, ...]:
-    values: set[str] = set()
-    headers: list[dict[str, str]] = []
-    for detector in config.detectors:
-        values.update(verifier.key for verifier in detector.vlm if verifier.key)
-        headers.extend(verifier.headers for verifier in detector.vlm)
-        values.update(exporter.token for exporter in detector.exporters.telegram)
-        values.update(
-            exporter.token for exporter in detector.exporters.webhook if exporter.token
-        )
+    connections = config.ai_connections.values()
+    values = {
+        *(connection.key or "" for connection in connections),
+        *(recipient.token for recipient in config.recipients.values()),
+    }
+    headers = [connection.headers for connection in connections]
+    for detector in config.detectors.values():
         for exporter in detector.exporters.webhook:
+            values.add(exporter.token or "")
             headers.append(exporter.headers or {})
+    if config.alarm is not None:
+        values.add(config.alarm.topic)
+    if config.providers.agrigate is not None:
+        values.add(config.providers.agrigate.token or "")
     if config.health is not None:
         headers.append(config.health.headers or {})
     for fields in headers:
@@ -157,21 +161,20 @@ def log_environment() -> None:
 
 
 def log_detector_configuration(
-    index: int, settings: DetectorConfig, sources: tuple[str, ...]
+    config: Config, detector: str, addresses: Mapping[str, str]
 ) -> None:
+    settings = config.detectors[detector]
     # Explicit inclusion keeps future credential fields out of support logs.
     summary = {
-        "sources": [
+        "cameras": [
             {
-                "id": camera_id(source),
-                "kind": source_kind(source),
-                "address": resource_label(source),
+                "id": camera,
+                "kind": source_kind(address),
+                "address": resource_label(address),
             }
-            for source in sources
+            for camera, address in addresses.items()
         ],
-        "capture": settings.detection.model_dump(
-            include={"interval", "frames_width", "frame_retention"}
-        ),
+        "capture": settings.detection.model_dump(),
         "yolo": None
         if settings.yolo is None
         else {
@@ -189,20 +192,19 @@ def log_detector_configuration(
                 }
             ),
             "model": resource_label(settings.yolo.model),
-            "model_id": source_key(settings.yolo.model)[:16],
+            "model_id": hashlib.sha256(settings.yolo.model.encode()).hexdigest()[:16],
         },
-        "verification_enabled": bool(settings.active_vlm),
         "verification": [
             {
-                "enabled": verifier.key is not None,
                 "models": [
                     resource_label(model) if "://" in model else model
-                    for model in verifier.model
+                    for model in connection.model
                 ],
-                **verifier.model_dump(include={"strategy", "timeout", "attempts"}),
+                **question.model_dump(include={"strategy", "timeout", "attempts"}),
             }
-            for verifier in settings.vlm
+            for question, connection in config.questions(settings)
         ],
+        "alarm": settings.exporters.alarm,
         "destinations": {
             kind: [
                 exporter.model_dump(
@@ -210,8 +212,8 @@ def log_detector_configuration(
                         "confidence",
                         "export_rejected",
                         "strategy",
+                        "recipient",
                         "alert_every",
-                        "quiet",
                         "timeout",
                         "include_image",
                         "include_video",
@@ -225,6 +227,4 @@ def log_detector_configuration(
             for kind in ("disk", "telegram", "webhook")
         },
     }
-    logger.info(
-        "Detector-%d configuration: %s", index, json.dumps(summary, sort_keys=True)
-    )
+    logger.info("%s configuration: %s", detector, json.dumps(summary, sort_keys=True))

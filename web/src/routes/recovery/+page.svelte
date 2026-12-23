@@ -30,8 +30,8 @@
 		</form>
 	{:else}
 		<p class="rounded-xl border bg-card px-4 py-3 text-sm leading-relaxed">
-			No valid recovery snapshot is available. Restore config.json and app.json from your settings
-			backup, or ask for help using the diagnostics download.
+			No valid recovery snapshot is available. Restore config.json from your settings backup, or ask
+			for help using the diagnostics download.
 		</p>
 	{/if}
 	<div class="flex flex-wrap gap-3">

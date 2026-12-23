@@ -4,11 +4,10 @@ import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { plural } from '../format.ts';
 import type { RuntimeStatus } from '../runtime.ts';
-import * as v from 'valibot';
 import { normalizeConfig } from '../configuration.ts';
-import { appSchema, type AppConfig, type LlmConnection } from '../schema.ts';
+import type { AiConnection, Config } from '../schema.ts';
 import { readJson } from './json-file.ts';
-import { monitoringEnabled, setMonitoringEnabled } from './installation-notes.ts';
+import { installationNotes, setMonitoringEnabled } from './installation-notes.ts';
 import { DetectorLog, sanitizeTextForLogs as redact } from './logs.ts';
 import type { DetectorCommand } from './nvidia-runtime.ts';
 import { DetectorPreparation, type DetectorOptions } from './detector-preparation.ts';
@@ -32,7 +31,7 @@ export class ManagedDetector {
 	/** Whether monitoring resumes with the application: `monitoring` in app.json. */
 	private enabled = false;
 	private state: RuntimeStatus;
-	private readonly appPath: string;
+	private readonly notes: string;
 	private readonly preparation: DetectorPreparation;
 	private readonly options: DetectorOptions;
 	private progress = new RuntimeProgress();
@@ -42,12 +41,11 @@ export class ManagedDetector {
 	constructor(options: DetectorOptions) {
 		this.options = options;
 		this.log = new DetectorLog(options.dataDirectory);
-		this.appPath = path.join(options.dataDirectory, 'app.json');
+		this.notes = path.join(options.dataDirectory, 'app.json');
 		this.preparation = new DetectorPreparation(options, this.log, (message) => {
 			this.state.message = message;
 		});
 		this.state = {
-			managed: true,
 			phase: 'stopped',
 			message: 'Ready to set up your camera.',
 			dataDirectory: options.dataDirectory,
@@ -98,20 +96,15 @@ export class ManagedDetector {
 		return this.enabled || this.state.phase === 'checking';
 	}
 
-	async refreshMetadata(): Promise<void> {
-		this.progress.updateMetadata(await this.readApp());
-	}
-
-	/** Camera and detector names; until app.json is readable, the status shows its own names. */
-	private async readApp(): Promise<AppConfig> {
-		const parsed = v.safeParse(appSchema, (await readJson(this.appPath)) ?? {});
-		return parsed.success ? parsed.output : v.parse(appSchema, {});
+	/** Names can change while the detector runs on. */
+	rename(config: Config): void {
+		this.progress.rename(config);
 	}
 
 	initialize(): Promise<void> {
 		const signal = this.startup.signal;
 		return this.enqueue(async () => {
-			this.enabled = await monitoringEnabled(this.appPath);
+			this.enabled = (await installationNotes(this.notes)).monitoring === true;
 			if (this.enabled) {
 				await this.log.resume();
 				await this.startChild(signal, true);
@@ -119,11 +112,11 @@ export class ManagedDetector {
 		});
 	}
 
-	validate(config: unknown, signal?: AbortSignal): Promise<void> {
+	validate(config: Config, signal?: AbortSignal): Promise<void> {
 		return this.preparation.validate(config, signal);
 	}
-	testLlm(connection: LlmConnection, signal?: AbortSignal): Promise<void> {
-		return this.preparation.testLlm(connection, signal);
+	testConnection(connection: AiConnection, signal?: AbortSignal): Promise<void> {
+		return this.preparation.testConnection(connection, signal);
 	}
 
 	start(): Promise<void> {
@@ -156,16 +149,14 @@ export class ManagedDetector {
 			message: 'Checking this computer…'
 		};
 		try {
-			const saved = await readJson(path.join(this.options.dataDirectory, 'config.json'));
-			if (!saved) throw new SetupError('Add a camera and choose what to detect first.');
-			const config = normalizeConfig(saved);
+			const config = await this.settings();
 			await this.validate(config, signal);
-			this.progress.configure(config, await this.readApp(), this.options.dataDirectory);
+			this.progress.configure(config);
 			signal.throwIfAborted();
 			const command = await this.preparation.command(config, signal);
 			signal.throwIfAborted();
 			this.enabled = true;
-			await setMonitoringEnabled(this.appPath, true);
+			await setMonitoringEnabled(this.notes, true);
 			signal.throwIfAborted();
 			this.launch(command, signal);
 		} catch (error) {
@@ -177,6 +168,14 @@ export class ManagedDetector {
 				if (this.enabled) this.scheduleRestart(signal);
 			}
 		}
+	}
+
+	private async settings(): Promise<Config> {
+		const saved = await readJson(path.join(this.options.dataDirectory, 'config.json'));
+		const config = saved ? normalizeConfig(saved) : undefined;
+		if (!config || !Object.keys(config.detectors).length)
+			throw new SetupError('Add a camera and choose what to detect first.');
+		return config;
 	}
 
 	private launch(command: DetectorCommand, signal: AbortSignal): void {
@@ -325,7 +324,7 @@ export class ManagedDetector {
 			this.log.append(`${new Date().toISOString()} Stop requested: ${reason}\n`);
 			if (disable) this.enabled = false;
 			try {
-				if (disable) await setMonitoringEnabled(this.appPath, false);
+				if (disable) await setMonitoringEnabled(this.notes, false);
 			} finally {
 				try {
 					await this.stopChild();

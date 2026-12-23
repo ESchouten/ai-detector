@@ -24,7 +24,7 @@ from aidetector.adapters.individuals.scoring import (
     Vectors,
 )
 from aidetector.adapters.individuals.visits import Visit, Word
-from aidetector.configuration import VisitConfig
+from aidetector.configuration.individuals import VisitConfig
 from aidetector.domain.models import BoundingBox, Observation, Place
 
 Point = tuple[float, float]

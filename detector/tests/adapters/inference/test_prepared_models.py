@@ -7,7 +7,8 @@ from aidetector.adapters.inference import prepared_models
 from aidetector.adapters.inference.export_settings import core_ml_shape
 from aidetector.adapters.inference.onnx import InferenceOptions
 from aidetector.adapters.inference.prepared_models import prepare_core_ml, prepare_onnx
-from aidetector.configuration import OnnxConfig, YoloConfig
+from aidetector.configuration.detectors import YoloConfig
+from aidetector.configuration.settings import OnnxConfig
 from tests.support.onnx_model import write_detection_model
 
 

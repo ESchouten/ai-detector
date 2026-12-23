@@ -22,7 +22,7 @@ export interface WatchStretch {
 
 export interface CameraHistory {
 	id: string;
-	label: string;
+	name: string;
 	stretches: WatchStretch[];
 	detections: Detection[];
 }

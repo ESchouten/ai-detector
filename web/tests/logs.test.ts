@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { DetectorLog, readLogTail, sanitizeTextForLogs } from '../src/lib/server/logs.ts';
+import { DetectorLog, sanitizeTextForLogs } from '../src/lib/server/logs.ts';
 import { searchLog } from '../src/lib/log-search.ts';
 import { temporaryDirectory } from './support/files.ts';
 
@@ -48,16 +48,17 @@ test('search keeps multiline error details and is literal, case insensitive and 
 	assert.equal(searchLog(text, ' '), text);
 });
 
-test('missing logs are empty, existing Python logs are bounded, and invalid paths stay visible', async (t) => {
+test('a log that is not there is empty, and only the end of a long one is read', async (t) => {
 	const directory = await temporaryDirectory(t, 'detector-log-read-');
-	const file = path.join(directory, 'detector.log');
-	assert.equal(await readLogTail(file), '');
-	await writeFile(file, 'x'.repeat(600000) + '\nFinal error\n');
-	const text = await readLogTail(file);
+	assert.equal(await new DetectorLog(directory).read(), '');
+	await mkdir(path.join(directory, 'logs'));
+	await writeFile(
+		path.join(directory, 'logs', 'application.log'),
+		'x'.repeat(600000) + '\nFinal error\n'
+	);
+	const text = await new DetectorLog(directory).read();
 	assert.ok(text.length <= 512 * 1024);
 	assert.ok(text.endsWith('Final error\n'));
-	// Node rejects null bytes before accessing the OS; directory errors vary by platform.
-	await assert.rejects(readLogTail(`${file}\0`), { code: 'ERR_INVALID_ARG_VALUE' });
 });
 
 test('runtime diagnostics redact both stream and HTTP credentials', () => {

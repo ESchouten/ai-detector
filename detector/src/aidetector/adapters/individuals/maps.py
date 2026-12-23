@@ -26,8 +26,7 @@ from aidetector.adapters.individuals.views import (
     views,
 )
 from aidetector.adapters.media.images import shrink_image
-from aidetector.application.ports import camera_id, source_key
-from aidetector.configuration import CamerasConfig
+from aidetector.configuration.individuals import FloorConfig
 from aidetector.contract.individuals import CameraView, FloorMap
 from aidetector.domain.models import Observation
 
@@ -118,7 +117,7 @@ class Maps:
 
     def __init__(
         self,
-        rules: CamerasConfig,
+        rules: FloorConfig,
         kept: Collection[tuple[FloorMap, Image | None]],
     ):
         self._size = rules.size
@@ -130,14 +129,13 @@ class Maps:
         self._empty.setdefault(source, EmptyFloor()).look(observation)
 
     def forget(self, one: str, other: str) -> None:
-        """Two cameras, by their source keys, no longer share a floor: one was
-        moved, and sees another now."""
+        """Two cameras no longer share a floor: one was moved, and sees another
+        now."""
         self._kept = [
             kept for kept in self._kept if not {one, other} <= kept[0].cameras.keys()
         ]
-        for source in list(self._empty):
-            if source_key(source) in (one, other):
-                del self._empty[source]
+        for camera in (one, other):
+            self._empty.pop(camera, None)
 
     def draw(
         self,
@@ -171,7 +169,7 @@ class Maps:
                 for (one, other), rows in met.items()
                 if one in group
             }
-            names = set(map(source_key, group))
+            names = set(group)
             drawn, before = next(
                 (kept for kept in self._kept if names <= kept[0].cameras.keys()),
                 (None, None),
@@ -191,7 +189,7 @@ class Maps:
                 if not self._right(found, shared, MIDDLE * self._size):
                     logger.info(
                         "No map of cameras %s: none fits what they show",
-                        ", ".join(map(camera_id, group)),
+                        ", ".join(group),
                     )
                     continue
                 hung = {
@@ -264,7 +262,7 @@ def _straight(picture: Image) -> Numbers:
 
 
 def _views(drawn: FloorMap, sources: Iterable[str]) -> dict[str, Numbers]:
-    return {source: _numbers(drawn.cameras[source_key(source)]) for source in sources}
+    return {source: _numbers(drawn.cameras[source]) for source in sources}
 
 
 def _numbers(view: CameraView) -> Numbers:
@@ -306,9 +304,9 @@ def _laid(
     across, down = np.ptp(np.percentile(spots, [1, 99], axis=0), axis=0)
     turn = 0.0 if across >= down else np.pi / 2
     looked = [
-        view[TURN] - hung[key].turn
+        view[TURN] - hung[source].turn
         for source, view in found.items()
-        if (key := source_key(source)) in hung
+        if source in hung
     ]
     if len(looked) == len(found):
         quarters = np.arange(4) * np.pi / 2
@@ -320,7 +318,7 @@ def _laid(
     right_bottom = np.maximum(high + AROUND, hang.max(0) + AROUND / 2)
     cameras = {}
     for (source, view), at in zip(found.items(), hang - left_top, strict=True):
-        cameras[source_key(source)] = _kept_view(
+        cameras[source] = _kept_view(
             np.array([*view[: HEIGHT + 1], *at, view[TURN] + turn])
         )
     width, height = (right_bottom - left_top).tolist()

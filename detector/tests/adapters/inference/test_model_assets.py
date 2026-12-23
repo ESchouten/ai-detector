@@ -19,9 +19,10 @@ from urllib3.exceptions import MaxRetryError, NameResolutionError
 from aidetector.adapters.inference.model_assets import resolve_model_path
 from aidetector.bootstrap import run_application
 from aidetector.cli import main
-from aidetector.configuration import Config
+from aidetector.configuration.settings import Config
 from tests.support.https import enable_https
 from tests.support.onnx_model import write_detection_model
+from tests.support.settings import watching
 from tests.support.status import status_records
 
 _CONNECT = socket.socket.connect
@@ -168,21 +169,17 @@ def test_startup_reports_actionable_download_failure_without_losing_its_cause(
     base, assets, _ = asset_server
     assets["/model.onnx?token=secret"] = Asset(b"unavailable", status=503)
     config = Config.model_validate(
-        {
-            "detectors": [
-                {
-                    "detection": {"source": "rtsp://camera.example.test/live"},
-                    "yolo": {"model": base + "/model.onnx?token=secret"},
-                }
-            ]
-        }
+        watching(
+            "rtsp://camera.example.test/live",
+            yolo={"model": base + "/model.onnx?token=secret"},
+        )
     )
     observations = []
     with pytest.raises(RuntimeError, match="download failed"):
         run_application(config, tmp_path, tmp_path, report_status=observations.append)
     failure = observations[-1]
     assert failure.kind == "preparation_failed"
-    assert failure.rule_id == "detector-1"
+    assert failure.detector == "detector-1"
     assert "HTTP 503" in failure.message
     assert "secret" not in repr(observations)
     assert all(event.kind != "ready" for event in observations)
@@ -211,12 +208,9 @@ def test_packaged_startup_downloads_over_https_with_bundled_or_custom_certificat
         json.dumps(
             {
                 "onnx": {"provider": "CPUExecutionProvider"},
-                "detectors": [
-                    {
-                        "detection": {"source": str(image)},
-                        "yolo": {"model": base + "/model.onnx", "imgsz": 64},
-                    }
-                ],
+                **watching(
+                    str(image), yolo={"model": base + "/model.onnx", "imgsz": 64}
+                ),
             }
         )
     )

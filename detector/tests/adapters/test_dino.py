@@ -12,8 +12,7 @@ from aidetector.adapters.exporters.archive_metadata import event_metadata
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.delivery import EventDelivery
 from aidetector.application.pipeline import VerificationPipeline
-from aidetector.application.ports import camera_id
-from aidetector.configuration import DetectorConfig, DinoConfig, DiskConfig
+from aidetector.configuration.detectors import DetectorConfig, DinoConfig, DiskConfig
 from aidetector.contract.recordings import EventMetadata
 from aidetector.domain.models import (
     BoundingBox,
@@ -163,7 +162,7 @@ def test_filter_requires_agreement_and_does_not_consume_cooldown(tmp_path):
     "change",
     [
         {"review": None, "validated": False},
-        {"camera": camera_id("next door")},
+        {"camera": "next door"},
         {"end": NOW.isoformat()},
         {"event_id": f"{1:032x}"},
     ],
@@ -417,7 +416,7 @@ def test_live_comparison_uses_normalised_onnx_embeddings_and_skips_broken_refs(
 def test_dino_requires_detector_boxes():
     with pytest.raises(ValueError, match="YOLO detection boxes"):
         DetectorConfig.model_validate(
-            {"detection": {"source": "barn.mp4"}, "dino": {"model": "local.onnx"}}
+            {"cameras": {"barn": {}}, "dino": {"model": "local.onnx"}}
         )
 
 

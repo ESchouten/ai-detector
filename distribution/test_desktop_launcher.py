@@ -231,7 +231,7 @@ class LauncherTest(unittest.TestCase):
         data = self.data_folder()
         settings = data / "app.json"
         port = free_port()
-        settings.write_text(json.dumps({"language": "nl", "port": port}))
+        settings.write_text(json.dumps({"monitoring": False, "port": port}))
         process, log_path = self.start_without_port(data)
         wait_for(
             process, lambda: "AI Detector is ready" in log_path.read_text(), log_path
@@ -251,7 +251,7 @@ class LauncherTest(unittest.TestCase):
             moved = published_port(data)
             self.assertNotEqual(moved, port)
             self.assertEqual(
-                json.loads(settings.read_text()), {"language": "nl", "port": moved}
+                json.loads(settings.read_text()), {"monitoring": False, "port": moved}
             )
             with urllib.request.urlopen(
                 f"http://127.0.0.1:{moved}/", timeout=2

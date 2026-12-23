@@ -13,6 +13,8 @@ import { backupSettings } from '../src/lib/server/settings-backup.ts';
 import { zipDownload } from '../src/lib/server/zip-download.ts';
 import { ConfigurationStore } from '../src/lib/server/configuration/store.ts';
 import { InstallationImport } from '../src/lib/server/installation-import/service.ts';
+import { updateDevices } from '../src/lib/server/installation-notes.ts';
+import { writeJson } from '../src/lib/server/json-file.ts';
 import { settingsStore } from './support/configuration.ts';
 import { recordingMetadata, temporaryDirectory } from './support/files.ts';
 import { waitFor } from './support/timers.ts';
@@ -286,39 +288,27 @@ test('file errors reject the download instead of completing an incomplete ZIP', 
 test('settings backup preserves cameras, detector options and alerts, and imports into a new setup', async (t) => {
 	const { directory, files, store } = await settingsStore(t);
 	const source = 'rtsp://farmer:private-password@camera.example.test/live';
-	await writeFile(
-		files.config,
-		JSON.stringify({
-			detectors: [
-				{
-					detection: { source: [source], interval: 3 },
-					yolo: { model: 'yolo11n.pt' },
-					exporters: {
-						disk: [{ directory: 'activity' }],
-						telegram: [{ token: 'private-token', chat: '1234' }]
-					}
-				}
-			]
-		})
-	);
-	await writeFile(
-		files.app,
-		JSON.stringify({
-			streams: [{ id: 'barn', source, label: 'Barn' }],
-			detectors: [{ label: 'Activity' }],
-			telegrams: [{ label: 'Phone', token: 'private-token', chat: '1234' }]
-		})
-	);
-	const before = await readFile(files.config);
-	const expected = await store.read();
-	await store.updateDevices(() => [
+	await writeJson(files.config, {
+		cameras: { barn: { name: 'Barn', source } },
+		recipients: { phone: { name: 'Phone', token: 'private-token', chat: '1234' } },
+		detectors: {
+			activity: {
+				name: 'Activity',
+				cameras: { barn: {} },
+				detection: { interval: 3 },
+				yolo: { model: 'yolo11n.pt' },
+				exporters: { disk: { directory: 'activity' }, telegram: { recipient: 'phone' } }
+			}
+		}
+	});
+	await updateDevices(files.app, () => [
 		{ id: 'local-device', name: 'Phone', hash: 'device-hash', created: 1, expires: 9999999999999 }
 	]);
+	const before = await readFile(files.config);
+	const expected = await store.read();
 	const zipped = await unzip(await backupSettings(store, new Request('http://localhost/backup')));
-	assert.deepEqual(Object.keys(zipped).sort(), ['README.txt', 'app.json', 'config.json']);
-	assert.deepEqual(JSON.parse(Buffer.from(zipped['config.json']).toString()), expected.config);
-	assert.deepEqual(JSON.parse(Buffer.from(zipped['app.json']).toString()), expected.app);
-	assert.equal((await store.readDevices()).length, 1);
+	assert.deepEqual(Object.keys(zipped).sort(), ['README.txt', 'config.json']);
+	assert.deepEqual(JSON.parse(Buffer.from(zipped['config.json']).toString()), expected);
 	assert.match(Buffer.from(zipped['README.txt']).toString(), /Keep this ZIP private/);
 	assert.deepEqual(await readFile(files.config), before);
 	const extracted = path.join(directory, 'extracted');

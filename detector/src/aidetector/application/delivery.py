@@ -86,9 +86,7 @@ class EventDelivery:
                 logger.info("Exporting event to %s", destination.name)
                 destination.exporter.export(result)
                 self.report_status(
-                    StatusEvent(
-                        "delivery", event.source, destination_id=destination.name
-                    )
+                    StatusEvent("delivery", event.camera, destination=destination.name)
                 )
                 logger.info("Event delivered to %s", destination.name)
             except DeliveryError as error:
@@ -97,9 +95,9 @@ class EventDelivery:
                 self.report_status(
                     StatusEvent(
                         "delivery_failed",
-                        event.source,
+                        event.camera,
                         message="Delivery failed. Check the connection and see Logs for details.",
-                        destination_id=destination.name,
+                        destination=destination.name,
                     )
                 )
             except Exception as error:
@@ -147,7 +145,7 @@ class EventDelivery:
         self.report_status(
             StatusEvent(
                 "validation_failed" if failed else "validation",
-                event.source,
+                event.camera,
                 message="Validator unavailable. Check the connection in Validator and see Logs for details."
                 if failed
                 else None,

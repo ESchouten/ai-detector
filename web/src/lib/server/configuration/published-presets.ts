@@ -69,13 +69,10 @@ export function identityModels(individuals: IndividualsConfig | null | undefined
 	if (!individuals) return [];
 	const models = [
 		individuals.model,
-		individuals.pictures?.model,
-		...Object.values(individuals.providers?.readers ?? {}).flatMap(({ finder, reader }) => [
-			finder,
-			reader
-		])
+		individuals.pictures.model,
+		...Object.values(individuals.readers ?? {}).flatMap(({ finder, reader }) => [finder, reader])
 	];
-	return models.filter((item): item is string => typeof item === 'string' && item.length > 0);
+	return models.filter((item) => typeof item === 'string');
 }
 
 /** Where the detector caches a URL-named model under `<directory>/models/`, matching `model_assets.py`. */

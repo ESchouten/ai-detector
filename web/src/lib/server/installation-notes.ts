@@ -1,56 +1,94 @@
-import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import * as v from 'valibot';
+import { notedCamera } from './configuration/version-1-0.ts';
 import { readJson, writeJson } from './json-file.ts';
 import { serialQueue } from './serial.ts';
+import { webLog } from './web-log.ts';
 
-const queues = new Map<string, ReturnType<typeof serialQueue>>();
+const pairedDevice = v.object({
+	id: v.string(),
+	name: v.string(),
+	hash: v.string(),
+	created: v.number(),
+	expires: v.number()
+});
+/** A device that may open the dashboard. */
+export type PairedDevice = v.InferOutput<typeof pairedDevice>;
+
+/** A note that cannot be read is no note at all. */
+const optional = <T>(schema: v.GenericSchema<unknown, T>) =>
+	v.fallback(v.optional(schema), undefined);
 
 /**
- * One whole-file replacement at a time. The settings store and the detector launcher both
- * rewrite app.json; each holds this only for its own file work, never while waiting for the other.
- * The desktop runtime writes `port` before either of them starts.
+ * What app.json notes about this installation. Everything a person sets is in config.json; these
+ * stay with this computer, so a backup, an import and a recovery leave them alone.
  */
-export function exclusiveWrite<T>(file: string, operation: () => Promise<T>): Promise<T> {
-	const key = path.resolve(file);
-	const queue = queues.get(key) ?? serialQueue();
-	queues.set(key, queue);
-	return queue(operation);
+const notesSchema = v.object({
+	/** Whether monitoring resumes when the application starts. */
+	monitoring: optional(v.boolean()),
+	/** The cameras people were warned about, by ID, and since when each is not watched. */
+	outages: optional(v.record(v.string(), v.pipe(v.string(), v.isoTimestamp()))),
+	/** Where the desktop dashboard moved when another program had its port. */
+	port: optional(v.number()),
+	devices: optional(v.array(pairedDevice))
+});
+type Notes = v.InferOutput<typeof notesSchema>;
+
+async function readNotes(file: string): Promise<{ saved: object | null; notes: Notes }> {
+	const saved = await readJson<object>(file).catch((error) => {
+		if (!(error instanceof SyntaxError)) throw error;
+		webLog.warn('app.json is damaged. Connect remote browsers again.', error);
+		return null;
+	});
+	return { saved, notes: v.parse(v.fallback(notesSchema, {}), saved) };
 }
 
-/**
- * What app.json notes about this installation: `monitoring`, whether monitoring resumes when the
- * application starts, `outages`, the cameras people were warned about and since when, and
- * `port`, where the desktop dashboard moved when another program had its port. They stay with
- * this installation, like paired devices: the settings store carries them over untouched and
- * never exports, imports or recovers them.
- */
-export async function installationNotes(
-	appFile: string
-): Promise<{ monitoring?: unknown; outages?: unknown; port?: unknown }> {
-	const { monitoring, outages, port } = (await readJson<Record<string, unknown>>(appFile)) ?? {};
-	return { monitoring, outages, port };
+export async function installationNotes(file: string): Promise<Notes> {
+	return (await readNotes(file)).notes;
 }
 
-export async function monitoringEnabled(appFile: string): Promise<boolean> {
-	return (await installationNotes(appFile)).monitoring === true;
-}
+/** One replacement of the file at a time: the settings, the detector and pairing all make notes. */
+const enqueue = serialQueue();
 
-function note(appFile: string, key: 'monitoring' | 'outages', value: unknown): Promise<void> {
-	return exclusiveWrite(appFile, async () => {
-		const app = (await readJson<Record<string, unknown>>(appFile)) ?? {};
-		// Nothing to change; in particular, a new installation gets no settings file for "off".
-		if (isDeepStrictEqual(app[key], value)) return;
-		if (value === undefined) delete app[key];
-		else app[key] = value;
-		await writeJson(appFile, app);
+function note<Key extends keyof Notes>(
+	file: string,
+	key: Key,
+	change: (value: Notes[Key]) => Notes[Key]
+): Promise<void> {
+	return enqueue(async () => {
+		const { saved, notes } = await readNotes(file);
+		const value = change(notes[key]);
+		// Nothing to change; in particular, a new installation gets no file for "off".
+		if (isDeepStrictEqual(value, notes[key])) return;
+		// Settings of version 1.0 that could not be read yet are still beside the notes.
+		await writeJson(file, { ...saved, [key]: value });
 	});
 }
 
-export function setMonitoringEnabled(appFile: string, enabled: boolean): Promise<void> {
-	return note(appFile, 'monitoring', enabled ? true : undefined);
+export function setMonitoringEnabled(file: string, enabled: boolean): Promise<void> {
+	return note(file, 'monitoring', () => enabled || undefined);
 }
 
 /** Each camera people were warned about, with the moment it was last watched. */
-export function noteOutages(appFile: string, outages: Record<string, string>): Promise<void> {
-	return note(appFile, 'outages', Object.keys(outages).length ? outages : undefined);
+export function noteOutages(file: string, outages: Record<string, string>): Promise<void> {
+	return note(file, 'outages', () => (Object.keys(outages).length ? outages : undefined));
+}
+
+export function updateDevices(
+	file: string,
+	change: (devices: PairedDevice[]) => PairedDevice[]
+): Promise<void> {
+	return note(file, 'devices', (devices) => change(devices ?? []));
+}
+
+/** Leaves only the notes in the file, which held settings too up to version 1.0. */
+export function keepOnlyNotes(file: string): Promise<void> {
+	return enqueue(async () => {
+		const { outages, ...notes } = await installationNotes(file);
+		const noted = Object.entries(outages ?? {}).map(([id, since]) => [notedCamera(id), since]);
+		await writeJson(file, {
+			...notes,
+			...(noted.length && { outages: Object.fromEntries(noted) })
+		});
+	});
 }

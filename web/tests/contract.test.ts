@@ -10,8 +10,8 @@ import { temporaryDirectory } from './support/files.ts';
 const sighting = 'a'.repeat(32);
 
 test('a file of an earlier version gets what it lacks and loses what is no longer used', () => {
-	const exits = { 'rtsp://camera.local/barn': { 'Robot 1': { exit: [0.5, 0.4], windows: 12 } } };
-	assert.deepEqual(checked('exits', { version: 1, exits }).exits['rtsp://camera.local/barn'], {
+	const exits = { barn: { 'Robot 1': { exit: [0.5, 0.4], windows: 12 } } };
+	assert.deepEqual(checked('exits', { version: 1, exits }).exits.barn, {
 		'Robot 1': { exit: [0.5, 0.4], columns: 0, rows: 0, seen: null, times: 0, let_outs: [] }
 	});
 	assert.deepEqual(checked('names', { version: 1, names: { [sighting]: '412' } }), {

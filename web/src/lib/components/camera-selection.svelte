@@ -8,27 +8,24 @@
 	import AreaOutline from './area-outline.svelte';
 	import DetectionArea from './detection-area.svelte';
 	import { plural } from '$lib/format';
-	import { withArea, type Area, type Areas } from '$lib/detector-editor';
-	type Choice = { id: string; source: string; label: string };
+	import { withArea } from '$lib/detector-editor';
+	import type { Watched } from '$lib/schema';
+	type Choice = { id: string; name: string };
 	let {
 		cameras,
-		selected = $bindable(),
-		areas = $bindable(),
+		watched = $bindable(),
 		disabled = false
 	}: {
 		cameras: Choice[];
-		selected: string[];
-		/** The area each selected camera is watched in, by its source. */
-		areas: Areas | undefined;
+		/** The selected cameras, each with the area it is watched in if that is a part. */
+		watched: Watched;
 		disabled?: boolean;
 	} = $props();
-	const all = $derived(cameras.every((camera) => selected.includes(camera.source)));
+	const selected = $derived(cameras.filter(({ id }) => id in watched));
+	const all = $derived(selected.length === cameras.length);
 	let editing = $state<Choice>();
-	const areaOf = (camera: Choice): Area => (areas?.[camera.source] as Area | undefined) ?? [];
-	function select(chosen: string[]) {
-		selected = chosen;
-		for (const source of Object.keys(areas ?? {}))
-			if (!chosen.includes(source)) areas = withArea(areas, source, []);
+	function select(chosen: Choice[]) {
+		watched = Object.fromEntries(chosen.map(({ id }) => [id, watched[id] ?? {}]));
 	}
 </script>
 
@@ -39,31 +36,27 @@
 			<Field.Description>A camera can be watched by several detectors.</Field.Description>
 		</div>
 		{#if cameras.length > 1}
-			<Button
-				variant="outline"
-				size="sm"
-				{disabled}
-				onclick={() => select(all ? [] : cameras.map((camera) => camera.source))}
+			<Button variant="outline" size="sm" {disabled} onclick={() => select(all ? [] : cameras)}
 				>{all ? 'Clear selection' : 'Select all cameras'}</Button
 			>
 		{/if}
 	</div>
 	<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 		{#each cameras as camera (camera.id)}
-			{@const checked = selected.includes(camera.source)}
-			{@const area = areaOf(camera)}
+			{@const checked = camera.id in watched}
+			{@const area = watched[camera.id]?.area}
 			<div
 				class={[
 					'relative rounded-xl outline-2 outline-offset-2 transition-[outline-color]',
 					checked ? 'outline-primary' : 'outline-transparent'
 				]}
 			>
-				<CameraPicture id={camera.id} label={camera.label}>
+				<CameraPicture id={camera.id} label={camera.name}>
 					{#snippet overlay(size)}
-						{#if checked && area.length}<AreaOutline {area} {size} />{/if}
+						{#if area}<AreaOutline {area} {size} />{/if}
 					{/snippet}
 					{#snippet caption()}
-						<p class="min-w-0 truncate pl-8 text-sm font-medium">{camera.label}</p>
+						<p class="min-w-0 truncate pl-8 text-sm font-medium">{camera.name}</p>
 					{/snippet}
 				</CameraPicture>
 				<label
@@ -75,15 +68,11 @@
 						{checked}
 						class="size-5 border-white/70 bg-black/40"
 						onCheckedChange={(value) => {
-							select(
-								value
-									? [...selected, camera.source]
-									: selected.filter((source) => source !== camera.source)
-							);
+							select(cameras.filter(({ id }) => (id === camera.id ? value : id in watched)));
 						}}
 						{disabled}
 					/>
-					<span class="sr-only">{camera.label}</span>
+					<span class="sr-only">{camera.name}</span>
 				</label>
 				{#if checked}
 					<Button
@@ -94,8 +83,8 @@
 						onclick={() => (editing = camera)}
 					>
 						<SquareDashed data-icon="inline-start" aria-hidden="true" />
-						{area.length ? 'Part of the picture' : 'Whole picture'}
-						<span class="sr-only">· {camera.label}</span>
+						{area ? 'Part of the picture' : 'Whole picture'}
+						<span class="sr-only">· {camera.name}</span>
 					</Button>
 				{/if}
 			</div>
@@ -119,9 +108,9 @@
 			{@const camera = editing}
 			<DetectionArea
 				{camera}
-				area={areaOf(camera)}
+				area={watched[camera.id].area ?? []}
 				onDone={(area) => {
-					areas = withArea(areas, camera.source, area);
+					watched = withArea(watched, camera.id, area);
 					editing = undefined;
 				}}
 			/>

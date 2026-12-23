@@ -9,7 +9,7 @@ from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import DeliveryError
-from aidetector.configuration import DiskConfig
+from aidetector.configuration.detectors import DiskConfig
 from aidetector.domain.models import DetectionEvent, EventResult, ValidationStatus
 
 

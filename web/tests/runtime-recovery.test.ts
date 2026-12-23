@@ -2,15 +2,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { executable, managedDetector, monitoringRecords } from './support/detector.ts';
+import { executable, managedDetector, monitoringRecords, watchedBarn } from './support/detector.ts';
 import { mockTimeouts, realDelay, waitFor } from './support/timers.ts';
 import { ManagedDetector } from '../src/lib/server/managed-detector.ts';
-import { monitoringEnabled } from '../src/lib/server/installation-notes.ts';
+import { installationNotes } from '../src/lib/server/installation-notes.ts';
 import { readJson, writeJson } from '../src/lib/server/json-file.ts';
 
 const posixOnly = { skip: process.platform === 'win32' };
-const source = 'rtsp://camera.local/live';
-const config = { detectors: [{ detection: { source } }] };
 const keepsStopping =
 	'The detector keeps stopping unexpectedly (75). Restart this computer. If it keeps happening, download the diagnostics in Settings → Logs and ask for help.';
 
@@ -19,10 +17,10 @@ async function fixture(t: TestContext, extra = {}) {
 	mockTimeouts(t);
 	const options = {
 		failureExitCode: 75,
-		statusEvents: monitoringRecords(source),
+		statusEvents: monitoringRecords(),
 		...extra
 	};
-	await writeJson(path.join(directory, 'config.json'), config);
+	await writeJson(path.join(directory, 'config.json'), watchedBarn);
 	await writeJson(path.join(directory, 'fixture-options.json'), options);
 	await detector.start();
 	await waitFor(() => detector.status().readiness === 'monitoring');
@@ -52,8 +50,8 @@ test(
 		assert.notEqual(await pid(), originalPid);
 		assert.equal(await readFile(path.join(directory, 'flushed.txt'), 'utf8'), 'flushed');
 		assert.throws(() => process.kill(originalPid, 0), { code: 'ESRCH' });
-		assert.deepEqual(await readJson(path.join(directory, 'config.json')), config);
-		assert.equal(await monitoringEnabled(path.join(directory, 'app.json')), true);
+		assert.deepEqual(await readJson(path.join(directory, 'config.json')), watchedBarn);
+		assert.equal((await installationNotes(path.join(directory, 'app.json'))).monitoring, true);
 		const log = await detector.log.read();
 		assert.equal(log.match(/Restart requested: Optimized models are ready/g)?.length, 1);
 		assert.doesNotMatch(log, /ERROR|stopped unexpectedly|Restarting the detector in/);
@@ -74,7 +72,10 @@ for (const disable of [true, false]) {
 			assert.equal(await starts(), 1);
 			assert.equal(detector.status().phase, 'stopped');
 			assert.equal(await readFile(path.join(directory, 'flushed.txt'), 'utf8'), 'flushed');
-			assert.equal(await monitoringEnabled(path.join(directory, 'app.json')), !disable);
+			assert.equal(
+				(await installationNotes(path.join(directory, 'app.json'))).monitoring,
+				disable ? undefined : true
+			);
 		}
 	);
 }
@@ -99,8 +100,8 @@ test(
 		assert.match(await detector.log.read(), /Injected inference failure/);
 		assert.match(await detector.log.read(), /Restarting the detector/);
 		assert.ok(!(await detector.log.read()).includes('secret'));
-		assert.deepEqual(await readJson(path.join(directory, 'config.json')), config);
-		assert.equal(await monitoringEnabled(path.join(directory, 'app.json')), true);
+		assert.deepEqual(await readJson(path.join(directory, 'config.json')), watchedBarn);
+		assert.equal((await installationNotes(path.join(directory, 'app.json'))).monitoring, true);
 	}
 );
 
@@ -139,7 +140,7 @@ test(
 		now += 10 * 60 * 1000;
 		await writeJson(path.join(directory, 'fixture-options.json'), {
 			...options,
-			statusEvents: monitoringRecords(source, now)
+			statusEvents: monitoringRecords(now)
 		});
 		process.kill(await pid(), 'SIGUSR2');
 		await waitFor(() => detector.status().message.includes('Restarting monitoring in 2 seconds'));
@@ -224,7 +225,7 @@ test('a restart for new settings after a good run is not a stop in a row', posix
 	now += 6 * 3600 * 1000;
 	await writeJson(path.join(directory, 'fixture-options.json'), {
 		...options,
-		statusEvents: monitoringRecords(source, now)
+		statusEvents: monitoringRecords(now)
 	});
 	await detector.apply();
 	await waitFor(async () => (await starts()) === 6 && detector.status().readiness === 'monitoring');
@@ -270,7 +271,10 @@ for (const disable of [true, false]) {
 		assert.equal(detector.status().phase, 'stopped');
 		assert.equal(detector.status().readiness, 'idle');
 		assert.equal(detector.monitoring, !disable);
-		assert.equal(await monitoringEnabled(path.join(directory, 'app.json')), !disable);
+		assert.equal(
+			(await installationNotes(path.join(directory, 'app.json'))).monitoring,
+			disable ? undefined : true
+		);
 		t.mock.timers.tick(2100);
 		await realDelay(0);
 		assert.equal(await starts(), 1);
@@ -284,15 +288,15 @@ test(
 		const { detector, directory, pid, starts } = await fixture(t);
 		process.kill(await pid(), 'SIGUSR2');
 		await waitFor(() => detector.status().message.includes('Restarting monitoring'));
-		await writeJson(path.join(directory, 'config.json'), { detectors: [] });
+		await writeJson(path.join(directory, 'config.json'), { cameras: {}, detectors: {} });
 		t.mock.timers.tick(2000);
-		await waitFor(() => detector.status().message.includes('Add a detector'));
-		assert.match(detector.status().message, /Add a detector/);
+		await waitFor(() => detector.status().message.includes('Add a camera'));
+		assert.match(detector.status().message, /Add a camera/);
 		assert.match(detector.status().message, /Restarting monitoring in 4 seconds/);
 		assert.equal(detector.status().readiness, 'preparing');
 		assert.match(await detector.log.read(), /Injected inference failure/);
 		assert.equal(await starts(), 1);
-		await writeJson(path.join(directory, 'config.json'), config);
+		await writeJson(path.join(directory, 'config.json'), watchedBarn);
 		t.mock.timers.tick(4000);
 		await waitFor(() => detector.status().readiness === 'monitoring');
 		assert.equal(await starts(), 2);
@@ -356,11 +360,11 @@ test(
 		await detector.stop(false);
 		const reopened = new ManagedDetector({ executable, dataDirectory: directory });
 		try {
-			await writeJson(path.join(directory, 'config.json'), { detectors: [] });
+			await writeJson(path.join(directory, 'config.json'), { cameras: {}, detectors: {} });
 			await reopened.initialize();
 			assert.match(await reopened.log.read(), /Diagnostic from the previous application process/);
-			assert.match(reopened.status().message, /Add a detector.*Restarting monitoring/);
-			await writeJson(path.join(directory, 'config.json'), config);
+			assert.match(reopened.status().message, /Add a camera.*Restarting monitoring/);
+			await writeJson(path.join(directory, 'config.json'), watchedBarn);
 			t.mock.timers.tick(2000);
 			await waitFor(() => reopened.status().readiness === 'monitoring');
 			assert.equal(await starts(), 2);
@@ -391,7 +395,9 @@ test(
 		const { detector, directory, pid } = await fixture(t, { ignoreStop: true });
 		const childPid = await pid();
 		const stopped = assert.rejects(detector.stop(), /stopped unexpectedly/);
-		await waitFor(async () => !(await monitoringEnabled(path.join(directory, 'app.json'))));
+		await waitFor(
+			async () => !(await installationNotes(path.join(directory, 'app.json'))).monitoring
+		);
 		process.kill(childPid, 0); // Still draining: a web crash now must not restore enabled monitoring.
 		process.kill(childPid, 'SIGKILL');
 		await stopped;

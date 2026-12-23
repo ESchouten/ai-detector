@@ -26,7 +26,7 @@ export interface EventMetadata {
 	timestamp: string;
 	event_id: string | null;
 	/**
-	 * The camera's ID, as in the logs; never its address.
+	 * None in a recording of before version 1.0.
 	 */
 	camera: string | null;
 	validated: boolean | null;
@@ -200,7 +200,7 @@ export interface Given {
 	confirmed: boolean;
 }
 /**
- * places.json: per camera address and place, how its naming goes now.
+ * places.json: per camera and place, how its naming goes now.
  */
 export interface PlacesFile {
 	version: 1;
@@ -272,7 +272,7 @@ export interface SuspectSighting {
 	suggested: string;
 }
 /**
- * exits.json: per camera address and place, how far finding its exit is.
+ * exits.json: per camera and place, how far finding its exit is.
  * The web application takes one out to have it found again.
  */
 export interface ExitsFile {
@@ -473,23 +473,23 @@ export interface ReadCrop {
  */
 export interface LiveSession {
 	version: 1;
-	runId: string;
-	updatedAt: string;
+	run_id: string;
+	updated_at: string;
 	/**
 	 * The cameras whose pictures the detector shows: those it reads itself.
 	 */
 	pictures: string[];
 }
 /**
- * frames/<source key>.<detector>.json: what one detector found in one
+ * frames/<camera>.<detector>.json: what one detector found in one
  * picture of a camera.
  */
 export interface LiveFrame {
 	version: 1;
-	runId: string;
-	sourceKey: string;
-	ruleId: string;
-	publishedAt: string;
+	run_id: string;
+	camera: string;
+	detector: string;
+	published_at: string;
 	image: LiveImage;
 	boxes: LiveBox[];
 }
@@ -507,7 +507,7 @@ export interface LiveBox {
 	y2: number;
 	label: string | null;
 	confidence: number | null;
-	trackId: number | null;
+	track_id: number | null;
 	/**
 	 * Points around it, when the model segments and it is followed.
 	 */
@@ -534,7 +534,7 @@ export interface LiveCandidate {
 	score: number;
 }
 /**
- * leases/<source key>.json: until when someone looks at a camera. Only the
+ * leases/<camera>.json: until when someone looks at a camera. Only the
  * web application writes it.
  */
 export interface LiveLease {
@@ -542,7 +542,7 @@ export interface LiveLease {
 	/**
 	 * In seconds since 1970.
 	 */
-	expiresAt: number;
+	expires_at: number;
 }
 /**
  * A line of the detector's output after `STATUS_PREFIX`.
@@ -567,8 +567,8 @@ export interface StatusRecord {
 		| 'waiting_delivery'
 		| 'processing_resumed';
 	at: string;
-	sourceKey: string | null;
+	camera: string | null;
 	message: string | null;
-	ruleId: string | null;
-	destinationId: string | null;
+	detector: string | null;
+	destination: string | null;
 }

@@ -33,7 +33,7 @@ from numpy.typing import NDArray
 
 from aidetector.adapters.individuals.crops import SIDE_MAX, Image
 from aidetector.adapters.individuals.embedding import processor_session
-from aidetector.configuration import ReaderConfig
+from aidetector.configuration.individuals import ReaderConfig
 from aidetector.contract.individuals import ReadCrop, ReadRecord
 from aidetector.domain.models import BoundingBox
 

@@ -18,7 +18,7 @@ from typing import Protocol
 
 from aidetector.adapters.individuals.exits import ExitFinder, Point
 from aidetector.adapters.individuals.visits import Word
-from aidetector.configuration import DepartureConfig
+from aidetector.configuration.individuals import DepartureConfig
 from aidetector.contract.individuals import Given
 from aidetector.domain.models import Area, inside
 
@@ -31,7 +31,7 @@ Out = tuple[datetime, str, str]
 logger = logging.getLogger(__name__)
 # Seconds without its box after which a track near a place is forgotten. How
 # long it must be followed since it came over the exit to have come out, and
-# which word of the provider is about it, are `providers.departure` in the
+# which word of the provider is about it, are `individuals.places.departure` in the
 # configuration.
 FORGOTTEN = 30.0
 

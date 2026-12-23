@@ -1,5 +1,5 @@
 import type { CameraView, FloorMap, LiveBox } from './generated/contract.js';
-import { isIndividual, type CameraOverlayFrame } from './live-preview.ts';
+import { isIndividual, type LivePreviewFrame } from './live-preview.ts';
 
 /** The floor that cameras share, seen from above. */
 export interface BarnMap extends Omit<FloorMap, 'cameras' | 'places'> {
@@ -11,7 +11,7 @@ export interface BarnMap extends Omit<FloorMap, 'cameras' | 'places'> {
 
 export interface MappedCamera {
 	id: string;
-	label: string;
+	name: string;
 	view: CameraView;
 	/** Where individuals come out of a provider's place, as fractions of the camera's picture. */
 	exits: { name: string; at: Point }[];
@@ -68,17 +68,17 @@ function turned([x, y]: Point, angle: number): Point {
  * the nearer camera counting for more. One without a name is left out where another camera shows
  * someone, since that is mostly the same one.
  */
-export function whereabouts(map: BarnMap, frames: CameraOverlayFrame[]): Whereabouts[] {
+export function whereabouts(map: BarnMap, frames: LivePreviewFrame[]): Whereabouts[] {
 	const seen = map.cameras
 		.flatMap(({ id, view }) =>
 			frames
-				.filter((frame) => frame.cameraId === id)
-				.flatMap(({ image, boxes, ruleId }) =>
+				.filter((frame) => frame.camera === id)
+				.flatMap(({ image, boxes, detector }) =>
 					boxes.filter(isIndividual).flatMap((box) => {
 						const middle: Point = [(box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2];
 						const place = onMap(view, middle, image, map.level);
 						return place && within(map, place.at)
-							? [{ ...place, id, box, key: `${id}#${ruleId}#${box.trackId}` }]
+							? [{ ...place, id, box, key: `${id}#${detector}#${box.track_id}` }]
 							: [];
 					})
 				)

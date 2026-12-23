@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { configuration } from '$lib/server/configuration';
-import { managedDetector } from '$lib/server/detector-service';
+import { detector } from '$lib/server/detector-service';
 import { webLog } from '$lib/server/web-log';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -17,7 +17,7 @@ export const actions: Actions = {
 	default: async () => {
 		try {
 			await configuration.restore();
-			await managedDetector()?.initialize();
+			await detector.initialize();
 		} catch (error) {
 			webLog.error('Could not restore the saved settings', error);
 			return fail(400, {

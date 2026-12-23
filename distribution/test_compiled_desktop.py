@@ -59,7 +59,8 @@ class CompiledDesktopTest(unittest.TestCase):
         (self.data / "config.json").write_text(
             json.dumps(
                 {
-                    "detectors": [{"detection": {"source": "input.bmp"}}],
+                    "cameras": {"picture": {"source": "input.bmp"}},
+                    "detectors": {"general": {"cameras": {"picture": {}}}},
                 }
             )
         )

@@ -8,7 +8,7 @@
 	// A reader reads the name an individual carries on itself, such as the number on its ear tag,
 	// from the pictures of the cameras switched on here. The switches are saved together, since
 	// every save restarts the detector.
-	let { cameras }: { cameras: { id: string; label: string }[] } = $props();
+	let { cameras }: { cameras: { id: string; name: string }[] } = $props();
 	const saved = $derived(await getReaderCameras());
 	// What the switches show while it differs from what is saved.
 	let chosen = $state<string[]>();
@@ -55,7 +55,7 @@
 				{#each cameras as camera (camera.id)}
 					<Field.Field orientation="horizontal" data-disabled={pending}>
 						<Field.Content>
-							<Field.Label for={`reader-${camera.id}`}>{camera.label}</Field.Label>
+							<Field.Label for={`reader-${camera.id}`}>{camera.name}</Field.Label>
 						</Field.Content>
 						<Switch
 							id={`reader-${camera.id}`}

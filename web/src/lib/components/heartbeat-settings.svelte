@@ -12,7 +12,6 @@
 	import { getHeartbeat, saveHeartbeat } from '$lib/remote/settings.remote';
 
 	// An outside service notices when this computer stops: the detector calls it while it runs.
-	let { managed }: { managed: boolean } = $props();
 	const saved = $derived(await getHeartbeat());
 	let editing = $state(false);
 	let url = $state('');
@@ -108,9 +107,7 @@
 					</Alert.Root>
 				{/if}
 				<p class="text-sm text-muted-foreground">
-					{managed
-						? 'Saving restarts monitoring for a moment so the detector picks up the change.'
-						: 'Restart your detector after saving so it picks up the change.'}
+					Saving restarts monitoring for a moment so the detector picks up the change.
 				</p>
 				<div class="flex flex-wrap gap-3">
 					<Button type="submit" disabled={pending || !url.trim()}>

@@ -14,7 +14,7 @@ import pytest
 
 from aidetector.adapters.inference.onnx import ModelRequirements, inference_runtime
 from aidetector.adapters.inference.windows_ml import prepare_windows_ml
-from aidetector.configuration import OnnxConfig
+from aidetector.configuration.settings import OnnxConfig
 from tests.support.windows_ml_sdk import write_windows_ml_sdk
 
 PROVIDER = "NvTensorRTRTXExecutionProvider"

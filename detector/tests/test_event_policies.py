@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from aidetector.bootstrap import _event_policies
-from aidetector.configuration import YoloConfig
+from aidetector.configuration.detectors import YoloConfig
 from aidetector.domain.policy import EventPolicy
 
 DETECTOR = SimpleNamespace(classes={0: ("legs", 0.5), 1: ("tail_up", 0.5)})

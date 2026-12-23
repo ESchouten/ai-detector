@@ -1,9 +1,8 @@
+import { withIds } from '../../configuration.ts';
 import type { RuntimeStatus } from '../../runtime.ts';
-import type { CameraDevice, Configuration, StreamMeta } from '../../schema.ts';
-import { isPhoneAlarm } from '../../phone-alarm.ts';
-import { outagesNotified, type OutageRecipient } from '../outage-alerts.ts';
-import { sourceKey } from '../source-key.ts';
-import { learnDevice, locateCameras, type CameraMove } from './identity.ts';
+import type { CameraDevice, Config } from '../../schema.ts';
+import { alarmedCameras, outageTopic } from '../outage-alerts.ts';
+import { learnDevice, locateCameras, type CameraMove, type SavedCamera } from './identity.ts';
 
 /** How long a camera goes without pictures before it is looked for at other addresses. */
 const LOST = 2 * 60000;
@@ -15,54 +14,30 @@ const RELEARN = 60 * 60000;
 export interface RelocationWatch {
 	/** The detector's supervisor: whether monitoring is switched on, and what is watched now. */
 	monitored: { readonly monitoring: boolean; status(): RuntimeStatus };
-	/** The data folder, against which the detector resolves a local source. */
-	directory: string;
-	settings(): Promise<Configuration>;
+	settings(): Promise<Config>;
 	remember(id: string, source: string, device: CameraDevice): Promise<void>;
 	/** Saves the moves and gives back those that were made. */
 	relocate(moves: CameraMove[]): Promise<CameraMove[]>;
-	send(recipient: OutageRecipient, text: string): Promise<void>;
+	/** Sends a text to the phone alarm's topic. */
+	send(topic: string, text: string): Promise<void>;
 	log(message: string): void;
 	warn(message: string, error: unknown): void;
-	learn?: (camera: StreamMeta) => Promise<CameraDevice | undefined>;
-	locate?: (lost: StreamMeta[]) => Promise<CameraMove[]>;
+	learn?: (camera: SavedCamera) => Promise<CameraDevice | undefined>;
+	locate?: (lost: SavedCamera[]) => Promise<CameraMove[]>;
 }
 
-/** The phone alarm, when a detector that watches a camera with this source rings it. */
-function recipientsOf({ config, app }: Configuration, source: string): OutageRecipient[] {
-	const topic = app.phoneAlarm?.topic;
-	if (!topic) return [];
-	const rings = config.detectors.some(
-		(detector) =>
-			detector.detection.source.includes(source) &&
-			detector.exporters?.webhook?.some((item) => isPhoneAlarm(item, topic))
-	);
-	return rings ? [{ topic }] : [];
-}
-
-/** One message for each phone alarm that rings for a camera that moved. */
-export function relocationNotices(
-	settings: Configuration,
-	moves: CameraMove[]
-): { recipient: OutageRecipient; text: string }[] {
-	const recipients = new Map<string, { recipient: OutageRecipient; lines: string[] }>();
-	for (const move of moves) {
-		const camera = settings.app.streams.find((stream) => stream.id === move.id);
-		const label = camera?.label ?? 'Camera';
-		const moved = `${label} got a new network address (${move.host}) and is watched there again.`;
-		const line = /* @wc-ignore */ `📍 ${moved}`;
-		for (const recipient of recipientsOf(settings, move.source)) {
-			const entry = recipients.get(recipient.topic) ?? { recipient, lines: [] };
-			recipients.set(recipient.topic, entry);
-			if (!entry.lines.includes(line)) entry.lines.push(line);
-		}
-	}
+/** What the phone alarm tells of the moves of the cameras it rings for, if there are any. */
+export function relocationNotice(cameras: { id: string; name: string }[], moves: CameraMove[]) {
+	const lines = moves.flatMap(({ id, host }) => {
+		const camera = cameras.find((camera) => camera.id === id);
+		if (!camera) return [];
+		const moved = `${camera.name} got a new network address (${host}) and is watched there again.`;
+		return [/* @wc-ignore */ `📍 ${moved}`];
+	});
+	if (!lines.length) return undefined;
 	const tip =
 		'Tip: give your cameras a fixed address in your router (a DHCP reservation), so they keep their address.';
-	return Array.from(recipients.values(), ({ recipient, lines }) => ({
-		recipient,
-		text: [...lines, tip].join('\n')
-	}));
+	return [...lines, tip].join('\n');
 }
 
 /**
@@ -103,9 +78,9 @@ export class CameraRelocation {
 		const settings = await this.watch.settings();
 		const { unknown, lost } = this.sort(settings, now);
 		for (const camera of unknown) {
-			this.askedAt.set(camera.id!, now);
+			this.askedAt.set(camera.id, now);
 			const device = await (this.watch.learn ?? learnDevice)(camera);
-			if (device) await this.watch.remember(camera.id!, camera.source, device);
+			if (device) await this.watch.remember(camera.id, camera.source, device);
 		}
 		if (!lost.length || now - this.searchedAt < SEARCH_INTERVAL) return;
 		this.searchedAt = now;
@@ -114,16 +89,14 @@ export class CameraRelocation {
 	}
 
 	/** The watched cameras not yet asked what tells them apart, and those lost long enough. */
-	private sort(settings: Configuration, now: number) {
-		const { monitored, directory } = this.watch;
+	private sort({ cameras }: Config, now: number) {
 		const states = new Map(
-			monitored.status().cameras.map((camera) => [camera.sourceKey, camera.state])
+			this.watch.monitored.status().cameras.map(({ id, state }) => [id, state])
 		);
-		const unknown: StreamMeta[] = [];
-		const lost: StreamMeta[] = [];
-		for (const camera of settings.app.streams) {
-			if (!camera.id) continue;
-			const state = states.get(sourceKey(camera.source, directory));
+		const unknown: SavedCamera[] = [];
+		const lost: SavedCamera[] = [];
+		for (const camera of withIds(cameras)) {
+			const state = states.get(camera.id);
 			if (state === 'monitoring' || state === 'receiving') {
 				this.lostSince.delete(camera.id);
 				if (!camera.device && now - (this.askedAt.get(camera.id) ?? -Infinity) >= RELEARN)
@@ -139,20 +112,20 @@ export class CameraRelocation {
 		return { unknown, lost };
 	}
 
-	private moved(settings: Configuration, moves: CameraMove[]): void {
-		for (const move of moves) {
-			this.lostSince.delete(move.id);
-			const from = new URL(move.source).hostname;
-			this.watch.log(
-				/* @wc-ignore */ `Camera ${move.id.slice(0, 12)} moved from ${from} to ${move.host}`
-			);
+	private moved(settings: Config, moves: CameraMove[]): void {
+		for (const { id, source, host } of moves) {
+			this.lostSince.delete(id);
+			const from = new URL(source).hostname;
+			this.watch.log(/* @wc-ignore */ `Camera ${id} moved from ${from} to ${host}`);
 		}
-		if (!outagesNotified(settings.app)) return;
-		for (const { recipient, text } of relocationNotices(settings, moves))
-			this.watch
-				.send(recipient, text)
-				.catch((error) =>
-					this.watch.warn(/* @wc-ignore */ 'Could not tell through ntfy that a camera moved', error)
-				);
+		const topic = outageTopic(settings);
+		const cameras = alarmedCameras(settings, this.watch.monitored.status());
+		const text = topic && relocationNotice(cameras, moves);
+		if (!text) return;
+		this.watch
+			.send(topic, text)
+			.catch((error) =>
+				this.watch.warn(/* @wc-ignore */ 'Could not tell through ntfy that a camera moved', error)
+			);
 	}
 }

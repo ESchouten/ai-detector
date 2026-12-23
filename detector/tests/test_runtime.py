@@ -14,7 +14,6 @@ from aidetector.application.ports import (
     SourceBatch,
     SourceError,
     ValidationUnavailable,
-    camera_id,
     ignore_status,
 )
 from aidetector.domain.models import Frame
@@ -229,16 +228,12 @@ def test_concurrent_detector_failures_are_all_reported(caplog):
     } == {"detector-1-processing", "detector-2-processing"}
 
 
-def test_failed_inference_reports_source_and_frame_metadata_without_pixels_or_credentials(
-    caplog,
-):
-    address = "rtsp://user:secret@camera/private?token=private-token"
-
+def test_failed_inference_reports_camera_and_frame_metadata_without_pixels(caplog):
     class Source(FiniteSource):
         def batches(self):
             yield SourceBatch(
                 {
-                    address: (
+                    "barn": (
                         Frame(
                             datetime(2026, 1, 1),
                             np.full((20, 30, 3), 137, dtype=np.uint8),
@@ -272,14 +267,13 @@ def test_failed_inference_reports_source_and_frame_metadata_without_pixels_or_cr
     assert record.threadName == "detector-2-processing"
     assert json.loads(record.message.removeprefix("Failed batch: ")) == [
         {
-            "source": camera_id(address),
+            "camera": "barn",
             "retained_frames": 2,
             "latest_at": "2026-01-01T00:00:01",
             "shape": [20, 30, 3],
             "dtype": "uint8",
         }
     ]
-    assert "secret" not in caplog.text and "private-token" not in caplog.text
     assert source.closed
 
 

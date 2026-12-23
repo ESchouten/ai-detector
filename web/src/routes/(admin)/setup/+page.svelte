@@ -28,7 +28,7 @@
 	let editingDetector = $state<string>();
 	let importing = $state(false);
 	let savingDetector = $state(false);
-	const edited = $derived(detectors.find((item) => item.meta.label === editingDetector));
+	const edited = $derived(detectors.find((item) => item.id === editingDetector));
 
 	const headings = {
 		cameras: {
@@ -43,8 +43,7 @@
 		},
 		finish: {
 			title: 'Start monitoring',
-			description:
-				'Each camera is checked once. Monitoring then keeps running in the background, also when this page is closed.'
+			description: 'Monitoring keeps running in the background, also when this page is closed.'
 		}
 	};
 
@@ -114,7 +113,11 @@
 			<ul class="grid gap-4 sm:grid-cols-2">
 				{#each cameras as camera (camera.id)}
 					<li>
-						<CameraPicture id={camera.id} label={camera.label} monitored={camera.monitored} />
+						<CameraPicture
+							id={camera.id}
+							label={camera.name}
+							monitored={camera.detectors.length > 0}
+						/>
 					</li>
 				{/each}
 			</ul>
@@ -151,20 +154,20 @@
 			{/if}
 		{:else}
 			<ul class="panel divide-y">
-				{#each detectors as { detector, meta } (meta.label)}
+				{#each detectors as { id, name, preset, cameras: watched } (id)}
 					<li class="flex items-center gap-3 px-4 py-3.5">
-						<CategoryDot seed={meta.preset ?? meta.label} />
+						<CategoryDot seed={preset?.id ?? name} />
 						<div class="flex min-w-0 flex-1 flex-col">
-							<p class="text-sm font-medium">{meta.label}</p>
+							<p class="text-sm font-medium">{name}</p>
 							<p class="text-sm text-muted-foreground">
-								{cameraSummary(detector.detection.source, cameras)}
+								{cameraSummary(watched, cameras)}
 							</p>
 						</div>
 						<Button
 							variant="outline"
 							size="sm"
-							aria-label={`Edit ${meta.label}`}
-							onclick={() => (editingDetector = meta.label)}>Edit</Button
+							aria-label={`Edit ${name}`}
+							onclick={() => (editingDetector = id)}>Edit</Button
 						>
 					</li>
 				{/each}
@@ -179,6 +182,6 @@
 			</div>
 		{/if}
 	{:else}
-		<SetupFinish configured={detectors.length > 0} />
+		<SetupFinish />
 	{/if}
 </section>

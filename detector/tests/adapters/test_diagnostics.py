@@ -9,36 +9,32 @@ from aidetector.adapters.diagnostics import (
     log_environment,
     resource_label,
 )
-from aidetector.application.ports import camera_id
-from aidetector.configuration import Config
+from aidetector.configuration.settings import Config
+
+ADDRESS = (
+    "rtsp://camera-user:camera-password@192.0.2.10:554/private-path?token=camera-token"
+)
 
 
 @pytest.fixture
 def configuration():
     return Config.model_validate(
         {
-            "detectors": [
-                {
-                    "detection": {
-                        "source": "rtsp://camera-user:camera-password@192.0.2.10:554/private-path?token=camera-token",
-                        "interval": 0.25,
-                        "frames_width": 960,
-                    },
+            "cameras": {"barn": {"source": ADDRESS}},
+            "detectors": {
+                "mounts": {
+                    "cameras": {"barn": {}},
+                    "detection": {"interval": 0.25, "frames_width": 960},
                     "yolo": {
                         "model": "https://model-user:model-password@example.test/private-model.pt?token=model-token",
                         "confidence": {"test-class": 0.7},
                         "imgsz": 640,
                         "tracking": True,
                     },
-                    "vlm": {
-                        "model": "openai/test-model",
-                        "key": "verifier-key",
-                        "headers": {"X-API-Key": "verifier-header-secret"},
-                        "url": "https://example.test/private-api",
-                        "prompt": "private-prompt",
-                    },
+                    "vlm": {"connection": "verifier", "prompt": "private-prompt"},
                     "exporters": {
-                        "telegram": {"token": "telegram-token", "chat": "private-chat"},
+                        "telegram": {"recipient": "farmer"},
+                        "alarm": True,
                         "webhook": {
                             "url": "https://example.test/private-webhook",
                             "token": "webhook-token",
@@ -47,7 +43,20 @@ def configuration():
                         },
                     },
                 }
-            ],
+            },
+            "recipients": {
+                "farmer": {"token": "telegram-token", "chat": "private-chat"}
+            },
+            "alarm": {"topic": "alarm-topic"},
+            "ai_connections": {
+                "verifier": {
+                    "model": "openai/test-model",
+                    "key": "verifier-key",
+                    "headers": {"X-API-Key": "verifier-header-secret"},
+                    "url": "https://example.test/private-api",
+                }
+            },
+            "providers": {"agrigate": {"token": "farm-token"}},
             "health": {
                 "url": "https://example.test/private-health",
                 "headers": {"X-Key": "health-secret"},
@@ -79,14 +88,13 @@ def test_configuration_and_error_logs_are_useful_and_redacted_on_disk_and_consol
     configuration,
     capsys,
 ):
-    settings = configuration.detectors[0]
     with diagnostic_logging(configuration, tmp_path, "INFO"):
         log_environment()
-        log_detector_configuration(1, settings, settings.detection.source)
+        log_detector_configuration(configuration, "mounts", {"barn": ADDRESS})
         try:
             raise RuntimeError(
                 "Request failed HTTPS://user:exception-password@example.test/private?token=exception-token "
-                "verifier-key verifier-header-secret telegram-token webhook-token Bearer header-secret health-secret header-secret"
+                "verifier-key verifier-header-secret telegram-token webhook-token Bearer header-secret health-secret header-secret farm-token alarm-topic"
             )
         except RuntimeError:
             logging.getLogger("aidetector.test").exception("Test transport failed")
@@ -99,7 +107,6 @@ def test_configuration_and_error_logs_are_useful_and_redacted_on_disk_and_consol
         assert "Traceback (most recent call last)" in output
         assert "RuntimeError: Request failed https://example.test" in output
         assert "192.0.2.10:554" in output
-        assert camera_id(settings.detection.source[0]) in output
         for secret in (
             "camera-user",
             "camera-password",
@@ -115,6 +122,8 @@ def test_configuration_and_error_logs_are_useful_and_redacted_on_disk_and_consol
             "webhook-token",
             "header-secret",
             "health-secret",
+            "farm-token",
+            "alarm-topic",
             "private-api",
             "private-prompt",
             "private-chat",
@@ -127,7 +136,7 @@ def test_configuration_and_error_logs_are_useful_and_redacted_on_disk_and_consol
         [record] = [
             line.split("configuration: ", 1)[1]
             for line in output.splitlines()
-            if "Detector-1 configuration:" in line
+            if "mounts configuration:" in line
         ]
         summary = json.loads(record)
         assert summary["capture"]["interval"] == 0.25

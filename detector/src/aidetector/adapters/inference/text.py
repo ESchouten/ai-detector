@@ -22,7 +22,7 @@ from aidetector.adapters.inference.export_settings import core_ml_shape
 from aidetector.adapters.inference.onnx import InferenceOptions
 from aidetector.adapters.inference.yolo import open_core_ml_shape, open_model
 from aidetector.application.ports import ReportStatus, ignore_status
-from aidetector.configuration import OnnxConfig
+from aidetector.configuration.settings import OnnxConfig
 
 if TYPE_CHECKING:
     from aidetector.adapters.inference.prepared_engines import EnginePreparation

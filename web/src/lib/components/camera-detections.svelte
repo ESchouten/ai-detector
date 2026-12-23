@@ -7,7 +7,7 @@
 </script>
 
 <script lang="ts">
-	import { detectionBoxLabel, type CameraOverlayFrame } from '$lib/live-preview';
+	import { detectionBoxLabel, type LivePreviewFrame } from '$lib/live-preview';
 	import DetectionBoxes from './detection-boxes.svelte';
 	import IdentityPills from './identity-pills.svelte';
 	let {
@@ -26,7 +26,7 @@
 		/** The sighting being named; its outline stands out. */
 		selected?: string;
 	} = $props();
-	let frames = $state<CameraOverlayFrame[]>([]);
+	let frames = $state<LivePreviewFrame[]>([]);
 	let width = $state(0);
 	let height = $state(0);
 	$effect(() =>
@@ -41,12 +41,12 @@
 	bind:clientWidth={width}
 	bind:clientHeight={height}
 >
-	{#each frames as frame (frame.ruleId)}
+	{#each frames as frame (frame.detector)}
 		{#if frame.boxes.length}
 			<div
 				class="absolute inset-0"
 				role={onselect ? 'group' : 'img'}
-				aria-label={`${label} · ${frame.ruleLabel}: ${frame.boxes.map(detectionBoxLabel).join('; ')}`}
+				aria-label={`${label} · ${frame.name}: ${frame.boxes.map(detectionBoxLabel).join('; ')}`}
 			>
 				<DetectionBoxes {frame} {width} {height} />
 				<IdentityPills

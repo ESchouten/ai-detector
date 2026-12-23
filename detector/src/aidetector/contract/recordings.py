@@ -4,7 +4,8 @@ from typing import Literal
 
 from pydantic import AwareDatetime, ConfigDict, Field
 
-from aidetector.contract.shape import CameraId, Shape, SightingId
+from aidetector.configuration.common import Id
+from aidetector.contract.shape import Shape, SightingId
 from aidetector.domain.models import DinoReview
 
 
@@ -50,8 +51,8 @@ class EventMetadata(Shape):
 
     timestamp: str
     event_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
-    camera: CameraId | None = None
-    """The camera's ID, as in the logs; never its address."""
+    camera: Id | None = None
+    """None in a recording of before version 1.0."""
     validated: bool | None
     confidence: float = Field(ge=0, le=1)
     confidences: dict[str, float]

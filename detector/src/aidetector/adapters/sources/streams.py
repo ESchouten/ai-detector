@@ -1,7 +1,7 @@
 import logging
 import math
 from collections import deque
-from collections.abc import Collection, Generator
+from collections.abc import Collection, Generator, Mapping
 from contextlib import contextmanager
 from datetime import datetime
 from threading import Condition, Event, Thread
@@ -19,7 +19,6 @@ from aidetector.application.ports import (
     SourceBatch,
     SourceError,
     StatusEvent,
-    camera_id,
     ignore_status,
 )
 from aidetector.domain.models import Frame
@@ -72,9 +71,9 @@ class CapturedFrame:
 class Viewer(Protocol):
     """Shows people a camera's pictures, apart from what detection keeps."""
 
-    def wants(self, source: str, sampled_at: float) -> bool: ...
+    def wants(self, camera: str, sampled_at: float) -> bool: ...
 
-    def show(self, source: str, frame: CapturedFrame, sampled_at: float) -> None: ...
+    def show(self, camera: str, frame: CapturedFrame, sampled_at: float) -> None: ...
 
 
 class StreamSource:
@@ -82,15 +81,15 @@ class StreamSource:
 
     def __init__(
         self,
-        sources: tuple[str, ...],
+        cameras: Collection[str],
         width: int,
         retention: int,
         interval: float,
         whole: Collection[str] = (),
     ):
-        """The sources in `whole` also give each sample's picture as the
+        """The cameras in `whole` also give each sample's picture as the
         camera gave it."""
-        self.sources = sources
+        self.cameras = cameras
         self.width = width
         self.retention = retention
         self.interval = interval
@@ -99,39 +98,39 @@ class StreamSource:
         self._frames: dict[str, deque[Frame]] = {}
         self._originals: dict[str, NDArray[np.uint8]] = {}
         self._between: dict[str, deque[Frame]] = {}
-        self._next_keep = dict.fromkeys(sources, 0.0)
-        self._next_sample = dict.fromkeys(sources, 0.0)
+        self._next_keep = dict.fromkeys(cameras, 0.0)
+        self._next_sample = dict.fromkeys(cameras, 0.0)
         self._closed = False
         self._error: Exception | None = None
 
-    def wants(self, source: str, sampled_at: float) -> bool:
-        """Whether publish() would keep a frame of this source sampled now."""
+    def wants(self, camera: str, sampled_at: float) -> bool:
+        """Whether publish() would keep a frame of this camera sampled now."""
         with self._condition:
-            return not self._closed and sampled_at >= self._next_keep[source]
+            return not self._closed and sampled_at >= self._next_keep[camera]
 
-    def publish(self, source: str, frame: CapturedFrame, sampled_at: float) -> None:
+    def publish(self, camera: str, frame: CapturedFrame, sampled_at: float) -> None:
         with self._condition:
-            if self._closed or sampled_at < self._next_keep[source]:
+            if self._closed or sampled_at < self._next_keep[camera]:
                 return
             # Frames between samples are kept, evenly spread up to the retention,
             # so an event video stays smooth when an interval is set.
-            self._next_keep[source] = next_moment(
+            self._next_keep[camera] = next_moment(
                 sampled_at, self.interval / self.retention
             )
         # Shrunk outside the lock: the detector's other cameras do not wait for it.
         kept = frame.at_width(self.width)
         with self._condition:
-            between = self._between.setdefault(source, deque(maxlen=self.retention))
+            between = self._between.setdefault(camera, deque(maxlen=self.retention))
             between.append(kept)
-            if sampled_at < self._next_sample[source]:
+            if sampled_at < self._next_sample[camera]:
                 return
-            self._next_sample[source] = next_moment(sampled_at, self.interval)
-            self._frames.setdefault(source, deque(maxlen=self.retention)).extend(
+            self._next_sample[camera] = next_moment(sampled_at, self.interval)
+            self._frames.setdefault(camera, deque(maxlen=self.retention)).extend(
                 between
             )
             between.clear()
-            if source in self.whole:
-                self._originals[source] = frame.original.image
+            if camera in self.whole:
+                self._originals[camera] = frame.original.image
             self._condition.notify()
 
     def fail(self, error: Exception) -> None:
@@ -162,7 +161,7 @@ class StreamSource:
                     if self._closed:
                         return
                     snapshot = {
-                        source: tuple(frames) for source, frames in self._frames.items()
+                        camera: tuple(frames) for camera, frames in self._frames.items()
                     }
                     self._frames.clear()
                     originals, self._originals = self._originals, {}
@@ -178,19 +177,19 @@ class StreamSource:
         """Cameras whose sample for the moment the delivered ones were taken
         at is still to come. A camera that also missed the moment before is
         left out, so one that is offline does not hold the others up."""
-        latest = max(self._next_sample[source] for source in self._frames)
+        latest = max(self._next_sample[camera] for camera in self._frames)
         return [
-            source
-            for source in self.sources
-            if source not in self._frames
-            and latest - 2 * self.interval < self._next_sample[source] < latest
+            camera
+            for camera in self.cameras
+            if camera not in self._frames
+            and latest - 2 * self.interval < self._next_sample[camera] < latest
         ]
 
     def _gather(self) -> None:
         """With the lock held and a sample delivered, wait briefly for the
         detector's other cameras due at the same moment."""
         # Waiting for a sample can also end on its timeout with none delivered.
-        if self.interval <= 0 or len(self.sources) < 2 or not self._frames:
+        if self.interval <= 0 or len(self.cameras) < 2 or not self._frames:
             return
         self._condition.wait_for(
             lambda: self._closed or self._error is not None or not self._awaited(),
@@ -207,41 +206,44 @@ class StreamSource:
 
 
 class StreamPool:
-    """Own one capture per source. Register subscriptions before opening the pool."""
+    """Own one capture per camera. Register subscriptions before opening the pool."""
 
     def __init__(
         self, report_status: ReportStatus = ignore_status, viewer: Viewer | None = None
     ):
         self.report_status = report_status
         self.viewer = viewer
+        self._addresses: dict[str, str] = {}
         self._subscribers: dict[str, list[StreamSource]] = {}
         self._stop = Event()
         self._threads: list[Thread] = []
 
     def subscribe(
         self,
-        sources: tuple[str, ...],
+        cameras: Mapping[str, str],
         width: int,
         retention: int,
         interval: float,
         whole: Collection[str] = (),
     ) -> StreamSource:
-        subscription = StreamSource(sources, width, retention, interval, whole)
-        for source in sources:
-            self._subscribers.setdefault(source, []).append(subscription)
+        """`cameras` says the address of each, by its ID."""
+        self._addresses.update(cameras)
+        subscription = StreamSource(cameras, width, retention, interval, whole)
+        for camera in cameras:
+            self._subscribers.setdefault(camera, []).append(subscription)
         return subscription
 
     @property
-    def sources(self) -> tuple[str, ...]:
+    def cameras(self) -> tuple[str, ...]:
         return tuple(self._subscribers)
 
     @contextmanager
     def open(self) -> Generator[None]:
         try:
-            for index, source in enumerate(self._subscribers):
+            for index, camera in enumerate(self._subscribers):
                 thread = Thread(
                     target=self._supervise_capture,
-                    args=(index, source),
+                    args=(index, camera),
                     name=f"capture-{index}",
                     daemon=True,
                 )
@@ -251,16 +253,16 @@ class StreamPool:
         finally:
             self.close()
 
-    def _supervise_capture(self, index: int, source: str) -> None:
+    def _supervise_capture(self, index: int, camera: str) -> None:
         try:
-            self._capture(index, source)
+            self._capture(index, camera)
         except Exception as error:
             logger.exception("Stream %d capture worker failed", index + 1)
-            for subscriber in self._subscribers[source]:
+            for subscriber in self._subscribers[camera]:
                 subscriber.fail(error)
 
-    def _capture(self, index: int, source: str) -> None:
-        identity = camera_id(source)
+    def _capture(self, index: int, camera: str) -> None:
+        source = self._addresses[camera]
         attempt = 0
         while not self._stop.is_set():
             capture = None
@@ -270,9 +272,9 @@ class StreamPool:
                 logger.info(
                     "Stream %d [%s]: opening %s for %d detector(s); attempt=%d; open/read timeout=%s",
                     index + 1,
-                    identity,
+                    camera,
                     resource_label(source),
-                    len(self._subscribers[source]),
+                    len(self._subscribers[camera]),
                     attempt,
                     "backend default"
                     if source.isdecimal()
@@ -300,28 +302,28 @@ class StreamPool:
                     self.report_status(
                         StatusEvent(
                             "offline",
-                            source,
+                            camera,
                             "Camera could not be reached. Reconnecting…",
                         )
                     )
                     logger.warning(
                         "Stream %d [%s] could not be opened after %.2fs; reconnecting",
                         index + 1,
-                        identity,
+                        camera,
                         monotonic() - started,
                     )
                 else:
-                    self._read(index, identity, source, capture, started)
+                    self._read(index, camera, capture, started)
             except cv2.error as error:
                 self.report_status(
                     StatusEvent(
-                        "offline", source, "Camera could not be read. Reconnecting…"
+                        "offline", camera, "Camera could not be read. Reconnecting…"
                     )
                 )
                 logger.warning(
                     "Stream %d [%s] capture failed: OpenCV code=%s, function=%s, reason=%s; reconnecting",
                     index + 1,
-                    identity,
+                    camera,
                     error.code,
                     error.func,
                     error.err,
@@ -330,13 +332,12 @@ class StreamPool:
                 if capture is not None:
                     capture.release()
             self._stop.wait(1)
-        logger.info("Stream %d [%s] stopped", index + 1, identity)
+        logger.info("Stream %d [%s] stopped", index + 1, camera)
 
     def _read(
         self,
         index: int,
-        identity: str,
-        source: str,
+        camera: str,
         capture: cv2.VideoCapture,
         started: float,
     ) -> None:
@@ -346,7 +347,7 @@ class StreamPool:
         converts the decoded picture to BGR, which at camera resolutions costs
         more than decoding; it is skipped when no subscription would keep it.
         """
-        subscribers = self._subscribers[source]
+        subscribers = self._subscribers[camera]
         viewer = self.viewer
         first_frame = True
         measured_at = monotonic()
@@ -360,34 +361,34 @@ class StreamPool:
             if available and (
                 first_frame
                 or any(
-                    subscriber.wants(source, sampled_at) for subscriber in subscribers
+                    subscriber.wants(camera, sampled_at) for subscriber in subscribers
                 )
-                or (viewer is not None and viewer.wants(source, sampled_at))
+                or (viewer is not None and viewer.wants(camera, sampled_at))
             ):
                 available, image = capture.retrieve()
             if not available:
                 self.report_status(
                     StatusEvent(
-                        "offline", source, "Camera connection was lost. Reconnecting…"
+                        "offline", camera, "Camera connection was lost. Reconnecting…"
                     )
                 )
                 logger.warning(
                     "Stream %d [%s] disconnected after %.2fs; reconnecting",
                     index + 1,
-                    identity,
+                    camera,
                     monotonic() - started,
                 )
                 return
             reads += 1
             read_seconds += sampled_at - read_started
-            self.report_status(StatusEvent("frame", source))
+            self.report_status(StatusEvent("frame", camera))
             if image is None:
                 continue
             if first_frame:
                 logger.info(
                     "Stream %d [%s] connected in %.2fs: receiving %dx%d frames; dtype=%s",
                     index + 1,
-                    identity,
+                    camera,
                     monotonic() - started,
                     image.shape[1],
                     image.shape[0],
@@ -396,9 +397,9 @@ class StreamPool:
                 first_frame = False
             frame = CapturedFrame(Frame(datetime.now(), image))
             for subscriber in subscribers:
-                subscriber.publish(source, frame, sampled_at)
+                subscriber.publish(camera, frame, sampled_at)
             if viewer is not None:
-                viewer.show(source, frame, sampled_at)
+                viewer.show(camera, frame, sampled_at)
             published_at = monotonic()
             converted += 1
             publish_seconds += published_at - sampled_at
@@ -408,7 +409,7 @@ class StreamPool:
                     "decode (including camera wait)=%.1fms/frame; "
                     "convert/resize/publish=%.1fms/converted frame",
                     index + 1,
-                    identity,
+                    camera,
                     reads / (published_at - measured_at),
                     converted / (published_at - measured_at),
                     read_seconds * 1000 / reads,

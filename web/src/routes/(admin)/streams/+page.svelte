@@ -77,15 +77,16 @@
 			{#each cameras as camera (camera.id)}
 				{@const status = runtime.cameras.find((item) => item.id === camera.id)}
 				{@const cameraSeen = seenByCamera.get(camera.id)}
-				{@const badge = camera.monitored
+				{@const monitored = camera.detectors.length > 0}
+				{@const badge = monitored
 					? cameraStatusBadge(status, runtime, stale)
 					: { label: 'Live view only', tone: 'neutral' as const }}
 				<li class="flex min-w-0 flex-col gap-2">
 					<div class="group relative">
 						<CameraPicture
 							id={camera.id}
-							label={camera.label}
-							monitored={camera.monitored}
+							label={camera.name}
+							{monitored}
 							onpill={(box) => (naming = box.identity)}
 							selected={naming?.sighting}
 						>
@@ -95,15 +96,15 @@
 								>
 									<div class="flex min-w-0 items-center gap-2">
 										<StatusDot tone={dots[badge.tone]} />
-										<p class="min-w-0 truncate text-sm font-semibold">{camera.label}</p>
+										<p class="min-w-0 truncate text-sm font-semibold">{camera.name}</p>
 										{#if badge.tone !== 'ok'}
 											<p class="shrink-0 text-xs text-media-foreground/75">{badge.label}</p>
 										{:else}<span class="sr-only">{badge.label}</span>{/if}
 									</div>
 									<div class="flex flex-wrap justify-end gap-1.5">
-										{#each camera.rules as rule (rule.label)}
-											<Pill tone="category" seed={rule.preset ?? rule.label}>
-												{presets.find((preset) => preset.id === rule.preset)?.name ?? rule.label}
+										{#each camera.detectors as { id, name, preset } (id)}
+											<Pill tone="category" seed={preset?.id ?? name}>
+												{presets.find((item) => item.id === preset?.id)?.name ?? name}
 											</Pill>
 										{/each}
 									</div>
@@ -113,10 +114,10 @@
 						<a
 							href={resolve(`/streams/${encodeURIComponent(camera.id)}`)}
 							class="absolute inset-0 z-10 rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/70"
-							aria-label={`Open ${camera.label}`}
+							aria-label={`Open ${camera.name}`}
 						></a>
 					</div>
-					{#if camera.monitored && cameraSeen && (cameraSeen.names.length || cameraSeen.unnamed)}
+					{#if monitored && cameraSeen && (cameraSeen.names.length || cameraSeen.unnamed)}
 						<div class="flex flex-wrap items-center gap-1.5">
 							{#each cameraSeen.names as name (name)}
 								<Pill tone="neutral">{name}</Pill>

@@ -8,6 +8,7 @@ import type {
 	SuspectSighting,
 	Tally
 } from './generated/contract.js';
+import type { Camera } from './schema.ts';
 
 /** One track's pictures, as pages show them. */
 export type Sighting = Pick<SightingFile, 'id' | 'seen' | 'crops' | 'outlines'>;
@@ -53,8 +54,9 @@ export const DAYS_WANTED = 3;
 
 export interface SeenAcross extends Pick<SeenFile, 'threshold' | 'gray'> {
 	/** The cameras individuals are followed on, with who is there now. */
-	cameras: { id: string; label: string; names: string[]; unnamed: number }[];
-	last: Record<string, { label: string; seen: string }>;
+	cameras: { id: string; name: string; names: string[]; unnamed: number }[];
+	/** The name of the camera each was last seen on, and when. */
+	last: Record<string, { camera: string; seen: string }>;
 	suspects: (Omit<SuspectSighting, 'id'> & { sighting: Sighting })[];
 }
 
@@ -125,25 +127,24 @@ export interface PlaceOnCamera {
  */
 export function providerPlaces(
 	known: Omit<ProviderPlace, 'cameras'>[],
-	streams: { id: string; source: string }[],
-	exits: Record<string, Record<string, PicturePoint | 'auto'>>,
+	cameras: Record<string, Pick<Camera, 'exits'>>,
 	found: ExitsFile['exits'],
 	tallies: PlacesFile['places']
 ): ProviderPlace[] {
 	const places = new Map(
 		known.map((place): [string, ProviderPlace] => [place.name, { ...place, cameras: {} }])
 	);
-	for (const { id, source } of streams)
-		for (const [name, set] of Object.entries(exits[source] ?? {})) {
+	for (const [id, { exits }] of Object.entries(cameras))
+		for (const [name, set] of Object.entries(exits?.agrigate ?? {})) {
 			const gone = { name, kind: null, driver: null, connected: false, last: null, cameras: {} };
 			const place: ProviderPlace = places.get(name) ?? gone;
 			places.set(name, place);
-			const finding = found[source]?.[name];
+			const finding = found[id]?.[name];
 			place.cameras[id] = {
 				exit: set === 'auto' ? (finding?.exit ?? null) : set,
 				marked: set !== 'auto',
 				counted: finding?.let_outs.length ?? 0,
-				tally: tallies[source]?.[name] ?? null
+				tally: tallies[id]?.[name] ?? null
 			};
 		}
 	return [...places.values()];
@@ -172,14 +173,14 @@ export const providerInput = v.nullable(
 );
 
 const fraction = v.pipe(v.number(), v.minValue(0), v.maxValue(1));
-const areaInput = v.array(v.tuple([fraction, fraction]));
+const point = v.tuple([fraction, fraction]);
 
 /** Where an individual comes out of a place, in a camera's picture. */
 export const placeInput = v.object({
 	camera: v.string(),
 	place: v.pipe(v.string(), v.trim(), v.minLength(1)),
 	/** The point a person marked, `'auto'` to find it on this camera, or `null` to turn it off there. */
-	exit: v.union([v.tuple([fraction, fraction]), v.literal('auto'), v.null()])
+	exit: v.union([point, v.literal('auto'), v.null()])
 });
 
 /** The cameras the readers read, by their IDs. */
@@ -193,10 +194,11 @@ export const identityInput = v.object({
 	id: v.nullable(v.string()),
 	mode: v.optional(v.string(), ''),
 	autoUpdate: v.optional(v.boolean(), true),
+	/** By camera ID, each with the area it is watched in if that is a part of the picture. */
 	watched: v.optional(
-		v.object({
-			source: v.array(v.string()),
-			areas: v.optional(v.record(v.string(), v.pipe(areaInput, v.minLength(3))))
-		})
+		v.record(
+			v.string(),
+			v.object({ area: v.nullish(v.tupleWithRest([point, point, point], point)) })
+		)
 	)
 });

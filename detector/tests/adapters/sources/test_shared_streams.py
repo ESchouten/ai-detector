@@ -14,9 +14,8 @@ from aidetector.adapters.exporters.disk import DiskExporter
 from aidetector.adapters.media.images import shrink_image
 from aidetector.adapters.sources import streams
 from aidetector.adapters.sources.streams import CapturedFrame, StreamPool, StreamSource
-from aidetector.application.ports import camera_id
 from aidetector.bootstrap import run_application
-from aidetector.configuration import Config
+from aidetector.configuration.settings import Config
 from aidetector.domain.models import Frame
 from tests.support.onnx_model import write_detection_model
 
@@ -104,13 +103,13 @@ def test_capture_status_tracks_decoded_frames_and_disconnects(cameras):
             offline.set()
 
     streams = StreamPool(report)
-    streams.subscribe(("0",), width=1280, retention=15, interval=0)
+    streams.subscribe({"0": "0"}, width=1280, retention=15, interval=0)
     with running(streams, cameras):
         camera = cameras["0"]
         camera.send(1)
         camera.flush()
         assert reports[0].kind == "frame"
-        assert reports[0].source == "0"
+        assert reports[0].camera == "0"
         camera.finish()
         assert offline.wait(3), "A failed capture read did not report disconnection"
         assert reports[-1].kind == "offline"
@@ -122,7 +121,7 @@ def test_frames_no_subscription_keeps_are_decoded_but_not_converted(
     now = [0.0]
     monkeypatch.setattr("aidetector.adapters.sources.streams.monotonic", lambda: now[0])
     streams = StreamPool()
-    sampled = streams.subscribe(("0",), width=1280, retention=1, interval=2.5)
+    sampled = streams.subscribe({"0": "0"}, width=1280, retention=1, interval=2.5)
     batches = sampled.batches()
     camera = cameras["0"]
     with running(streams, cameras):
@@ -154,8 +153,8 @@ def test_a_viewer_gets_the_frames_it_wants_besides_a_detectors_samples(
     monkeypatch.setattr("aidetector.adapters.sources.streams.monotonic", lambda: now[0])
     viewer = Viewer(every=2)
     streams = StreamPool(viewer=viewer)
-    streams.subscribe(("0",), width=1280, retention=1, interval=3)
-    assert streams.sources == ("0",)
+    streams.subscribe({"0": "0"}, width=1280, retention=1, interval=3)
+    assert streams.cameras == ("0",)
     camera = cameras["0"]
     with running(streams, cameras):
         for second, value in enumerate(range(1, 6)):
@@ -170,8 +169,8 @@ def test_one_camera_feeds_fast_and_slow_detectors_without_consuming_each_others_
     cameras,
 ):
     streams = StreamPool()
-    fast = streams.subscribe(("0",), width=1280, retention=2, interval=0)
-    slow = streams.subscribe(("0",), width=1280, retention=3, interval=0)
+    fast = streams.subscribe({"0": "0"}, width=1280, retention=2, interval=0)
+    slow = streams.subscribe({"0": "0"}, width=1280, retention=3, interval=0)
     fast_batches, slow_batches = fast.batches(), slow.batches()
     camera = cameras["0"]
     with running(streams, cameras):
@@ -195,8 +194,12 @@ def test_overlapping_source_groups_open_each_camera_once_and_share_read_only_pix
     cameras,
 ):
     streams = StreamPool()
-    first = streams.subscribe(("0", "1"), width=1280, retention=15, interval=0)
-    second = streams.subscribe(("1", "2"), width=1280, retention=15, interval=0)
+    first = streams.subscribe(
+        {"0": "0", "1": "1"}, width=1280, retention=15, interval=0
+    )
+    second = streams.subscribe(
+        {"1": "1", "2": "2"}, width=1280, retention=15, interval=0
+    )
     with running(streams, cameras):
         for source, camera in cameras.items():
             camera.send(int(source))
@@ -413,7 +416,7 @@ def test_a_camera_that_missed_two_moments_does_not_hold_the_others_up(monkeypatc
 def test_resized_frames_are_shared_by_width_without_changing_pixels(cameras):
     streams = StreamPool()
     subscribers = [
-        streams.subscribe(("0",), width=width, retention=15, interval=0)
+        streams.subscribe({"0": "0"}, width=width, retention=15, interval=0)
         for width in (32, 33, 16)
     ]
     batches = [source.batches() for source in subscribers]
@@ -492,8 +495,8 @@ def test_one_camera_does_not_wait_while_another_camera_is_shrunk(monkeypatch):
 
 def test_shared_capture_failure_reaches_every_subscriber(cameras):
     streams = StreamPool()
-    first = streams.subscribe(("0",), width=1280, retention=15, interval=0)
-    second = streams.subscribe(("0",), width=1280, retention=15, interval=0)
+    first = streams.subscribe({"0": "0"}, width=1280, retention=15, interval=0)
+    second = streams.subscribe({"0": "0"}, width=1280, retention=15, interval=0)
     with running(streams, cameras), ThreadPoolExecutor(max_workers=2) as workers:
         tasks = [workers.submit(next, source.batches()) for source in (first, second)]
         cameras["0"].inputs.put(TypeError("Decoder failed unexpectedly"))
@@ -506,8 +509,8 @@ def test_shared_capture_failure_reaches_every_subscriber(cameras):
 def test_reconnection_is_shared_by_subscribers(cameras, caplog):
     caplog.set_level("INFO")
     streams = StreamPool()
-    first = streams.subscribe(("0",), width=1280, retention=15, interval=0)
-    second = streams.subscribe(("0",), width=1280, retention=15, interval=0)
+    first = streams.subscribe({"0": "0"}, width=1280, retention=15, interval=0)
+    second = streams.subscribe({"0": "0"}, width=1280, retention=15, interval=0)
     left, right = first.batches(), second.batches()
     camera = cameras["0"]
     with running(streams, cameras):
@@ -528,7 +531,7 @@ def test_reconnection_is_shared_by_subscribers(cameras, caplog):
     assert len(openings) == 2
     assert "attempt=1" in openings[0]
     assert "attempt=2" in openings[1]
-    assert all(camera_id("0") in message for message in openings)
+    assert all("0" in message for message in openings)
     assert (
         sum(
             "receiving 64x64 frames; dtype=uint8" in message
@@ -562,9 +565,10 @@ def test_application_shares_capture_across_detectors_and_archives_for_both(
         write_detection_model(model)
     config = Config.model_validate(
         {
-            "detectors": [
-                {
-                    "detection": {"source": "0"},
+            "cameras": {"0": {"source": "0"}},
+            "detectors": {
+                label: {
+                    "cameras": {"0": {}},
                     "yolo": {
                         "model": str(model),
                         "imgsz": 64,
@@ -577,7 +581,7 @@ def test_application_shares_capture_across_detectors_and_archives_for_both(
                     "exporters": {"disk": {"directory": label}},
                 }
                 for label in delivered
-            ],
+            },
             "onnx": {"provider": "CPUExecutionProvider"},
         }
     )

@@ -6,17 +6,11 @@
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import * as Field from '$lib/components/ui/field';
 	import * as Alert from '$lib/components/ui/alert';
-	import {
-		deleteTelegram,
-		saveAlerts,
-		getTelegrams,
-		connectTelegram
-	} from '$lib/remote/alerts.remote';
+	import { deleteRecipient, getRecipients, saveRecipient } from '$lib/remote/alerts.remote';
 	import { getDetectors } from '$lib/remote/detector.remote';
-	import { recipientDetectorLabels } from '$lib/alert-recipients';
-	import { sameTelegram } from '$lib/configuration';
+	import { alertsTo, type WithId } from '$lib/configuration';
 	import { errorMessage, refresh } from '$lib/remote-calls';
-	import type { TelegramMeta } from '$lib/schema';
+	import type { Recipient } from '$lib/schema';
 	import ConfirmRemove from './confirm-remove.svelte';
 	import TelegramConnection from './telegram-connection.svelte';
 
@@ -26,24 +20,25 @@
 		onSaved,
 		onCancel
 	}: {
-		initial?: TelegramMeta;
+		initial?: WithId<Recipient>;
 		/** Only connect a recipient, inside an editor that chooses its detectors itself. */
 		inline?: boolean;
-		onSaved: (recipient: TelegramMeta) => void | Promise<void>;
+		/** Told the ID of the recipient. */
+		onSaved: (id: string) => void | Promise<void>;
 		onCancel: () => void;
 	} = $props();
 	const detectors = await getDetectors();
-	const recipients = await getTelegrams();
-	let label = $state(untrack(() => initial?.label ?? 'My phone'));
+	const recipients = await getRecipients();
+	let name = $state(untrack(() => initial?.name ?? 'My phone'));
 	let token = $state(untrack(() => initial?.token ?? ''));
 	let chat = $state(untrack(() => initial?.chat ?? ''));
 	let quietStart = $state(untrack(() => initial?.quiet?.start ?? ''));
 	let quietEnd = $state(untrack(() => initial?.quiet?.end ?? ''));
-	let detectorLabels = $state(
-		untrack(() =>
-			!initial && detectors.length === 1
-				? [detectors[0].meta.label]
-				: recipientDetectorLabels(detectors, initial)
+	const alerting = (recipient?: { id: string }) =>
+		detectors.filter((detector) => recipient && alertsTo(detector, recipient.id));
+	let selected = $state(
+		untrack(() => (!initial && detectors.length === 1 ? detectors : alerting(initial))).map(
+			({ id }) => id
 		)
 	);
 	let pending = $state(false);
@@ -51,7 +46,7 @@
 	let received = $state(false);
 	let error = $state('');
 	const existing = $derived(
-		!initial ? recipients.find((recipient) => sameTelegram(recipient, { token, chat })) : undefined
+		!initial ? recipients.find((known) => known.token === token && known.chat === chat) : undefined
 	);
 	// Both times, or none: half a period says nothing.
 	const quiet = $derived(
@@ -59,7 +54,7 @@
 	);
 	const connectionUnchanged = $derived(initial && token === initial.token && chat === initial.chat);
 	const readyForDetectors = $derived(Boolean(connectionUnchanged || received));
-	const canSave = $derived(label.trim() && token && chat && (connectionUnchanged || received));
+	const canSave = $derived(name.trim() && token && chat && (connectionUnchanged || received));
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
 		// Enter in the token field submits before there is anything to save.
@@ -68,37 +63,37 @@
 		error = '';
 		try {
 			if (inline && existing) {
-				await onSaved(existing);
+				await onSaved(existing.id);
 				return;
 			}
-			await (inline
-				? connectTelegram({ label, token, chat })
-				: saveAlerts({
-						original: (initial ?? existing)?.label,
-						label: existing?.label ?? label,
-						token,
-						chat,
-						quiet,
-						detectorLabels: existing
-							? [...new Set([...recipientDetectorLabels(detectors, existing), ...detectorLabels])]
-							: detectorLabels,
-						received
-					}));
-			await refresh(getDetectors(), getTelegrams());
+			const id = await saveRecipient({
+				id: (initial ?? existing)?.id,
+				recipient: {
+					name: (existing?.name ?? name).trim(),
+					token: token.trim(),
+					chat: chat.trim(),
+					quiet
+				},
+				...(!inline && {
+					detectors: [...new Set([...alerting(existing).map(({ id }) => id), ...selected])]
+				}),
+				received
+			});
+			await refresh(getDetectors(), getRecipients());
 			if (!inline) toast.success('Alert settings saved.');
-			await onSaved({ label, token, chat });
+			await onSaved(id);
 		} catch (cause) {
 			error = errorMessage(cause, 'Could not save alerts. Your choices are still here.');
 		} finally {
 			pending = false;
 		}
 	}
-	async function remove(recipient: TelegramMeta) {
+	async function remove(id: string) {
 		pending = true;
 		error = '';
 		try {
-			await deleteTelegram({ label: recipient.label });
-			await refresh(getDetectors(), getTelegrams());
+			await deleteRecipient(id);
+			await refresh(getDetectors(), getRecipients());
 			onCancel();
 		} catch (cause) {
 			error = errorMessage(cause, 'Could not remove this recipient.');
@@ -115,8 +110,8 @@
 			bind:token
 			bind:chat
 			bind:received
-			onRecipient={(name) => {
-				if (!initial) label = name;
+			onRecipient={(found) => {
+				if (!initial) name = found;
 			}}
 			bind:busy={connecting}
 			disabled={pending}
@@ -125,14 +120,14 @@
 	{#if readyForDetectors}
 		{#if existing}
 			<p class="text-sm">
-				Already connected as <strong>{existing.label}</strong>. We’ll reuse this recipient.
+				Already connected as <strong>{existing.name}</strong>. We’ll reuse this recipient.
 			</p>
 		{:else}
 			<Field.Field class="max-w-md">
-				<Field.Label for="notification-label">Recipient name</Field.Label>
+				<Field.Label for="notification-name">Recipient name</Field.Label>
 				<Input
-					id="notification-label"
-					bind:value={label}
+					id="notification-name"
+					bind:value={name}
 					disabled={pending}
 					required
 					placeholder="Example: My phone"
@@ -144,21 +139,21 @@
 				<Field.Legend>Which detectors alert this recipient?</Field.Legend>
 				<Field.Description>Each detector alerts for all of its cameras.</Field.Description>
 				<Field.Group class="gap-1">
-					{#each detectors as { meta }, index (meta.label)}
+					{#each detectors as { id, name } (id)}
 						<label
-							for={`alerts-${index}`}
+							for={`alerts-${id}`}
 							class="-mx-2 flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-accent"
 						>
 							<Checkbox
-								id={`alerts-${index}`}
-								checked={detectorLabels.includes(meta.label)}
+								id={`alerts-${id}`}
+								checked={selected.includes(id)}
 								disabled={pending}
 								onCheckedChange={(enabled) =>
-									(detectorLabels = enabled
-										? [...detectorLabels, meta.label]
-										: detectorLabels.filter((id) => id !== meta.label))}
+									(selected = enabled
+										? [...selected, id]
+										: selected.filter((other) => other !== id))}
 							/>
-							<span class="text-sm font-medium">{meta.label}</span>
+							<span class="text-sm font-medium">{name}</span>
 						</label>
 					{:else}
 						<Field.Description>
@@ -210,12 +205,12 @@
 		{@const recipient = initial}
 		<ConfirmRemove
 			trigger="Remove this recipient…"
-			title={`Remove “${initial.label}”?`}
+			title={`Remove “${recipient.name}”?`}
 			description="Every detector will stop sending alerts to this recipient. Monitoring and saved recordings are kept. You can reconnect the recipient later."
 			keep="Keep recipient"
 			confirm="Remove recipient"
 			disabled={pending || connecting}
-			onConfirm={() => remove(recipient)}
+			onConfirm={() => remove(recipient.id)}
 		/>
 	{/if}
 </form>

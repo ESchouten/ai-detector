@@ -32,5 +32,5 @@ def cow(**changes) -> dict:
     """The Cow preset's `individuals` without its reader, with `changes` over
     them."""
     cow = json.loads(_COW.read_text(encoding="utf-8"))["individuals"]
-    del cow["providers"]["readers"]
+    del cow["readers"]
     return _over(cow, changes)

@@ -4,7 +4,6 @@ import path from 'node:path';
 import type { TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ManagedDetector } from '../../src/lib/server/managed-detector.ts';
-import { sourceKey } from '../../src/lib/server/source-key.ts';
 
 export const executable = fileURLToPath(new URL('../fixtures/detector.mjs', import.meta.url));
 
@@ -20,14 +19,19 @@ export async function managedDetector(t: TestContext) {
 	return { detector, directory };
 }
 
-/** The status records of a detector that is ready and has analysed the camera at `source`. */
-export function monitoringRecords(source: string, at = Date.now()) {
+/** Settings of one detector on one camera, `barn`. */
+export const watchedBarn = {
+	cameras: { barn: { name: 'Barn', source: 'rtsp://camera.local/live' } },
+	detectors: { 'detector-1': { name: 'Activity', cameras: { barn: {} } } }
+};
+
+/** The status records of a detector that is ready and has analysed that camera. */
+export function monitoringRecords(at = Date.now()) {
 	return ['ready', 'frame', 'inference'].map((event) => ({
 		version: 1,
 		event,
-		ruleId: 'detector-1',
-		// A camera address, unlike a local file, needs no settings folder.
-		sourceKey: sourceKey(source, ''),
+		detector: 'detector-1',
+		camera: 'barn',
 		at: new Date(at).toISOString()
 	}));
 }

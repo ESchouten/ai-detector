@@ -16,7 +16,8 @@ from aidetector.adapters.inference.onnx import (
 )
 from aidetector.adapters.inference.prepared_models import prepare_onnx
 from aidetector.adapters.inference.yolo import open_detector
-from aidetector.configuration import OnnxConfig, YoloConfig
+from aidetector.configuration.detectors import YoloConfig
+from aidetector.configuration.settings import OnnxConfig
 from aidetector.domain.models import Frame
 
 

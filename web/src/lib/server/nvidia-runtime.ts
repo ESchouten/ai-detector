@@ -39,7 +39,7 @@ export function needsNvidiaRuntime(config: Config, platform: string): boolean {
 	return (
 		platform === 'win32' &&
 		!config.onnx?.provider &&
-		config.detectors.some((detector) => detector.yolo != null)
+		Object.values(config.detectors).some(({ yolo }) => yolo != null)
 	);
 }
 

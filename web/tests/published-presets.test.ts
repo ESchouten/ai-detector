@@ -9,7 +9,7 @@ import {
 	publishedPresets,
 	withPublished
 } from '../src/lib/server/configuration/published-presets.ts';
-import { cowIndividuals, readerRules } from './support/configuration.ts';
+import { cowIndividuals, detectorOn, readerRules } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
 
 const folder = 'https://presets.example.test/folder';
@@ -52,7 +52,7 @@ test('published presets come from a folder listing, without what this version ca
 			}
 		]
 	);
-	assert.deepEqual(presets[0].detector.detection.source, []);
+	assert.deepEqual(presets[0].detector.cameras, {});
 	assert.deepEqual(
 		asked.map(({ url }) => url),
 		[folder, `${folder}/cow-catcher.json`, `${folder}/later.json`]
@@ -69,7 +69,7 @@ test('a published preset replaces the bundled one of the same name, and the othe
 	const preset = (id: string, model: string) => ({
 		id,
 		name: id,
-		detector: { detection: { source: [] }, yolo: { model } }
+		detector: detectorOn([], { yolo: { model } })
 	});
 	assert.deepEqual(
 		withPublished(
@@ -87,7 +87,7 @@ test('a published preset replaces the bundled one of the same name, and the othe
 test('a model counts as available only when its address answers; a bare name is not checked', async (t) => {
 	const model = 'https://models.example.test/cowcatcherV18.pt';
 	const asked = publish(t, { [model]: new Response('weights') });
-	const detector = (name: string) => ({ detection: { source: [] }, yolo: { model: name } });
+	const detector = (model: string) => detectorOn([], { yolo: { model } });
 	assert.equal(await modelAvailable(detector(model), signal()), true);
 	assert.equal(asked[0].headers.Range, 'bytes=0-0');
 	assert.equal(
@@ -116,11 +116,11 @@ test('an identity counts as available only when every model it names answers', a
 	const identity = (reader: string, model = 'yolo26m-seg.pt', likeness = at('likeness')) => {
 		const base = cowIndividuals({
 			model: at('herd'),
-			providers: { readers: { 'ear-tag': tag(reader) } }
+			readers: { 'ear-tag': tag(reader) }
 		});
 		return {
 			individuals: { ...base, pictures: { ...base.pictures, model: likeness } },
-			detector: { detection: { source: [] }, yolo: { model } }
+			detector: detectorOn([], { yolo: { model } })
 		};
 	};
 	assert.equal(await identityAvailable(identity('reader.onnx'), signal()), true);
@@ -150,7 +150,7 @@ test('cached URL models count as available offline without network probes', asyn
 	const base = cowIndividuals({ model: at('herd') });
 	const preset = {
 		individuals: { ...base, pictures: { ...base.pictures, model: at('likeness') } },
-		detector: { detection: { source: [] }, yolo: { model: 'https://models.example.test/seg.pt' } }
+		detector: detectorOn([], { yolo: { model: 'https://models.example.test/seg.pt' } })
 	};
 	await cache(at('herd'));
 	await cache(at('likeness'));

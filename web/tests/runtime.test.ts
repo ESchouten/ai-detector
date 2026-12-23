@@ -3,38 +3,37 @@ import { test } from 'node:test';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { executable, managedDetector, monitoringRecords } from './support/detector.ts';
+import { settings } from './support/configuration.ts';
+import { executable, managedDetector, monitoringRecords, watchedBarn } from './support/detector.ts';
 import { mockTimeouts, realDelay, waitFor } from './support/timers.ts';
+import type { AiConnection } from '../src/lib/schema.ts';
 import { ManagedDetector } from '../src/lib/server/managed-detector.ts';
-import { monitoringEnabled } from '../src/lib/server/installation-notes.ts';
+import { installationNotes } from '../src/lib/server/installation-notes.ts';
 import { readJson, writeJson } from '../src/lib/server/json-file.ts';
-import { sourceKey } from '../src/lib/server/source-key.ts';
 
 const posixOnly = { skip: process.platform === 'win32' };
-const config = { detectors: [{ detection: { source: 'rtsp://camera.local/live' } }] };
+const config = settings(watchedBarn);
 
 test(
 	'AI connection checks clean up credentials on success, failure and cancellation without starting monitoring',
 	posixOnly,
 	async (t) => {
 		const { detector, directory } = await managedDetector(t);
-		const connection = {
-			label: 'Shared AI',
+		const connection: AiConnection = {
+			name: 'Shared AI',
 			model: ['vision', 'backup'],
 			key: 'test-only',
+			url: null,
 			headers: { 'X-Key': 'test-header' }
 		};
-		await detector.testLlm(connection);
-		assert.deepEqual(await readJson(path.join(directory, 'connection-check.json')), {
-			model: connection.model,
-			key: connection.key,
-			headers: connection.headers,
-			prompt: 'Connection test',
-			strategy: 'IMAGE'
-		});
-		await assert.rejects(detector.testLlm({ ...connection, model: 'denied' }), /Check the API key/);
+		await detector.testConnection(connection);
+		assert.deepEqual(await readJson(path.join(directory, 'connection-check.json')), connection);
+		await assert.rejects(
+			detector.testConnection({ ...connection, model: ['denied'] }),
+			/Check the API key/
+		);
 		const controller = new AbortController();
-		const pending = detector.testLlm({ ...connection, model: 'hold' }, controller.signal);
+		const pending = detector.testConnection({ ...connection, model: ['hold'] }, controller.signal);
 		const cancelled = assert.rejects(pending, /cancelled/);
 		await waitFor(async () => (await readdir(directory)).includes('check-pid.txt'));
 		const pid = Number(await readFile(path.join(directory, 'check-pid.txt'), 'utf8'));
@@ -104,7 +103,7 @@ test(
 		assert.equal(await readFile(path.join(directory, 'flushed.txt'), 'utf8'), 'flushed');
 		assert.equal(detector.status().phase, 'stopped');
 		assert.equal(await detector.whileStopped(async () => 'cache cleared'), 'cache cleared');
-		assert.equal(await monitoringEnabled(path.join(directory, 'app.json')), false);
+		assert.equal((await installationNotes(path.join(directory, 'app.json'))).monitoring, undefined);
 		const reopened = new ManagedDetector({ executable, dataDirectory: directory });
 		await reopened.initialize();
 		assert.equal(reopened.status().phase, 'stopped');
@@ -145,7 +144,7 @@ test(
 		assert.equal(detector.status().phase, 'failed');
 		assert.doesNotMatch(await detector.log.read(), /Restarting the detector/);
 		assert.equal(await readFile(path.join(directory, 'starts.txt'), 'utf8'), 'started\n');
-		assert.equal(await monitoringEnabled(path.join(directory, 'app.json')), false);
+		assert.equal((await installationNotes(path.join(directory, 'app.json'))).monitoring, undefined);
 		await writeJson(path.join(directory, 'fixture-options.json'), {});
 		await detector.start();
 		await waitFor(() => detector.status().phase === 'running');
@@ -156,11 +155,11 @@ test(
 
 test('invalid initial configuration fails visibly', posixOnly, async (t) => {
 	const { detector, directory } = await managedDetector(t);
-	await writeJson(path.join(directory, 'config.json'), { detectors: [] });
+	await writeJson(path.join(directory, 'config.json'), { cameras: {}, detectors: {} });
 	await detector.start();
 	assert.equal(detector.status().phase, 'failed');
-	assert.match(detector.status().message, /Add a detector/);
-	assert.equal(await monitoringEnabled(path.join(directory, 'app.json')), false);
+	assert.match(detector.status().message, /Add a camera/);
+	assert.equal((await installationNotes(path.join(directory, 'app.json'))).monitoring, undefined);
 });
 
 test(
@@ -174,12 +173,12 @@ test(
 		await waitFor(() => detector.status().phase === 'checking');
 		// Switched on from the first moment, though nothing resumes it yet if this start fails.
 		assert.equal(detector.monitoring, true);
-		assert.equal(await monitoringEnabled(path.join(directory, 'app.json')), false);
+		assert.equal((await installationNotes(path.join(directory, 'app.json'))).monitoring, undefined);
 		await detector.stop();
 		await starting;
 		assert.equal(detector.status().phase, 'stopped');
 		assert.equal(detector.monitoring, false);
-		assert.equal(await monitoringEnabled(path.join(directory, 'app.json')), false);
+		assert.equal((await installationNotes(path.join(directory, 'app.json'))).monitoring, undefined);
 		await assert.rejects(readFile(path.join(directory, 'starts.txt')), { code: 'ENOENT' });
 	}
 );
@@ -203,7 +202,7 @@ for (const action of ['start', 'resume', 'apply'] as const) {
 		await detector.stop();
 		await pending;
 		assert.equal(detector.status().phase, 'stopped');
-		assert.equal(await monitoringEnabled(path.join(directory, 'app.json')), false);
+		assert.equal((await installationNotes(path.join(directory, 'app.json'))).monitoring, undefined);
 		if (action === 'apply')
 			assert.equal(await readFile(path.join(directory, 'starts.txt'), 'utf8'), 'started\n');
 		else await assert.rejects(readFile(path.join(directory, 'starts.txt')), { code: 'ENOENT' });
@@ -244,23 +243,17 @@ test(
 	posixOnly,
 	async (t) => {
 		const { detector, directory } = await managedDetector(t);
-		const source = config.detectors[0].detection.source;
-		await writeJson(path.join(directory, 'app.json'), {
-			streams: [{ id: 'barn-camera', source, label: 'Barn' }]
-		});
 		await writeJson(path.join(directory, 'config.json'), config);
 		await writeJson(path.join(directory, 'fixture-options.json'), {
-			statusEvents: monitoringRecords(source)
+			statusEvents: monitoringRecords()
 		});
 		await detector.start();
 		await waitFor(() => detector.status().readiness === 'monitoring');
-		assert.equal(detector.status().cameras[0].id, 'barn-camera');
+		assert.equal(detector.status().cameras[0].id, 'barn');
 		assert.ok(!(await detector.log.read()).includes('AIDETECTOR_STATUS'));
-		await writeJson(path.join(directory, 'app.json'), {
-			streams: [{ id: 'barn-camera', source, label: 'North barn' }]
-		});
-		await detector.refreshMetadata();
-		assert.equal(detector.status().cameras[0].label, 'North barn');
+		const { source } = config.cameras.barn;
+		detector.rename({ ...config, cameras: { barn: { name: 'North barn', source } } });
+		assert.equal(detector.status().cameras[0].name, 'North barn');
 		assert.equal(detector.status().readiness, 'monitoring');
 		assert.equal(await readFile(path.join(directory, 'starts.txt'), 'utf8'), 'started\n');
 		await detector.stop();
@@ -283,13 +276,13 @@ test(
 		const { detector, directory } = await managedDetector(t);
 		const now = Date.now();
 		t.mock.timers.enable({ apis: ['setInterval', 'Date'], now });
-		const key = sourceKey(config.detectors[0].detection.source, directory);
+		const camera = 'barn';
 		await writeJson(path.join(directory, 'config.json'), config);
 		await writeJson(path.join(directory, 'fixture-options.json'), {
 			statusEvents: [
 				{ version: 1, event: 'ready', at: new Date(now).toISOString() },
-				{ version: 1, event: 'frame', sourceKey: key, at: new Date(now - 180000).toISOString() },
-				{ version: 1, event: 'frame', sourceKey: key, at: new Date(now).toISOString() }
+				{ version: 1, event: 'frame', camera, at: new Date(now - 180000).toISOString() },
+				{ version: 1, event: 'frame', camera, at: new Date(now).toISOString() }
 			]
 		});
 		await detector.start();
@@ -304,7 +297,7 @@ test(
 		);
 		assert.match(
 			await detector.log.read(),
-			/Restart requested: Detector 1 stopped processing fresh camera frames/
+			/Restart requested: Activity stopped processing fresh camera frames/
 		);
 		assert.equal(await readFile(path.join(directory, 'flushed.txt'), 'utf8'), 'flushed');
 		await detector.stop();
@@ -323,10 +316,7 @@ test(
 		const nextStartReportsIn = (seconds: number, extra = {}) =>
 			writeJson(path.join(directory, 'fixture-options.json'), {
 				...extra,
-				statusEvents: monitoringRecords(
-					config.detectors[0].detection.source,
-					Date.now() + seconds * 1000
-				)
+				statusEvents: monitoringRecords(Date.now() + seconds * 1000)
 			});
 		// The watchdog looks every five seconds; one longer tick is a pause to it.
 		const watch = (seconds: number) => {

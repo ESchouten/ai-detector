@@ -1,34 +1,39 @@
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
-import type { PairedDevice } from '../schema.ts';
-import type { ConfigurationStore } from './configuration/store.ts';
+import { installationNotes, updateDevices, type PairedDevice } from './installation-notes.ts';
 
 const YEAR = 365 * 24 * 60 * 60 * 1000;
 export class PairingError extends Error {}
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
-/** One local access list. The browser holds the token; disk holds only its hash. */
+/** One local access list, in app.json. The browser holds the token; disk holds only its hash. */
 export class DeviceAccess {
 	private pairing?: { code: string; expires: number; attempts: number };
-	private settings: Pick<ConfigurationStore, 'readDevices' | 'updateDevices'>;
-	private now: () => number;
+	private readonly notes: string;
+	private readonly now: () => number;
 
-	constructor(settings: Pick<ConfigurationStore, 'readDevices' | 'updateDevices'>, now = Date.now) {
-		this.settings = settings;
+	constructor(notes: string, now = Date.now) {
+		this.notes = notes;
 		this.now = now;
+	}
+
+	private async devices(): Promise<PairedDevice[]> {
+		const { devices = [] } = await installationNotes(this.notes);
+		return devices.filter((device) => device.expires > this.now());
 	}
 
 	async identify(token: string | undefined): Promise<PairedDevice | undefined> {
 		if (!token) return;
 		const digest = hash(token);
-		return (await this.settings.readDevices()).find(
-			(device) => device.hash === digest && device.expires > this.now()
-		);
+		return (await this.devices()).find((device) => device.hash === digest);
 	}
 
 	async list(): Promise<Omit<PairedDevice, 'hash'>[]> {
-		return (await this.settings.readDevices())
-			.filter((device) => device.expires > this.now())
-			.map(({ id, name, created, expires }) => ({ id, name, created, expires }));
+		return (await this.devices()).map(({ id, name, created, expires }) => ({
+			id,
+			name,
+			created,
+			expires
+		}));
 	}
 
 	createPairing(): { code: string; expires: number } {
@@ -53,7 +58,7 @@ export class DeviceAccess {
 
 	private async register(name: string): Promise<string> {
 		const token = randomBytes(32).toString('base64url');
-		await this.settings.updateDevices((saved) => {
+		await updateDevices(this.notes, (saved) => {
 			const devices = saved.filter((device) => device.expires > this.now());
 			if (devices.length >= 50)
 				throw new PairingError('Remove an old connected device before adding another.');
@@ -72,7 +77,7 @@ export class DeviceAccess {
 	}
 
 	revoke(id: string): Promise<void> {
-		return this.settings.updateDevices((devices) => devices.filter((device) => device.id !== id));
+		return updateDevices(this.notes, (devices) => devices.filter((device) => device.id !== id));
 	}
 }
 

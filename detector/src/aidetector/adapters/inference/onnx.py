@@ -25,7 +25,7 @@ from aidetector.adapters.inference.compiled_models import (
 from aidetector.adapters.inference.provider_probe import probe_provider
 from aidetector.adapters.inference.windows_ml import WEBGPU_PROVIDER, prepare_windows_ml
 from aidetector.application.ports import ReportStatus, StatusEvent, ignore_status
-from aidetector.configuration import OnnxConfig
+from aidetector.configuration.settings import OnnxConfig
 
 logger = logging.getLogger(__name__)
 REGISTRATION_TRACE_DELAY = 150.0

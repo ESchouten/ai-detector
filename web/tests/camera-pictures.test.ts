@@ -7,7 +7,7 @@ import {
 	PictureRecords,
 	pictureRecord
 } from '../src/lib/camera-pictures.ts';
-import type { CameraOverlayFrame } from '../src/lib/live-preview.ts';
+import type { LivePreviewFrame } from '../src/lib/live-preview.ts';
 import { createPictureStream } from '../src/lib/server/camera-pictures.ts';
 
 const jpeg = (text: string) => new TextEncoder().encode(text);
@@ -56,7 +56,7 @@ test('several cameras share one stream, and each one says when it has ended', as
 			{ id: 'barn', source: 'rtsp://barn' },
 			{ id: 'pen', source: 'rtsp://pen' }
 		],
-		(source) => sources[source],
+		({ source }) => sources[source],
 		new AbortController().signal
 	);
 	const records = new PictureRecords();
@@ -158,27 +158,26 @@ class Connection extends EventTarget {
 	close() {
 		this.closed = true;
 	}
-	frame(cameraId: string, ruleId = 'detector-1', boxes: CameraOverlayFrame['boxes'] = []) {
+	frame(camera: string, detector = 'detector-1', boxes: LivePreviewFrame['boxes'] = []) {
 		this.dispatchEvent(
 			new MessageEvent('frame', {
 				data: JSON.stringify({
 					version: 1,
-					cameraId,
-					ruleId,
-					ruleLabel: ruleId,
-					runId: 'run-1',
-					sourceKey: cameraId,
-					publishedAt: new Date().toISOString(),
+					camera,
+					detector,
+					name: detector,
+					run_id: 'run-1',
+					published_at: new Date().toISOString(),
 					image: { width: 960, height: 540 },
 					boxes
-				} satisfies CameraOverlayFrame)
+				} satisfies LivePreviewFrame)
 			})
 		);
 	}
-	status(cameraId?: string, ruleId?: string) {
+	status(camera?: string, detector?: string) {
 		this.dispatchEvent(
 			new MessageEvent('status', {
-				data: JSON.stringify({ cameraId, ruleId })
+				data: JSON.stringify({ camera, detector })
 			})
 		);
 	}
@@ -195,7 +194,7 @@ function fixture(t: TestContext) {
 		}
 	);
 	const watch = (id: string) => {
-		let frames: CameraOverlayFrame[] = [];
+		let frames: LivePreviewFrame[] = [];
 		const stop = overlays.subscribe(id, (value) => {
 			frames = value;
 		});
@@ -232,7 +231,7 @@ test('visible camera cards share one connection and release it when the last vie
 	assert.equal(connections[1].source.closed, true);
 });
 
-test('each camera retains its own rules and clears boxes on empty inference or a rule-specific failure', async (t) => {
+test('each camera keeps the boxes of its own detectors, cleared by an empty result or a failure of one', async (t) => {
 	const { watch, connections } = fixture(t);
 	const shed = watch('shed');
 	const pen = watch('pen');
@@ -246,7 +245,7 @@ test('each camera retains its own rules and clears boxes on empty inference or a
 			y2: 400,
 			label: 'mounting',
 			confidence: 0.93,
-			trackId: 7,
+			track_id: 7,
 			outline: [],
 			identity: null
 		}
@@ -255,17 +254,17 @@ test('each camera retains its own rules and clears boxes on empty inference or a
 	source.frame('shed', 'detector-2');
 	source.frame('pen');
 	assert.deepEqual(
-		shed.frames.map((frame) => frame.ruleId),
+		shed.frames.map((frame) => frame.detector),
 		['detector-1', 'detector-2']
 	);
 	assert.deepEqual(shed.frames[0].boxes, boxes);
 	assert.equal(pen.frames.length, 1);
-	assert.equal(pen.frames[0].cameraId, 'pen');
+	assert.equal(pen.frames[0].camera, 'pen');
 	source.frame('shed', 'detector-1');
 	assert.deepEqual(shed.frames[0].boxes, []);
 	source.status('shed', 'detector-1');
 	assert.deepEqual(
-		shed.frames.map((frame) => frame.ruleId),
+		shed.frames.map((frame) => frame.detector),
 		['detector-2']
 	);
 	assert.equal(pen.frames.length, 1);

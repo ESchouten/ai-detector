@@ -30,7 +30,7 @@ from aidetector.adapters.inference.model_assets import (
 )
 from aidetector.adapters.inference.onnx import InferenceOptions
 from aidetector.application.ports import ReportStatus, StatusEvent, ignore_status
-from aidetector.configuration import OnnxConfig
+from aidetector.configuration.settings import OnnxConfig
 
 logger = logging.getLogger(__name__)
 

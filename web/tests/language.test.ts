@@ -51,11 +51,11 @@ async function fixture(t: TestContext, requested?: Locale) {
 		requested: () => requested,
 		saved: (value) => saved.push(value)
 	});
-	const stored = async () => JSON.parse(await readFile(files.app, 'utf8')).language;
+	const stored = async () => JSON.parse(await readFile(files.config, 'utf8')).language;
 	return { files, store, saved, stored };
 }
 
-const camera = { label: 'Barn', source: 'rtsp://camera.example.test/live' };
+const camera = { name: 'Barn', source: 'rtsp://camera.example.test/live' };
 
 test('a browser gets the first of its languages that the interface has', () => {
 	assert.equal(negotiateLocale('nl-NL,nl;q=0.9,en-US;q=0.8,en;q=0.7'), 'nl');
@@ -121,7 +121,7 @@ test('an installation takes the language of the browser that sets it up, then ke
 	const dutch = await fixture(t, 'nl');
 	// Opening the application writes nothing.
 	await dutch.store.read();
-	await assert.rejects(readFile(dutch.files.app), { code: 'ENOENT' });
+	await assert.rejects(readFile(dutch.files.config), { code: 'ENOENT' });
 	await dutch.store.saveCamera(camera);
 	assert.equal(await dutch.stored(), 'nl');
 	assert.equal(dutch.saved.at(-1), 'nl');
@@ -132,14 +132,14 @@ test('an installation takes the language of the browser that sets it up, then ke
 		saved: () => undefined
 	});
 	await french.saveCamera({
-		label: 'Stable',
+		name: 'Stable',
 		source: 'rtsp://stable.example.test/live'
 	});
 	assert.equal(await dutch.stored(), 'nl');
 
 	await french.saveLanguage('de');
 	assert.equal(await dutch.stored(), 'de');
-	assert.equal((await french.read()).app.streams.length, 2);
+	assert.equal(Object.keys((await french.read()).cameras).length, 2);
 });
 
 test('settings saved without a browser language stay as they were', async (t) => {
@@ -151,11 +151,11 @@ test('settings saved without a browser language stay as they were', async (t) =>
 test('the server starts in the saved language, and in each browser’s own when settings are damaged', async (t) => {
 	const { files } = await fixture(t);
 	t.after(() => rememberInstallationLanguage(undefined));
-	await writeFile(files.app, JSON.stringify({ language: 'fr' }));
-	await loadInstallationLanguage(files.app);
+	await writeFile(files.config, JSON.stringify({ language: 'fr' }));
+	await loadInstallationLanguage(files.config);
 	assert.equal(installationLanguage(), 'fr');
 	// Damaged settings are reported where they are edited; text falls back to each browser.
-	await writeFile(files.app, '{');
-	await loadInstallationLanguage(files.app);
+	await writeFile(files.config, '{');
+	await loadInstallationLanguage(files.config);
 	assert.equal(installationLanguage(), undefined);
 });

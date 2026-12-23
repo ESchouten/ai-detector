@@ -7,7 +7,7 @@ import pytest
 
 from aidetector.adapters.individuals import agrigate as agrigate_module
 from aidetector.adapters.individuals.agrigate import Agrigate, Herd
-from aidetector.configuration import AgrigateConfig
+from aidetector.configuration.services import AgrigateConfig
 from tests.support.farm_service import FarmService, allow_local_connections
 
 NOON = datetime(2026, 10, 1, 12, 0, 0)

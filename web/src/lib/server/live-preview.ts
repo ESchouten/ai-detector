@@ -2,51 +2,27 @@ import { mkdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import writeFileAtomic from 'write-file-atomic';
 import type { LiveLease, LiveSession } from '../generated/contract.js';
-import type { CameraOverlayFrame, LivePreviewFrame, LivePreviewStatus } from '../live-preview.ts';
-import type { Config, AppConfig } from '../schema.ts';
+import type { LivePreviewFrame, LivePreviewStatus } from '../live-preview.ts';
+import type { Config } from '../schema.ts';
 import { readShared } from './contract.ts';
 import { webLog } from './web-log.ts';
 
-interface LivePreviewRule {
-	id: string;
-	label: string;
-	preset?: string;
+/** What one detector finds on one camera. */
+export interface PreviewTarget {
+	camera: string;
+	detector: string;
+	/** The detector's name. */
+	name: string;
 	interval: number;
 }
 
-export function livePreviewRules(
-	source: string,
-	config: Config,
-	app: AppConfig
-): LivePreviewRule[] {
-	return config.detectors.flatMap((rule, index) =>
-		rule.detection.source.includes(source)
-			? [
-					{
-						id: `detector-${index + 1}`,
-						label: app.detectors[index].label,
-						preset: app.detectors[index].preset,
-						interval: rule.detection.interval ?? 1
-					}
-				]
-			: []
+/** What the detectors find on these cameras. */
+export function previewTargets({ detectors }: Config, cameras: string[]): PreviewTarget[] {
+	return Object.entries(detectors).flatMap(([detector, { name, detection, cameras: watched }]) =>
+		cameras
+			.filter((camera) => camera in watched)
+			.map((camera) => ({ camera, detector, name, interval: detection.interval ?? 1 }))
 	);
-}
-
-export interface LivePreviewCamera {
-	id: string;
-	sourceKey: string;
-	rules: LivePreviewRule[];
-}
-
-interface PreviewTarget {
-	cameraId: string;
-	sourceKey: string;
-	rule: LivePreviewRule;
-}
-
-function targetKey(target: PreviewTarget): string {
-	return `${target.cameraId}.${target.rule.id}`;
 }
 
 interface Lease {
@@ -70,7 +46,7 @@ function newLease(file: string): Lease {
 				if (!lease.viewers) return;
 				try {
 					await mkdir(path.dirname(file), { recursive: true });
-					const until: LiveLease = { version: 1, expiresAt: Date.now() / 1000 + 12 };
+					const until: LiveLease = { version: 1, expires_at: Date.now() / 1000 + 12 };
 					// Viewer leases are transient and do not need disk synchronization.
 					await writeFileAtomic(file, JSON.stringify(until), { fsync: false });
 					lease.error = undefined;
@@ -120,8 +96,8 @@ function acquireLease(file: string): { check: () => void; release: () => Promise
 type PreviewEvent =
 	{ event: 'frame'; data: LivePreviewFrame } | { event: 'status'; data: LivePreviewStatus };
 
-function status(rule: LivePreviewRule): PreviewEvent {
-	return { event: 'status', data: { ruleId: rule.id } };
+function status({ camera, detector }: PreviewTarget): PreviewEvent {
+	return { event: 'status', data: { camera, detector } };
 }
 
 const readSession = (directory: string) =>
@@ -129,47 +105,43 @@ const readSession = (directory: string) =>
 
 function changedEvents(
 	events: { target: PreviewTarget; event: PreviewEvent }[],
-	sent: Map<string, string>
+	sent: Map<PreviewTarget, string>
 ): string {
 	let chunk = '';
 	for (const { target, event } of events) {
-		const key = targetKey(target);
-		const data: CameraOverlayFrame | LivePreviewStatus = {
-			...event.data,
-			cameraId: target.cameraId
-		};
-		const value = JSON.stringify(data);
-		if (sent.get(key) === value) continue;
-		sent.set(key, value);
+		const value = JSON.stringify(event.data);
+		if (sent.get(target) === value) continue;
+		sent.set(target, value);
 		chunk += `event: ${event.event}\ndata: ${value}\n\n`;
 	}
 	return chunk || 'event: heartbeat\ndata: {}\n\n';
 }
 
-/** A frame counts only from the running detector, for this camera and rule, while it is fresh. */
+/** A frame counts only from the running detector, for this target, while it is fresh. */
 async function readPreview(
 	directory: string,
-	sourceKey: string,
-	rule: LivePreviewRule,
+	target: PreviewTarget,
 	session: LiveSession | null
 ): Promise<PreviewEvent> {
-	if (!session || Date.now() - Date.parse(session.updatedAt) > 6000) return status(rule);
+	if (!session || Date.now() - Date.parse(session.updated_at) > SESSION_FRESH_MS)
+		return status(target);
+	const { camera, detector, name, interval } = target;
 	try {
-		const file = path.join(directory, 'frames', `${sourceKey}.${rule.id}.json`);
+		const file = path.join(directory, 'frames', `${camera}.${detector}.json`);
 		const frame = await readShared('frame', file);
-		if (!frame) return status(rule);
-		const age = Date.now() - Date.parse(frame.publishedAt);
+		if (!frame) return status(target);
+		const age = Date.now() - Date.parse(frame.published_at);
 		if (
-			frame.runId !== session.runId ||
-			frame.sourceKey !== sourceKey ||
-			frame.ruleId !== rule.id ||
+			frame.run_id !== session.run_id ||
+			frame.camera !== camera ||
+			frame.detector !== detector ||
 			age < -5000 ||
-			age > Math.max(15000, rule.interval * 3000 + 5000)
+			age > Math.max(15000, interval * 3000 + 5000)
 		)
-			return status(rule);
-		return { event: 'frame', data: { ...frame, ruleLabel: rule.label, rulePreset: rule.preset } };
+			return status(target);
+		return { event: 'frame', data: { ...frame, name } };
 	} catch {
-		return status(rule);
+		return status(target);
 	}
 }
 
@@ -179,23 +151,20 @@ async function readPreview(
  */
 export function createCameraOverlayStream(
 	directory: string,
-	cameras: LivePreviewCamera[],
+	targets: PreviewTarget[],
 	signal: AbortSignal
 ): ReadableStream<Uint8Array> {
-	const targets: PreviewTarget[] = cameras.flatMap((camera) =>
-		camera.rules.map((rule) => ({ cameraId: camera.id, sourceKey: camera.sourceKey, rule }))
-	);
 	const encoder = new TextEncoder();
 	let close: (cancelled?: boolean) => Promise<void> = async () => {};
 	return new ReadableStream({
 		start(controller) {
-			const leases = [...new Set(targets.map((target) => target.sourceKey))].map((key) =>
-				acquireLease(path.join(directory, 'leases', `${key}.json`))
+			const leases = [...new Set(targets.map(({ camera }) => camera))].map((camera) =>
+				acquireLease(path.join(directory, 'leases', `${camera}.json`))
 			);
-			const sent = new Map<string, string>();
+			const sent = new Map<PreviewTarget, string>();
 			let stopped = false;
 			let polling = false;
-			let runId: string | undefined;
+			let run: string | undefined;
 			const timer = setInterval(() => void poll(), 100);
 			const abort = () => void close();
 			close = async (cancelled = false) => {
@@ -212,16 +181,16 @@ export function createCameraOverlayStream(
 				try {
 					for (const lease of leases) lease.check();
 					const session = await readSession(directory);
-					if (session && runId && session.runId !== runId) {
-						// Reconnecting resolves current camera sources and rule labels after a restart.
+					if (session && run && session.run_id !== run) {
+						// Reconnecting resolves the detectors and their names after a restart.
 						await close();
 						return;
 					}
-					if (session) runId = session.runId;
+					if (session) run = session.run_id;
 					const events = await Promise.all(
 						targets.map(async (target) => ({
 							target,
-							event: await readPreview(directory, target.sourceKey, target.rule, session)
+							event: await readPreview(directory, target, session)
 						}))
 					);
 					if (stopped) return;
@@ -259,14 +228,13 @@ const PICTURE_POLL_MS = 100;
  */
 export function createLivePictureStream(
 	directory: string,
-	sourceKey: string,
+	camera: string,
 	openCamera: (signal: AbortSignal) => ReadableStream<Uint8Array>,
 	signal: AbortSignal
 ): ReadableStream<Uint8Array> {
-	const file = path.join(directory, 'pictures', `${sourceKey}.jpg`);
+	const file = path.join(directory, 'pictures', `${camera}.jpg`);
 	let lease: ReturnType<typeof acquireLease> | undefined;
-	let camera:
-		{ reader: ReadableStreamDefaultReader<Uint8Array>; stop: AbortController } | undefined;
+	let own: { reader: ReadableStreamDefaultReader<Uint8Array>; stop: AbortController } | undefined;
 	let checkedAt = 0;
 	let shared = false;
 	let shownAt = 0;
@@ -278,8 +246,8 @@ export function createLivePictureStream(
 		const session = await readSession(directory).catch(() => null);
 		shared =
 			!!session &&
-			Date.now() - Date.parse(session.updatedAt) <= SESSION_FRESH_MS &&
-			session.pictures.includes(sourceKey);
+			Date.now() - Date.parse(session.updated_at) <= SESSION_FRESH_MS &&
+			session.pictures.includes(camera);
 		checkedAt = Date.now();
 		return shared;
 	}
@@ -299,9 +267,9 @@ export function createLivePictureStream(
 	}
 
 	function stopCamera() {
-		camera?.stop.abort();
-		void camera?.reader.cancel().catch(() => undefined);
-		camera = undefined;
+		own?.stop.abort();
+		void own?.reader.cancel().catch(() => undefined);
+		own = undefined;
 	}
 
 	async function end() {
@@ -314,7 +282,7 @@ export function createLivePictureStream(
 	return new ReadableStream<Uint8Array>(
 		{
 			start() {
-				lease = acquireLease(path.join(directory, 'leases', `${sourceKey}.json`));
+				lease = acquireLease(path.join(directory, 'leases', `${camera}.json`));
 			},
 			async pull(controller) {
 				try {
@@ -331,14 +299,14 @@ export function createLivePictureStream(
 							await new Promise((resolve) => setTimeout(resolve, PICTURE_POLL_MS));
 							continue;
 						}
-						if (!camera) {
+						if (!own) {
 							const stop = new AbortController();
-							camera = {
+							own = {
 								stop,
 								reader: openCamera(AbortSignal.any([signal, stop.signal])).getReader()
 							};
 						}
-						const { value, done } = await camera.reader.read();
+						const { value, done } = await own.reader.read();
 						if (done) break;
 						waitingSince = Date.now();
 						controller.enqueue(value);

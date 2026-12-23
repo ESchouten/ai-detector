@@ -1,13 +1,17 @@
 import { pictureRecord } from '../camera-pictures.ts';
 
-type Open = (source: string, signal: AbortSignal) => ReadableStream<Uint8Array>;
+interface ShownCamera {
+	id: string;
+	source: string;
+}
+type Open = (camera: ShownCamera, signal: AbortSignal) => ReadableStream<Uint8Array>;
 
 /**
  * The pictures of several cameras as one stream of records. A browser that falls behind makes
  * each camera skip pictures instead of queueing them.
  */
 export function createPictureStream(
-	cameras: { id: string; source: string }[],
+	cameras: ShownCamera[],
 	open: Open,
 	signal: AbortSignal
 ): ReadableStream<Uint8Array> {
@@ -19,8 +23,9 @@ export function createPictureStream(
 		{
 			start(controller) {
 				let remaining = cameras.length;
-				const follow = async ({ id, source }: { id: string; source: string }) => {
-					const reader = open(source, ended).getReader();
+				const follow = async (camera: ShownCamera) => {
+					const { id } = camera;
+					const reader = open(camera, ended).getReader();
 					try {
 						while (true) {
 							const { value, done } = await reader.read();

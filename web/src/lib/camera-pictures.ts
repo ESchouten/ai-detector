@@ -1,4 +1,4 @@
-import type { CameraOverlayFrame, LivePreviewStatus } from './live-preview.ts';
+import type { LivePreviewFrame, LivePreviewStatus } from './live-preview.ts';
 
 /**
  * Live pictures of several cameras travel over one connection: a browser allows about six
@@ -187,13 +187,13 @@ export class CameraPictures {
 	}
 }
 
-type OverlayListener = (frames: CameraOverlayFrame[]) => void;
+type OverlayListener = (frames: LivePreviewFrame[]) => void;
 type Connection = Pick<EventTarget, 'addEventListener'> & { close(): void };
 
 /** One metadata connection per page; camera video stays independent of inference. */
 export class CameraOverlays {
 	private cameras = new WatchedCameras<OverlayListener>((ids, query) => this.reconnect(ids, query));
-	private frames = new Map<string, Map<string, CameraOverlayFrame>>();
+	private frames = new Map<string, Map<string, LivePreviewFrame>>();
 	private connection?: Connection;
 	private watchdog?: ReturnType<typeof setInterval>;
 	private endpoint: () => string;
@@ -244,19 +244,19 @@ export class CameraOverlays {
 		connection.addEventListener('error', () => this.clear());
 		connection.addEventListener('frame', (event) => {
 			contact();
-			const frame: CameraOverlayFrame = JSON.parse((event as MessageEvent<string>).data);
-			if (!this.cameras.of(frame.cameraId).size) return;
-			const frames = this.frames.get(frame.cameraId) ?? new Map<string, CameraOverlayFrame>();
-			frames.set(frame.ruleId, frame);
-			this.frames.set(frame.cameraId, frames);
-			this.notify(frame.cameraId);
+			const frame: LivePreviewFrame = JSON.parse((event as MessageEvent<string>).data);
+			if (!this.cameras.of(frame.camera).size) return;
+			const frames = this.frames.get(frame.camera) ?? new Map<string, LivePreviewFrame>();
+			frames.set(frame.detector, frame);
+			this.frames.set(frame.camera, frames);
+			this.notify(frame.camera);
 		});
 		connection.addEventListener('status', (event) => {
 			contact();
 			const status: LivePreviewStatus = JSON.parse((event as MessageEvent<string>).data);
-			if (status.cameraId && status.ruleId) {
-				this.frames.get(status.cameraId)?.delete(status.ruleId);
-				this.notify(status.cameraId);
+			if (status.camera && status.detector) {
+				this.frames.get(status.camera)?.delete(status.detector);
+				this.notify(status.camera);
 			} else this.clear();
 		});
 		this.watchdog = setInterval(() => {

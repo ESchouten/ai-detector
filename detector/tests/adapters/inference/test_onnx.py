@@ -21,7 +21,7 @@ from aidetector.adapters.inference.onnx import (
     select_providers,
     tensorrt_profiles,
 )
-from aidetector.configuration import OnnxConfig
+from aidetector.configuration.settings import OnnxConfig
 from tests.support.onnx_model import write_detection_model
 
 ONNX_MODELS = (ModelRequirements("model.onnx", image_size=640, batch_size=1),)

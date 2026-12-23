@@ -4,30 +4,26 @@
 	import { page } from '$app/state';
 	import NotificationEditor from '$lib/components/notification-editor.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
-	import { getTelegrams } from '$lib/remote/alerts.remote';
-	const label = $derived(page.url.searchParams.get('label') ?? '');
-	const recipients = $derived(await getTelegrams());
-	const saved = $derived(recipients.find((recipient) => recipient.label === label));
+	import { getRecipients } from '$lib/remote/alerts.remote';
+	const id = $derived(page.url.searchParams.get('id'));
+	const recipients = $derived(await getRecipients());
+	const saved = $derived(recipients.find((recipient) => recipient.id === id));
 	const back = { href: resolve('/notifications'), label: 'Alerts' };
 	const done = () => void goto(resolve('/notifications'));
 </script>
 
 <section class="page-narrow">
-	{#if label && !saved}
-		<PageHeader
-			{back}
-			title="Recipient not found"
-			description="It may have been removed or renamed."
-		/>
+	{#if id && !saved}
+		<PageHeader {back} title="Recipient not found" description="It may have been removed." />
 	{:else}
 		<PageHeader
 			{back}
-			title={saved ? saved.label : 'Connect alerts'}
+			title={saved ? saved.name : 'Connect alerts'}
 			description={saved
 				? 'Choose which detectors send alerts here, or connect it again.'
 				: 'Connect a phone, group or channel in Telegram, then choose which detectors alert it.'}
 		/>
-		{#key label}
+		{#key id}
 			<NotificationEditor initial={saved} onSaved={done} onCancel={done} />
 		{/key}
 	{/if}

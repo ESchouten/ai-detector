@@ -20,7 +20,7 @@ def test_event_keeps_context_but_only_counts_matching_observations():
     assert events.observe("camera", (observation(0), observation(1, cow=0.8))) == []
     assert events.observe("camera", (observation(2, cow=0.9),)) == []
     [event] = events.finish()
-    assert event.source == "camera"
+    assert event.camera == "camera"
     assert [item.date for item in event.observations] == [
         START + timedelta(seconds=second) for second in (0, 1, 2)
     ]
@@ -51,7 +51,7 @@ def test_subsecond_timeout_is_active_and_expires_at_its_boundary():
     assert events.advance(START + timedelta(seconds=0.499)) == []
     [event] = events.advance(START + timedelta(seconds=0.5))
 
-    assert event.source == "camera"
+    assert event.camera == "camera"
     assert event.start == event.end == START
 
 
@@ -144,10 +144,10 @@ def test_sources_have_independent_windows():
     events = EventAssembler(EventPolicy(min_frames=1, inactivity_timeout=5))
     events.observe("one", (observation(0, cow=0.8),))
     events.observe("two", (observation(3, cow=0.9),))
-    assert [event.source for event in events.advance(START + timedelta(seconds=5))] == [
+    assert [event.camera for event in events.advance(START + timedelta(seconds=5))] == [
         "one"
     ]
-    assert [event.source for event in events.finish()] == ["two"]
+    assert [event.camera for event in events.finish()] == ["two"]
 
 
 def test_finishing_a_source_leaves_other_sources_open():
@@ -156,9 +156,9 @@ def test_finishing_a_source_leaves_other_sources_open():
     events.observe("two", (observation(1, cow=0.9),))
 
     assert events.finish("unknown") == []
-    assert [event.source for event in events.finish("one")] == ["one"]
+    assert [event.camera for event in events.finish("one")] == ["one"]
     assert events.finish("one") == []
-    assert [event.source for event in events.finish()] == ["two"]
+    assert [event.camera for event in events.finish()] == ["two"]
 
 
 def test_overlapping_context_does_not_duplicate_frames_or_matches():

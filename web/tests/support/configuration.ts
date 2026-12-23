@@ -2,13 +2,16 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { presetVersion } from '../../src/lib/server/configuration/followed-presets.ts';
 import { loadPresets } from '../../src/lib/server/configuration/preset-files.ts';
 import { ConfigurationStore } from '../../src/lib/server/configuration/store.ts';
-import type { StreamMeta } from '../../src/lib/schema.ts';
+import { normalizeConfig } from '../../src/lib/configuration.ts';
+import type * as Input from '../../src/lib/generated/config.js';
+import type { Camera, DetectorConfig } from '../../src/lib/schema.ts';
 import { temporaryDirectory } from './files.ts';
 
 type StoreArguments = ConstructorParameters<typeof ConfigurationStore>;
-type Runtime = NonNullable<ReturnType<NonNullable<StoreArguments[1]>>>;
+type Runtime = NonNullable<StoreArguments[1]>;
 
 const cowPreset = JSON.parse(
 	readFileSync(new URL('../../../config/identity/cow.json', import.meta.url), 'utf8')
@@ -27,20 +30,28 @@ export const readerRules = {
 	kept_max: 16
 };
 
-/**
- * The Cow preset's `individuals` with a test's own settings, without its model and reader; its
- * providers come beside the preset's.
- */
-export function cowIndividuals(changes: Record<string, unknown> & { providers?: object } = {}) {
-	const individuals = structuredClone(cowPreset.individuals);
-	delete individuals.model;
-	delete individuals.providers.readers;
-	return {
-		...individuals,
-		...changes,
-		providers: { ...individuals.providers, ...changes.providers }
-	};
+/** The Cow preset's `individuals` with a test's own settings, without its model and reader. */
+export function cowIndividuals(changes: Partial<Input.IndividualsConfig> = {}) {
+	const { model, readers, ...individuals } = structuredClone(cowPreset.individuals);
+	return { ...individuals, ...changes } as Input.IndividualsConfig;
 }
+
+/** Settings as they are read from a file that holds these. */
+export const settings = (parts: Partial<Input.Config> = {}) =>
+	normalizeConfig({ cameras: {}, detectors: {}, ...parts });
+
+/** A detector as settings hold it, with what a test sets of it. */
+export const detectorOn = (
+	cameras: string[],
+	changes: Partial<DetectorConfig> = {}
+): DetectorConfig => ({
+	name: 'Detector',
+	detection: {},
+	vlm: [],
+	exporters: { disk: [], telegram: [], webhook: [], alarm: false },
+	...changes,
+	cameras: Object.fromEntries(cameras.map((id) => [id, {}]))
+});
 
 export function readTestPresets() {
 	return loadPresets(fileURLToPath(new URL('../../../config/detector/', import.meta.url)));
@@ -50,15 +61,14 @@ export function readTestPresets() {
 export async function settingsStore(
 	t: TestContext,
 	runtime?: StoreArguments[1],
-	language?: StoreArguments[2],
-	moved?: StoreArguments[3]
+	language?: StoreArguments[2]
 ) {
 	const directory = await temporaryDirectory(t, 'detector-settings-');
 	const files = {
 		config: path.join(directory, 'config.json'),
 		app: path.join(directory, 'app.json')
 	};
-	return { directory, files, store: new ConfigurationStore(files, runtime, language, moved) };
+	return { directory, files, store: new ConfigurationStore(files, runtime, language) };
 }
 
 /** A detector runtime that notes each step the store asks of it; tests replace what they check. */
@@ -68,35 +78,30 @@ export function fakeRuntime(steps: Partial<Runtime> = {}) {
 		validate: async () => void calls.push('validate'),
 		apply: async () => void calls.push('apply'),
 		stop: async () => void calls.push('stop'),
+		// Names are taken over at every save, with or without the other steps.
+		rename: () => undefined,
 		fail: () => void calls.push('fail'),
 		...steps
 	};
-	return { calls, runtime: () => runtime };
+	return { calls, runtime };
 }
 
-export async function addPresetDetector(
-	store: ConfigurationStore,
-	camera: { label: string; source: string },
-	presetId: string
-) {
-	const preset = (await readTestPresets()).find(({ id }) => id === presetId)!;
-	await store.saveDetector({
-		detector: {
-			...structuredClone(preset.detector),
-			detection: { ...preset.detector.detection, source: [camera.source] }
-		},
-		meta: { label: camera.label, preset: presetId }
-	});
-	const saved = await store.read();
-	return { id: saved.app.streams.find(({ source }) => source === camera.source)!.id! };
-}
-
+/** Saves a camera and a detector of its name on it that follows this preset; gives their IDs. */
 export async function addMonitoredCamera(
 	store: ConfigurationStore,
-	camera: { label: string; source: string; connection?: StreamMeta['connection'] },
-	presetId: string,
-	verifiedAt?: string
+	input: Pick<Camera, 'name' | 'source' | 'onvif'>,
+	presetId: string
 ) {
-	await store.saveCamera(camera, verifiedAt);
-	return addPresetDetector(store, camera, presetId);
+	const camera = await store.saveCamera(input);
+	const [id, mode] = presetId.split('.');
+	const preset = (await readTestPresets()).find((preset) => preset.id === presetId)!.detector;
+	const detector = await store.saveDetector({
+		detector: {
+			...preset,
+			name: input.name,
+			cameras: { [camera]: {} },
+			preset: { id, mode, version: presetVersion(preset) }
+		}
+	});
+	return { camera, detector };
 }

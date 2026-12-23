@@ -14,7 +14,7 @@
 		saving = false,
 		onDone
 	}: {
-		camera: { id: string; label: string };
+		camera: { id: string; name: string };
 		place: ProviderPlace;
 		/** While the change is saved, which takes as long as the detector needs to start again. */
 		saving?: boolean;
@@ -28,7 +28,7 @@
 </script>
 
 <Dialog.Header>
-	<Dialog.Title>{place.name} · {camera.label}</Dialog.Title>
+	<Dialog.Title>{place.name} · {camera.name}</Dialog.Title>
 	<Dialog.Description>
 		{#if !used && !tapped}
 			{place.name} is not used on this camera yet. Tap where an individual comes out of it, just outside
@@ -45,7 +45,7 @@
 		{/if}
 	</Dialog.Description>
 </Dialog.Header>
-<CameraPicture id={camera.id} label={camera.label} monitored ownShape>
+<CameraPicture id={camera.id} label={camera.name} monitored ownShape>
 	{#snippet overlay(size)}
 		{#if point}
 			{@const radius = Math.max(size.width, size.height) / 40}

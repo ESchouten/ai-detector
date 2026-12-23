@@ -49,24 +49,24 @@ def run_executable(
     for diagnostic in (
         "Runtime: Python",
         "HTTPS trust:",
-        "Detector-1 configuration:",
+        "cows configuration:",
         "Inference backend ready:",
     ):
         assert diagnostic in saved_logs, saved_logs
     assert "local-test-key" not in saved_logs
     records = status_records(process.stdout)
     assert all(record["version"] == 1 for record in records)
-    sources = {record["sourceKey"] for record in records if record["event"] == "frame"}
-    assert len(sources) == 2, process.stdout + process.stderr
+    cameras = {record["camera"] for record in records if record["event"] == "frame"}
+    assert cameras == {"one", "two"}, process.stdout + process.stderr
     inferences = [record for record in records if record["event"] == "inference"]
     recordings = [
         record
         for record in records
-        if record["event"] == "delivery" and record["destinationId"] == "disk-1"
+        if record["event"] == "delivery" and record["destination"] == "disk-1"
     ]
     for observations in (inferences, recordings):
-        assert {record["sourceKey"] for record in observations} == sources
-        assert all(record["ruleId"] == "detector-1" for record in observations)
+        assert {record["camera"] for record in observations} == cameras
+        assert all(record["detector"] == "cows" for record in observations)
     return process
 
 
@@ -193,9 +193,24 @@ def verify(
                 "body": "{}",
                 "interval": 60,
             },
-            "detectors": [
-                {
-                    "detection": {"source": ["one.avi", "two.avi"]},
+            "ai_connections": {
+                "local": {
+                    "model": "openai/local-test",
+                    "url": base_url + "/v1",
+                    "key": "local-test-key",
+                }
+            },
+            "cameras": {"one": {"source": "one.avi"}, "two": {"source": "two.avi"}},
+            "detectors": {
+                "cows": {
+                    "ai_connections": {
+                        "local": {
+                            "model": "openai/local-test",
+                            "url": base_url + "/v1",
+                            "key": "local-test-key",
+                        }
+                    },
+                    "cameras": {"one": {}, "two": {}},
                     "yolo": {
                         "model": f"{base_url}/{model.name}",
                         "confidence": {"cow": 0.5} if model_format == "onnx" else 0,
@@ -204,9 +219,7 @@ def verify(
                         "tracking": model_format == "onnx",
                     },
                     "vlm": {
-                        "model": "openai/local-test",
-                        "url": base_url + "/v1",
-                        "key": "local-test-key",
+                        "connection": "local",
                         "prompt": "Is there a cow?",
                         "strategy": "IMAGE",
                         "attempts": 1,
@@ -221,7 +234,7 @@ def verify(
                         },
                     },
                 }
-            ],
+            },
         }
         config_path = root / "config.json"
         config_path.write_text(json.dumps(config), encoding="utf-8")

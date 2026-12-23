@@ -2,7 +2,7 @@ import argparse
 import json
 from pathlib import Path
 
-from aidetector.configuration import Config
+from aidetector.configuration.settings import Config
 from aidetector.contract import Contract
 
 

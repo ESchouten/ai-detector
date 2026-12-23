@@ -4,7 +4,8 @@ from types import SimpleNamespace
 
 from aidetector import following
 from aidetector.adapters.individuals.places import ProviderPlace
-from aidetector.configuration import DepartureConfig, IndividualsConfig
+from aidetector.configuration.individuals import DepartureConfig, IndividualsConfig
+from aidetector.configuration.settings import Config
 from aidetector.contract.individuals import Finding
 from tests.support.individuals import cow
 
@@ -17,7 +18,7 @@ def box(x, y, size=0.2):
 
 
 INSIDE, OUTSIDE = box(0.25, 0.5), box(0.75, 0.5)
-RULES = DepartureConfig(**cow()["providers"]["departure"])
+RULES = DepartureConfig(**cow()["places"]["departure"])
 
 
 def at(second):
@@ -324,14 +325,26 @@ def test_places_are_opened_on_the_cameras_they_are_marked_on(monkeypatch, tmp_pa
     register = SimpleNamespace(findings=lambda: kept, directory=tmp_path)
 
     def opened(exits):
-        raw = cow(providers={"agrigate": {"exits": exits}})
+        config = Config.model_validate(
+            {
+                "cameras": {
+                    camera: {"source": source, "exits": {"agrigate": exits[camera]}}
+                    if camera in exits
+                    else {"source": source}
+                    for camera, source in (("cam-1", "0"), ("cam-2", "1"))
+                },
+                "detectors": {"people": {"cameras": {"cam-1": {}}}},
+                "providers": {"agrigate": {}},
+            }
+        )
+        rules = IndividualsConfig(**cow())
         with ExitStack() as stack:
-            places = following.open_places(IndividualsConfig(**raw), register, stack)
+            places = following.open_places(config, rules, register, stack)
             return {
                 camera: [
                     # Whether its exit is still to be found.
                     (place.name, place.exit, place.finding is not None)
-                    for place in places(camera, camera)
+                    for place in places(camera)
                 ]
                 for camera in ("cam-1", "cam-2")
             }

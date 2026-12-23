@@ -373,7 +373,7 @@
         "camera": {
           "anyOf": [
             {
-              "pattern": "^[a-f0-9]{12}$",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
               "type": "string"
             },
             {
@@ -381,7 +381,7 @@
             }
           ],
           "default": null,
-          "description": "The camera's ID, as in the logs; never its address.",
+          "description": "None in a recording of before version 1.0.",
           "title": "Camera"
         },
         "validated": {
@@ -516,7 +516,7 @@
     },
     "ExitsFile": {
       "additionalProperties": false,
-      "description": "exits.json: per camera address and place, how far finding its exit is.\nThe web application takes one out to have it found again.",
+      "description": "exits.json: per camera and place, how far finding its exit is.\nThe web application takes one out to have it found again.",
       "properties": {
         "version": {
           "const": 1,
@@ -525,13 +525,15 @@
           "type": "integer"
         },
         "exits": {
-          "additionalProperties": {
-            "additionalProperties": {
-              "$ref": "#/$defs/Finding"
-            },
-            "type": "object"
-          },
           "default": {},
+          "patternProperties": {
+            "^[a-z0-9][a-z0-9-]{0,31}$": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Finding"
+              },
+              "type": "object"
+            }
+          },
           "title": "Exits",
           "type": "object"
         }
@@ -624,7 +626,7 @@
       "properties": {
         "cameras": {
           "patternProperties": {
-            "^[a-f0-9]{64}$": {
+            "^[a-z0-9][a-z0-9-]{0,31}$": {
               "$ref": "#/$defs/CameraView"
             }
           },
@@ -768,7 +770,7 @@
       "description": "Where and when someone was last seen under a name.",
       "properties": {
         "camera": {
-          "pattern": "^[a-f0-9]{12}$",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
           "title": "Camera",
           "type": "string"
         },
@@ -871,7 +873,7 @@
           ],
           "title": "Confidence"
         },
-        "trackId": {
+        "track_id": {
           "anyOf": [
             {
               "type": "integer"
@@ -880,7 +882,7 @@
               "type": "null"
             }
           ],
-          "title": "Trackid"
+          "title": "Track Id"
         },
         "outline": {
           "description": "Points around it, when the model segments and it is followed.",
@@ -918,7 +920,7 @@
         "y2",
         "label",
         "confidence",
-        "trackId",
+        "track_id",
         "outline",
         "identity"
       ],
@@ -946,7 +948,7 @@
     },
     "LiveFrame": {
       "additionalProperties": false,
-      "description": "frames/<source key>.<detector>.json: what one detector found in one\npicture of a camera.",
+      "description": "frames/<camera>.<detector>.json: what one detector found in one\npicture of a camera.",
       "properties": {
         "version": {
           "const": 1,
@@ -954,22 +956,23 @@
           "title": "Version",
           "type": "integer"
         },
-        "runId": {
-          "title": "Runid",
+        "run_id": {
+          "title": "Run Id",
           "type": "string"
         },
-        "sourceKey": {
-          "pattern": "^[a-f0-9]{64}$",
-          "title": "Sourcekey",
+        "camera": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+          "title": "Camera",
           "type": "string"
         },
-        "ruleId": {
-          "title": "Ruleid",
+        "detector": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+          "title": "Detector",
           "type": "string"
         },
-        "publishedAt": {
+        "published_at": {
           "format": "date-time",
-          "title": "Publishedat",
+          "title": "Published At",
           "type": "string"
         },
         "image": {
@@ -984,10 +987,10 @@
         }
       },
       "required": [
-        "runId",
-        "sourceKey",
-        "ruleId",
-        "publishedAt",
+        "run_id",
+        "camera",
+        "detector",
+        "published_at",
         "image",
         "boxes"
       ],
@@ -1055,7 +1058,7 @@
     },
     "LiveLease": {
       "additionalProperties": false,
-      "description": "leases/<source key>.json: until when someone looks at a camera. Only the\nweb application writes it.",
+      "description": "leases/<camera>.json: until when someone looks at a camera. Only the\nweb application writes it.",
       "properties": {
         "version": {
           "const": 1,
@@ -1063,14 +1066,14 @@
           "title": "Version",
           "type": "integer"
         },
-        "expiresAt": {
+        "expires_at": {
           "description": "In seconds since 1970.",
-          "title": "Expiresat",
+          "title": "Expires At",
           "type": "number"
         }
       },
       "required": [
-        "expiresAt"
+        "expires_at"
       ],
       "title": "LiveLease",
       "type": "object"
@@ -1085,20 +1088,20 @@
           "title": "Version",
           "type": "integer"
         },
-        "runId": {
-          "title": "Runid",
+        "run_id": {
+          "title": "Run Id",
           "type": "string"
         },
-        "updatedAt": {
+        "updated_at": {
           "format": "date-time",
-          "title": "Updatedat",
+          "title": "Updated At",
           "type": "string"
         },
         "pictures": {
           "default": [],
           "description": "The cameras whose pictures the detector shows: those it reads itself.",
           "items": {
-            "pattern": "^[a-f0-9]{64}$",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
             "type": "string"
           },
           "title": "Pictures",
@@ -1106,8 +1109,8 @@
         }
       },
       "required": [
-        "runId",
-        "updatedAt"
+        "run_id",
+        "updated_at"
       ],
       "title": "LiveSession",
       "type": "object"
@@ -1153,10 +1156,12 @@
           "type": "integer"
         },
         "maps": {
-          "additionalProperties": {
-            "$ref": "#/$defs/FloorMap"
-          },
           "default": {},
+          "patternProperties": {
+            "^[a-z0-9][a-z0-9-]{0,31}$": {
+              "$ref": "#/$defs/FloorMap"
+            }
+          },
           "title": "Maps",
           "type": "object"
         }
@@ -1222,7 +1227,7 @@
     },
     "PlacesFile": {
       "additionalProperties": false,
-      "description": "places.json: per camera address and place, how its naming goes now.",
+      "description": "places.json: per camera and place, how its naming goes now.",
       "properties": {
         "version": {
           "const": 1,
@@ -1231,13 +1236,15 @@
           "type": "integer"
         },
         "places": {
-          "additionalProperties": {
-            "additionalProperties": {
-              "$ref": "#/$defs/Tally"
-            },
-            "type": "object"
-          },
           "default": {},
+          "patternProperties": {
+            "^[a-z0-9][a-z0-9-]{0,31}$": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Tally"
+              },
+              "type": "object"
+            }
+          },
           "title": "Places",
           "type": "object"
         }
@@ -1407,7 +1414,7 @@
         "cameras": {
           "default": {},
           "patternProperties": {
-            "^[a-f0-9]{12}$": {
+            "^[a-z0-9][a-z0-9-]{0,31}$": {
               "$ref": "#/$defs/CameraSeen"
             }
           },
@@ -1450,7 +1457,7 @@
           "type": "string"
         },
         "camera": {
-          "pattern": "^[a-f0-9]{12}$",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
           "title": "Camera",
           "type": "string"
         },
@@ -1559,10 +1566,10 @@
           "title": "At",
           "type": "string"
         },
-        "sourceKey": {
+        "camera": {
           "anyOf": [
             {
-              "pattern": "^[a-f0-9]{64}$",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
               "type": "string"
             },
             {
@@ -1570,7 +1577,7 @@
             }
           ],
           "default": null,
-          "title": "Sourcekey"
+          "title": "Camera"
         },
         "message": {
           "anyOf": [
@@ -1584,10 +1591,10 @@
           "default": null,
           "title": "Message"
         },
-        "ruleId": {
+        "detector": {
           "anyOf": [
             {
-              "pattern": "^detector-[1-9]\\d*$",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
               "type": "string"
             },
             {
@@ -1595,12 +1602,12 @@
             }
           ],
           "default": null,
-          "title": "Ruleid"
+          "title": "Detector"
         },
-        "destinationId": {
+        "destination": {
           "anyOf": [
             {
-              "pattern": "^(?:disk|telegram|webhook)-[1-9]\\d*$",
+              "pattern": "^(?:alarm|(?:disk|telegram|webhook)-[1-9]\\d*)$",
               "type": "string"
             },
             {
@@ -1608,7 +1615,7 @@
             }
           ],
           "default": null,
-          "title": "Destinationid"
+          "title": "Destination"
         }
       },
       "required": [

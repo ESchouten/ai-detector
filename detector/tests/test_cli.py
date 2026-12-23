@@ -14,6 +14,7 @@ import pytest
 from aidetector.cli import main
 from tests.support.individuals import READER_RULES, cow
 from tests.support.media import write_still_video
+from tests.support.settings import watching
 from tests.support.status import status_records
 
 SOURCE = Path(__file__).resolve().parents[1] / "src"
@@ -69,7 +70,7 @@ def test_application_failure_is_logged_with_its_traceback_and_exit_code_one(
     tmp_path, monkeypatch
 ):
     config = tmp_path / "config.json"
-    document = json.dumps({"detectors": [{"detection": {"source": "video.mp4"}}]})
+    document = json.dumps(watching("video.mp4"))
     config.write_text(document)
 
     def run_application(*args, **kwargs):
@@ -90,17 +91,13 @@ def test_startup_failure_persists_runtime_and_safe_configuration_before_hardware
     document = json.dumps(
         {
             "onnx": {"provider": "UnavailableTestProvider"},
-            "detectors": [
-                {
-                    "detection": {
-                        "source": "rtsp://user:camera-secret@192.0.2.10/private?token=camera-token"
-                    },
-                    "yolo": {
-                        "model": "https://example.test/private-model.pt?token=model-token",
-                        "imgsz": 320,
-                    },
-                }
-            ],
+            **watching(
+                "rtsp://user:camera-secret@192.0.2.10/private?token=camera-token",
+                yolo={
+                    "model": "https://example.test/private-model.pt?token=model-token",
+                    "imgsz": 320,
+                },
+            ),
         }
     )
     config.write_text(document)
@@ -109,7 +106,7 @@ def test_startup_failure_persists_runtime_and_safe_configuration_before_hardware
     assert process.returncode == 1
     saved = (output / "logs/detector.log").read_text()
     assert "Configured ONNX provider is unavailable: UnavailableTestProvider" in saved
-    assert saved.index("Detector-1 configuration:") < saved.index(
+    assert saved.index("detector-1 configuration:") < saved.index(
         "Detector stopped after an application error"
     )
     assert "Runtime: Python" in saved and "HTTPS trust:" in saved
@@ -122,9 +119,8 @@ def test_startup_failure_persists_runtime_and_safe_configuration_before_hardware
 
 
 @pytest.mark.parametrize(
-    "sources, message",
+    "source, message",
     [
-        (["video.mp4", "0"], "separate detector definitions"),
         ("camera", "camera index"),
         ("ftp://private:secret@camera/video.mp4", "Source URL is invalid"),
         ("rtsp://", "Source URL is invalid"),
@@ -135,9 +131,9 @@ def test_startup_failure_persists_runtime_and_safe_configuration_before_hardware
     ],
 )
 def test_config_check_rejects_unsupported_sources_without_side_effects(
-    tmp_path, sources, message
+    tmp_path, source, message
 ):
-    document = json.dumps({"detectors": [{"detection": {"source": sources}}]})
+    document = json.dumps(watching(source))
     path = tmp_path / "config.json"
     path.write_text(document)
     process = run_cli(tmp_path, "--check-config")
@@ -152,7 +148,7 @@ def test_config_check_rejects_unsupported_sources_without_side_effects(
 @pytest.mark.parametrize("live_preview", [False, True])
 @pytest.mark.parametrize(
     "verification",
-    [{}, {"vlm": {"prompt": "Check?", "model": "openai/vision", "key": None}}],
+    [{}, {"vlm": {"prompt": "Check?"}}],
 )
 def test_cli_runs_no_model_detection_relative_to_config_with_separate_output(
     tmp_path, live_preview, verification, monkeypatch
@@ -165,17 +161,7 @@ def test_cli_runs_no_model_detection_relative_to_config_with_separate_output(
     monkeypatch.setenv("OPENAI_API_KEY", "unused-test-key")
     config = configured / "config.json"
     config.write_text(
-        json.dumps(
-            {
-                "detectors": [
-                    {
-                        "detection": {"source": "input.png"},
-                        "exporters": {"disk": {}},
-                        **verification,
-                    }
-                ]
-            }
-        )
+        json.dumps(watching("input.png", exporters={"disk": {}}, **verification))
     )
     output = tmp_path / "output"
     preview = ["--live-preview"] if live_preview else []
@@ -189,9 +175,9 @@ def test_cli_runs_no_model_detection_relative_to_config_with_separate_output(
     assert metadata["validated"] is None
     assert metadata["detections"] == 1
     assert "Starting AI Detector" in process.stderr
-    assert "Preparing detector-1: 1 source(s)" in process.stderr
+    assert "Preparing detector-1: 1 camera(s)" in process.stderr
     assert (
-        "Detector-1 ready: validation disabled; destinations: disk-1" in process.stderr
+        "detector-1 ready: validation disabled; destinations: disk-1" in process.stderr
     )
     assert "Reading file source 1/1" in process.stderr
     assert "Event validation: unvalidated" in process.stderr
@@ -210,13 +196,7 @@ def test_launcher_status_reports_real_capture_processing_and_archive_outcome(
     source = tmp_path / "input.png"
     assert cv2.imwrite(str(source), np.zeros((24, 32, 3), dtype=np.uint8))
     (tmp_path / "config.json").write_text(
-        json.dumps(
-            {
-                "detectors": [
-                    {"detection": {"source": str(source)}, "exporters": {"disk": {}}}
-                ]
-            }
-        )
+        json.dumps(watching(str(source), exporters={"disk": {}}))
     )
     if blocked_archive:
         (tmp_path / "detections").write_text("Cannot create a directory here")
@@ -227,9 +207,9 @@ def test_launcher_status_reports_real_capture_processing_and_archive_outcome(
     assert events[2:4] == ["frame", "processed"]
     assert "inference" not in events
     assert events[-1] == ("delivery_failed" if blocked_archive else "delivery")
-    assert records[3]["ruleId"] == "detector-1"
-    assert records[-1]["ruleId"] == "detector-1"
-    assert records[-1]["destinationId"] == "disk-1"
+    assert records[3]["detector"] == "detector-1"
+    assert records[-1]["detector"] == "detector-1"
+    assert records[-1]["destination"] == "disk-1"
     assert process.returncode == (1 if blocked_archive else 0), process.stderr
     assert str(source) not in "\n".join(json.dumps(record) for record in records)
 
@@ -250,18 +230,16 @@ def test_launcher_inference_status_follows_real_onnx_prediction(
         json.dumps(
             {
                 "onnx": {"provider": "CPUExecutionProvider"},
-                "detectors": [
-                    {
-                        "detection": {"source": str(source)},
-                        "yolo": {
-                            "model": str(model),
-                            "imgsz": 64,
-                            "frames_min": 1,
-                            "tracking": tracking,
-                        },
-                        "exporters": {"disk": {}},
-                    }
-                ],
+                **watching(
+                    str(source),
+                    yolo={
+                        "model": str(model),
+                        "imgsz": 64,
+                        "frames_min": 1,
+                        "tracking": tracking,
+                    },
+                    exporters={"disk": {}},
+                ),
             }
         )
     )
@@ -277,7 +255,7 @@ def test_launcher_inference_status_follows_real_onnx_prediction(
         "Starting AI Detector",
         "Loading detection model: model.onnx",
         f"{operation} time:",
-        "ms/frame (1 active source(s))",
+        "ms/frame (1 active camera(s))",
         "Speed:",  # Ultralytics' own per-frame summary remains available.
         "Event collected:",
         "Event delivered to disk-1",
@@ -310,33 +288,22 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
         json.dumps(
             {
                 "onnx": {"provider": "CPUExecutionProvider"},
-                "individuals": cow(
-                    model="herd.onnx",
-                    pictures={"model": "likeness.onnx"},
-                    providers={
-                        "readers": {
-                            "ear-tag": {
-                                "finder": "words.pt",
-                                "reader": "reader.onnx",
-                                **READER_RULES,
+                "cameras": {
+                    "barn": {
+                        "source": str(source),
+                        # Each place is marked by its exit point.
+                        "exits": {
+                            "agrigate": {
+                                "Robot 1": [1 / 3, 2 / 3],
+                                "Robot 2": [0.5, 0.5],
                             }
                         },
-                        # Nothing answers there: who is where stays unknown.
-                        "agrigate": {
-                            "url": "http://127.0.0.1:9",
-                            # Each place is marked by its exit point.
-                            "exits": {
-                                str(source): {
-                                    "Robot 1": [1 / 3, 2 / 3],
-                                    "Robot 2": [0.5, 0.5],
-                                }
-                            },
-                        },
-                    },
-                ),
-                "detectors": [
-                    {
-                        "detection": {"source": str(source)},
+                        "readers": ["ear-tag"],
+                    }
+                },
+                "detectors": {
+                    "cows": {
+                        "cameras": {"barn": {}},
                         "yolo": {
                             "model": "model.onnx",
                             "task": "segment",
@@ -346,7 +313,20 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
                         },
                         "exporters": {"disk": {}},
                     }
-                ],
+                },
+                # Nothing answers there: who is where stays unknown.
+                "providers": {"agrigate": {"url": "http://127.0.0.1:9"}},
+                "individuals": cow(
+                    model="herd.onnx",
+                    pictures={"model": "likeness.onnx"},
+                    readers={
+                        "ear-tag": {
+                            "finder": "words.pt",
+                            "reader": "reader.onnx",
+                            **READER_RULES,
+                        }
+                    },
+                ),
             }
         )
     )
@@ -412,30 +392,26 @@ def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
                     pictures={"model": "likeness.onnx"},
                     # A reader that reads no camera: its models, which are not
                     # there, are not asked for.
-                    providers={
-                        "readers": {
-                            "ear-tag": {
-                                "finder": "words.pt",
-                                "reader": "reader.onnx",
-                                "cameras": [],
-                                **READER_RULES,
-                            }
+                    # No camera has it read there, so it is not opened.
+                    readers={
+                        "ear-tag": {
+                            "finder": "words.pt",
+                            "reader": "reader.onnx",
+                            **READER_RULES,
                         }
                     },
                 ),
-                "detectors": [
-                    {
-                        "detection": {"source": str(source)},
-                        "yolo": {
-                            "model": "model.onnx",
-                            "task": "segment",
-                            "imgsz": 64,
-                            "frames_min": 1,
-                            "tracking": {"cow": True} if mixed else True,
-                        },
-                        "exporters": {"disk": {}},
-                    }
-                ],
+                **watching(
+                    str(source),
+                    yolo={
+                        "model": "model.onnx",
+                        "task": "segment",
+                        "imgsz": 64,
+                        "frames_min": 1,
+                        "tracking": {"cow": True} if mixed else True,
+                    },
+                    exporters={"disk": {}},
+                ),
             }
         )
     )
@@ -473,9 +449,10 @@ def test_launcher_keeps_shared_camera_rule_and_archive_failures_distinct(tmp_pat
     (tmp_path / "config.json").write_text(
         json.dumps(
             {
-                "detectors": [
-                    {
-                        "detection": {"source": str(source)},
+                "cameras": {"barn": {"source": str(source)}},
+                "detectors": {
+                    "mounts": {
+                        "cameras": {"barn": {}},
                         "exporters": {
                             "disk": [
                                 {"directory": "blocked"},
@@ -483,11 +460,11 @@ def test_launcher_keeps_shared_camera_rule_and_archive_failures_distinct(tmp_pat
                             ]
                         },
                     },
-                    {
-                        "detection": {"source": str(source)},
+                    "calving": {
+                        "cameras": {"barn": {}},
                         "exporters": {"disk": {"directory": "second-ok"}},
                     },
-                ]
+                },
             }
         )
     )
@@ -495,14 +472,14 @@ def test_launcher_keeps_shared_camera_rule_and_archive_failures_distinct(tmp_pat
     assert process.returncode == 1, process.stderr
     records = status_records(process.stdout)
     outcomes = {
-        (record["event"], record["ruleId"], record["destinationId"])
+        (record["event"], record["detector"], record["destination"])
         for record in records
         if record["event"].startswith("delivery")
     }
     assert outcomes == {
-        ("delivery_failed", "detector-1", "disk-1"),
-        ("delivery", "detector-1", "disk-2"),
-        ("delivery", "detector-2", "disk-1"),
+        ("delivery_failed", "mounts", "disk-1"),
+        ("delivery", "mounts", "disk-2"),
+        ("delivery", "calving", "disk-1"),
     }
 
 
@@ -512,13 +489,14 @@ def test_cli_identifies_each_detector_when_the_same_destination_fails(tmp_path):
     config.write_text(
         json.dumps(
             {
-                "detectors": [
-                    {
-                        "detection": {"source": "input.png"},
+                "cameras": {"barn": {"source": "input.png"}},
+                "detectors": {
+                    name: {
+                        "cameras": {"barn": {}},
                         "exporters": {"disk": {"directory": "blocked"}},
                     }
-                    for _ in range(2)
-                ]
+                    for name in ("mounts", "calving")
+                },
             }
         )
     )
@@ -535,8 +513,8 @@ def test_cli_identifies_each_detector_when_the_same_destination_fails(tmp_path):
         if "Delivery to disk-1 failed" in line
     ]
     assert len(failures) == 2
-    assert any("[detector-1-delivery]" in line for line in failures)
-    assert any("[detector-2-delivery]" in line for line in failures)
+    assert any("[mounts-delivery]" in line for line in failures)
+    assert any("[calving-delivery]" in line for line in failures)
     assert "2 delivery failure(s)" in process.stderr
 
 
@@ -547,9 +525,7 @@ def test_launcher_shutdown_drains_events_and_preserves_delivery_failures(
 ):
     if control == "signal" and sys.platform == "win32":
         pytest.skip("Windows terminate does not dispatch POSIX SIGTERM")
-    (tmp_path / "config.json").write_text(
-        json.dumps({"detectors": [{"detection": {"source": "0"}}]})
-    )
+    (tmp_path / "config.json").write_text(json.dumps(watching("0")))
     script = Path(__file__).parent / "support" / "signal_process.py"
     process = subprocess.Popen(
         [
@@ -612,14 +588,12 @@ def test_a_model_trained_on_the_detectors_classes_stops_a_false_alarm(tmp_path, 
         json.dumps(
             {
                 "onnx": {"provider": "CPUExecutionProvider"},
-                "detectors": [
-                    {
-                        "detection": {"source": str(source)},
-                        "yolo": {"model": "model.onnx", "imgsz": 64, "frames_min": 1},
-                        "dino": {"model": "judge.onnx", "mode": "filter"},
-                        "exporters": {"disk": {}},
-                    }
-                ],
+                **watching(
+                    str(source),
+                    yolo={"model": "model.onnx", "imgsz": 64, "frames_min": 1},
+                    dino={"model": "judge.onnx", "mode": "filter"},
+                    exporters={"disk": {}},
+                ),
             }
         )
     )

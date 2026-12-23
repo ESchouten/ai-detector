@@ -28,18 +28,18 @@ class EventAssembler:
         self._windows: dict[str, _Window] = {}
 
     def observe(
-        self, source: str, observations: tuple[Observation, ...]
+        self, camera: str, observations: tuple[Observation, ...]
     ) -> list[DetectionEvent]:
         events: list[DetectionEvent] = []
         context: list[Observation] = []
         for observation in observations:
             # Expire first so an observation at the boundary starts the next window.
-            events.extend(self._expire(source, observation.date))
-            window = self._windows.get(source)
+            events.extend(self._expire(camera, observation.date))
+            window = self._windows.get(camera)
             if window is None:
                 context.append(observation)
                 if observation.confidence:
-                    self._open(source, context)
+                    self._open(camera, context)
                     context = []
                 continue
             if observation.date <= window.observations[-1].date:
@@ -56,14 +56,14 @@ class EventAssembler:
 
     def advance(self, now: datetime) -> list[DetectionEvent]:
         events: list[DetectionEvent] = []
-        for source in tuple(self._windows):
-            events.extend(self._expire(source, now))
+        for camera in tuple(self._windows):
+            events.extend(self._expire(camera, now))
         return events
 
-    def finish(self, source: str | None = None) -> list[DetectionEvent]:
+    def finish(self, camera: str | None = None) -> list[DetectionEvent]:
         events: list[DetectionEvent] = []
-        sources = tuple(self._windows) if source is None else (source,)
-        for name in sources:
+        cameras = tuple(self._windows) if camera is None else (camera,)
+        for name in cameras:
             if name in self._windows:
                 events.extend(self._close(name))
         return events
@@ -75,14 +75,14 @@ class EventAssembler:
             )
         return observation
 
-    def _open(self, source: str, context: list[Observation]) -> None:
+    def _open(self, camera: str, context: list[Observation]) -> None:
         matched = context[-1]
         best_index = max(range(len(context)), key=lambda i: context[i].score)
         observations = [
             observation if index == best_index else self._compress(observation)
             for index, observation in enumerate(context)
         ]
-        self._windows[source] = _Window(
+        self._windows[camera] = _Window(
             observations, matched.date, matched.date, 1, best_index=best_index
         )
 
@@ -96,8 +96,8 @@ class EventAssembler:
             return
         window.observations.append(self._compress(observation))
 
-    def _expire(self, source: str, now: datetime) -> list[DetectionEvent]:
-        window = self._windows.get(source)
+    def _expire(self, camera: str, now: datetime) -> list[DetectionEvent]:
+        window = self._windows.get(camera)
         if window is None:
             return []
         duration = (now - window.first_match).total_seconds()
@@ -106,11 +106,11 @@ class EventAssembler:
             self.policy.inactivity_timeout > 0
             and inactivity >= self.policy.inactivity_timeout
         ):
-            return self._close(source)
+            return self._close(camera)
         return []
 
-    def _close(self, source: str) -> list[DetectionEvent]:
-        window = self._windows.pop(source)
+    def _close(self, camera: str) -> list[DetectionEvent]:
+        window = self._windows.pop(camera)
         if window.matches >= self.policy.min_frames:
-            return [DetectionEvent(source, tuple(window.observations))]
+            return [DetectionEvent(camera, tuple(window.observations))]
         return []

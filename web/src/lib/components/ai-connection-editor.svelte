@@ -8,34 +8,36 @@
 	import * as Field from '$lib/components/ui/field';
 	import { resolve } from '$app/paths';
 	import * as Alert from '$lib/components/ui/alert';
-	import { AI_STUDIO_KEYS, GEMINI_MODELS } from '$lib/llm';
-	import type { LlmConnection } from '$lib/schema';
+	import { AI_STUDIO_KEYS, GEMINI_MODELS } from '$lib/ai-check';
+	import { uniqueName, type WithId } from '$lib/configuration';
+	import type { AiConnection } from '$lib/schema';
 	import { errorMessage, refresh } from '$lib/remote-calls';
 	import {
-		saveLlmConnection,
-		deleteLlmConnection,
-		testLlmConnection,
-		getLlmConnections
-	} from '$lib/remote/llm.remote';
+		deleteConnection,
+		getConnections,
+		saveConnection,
+		testConnection
+	} from '$lib/remote/ai-connections.remote';
 	import { getDetectors } from '$lib/remote/detector.remote';
-	import { uniqueLabel } from '$lib/configuration';
 	let {
 		initial,
-		canTest,
 		onSaved,
 		onCancel
 	}: {
-		initial?: LlmConnection;
-		canTest: boolean;
-		onSaved: (connection: LlmConnection) => void | Promise<void>;
+		initial?: WithId<AiConnection>;
+		/** Told the ID of the connection. */
+		onSaved: (id: string) => void | Promise<void>;
 		onCancel: () => void;
 	} = $props();
-	const connections = await getLlmConnections();
-	let label = $state(
+	const connections = await getConnections();
+	let name = $state(
 		untrack(
 			() =>
-				initial?.label ??
-				uniqueLabel('Google Gemini', new Set(connections.map(({ label }) => label)))
+				initial?.name ??
+				uniqueName(
+					'Google Gemini',
+					connections.map(({ name }) => name)
+				)
 		)
 	);
 	let key = $state(untrack(() => initial?.key ?? ''));
@@ -53,14 +55,15 @@
 		busy = true;
 		message = '';
 		try {
-			const saved = {
-				...(initial ?? { model: [...GEMINI_MODELS] }),
-				label: label.trim(),
-				...(isGemini ? { key: key.trim() } : {})
+			const { id, ...settings } = { id: undefined, model: GEMINI_MODELS, ...initial };
+			const connection = {
+				...settings,
+				name: name.trim(),
+				...(isGemini && { key: key.trim() })
 			};
-			if (canTest) await testLlmConnection(saved);
-			await saveLlmConnection({ ...saved, original: initial?.label });
-			await refresh(getLlmConnections(), getDetectors());
+			await testConnection(connection);
+			const saved = await saveConnection({ id, connection });
+			await refresh(getConnections(), getDetectors());
 			await onSaved(saved);
 		} catch (cause) {
 			message = errorMessage(cause, 'Could not save this connection.');
@@ -68,12 +71,12 @@
 			busy = false;
 		}
 	}
-	async function remove(connection: LlmConnection) {
+	async function remove(id: string) {
 		busy = true;
 		message = '';
 		try {
-			await deleteLlmConnection(connection.label);
-			await refresh(getLlmConnections(), getDetectors());
+			await deleteConnection(id);
+			await refresh(getConnections(), getDetectors());
 			onCancel();
 		} catch (cause) {
 			message = errorMessage(cause, 'Could not remove this connection.');
@@ -95,7 +98,7 @@
 		{#if initial}
 			<Field.Field class="max-w-md">
 				<Field.Label for="ai-name">Connection name</Field.Label>
-				<Input id="ai-name" bind:value={label} required disabled={busy} />
+				<Input id="ai-name" bind:value={name} required disabled={busy} />
 			</Field.Field>
 		{/if}
 		{#if isGemini}
@@ -138,10 +141,8 @@
 		{/if}
 	</Field.Group>
 	<p class="text-sm leading-relaxed text-muted-foreground">
-		{canTest
-			? 'The key is checked with a test image before it is saved.'
-			: 'Connection testing is available in the desktop application. Save settings here for your separate detector.'}
-		Detectors waiting for an AI check start using this connection. You can turn it off for each detector.
+		The key is checked with a test image before it is saved. Detectors waiting for an AI check start
+		using this connection. You can turn it off for each detector.
 	</p>
 	{#if message}
 		<Alert.Root variant="destructive">
@@ -151,7 +152,7 @@
 	{/if}
 	<div class="flex flex-wrap gap-3">
 		<Button type="submit" disabled={busy || (isGemini && !key.trim())}>
-			{busy ? 'Connecting…' : canTest ? 'Connect' : 'Save connection'}
+			{busy ? 'Connecting…' : 'Connect'}
 		</Button>
 		<Button onclick={onCancel} variant="outline" disabled={busy}>Cancel</Button>
 	</div>
@@ -162,12 +163,12 @@
 	<div class="mt-6">
 		<ConfirmRemove
 			trigger="Remove this connection…"
-			title={`Remove “${connection.label}”?`}
+			title={`Remove “${connection.name}”?`}
 			description="A detector that uses this connection must be given another one, or none, first."
 			keep="Keep connection"
 			confirm="Remove connection"
 			disabled={busy}
-			onConfirm={() => remove(connection)}
+			onConfirm={() => remove(connection.id)}
 		/>
 	</div>
 {/if}

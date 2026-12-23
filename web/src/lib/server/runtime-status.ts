@@ -1,14 +1,12 @@
 import type { StatusRecord } from '../generated/contract.js';
-import type { AppConfig, Config, DetectorConfig } from '../schema.ts';
+import type { Config, DetectorConfig } from '../schema.ts';
 import type { CameraRuntimeStatus, RuntimeReadiness } from '../runtime.ts';
 import { checked } from './contract.ts';
-import { sourceKey } from './source-key.ts';
 
 export const STATUS_PREFIX = 'AIDETECTOR_STATUS ';
 
-interface RuleProgress {
-	index: number;
-	label: string;
+interface DetectorProgress {
+	name: string;
 	timeout: number;
 	lastProcessedAt: string | null;
 	workerActivityAt: string | null;
@@ -17,9 +15,9 @@ interface RuleProgress {
 }
 interface CameraProgress {
 	status: CameraRuntimeStatus;
-	source: string;
 	connectedAt: string | null;
-	rules: Map<string, RuleProgress>;
+	/** The detectors that watch it, by ID, each with how far it is with this camera. */
+	detectors: Map<string, DetectorProgress>;
 }
 
 function statusRecord(line: string): StatusRecord | undefined {
@@ -30,23 +28,26 @@ function statusRecord(line: string): StatusRecord | undefined {
 	}
 }
 
-function ruleProgress(detector: DetectorConfig, index: number): RuleProgress {
-	const recordings = detector.exporters?.disk ?? [];
+function detectorProgress({ name, detection, exporters }: DetectorConfig): DetectorProgress {
 	return {
-		index,
-		label: `Detector ${index + 1}`,
-		timeout: Math.max(15000, (detector.detection.interval ?? 0) * 3000 + 5000),
+		name,
+		timeout: Math.max(15000, (detection.interval ?? 0) * 3000 + 5000),
 		lastProcessedAt: null,
 		workerActivityAt: null,
 		waitingDelivery: false,
-		recordings: new Map(recordings.map((_, index) => [`disk-${index + 1}`, undefined]))
+		recordings: new Map(exporters.disk.map((_, index) => [`disk-${index + 1}`, undefined]))
 	};
 }
 
 /** "telegram-2" is the detector's second Telegram destination; say that in words. */
 function destinationName(id: string): string {
 	const [kind, ordinal] = id.split('-');
-	const name = kind === 'telegram' ? 'Telegram alert' : kind === 'webhook' ? 'Webhook' : id;
+	const names: Record<string, string> = {
+		telegram: 'Telegram alert',
+		webhook: 'Webhook',
+		alarm: 'Phone alarm'
+	};
+	const name = names[kind] ?? id;
 	return ordinal && ordinal !== '1' ? `${name} ${ordinal}` : name;
 }
 
@@ -54,7 +55,7 @@ function destinationName(id: string): string {
 function isConnection(event: StatusRecord): boolean {
 	return (
 		['backend', 'validation', 'validation_failed'].includes(event.event) ||
-		(event.event.startsWith('delivery') && !event.destinationId?.startsWith('disk-'))
+		(event.event.startsWith('delivery') && !event.destination?.startsWith('disk-'))
 	);
 }
 
@@ -69,41 +70,31 @@ export class RuntimeProgress {
 	preparationFailure: string | undefined;
 	notice: string | undefined;
 
-	configure(config: Config, app: AppConfig, directory: string): void {
-		for (const [index, detector] of config.detectors.entries()) {
-			for (const source of detector.detection.source) {
-				const key = sourceKey(source, directory);
-				let camera = this.cameras.get(key);
-				if (!camera) {
-					camera = {
-						source,
-						connectedAt: null,
-						rules: new Map(),
-						status: {
-							id: key,
-							label: `Camera ${this.cameras.size + 1}`,
-							sourceKey: key,
-							state: 'connecting',
-							lastFrameAt: null
-						}
-					};
-					this.cameras.set(key, camera);
-				}
-				camera.rules.set(`detector-${index + 1}`, ruleProgress(detector, index));
+	/** The cameras that are watched, each with the detectors that watch it. */
+	configure({ cameras, detectors }: Config): void {
+		for (const [id, detector] of Object.entries(detectors))
+			for (const camera of Object.keys(detector.cameras)) {
+				const progress = this.cameras.get(camera) ?? {
+					connectedAt: null,
+					detectors: new Map(),
+					status: {
+						id: camera,
+						name: cameras[camera].name,
+						state: 'connecting',
+						lastFrameAt: null
+					}
+				};
+				this.cameras.set(camera, progress);
+				progress.detectors.set(id, detectorProgress(detector));
 			}
-		}
-		this.updateMetadata(app);
 	}
 
-	updateMetadata(app: AppConfig): void {
-		for (const camera of this.cameras.values()) {
-			const meta = app.streams.find((stream) => stream.source === camera.source);
-			if (meta) {
-				camera.status.id = meta.id ?? camera.status.id;
-				camera.status.label = meta.label || camera.status.label;
-			}
-			for (const rule of camera.rules.values())
-				rule.label = app.detectors[rule.index]?.label || rule.label;
+	/** Names can change while the detector runs on. */
+	rename({ cameras, detectors }: Config): void {
+		for (const [id, camera] of this.cameras) {
+			camera.status.name = cameras[id]?.name ?? camera.status.name;
+			for (const [detector, progress] of camera.detectors)
+				progress.name = detectors[detector]?.name ?? progress.name;
 		}
 	}
 
@@ -119,8 +110,8 @@ export class RuntimeProgress {
 		const message = event.message ?? undefined;
 		switch (event.event) {
 			case 'preparing': {
-				const rule = this.rule(event.ruleId);
-				this.preparation = rule && message ? `${rule.label}: ${message}` : message;
+				const detector = this.detector(event.detector);
+				this.preparation = detector && message ? `${detector.name}: ${message}` : message;
 				return;
 			}
 			case 'preparation_failed':
@@ -139,33 +130,35 @@ export class RuntimeProgress {
 				return this.observeWorker(event);
 		}
 		if (isConnection(event)) return this.observeConnection(event);
-		const camera = this.cameras.get(event.sourceKey ?? '');
+		const camera = this.cameras.get(event.camera ?? '');
 		if (camera) this.observe(camera, event);
 	}
 
-	private rule(id: string | null): RuleProgress | undefined {
-		return Array.from(this.cameras.values(), ({ rules }) => rules.get(id ?? '')).find(Boolean);
+	private detector(id: string | null): DetectorProgress | undefined {
+		return Array.from(this.cameras.values(), ({ detectors }) => detectors.get(id ?? '')).find(
+			Boolean
+		);
 	}
 
 	private observeWorker(event: StatusRecord): void {
 		for (const camera of this.cameras.values()) {
-			const rule = camera.rules.get(event.ruleId ?? '');
-			if (rule) {
-				rule.workerActivityAt = event.at;
-				rule.waitingDelivery = event.event === 'waiting_delivery';
+			const detector = camera.detectors.get(event.detector ?? '');
+			if (detector) {
+				detector.workerActivityAt = event.at;
+				detector.waitingDelivery = event.event === 'waiting_delivery';
 			}
 		}
 	}
 
 	private observeConnection(event: StatusRecord): void {
-		if (!event.ruleId) return;
+		if (!event.detector) return;
 		if (event.event === 'backend') {
-			if (event.message) this.engines.set(event.ruleId, event.message);
+			if (event.message) this.engines.set(event.detector, event.message);
 			return;
 		}
-		const destination = event.event.startsWith('validation') ? 'AI check' : event.destinationId;
+		const destination = event.event.startsWith('validation') ? 'AI check' : event.destination;
 		if (!destination) return;
-		const key = `${event.ruleId}/${destination}`;
+		const key = `${event.detector}/${destination}`;
 		if (event.event.endsWith('_failed'))
 			this.failures.set(key, event.message ?? 'Connection failed.');
 		else this.failures.delete(key);
@@ -176,7 +169,7 @@ export class RuntimeProgress {
 		if (event.event === 'frame') {
 			if (!camera.connectedAt || status.state === 'offline') {
 				camera.connectedAt = event.at;
-				for (const rule of camera.rules.values()) rule.lastProcessedAt = null;
+				for (const detector of camera.detectors.values()) detector.lastProcessedAt = null;
 			}
 			status.lastFrameAt = event.at;
 			status.error = undefined;
@@ -185,21 +178,25 @@ export class RuntimeProgress {
 			status.state = 'offline';
 			status.error = event.message ?? undefined;
 		} else {
-			const rule = event.ruleId ? camera.rules.get(event.ruleId) : undefined;
-			if (rule) this.observeRule(status, rule, event);
+			const detector = camera.detectors.get(event.detector ?? '');
+			if (detector) this.observeDetector(status, detector, event);
 		}
 	}
 
-	private observeRule(camera: CameraRuntimeStatus, rule: RuleProgress, event: StatusRecord): void {
+	private observeDetector(
+		camera: CameraRuntimeStatus,
+		detector: DetectorProgress,
+		event: StatusRecord
+	): void {
 		if (event.event === 'inference' || event.event === 'processed') {
 			// Completing an old batch cannot recover a disconnected camera.
-			if (camera.state !== 'offline') rule.lastProcessedAt = event.at;
-		} else if (event.destinationId && rule.recordings.has(event.destinationId)) {
+			if (camera.state !== 'offline') detector.lastProcessedAt = event.at;
+		} else if (event.destination && detector.recordings.has(event.destination)) {
 			if (event.event === 'delivery') {
-				rule.recordings.set(event.destinationId, undefined);
+				detector.recordings.set(event.destination, undefined);
 			} else if (event.event === 'delivery_failed') {
-				rule.recordings.set(
-					event.destinationId,
+				detector.recordings.set(
+					event.destination,
 					'A recording could not be saved. Check free disk space and the storage folder.'
 				);
 			}
@@ -208,45 +205,51 @@ export class RuntimeProgress {
 
 	private cameraStatus(camera: CameraProgress, now: number): CameraRuntimeStatus {
 		const status = { ...camera.status };
-		const rules = Array.from(camera.rules.values());
-		const failures = rules.flatMap((rule) =>
-			Array.from(rule.recordings.values())
-				.filter((error): error is string => !!error)
-				.map((error) => `${rule.label}: ${error}`)
+		const detectors = Array.from(camera.detectors.values());
+		const failures = detectors.flatMap(({ name, recordings }) =>
+			Array.from(recordings.values())
+				.filter((error) => error !== undefined)
+				.map((error) => `${name}: ${error}`)
 		);
 		status.recordingError = failures.length ? Array.from(new Set(failures)).join(' ') : undefined;
 		if (status.lastFrameAt && now - Date.parse(status.lastFrameAt) > 15000) {
 			status.state = 'offline';
 			status.error = 'No recent camera frames. Waiting for the connection to recover.';
 		} else if (status.lastFrameAt && status.state !== 'offline') {
-			const stale = rules.find(
-				(rule) => now - Date.parse(rule.lastProcessedAt ?? camera.connectedAt!) > rule.timeout
+			const stale = detectors.find(
+				(detector) =>
+					now - Date.parse(detector.lastProcessedAt ?? camera.connectedAt!) > detector.timeout
 			);
 			if (stale) {
 				status.state = 'receiving';
 				status.error =
 					stale.waitingDelivery && now - Date.parse(stale.workerActivityAt!) < 15000
-						? `${stale.label}: waiting for AI validation or delivery to finish.`
-						: `${stale.label}: processing has not completed recently.`;
+						? `${stale.name}: waiting for AI validation or delivery to finish.`
+						: `${stale.name}: processing has not completed recently.`;
 			} else
-				status.state = rules.every((rule) => rule.lastProcessedAt) ? 'monitoring' : 'receiving';
+				status.state = detectors.every((detector) => detector.lastProcessedAt)
+					? 'monitoring'
+					: 'receiving';
 		}
 		return status;
 	}
 
-	private ruleLabel(id: string): string {
-		return this.rule(id)?.label ?? id;
+	private detectorName(id: string): string {
+		return this.detector(id)?.name ?? id;
 	}
 
 	get issues(): string[] {
 		return Array.from(this.failures, ([key, message]) => {
-			const [rule, destination] = key.split('/');
-			return `${this.ruleLabel(rule)} · ${destinationName(destination)}: ${message}`;
+			const [detector, destination] = key.split('/');
+			return `${this.detectorName(detector)} · ${destinationName(destination)}: ${message}`;
 		});
 	}
 
-	get backends(): { label: string; engine: string }[] {
-		return Array.from(this.engines, ([rule, engine]) => ({ label: this.ruleLabel(rule), engine }));
+	get backends(): { detector: string; engine: string }[] {
+		return Array.from(this.engines, ([id, engine]) => ({
+			detector: this.detectorName(id),
+			engine
+		}));
 	}
 
 	/** Fresh capture with no completed work is a processing stall, not an offline camera. */
@@ -256,12 +259,17 @@ export class RuntimeProgress {
 			if (camera.status.state === 'offline' || !camera.status.lastFrameAt || !camera.connectedAt)
 				continue;
 			if (now - Date.parse(camera.status.lastFrameAt) > 15000) continue;
-			for (const rule of camera.rules.values()) {
+			for (const {
+				name,
+				timeout,
+				lastProcessedAt,
+				workerActivityAt
+			} of camera.detectors.values()) {
 				const last = Math.max(
-					Date.parse(rule.lastProcessedAt ?? camera.connectedAt),
-					rule.workerActivityAt ? Date.parse(rule.workerActivityAt) : 0
+					Date.parse(lastProcessedAt ?? camera.connectedAt),
+					workerActivityAt ? Date.parse(workerActivityAt) : 0
 				);
-				if (now - last > Math.max(120000, rule.timeout * 3)) return rule.label;
+				if (now - last > Math.max(120000, timeout * 3)) return name;
 			}
 		}
 	}

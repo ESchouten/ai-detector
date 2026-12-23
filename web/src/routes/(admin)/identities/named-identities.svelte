@@ -54,12 +54,12 @@
 								<span class="flex flex-wrap items-center gap-2 text-sm font-medium">
 									<span>{identity.name}</span>
 									{#if here}
-										<Pill tone="ok">On {here.label} now</Pill>
+										<Pill tone="ok">On {here.name} now</Pill>
 									{/if}
 								</span>
 								<span class="flex flex-wrap justify-end gap-x-1 text-sm text-muted-foreground">
 									{#if !here && last}
-										<span>{last.label}, {recentMoment(last.seen)}</span>
+										<span>{last.camera}, {recentMoment(last.seen)}</span>
 										<span>·</span>
 									{/if}
 									<span>{plural(identity.ids.length, ['# sighting', '# sightings'])}</span>

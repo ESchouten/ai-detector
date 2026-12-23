@@ -124,9 +124,9 @@ class Observation:
 
 @dataclass(frozen=True)
 class DetectionEvent:
-    """A completed, nonempty sequence from one source, ordered by source time."""
+    """A completed, nonempty sequence from one camera, ordered by source time."""
 
-    source: str
+    camera: str
     observations: tuple[Observation, ...]
 
     @property

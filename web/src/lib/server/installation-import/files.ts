@@ -12,15 +12,20 @@ import {
 } from 'node:fs/promises';
 import path from 'node:path';
 import { ConfigurationError } from '../../configuration.ts';
-import type { ReferencedFile } from './configuration.ts';
 import { isMissingFile } from '../json-file.ts';
+
+/** A file to copy, and where it goes in the new installation. */
+export interface ReferencedFile {
+	source: string;
+	relative: string;
+}
 
 export interface ImportFile extends ReferencedFile {
 	bytes: number;
 	modified: number;
 }
 
-function contains(root: string, file: string): boolean {
+export function contains(root: string, file: string): boolean {
 	const relative = path.relative(root, file);
 	return (
 		relative === '' ||

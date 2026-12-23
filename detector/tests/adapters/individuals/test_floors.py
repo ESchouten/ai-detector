@@ -8,14 +8,13 @@ import pytest
 
 from aidetector.adapters.individuals.floors import Floors, Found, fitted
 from aidetector.adapters.individuals.tracks import Track
-from aidetector.application.ports import source_key
-from aidetector.configuration import CamerasConfig
+from aidetector.configuration.individuals import FloorConfig
 from tests.support.individuals import cow
 
 START = datetime(2026, 10, 1, 12)
-RULES = CamerasConfig(**cow()["cameras"])
+RULES = FloorConfig(**cow()["floor"])
 # Two cameras that look at one floor from its two ends.
-NEAR, FAR = "rtsp://near.invalid/stream", "rtsp://far.invalid/stream"
+NEAR, FAR = "near", "far"
 # Seconds between two pictures, and in the time after which a floor is looked
 # for.
 PICTURE = 4
@@ -23,7 +22,7 @@ LOOKING = 640
 
 
 def between(floor=None):
-    kept = {} if floor is None else {source_key(FAR): {source_key(NEAR): floor}}
+    kept = {} if floor is None else {FAR: {NEAR: floor}}
     return Floors(RULES, (NEAR, FAR), kept)
 
 
@@ -167,7 +166,7 @@ def test_the_floor_is_kept_for_the_next_run():
     barn.live(LOOKING)
     # By their hashed names: a camera's address can hold its password.
     [(first, second, floor)] = barn.kept
-    assert (first, second) == (source_key(FAR), source_key(NEAR))
+    assert (first, second) == (FAR, NEAR)
     assert Barn(between(floor)).live(400)
 
 

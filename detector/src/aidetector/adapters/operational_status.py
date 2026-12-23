@@ -5,7 +5,7 @@ from threading import Lock
 from time import monotonic
 from typing import TextIO
 
-from aidetector.application.ports import StatusEvent, source_key
+from aidetector.application.ports import StatusEvent
 from aidetector.contract.status import STATUS_PREFIX, StatusRecord
 
 
@@ -20,7 +20,7 @@ class JsonStatusReporter:
         # intact and bound per-frame traffic without delaying the first frame.
         with self._lock:
             now = monotonic()
-            key = (event.kind, event.source, event.rule_id)
+            key = (event.kind, event.camera, event.detector)
             if event.kind in {
                 "frame",
                 "inference",
@@ -35,10 +35,10 @@ class JsonStatusReporter:
             record = StatusRecord(
                 event=event.kind,
                 at=datetime.now(UTC),
-                source_key=None if event.source is None else source_key(event.source),
+                camera=event.camera,
                 message=event.message,
-                rule_id=event.rule_id,
-                destination_id=event.destination_id,
+                detector=event.detector,
+                destination=event.destination,
             )
             # Whatever encoding the output has, ASCII survives it.
             line = record.model_dump_json(exclude_none=True, ensure_ascii=True)

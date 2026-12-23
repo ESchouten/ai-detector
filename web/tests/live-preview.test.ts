@@ -15,16 +15,18 @@ import {
 import {
 	createCameraOverlayStream,
 	createLivePictureStream,
-	type LivePreviewCamera
+	previewTargets
 } from '../src/lib/server/live-preview.ts';
-import { sourceKey as keyOf } from '../src/lib/server/source-key.ts';
+import { detectorOn, settings } from './support/configuration.ts';
 import { waitFor } from './support/timers.ts';
 
-const rules = [
-	{ id: 'detector-1', label: 'People', preset: 'people', interval: 1 },
-	{ id: 'detector-2', label: 'Vehicles', interval: 1 }
-];
-const sourceKey = keyOf('rtsp://user:secret@camera/live', '/data');
+const config = settings({
+	cameras: { shed: { source: 'rtsp://user:secret@camera/live' }, pen: { source: '0' } },
+	detectors: {
+		'detector-1': detectorOn(['shed', 'pen'], { name: 'People', detection: { interval: 1 } }),
+		'detector-2': detectorOn(['shed'], { name: 'Vehicles', detection: { interval: 1 } })
+	}
+});
 const box = {
 	x1: 1,
 	y1: 2,
@@ -32,7 +34,7 @@ const box = {
 	y2: 12,
 	label: 'cow',
 	confidence: 0.9,
-	trackId: 17,
+	track_id: 17,
 	outline: [],
 	identity: null
 };
@@ -60,41 +62,42 @@ async function fixture(t: TestContext) {
 		// a second removal of that file until the first has finished.
 		await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 	});
-	const session = async (runId = 'run-1', updatedAt = new Date().toISOString()) => {
+	const session = async (run_id = 'run-1', updated_at = new Date().toISOString()) => {
 		await replace(
 			path.join(directory, 'session.json'),
-			JSON.stringify({ version: 1, runId, updatedAt })
+			JSON.stringify({ version: 1, run_id, updated_at })
 		);
 	};
-	const frame = async (ruleId: string, changes = {}, key = sourceKey) => {
+	const frame = async (detector: string, changes = {}, camera = 'shed') => {
 		await replace(
-			path.join(directory, 'frames', `${key}.${ruleId}.json`),
+			path.join(directory, 'frames', `${camera}.${detector}.json`),
 			JSON.stringify({
 				version: 1,
-				runId: 'run-1',
-				sourceKey: key,
-				ruleId,
-				publishedAt: new Date().toISOString(),
+				run_id: 'run-1',
+				camera,
+				detector,
+				published_at: new Date().toISOString(),
 				image: { width: 24, height: 16 },
 				boxes: [box],
 				...changes
 			})
 		);
 	};
-	const open = (cameras: LivePreviewCamera[] = [{ id: 'shed', sourceKey, rules }]) => {
+	const open = (cameras = ['shed']) => {
 		const abort = new AbortController();
-		const stream = createCameraOverlayStream(directory, cameras, abort.signal);
+		const targets = previewTargets(config, cameras);
+		const stream = createCameraOverlayStream(directory, targets, abort.signal);
 		const reader = stream.getReader();
 		readers.push(reader);
 		return { reader, abort };
 	};
-	const lease = path.join(directory, 'leases', `${sourceKey}.json`);
+	const lease = path.join(directory, 'leases', 'shed.json');
 	return { directory, session, frame, open, lease };
 }
 
-/** The event that clears the boxes of one rule on the camera `shed`. */
-function status(ruleId: string): string {
-	return `event: status\ndata: {"ruleId":"${ruleId}","cameraId":"shed"}\n\n`;
+/** The event that clears the boxes of one detector on the camera `shed`. */
+function status(detector: string): string {
+	return `event: status\ndata: {"camera":"shed","detector":"${detector}"}\n\n`;
 }
 
 async function chunk(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<string> {
@@ -151,7 +154,7 @@ test(
 		await chunk(replacement.reader);
 		await waitFor(
 			async () =>
-				JSON.parse(await readFile(lease, 'utf8').catch(() => '{}')).expiresAt > Date.now() / 1000
+				JSON.parse(await readFile(lease, 'utf8').catch(() => '{}')).expires_at > Date.now() / 1000
 		);
 		await closed(first.reader);
 		await replacement.reader.cancel();
@@ -160,7 +163,7 @@ test(
 );
 
 test(
-	'a formerly fresh frame expires independently per rule; unchanged streams send a heartbeat',
+	'a formerly fresh frame expires independently per detector; unchanged streams send a heartbeat',
 	{ timeout: 5000 },
 	async (t) => {
 		const { session, frame, open } = await fixture(t);
@@ -170,7 +173,7 @@ test(
 		const { reader } = open();
 		assert.match(await chunk(reader), /event: frame/);
 		assert.match(await chunk(reader), /event: heartbeat/);
-		await frame('detector-1', { publishedAt: new Date(Date.now() - 16000).toISOString() });
+		await frame('detector-1', { published_at: new Date(Date.now() - 16000).toISOString() });
 		assert.equal(await nextUpdate(reader), status('detector-1'));
 	}
 );
@@ -197,7 +200,7 @@ test(
 	async (t) => {
 		const { directory, session, frame, open } = await fixture(t);
 		await session();
-		await frame('detector-1', { runId: 'previous-run' });
+		await frame('detector-1', { run_id: 'previous-run' });
 		await frame('detector-2', { image: null });
 		const { reader } = open();
 		assert.equal(await chunk(reader), status('detector-1') + status('detector-2'));
@@ -279,12 +282,6 @@ test(
 	}
 );
 
-test('local paths share the detector source hash while camera URLs and numeric sources stay literal', () => {
-	assert.equal(keyOf('video.mp4', '/data'), keyOf('/data/video.mp4', '/elsewhere'));
-	assert.equal(keyOf('0', '/data'), keyOf('0', '/elsewhere'));
-	assert.equal(keyOf('rtsp://camera/live', '/data'), keyOf('rtsp://camera/live', '/elsewhere'));
-});
-
 test(
 	'a stale process heartbeat suppresses even recently published pictures',
 	{ timeout: 5000 },
@@ -298,44 +295,38 @@ test(
 );
 
 test(
-	'camera overlays multiplex cameras and rules, and a stale frame clears only its own camera',
+	'camera overlays multiplex cameras and detectors, and a stale frame clears only its own camera',
 	{ timeout: 10000 },
 	async (t) => {
 		const { directory, session, frame, open } = await fixture(t);
-		const otherKey = keyOf('rtsp://other-camera/live', '/data');
-		const cameras = [
-			{ id: 'shed', sourceKey, rules },
-			{ id: 'pen', sourceKey: otherKey, rules: [rules[0]] }
-		];
 		await session();
 		await frame('detector-1');
 		await frame('detector-2');
-		await frame('detector-1', { boxes: [] }, otherKey);
-		const { reader, abort } = open(cameras);
+		await frame('detector-1', { boxes: [] }, 'pen');
+		const { reader, abort } = open(['shed', 'pen']);
 		const output = await chunk(reader);
 		const frames = output
 			.split('\n')
 			.filter((line) => line.startsWith('data: '))
 			.map((line) => JSON.parse(line.slice(6)));
 		assert.deepEqual(
-			frames.map(({ cameraId, ruleId, ruleLabel }) => [cameraId, ruleId, ruleLabel]),
+			frames.map(({ camera, detector, name }) => [camera, detector, name]),
 			[
 				['shed', 'detector-1', 'People'],
-				['shed', 'detector-2', 'Vehicles'],
-				['pen', 'detector-1', 'People']
+				['pen', 'detector-1', 'People'],
+				['shed', 'detector-2', 'Vehicles']
 			]
 		);
 		assert.deepEqual(frames[0].image, { width: 24, height: 16 });
 		assert.deepEqual(frames[0].boxes, [box]);
-		assert.equal(frames[0].rulePreset, 'people');
-		assert.deepEqual(frames[2].boxes, []);
+		assert.deepEqual(frames[1].boxes, []);
 		assert.ok(!output.includes('secret'));
 		await waitFor(async () => (await readdir(path.join(directory, 'leases'))).length === 2);
-		await frame('detector-1', { publishedAt: new Date(Date.now() - 16000).toISOString() });
+		await frame('detector-1', { published_at: new Date(Date.now() - 16000).toISOString() });
 		const stale = await nextUpdate(reader);
 		assert.match(stale, /event: status/);
-		assert.match(stale, /"cameraId":"shed"/);
-		assert.ok(!stale.includes('"cameraId":"pen"'));
+		assert.match(stale, /"camera":"shed"/);
+		assert.ok(!stale.includes('"camera":"pen"'));
 		abort.abort();
 		await closed(reader);
 		await waitFor(async () => (await readdir(path.join(directory, 'leases'))).length === 0);
@@ -369,26 +360,26 @@ test(
 			path.join(directory, 'session.json'),
 			JSON.stringify({
 				version: 1,
-				runId: 'run-1',
-				updatedAt: new Date().toISOString(),
-				pictures: [sourceKey]
+				run_id: 'run-1',
+				updated_at: new Date().toISOString(),
+				pictures: ['shed']
 			})
 		);
 		await mkdir(path.join(directory, 'pictures'));
 		const abort = new AbortController();
 		const reader = createLivePictureStream(
 			directory,
-			sourceKey,
+			'shed',
 			camera.open,
 			abort.signal
 		).getReader();
 		await waitFor(async () =>
-			(await readFile(lease, 'utf8').catch(() => '')).includes('expiresAt')
+			(await readFile(lease, 'utf8').catch(() => '')).includes('expires_at')
 		);
-		await replace(path.join(directory, 'pictures', `${sourceKey}.jpg`), 'first');
+		await replace(path.join(directory, 'pictures', 'shed.jpg'), 'first');
 		assert.equal(new TextDecoder().decode((await reader.read()).value), 'first');
 		await delay(20);
-		await replace(path.join(directory, 'pictures', `${sourceKey}.jpg`), 'second');
+		await replace(path.join(directory, 'pictures', 'shed.jpg'), 'second');
 		assert.equal(new TextDecoder().decode((await reader.read()).value), 'second');
 		assert.equal(camera.opened.length, 0);
 		await reader.cancel();
@@ -407,24 +398,24 @@ test(
 				path.join(directory, 'session.json'),
 				JSON.stringify({
 					version: 1,
-					runId: 'run-1',
-					updatedAt: new Date().toISOString(),
+					run_id: 'run-1',
+					updated_at: new Date().toISOString(),
 					pictures
 				})
 			);
-		await session(['another camera']);
+		await session(['pen']);
 		await mkdir(path.join(directory, 'pictures'));
 		const reader = createLivePictureStream(
 			directory,
-			sourceKey,
+			'shed',
 			camera.open,
 			new AbortController().signal
 		).getReader();
 		t.after(() => reader.cancel());
 		assert.equal((await reader.read()).value?.[0], 100);
 		assert.equal(camera.opened.length, 1);
-		await session([sourceKey]);
-		await replace(path.join(directory, 'pictures', `${sourceKey}.jpg`), 'detector');
+		await session(['shed']);
+		await replace(path.join(directory, 'pictures', 'shed.jpg'), 'detector');
 		await waitFor(async () => {
 			const { value } = await reader.read();
 			return new TextDecoder().decode(value) === 'detector';

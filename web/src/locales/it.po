@@ -73,7 +73,6 @@ msgstr "Registrazione non riuscita"
 msgid "Detection delayed"
 msgstr "Rilevamento in ritardo"
 
-#: src/lib/components/setup-finish.svelte
 #: src/lib/monitoring.ts
 #: src/lib/monitoring.ts
 msgid "Monitoring"
@@ -92,32 +91,15 @@ msgstr "Oggi"
 msgid "Yesterday"
 msgstr "Ieri"
 
-#. 0: ajv.errorsText(errors)
+#. 0: number
 #: src/lib/configuration.ts
-msgid "Invalid detector configuration: {0}"
-msgstr "Configurazione del rilevatore non valida: {0}"
-
-#: src/lib/configuration.ts
-msgid "A detector cannot use the same source more than once."
-msgstr "Un rilevatore non può usare la stessa sorgente più di una volta."
-
-#. 0: index + 1
-#. 0: index + 1
-#. 0: index + 1
-#: src/lib/configuration.ts
-#: src/lib/server/configuration/advanced.ts
-#: src/lib/server/runtime-status.ts
 msgid "Detector {0}"
 msgstr "Rilevatore {0}"
 
-#. 0: index + 1
-#. 0: streams.size + 1
+#. 0: number
 #. 0: parsed.output.$.token
-#. 0: this.cameras.size + 1
-#: src/lib/configuration.ts
 #: src/lib/configuration.ts
 #: src/lib/server/cameras/discovery.ts
-#: src/lib/server/runtime-status.ts
 msgid "Camera {0}"
 msgstr "Telecamera {0}"
 
@@ -137,6 +119,7 @@ msgstr "Connessione persa"
 msgid "This page has not heard from AI Detector. Reopen the app if it does not reconnect."
 msgstr "Questa pagina non riceve notizie da AI Detector. Riapri l’app se non si riconnette."
 
+#: src/lib/components/setup-finish.svelte
 #: src/lib/monitoring.ts
 #: src/routes/(admin)/streams/+page.svelte
 msgid "Live view only"
@@ -145,14 +128,6 @@ msgstr "Solo visione dal vivo"
 #: src/lib/monitoring.ts
 msgid "Add a detector to start monitoring your cameras."
 msgstr "Aggiungi un rilevatore per iniziare a monitorare le telecamere."
-
-#: src/lib/monitoring.ts
-msgid "Runs separately"
-msgstr "Funziona separatamente"
-
-#: src/lib/monitoring.ts
-msgid "Detection is started and stopped outside this app, so its status is not shown here."
-msgstr "Il rilevamento viene avviato e fermato fuori da questa app, quindi il suo stato non viene mostrato qui."
 
 #: src/lib/monitoring.ts
 msgid "Stopping…"
@@ -183,23 +158,13 @@ msgstr "Connessione alle telecamere…"
 msgid "Preparing…"
 msgstr "Preparazione…"
 
-#: src/lib/remote/llm.remote.ts
-msgid "Connection testing requires the desktop application. You can still save this connection."
-msgstr "Per testare la connessione serve l’applicazione desktop. Puoi comunque salvare questa connessione."
-
 #: src/lib/remote/installation-import.remote.ts
 msgid "Open the localhost dashboard on the computer running AI Detector to import its files."
 msgstr "Per importare i file, apri la dashboard localhost sul computer su cui è in esecuzione AI Detector."
 
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-settings.svelte
-#: src/lib/remote/camera.remote.ts
-#: src/lib/remote/camera.remote.ts
 #: src/lib/remote/identities.remote.ts
-#: src/lib/remote/identities.remote.ts
-#: src/lib/server/cameras/relocation.ts
-#: src/lib/server/configuration/camera-setup.ts
-#: src/lib/server/installation-import/metadata.ts
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Camera"
 msgstr "Telecamera"
@@ -208,10 +173,6 @@ msgstr "Telecamera"
 #: src/lib/remote/identities.remote.ts
 msgid "This preset is no longer available. Choose another preset."
 msgstr "Questa preimpostazione non è più disponibile. Scegline un’altra."
-
-#: src/lib/remote/runtime.remote.ts
-msgid "Use the complete application download to start detection here."
-msgstr "Per avviare il rilevamento qui, usa il download completo dell’applicazione."
 
 #: src/lib/remote/settings.remote.ts
 msgid "Invalid JSON."
@@ -266,10 +227,6 @@ msgstr "Il controllo del rilevatore non è stato completato. Riprova."
 #: src/lib/server/detector-service.ts
 msgid "Storage is almost full ({0} GB free). Free space in Settings → Storage so recordings can continue."
 msgstr "Lo spazio di archiviazione è quasi pieno ({0} GB liberi). Libera spazio in Impostazioni → Archiviazione perché le registrazioni possano continuare."
-
-#: src/lib/server/detector-service.ts
-msgid "This web server uses a separately managed detector. Download the complete application to start and stop it here."
-msgstr "Questo server web usa un rilevatore gestito separatamente. Scarica l’applicazione completa per avviarlo e fermarlo da qui."
 
 #: src/lib/server/managed-detector.ts
 msgid "Ready to set up your camera."
@@ -399,12 +356,12 @@ msgstr "Connessione non riuscita."
 msgid "No recent camera frames. Waiting for the connection to recover."
 msgstr "Nessun fotogramma recente dalla telecamera. In attesa che la connessione si ripristini."
 
-#. 0: stale.label
+#. 0: stale.name
 #: src/lib/server/runtime-status.ts
 msgid "{0}: waiting for AI validation or delivery to finish."
 msgstr "{0}: in attesa che la verifica IA o l’invio terminino."
 
-#. 0: stale.label
+#. 0: stale.name
 #: src/lib/server/runtime-status.ts
 msgid "{0}: processing has not completed recently."
 msgstr "{0}: l’elaborazione non si è conclusa di recente."
@@ -515,25 +472,9 @@ msgstr "Segnato come falso allarme"
 msgid "This recording is no longer available in AI Detector."
 msgstr "Questa registrazione non è più disponibile in AI Detector."
 
-#: src/lib/server/cameras/archive-check.ts
-msgid "The recording location contains a file or linked folder. Choose a regular recording folder before testing it."
-msgstr "La posizione delle registrazioni contiene un file o una cartella collegata. Scegli una normale cartella per le registrazioni prima di testarla."
-
-#: src/lib/server/cameras/archive-check.ts
-msgid "The recording location is invalid. Check the camera settings."
-msgstr "La posizione delle registrazioni non è valida. Controlla le impostazioni della telecamera."
-
 #: src/lib/server/cameras/connection.ts
 msgid "The camera software is missing. Repair or reinstall AI Detector and try again."
 msgstr "Manca il software della telecamera. Ripara o reinstalla AI Detector e riprova."
-
-#: src/lib/server/cameras/archive-check.ts
-msgid "The test recording was saved but could not be played. Check the camera picture and try again."
-msgstr "La registrazione di prova è stata salvata ma non può essere riprodotta. Controlla l’immagine della telecamera e riprova."
-
-#: src/lib/server/cameras/archive-check.ts
-msgid "The camera test recording is no longer available. Check its picture again."
-msgstr "La registrazione di prova della telecamera non è più disponibile. Controlla di nuovo l’immagine."
 
 #: src/routes/recovery/+page.server.ts
 msgid "The saved settings could not be restored. Download diagnostics for help."
@@ -575,33 +516,9 @@ msgstr "Impossibile connettersi a questa telecamera. Controlla che l’accesso l
 msgid "The test recording could not be saved. Check that AI Detector’s data folder is writable, or repair the installation."
 msgstr "Impossibile salvare la registrazione di prova. Controlla che la cartella dati di AI Detector sia scrivibile, oppure ripara l’installazione."
 
-#: src/lib/server/configuration/advanced.ts
-msgid "Each AI connection needs a unique name."
-msgstr "Ogni connessione IA deve avere un nome univoco."
-
-#: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/configuration/cameras.ts
-#: src/lib/server/configuration/cameras.ts
-#: src/lib/server/configuration/store.ts
-#: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "Questa telecamera non esiste più."
-
-#: src/lib/server/configuration/camera-setup.ts
-msgid "Camera settings changed during the recording check. Check the recording location again."
-msgstr "Le impostazioni della telecamera sono cambiate durante il controllo della registrazione. Controlla di nuovo la posizione delle registrazioni."
-
-#: src/lib/server/configuration/camera-setup.ts
-msgid "Confirm the picture and check the recording location before finishing."
-msgstr "Prima di concludere, conferma l’immagine e controlla la posizione delle registrazioni."
-
-#: src/lib/server/configuration/camera-setup.ts
-msgid "Monitoring has not been verified yet. Start monitoring and wait for the camera to process pictures before finishing."
-msgstr "Il monitoraggio non è ancora stato verificato. Avvia il monitoraggio e attendi che la telecamera elabori le immagini prima di concludere."
-
-#: src/lib/server/configuration/cameras.ts
-msgid "Camera identities are duplicated. Restore your camera settings from a backup."
-msgstr "Gli identificativi delle telecamere sono duplicati. Ripristina le impostazioni delle telecamere da un backup."
 
 #: src/lib/server/configuration/cameras.ts
 msgid "This camera is already saved. Edit it from Cameras."
@@ -623,20 +540,19 @@ msgstr "Controllo telecamera non riuscito"
 msgid "Check the camera picture again before saving. The previous check has expired or the camera address changed."
 msgstr "Controlla di nuovo l’immagine della telecamera prima di salvare. Il controllo precedente è scaduto o l’indirizzo della telecamera è cambiato."
 
-#: src/lib/server/configuration/llms.ts
-#: src/lib/server/configuration/llms.ts
+#: src/lib/server/configuration/ai-connections.ts
+#: src/lib/server/configuration/ai-connections.ts
 msgid "This AI connection no longer exists."
 msgstr "Questa connessione IA non esiste più."
 
-#: src/lib/server/configuration/llms.ts
+#: src/lib/server/configuration/ai-connections.ts
 msgid "An AI connection with this name already exists."
 msgstr "Esiste già una connessione IA con questo nome."
 
-#: src/lib/server/configuration/llms.ts
+#: src/lib/server/configuration/ai-connections.ts
 msgid "This connection is in use. Change its detectors before removing it."
 msgstr "Questa connessione è in uso. Modifica i suoi rilevatori prima di rimuoverla."
 
-#: src/lib/server/configuration/detectors.ts
 #: src/lib/server/configuration/detectors.ts
 msgid "This detector no longer exists."
 msgstr "Questo rilevatore non esiste più."
@@ -644,14 +560,6 @@ msgstr "Questo rilevatore non esiste più."
 #: src/lib/server/configuration/detectors.ts
 msgid "A detector with this name already exists."
 msgstr "Esiste già un rilevatore con questo nome."
-
-#: src/lib/server/configuration/detectors.ts
-msgid "Choose an existing AI connection."
-msgstr "Scegli una connessione IA esistente."
-
-#: src/lib/server/configuration/detectors.ts
-msgid "Enter a question for AI verification."
-msgstr "Inserisci una domanda per la verifica IA."
 
 #: src/lib/server/configuration/preset-files.ts
 msgid "A preset must contain a detector configuration."
@@ -697,18 +605,13 @@ msgstr "Quel canale della telecamera non è più disponibile. Connetti di nuovo 
 msgid "The camera did not return a stream address."
 msgstr "La telecamera non ha restituito un indirizzo di stream."
 
-#: src/lib/server/configuration/telegrams.ts
+#: src/lib/server/configuration/alerts.ts
 msgid "Confirm that you received the test alert before enabling new or changed connection details."
 msgstr "Conferma di aver ricevuto l’avviso di prova prima di attivare dati di collegamento nuovi o modificati."
 
-#: src/lib/server/configuration/phone-alarm.ts
-#: src/lib/server/configuration/telegrams.ts
+#: src/lib/server/configuration/alerts.ts
 msgid "A selected detector no longer exists."
 msgstr "Un rilevatore selezionato non esiste più."
-
-#: src/lib/server/configuration/settings-files.ts
-msgid "A settings file is missing. Restore the last valid settings to continue."
-msgstr "Manca un file di impostazioni. Ripristina le ultime impostazioni valide per continuare."
 
 #: src/lib/server/configuration/store.ts
 msgid "No previous valid settings are available."
@@ -717,10 +620,6 @@ msgstr "Non sono disponibili impostazioni valide precedenti."
 #: src/lib/server/configuration/store.ts
 msgid "This application already has a setup. Import into a new installation to avoid replacing your settings."
 msgstr "Questa applicazione è già configurata. Importa in una nuova installazione per non sostituire le tue impostazioni."
-
-#: src/lib/server/configuration/store.ts
-msgid "Add a camera before finishing setup."
-msgstr "Aggiungi una telecamera prima di completare la configurazione."
 
 #: src/lib/server/configuration/store.ts
 msgid "Settings changed since you opened the editor. Reload the saved settings before applying your changes."
@@ -761,15 +660,6 @@ msgstr "Scegli la vecchia installazione, fuori dalla cartella dati della nuova a
 #: src/lib/server/installation-import/configuration.ts
 msgid "Choose the old application folder containing config.json."
 msgstr "Scegli la vecchia cartella dell’applicazione che contiene config.json."
-
-#. 0: path.basename(file)
-#: src/lib/server/installation-import/configuration.ts
-msgid "{0} is not valid JSON. The original file has not been changed."
-msgstr "{0} non è un JSON valido. Il file originale non è stato modificato."
-
-#: src/lib/server/installation-import/configuration.ts
-msgid "Removed the old strategy option, which the previous detector did not use."
-msgstr "Rimossa la vecchia opzione strategy, che il rilevatore precedente non usava."
 
 #. 0: value
 #: src/lib/server/installation-import/configuration.ts
@@ -861,10 +751,6 @@ msgid "Recordings could not be removed."
 msgstr "Impossibile rimuovere le registrazioni."
 
 #: src/routes/(admin)/storage/+page.server.ts
-msgid "Cache cleanup requires the desktop application so monitoring can be checked."
-msgstr "Per svuotare la cache serve l’applicazione desktop, così il monitoraggio può essere controllato."
-
-#: src/routes/(admin)/storage/+page.server.ts
 msgid "Prepared models and unused model downloads removed. Current source models were kept."
 msgstr "Rimossi i modelli preparati e i download di modelli non usati. I modelli di origine attuali sono stati mantenuti."
 
@@ -876,18 +762,6 @@ msgstr "Impossibile svuotare la cache."
 #: src/routes/(admin)/cameras/pictures/+server.ts
 msgid "Camera not found."
 msgstr "Telecamera non trovata."
-
-#: src/routes/(admin)/cameras/[id]/archive-check/+server.ts
-msgid "The recording check request was not valid."
-msgstr "La richiesta di controllo della registrazione non era valida."
-
-#: src/routes/(admin)/cameras/[id]/archive-check/+server.ts
-msgid "This camera has no local recording destination to check."
-msgstr "Questa telecamera non ha una destinazione locale delle registrazioni da controllare."
-
-#: src/routes/(admin)/cameras/[id]/archive-check/+server.ts
-msgid "Check the camera picture again. The test recording has expired."
-msgstr "Controlla di nuovo l’immagine della telecamera. La registrazione di prova è scaduta."
 
 #: src/routes/(admin)/camera-checks/[id]/picture.jpg/+server.ts
 msgid "This camera check has expired. Check the camera again."
@@ -912,10 +786,6 @@ msgstr "Il recupero non è stato completato"
 #: src/routes/recovery/+page.svelte
 msgid "Restore saved settings"
 msgstr "Ripristina impostazioni salvate"
-
-#: src/routes/recovery/+page.svelte
-msgid "No valid recovery snapshot is available. Restore config.json and app.json from your settings backup, or ask for help using the diagnostics download."
-msgstr "Non è disponibile alcuno snapshot di recupero valido. Ripristina config.json e app.json dal backup delle impostazioni, oppure chiedi aiuto usando il download dei dati di diagnostica."
 
 #: src/lib/components/page-error.svelte
 #: src/routes/(admin)/logs/+page.svelte
@@ -957,13 +827,13 @@ msgstr "Nome di questo dispositivo <0>(facoltativo)</0>"
 msgid "Could not connect"
 msgstr "Impossibile collegare"
 
+#: src/lib/components/ai-connection-editor.svelte
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-picture.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
-#: src/lib/components/llm-connection-editor.svelte
 #: src/routes/pair/+page.svelte
 msgid "Connecting…"
 msgstr "Connessione…"
@@ -993,18 +863,9 @@ msgstr "<0/>Recupera impostazioni"
 msgid "Status is unavailable."
 msgstr "Lo stato non è disponibile."
 
-#: src/lib/hooks/setup-verifier.svelte.ts
-msgid "This camera could not be checked. Try again."
-msgstr "Impossibile controllare questa telecamera. Riprova."
-
-#: src/lib/hooks/setup-verifier.svelte.ts
-msgid "The recording check could not finish. Try again."
-msgstr "Il controllo della registrazione non è stato completato. Riprova."
-
 #: src/lib/components/app-sidebar.svelte
 #: src/lib/components/guided-header.svelte
 #: src/lib/components/mobile-header.svelte
-#: src/lib/phone-alarm.ts
 #: src/lib/server/identities-export.ts
 msgid "AI Detector"
 msgstr "AI Detector"
@@ -1094,7 +955,6 @@ msgstr "Seleziona le telecamere che usano queste stesse credenziali."
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-picture.svelte
 #: src/lib/components/monitoring-control.svelte
-#: src/lib/components/setup-finish.svelte
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Try again"
 msgstr "Riprova"
@@ -1134,12 +994,8 @@ msgstr "Controlla l’immagine"
 msgid "Check the pictures"
 msgstr "Controlla le immagini"
 
-#: src/lib/components/camera-add.svelte
-msgid "Give each camera a name you’ll recognize. A short test recording is checked for you."
-msgstr "Dai a ogni telecamera un nome che riconosci. Una breve registrazione di prova viene controllata per te."
-
 #. 0: camera.name
-#. 0: label || 'Camera'
+#. 0: name || 'Camera'
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-settings.svelte
 msgid "{0} connection preview"
@@ -1184,11 +1040,11 @@ msgstr "Aggiungi altre telecamere"
 msgid "Done"
 msgstr "Fatto"
 
+#: src/lib/components/ai-connection-editor.svelte
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/detector-editor.svelte
 #: src/lib/components/heartbeat-settings.svelte
-#: src/lib/components/llm-connection-editor.svelte
 #: src/lib/components/monitoring-control.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
@@ -1207,10 +1063,6 @@ msgstr "Immagine dal vivo di {0}"
 #: src/lib/components/camera-picture.svelte
 msgid "The live picture is unavailable."
 msgstr "L’immagine dal vivo non è disponibile."
-
-#: src/lib/components/detector-verification.svelte
-msgid "Custom settings from JSON"
-msgstr "Impostazioni personalizzate da JSON"
 
 #: src/lib/components/detector-verification.svelte
 msgid "Check detections with"
@@ -1286,10 +1138,6 @@ msgid "Choose camera channel again"
 msgstr "Scegli di nuovo il canale"
 
 #: src/lib/components/camera-settings.svelte
-msgid "Reconnect camera"
-msgstr "Riconnetti telecamera"
-
-#: src/lib/components/camera-settings.svelte
 msgid "Keep current connection"
 msgstr "Mantieni connessione attuale"
 
@@ -1318,13 +1166,13 @@ msgstr "Salva modifiche"
 msgid "Change connection"
 msgstr "Cambia connessione"
 
-#. 0: initial.label
-#. 0: originalLabel
-#. 0: connection.label
-#. 0: initial.label
+#. 0: connection.name
+#. 0: initial.name
+#. 0: opened.name
+#. 0: recipient.name
+#: src/lib/components/ai-connection-editor.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/detector-editor.svelte
-#: src/lib/components/llm-connection-editor.svelte
 #: src/lib/components/notification-editor.svelte
 msgid "Remove “{0}”?"
 msgstr "Rimuovere «{0}»?"
@@ -1396,14 +1244,10 @@ msgid "The preset could not be loaded."
 msgstr "Impossibile caricare la preimpostazione."
 
 #: src/lib/components/detector-editor.svelte
-msgid "Could not load the preset question."
-msgstr "Impossibile caricare la domanda della preimpostazione."
-
-#: src/lib/components/detector-editor.svelte
 msgid "Choose a preset for this detector."
 msgstr "Scegli una preimpostazione per questo rilevatore."
 
-#. 0: savedLabel
+#. 0: name
 #: src/lib/components/detector-editor.svelte
 msgid "Detector '{0}' saved."
 msgstr "Rilevatore «{0}» salvato."
@@ -1420,7 +1264,7 @@ msgstr "Le scelte non salvate sono state ripristinate. Controllale prima di salv
 msgid "Monitoring presets are unavailable"
 msgstr "Le preimpostazioni di monitoraggio non sono disponibili"
 
-#. 0: presetWarning
+#. 0: warning
 #: src/lib/components/detector-editor.svelte
 msgid "{0} You can still edit and save the current configuration."
 msgstr "{0} Puoi comunque modificare e salvare la configurazione attuale."
@@ -1656,10 +1500,6 @@ msgid "Saving restarts monitoring for a moment so the detector picks up the chan
 msgstr "Il salvataggio riavvia per un momento il monitoraggio, così il rilevatore applica la modifica."
 
 #: src/lib/components/heartbeat-settings.svelte
-msgid "Restart your detector after saving so it picks up the change."
-msgstr "Riavvia il rilevatore dopo aver salvato, così applica la modifica."
-
-#: src/lib/components/heartbeat-settings.svelte
 msgid "Save heartbeat"
 msgstr "Salva heartbeat"
 
@@ -1706,77 +1546,65 @@ msgstr "Impossibile caricare l’editor. Ricarica questa pagina per riprovare."
 msgid "Editor unavailable"
 msgstr "Editor non disponibile"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Google Gemini"
 msgstr "Google Gemini"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Could not save this connection."
 msgstr "Impossibile salvare questa connessione."
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Could not remove this connection."
 msgstr "Impossibile rimuovere questa connessione."
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Connection name"
 msgstr "Nome della connessione"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Open Google AI Studio and copy or create an API key. <0>Open Google AI Studio<0/></0>"
 msgstr "Apri Google AI Studio e copia o crea una chiave API. <0>Apri Google AI Studio<0/></0>"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Paste the key below."
 msgstr "Incolla la chiave qui sotto."
 
-#: src/lib/components/llm-connection-editor.svelte
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "API key"
 msgstr "Chiave API"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Kept on this computer. Clips of detected events are sent to Google to be checked."
 msgstr "Conservata su questo computer. Le clip degli eventi rilevati vengono inviate a Google per la verifica."
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Google offers a limited free tier. Quotas and billing depend on your project. <0>Google’s pricing and data-use terms</0>."
 msgstr "Google offre un piano gratuito limitato. Quote e fatturazione dipendono dal tuo progetto. <0>Prezzi e condizioni d’uso dei dati di Google</0>."
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "This connection uses custom settings. You can edit these in Advanced."
 msgstr "Questa connessione usa impostazioni personalizzate. Puoi modificarle in Avanzate."
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Open Advanced"
 msgstr "Apri Avanzate"
 
-#: src/lib/components/llm-connection-editor.svelte
-msgid "The key is checked with a test image before it is saved."
-msgstr "La chiave viene verificata con un’immagine di prova prima del salvataggio."
-
-#: src/lib/components/llm-connection-editor.svelte
-msgid "Connection testing is available in the desktop application. Save settings here for your separate detector."
-msgstr "Il test della connessione è disponibile nell’applicazione desktop. Salva qui le impostazioni per il tuo rilevatore separato."
-
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 #: src/lib/components/telegram-connection.svelte
 msgid "Connection needs attention"
 msgstr "La connessione richiede attenzione"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Connect"
 msgstr "Collega"
 
-#: src/lib/components/llm-connection-editor.svelte
-msgid "Save connection"
-msgstr "Salva connessione"
-
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Remove connection"
 msgstr "Rimuovi connessione"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Remove this connection…"
 msgstr "Rimuovi questa connessione…"
 
@@ -1791,7 +1619,6 @@ msgid "Start monitoring"
 msgstr "Avvia monitoraggio"
 
 #: src/lib/components/monitoring-control.svelte
-#: src/lib/components/setup-finish.svelte
 msgid "Pause monitoring"
 msgstr "Metti in pausa il monitoraggio"
 
@@ -1918,7 +1745,6 @@ msgid "Cameras"
 msgstr "Telecamere"
 
 #: src/lib/components/setup-steps.svelte
-#: src/routes/(admin)/advanced/+page.svelte
 msgid "Detection"
 msgstr "Rilevamento"
 
@@ -1963,10 +1789,6 @@ msgid "How to create your Telegram bot"
 msgstr "Come creare il tuo bot Telegram"
 
 #: src/lib/components/setup-finish.svelte
-msgid "Your progress could not be saved. Try again."
-msgstr "Impossibile salvare i progressi. Riprova."
-
-#: src/lib/components/setup-finish.svelte
 msgid "Could not start monitoring. Try again."
 msgstr "Impossibile avviare il monitoraggio. Riprova."
 
@@ -1979,32 +1801,12 @@ msgid "Connection to the app was lost. Reconnecting…"
 msgstr "Connessione con l’app persa. Riconnessione…"
 
 #: src/lib/components/setup-finish.svelte
-msgid "Checking the recording location…"
-msgstr "Controllo della posizione delle registrazioni…"
-
-#: src/lib/components/setup-finish.svelte
-msgid "Checking the picture…"
-msgstr "Controllo dell’immagine…"
-
-#: src/lib/components/setup-finish.svelte
-msgid "Waiting to be checked…"
-msgstr "In attesa del controllo…"
-
-#: src/lib/components/setup-finish.svelte
-msgid "Open camera"
-msgstr "Apri telecamera"
-
-#: src/lib/components/setup-finish.svelte
 msgid "No phone alerts. Recordings still appear in this app."
 msgstr "Nessun avviso sul telefono. Le registrazioni compaiono comunque in questa app."
 
 #: src/lib/components/setup-finish.svelte
 msgid "Add phone alerts"
 msgstr "Aggiungi avvisi sul telefono"
-
-#: src/lib/components/setup-finish.svelte
-msgid "Detection runs separately from this app. Restart your detector so it uses these settings."
-msgstr "Il rilevamento funziona separatamente da questa app. Riavvia il rilevatore perché usi queste impostazioni."
 
 #: src/lib/components/setup-finish.svelte
 msgid "Setup needs attention"
@@ -2021,14 +1823,6 @@ msgstr "Apri telecamere"
 #: src/lib/components/setup-finish.svelte
 msgid "Starting monitoring…"
 msgstr "Avvio del monitoraggio…"
-
-#: src/lib/components/setup-finish.svelte
-msgid "Finishing…"
-msgstr "Completamento…"
-
-#: src/lib/components/setup-finish.svelte
-msgid "Finish setup"
-msgstr "Completa configurazione"
 
 #: src/lib/components/telegram-connection.svelte
 msgid "Open Telegram"
@@ -2096,7 +1890,7 @@ msgstr "Annulla collegamento"
 msgid "Use bot from"
 msgstr "Usa il bot di"
 
-#. 0: bots[0].label
+#. 0: bots[0].name
 #: src/lib/components/telegram-connection.svelte
 msgid "Using the Telegram bot you set up for {0}."
 msgstr "Viene usato il bot Telegram configurato per {0}."
@@ -2211,15 +2005,6 @@ msgid "Enter valid JSON."
 msgstr "Inserisci un JSON valido."
 
 #: src/routes/(admin)/advanced/+page.svelte
-msgid "AI connections"
-msgstr "Connessioni IA"
-
-#: src/routes/(admin)/advanced/+page.svelte
-msgid "Shared AI connections in app.json. Use a LiteLLM model name, API key, optional URL and headers. Changes apply to assigned detectors. Unassign a connection before removing or renaming it here."
-msgstr "Connessioni IA condivise in app.json. Usa un nome di modello LiteLLM, una chiave API e, se serve, URL e intestazioni. Le modifiche valgono per i rilevatori assegnati. Prima di rimuovere o rinominare qui una connessione, toglila dai rilevatori."
-
-#: src/routes/(admin)/advanced/+page.svelte
-#: src/routes/(admin)/advanced/+page.svelte
 msgid "Discard unsaved JSON changes?"
 msgstr "Annullare le modifiche JSON non salvate?"
 
@@ -2237,10 +2022,6 @@ msgstr "Impostazioni salvate."
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Could not save settings."
 msgstr "Impossibile salvare le impostazioni."
-
-#: src/routes/(admin)/advanced/+page.svelte
-msgid "Settings file"
-msgstr "File delle impostazioni"
 
 #: src/lib/components/json-editor.svelte
 msgid "Advanced settings JSON"
@@ -2504,7 +2285,7 @@ msgstr "Ultima immagine {0}"
 msgid "Technical details <0>For troubleshooting</0>"
 msgstr "Dettagli tecnici <0>Per la risoluzione dei problemi</0>"
 
-#. 0: backend.label
+#. 0: backend.detector
 #: src/routes/(admin)/status/+page.svelte
 msgid "{0} runs on"
 msgstr "{0} funziona su"
@@ -2542,10 +2323,6 @@ msgid "Pick a preset and the cameras it should watch. You can add more detectors
 msgstr "Scegli una preimpostazione e le telecamere che deve sorvegliare. Potrai aggiungere altri rilevatori in seguito."
 
 #: src/routes/(admin)/setup/+page.svelte
-msgid "Each camera is checked once. Monitoring then keeps running in the background, also when this page is closed."
-msgstr "Ogni telecamera viene controllata una volta. Poi il monitoraggio continua in background, anche con questa pagina chiusa."
-
-#: src/routes/(admin)/setup/+page.svelte
 msgid "Set up · AI Detector"
 msgstr "Configurazione · AI Detector"
 
@@ -2566,12 +2343,8 @@ msgstr "<0/>Aggiungi altre telecamere"
 msgid "Skip — use the cameras for live viewing only"
 msgstr "Salta: usa le telecamere solo per la visione dal vivo"
 
-#: src/lib/cameras.ts
-msgid "Custom source"
-msgstr "Sorgente personalizzata"
-
-#. 0: meta.label
-#. 0: meta.label
+#. 0: name
+#. 0: name
 #: src/routes/(admin)/detectors/+page.svelte
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Edit {0}"
@@ -2596,7 +2369,7 @@ msgstr "Avvisi"
 msgid "<0/>Add recipient"
 msgstr "<0/>Aggiungi destinatario"
 
-#. 0: assigned.join(', ')
+#. 0: alerting
 #: src/routes/(admin)/notifications/+page.svelte
 msgid "Alerts from {0}"
 msgstr "Avvisi da {0}"
@@ -2675,7 +2448,7 @@ msgstr "Un rilevatore sorveglia le telecamere che scegli, registra ciò che vede
 msgid "<0/>Add detector"
 msgstr "<0/>Aggiungi rilevatore"
 
-#. 0: recipients.map(({ label }) => label).join(', ')
+#. 0: people.join(', ')
 #: src/routes/(admin)/detectors/+page.svelte
 msgid "<0/> Alerts to {0}"
 msgstr "<0/> Avvisi a {0}"
@@ -2684,12 +2457,12 @@ msgstr "<0/> Avvisi a {0}"
 msgid "No phone alerts"
 msgstr "Nessun avviso sul telefono"
 
-#. 0: unwatched[0].label
+#. 0: unwatched[0].name
 #: src/routes/(admin)/detectors/+page.svelte
 msgid "{0} is not watched by a detector, so it is for live viewing only."
 msgstr "{0} non è sorvegliata da un rilevatore, quindi serve solo per la visione dal vivo."
 
-#. 0: unwatched.map((camera) => camera.label).join(', ')
+#. 0: unwatched.map(({ name }) => name).join(', ')
 #: src/routes/(admin)/detectors/+page.svelte
 msgid "{0} are not watched by a detector, so they are for live viewing only."
 msgstr "{0} non sono sorvegliate da un rilevatore, quindi servono solo per la visione dal vivo."
@@ -2775,7 +2548,7 @@ msgstr "Un modello di IA guarda ogni clip prima dell’invio di un avviso e filt
 msgid "<0/>Add connection"
 msgstr "<0/>Aggiungi connessione"
 
-#. 0: assigned.map(({ meta }) => meta.label).join(', ')
+#. 0: assigned.map(({ name }) => name).join(', ')
 #: src/routes/(admin)/validator/+page.svelte
 msgid "Checks {0}"
 msgstr "Verifica {0}"
@@ -2855,7 +2628,7 @@ msgstr "Svuota cache dei modelli"
 msgid "<0/>Add camera"
 msgstr "<0/>Aggiungi telecamera"
 
-#. 0: camera.label
+#. 0: camera.name
 #: src/routes/(admin)/streams/+page.svelte
 msgid "Open {0}"
 msgstr "Apri {0}"
@@ -2908,8 +2681,8 @@ msgstr "Questa telecamera è solo per la visione dal vivo. Aggiungila a un rilev
 msgid "Detectors on this camera"
 msgstr "Rilevatori su questa telecamera"
 
-#. 0: alerts.join(', ')
-#. 0: camera.alerts.join(', ')
+#. 0: people.join(', ')
+#. 0: people.join(', ')
 #: src/lib/components/setup-finish.svelte
 #: src/routes/(admin)/streams/[id]/+page.svelte
 msgid "Alerts go to {0}."
@@ -3171,41 +2944,9 @@ msgstr "Modifica soglie, prompt e motore di rilevamento in JSON."
 msgid "Recent activity and a diagnostics download for support."
 msgstr "Attività recenti e download di diagnostica per il supporto."
 
-#: src/lib/schema.ts
+#: src/lib/configuration.ts
 msgid "Camera connection details must not contain login details or access tokens."
 msgstr "I dati di connessione della telecamera non devono contenere credenziali o token di accesso."
-
-#: src/lib/schema.ts
-msgid "Enter a valid header name."
-msgstr "Inserisci un nome di intestazione valido."
-
-#: src/lib/schema.ts
-msgid "Use a single-line header value."
-msgstr "Usa un valore di intestazione su una sola riga."
-
-#: src/lib/schema.ts
-msgid "Enter a model name."
-msgstr "Inserisci un nome di modello."
-
-#: src/lib/schema.ts
-msgid "Enter a model name, without spaces or a trailing slash."
-msgstr "Inserisci un nome di modello, senza spazi né barra finale."
-
-#: src/lib/schema.ts
-msgid "Enter a connection name."
-msgstr "Inserisci un nome per la connessione."
-
-#: src/lib/schema.ts
-msgid "Enter at least one model."
-msgstr "Inserisci almeno un modello."
-
-#: src/lib/schema.ts
-msgid "Use an HTTP or HTTPS API URL."
-msgstr "Usa un URL API HTTP o HTTPS."
-
-#: src/lib/schema.ts
-msgid "Each header name must be unique."
-msgstr "Ogni nome di intestazione deve essere univoco."
 
 #: src/lib/server/telegram-pairing.ts
 msgid "This Telegram connection link expired. Create a new link and open it in Telegram."
@@ -3282,19 +3023,6 @@ msgstr "Chiamata all’indirizzo salvato"
 #: src/routes/pair/+page.svelte
 msgid "Example: My phone"
 msgstr "Esempio: Il mio telefono"
-
-#: src/lib/components/setup-finish.svelte
-msgid "Picture and recording location checked"
-msgstr "Immagine e posizione delle registrazioni controllate"
-
-#: src/lib/components/setup-finish.svelte
-msgid "Picture checked"
-msgstr "Immagine controllata"
-
-#. 0: meta.llmConnection
-#: src/routes/(admin)/detectors/+page.svelte
-msgid "Checked by {0}"
-msgstr "Verificato da {0}"
 
 #. 0: amount
 #: src/lib/format.ts
@@ -3379,10 +3107,6 @@ msgstr "Schermata Home"
 #: src/routes/(admin)/settings/+page.svelte
 msgid "Open AI Detector with one tap from this device’s home screen."
 msgstr "Apri AI Detector con un tocco dalla schermata Home di questo dispositivo."
-
-#: src/lib/schema.ts
-msgid "Enter a time such as 22:00."
-msgstr "Inserisci un orario, ad esempio 22:00."
 
 #: src/lib/server/recording-export.ts
 msgid ""
@@ -3492,10 +3216,6 @@ msgstr "Ultime 24 ore"
 msgid "Last 7 days"
 msgstr "Ultimi 7 giorni"
 
-#: src/routes/(admin)/streams/camera-history.svelte
-msgid "This installation runs its detector separately, so it does not know when cameras were watched. Recordings are shown."
-msgstr "Questa installazione esegue il rilevatore separatamente, quindi non sa quando le telecamere sono state sorvegliate. Vengono mostrate le registrazioni."
-
 #. 0: duration(watched)
 #: src/routes/(admin)/streams/camera-history.svelte
 msgid "Watched {0}"
@@ -3522,10 +3242,6 @@ msgstr "Aggiorna automaticamente"
 #: src/lib/components/detector-editor.svelte
 msgid "When a newer model is published for this preset, this detector takes it by itself, at start and once a day."
 msgstr "Quando viene pubblicato un modello più recente per questa preimpostazione, questo rilevatore lo adotta da solo, all’avvio e una volta al giorno."
-
-#: src/routes/(admin)/advanced/+page.svelte
-msgid "Everything in config.json: each detector’s model, prompts, thresholds and recording options, plus health and onnx for the whole installation. Saving applies the changes to active monitoring."
-msgstr "Tutto ciò che c’è in config.json: modello, prompt, soglie e opzioni di registrazione di ogni rilevatore, più health e onnx per l’intera installazione. Il salvataggio applica le modifiche al monitoraggio attivo."
 
 #: src/lib/server/runtime-status.ts
 msgid "A recording could not be saved. Check free disk space and the storage folder."
@@ -3570,26 +3286,18 @@ msgstr ""
 msgid "{0} MB"
 msgstr "{0} MB"
 
-#: src/lib/server/configuration/telegrams.ts
-#: src/lib/server/configuration/telegrams.ts
+#: src/lib/server/configuration/alerts.ts
+#: src/lib/server/configuration/alerts.ts
 msgid "This recipient no longer exists."
 msgstr "Questo destinatario non esiste più."
 
-#: src/lib/server/configuration/telegrams.ts
+#: src/lib/server/configuration/alerts.ts
 msgid "This recipient or name already exists."
 msgstr "Questo destinatario o nome esiste già."
 
 #: src/lib/components/detector-editor.svelte
 msgid "Choose a preset. It supplies everything needed to recognize that kind of event."
 msgstr "Scegli una preimpostazione. Fornisce tutto il necessario per riconoscere quel tipo di evento."
-
-#: src/lib/components/setup-finish.svelte
-msgid "Waiting for the first analyzed picture…"
-msgstr "In attesa della prima immagine analizzata…"
-
-#: src/lib/components/setup-finish.svelte
-msgid "· Live view only"
-msgstr "· Solo visione dal vivo"
 
 #: src/lib/server/managed-detector.ts
 msgid "The detector stopped responding. Restarting monitoring…"
@@ -3627,10 +3335,6 @@ msgstr "Modalità"
 msgid "Default"
 msgstr "Predefinita"
 
-#: src/lib/server/configuration/preset-files.ts
-msgid "Telegram settings in a preset leave out token, chat and quiet: each recipient has its own."
-msgstr "Le impostazioni Telegram in una preimpostazione escludono token, chat e quiet: ogni destinatario ha i propri."
-
 #: src/lib/components/detector-editor.svelte
 msgid "Send a Telegram message with the footage when this detector sees something."
 msgstr "Invia un messaggio Telegram con le immagini quando questo rilevatore vede qualcosa."
@@ -3657,14 +3361,6 @@ msgid "AI check <0>(optional)</0>"
 msgstr "Verifica IA <0>(facoltativa)</0>"
 
 #: src/lib/components/detector-editor.svelte
-msgid "Choose a preset to use its AI check question."
-msgstr "Scegli una preimpostazione per usarne la domanda di verifica IA."
-
-#: src/lib/components/detector-editor.svelte
-msgid "Choose a preset that supplies an AI check question."
-msgstr "Scegli una preimpostazione che fornisca una domanda di verifica IA."
-
-#: src/lib/components/detector-editor.svelte
 msgid "The detector could not be removed."
 msgstr "Impossibile rimuovere il rilevatore."
 
@@ -3676,26 +3372,17 @@ msgstr "Rimuovi questo rilevatore…"
 msgid "Remove detector"
 msgstr "Rimuovi rilevatore"
 
-#. 0: canTest ? 'The key is checked with a test image before it is saved.' \\: 'Connection testing is available in the desktop application. Save settings here for your separate detector.'
-#: src/lib/components/llm-connection-editor.svelte
-msgid "{0} Detectors waiting for an AI check start using this connection. You can turn it off for each detector."
-msgstr "{0} I rilevatori in attesa di una verifica IA iniziano a usare questa connessione. Puoi disattivarla per ogni rilevatore."
-
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "A detector that uses this connection must be given another one, or none, first."
 msgstr "Prima devi assegnare un’altra connessione, o nessuna, ai rilevatori che usano questa."
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Keep connection"
 msgstr "Mantieni connessione"
 
 #: src/routes/(admin)/detections/+page.svelte
 msgid "When a detector sees something, the recording appears here and stays until you remove it."
 msgstr "Quando un rilevatore vede qualcosa, la registrazione compare qui e resta finché non la rimuovi."
-
-#: src/routes/(admin)/detectors/+page.svelte
-msgid "Checked with custom settings"
-msgstr "Verificato con impostazioni personalizzate"
 
 #: src/routes/(admin)/validator/+page.svelte
 msgid "Turn the AI check on or off for each detector under <0>Detectors</0>."
@@ -3707,11 +3394,8 @@ msgstr "Nessuna verifica IA collegata"
 
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/notifications/add/+page.svelte
-#: src/routes/(admin)/validator/add/+page.svelte
-msgid "It may have been removed or renamed."
-msgstr "Potrebbe essere stato rimosso o rinominato."
-
 #: src/routes/(admin)/streams/[id]/+page.svelte
+#: src/routes/(admin)/validator/add/+page.svelte
 msgid "It may have been removed."
 msgstr "Potrebbe essere stato rimosso."
 
@@ -3719,31 +3403,29 @@ msgstr "Potrebbe essere stato rimosso."
 msgid "Camera notifications could not be saved. Try again."
 msgstr "Impossibile salvare le notifiche della telecamera. Riprova."
 
-#. 0: app.telegrams.length + 1
+#. 0: number
 #: src/lib/configuration.ts
 msgid "Telegram {0}"
 msgstr "Telegram {0}"
 
-#. 0: file; 1: fields
-#: src/lib/server/installation-import/configuration.ts
+#. 0: name; 1: [...fields].join(', ')
+#: src/lib/server/configuration/version-1-0.ts
 msgid "Check {0}: {1}. These settings are invalid or missing."
 msgstr "Controlla {0}: {1}. Queste impostazioni non sono valide o mancano."
 
-#: src/lib/server/installation-import/metadata.ts
+#: src/lib/configuration.ts
 msgid "Detector"
 msgstr "Rilevatore"
 
-#: src/lib/server/installation-import/metadata.ts
+#: src/lib/configuration.ts
+#: src/lib/server/configuration/version-1-0.ts
 msgid "Telegram"
 msgstr "Telegram"
 
-#: src/lib/server/installation-import/metadata.ts
+#: src/lib/configuration.ts
+#: src/lib/server/configuration/version-1-0.ts
 msgid "AI connection"
 msgstr "Connessione IA"
-
-#: src/lib/server/installation-import/metadata.ts
-msgid "Filled in missing names and ignored empty optional settings in app.json."
-msgstr "Completati i nomi mancanti e ignorate le impostazioni facoltative vuote in app.json."
 
 #: src/lib/individuals.ts
 msgid "Enter a name or number."
@@ -3847,7 +3529,7 @@ msgstr "Le sue foto sono state rimosse. Aspetta che il riquadro lo mostri di nuo
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "Tocca uno nell’immagine per dire chi è. Puoi dargli un nome qualche secondo dopo che compare."
 
-#. 0: label; 1: move.host
+#. 0: camera.name; 1: host
 #: src/lib/server/cameras/relocation.ts
 msgid "{0} got a new network address ({1}) and is watched there again."
 msgstr "{0} ha un nuovo indirizzo di rete ({1}) ed è di nuovo sorvegliata lì."
@@ -3868,12 +3550,13 @@ msgstr "Impossibile raggiungere ntfy. Controlla la connessione a internet di que
 msgid "Test alarm. This is how a detection sounds."
 msgstr "Allarme di prova. Così suona un rilevamento."
 
+#: src/lib/server/runtime-status.ts
 #: src/routes/(admin)/notifications/+page.svelte
 #: src/routes/(admin)/notifications/alarm/+page.svelte
 msgid "Phone alarm"
 msgstr "Allarme sul telefono"
 
-#. 0: alarm.detectorLabels.join(', ')
+#. 0: ringing
 #: src/routes/(admin)/notifications/+page.svelte
 msgid "Rings for {0}"
 msgstr "Suona per {0}"
@@ -4085,7 +3768,7 @@ msgstr "Parte dell’immagine"
 msgid "Whole picture"
 msgstr "Immagine intera"
 
-#. 0: camera.label
+#. 0: camera.name
 #: src/lib/components/detection-area.svelte
 msgid "Detection area · {0}"
 msgstr "Area di rilevamento · {0}"
@@ -4242,10 +3925,6 @@ msgstr "Agrigate non conosce più questo posto."
 msgid "Agrigate knows no place yet."
 msgstr "Agrigate non conosce ancora nessun posto."
 
-#: src/lib/server/configuration/preset-files.ts
-msgid "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
-msgstr "Una preimpostazione di identità non include Agrigate: indirizzo, token e posti sono propri di ogni installazione."
-
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Own settings"
 msgstr "Impostazioni proprie"
@@ -4261,10 +3940,6 @@ msgstr "Nessun modello le riconosce ancora. Un’identità ha il nome che le vie
 #: src/lib/components/live-naming.svelte
 msgid "Give it a name or number."
 msgstr "Dagli un nome o un numero."
-
-#: src/lib/server/configuration/detectors.ts
-msgid "Identities follow individuals with this detector. Turn identities off to remove it."
-msgstr "Le identità seguono gli individui con questo rilevatore. Disattiva le identità per rimuoverlo."
 
 #: src/lib/server/configuration/followed-presets.ts
 msgid "Choose at least one camera."
@@ -4304,7 +3979,6 @@ msgid "Has identified nobody yet."
 msgstr "Non ha ancora identificato nessuno."
 
 #: src/lib/remote/identities.remote.ts
-#: src/lib/remote/identities.remote.ts
 msgid "The models of this preset cannot be downloaded now. Try again later."
 msgstr "I modelli di questa preimpostazione non possono essere scaricati ora. Riprova più tardi."
 
@@ -4324,7 +3998,7 @@ msgstr "Nessuno viene seguito o riconosciuto."
 msgid "There is no preset to turn on yet."
 msgstr "Non c’è ancora una preimpostazione da attivare."
 
-#. 0: watching.map((camera) => camera.label).join(', ')
+#. 0: watching.map(({ name }) => name).join(', ')
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Followed on {0}"
 msgstr "Seguiti su {0}"
@@ -4411,7 +4085,7 @@ msgstr "Letto dal robot stesso."
 msgid "Read from {0}."
 msgstr "Letto da {0}."
 
-#. 0: camera.label; 1: tally.named; 2: tally.left
+#. 0: camera.name; 1: tally.named; 2: tally.left
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Named on {0}: {1} of the last {2} that left."
 msgstr "Nominati su {0}: {1} degli ultimi {2} usciti."
@@ -4512,7 +4186,7 @@ msgstr "Rimuovi nome"
 msgid "Find by name or number"
 msgstr "Cerca per nome o numero"
 
-#. 0: here.label
+#. 0: here.name
 #: src/routes/(admin)/identities/named-identities.svelte
 msgid "On {0} now"
 msgstr "Su {0} ora"
@@ -4521,7 +4195,7 @@ msgstr "Su {0} ora"
 msgid "No matching identities."
 msgstr "Nessuna identità corrispondente."
 
-#. 0: camera.label
+#. 0: camera.name
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Few names on {0}. The camera or exit point may have moved."
 msgstr "Pochi nomi su {0}. La telecamera o il punto di uscita potrebbe essersi spostato."
@@ -4627,17 +4301,17 @@ msgstr "Un fornitore di identità sa chi si trova in un posto, come un robot di 
 msgid "Not used yet. Choose the camera that sees individuals come out of it."
 msgstr "Non ancora usato. Scegli la telecamera che vede uscire gli individui."
 
-#. 0: camera.label
+#. 0: camera.name
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "{0}: marked by you"
 msgstr "{0}: indicato da te"
 
-#. 0: camera.label
+#. 0: camera.name
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "{0}: found by itself"
 msgstr "{0}: trovato da solo"
 
-#. 0: camera.label; 1: plural(counted, ['# let-out', '# let-outs'])
+#. 0: camera.name; 1: plural(counted, ['# let-out', '# let-outs'])
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "{0}: looking, {1} so far"
 msgstr "{0}: ricerca, {1} finora"
@@ -4713,3 +4387,50 @@ msgstr "Impossibile salvare la modifica. Riprova."
 #: src/lib/components/barn-map.svelte
 msgid "The floor that these cameras see, from above"
 msgstr "Il pavimento che vedono queste telecamere, dall’alto"
+
+#: src/lib/configuration.ts
+msgid "Two cameras have the same address."
+msgstr "Due telecamere hanno lo stesso indirizzo."
+
+#. 0: name; 1: missing.join(', ')
+#: src/lib/configuration.ts
+msgid "Detector “{0}” uses something that is not set up: {1}."
+msgstr "Il rilevatore «{0}» usa qualcosa che non è configurato: {1}."
+
+#. 0: number
+#: src/lib/configuration.ts
+msgid "AI connection {0}"
+msgstr "Connessione IA {0}"
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "Telegram settings in a preset leave out the recipient."
+msgstr "Le impostazioni Telegram in una preimpostazione escludono il destinatario."
+
+#: src/lib/server/configuration/settings-files.ts
+msgid "The settings file is missing. Restore the last valid settings to continue."
+msgstr "Manca il file delle impostazioni. Ripristina le ultime impostazioni valide per continuare."
+
+#: src/lib/components/ai-connection-editor.svelte
+msgid "The key is checked with a test image before it is saved. Detectors waiting for an AI check start using this connection. You can turn it off for each detector."
+msgstr "La chiave viene verificata con un’immagine di prova prima del salvataggio. I rilevatori in attesa di una verifica IA iniziano a usare questa connessione. Puoi disattivarla per ogni rilevatore."
+
+#: src/lib/components/camera-add.svelte
+msgid "Give each camera a name you’ll recognize."
+msgstr "Dai a ogni telecamera un nome che riconosci."
+
+#: src/lib/components/setup-finish.svelte
+msgid "Rings the phone alarm"
+msgstr "Fa suonare l’allarme sul telefono"
+
+#: src/routes/recovery/+page.svelte
+msgid "No valid recovery snapshot is available. Restore config.json from your settings backup, or ask for help using the diagnostics download."
+msgstr "Non è disponibile alcuno snapshot di recupero valido. Ripristina config.json dal backup delle impostazioni, oppure chiedi aiuto usando il download dei dati di diagnostica."
+
+#. 0: check.name
+#: src/routes/(admin)/detectors/+page.svelte
+msgid "<0/> Checked by {0}"
+msgstr "<0/> Verificato da {0}"
+
+#: src/routes/(admin)/setup/+page.svelte
+msgid "Monitoring keeps running in the background, also when this page is closed."
+msgstr "Il monitoraggio continua in background, anche con questa pagina chiusa."

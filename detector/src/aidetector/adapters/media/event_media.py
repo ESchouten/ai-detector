@@ -10,7 +10,7 @@ from aidetector.adapters.media.images import (
     observation_image,
 )
 from aidetector.adapters.media.video import encode_video
-from aidetector.configuration import MediaConfig
+from aidetector.configuration.detectors import MediaConfig
 from aidetector.domain.models import DetectionEvent, Individual
 
 ImageKind = Literal["original", "annotated", "crop"]

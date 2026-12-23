@@ -69,13 +69,13 @@ test(
 			await dialog.getByRole('button', { name: 'Connect Telegram' }).click();
 			const link = await dialog.getByRole('link', { name: 'Open Telegram' }).getAttribute('href');
 			telegram.start(token, new URL(link).searchParams.get('start'));
-			await dialog.locator('#notification-label').fill('Phone');
+			await dialog.locator('#notification-name').fill('Phone');
 			await dialog.getByRole('button', { name: 'Use this recipient' }).click();
 			await page.getByRole('button', { name: 'Save detector' }).click();
 
-			// Monitoring starts once the detector has its model and analyses the camera.
+			// The last step makes way once the detector runs, which then gets its model.
 			await page.getByRole('button', { name: 'Start monitoring' }).click();
-			await page.waitForURL(/\/detections$/, { timeout: 10 * MINUTE });
+			await page.waitForURL(/\/detections$/);
 
 			// Barn group: the same bot, its chat ID typed in, quiet for the next hour.
 			await page.goto(`${base}/notifications/add`);
@@ -84,7 +84,7 @@ test(
 			await page.getByRole('button', { name: 'Send test alert' }).click();
 			// Ticking it confirms the test alert, and the box makes way for the name.
 			await page.locator('#alert-received').click();
-			await page.locator('#notification-label').fill('Barn group');
+			await page.locator('#notification-name').fill('Barn group');
 			// The only detector is already ticked for a new recipient.
 			await page.getByRole('checkbox', { name: 'Cow Catcher' }).check();
 			await page.locator('#quiet-start').fill(clock(-60));
@@ -93,7 +93,7 @@ test(
 			await page.waitForURL(/\/notifications$/);
 
 			// The clip shows a mounting every time it loops.
-			await until(() => alerts(PHONE).length && alerts(GROUP).length, 5 * MINUTE, 'both alerts');
+			await until(() => alerts(PHONE).length && alerts(GROUP).length, 12 * MINUTE, 'both alerts');
 		} catch (error) {
 			// Kept for CI to upload: what the page showed, and what the application logged.
 			await mkdir(reports, { recursive: true });
@@ -109,18 +109,21 @@ test(
 		}
 
 		const config = JSON.parse(await readFile(path.join(directory, 'config.json'), 'utf8'));
-		const app = JSON.parse(await readFile(path.join(directory, 'app.json'), 'utf8'));
-		assert.deepEqual(app.detectors[0], {
-			label: 'Cow Catcher',
-			preset: 'cow-catcher',
-			presetVersion: app.detectors[0].presetVersion
+		const { recipients, detectors } = config;
+		const [phone, group] = Object.keys(recipients);
+		assert.deepEqual(recipients[phone], { name: 'Phone', token, chat: String(PHONE) });
+		assert.deepEqual(recipients[group], {
+			name: 'Barn group',
+			token,
+			chat: String(GROUP),
+			quiet: recipients[group].quiet
 		});
-		// Cow Catcher sets nothing for Telegram, so each recipient has only its own settings.
-		const quiet = config.detectors[0].exporters.telegram[1].quiet;
-		assert.deepEqual(config.detectors[0].exporters.telegram, [
-			{ token, chat: String(PHONE) },
-			{ token, chat: String(GROUP), quiet }
-		]);
+		assert.ok(recipients[group].quiet);
+		const [{ name, preset, exporters }] = Object.values(detectors);
+		assert.equal(name, 'Cow Catcher');
+		assert.equal(preset.id, 'cow-catcher');
+		// Cow Catcher sets nothing for Telegram.
+		assert.deepEqual(exporters.telegram, [{ recipient: phone }, { recipient: group }]);
 		for (const [chat, silent] of [
 			[PHONE, 'false'],
 			[GROUP, 'true']

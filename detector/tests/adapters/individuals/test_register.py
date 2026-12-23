@@ -265,7 +265,7 @@ def test_it_is_written_who_is_seen_and_which_names_to_look_at(tmp_path):
 
 
 # Cameras by their source keys.
-A, B, C, D, E = (letter * 64 for letter in "abcde")
+A, B, C, D, E = (f"camera-{letter}" for letter in "abcde")
 
 
 def test_a_failing_disk_is_told(tmp_path, monkeypatch):

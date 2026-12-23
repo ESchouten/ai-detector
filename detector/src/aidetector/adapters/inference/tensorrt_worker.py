@@ -28,7 +28,7 @@ def build_and_test(request: dict) -> None:
     from ultralytics import YOLO
 
     from aidetector.adapters.inference.onnx import ModelRequirements, inference_runtime
-    from aidetector.configuration import OnnxConfig
+    from aidetector.configuration.settings import OnnxConfig
 
     logger.info("TensorRT preparation: inference libraries ready")
     # Stack snapshots read the main thread without the GIL; during the

@@ -26,7 +26,6 @@ function diagnosticRedactor(...documents: unknown[]) {
 		if (value && typeof value === 'object')
 			return Object.fromEntries(
 				Object.entries(value).map(([key, item]) => [
-					// A camera's address names its detection area and its places.
 					sanitizeTextForLogs(key),
 					settings(
 						item,
@@ -35,7 +34,7 @@ function diagnosticRedactor(...documents: unknown[]) {
 						sensitive ||
 							SECRET_FIELD.test(key) ||
 							((parent === 'health' || parent === 'webhook') && key === 'url') ||
-							(key === 'label' && item === (value as { chat?: unknown }).chat),
+							(key === 'name' && item === (value as { chat?: unknown }).chat),
 						key
 					)
 				])

@@ -54,7 +54,7 @@
 	const setup = resolve('/identities/setup');
 	const followed = $derived(choice.presets.find(({ id }) => id === choice.followed?.id));
 	const followedMode = $derived(followed?.modes?.find(({ id }) => id === choice.followed?.mode));
-	const watching = $derived(choice.cameras.filter(({ source }) => choice.source.includes(source)));
+	const watching = $derived(choice.cameras.filter(({ id }) => id in choice.watched));
 	const unnamed = $derived(!provider && !overview.named.length);
 	const providerUnused = $derived(
 		!!seen.cameras.length &&
@@ -121,7 +121,7 @@
 						</p>
 						<p class="text-sm text-muted-foreground">
 							{#if watching.length}
-								Followed on {watching.map((camera) => camera.label).join(', ')}
+								Followed on {watching.map(({ name }) => name).join(', ')}
 							{:else if choice.autoUpdate}
 								On. Newer settings of this preset are taken by themselves.
 							{:else}
@@ -234,7 +234,7 @@
 				<FilterChips
 					label="Camera"
 					required
-					options={seen.cameras.map((item) => ({ value: item.id, label: item.label }))}
+					options={seen.cameras.map((item) => ({ value: item.id, label: item.name }))}
 					value={camera.id}
 					onChange={(value) => (cameraId = value)}
 				/>
@@ -242,7 +242,7 @@
 			{#key camera.id}
 				<CameraPicture
 					id={camera.id}
-					label={camera.label}
+					label={camera.name}
 					monitored
 					ownShape
 					onselect={(box) => (naming = box.identity)}

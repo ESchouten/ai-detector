@@ -6,12 +6,7 @@
 	import * as Alert from '$lib/components/ui/alert';
 	import * as Field from '$lib/components/ui/field';
 	import ConfirmRemove from './confirm-remove.svelte';
-	import {
-		deletePhoneAlarm,
-		getPhoneAlarm,
-		savePhoneAlarm,
-		testPhoneAlarm
-	} from '$lib/remote/alerts.remote';
+	import { deleteAlarm, getAlarm, saveAlarm, testAlarm } from '$lib/remote/alerts.remote';
 	import { getDetectors } from '$lib/remote/detector.remote';
 	import { errorMessage, refresh } from '$lib/remote-calls';
 
@@ -25,11 +20,10 @@
 		onSaved: () => void | Promise<void>;
 		onCancel: () => void;
 	} = $props();
-	const alarm = await getPhoneAlarm();
+	const alarm = await getAlarm();
 	const detectors = await getDetectors();
-	let detectorLabels = $state(
-		untrack(() => (!alarm.saved ? detectors.map(({ meta }) => meta.label) : alarm.detectorLabels))
-	);
+	const ringing = detectors.filter(({ exporters }) => exporters.alarm).map(({ id }) => id);
+	let selected = $state(alarm.saved ? ringing : detectors.map(({ id }) => id));
 	let testing = $state(false);
 	let tested = $state(false);
 	let received = $state(untrack(() => alarm.saved));
@@ -40,7 +34,7 @@
 		testing = true;
 		error = '';
 		try {
-			await testPhoneAlarm({ topic: alarm.topic });
+			await testAlarm({ topic: alarm.topic });
 			tested = true;
 		} catch (cause) {
 			error = errorMessage(cause, 'Could not send the test alarm.');
@@ -53,11 +47,8 @@
 		pending = true;
 		error = '';
 		try {
-			await savePhoneAlarm({
-				topic: alarm.topic,
-				detectorLabels: inline ? alarm.detectorLabels : detectorLabels
-			});
-			await refresh(getPhoneAlarm(), getDetectors());
+			await saveAlarm({ topic: alarm.topic, detectors: inline ? ringing : selected });
+			await refresh(getAlarm(), getDetectors());
 			if (!inline) toast.success('Phone alarm saved.');
 			await onSaved();
 		} catch (cause) {
@@ -70,8 +61,8 @@
 		pending = true;
 		error = '';
 		try {
-			await deletePhoneAlarm();
-			await refresh(getPhoneAlarm(), getDetectors());
+			await deleteAlarm();
+			await refresh(getAlarm(), getDetectors());
 			onCancel();
 		} catch (cause) {
 			error = errorMessage(cause, 'Could not remove the phone alarm.');
@@ -153,21 +144,19 @@
 		<Field.Set>
 			<Field.Legend>Which detectors ring the alarm?</Field.Legend>
 			<Field.Group class="gap-1">
-				{#each detectors as { meta }, index (meta.label)}
+				{#each detectors as { id, name } (id)}
 					<label
-						for={`alarm-${index}`}
+						for={`alarm-${id}`}
 						class="-mx-2 flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-accent"
 					>
 						<Checkbox
-							id={`alarm-${index}`}
-							checked={detectorLabels.includes(meta.label)}
+							id={`alarm-${id}`}
+							checked={selected.includes(id)}
 							disabled={pending}
 							onCheckedChange={(enabled) =>
-								(detectorLabels = enabled
-									? [...detectorLabels, meta.label]
-									: detectorLabels.filter((label) => label !== meta.label))}
+								(selected = enabled ? [...selected, id] : selected.filter((other) => other !== id))}
 						/>
-						<span class="text-sm font-medium">{meta.label}</span>
+						<span class="text-sm font-medium">{name}</span>
 					</label>
 				{:else}
 					<Field.Description>

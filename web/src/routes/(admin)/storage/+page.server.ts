@@ -5,7 +5,7 @@ import * as v from 'valibot';
 import { DATA_DIRECTORY } from '$lib/server/application-paths';
 import { recordings } from '$lib/server/recordings';
 import { configuration } from '$lib/server/configuration';
-import { managedDetector } from '$lib/server/detector-service';
+import { detector } from '$lib/server/detector-service';
 import {
 	diskSpace,
 	recordingCleanup,
@@ -20,8 +20,7 @@ const beforeDate = v.pipe(
 	v.check((value) => value <= calendarDay(new Date()))
 );
 export const load: PageServerLoad = async () => ({
-	space: await diskSpace(recordings.directory),
-	managed: !!managedDetector()
+	space: await diskSpace(recordings.directory)
 });
 
 export const actions: Actions = {
@@ -50,13 +49,8 @@ export const actions: Actions = {
 		}
 	},
 	cache: async () => {
-		const detector = managedDetector();
-		if (!detector)
-			return fail(400, {
-				message: 'Cache cleanup requires the desktop application so monitoring can be checked.'
-			});
 		try {
-			const { config } = await configuration.read();
+			const config = await configuration.read();
 			await detector.whileStopped(() => clearModelCache(DATA_DIRECTORY, config));
 			return {
 				message:

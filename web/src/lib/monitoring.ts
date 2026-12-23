@@ -17,7 +17,7 @@ export interface MonitoringSummary {
 
 type Runtime = Pick<
 	RuntimeStatus,
-	'managed' | 'phase' | 'failing' | 'readiness' | 'message' | 'preparation' | 'cameras' | 'issues'
+	'phase' | 'failing' | 'readiness' | 'message' | 'preparation' | 'cameras' | 'issues'
 >;
 
 /** Whether a camera is analysed and recorded right now. */
@@ -29,15 +29,18 @@ function problem(runtime: Runtime): string {
 	const offline = runtime.cameras.filter((camera) => camera.state === 'offline').length;
 	if (offline) return plural(offline, ['# camera offline.', '# cameras offline.']);
 	const camera = runtime.cameras.find((camera) => camera.recordingError || camera.error);
-	if (camera) return `${camera.label}: ${camera.recordingError ?? camera.error}`;
+	if (camera) return `${camera.name}: ${camera.recordingError ?? camera.error}`;
 	return runtime.issues?.[0] ?? runtime.message;
 }
 
 /** States in which the detector's own progress says nothing useful. */
-function unavailable(
-	runtime: Runtime,
-	{ stale, configured }: { stale: boolean; configured: boolean }
-): MonitoringSummary | undefined {
+function unavailable({
+	stale,
+	configured
+}: {
+	stale: boolean;
+	configured: boolean;
+}): MonitoringSummary | undefined {
 	if (stale)
 		return {
 			tone: 'warn',
@@ -51,14 +54,6 @@ function unavailable(
 			tone: 'idle',
 			label: 'Live view only',
 			detail: 'Add a detector to start monitoring your cameras.',
-			attention: false,
-			action: null
-		};
-	if (!runtime.managed)
-		return {
-			tone: 'idle',
-			label: 'Runs separately',
-			detail: 'Detection is started and stopped outside this app, so its status is not shown here.',
 			attention: false,
 			action: null
 		};
@@ -114,7 +109,7 @@ export function monitoringSummary(
 	runtime: Runtime,
 	scope: { stale: boolean; configured: boolean }
 ): MonitoringSummary {
-	const special = unavailable(runtime, scope) ?? lifecycle(runtime);
+	const special = unavailable(scope) ?? lifecycle(runtime);
 	if (special) return special;
 	if (runtime.readiness === 'degraded')
 		return {
@@ -149,10 +144,10 @@ type CameraTone = 'neutral' | 'ok' | 'warn' | 'bad';
 /** One camera's state in two words, for its badge. */
 export function cameraStatusBadge(
 	camera: CameraRuntimeStatus | undefined,
-	runtime: Pick<RuntimeStatus, 'managed' | 'readiness' | 'failing'>,
+	runtime: Pick<RuntimeStatus, 'readiness' | 'failing'>,
 	stale: boolean
 ): { label: string; tone: CameraTone } {
-	if (stale || !runtime.managed) return { label: 'Status unavailable', tone: 'warn' };
+	if (stale) return { label: 'Status unavailable', tone: 'warn' };
 	if (runtime.readiness === 'idle') return { label: 'Paused', tone: 'neutral' };
 	if (runtime.readiness === 'failed' || runtime.failing)
 		return { label: 'Detection stopped', tone: 'bad' };

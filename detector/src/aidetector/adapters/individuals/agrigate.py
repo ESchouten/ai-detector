@@ -25,7 +25,7 @@ from typing import Any
 
 import requests
 
-from aidetector.configuration import AgrigateConfig
+from aidetector.configuration.services import AgrigateConfig
 
 logger = logging.getLogger(__name__)
 # Seconds the farm service holds a request until something happens, and that

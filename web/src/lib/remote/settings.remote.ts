@@ -1,38 +1,30 @@
 import { command, query } from '$app/server';
 import { error } from '@sveltejs/kit';
 import * as v from 'valibot';
-import { SETTINGS_DOCUMENTS } from '$lib/advanced-settings';
 import { heartbeatInput } from '$lib/configuration';
 import { LOCALES } from '$lib/locales';
 import { configuration } from '$lib/server/configuration';
-import { settingsRevision } from '$lib/server/configuration/advanced';
 import { configurationAction } from '$lib/server/configuration/request';
 
-const target = v.picklist(SETTINGS_DOCUMENTS);
+/** All settings, as the text to edit. */
+export const getSettings = query(async () => JSON.stringify(await configuration.read(), null, 2));
 
-export const getSettings = query(target, async (target) => {
-	const document = await configuration.read();
-	return {
-		value: JSON.stringify(target === 'config' ? document.config : document.app.llms, null, 2),
-		revision: settingsRevision(document)
-	};
-});
-
+/** Replaces all settings; `opened` is the text that was edited, to notice changes made since. */
 export const saveSettings = command(
-	v.object({ target, text: v.string(), revision: v.string() }),
-	async ({ target, text, revision }) => {
-		let value: unknown;
+	v.object({ text: v.string(), opened: v.string() }),
+	async ({ text, opened }) => {
+		let settings: unknown;
 		try {
-			value = JSON.parse(text);
+			settings = JSON.parse(text);
 		} catch {
 			error(400, 'Invalid JSON.');
 		}
-		await configurationAction(() => configuration.saveAdvanced(target, value, revision));
+		await configurationAction(() => configuration.replace(settings, JSON.parse(opened)));
 	}
 );
 
 export const getHeartbeat = query(async () => {
-	const { health } = (await configuration.read()).config;
+	const { health } = await configuration.read();
 	return health ? { url: health.url, interval: health.interval ?? 60 } : null;
 });
 

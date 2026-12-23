@@ -1,4 +1,3 @@
-import hashlib
 import json
 from datetime import datetime
 from threading import Event
@@ -39,16 +38,15 @@ def read_record(file):
         return None
 
 
-def lease(directory, source, value=None):
-    source_key = hashlib.sha256(source.encode()).hexdigest()
+def lease(directory, camera, value=None):
     leases = directory / "leases"
     leases.mkdir(parents=True, exist_ok=True)
-    (leases / f"{source_key}.json").write_text(
+    (leases / f"{camera}.json").write_text(
         json.dumps(
-            value if value is not None else {"version": 1, "expiresAt": time() + 12}
+            value if value is not None else {"version": 1, "expires_at": time() + 12}
         )
     )
-    return source_key
+    return camera
 
 
 def observation(track_id=17, outline=()):
@@ -77,23 +75,23 @@ def test_nothing_is_published_without_a_valid_viewer_and_late_viewer_works(tmp_p
             return read_record(file)
 
         record = wait_for(publish_until_visible)
-        assert record["sourceKey"] == key
+        assert record["camera"] == key
     assert not (tmp_path / "session.json").exists()
 
 
 def test_multiple_rules_publish_picture_size_and_boxes_and_overwrite(tmp_path):
-    key = lease(tmp_path, "rtsp://user:secret@camera/live")
+    key = lease(tmp_path, "camera")
     publisher = LivePreview(tmp_path, interval=0.01)
-    first = publisher.observer("detector-1", ("rtsp://user:secret@camera/live",))
-    second = publisher.observer("detector-2", ("rtsp://user:secret@camera/live",))
+    first = publisher.observer("detector-1", ("camera",))
+    second = publisher.observer("detector-2", ("camera",))
     file = tmp_path / "frames" / f"{key}.detector-1.json"
     with publisher.open():
         wait_for(lambda: read_record(tmp_path / "session.json"))
-        first("rtsp://user:secret@camera/live", observation(20))
-        second("rtsp://user:secret@camera/live", observation(80))
+        first("camera", observation(20))
+        second("camera", observation(80))
         wait_for(lambda: len(list((tmp_path / "frames").glob("*.json"))) == 2)
         record = read_record(file)
-        assert record["runId"] == publisher.run_id
+        assert record["run_id"] == publisher.run_id
         assert record["boxes"] == [
             {
                 "x1": 1,
@@ -102,22 +100,21 @@ def test_multiple_rules_publish_picture_size_and_boxes_and_overwrite(tmp_path):
                 "y2": 12,
                 "label": "cow",
                 "confidence": 0.9,
-                "trackId": 20,
+                "track_id": 20,
                 "outline": [],
                 "identity": None,
             }
         ]
         assert record["image"] == {"width": 24, "height": 16}
-        assert "secret" not in json.dumps(record)
-        first("rtsp://user:secret@camera/live", observation(120))
+        first("camera", observation(120))
         updated = wait_for(
             lambda: (
                 (result := read_record(file))
-                and result["publishedAt"] != record["publishedAt"]
+                and result["published_at"] != record["published_at"]
                 and result
             )
         )
-        assert updated["boxes"][0]["trackId"] == 120
+        assert updated["boxes"][0]["track_id"] == 120
         assert len(list((tmp_path / "frames").iterdir())) == 2
 
 
@@ -125,8 +122,8 @@ class Register:
     def __init__(self):
         self.asked = []
 
-    def identity(self, source, track_id):
-        self.asked.append((source, track_id))
+    def identity(self, camera, track_id):
+        self.asked.append((camera, track_id))
         if track_id != 7:
             return None
         return Individual(
@@ -160,7 +157,7 @@ def test_tracked_boxes_carry_who_they_are(tmp_path):
         untracked = wait_for(
             lambda: (
                 (result := read_record(file))
-                and result["boxes"][0]["trackId"] is None
+                and result["boxes"][0]["track_id"] is None
                 and result
             )
         )
@@ -202,7 +199,7 @@ def test_slow_write_does_not_block_inference_and_keeps_only_latest_pending(
         replace_file(path, content)
         # Counted once in place: Windows refuses to open a file while it is replaced.
         if frame:
-            values.append(json.loads(content)["boxes"][0]["trackId"])
+            values.append(json.loads(content)["boxes"][0]["track_id"])
 
     monkeypatch.setattr("aidetector.adapters.live_preview.replace_file", write)
     publisher = LivePreview(tmp_path, interval=0.01)
@@ -250,9 +247,10 @@ def test_write_failure_does_not_starve_other_rules_and_disconnect_stops_publicat
 def test_new_run_removes_old_frames_and_owned_temporary_files(tmp_path):
     frames = tmp_path / "frames"
     frames.mkdir()
-    key = "a" * 64
-    (frames / f"{key}.detector-1.json").write_text("old run")
-    (frames / f"{key}.detector-1.{'b' * 32}.tmp").write_text("unfinished")
+    (frames / "barn.people.json").write_text("old run")
+    (frames / f"barn.people.{'b' * 32}.tmp").write_text("unfinished")
+    # As version 1.0 named them.
+    (frames / f"{'a' * 64}.detector-1.json").write_text("old run")
     (frames / "unrelated.txt").write_text("keep")
     with LivePreview(tmp_path).open():
         wait_for(lambda: read_record(tmp_path / "session.json"))
@@ -263,7 +261,7 @@ def test_watched_camera_pictures_are_shown_eight_a_second_and_unwatched_not(tmp_
     publisher = LivePreview(tmp_path, interval=0.01)
     publisher.observer("detector-1", ("watched", "unwatched"))
     key = lease(tmp_path, "watched")
-    other = hashlib.sha256(b"unwatched").hexdigest()
+    other = "unwatched"
     frame = CapturedFrame(
         Frame(datetime(2026, 1, 1), np.zeros((960, 1920, 3), np.uint8))
     )

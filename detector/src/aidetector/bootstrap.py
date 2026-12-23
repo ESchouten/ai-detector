@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection
 from contextlib import ExitStack
 from dataclasses import replace
 from functools import cache, partial
@@ -13,7 +13,7 @@ from aidetector.adapters.diagnostics import log_detector_configuration
 from aidetector.adapters.dino import DinoValidator
 from aidetector.adapters.exporters.disk import DiskExporter
 from aidetector.adapters.exporters.telegram import TelegramExporter
-from aidetector.adapters.exporters.webhook import WebhookExporter
+from aidetector.adapters.exporters.webhook import WebhookExporter, phone_alarm
 from aidetector.adapters.health import Healthcheck
 from aidetector.adapters.individuals.embedding import EmbeddingModel, model_key
 from aidetector.adapters.individuals.tracking import TrackIdentifier
@@ -38,18 +38,11 @@ from aidetector.application.ports import (
     ignore_observation,
     ignore_status,
 )
-from aidetector.configuration import (
-    Config,
-    DetectorConfig,
-    ExportersConfig,
-    OnnxConfig,
-    SourceConfig,
-    YoloConfig,
-    source_kind,
-)
+from aidetector.configuration.detectors import DetectorConfig, YoloConfig
+from aidetector.configuration.settings import CameraConfig, Config, OnnxConfig
 from aidetector.domain.models import Observation
 from aidetector.domain.policy import Cooldown, EventPolicy, ExportPolicy
-from aidetector.following import Following, IdentityModels, read_sources
+from aidetector.following import Following, IdentityModels, read_cameras
 from aidetector.runtime import DetectorWorker, RunStats, run_detectors
 from aidetector.version import TYPE
 
@@ -59,67 +52,69 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _rule_reporter(report_status: ReportStatus, rule_id: str) -> ReportStatus:
+def _reporter(report_status: ReportStatus, detector: str) -> ReportStatus:
     def report(event: StatusEvent) -> None:
         if event.kind in {"preparing", "preparation_failed"}:
             logger.log(
                 logging.ERROR if event.kind == "preparation_failed" else logging.INFO,
                 "%s: %s",
-                rule_id,
+                detector,
                 event.message,
             )
-        report_status(replace(event, rule_id=rule_id))
+        report_status(replace(event, detector=detector))
 
     return report
 
 
+def _addresses(
+    config: Config, settings: DetectorConfig, directory: Path
+) -> dict[str, str]:
+    """Where to find each of the detector's cameras, by its ID."""
+
+    def address(camera: CameraConfig) -> str:
+        if camera.live or urlsplit(camera.source).scheme in {"http", "https"}:
+            return camera.source
+        return str((directory / Path(camera.source).expanduser()).resolve())
+
+    return {camera: address(config.cameras[camera]) for camera in settings.cameras}
+
+
 def build_source(
-    settings: SourceConfig,
+    config: Config,
+    settings: DetectorConfig,
     directory: Path,
     streams: StreamPool,
     report_status: ReportStatus = ignore_status,
-    whole: Collection[str] = (),
 ) -> FileSource | StreamSource:
-    """The sources in `whole` also give their pictures as the camera gave
-    them, before they were shrunk to `frames_width`."""
-    if source_kind(settings.source[0]) != "stream":
-        resolved = _resolved_sources(settings, directory)
+    """The pictures of the detector's cameras: all of them live, or all files."""
+    cameras = _addresses(config, settings, directory)
+    detection = settings.detection
+    whole = read_cameras(config, settings)
+    if not any(config.cameras[camera].live for camera in cameras):
         return FileSource(
-            resolved,
-            width=settings.frames_width,
-            interval=settings.interval,
+            cameras,
+            width=detection.frames_width,
+            interval=detection.interval,
             report_status=report_status,
-            whole=[
-                source
-                for configured, source in zip(settings.source, resolved, strict=True)
-                if configured in whole
-            ],
+            whole=whole,
         )
     return streams.subscribe(
-        settings.source,
-        width=settings.frames_width,
-        retention=settings.frame_retention,
-        interval=settings.interval,
+        cameras,
+        width=detection.frames_width,
+        retention=detection.frame_retention,
+        interval=detection.interval,
         whole=whole,
     )
 
 
-def _resolved_sources(settings: SourceConfig, directory: Path) -> tuple[str, ...]:
-    if source_kind(settings.source[0]) == "stream":
-        return settings.source
-    return tuple(
-        source
-        if urlsplit(source).scheme in {"http", "https"}
-        else str((directory / Path(source).expanduser()).resolve())
-        for source in settings.source
-    )
-
-
 def build_destinations(
-    config: ExportersConfig, directory: Path, media: EventMedia
+    config: Config, name: str, directory: Path, media: EventMedia
 ) -> tuple[Destination, ...]:
+    """Everything that this detector's events go to."""
+    detector = config.detectors[name]
+    exporters = detector.exporters
     destinations: list[Destination] = []
-    for index, settings in enumerate(config.disk):
+    for index, settings in enumerate(exporters.disk):
         destinations.append(
             Destination(
                 f"disk-{index + 1}",
@@ -131,15 +126,21 @@ def build_destinations(
                 ),
             )
         )
-    for index, settings in enumerate(config.telegram):
+    for index, settings in enumerate(exporters.telegram):
+        recipient = config.recipients[settings.recipient]
         destinations.append(
             Destination(
                 f"telegram-{index + 1}",
-                TelegramExporter(settings, media),
+                TelegramExporter(settings, recipient, media),
                 ExportPolicy(settings.confidence, settings.export_rejected),
             )
         )
-    for index, settings in enumerate(config.webhook):
+    if exporters.alarm and config.alarm is not None:
+        alarm = phone_alarm(config.alarm.topic, detector.name or name)
+        destinations.append(
+            Destination("alarm", WebhookExporter(alarm, media), ExportPolicy())
+        )
+    for index, settings in enumerate(exporters.webhook):
         destinations.append(
             Destination(
                 f"webhook-{index + 1}",
@@ -152,22 +153,22 @@ def build_destinations(
 
 def _publisher(
     preview: LivePreview | None,
-    rule_id: str,
-    sources: Sequence[str],
+    detector: str,
+    cameras: Collection[str],
     identifier: TrackIdentifier | None,
 ) -> PublishObservation:
     """Live pictures for viewers, and every track for recognising individuals."""
     show = (
-        preview.observer(rule_id, sources, identifier) if preview is not None else None
+        preview.observer(detector, cameras, identifier) if preview is not None else None
     )
     if identifier is None and show is None:
         return ignore_observation
 
-    def publish(source: str, observation: Observation, original: Image | None) -> None:
+    def publish(camera: str, observation: Observation, original: Image | None) -> None:
         if identifier is not None:
-            identifier.observe(source, observation, original)
+            identifier.observe(camera, observation, original)
         if show is not None:
-            show(source, observation)
+            show(camera, observation)
 
     return publish
 
@@ -204,7 +205,7 @@ def _dino_models(
     if config.individuals is not None:
         pictures = config.individuals.pictures
         embeddings[pictures.model, pictures.size] = likeness
-    for rule in config.detectors:
+    for rule in config.detectors.values():
         if rule.dino is None:
             continue
         key = (rule.dino.model, rule.dino.size)
@@ -290,6 +291,7 @@ def _event_labels(settings: DetectorConfig, detector: "YoloDetector") -> frozens
 
 
 def _verification(
+    config: Config,
     settings: DetectorConfig,
     media: EventMedia,
     embeddings: dict[tuple[str, int | None], EmbeddingModel | None],
@@ -306,10 +308,10 @@ def _verification(
             labels,
         )
     vlm = None
-    if settings.active_vlm:
+    if questions := config.questions(settings):
         from aidetector.adapters.vlm import VlmValidator
 
-        vlm = VlmValidator(settings.active_vlm, media)
+        vlm = VlmValidator(questions, media)
     return VerificationPipeline(dino=dino, vlm=vlm)
 
 
@@ -323,9 +325,9 @@ def run_application(
     prefer_tensorrt: bool = False,
 ) -> tuple[RunStats, ...]:
     """Construct workers and own their shared captures, models and providers."""
-    for index, settings in enumerate(config.detectors, start=1):
+    for name, settings in config.detectors.items():
         log_detector_configuration(
-            index, settings, _resolved_sources(settings.detection, config_directory)
+            config, name, _addresses(config, settings, config_directory)
         )
     model_cache = data_directory / "models"
     prepared = model_cache / "prepared"
@@ -333,7 +335,7 @@ def run_application(
         None
         if config.individuals is None
         else IdentityModels.resolve(
-            config.individuals, config_directory, model_cache, report_status
+            config, config.individuals, config_directory, model_cache, report_status
         )
     )
     embeddings = _dino_models(
@@ -345,10 +347,8 @@ def run_application(
     )
     models = (
         *(
-            ModelRequirements(
-                rule.yolo.model, rule.yolo.imgsz, len(rule.detection.source)
-            )
-            for rule in config.detectors
+            ModelRequirements(rule.yolo.model, rule.yolo.imgsz, len(rule.cameras))
+            for rule in config.detectors.values()
             if rule.yolo is not None
         ),
         *([] if individuals is None else individuals.requirements()),
@@ -384,7 +384,7 @@ def run_application(
 
             following = Following(
                 individuals,
-                config.detectors,
+                config,
                 data_directory,
                 partial(
                     open_finder,
@@ -400,21 +400,17 @@ def run_application(
         preview = LivePreview(data_directory / "live") if live_preview else None
         streams = StreamPool(report_status, preview)
         workers: list[DetectorWorker] = []
-        for index, settings in enumerate(config.detectors, start=1):
+        for name, settings in config.detectors.items():
             logger.info(
-                "Preparing detector-%d: %d source(s), %.2fs sampling interval, object detection %s",
-                index,
-                len(settings.detection.source),
+                "Preparing %s: %d camera(s), %.2fs sampling interval, object detection %s",
+                name,
+                len(settings.cameras),
                 settings.detection.interval,
                 "enabled" if settings.yolo is not None else "disabled",
             )
-            rule_status = _rule_reporter(report_status, f"detector-{index}")
+            detector_status = _reporter(report_status, name)
             source = build_source(
-                settings.detection,
-                config_directory,
-                streams,
-                report_status,
-                read_sources(config.individuals, settings),
+                config, settings, config_directory, streams, report_status
             )
             resources.callback(source.close)
             detector: ObjectDetector | None = None
@@ -426,7 +422,7 @@ def run_application(
                 report_status(
                     StatusEvent(
                         "preparing",
-                        message=f"Opening detection rule {index}…",
+                        message=f"Opening {name}…",
                     )
                 )
                 model_settings = settings.yolo.model_copy(
@@ -435,7 +431,7 @@ def run_application(
                             settings.yolo.model,
                             config_directory,
                             model_cache,
-                            rule_status,
+                            detector_status,
                         )
                     }
                 )
@@ -443,21 +439,19 @@ def run_application(
                     open_detector(
                         model_settings,
                         onnx,
-                        source.sources,
+                        tuple(settings.cameras),
                         build_type,
                         options,
                         cache_directory=prepared,
-                        report_status=rule_status,
+                        report_status=detector_status,
                         engines=engines,
                         outlined=frozenset()
                         if following is None
                         else following.register.labels,
                         areas={
-                            resolved: settings.detection.areas[configured]
-                            for configured, resolved in zip(
-                                settings.detection.source, source.sources, strict=True
-                            )
-                            if configured in settings.detection.areas
+                            camera: watched.area
+                            for camera, watched in settings.cameras.items()
+                            if watched.area is not None
                         },
                     )
                 )
@@ -465,31 +459,29 @@ def run_application(
                 event_policy, class_policy = _event_policies(settings.yolo, detector)
             media = EventMedia()
             verification = _verification(
-                settings, media, embeddings, data_directory, event_labels
+                config, settings, media, embeddings, data_directory, event_labels
             )
             follower, identifier = (
-                (None, None)
-                if following is None
-                else following.on(settings, source.sources)
+                (None, None) if following is None else following.on(settings)
             )
-            destinations = build_destinations(settings.exporters, data_directory, media)
+            destinations = build_destinations(config, name, data_directory, media)
             # A live detector without destinations or validation (such as the
             # identities follower) has nothing to deliver, so do not retain full
             # frames in event windows for `yolo.time_max`.
             pipeline = DetectionPipeline(
                 detector,
                 event_policy,
-                rule_status,
+                detector_status,
                 _publisher(
                     preview,
-                    f"detector-{index}",
-                    source.sources,
+                    name,
+                    settings.cameras,
                     follower,
                 ),
                 assemble_events=bool(
                     destinations
                     or verification.enabled
-                    or source_kind(settings.detection.source[0]) != "stream"
+                    or isinstance(source, FileSource)
                 ),
                 compress_image=partial(encode_jpeg, quality=EVENT_FRAME_JPEG_QUALITY),
                 followed=settings.yolo.followed if settings.yolo else frozenset(),
@@ -504,12 +496,12 @@ def run_application(
                     else lambda name, policy=class_policy: policy(name).min_frames,
                 ),
                 verification,
-                rule_status,
+                detector_status,
                 identifier,
             )
             logger.info(
-                "Detector-%d ready: validation %s; destinations: %s",
-                index,
+                "%s ready: validation %s; destinations: %s",
+                name,
                 "enabled" if verification.enabled else "disabled",
                 ", ".join(destination.name for destination in delivery.destinations)
                 or "none",
@@ -519,12 +511,12 @@ def run_application(
                     source,
                     pipeline,
                     delivery,
-                    name=f"detector-{index}",
-                    report_status=rule_status,
+                    name=name,
+                    report_status=detector_status,
                 )
             )
         if preview is not None:
-            resources.enter_context(preview.open(streams.sources))
+            resources.enter_context(preview.open(streams.cameras))
         resources.enter_context(streams.open())
         report_status(StatusEvent("ready"))
         if engines is not None:

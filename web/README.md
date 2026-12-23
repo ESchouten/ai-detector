@@ -10,7 +10,7 @@ There are three main pages, **Recordings**, **Cameras** and **Detectors**; every
 
 - A camera counts as monitored only when fresh pictures are being analysed by every detector assigned to it. A started program is not proof.
 - Closing the browser leaves monitoring running. **Pause monitoring** also keeps it paused at the next launch.
-- **Camera offline** under **Settings → Alerts** appears once a phone alarm is connected, and is off by default. When enabled, a camera that has not been watched for five minutes is reported to the phone alarm of the detectors that watch it, as a normal notification without the alarm sound, and reported again once it has been watched for a minute. Time in which the computer slept or AI Detector was not running counts, and is reported when the cameras are back. Pausing monitoring is not reported. A notice that cannot be sent is tried again every minute for a day. Switching the setting off cancels queued notices. This needs the complete application, which starts the detector itself.
+- **Camera offline** under **Settings → Alerts** appears once a phone alarm is connected, and is off by default. When enabled, a camera that has not been watched for five minutes is reported to the phone alarm of the detectors that watch it, as a normal notification without the alarm sound, and reported again once it has been watched for a minute. Time in which the computer slept or AI Detector was not running counts, and is reported when the cameras are back. Pausing monitoring is not reported. A notice that cannot be sent is tried again every minute for a day. Switching the setting off cancels queued notices.
 - **Heartbeat** on the status page is an address the detector calls while it runs, so a service such as Healthchecks.io can warn you when the computer stops. It is the only warning that works while the computer is off or has no internet.
 - A detector that stops is started again by itself. From the fifth failure in a row until a detector has started properly, every page shows that monitoring has stopped, and Recordings, Cameras, Detectors, the status page and setup say why; for a stop without a known cause they also say what to do. The attempts continue meanwhile.
 - Alert and AI check failures stay visible in the status until a later attempt succeeds.
@@ -19,7 +19,7 @@ There are three main pages, **Recordings**, **Cameras** and **Detectors**; every
 
 Camera pictures show the latest detection boxes over live video; the boxes can lag behind moving objects. Only pictures on screen run; hidden ones are released. A camera shows its first picture at its next keyframe, which can take a few seconds; after that the picture stays ready for twenty seconds.
 
-**History** on the same page shows, per camera, when it was really watched over the last hour, day or week, with every recording as a mark on the same line; a mark opens the recording. A gap is time in which nothing would have been noticed, and it says why: the camera was offline, monitoring was paused, or AI Detector was not running. History is kept for thirty days, and a gap is known to within about ten seconds. With a separately managed detector only the recordings are shown.
+**History** on the same page shows, per camera, when it was really watched over the last hour, day or week, with every recording as a mark on the same line; a mark opens the recording. A gap is time in which nothing would have been noticed, and it says why: the camera was offline, monitoring was paused, or AI Detector was not running. History is kept for thirty days, and a gap is known to within about ten seconds.
 
 A camera whose network address changes, as happens when the router hands out addresses by itself, is found again. After two minutes without pictures the application searches the network, and once it finds the camera at exactly one other address it watches it there. With **Camera offline** switched on, the phone alarm reports the new address. A fixed address in the router (a DHCP reservation) avoids the interruption.
 
@@ -74,7 +74,7 @@ Each row also counts `unreviewed` recordings. A VLM verdict never counts as a hu
 
 An **AI check** connection lets a vision language model confirm or reject each event. Under **Settings → AI check**, connect Google Gemini with a key from AI Studio; other providers are set under **Advanced → AI connections**.
 
-A connection is saved once and used by any number of detectors, each with its own question. Turning the AI check off for a detector keeps its question and clears its keys. A connection in use cannot be removed.
+A connection is saved once and used by any number of detectors, each with its own question. Turning the AI check off for a detector keeps its question. A connection in use cannot be removed.
 
 ### Other devices
 
@@ -90,14 +90,14 @@ Plain HTTP is not encrypted: use a trusted network, or an HTTPS reverse proxy wi
 
 Before adding a camera, choose **Use existing setup**, close the old application, select its folder containing `config.json`, review the counts and import. Importing starts nothing and sends nothing, never replaces an existing setup, and resumes if it is interrupted. It works only on the computer the application runs on.
 
-Import fills in missing or empty names and treats empty optional settings in the old `app.json` as unset, with a note before copying. Optional lists may be empty, and a setup may have no detectors; an existing detector still needs at least one camera source. Old paired devices and camera verification are not imported. Camera sources, detector rules and alert credentials still have to be valid. Invalid app metadata is reported with its file and field instead of a raw validator message. The original settings files stay unchanged.
+Settings of version 1.0 and earlier are converted, and names they lack are filled in. Paired devices are not imported. Settings that cannot be read are reported with their file and field.
 
 The import copies settings, `detections/`, local `presets/` and referenced local model and video files, and leaves the old files as they were. **Keep recordings in their current folder** links to the old archive instead: keep that drive available, because new recordings, reviews and deletions then happen there.
 
 ### Backup, recovery and storage
 
-- **Settings → Back up** downloads `config.json` and `app.json`. It contains camera passwords and alert tokens, and no recordings, models, own presets or paired devices. Restore it with **Use existing setup** in a new installation.
-- When a settings file cannot be read, every page names the damaged file and offers **Recover settings**: the last valid settings are restored and the damaged files are kept beside them with an `.invalid` suffix.
+- **Settings → Back up** downloads `config.json`. It contains camera passwords and alert tokens, and no recordings, models, own presets or paired devices. Restore it with **Use existing setup** in a new installation.
+- When the settings cannot be read, every page says why and offers **Recover settings**: the last valid settings are restored and the damaged file is kept beside them with an `.invalid` suffix.
 - **Logs → Download diagnostics** bundles logs, system details and redacted settings, also when settings cannot be read. Review paths and camera addresses before sharing it.
 - **Settings → Storage** shows free space and removes recordings older than a date you choose. Nothing deletes recordings automatically.
 

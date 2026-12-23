@@ -19,6 +19,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from aidetector.configuration.common import Id
 from aidetector.contract.individuals import Given, NamesFile
 from aidetector.contract.shape import Shape
 
@@ -29,11 +30,11 @@ Floor = Annotated[list[float], Field(min_length=18, max_length=18)]
 
 
 class FloorsFile(Shape):
-    """Per two cameras of one detector, by their source keys, how the floor
-    both see lies in their pictures; None when it no longer does."""
+    """Per two cameras of one detector, how the floor both see lies in their
+    pictures; None when it no longer does."""
 
     version: Literal[1] = 1
-    floors: dict[str, dict[str, Floor | None]] = {}
+    floors: dict[Id, dict[Id, Floor | None]] = {}
 
 
 class ThresholdsFile(Shape):

@@ -28,7 +28,7 @@ def test_no_detector_emits_only_the_latest_frame_for_each_source():
 
     events = pipeline.process(SourceBatch({"one": (first, latest), "two": (first,)}))
 
-    assert [event.source for event in events] == ["one", "two"]
+    assert [event.camera for event in events] == ["one", "two"]
     for event, frame in zip(events, (latest, first), strict=True):
         assert len(event.observations) == 1
         assert event.best.date == frame.date
@@ -42,7 +42,7 @@ def test_no_detector_has_nothing_to_emit_on_idle_or_source_completion():
     pipeline = DetectionPipeline()
 
     assert pipeline.process(SourceBatch({}, advance_to=datetime(2026, 1, 1))) == []
-    assert pipeline.process(SourceBatch({}, finished_sources=("camera",))) == []
+    assert pipeline.process(SourceBatch({}, finished=("camera",))) == []
     assert pipeline.finish() == []
 
 
@@ -55,7 +55,7 @@ def test_idle_live_batch_closes_an_event_without_running_empty_inference():
 
     [event] = pipeline.process(SourceBatch({}, frame.date + timedelta(seconds=5)))
 
-    assert event.source == "camera"
+    assert event.camera == "camera"
     assert event.best.image is frame.image
     assert detector.calls == 1
     assert pipeline.finish() == []
@@ -67,11 +67,11 @@ def test_source_completion_flushes_only_that_source_and_shutdown_flushes_the_res
     frame = Frame(datetime(2026, 1, 1), np.zeros((8, 8, 3), dtype=np.uint8))
     assert pipeline.process(SourceBatch({"one": (frame,), "two": (frame,)})) == []
 
-    [finished] = pipeline.process(SourceBatch({}, finished_sources=("one",)))
+    [finished] = pipeline.process(SourceBatch({}, finished=("one",)))
     [drained] = pipeline.finish()
 
-    assert finished.source == "one"
-    assert drained.source == "two"
+    assert finished.camera == "one"
+    assert drained.camera == "two"
     assert detector.calls == 1
     assert pipeline.finish() == []
 
@@ -158,7 +158,7 @@ def test_pipeline_without_event_assembly_publishes_observations_without_retainin
 
     assert pipeline.process(SourceBatch({"camera": (frame,)})) == []
     assert pipeline.process(SourceBatch({}, frame.date + timedelta(seconds=10))) == []
-    assert pipeline.process(SourceBatch({}, finished_sources=("camera",))) == []
+    assert pipeline.process(SourceBatch({}, finished=("camera",))) == []
     assert pipeline.finish() == []
     assert len(published) == 1
     assert published[0][0] == "camera"

@@ -39,6 +39,7 @@ adapters/
 ├── inference/     model assets, ONNX providers, YOLO, prepared models and engines
 ├── individuals/   who the tracked individuals are: tracks, names, places, readers, shared floors, matching
 ├── media/         images, video, event attachments
+├── files.py       files that are replaced whole
 ├── health.py      periodic pings, supervised by runtime
 ├── diagnostics.py log formatting, redaction, rotation, configuration summaries
 ├── http.py        transport shared by exporters and health
@@ -73,7 +74,7 @@ Tests mirror the `domain`, `application` and `adapters` packages.
 
 | Change | Implementation | Tests to start with |
 | --- | --- | --- |
-| Configuration fields or schema | [configuration](src/aidetector/configuration.py), [schema generation](src/aidetector/schema.py) | [configuration](tests/test_configuration.py), [schemas](tests/test_schemas.py) |
+| Configuration fields or schema | [configuration](src/aidetector/configuration/), [schema generation](src/aidetector/schema.py) | [configuration](tests/test_configuration.py), [schemas](tests/test_schemas.py) |
 | A file or message shared with the web application | [contract](src/aidetector/contract/), then [regenerate the schemas](../config/README.md#who-owns-which-file); the web's [reader](../web/src/lib/server/contract.ts) | [schemas](tests/test_schemas.py), [web contract](../web/tests/contract.test.ts) |
 | Event timing | [event assembler](src/aidetector/domain/events.py) | [events](tests/domain/test_events.py) |
 | Confidence, cooldown, or domain records | [policy](src/aidetector/domain/policy.py), [models](src/aidetector/domain/models.py) | [policy](tests/domain/test_policy.py), [events and records](tests/domain/test_events.py) |
@@ -109,18 +110,18 @@ The detector has one model: turn footage from a source into a completed event, o
 
 | Term | Meaning |
 | --- | --- |
-| Source | The configured identity of a camera, stream or file. Event windows and cooldowns are kept per source. |
+| Camera | A camera of the configuration, or a file in its place, known by its ID. Event windows, cooldowns, recordings and names are kept per camera; its address is known only to what opens it. |
 | `Frame` | An acquired image and its source timestamp, before inference. |
 | `Observation` | A frame with matching class scores and optional display boxes. It may be an unscored context frame. |
 | Qualifying observation | An observation with a nonempty confidence map after class thresholds. Only these count toward `frames_min`. |
 | `BoundingBox` | Image coordinates with an optional label, score and tracker ID. A cropped image is a media result, produced by an adapter. |
-| Event window | The assembler's mutable, per-source collection while an event is active. |
-| `DetectionEvent` | A completed, nonempty sequence of observations from one source in source-time order. Its best observation has the highest score; ties keep the first. |
+| Event window | The assembler's mutable, per-camera collection while an event is active. |
+| `DetectionEvent` | A completed, nonempty sequence of observations from one camera in source-time order. Its best observation has the highest score; ties keep the first. |
 | `ValidationResult` | Approved, rejected, unvalidated (no verifier) or failed (verifiers could not answer). |
 | `EventResult` | An event, its verification outcome, its ID and, when individuals are recognised, its `Identification`. Delivery outcomes belong to the application's `DeliveryReport`. |
 | Sighting | One track's best pictures, kept so a person can name them. |
 | `Individual` | A tracked object of an event with the named individuals it resembles most; recognised when the best clears the installation's own threshold. |
-| Cooldown | The interval since a class's best eligible observation in an accepted event, per source and class within one detector. |
+| Cooldown | The interval since a class's best eligible observation in an accepted event, per camera and class within one detector. |
 
 How the main records relate, with a selection of their fields:
 
@@ -130,7 +131,7 @@ classDiagram
 
     class EventResult
     class DetectionEvent {
-        str source
+        str camera
         Observation best
         float duration
     }
@@ -169,7 +170,7 @@ The order of processing inside one run. Arrows are data and decisions, not impor
 
 ```mermaid
 flowchart TB
-    Camera["Live camera"] --> Pool["StreamPool<br/>One capture per distinct source"]
+    Camera["Live camera"] --> Pool["StreamPool<br/>One capture per camera"]
     Pool --> Subscription["StreamSource<br/>Own sampling, size and buffer"]
     Pool --> Other["Another detector's subscription"]
     File["Video file or image"] --> FileSource["FileSource<br/>Own reader with media time"]
@@ -179,7 +180,7 @@ flowchart TB
             Mode{"YOLO configured?"}
             Inference["YoloDetector"]
             Events["EventAssembler<br/>Context, minimum matches and time window"]
-            Snapshot["Latest frame per source<br/>Unscored event at once"]
+            Snapshot["Latest frame per camera<br/>Unscored event at once"]
             Mode -->|yes| Inference
             Inference -->|Observation| Events
             Mode -->|no| Snapshot
@@ -209,7 +210,7 @@ flowchart TB
 - An event begins with a qualifying observation and may include context that preceded it in the same batch. Boxes alone do not make a frame qualify.
 - It closes at its maximum duration, after its inactivity timeout, at EOF, or when shutdown drains the detector. Trailing frames are kept only within the configured trailing time after the last qualifying observation.
 - Buffered observations are consumed in timestamp order. Eligible trailing frames before a boundary stay with the closing event; the observation at the boundary starts the next window.
-- State never crosses sources. Finite files use media time, so grouping does not depend on machine speed, and each file's EOF closes its own event. Live sources use capture time. `SourceBatch.advance_to` lets an idle live source expire its window; finite sources omit it.
+- State never crosses cameras. Finite files use media time, so grouping does not depend on machine speed, and each file's EOF closes its own event. Live sources use capture time. `SourceBatch.advance_to` lets an idle live source expire its window; finite sources omit it.
 - Without a YOLO model the pipeline emits one unscored event per source batch, holding its latest frame.
 - `frames_min`, `time_max` and `timeout` take one value or a value per class, as `cooldown` does; a class a map leaves out has the default, and an unknown class stops the detector at startup. Classes whose values differ make events of their own, each with its own window: a slow class such as `tail_up` then does not hold a fast one back. Each such event keeps only its own classes' scores and boxes; frames without them are its context and trailing frames.
 - Cooldown is checked before verification, on the delivery worker, so two events cannot both pass. Delivery needs `frames_min` observations with at least one class outside its cooldown at that observation's timestamp. Each image counts once; unscored context and images containing only classes still in cooldown do not count. Unscored snapshot events bypass this minimum. Bootstrap gives the assembler and cooldown the same minimum.
@@ -249,7 +250,7 @@ The adapter constructs a `DinoRule` from the model key and settings and supplies
 
 The four verification outcomes stay distinct everywhere. A configured VLM verifier that fails must never turn into an ordinary unvalidated notification; disk may archive such an event under `unvalidated` with the error recorded. The disk adapter, not the domain, maps outcomes onto the public `approved`, `rejected` and `unvalidated` folders.
 
-A verifier entry runs only when its `key` is not null; a non-null key requires a model. Python reads everything from `config.json` and never resolves the web application's shared connections: the web copies a connection into the detector's `vlm` settings when it saves. An explicitly empty key means an unauthenticated service and prevents environment-key lookup.
+A question of `vlm` is asked only when it names a connection, one of `ai_connections`. A connection without a key is an unauthenticated service, and keys in the environment are never looked up.
 
 Fallback is finite and specific. Provider errors and invalid answers move to the next model; a media encoding failure skips that verifier entry so another strategy can run; exhausting all entries is failed verification. A valid negative answer is final. An unexpected `IndexError` or `ValueError` from the SDK reaches supervision rather than being reported as an unavailable verifier. The answer model has one Boolean field, `detected`, and is both the schema sent to the provider and the validator of its reply.
 
@@ -296,11 +297,11 @@ flowchart LR
 A tracker gives an individual another number when it loses it for a moment, and every camera has its own tracker. So what is known belongs to the individual (`Someone`), and all tracks that show it share it: its names, its sightings, its pictures' likeness to everyone and whom it was seen beside. Tracks are joined in two ways.
 
 - **On one camera**, a new track goes on where another was lost: first seen soon after (`visit.lost_max`) and near (`visit.lost_distance_max`), outside every place's exit, and alike (`visit.lost_same_min`), clearly more so than any other track it may be. On a recorded hour the same cow came back 0.64 to 0.74 alike and another cow stood at 0.48 and 0.54, so 0.6 is asked. On four recorded hours at two robots, 30 seconds instead of 4 joined 733 tracks instead of 171, but no more let-outs were named and 12% less time carried a name. Without a model that recognises tracks are not joined this way: the likeness model finds different individuals 0.63 and 0.77 alike.
-- **Between two cameras**, two tracks are at the same places at the same time, on a floor both cameras see, and look alike. Every place where they are together, or are not, is a vote for or against, and so is how alike they look; they are joined from `cameras.sure_min` on, when they are as much surer of each other than of anyone else. Many cows rest for an hour, so a place where two rest together counts again each minute, three times, and most of what is known comes from where they went.
+- **Between two cameras**, two tracks are at the same places at the same time, on a floor both cameras see, and look alike. Every place where they are together, or are not, is a vote for or against, and so is how alike they look; they are joined from `floor.sure_min` on, when they are as much surer of each other than of anyone else. Many cows rest for an hour, so a place where two rest together counts again each minute, three times, and most of what is known comes from where they went.
 
 Nobody marks the floor two cameras share. The middles of the boxes of individuals about as high lie on one plane, so a homography maps them from one picture to the other. It is found from the tracks that were seen at the same time and look most like each other, each the other's best, after taking off what all tracks of a camera have in common: its light and its angle. Many of those are the same individual, and the right map puts them in one place, wherever they were. Maps are drawn from such pairs, and the best must put 10 of the 30 clearest pairs together. Distances are in sizes of a box, because a step far from a camera is a small one in its picture. The maps are kept in `floors.json`. One that is known stays when no better is found, since at night there may be too few to find it by, unless it puts fewer than 3 of the 30 clearest pairs together: then a camera was moved. On the recordings below a right map never had fewer than 5, and one of two other cameras mostly none. Without a model that recognises no floor is found.
 
-- In three hours of the public MmCows barn, whose cows mostly lie or stand, all six pairs of its four cameras found their floor, after 30 to 110 minutes, with a model that never saw those cows. By the labels 109 of the links that followed were right and 4 wrong. With 0.6 instead of 0.5 for `cameras.near_max` it was 142 and 12.
+- In three hours of the public MmCows barn, whose cows mostly lie or stand, all six pairs of its four cameras found their floor, after 30 to 110 minutes, with a model that never saw those cows. By the labels 109 of the links that followed were right and 4 wrong. With 0.6 instead of 0.5 for `floor.near_max` it was 142 and 12.
 - Most wrong links are of one the other camera did not see, with another nearly where it should be. So a place says nothing where someone about as near has no own place in the other picture. Without that rule it was 147 and 18. A model that was trained on these cows made 186 right links and 4 wrong ones.
 - Two real cameras at two robots, which share only a far strip, found it after 61 minutes; 46 links in four hours were right and 1 wrong.
 - With the clock of one camera shifted by 31 to 121 minutes no floor was found in 91 runs, with two models. Ten pairs of tracks at one place each can fit a map by chance, so the pairs must have 20 places between them. Comparing with tracks paired at random let 4 of 49 false floors through, and finding the floor again without a part of the pairs 7 to 14: cows lie in rows, and so do those of another hour.
@@ -349,7 +350,7 @@ A herd grows and names keep coming, so nothing waits for a new gallery: it is ma
 
 ### Events
 
-Delivery asks the `EventIdentifier` port who an event's tracks are, after verification and before the destinations, and waits for the latest names. A detector that follows nobody itself, such as one that finds a mounting as one box, gets an `InsideIdentifier` when another detector follows individuals on the same source: the event then carries those whose box was inside the event's on at least half of its pictures. Names are extra. When they cannot be given, for whatever reason, the event is delivered without them and with the reason in `individuals_error`.
+Delivery asks the `EventIdentifier` port who an event's tracks are, after verification and before the destinations, and waits for the latest names. A detector that follows nobody itself, such as one that finds a mounting as one box, gets an `InsideIdentifier` when another detector follows individuals on the same camera: the event then carries those whose box was inside the event's on at least half of its pictures. Names are extra. When they cannot be given, for whatever reason, the event is delivered without them and with the reason in `individuals_error`.
 
 ### Files
 
@@ -359,15 +360,15 @@ A model key, the start of the model file's SHA-256, is part of the name of every
 
 ## Configuration boundary
 
-`config.json` accepts a single value or a list for sources, verifiers and exporters, and the boundary normalizes them once. Reading or checking configuration never rewrites the file. Defaults are deterministic and do not depend on hardware.
+`config.json` holds everything a person sets, also what only the web application uses, such as names and presets. Cameras, recipients and AI connections are told once and used by their ID; one that is used and not there is an error. Exporters, questions and model names accept a single value or a list, and the boundary normalizes them once. Reading or checking configuration never rewrites the file. Defaults are deterministic and do not depend on hardware.
 
 Configuration owns source syntax and the finite-or-live distinction through a pure classifier; file existence and camera availability are runtime concerns. URLs for sources, webhooks and health use strict Pydantic validation and keep the validated string as written, including credentials. Disk categories are single directory names, enforced by the same constraint in Python and in the generated schema, which preserves the `detections/<category>/<stage>/<timestamp>/` layout the web reader depends on. Secrets are excluded from reprs and logs.
 
 ## Resource ownership
 
 - **Runtime** owns the workers and their stop signal. Each detector has a processing thread (inference and event assembly) and a delivery thread (cooldown, verification, exports) joined by a bounded queue, which applies backpressure instead of retaining image sequences. Bootstrap supplies JPEG (quality 85) window compression to keep open and queued events compact. Workers release a completed event before blocking for more work.
-- **Bootstrap** owns one `StreamPool` per run. Every live subscription is registered before any capture opens; there is one capture thread per distinct source string. The pool closes before model teardown, also when startup fails part-way.
-- **A `StreamSource`** is one detector's subscription, with its own sampling interval, width and bounded unread buffer. Subscribers that want the same width share one resized frame, and a camera's picture is resized outside the subscription's lock, so a detector's other cameras do not wait for it. A picture is shrunk by halving while it is at least twice as wide, which averages each four pixels, and by bilinear interpolation for what is left: averaging at any other ratio takes many times as long, and a camera whose pictures are handled slower than they arrive falls behind until its connection drops. Every frame is decoded, because later frames depend on it, but a frame is converted to a BGR picture only when a subscription will keep it: at camera resolutions that conversion costs more than decoding, so a camera whose detectors sample at an interval no longer converts the frames in between. With an interval, a detector's cameras are sampled at the same moments, the multiples of the interval, rather than an interval after each camera's own last sample, and a batch waits briefly (at most 0.1 s, and at most half the interval) for the cameras due at the moment the first sample was taken at, so they reach inference together; a camera that missed the moment before as well is not waited for, so one that is offline does not hold the others up. A slow detector drops its own oldest frames; it cannot block acquisition or consume another detector's frames. Sharing is by exact source string within one process. File readers stay independent because they advance with each detector's media time.
+- **Bootstrap** owns one `StreamPool` per run. Every live subscription is registered before any capture opens; there is one capture thread per camera. The pool closes before model teardown, also when startup fails part-way.
+- **A `StreamSource`** is one detector's subscription, with its own sampling interval, width and bounded unread buffer. Subscribers that want the same width share one resized frame, and a camera's picture is resized outside the subscription's lock, so a detector's other cameras do not wait for it. A picture is shrunk by halving while it is at least twice as wide, which averages each four pixels, and by bilinear interpolation for what is left: averaging at any other ratio takes many times as long, and a camera whose pictures are handled slower than they arrive falls behind until its connection drops. Every frame is decoded, because later frames depend on it, but a frame is converted to a BGR picture only when a subscription will keep it: at camera resolutions that conversion costs more than decoding, so a camera whose detectors sample at an interval no longer converts the frames in between. With an interval, a detector's cameras are sampled at the same moments, the multiples of the interval, rather than an interval after each camera's own last sample, and a batch waits briefly (at most 0.1 s, and at most half the interval) for the cameras due at the moment the first sample was taken at, so they reach inference together; a camera that missed the moment before as well is not waited for, so one that is offline does not hold the others up. A slow detector drops its own oldest frames; it cannot block acquisition or consume another detector's frames. File readers stay independent because they advance with each detector's media time.
 - **Inference**: bootstrap enters `inference_runtime` once per run, `open_detector` once per YOLO model and `open_finder` once per reader; both open their model with `open_model`. Each context releases what it opened, including after a failure during startup. A detector's YOLO adapter owns its tracking state, keeping one persistent tracker instance per source and running inference only on the active sources present in each batch rather than padding absent cameras with repeated frames. It names the tracker, Ultralytics Tracker, because individuals are recognised per track. That tracker tells neighbours apart by the detection model's own finest feature map, which a converted model returns only when it was converted to (`embed` in `export_settings`, for a model that tracks). It reckons in seconds, so each batch tells it the rate of each active source, from the times of that source's frames; a first frame or repeated timestamp counts as no time. It shows an object from the second or third frame it is seen in, so a single picture shows none. It names the SDK's suppression threshold, its number of boxes a picture and outlines at the model's size as well (`SDK_SETTINGS`, `MAX_DETECTIONS`), so that an Ultralytics upgrade changes no detection: with them, 8.4.239 gave the boxes, track numbers and confidences of 8.4.177 on a recorded clip. The tracker and these settings are named where the backend is built, since the SDK builds a second one when a prediction names other settings.
 - **Health**: the adapter performs timed requests behind the `HealthMonitor` port and starts no thread of its own. Runtime runs it beside the workers and stops it when the last finite detector ends.
 
@@ -393,35 +394,35 @@ Backend selection lives in the inference adapters; the domain and application ne
 The web application starts the detector and talks to it through four optional, separate channels. None of them reaches the domain.
 
 - `--control-stdin`: a line `stop`, or EOF on the parent's pipe, requests the normal stop-and-drain path on every OS. Ordinary runs do not read stdin.
-- `--status-json`: versioned records on stdout, prefixed `AIDETECTOR_STATUS `, carrying an event kind, a UTC time, a SHA-256 source key and the run-local identities of the rule (`detector-N`) and the destination (`disk-N`, `telegram-N`, `webhook-N`). They contain no camera address. `contract/status.py` defines them; `adapters/operational_status.py` writes them, limiting the frequent ones (frames, inference, processing, offline, waiting for delivery) to one per source and rule per second. The web application derives readiness from these records and their freshness, never from log text or from the process having started.
-- `--live-preview`: the size and boxes of the latest analyzed picture per rule, published only while someone is watching; see [live analyzed pictures](#live-analyzed-pictures).
+- `--status-json`: versioned records on stdout, prefixed `AIDETECTOR_STATUS `, carrying an event kind, a UTC time, the IDs of the camera and the detector, and the destination (`disk-N`, `telegram-N`, `webhook-N` or `alarm`). They contain no camera address. `contract/status.py` defines them; `adapters/operational_status.py` writes them, limiting the frequent ones (frames, inference, processing, offline, waiting for delivery) to one per camera and detector per second. The web application derives readiness from these records and their freshness, never from log text or from the process having started.
+- `--live-preview`: the size and boxes of the latest analyzed picture per detector, published only while someone is watching; see [live analyzed pictures](#live-analyzed-pictures).
 - Reviews: the delivery use case gives each `EventResult` a UUID shared by all destinations. Disk stores it as `event_id`; Telegram puts it in the review buttons. Receiving reviews and writing them into `metadata.json` belongs to the web application.
 
 Managed monitoring is continuous: the web application restarts the detector after any unexpected exit. A standalone CLI run finishes at EOF and reports its exit status.
 
-Logs are for people and are a separate concern: the diagnostics adapter writes the console and a rotating `logs/detector.log`, redacts credentials in messages and tracebacks, and names cameras by the first 12 characters of the same source key.
+Logs are for people and are a separate concern: the diagnostics adapter writes the console and a rotating `logs/detector.log`, redacts credentials in messages and tracebacks, and names cameras by their ID, never by address.
 
 ### Live analyzed pictures
 
 `--live-preview` is a file transport in the data folder shared with the web application. Managed launches enable it; a standalone run must opt in and share that folder. It creates no HTTP server and opens no extra camera connection; instead it spares the web application one. It assumes one detector publisher and one web process per data folder, as in managed installations and the supplied Compose file, and it is an operational view, not a recording or proof that recording and alerts succeeded.
 
-`DetectionPipeline` calls its `PublishObservation` callback after successful inference and before event assembly, with the latest analyzed observation and, where its source kept that for a reader, the frame's picture as the camera gave it; snapshot rules publish theirs with empty boxes. With [individuals](#individuals), bootstrap sends the same observations to `TrackIdentifier` too. Publishing creates no event, changes no score and does not depend on recording or notification thresholds. Track IDs are optional, scoped to one tracking run, and identify nothing. The adapter owns one thread: the callback only replaces the pending observation of a source and rule while a viewer is active, and the thread writes at most eight times per second per pair, so a slow disk can neither block inference nor collect a frame history. It writes the size of the analyzed picture and its boxes, never pixels, beside the camera's own pictures (below).
+`DetectionPipeline` calls its `PublishObservation` callback after successful inference and before event assembly, with the latest analyzed observation and, where its source kept that for a reader, the frame's picture as the camera gave it; detectors without a YOLO model publish theirs with empty boxes. With [individuals](#individuals), bootstrap sends the same observations to `TrackIdentifier` too. Publishing creates no event, changes no score and does not depend on recording or notification thresholds. Track IDs are optional, scoped to one tracking run, and identify nothing. The adapter owns one thread: the callback only replaces the pending observation of a camera and detector while a viewer is active, and the thread writes at most eight times per second per pair, so a slow disk can neither block inference nor collect a frame history. It writes the size of the analyzed picture and its boxes, never pixels, beside the camera's own pictures (below).
 
-The files are under `DATA_DIR/live`, and [`contract/live.py`](src/aidetector/contract/live.py) says what each holds. They name a source by its source key, never by its address or credentials.
+The files are under `DATA_DIR/live`, and [`contract/live.py`](src/aidetector/contract/live.py) says what each holds. They name a camera and a detector by ID, never by address.
 
 - `session.json`: a unique ID per process run, and the live cameras whose pictures it writes. The publisher replaces this heartbeat once per second and removes it on orderly shutdown.
-- `leases/`: the web process shares one lease between the viewers of a source, renews it every three seconds and removes it when the last viewer leaves; after a web crash it expires within twelve seconds. The detector ignores invalid or expired leases.
-- `frames/`: the boxes of the latest analyzed picture, with that picture's size, per source and rule. An outline is within two pixels of the segmentation's. Each is written to a temporary sibling and atomically replaced, so size and boxes stay coherent.
+- `leases/`: the web process shares one lease between the viewers of a camera, renews it every three seconds and removes it when the last viewer leaves; after a web crash it expires within twelve seconds. The detector ignores invalid or expired leases.
+- `frames/`: the boxes of the latest analyzed picture, with that picture's size, per camera and detector. An outline is within two pixels of the segmentation's. Each is written to a temporary sibling and atomically replaced, so size and boxes stay coherent.
 - `pictures/`: while a camera has a viewer, its newest picture as a JPEG, 960 pixels wide, at most eight a second. The `StreamPool` converts a frame for it besides the detectors' samples and shrinks it on the camera's thread; the publishing thread encodes and replaces it. On Windows a replacement the web application is reading at that moment is skipped.
 
-Each rule and source pair keeps one record. A starting publisher removes the previous run's records and its known temporary files. A failed preview write is logged apart from event processing and does not stop other rules from publishing.
+Each detector and camera pair keeps one record. A starting publisher removes the previous run's records and its known temporary files. A failed preview write is logged apart from event processing and does not stop other detectors from publishing.
 
-The web server accepts a frame only from the current session and for the matching source and rule. A session is unavailable after six seconds without a heartbeat, and a frame after the larger of fifteen seconds or three inference intervals plus five seconds, counted from publication because file footage may carry historical timestamps. `GET /cameras/live?camera=<camera-id>`, with the parameter repeated per camera, streams same-origin server-sent events over one connection for all visible cameras ([shared contracts](../web/src/lib/live-preview.ts)):
+The web server accepts a frame only from the current session and for the matching camera and detector. A session is unavailable after six seconds without a heartbeat, and a frame after the larger of fifteen seconds or three inference intervals plus five seconds, counted from publication because file footage may carry historical timestamps. `GET /cameras/live?camera=<camera-id>`, with the parameter repeated per camera, streams same-origin server-sent events over one connection for all visible cameras ([shared contracts](../web/src/lib/live-preview.ts)):
 
-- `frame`: the record with the camera ID, the rule's current label and optional preset. Boxes scale from the record's image size onto the independently playing video, letterboxing included, so a moving object can leave its box between inferences.
-- `status`: a camera and rule without a current result, whose boxes are cleared; `{}` clears every box when the stream fails. An empty detection result also clears that rule's boxes.
+- `frame`: the record with the detector's present name. Boxes scale from the record's image size onto the independently playing video, letterboxing included, so a moving object can leave its box between inferences.
+- `status`: a camera and detector without a current result, whose boxes are cleared; `{}` clears every box when the stream fails. An empty detection result also clears that detector's boxes.
 - `heartbeat`: `{}` when nothing changed, so the browser can tell an unchanged result from a stalled connection.
 
-A changed run ID closes the stream, so a reconnection resolves current settings and labels. A slow consumer skips intermediate records instead of queuing them.
+A changed run ID closes the stream, so a reconnection resolves current settings and names. A slow consumer skips intermediate records instead of queuing them.
 
-`GET /cameras/pictures` gives a camera's pictures from `pictures/` while a fresh session lists its source key, so the camera has one connection: some cameras allow no second stream. Otherwise, or when the detector stops, the web application connects to the camera itself with FFmpeg, and goes back to the detector's pictures, closing its own connection, once the session lists the camera again. With the detector's pictures, twenty seconds without a first picture or eight without a next end the stream, as FFmpeg's do.
+`GET /cameras/pictures` gives a camera's pictures from `pictures/` while a fresh session lists it, so the camera has one connection: some cameras allow no second stream. Otherwise, or when the detector stops, the web application connects to the camera itself with FFmpeg, and goes back to the detector's pictures, closing its own connection, once the session lists the camera again. With the detector's pictures, twenty seconds without a first picture or eight without a next end the stream, as FFmpeg's do.

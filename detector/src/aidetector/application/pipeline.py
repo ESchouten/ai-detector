@@ -77,11 +77,11 @@ class DetectionPipeline:
         return self._assemblers[policy]
 
     def _observe(
-        self, source: str, observations: tuple[Observation, ...]
+        self, camera: str, observations: tuple[Observation, ...]
     ) -> list[DetectionEvent]:
         class_policy = self.class_policy
         if class_policy is None:
-            return self._assembler(self.policy).observe(source, observations)
+            return self._assembler(self.policy).observe(camera, observations)
         policies = dict.fromkeys(
             [
                 *self._assemblers,
@@ -97,7 +97,7 @@ class DetectionPipeline:
             # Frames without its classes are its context and trailing frames.
             completed.extend(
                 self._assembler(policy).observe(
-                    source,
+                    camera,
                     tuple(
                         replace(
                             obs,
@@ -124,36 +124,36 @@ class DetectionPipeline:
         if self.detector is None:
             snapshots = [
                 DetectionEvent(
-                    source, (Observation(frames[-1].date, frames[-1].image, {}),)
+                    camera, (Observation(frames[-1].date, frames[-1].image, {}),)
                 )
-                for source, frames in batch.frames.items()
+                for camera, frames in batch.frames.items()
             ]
             for event in snapshots:
                 self.publish_observation(
-                    event.source,
+                    event.camera,
                     event.observations[-1],
-                    batch.originals.get(event.source),
+                    batch.originals.get(event.camera),
                 )
-                self.report_status(StatusEvent("processed", event.source))
+                self.report_status(StatusEvent("processed", event.camera))
             return snapshots
         completed: list[DetectionEvent] = []
         if batch.frames:
-            for source, observations in self.detector.detect(batch.frames).items():
+            for camera, observations in self.detector.detect(batch.frames).items():
                 self.publish_observation(
-                    source, observations[-1], batch.originals.get(source)
+                    camera, observations[-1], batch.originals.get(camera)
                 )
-                self.report_status(StatusEvent("inference", source))
+                self.report_status(StatusEvent("inference", camera))
                 if self.assemble_events:
                     completed.extend(
-                        self._observe(source, self._event_observations(observations))
+                        self._observe(camera, self._event_observations(observations))
                     )
         if not self.assemble_events:
             return completed
         for assembler in self._assemblers.values():
             if batch.advance_to is not None:
                 completed.extend(assembler.advance(batch.advance_to))
-            for source in batch.finished_sources:
-                completed.extend(assembler.finish(source))
+            for camera in batch.finished:
+                completed.extend(assembler.finish(camera))
         return completed
 
     def finish(self) -> list[DetectionEvent]:

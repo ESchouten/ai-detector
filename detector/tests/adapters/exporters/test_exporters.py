@@ -8,14 +8,15 @@ import pytest
 import requests
 
 from aidetector.adapters.exporters.telegram import TelegramExporter
-from aidetector.adapters.exporters.webhook import WebhookExporter
+from aidetector.adapters.exporters.webhook import WebhookExporter, phone_alarm
 from aidetector.adapters.http import send_request
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.delivery import Destination, EventDelivery
 from aidetector.application.ports import DeliveryError
-from aidetector.configuration import TelegramConfig, WebhookConfig
+from aidetector.configuration.detectors import TelegramConfig, WebhookConfig
+from aidetector.configuration.services import RecipientConfig
 from aidetector.domain.models import (
     Candidate,
     DetectionEvent,
@@ -27,6 +28,15 @@ from aidetector.domain.models import (
     ValidationStatus,
 )
 from aidetector.domain.policy import Cooldown, ExportPolicy
+
+
+def telegram(media=None, now=datetime.now, quiet=None, token="token", **settings):
+    return TelegramExporter(
+        TelegramConfig(recipient="farmer", **settings),
+        RecipientConfig(token=token, chat="chat", quiet=quiet),
+        media or EventMedia(),
+        now,
+    )
 
 
 @pytest.fixture
@@ -131,9 +141,7 @@ def test_telegram_selects_message_single_media_or_album(
     monkeypatch.setattr(
         "aidetector.adapters.media.event_media.encode_video", lambda *a, **kw: b"mp4"
     )
-    exporter = TelegramExporter(
-        TelegramConfig(token="token", chat="chat", **options), EventMedia()
-    )
+    exporter = telegram(**options)
     exporter.export(result)
     _, url, request = requests_sent[0]
     assert url.endswith("/" + method)
@@ -170,9 +178,7 @@ def test_telegram_video_is_rendered_once_and_notification_cadence_is_preserved(
         return b"mp4"
 
     monkeypatch.setattr("aidetector.adapters.media.event_media.encode_video", encode)
-    exporter = TelegramExporter(
-        TelegramConfig(token="token", chat="chat", alert_every=2), EventMedia()
-    )
+    exporter = telegram(alert_every=2)
     exporter.export(result)
     exporter.export(result)
     assert len(encodings) == 1
@@ -197,14 +203,9 @@ def test_telegram_video_is_rendered_once_and_notification_cadence_is_preserved(
 def test_telegram_alerts_arrive_without_sound_during_quiet_hours(
     result, requests_sent, start, end, clock, silent
 ):
-    exporter = TelegramExporter(
-        TelegramConfig(
-            token="token",
-            chat="chat",
-            include_video=False,
-            quiet={"start": start, "end": end},
-        ),
-        EventMedia(),
+    exporter = telegram(
+        include_video=False,
+        quiet={"start": start, "end": end},
         now=lambda: datetime.fromisoformat(f"2026-10-06T{clock}:00"),
     )
     exporter.export(result)
@@ -232,9 +233,7 @@ def test_telegram_requires_an_explicit_boolean_acceptance(
         return response
 
     monkeypatch.setattr(requests, "request", request)
-    exporter = TelegramExporter(
-        TelegramConfig(token="token", chat="chat", include_video=False), EventMedia()
-    )
+    exporter = telegram(include_video=False)
 
     with pytest.raises(DeliveryError, match=message):
         exporter.export(result)
@@ -267,12 +266,7 @@ def test_transport_failure_keeps_independent_destinations_and_safe_diagnostics(
         (
             Destination(
                 "telegram",
-                TelegramExporter(
-                    TelegramConfig(
-                        token="private-token", chat="chat", include_video=False
-                    ),
-                    media,
-                ),
+                telegram(media, token="private-token", include_video=False),
                 ExportPolicy(),
             ),
             Destination(
@@ -304,16 +298,7 @@ def test_telegram_compresses_large_photos_to_the_photo_limit(requests_sent, albu
         ValidationResult(ValidationStatus.UNVALIDATED),
         id="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     )
-    exporter = TelegramExporter(
-        TelegramConfig(
-            token="token",
-            chat="chat",
-            include_image=True,
-            include_plot=album,
-            include_video=False,
-        ),
-        EventMedia(),
-    )
+    exporter = telegram(include_image=True, include_plot=album, include_video=False)
     exporter.export(result)
 
     _, url, request = requests_sent[0]
@@ -331,9 +316,7 @@ def test_ffmpeg_discovery_failure_is_a_delivery_error_every_time(
         raise RuntimeError("No ffmpeg exe could be found")
 
     monkeypatch.setattr("aidetector.adapters.media.video.get_ffmpeg_exe", unavailable)
-    exporter = TelegramExporter(
-        TelegramConfig(token="token", chat="chat"), EventMedia()
-    )
+    exporter = telegram()
     for _ in range(2):
         with pytest.raises(DeliveryError, match="FFmpeg is unavailable"):
             exporter.export(result)
@@ -444,15 +427,25 @@ def test_request_exception_reports_its_kind_without_credential_details(
 def test_telegram_caption_names_recognised_individuals_and_asks_about_others(
     result, requests_sent, identification, names
 ):
-    exporter = TelegramExporter(
-        TelegramConfig(token="token", chat="chat", include_video=False), EventMedia()
-    )
+    exporter = telegram(include_video=False)
     exporter.export(
         EventResult(result.event, result.validation, result.id, identification)
     )
     lines = requests_sent[0][2]["data"]["text"].splitlines()
     assert lines[:2] == ["90%", "0 second(s)"]
     assert lines[2:] == ([names] if names else [])
+
+
+def test_the_phone_alarm_rings_with_a_picture_and_the_detectors_name(
+    result, requests_sent
+):
+    alarm = phone_alarm("farm-alarm", "Kalveren & koeien")
+    WebhookExporter(alarm, EventMedia()).export(result)
+    [(method, url, request)] = requests_sent
+    assert method == "POST"
+    assert url == "https://ntfy.sh/farm-alarm?message=Kalveren+%26+koeien"
+    assert request["data"].startswith(b"\xff\xd8")
+    assert request["headers"]["Priority"] == "urgent"
 
 
 def test_webhook_file_sends_the_first_chosen_picture_as_the_body(result, requests_sent):

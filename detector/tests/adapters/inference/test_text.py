@@ -10,7 +10,7 @@ from aidetector.adapters.inference.onnx import (
     inference_runtime,
 )
 from aidetector.adapters.inference.text import open_finder
-from aidetector.configuration import OnnxConfig
+from aidetector.configuration.settings import OnnxConfig
 
 
 def test_a_real_text_detector_runs_as_a_detectors_model_and_gives_its_words_corners(

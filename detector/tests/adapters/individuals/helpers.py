@@ -13,8 +13,7 @@ from aidetector.adapters.individuals.embedding import EmbeddingModel, model_key
 from aidetector.adapters.individuals.readers import TextReader
 from aidetector.adapters.individuals.register import Register
 from aidetector.adapters.individuals.scoring import NamedSighting
-from aidetector.application.ports import camera_id
-from aidetector.configuration import IndividualsConfig
+from aidetector.configuration.individuals import IndividualsConfig
 from aidetector.contract.individuals import Given, SightingFile
 from aidetector.domain.models import BoundingBox, DetectionEvent, Observation
 from tests.support.individuals import READER_RULES, cow
@@ -24,8 +23,8 @@ from tests.support.onnx_model import (
     write_reader_model,
 )
 
-SOURCE = "rtsp://camera.invalid/stream"
-OTHER = "rtsp://camera.invalid/other"
+SOURCE = "stall"
+OTHER = "barn"
 # BGR coat colours stand in for coat patterns.
 COATS = {"412": (0, 0, 255), "233": (0, 255, 0), "87": (255, 0, 0), "15": (0, 255, 255)}
 # 412 from her other side: the test model finds it like her, and unlike enough
@@ -110,11 +109,9 @@ def register_of(
     if tags:
         reader = write_reader_model(folder, tags)
         read = {"finder": "words.pt", "reader": reader} | READER_RULES
-        settings["providers"] = {
-            "readers": {
-                name: read | changes
-                for name, changes in (readers or {"ear-tag": {}}).items()
-            }
+        settings["readers"] = {
+            name: read | changes
+            for name, changes in (readers or {"ear-tag": {}}).items()
         }
     # Like the public model the Cow preset names, the likeness model takes
     # pictures of any size and gives an embedding per token.
@@ -132,7 +129,7 @@ def register_of(
         config,
         {
             name: TextReader(rules, light_words, rules.reader, carrier)
-            for name, rules in config.providers.readers.items()
+            for name, rules in config.readers.items()
         },
         recorded,
     )
@@ -150,7 +147,7 @@ def keep(
     number = next(_numbers)
     record = SightingFile(
         id=f"{number:032x}",
-        camera=camera_id(SOURCE),
+        camera=SOURCE,
         label="cow",
         track=number,
         seen=(seen or at(0)).isoformat(),

@@ -15,23 +15,23 @@
 	import CategoryDot from '$lib/components/category-dot.svelte';
 	import MonitoringBanner from '$lib/components/monitoring-banner.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
-	import { sameTelegram } from '$lib/configuration';
-	import { getDetectors, getDetectorPresets } from '$lib/remote/detector.remote';
-	import { getPhoneAlarm, getTelegrams } from '$lib/remote/alerts.remote';
-	import { isPhoneAlarm } from '$lib/phone-alarm';
-	import { getCameras } from '$lib/remote/camera.remote';
 	import { cameraSummary } from '$lib/cameras';
+	import { alerted } from '$lib/configuration';
+	import { getConnections } from '$lib/remote/ai-connections.remote';
+	import { getRecipients } from '$lib/remote/alerts.remote';
+	import { getCameras } from '$lib/remote/camera.remote';
+	import { getDetectors, getDetectorPresets } from '$lib/remote/detector.remote';
 
-	const [detectors, cameras, telegrams, { presets }, alarm] = $derived(
+	const [detectors, cameras, recipients, { presets }, connections] = $derived(
 		await Promise.all([
 			getDetectors(),
 			getCameras(),
-			getTelegrams(),
+			getRecipients(),
 			getDetectorPresets(),
-			getPhoneAlarm()
+			getConnections()
 		])
 	);
-	const unwatched = $derived(cameras.filter((camera) => !camera.monitored));
+	const unwatched = $derived(cameras.filter(({ detectors }) => !detectors.length));
 </script>
 
 <section class="page-narrow">
@@ -51,33 +51,29 @@
 
 	{#if detectors.length}
 		<ul class="flex flex-col gap-3">
-			{#each detectors as { detector, meta, identity } (meta.label)}
-				{@const recipients = telegrams.filter((channel) =>
-					detector.exporters?.telegram?.some((item) => sameTelegram(item, channel))
+			{#each detectors as detector (detector.id)}
+				{@const { id, name, identity, preset, vlm, exporters } = detector}
+				{@const people = alerted([detector], recipients)}
+				{@const presetName = presets.find((item) => item.id === preset?.id)?.name}
+				{@const check = connections.find(({ id }) =>
+					vlm.some(({ connection }) => connection === id)
 				)}
-				{@const presetName = presets.find((preset) => preset.id === meta.preset)?.name}
-				{@const validated = detector.vlm?.some((step) => step.key != null)}
-				{@const rings =
-					alarm.saved &&
-					detector.exporters?.webhook?.some((item) => isPhoneAlarm(item, alarm.topic))}
 				<li>
 					<a
-						href={identity
-							? resolve('/identities')
-							: resolve(`/detectors/add?label=${encodeURIComponent(meta.label)}`)}
-						aria-label={`Edit ${meta.label}`}
+						href={identity ? resolve('/identities') : resolve(`/detectors/add?id=${id}`)}
+						aria-label={`Edit ${name}`}
 						class="panel group flex items-center gap-4 px-5 py-4 transition-colors outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50"
 					>
 						<div class="flex min-w-0 flex-1 flex-col gap-2">
 							<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-								<CategoryDot seed={meta.preset ?? meta.label} />
-								<h2 class="text-base font-semibold">{meta.label}</h2>
-								{#if presetName && presetName !== meta.label}
+								<CategoryDot seed={preset?.id ?? name} />
+								<h2 class="text-base font-semibold">{name}</h2>
+								{#if presetName && presetName !== name}
 									<span class="text-sm text-muted-foreground">{presetName}</span>
 								{/if}
 							</div>
 							<p class="text-sm text-muted-foreground">
-								{cameraSummary(detector.detection.source, cameras)}
+								{cameraSummary(detector.cameras, cameras)}
 							</p>
 							<div class="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
 								{#if identity}
@@ -85,29 +81,27 @@
 										<ScanFace class="size-4 text-muted-foreground" aria-hidden="true" />
 										Follows individuals for identities
 									</span>
-								{:else if recipients.length}
+								{:else if people.length}
 									<span class="flex items-center gap-1.5">
 										<Bell class="size-4 text-muted-foreground" aria-hidden="true" />
-										Alerts to {recipients.map(({ label }) => label).join(', ')}
+										Alerts to {people.join(', ')}
 									</span>
-								{:else if !rings}
+								{:else if !exporters.alarm}
 									<span class="flex items-center gap-1.5">
 										<BellOff class="size-4 text-muted-foreground" aria-hidden="true" />
 										<span class="text-muted-foreground">No phone alerts</span>
 									</span>
 								{/if}
-								{#if rings}
+								{#if exporters.alarm}
 									<span class="flex items-center gap-1.5">
 										<BellRing class="size-4 text-muted-foreground" aria-hidden="true" />
 										Rings the phone alarm
 									</span>
 								{/if}
-								{#if validated}
+								{#if check}
 									<span class="flex items-center gap-1.5">
 										<Sparkles class="size-4 text-muted-foreground" aria-hidden="true" />
-										{meta.llmConnection
-											? `Checked by ${meta.llmConnection}`
-											: 'Checked with custom settings'}
+										Checked by {check.name}
 									</span>
 								{/if}
 							</div>
@@ -123,8 +117,8 @@
 		{#if unwatched.length}
 			<p class="text-sm text-muted-foreground">
 				{unwatched.length === 1
-					? `${unwatched[0].label} is not watched by a detector, so it is for live viewing only.`
-					: `${unwatched.map((camera) => camera.label).join(', ')} are not watched by a detector, so they are for live viewing only.`}
+					? `${unwatched[0].name} is not watched by a detector, so it is for live viewing only.`
+					: `${unwatched.map(({ name }) => name).join(', ')} are not watched by a detector, so they are for live viewing only.`}
 			</p>
 		{/if}
 	{:else}

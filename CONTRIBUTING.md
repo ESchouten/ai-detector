@@ -23,8 +23,8 @@ flowchart TB
         Archive[("detections/<br/>Metadata, pictures and video")]
         Live[("live/<br/>Latest analysed boxes")]
 
-        Web -->|saves settings| Config
-        Web <-->|names, recipients, connections| App
+        Web <-->|settings| Config
+        Web <-->|notes about this computer| App
         Config -->|read at start| Detector
         Detector -->|recordings| Archive
         Detector -->|boxes| Live
@@ -45,12 +45,9 @@ flowchart TB
     Web -->|newer presets, daily| GitHub["Presets on GitHub"]
 ```
 
-The dotted arrows are the managed process: the web application starts the detector and reads the status records it prints. The detector offers no HTTP API; the settings files, `detections/`, `live/` and those records are the contract between the two. Model downloads and health checks are left out. Update the diagram when a process boundary or one of these exchanges changes.
+The dotted arrows are the managed process: the web application starts the detector and reads the status records it prints. The detector offers no HTTP API; `config.json`, `detections/`, `live/` and those records are the contract between the two. Model downloads and health checks are left out. Update the diagram when a process boundary or one of these exchanges changes.
 
-| Installation | Who starts and stops the detector? | Applying settings |
-| --- | --- | --- |
-| Complete application download, or the container image | The web application, through `ManagedDetector` | The running detector is restarted when settings are saved. |
-| The web server and the detector started separately, as in development | Whoever started the detector | The detector must be restarted after a configuration change. |
+The web application starts and stops the detector, through `ManagedDetector`, and restarts it when settings that it uses are saved. The detector also [runs by itself](detector/README.md#run-it) on a `config.json` written by hand.
 
 ## Local setup
 
@@ -63,13 +60,13 @@ pnpm --dir web install --frozen-lockfile
 
 Then run the checks in the table at the top for the part you changed. Native Windows tray tests and the .NET SDK commands are described in the distribution guide. Tests use temporary files and generated media; they do not need farm cameras or notification credentials.
 
-Run the web app with a disposable data folder while developing setup or configuration changes:
+Run the web app with a disposable data folder. It starts the detector you installed above:
 
 ```sh
 AIDETECTOR_DATA_DIR=/tmp/ai-detector-development pnpm --dir web dev
 ```
 
-Without a configured detector executable the web app is a frontend for separately managed detection. To exercise managed startup, set `AIDETECTOR_EXECUTABLE` to a built detector. Never use real notification destinations in automated tests.
+Never use real notification destinations in automated tests.
 
 To build a complete desktop preview with the same stages used in CI, follow the [single-command build](distribution/README.md#local-builds-and-tests).
 

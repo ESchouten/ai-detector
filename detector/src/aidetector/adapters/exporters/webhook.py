@@ -1,12 +1,31 @@
 import base64
 from typing import Any
+from urllib.parse import urlencode
 
 from aidetector.adapters.http import send_request
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.event_media import Attachment, EventMedia
 from aidetector.application.ports import DeliveryError
-from aidetector.configuration import WebhookConfig
+from aidetector.configuration.detectors import WebhookConfig
 from aidetector.domain.models import EventResult
+
+
+def phone_alarm(topic: str, detector: str) -> WebhookConfig:
+    """Rings the phones that listen to this ntfy topic, at the highest priority,
+    which a phone may let through Do Not Disturb, with a picture of the event.
+    The detector's name goes in the address, where ntfy reads any language."""
+    return WebhookConfig(
+        url=f"https://ntfy.sh/{topic}?{urlencode({'message': detector})}",
+        headers={
+            "Title": "AI Detector",
+            "Priority": "urgent",
+            "Tags": "rotating_light",
+            "Filename": "detection.jpg",
+        },
+        data_type="file",
+        include_plot=True,
+        include_crop=False,
+    )
 
 
 class WebhookExporter:

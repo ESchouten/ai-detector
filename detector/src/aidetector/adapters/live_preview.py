@@ -2,7 +2,7 @@
 
 import logging
 import re
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Collection, Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from aidetector.adapters.files import replace_file
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.adapters.sources.streams import CapturedFrame, next_moment
-from aidetector.application import ports
+from aidetector.application.ports import TrackIdentities
 from aidetector.contract.live import (
     LiveBox,
     LiveCandidate,
@@ -30,8 +30,8 @@ from aidetector.contract.live import (
 from aidetector.domain.models import Individual, Observation
 
 logger = logging.getLogger(__name__)
-_FRAME_NAME = re.compile(r"[a-f0-9]{64}\.detector-[1-9]\d*\.(?:json|[a-f0-9]{32}\.tmp)")
-_PICTURE_NAME = re.compile(r"[a-f0-9]{64}\.(?:jpg|[a-f0-9]{32}\.tmp)")
+# What a run before this one left there, also under what a camera was called then.
+_LEFT = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)?\.(?:json|jpg|[a-f0-9]{32}\.tmp)")
 # A watched camera's pictures, as the web app showed them from its own
 # connection to the camera: about eight a second, 960 pixels wide.
 PICTURE_INTERVAL = 1 / 8
@@ -74,64 +74,62 @@ class LivePreview:
         self.directory = directory
         self.interval = interval
         self.run_id = uuid4().hex
-        self._sources: dict[str, str] = {}
-        self._pending: dict[tuple[str, str], tuple[str, Observation]] = {}
-        self._identities: dict[str, ports.TrackIdentities] = {}
+        self._cameras: set[str] = set()
+        self._pending: dict[tuple[str, str], Observation] = {}
+        self._identities: dict[str, TrackIdentities] = {}
         self._active: set[str] = set()
         self._lock = Lock()
         self._stop = Event()
         self._failure: str | None = None
         self._heartbeat = 0.0
-        self._pictured: dict[str, str] = {}
+        self._pictured: frozenset[str] = frozenset()
         self._pictures: dict[str, np.ndarray] = {}
         self._next_picture: dict[str, float] = {}
 
-    def wants(self, source: str, sampled_at: float) -> bool:
-        key = self._pictured.get(source)
+    def wants(self, camera: str, sampled_at: float) -> bool:
         with self._lock:
-            return key in self._active and sampled_at >= self._next_picture.get(
-                key, 0.0
+            return (
+                camera in self._active
+                and camera in self._pictured
+                and sampled_at >= self._next_picture.get(camera, 0.0)
             )
 
-    def show(self, source: str, frame: CapturedFrame, sampled_at: float) -> None:
-        if not self.wants(source, sampled_at):
+    def show(self, camera: str, frame: CapturedFrame, sampled_at: float) -> None:
+        if not self.wants(camera, sampled_at):
             return
-        key = self._pictured[source]
         # Shrunk on the camera's thread, and only once when a detector keeps
         # the same width; encoded and written on the publishing thread.
         image = frame.at_width(PICTURE_WIDTH).image
         with self._lock:
-            self._next_picture[key] = next_moment(sampled_at, PICTURE_INTERVAL)
-            self._pictures[key] = image
+            self._next_picture[camera] = next_moment(sampled_at, PICTURE_INTERVAL)
+            self._pictures[camera] = image
 
     def observer(
         self,
-        rule_id: str,
-        sources: Sequence[str],
-        identities: ports.TrackIdentities | None = None,
+        detector: str,
+        cameras: Collection[str],
+        identities: TrackIdentities | None = None,
     ) -> Callable[[str, Observation], None]:
-        """Register configured sources before open(); return a nonblocking callback.
+        """Register a detector's cameras before open(); return a nonblocking callback.
 
         With identities, tracked boxes carry who they are, looked up as each
         picture is written.
         """
-        source_keys = {source: ports.source_key(source) for source in sources}
-        self._sources.update(source_keys)
+        self._cameras.update(cameras)
         if identities is not None:
-            self._identities[rule_id] = identities
+            self._identities[detector] = identities
 
-        def publish(source: str, observation: Observation) -> None:
-            source_key = source_keys[source]
+        def publish(camera: str, observation: Observation) -> None:
             with self._lock:
-                if source_key in self._active:
-                    self._pending[(source_key, rule_id)] = (source, observation)
+                if camera in self._active:
+                    self._pending[camera, detector] = observation
 
         return publish
 
     @contextmanager
-    def open(self, pictured: Sequence[str] = ()) -> Generator[None]:
+    def open(self, pictured: Collection[str] = ()) -> Generator[None]:
         """Publish until closed, with the pictures of the `pictured` cameras."""
-        self._pictured = {source: ports.source_key(source) for source in pictured}
+        self._pictured = frozenset(pictured)
         thread = Thread(target=self._supervise, name="live-preview")
         thread.start()
         try:
@@ -142,16 +140,12 @@ class LivePreview:
 
     def _supervise(self) -> None:
         try:
-            frames = self.directory / "frames"
-            frames.mkdir(parents=True, exist_ok=True)
-            for file in frames.iterdir():
-                if _FRAME_NAME.fullmatch(file.name):
-                    file.unlink(missing_ok=True)
-            pictures = self.directory / "pictures"
-            pictures.mkdir(exist_ok=True)
-            for file in pictures.iterdir():
-                if _PICTURE_NAME.fullmatch(file.name):
-                    file.unlink(missing_ok=True)
+            for name in ("frames", "pictures"):
+                folder = self.directory / name
+                folder.mkdir(parents=True, exist_ok=True)
+                for file in folder.iterdir():
+                    if _LEFT.fullmatch(file.name):
+                        file.unlink(missing_ok=True)
             while not self._stop.is_set():
                 try:
                     self._poll()
@@ -187,7 +181,7 @@ class LivePreview:
             logger.exception("Could not remove live preview session")
 
     def _poll(self) -> None:
-        active = {key for key in self._sources.values() if self._has_viewer(key)}
+        active = {camera for camera in self._cameras if self._has_viewer(camera)}
         with self._lock:
             self._active = active
             ready = {
@@ -197,7 +191,9 @@ class LivePreview:
             }
             self._pending.clear()
             pictures = {
-                key: image for key, image in self._pictures.items() if key in active
+                camera: image
+                for camera, image in self._pictures.items()
+                if camera in active
             }
             self._pictures.clear()
         now = monotonic()
@@ -205,26 +201,26 @@ class LivePreview:
             session = LiveSession(
                 run_id=self.run_id,
                 updated_at=datetime.now(UTC),
-                pictures=sorted(self._pictured.values()),
+                pictures=sorted(self._pictured),
             )
             replace_file(
                 self.directory / "session.json", session.model_dump_json().encode()
             )
             self._heartbeat = now
-        for (source_key, rule_id), (source, observation) in ready.items():
+        for (camera, detector), observation in ready.items():
             if self._stop.is_set():
                 break
             try:
-                self._write_frame(source_key, rule_id, source, observation)
+                self._write_frame(camera, detector, observation)
                 self._failure = None
             except OSError as error:
                 self._report_failure(error)
-        for key, image in pictures.items():
+        for camera, image in pictures.items():
             if self._stop.is_set():
                 break
             try:
                 replace_file(
-                    self.directory / "pictures" / f"{key}.jpg",
+                    self.directory / "pictures" / f"{camera}.jpg",
                     encode_jpeg(image, quality=PICTURE_QUALITY),
                 )
                 self._failure = None
@@ -235,25 +231,25 @@ class LivePreview:
             except OSError as error:
                 self._report_failure(error)
 
-    def _has_viewer(self, source_key: str) -> bool:
+    def _has_viewer(self, camera: str) -> bool:
         try:
             lease = LiveLease.model_validate_json(
-                (self.directory / "leases" / f"{source_key}.json").read_bytes()
+                (self.directory / "leases" / f"{camera}.json").read_bytes()
             )
         except (FileNotFoundError, ValidationError):
             return False
         return time() < lease.expires_at <= time() + 30
 
     def _write_frame(
-        self, source_key: str, rule_id: str, source: str, observation: Observation
+        self, camera: str, detector: str, observation: Observation
     ) -> None:
         assert observation.image is not None
         height, width = observation.image.shape[:2]
-        identities = self._identities.get(rule_id)
+        identities = self._identities.get(detector)
         frame = LiveFrame(
             run_id=self.run_id,
-            source_key=source_key,
-            rule_id=rule_id,
+            camera=camera,
+            detector=detector,
             published_at=datetime.now(UTC),
             image=LiveImage(width=width, height=height),
             boxes=[
@@ -267,7 +263,7 @@ class LivePreview:
                     track_id=box.track_id,
                     outline=_outline(box.outline),
                     identity=_identity(
-                        identities.identity(source, box.track_id)
+                        identities.identity(camera, box.track_id)
                         if identities is not None and box.track_id is not None
                         else None
                     ),
@@ -277,8 +273,8 @@ class LivePreview:
         )
         # The poll read the leases before taking the lock; a viewer can leave and
         # a frame arrive in between.
-        if self._has_viewer(source_key):
+        if self._has_viewer(camera):
             replace_file(
-                self.directory / "frames" / f"{source_key}.{rule_id}.json",
+                self.directory / "frames" / f"{camera}.{detector}.json",
                 frame.model_dump_json().encode(),
             )

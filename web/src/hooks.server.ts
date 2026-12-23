@@ -8,7 +8,7 @@ import { previews } from '$lib/server/preview-pool';
 import { access, authorizeRequest } from '$lib/server/access';
 import { webLog } from '$lib/server/web-log';
 import { version } from '$lib/version';
-import { APP_CONFIG_PATH, DATA_DIRECTORY } from '$lib/server/application-paths';
+import { CONFIG_PATH, DATA_DIRECTORY } from '$lib/server/application-paths';
 import { negotiateLocale, SOURCE_LOCALE } from '$lib/locales';
 import {
 	installationLanguage,
@@ -19,18 +19,15 @@ import {
 export const init: ServerInit = async () => {
 	if (!building) {
 		await webLog.initialize(DATA_DIRECTORY, version);
-		await loadInstallationLanguage(APP_CONFIG_PATH);
-		try {
-			if (!(await access.list()).length) {
-				const pairing = access.createPairing();
-				console.info(
-					`AI Detector initial pairing code: ${pairing.code} (valid for five minutes). Open the dashboard on this computer or enter this code on your device.`
-				);
-			}
-		} catch (error) {
-			webLog.error(
-				'Could not load connected devices from app.json. Open the dashboard on this computer to recover settings.',
-				error
+		await loadInstallationLanguage(CONFIG_PATH);
+		const paired = await access.list().catch((error) => {
+			webLog.error('Could not read the connected devices', error);
+			return [];
+		});
+		if (!paired.length) {
+			const pairing = access.createPairing();
+			console.info(
+				`AI Detector initial pairing code: ${pairing.code} (valid for five minutes). Open the dashboard on this computer or enter this code on your device.`
 			);
 		}
 		await followPresets();

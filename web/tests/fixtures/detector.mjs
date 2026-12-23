@@ -4,11 +4,11 @@ if (process.argv.includes('--test-vlm')) {
 	const file = process.argv[process.argv.indexOf('--test-vlm') + 1];
 	const connection = JSON.parse(readFileSync(file, 'utf8'));
 	writeFileSync('connection-check.json', JSON.stringify(connection));
-	if (connection.model === 'hold') {
+	if (connection.model[0] === 'hold') {
 		writeFileSync('check-pid.txt', String(process.pid));
 		await new Promise((resolve) => setTimeout(resolve, 60000));
 	}
-	if (connection.model === 'denied') {
+	if (connection.model[0] === 'denied') {
 		console.error('Check the API key.');
 		process.exit(1);
 	}
@@ -28,7 +28,7 @@ if (process.argv.includes('--check-config')) {
 		console.log('Checking configuration');
 		await new Promise((resolve) => setTimeout(resolve, 60000));
 	}
-	if (!config.detectors?.length) {
+	if (!Object.keys(config.detectors ?? {}).length) {
 		console.error('Add a detector');
 		process.exit(2);
 	}

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from aidetector.adapters.inference.onnx import InferenceOptions
-from aidetector.configuration import OnnxConfig
+from aidetector.configuration.settings import OnnxConfig
 
 # How many objects a picture can hold. Named, as the settings in `yolo` are, so an
 # Ultralytics upgrade cannot change it unnoticed: a model without suppression is

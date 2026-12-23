@@ -1,13 +1,7 @@
 import type { LiveBox, LiveFrame, LiveIdentity } from './generated/contract.js';
 
-/** The web app adds the configured label to the detector's frame. */
-export type LivePreviewFrame = LiveFrame & {
-	ruleLabel: string;
-	rulePreset?: string;
-};
-
-/** One connection carries the frames of every visible camera, so each names its camera. */
-export type CameraOverlayFrame = LivePreviewFrame & { cameraId: string };
+/** What one detector found in a camera's picture, with that detector's name. */
+export type LivePreviewFrame = LiveFrame & { name: string };
 
 /** How a frame's picture is fitted within an overlay of the given size: what one of its pixels
  * measures there, and where its left and top are. */
@@ -54,14 +48,14 @@ export function detectionBoxLabel(box: LiveBox): string {
 	return [
 		identity ?? box.label,
 		identity !== null || box.confidence === null ? null : `${Math.round(box.confidence * 100)}%`,
-		box.trackId === null ? null : `#${box.trackId}`
+		box.track_id === null ? null : `#${box.track_id}`
 	]
 		.filter((part) => part !== null)
 		.join(' · ');
 }
 
-/** Clears the boxes of one camera's rule, or of every camera when it names none. */
+/** Clears the boxes of a detector on a camera, or all boxes when it names none. */
 export interface LivePreviewStatus {
-	ruleId?: string;
-	cameraId?: string;
+	camera?: string;
+	detector?: string;
 }

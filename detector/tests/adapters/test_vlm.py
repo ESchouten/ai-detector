@@ -10,8 +10,11 @@ from litellm.types.utils import ModelResponse
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.vlm import VlmValidator, run_check
 from aidetector.application.ports import ValidationUnavailable
-from aidetector.configuration import DetectorConfig, VLMConfig
+from aidetector.configuration.detectors import VLMConfig
+from aidetector.configuration.services import AiConnectionConfig
+from aidetector.configuration.settings import Config
 from aidetector.domain.models import DetectionEvent, Observation, ValidationStatus
+from tests.support.settings import watching
 
 
 @pytest.fixture
@@ -22,17 +25,20 @@ def event():
     return DetectionEvent("camera", (observation,))
 
 
+def asking(model="model", strategy="IMAGE", **question):
+    return (
+        VLMConfig(prompt="Detect?", strategy=strategy, **question),
+        AiConnectionConfig(model=model, key="test-key"),
+    )
+
+
 def test_ffmpeg_discovery_failure_is_unavailable_validation(event, monkeypatch):
     def unavailable():
         raise RuntimeError("No ffmpeg exe could be found")
 
     monkeypatch.setattr("aidetector.adapters.media.video.get_ffmpeg_exe", unavailable)
     validator = VlmValidator(
-        (
-            VLMConfig(
-                key="test-key", model="test/model", prompt="Detect?", strategy="VIDEO"
-            ),
-        ),
+        (asking(strategy="VIDEO"),),
         EventMedia(),
     )
     with pytest.raises(ValidationUnavailable, match="media encoding failed"):
@@ -63,10 +69,7 @@ def test_verifier_requests_and_accepts_only_the_boolean_decision(
         return response(detected)
 
     monkeypatch.setattr(litellm, "completion", complete)
-    config = VLMConfig(
-        key="test-key", model="model", prompt="Detect?", strategy="IMAGE"
-    )
-    assert VlmValidator((config,), EventMedia()).validate(event).status is status
+    assert VlmValidator((asking(),), EventMedia()).validate(event).status is status
     [request] = calls
     response_format = request["response_format"]
     schema = response_format.model_json_schema()
@@ -90,15 +93,8 @@ def test_media_failure_uses_the_next_verifier_configuration(event, monkeypatch):
     monkeypatch.setattr(litellm, "completion", complete)
     validator = VlmValidator(
         (
-            VLMConfig(
-                key="test-key",
-                model=("video-one", "video-two"),
-                prompt="Detect?",
-                strategy="VIDEO",
-            ),
-            VLMConfig(
-                key="test-key", model="image", prompt="Detect?", strategy="IMAGE"
-            ),
+            asking(("video-one", "video-two"), "VIDEO"),
+            asking("image"),
         ),
         EventMedia(),
     )
@@ -115,14 +111,8 @@ def test_negative_validation_is_final_and_does_not_trigger_fallback(event, monke
         return response(False)
 
     monkeypatch.setattr(litellm, "completion", complete)
-    config = VLMConfig(
-        key="test-key",
-        model=("first", "second"),
-        prompt="Detect?",
-        strategy="IMAGE",
-        timeout=7,
-    )
-    answer = VlmValidator((config,), EventMedia()).validate(event)
+    questions = (asking(("first", "second"), timeout=7),)
+    answer = VlmValidator(questions, EventMedia()).validate(event)
     assert answer.status is ValidationStatus.REJECTED
     assert len(calls) == 1
     assert calls[0]["timeout"] == 7
@@ -156,10 +146,8 @@ def test_invalid_provider_answer_uses_next_model(event, monkeypatch, invalid):
         return next(answers)
 
     monkeypatch.setattr(litellm, "completion", complete)
-    config = VLMConfig(
-        key="test-key", model=("first", "second"), prompt="Detect?", strategy="IMAGE"
-    )
-    answer = VlmValidator((config,), EventMedia()).validate(event)
+    questions = (asking(("first", "second")),)
+    answer = VlmValidator(questions, EventMedia()).validate(event)
     assert answer.status is ValidationStatus.APPROVED
     assert calls == ["first", "second"]
 
@@ -175,11 +163,9 @@ def test_verifier_programming_errors_do_not_trigger_provider_fallback(
         raise error_type("Unexpected SDK failure")
 
     monkeypatch.setattr(litellm, "completion", complete)
-    config = VLMConfig(
-        key="test-key", model=("first", "second"), prompt="Detect?", strategy="IMAGE"
-    )
+    questions = (asking(("first", "second")),)
     with pytest.raises(error_type, match="Unexpected SDK failure"):
-        VlmValidator((config,), EventMedia()).validate(event)
+        VlmValidator(questions, EventMedia()).validate(event)
     assert calls == ["first"]
 
 
@@ -194,11 +180,8 @@ def test_unavailable_provider_has_bounded_retries_and_safe_error(event, monkeypa
 
     monkeypatch.setattr(litellm, "completion", complete)
     monkeypatch.setattr("aidetector.adapters.vlm.sleep", waits.append)
-    config = VLMConfig(
-        key="test-key", model=("model",), prompt="Detect?", strategy="IMAGE", attempts=3
-    )
     with pytest.raises(ValidationUnavailable) as raised:
-        VlmValidator((config,), EventMedia()).validate(event)
+        VlmValidator((asking(attempts=3),), EventMedia()).validate(event)
     assert calls == ["model"] * 3
     assert waits == [1, 2]
     assert "private-key" not in str(raised.value)
@@ -219,10 +202,8 @@ def test_authentication_failure_uses_provider_fallback_without_retry(
         return response(True)
 
     monkeypatch.setattr(litellm, "completion", complete)
-    config = VLMConfig(
-        key="test-key", model=("first", "second"), prompt="Detect?", strategy="IMAGE"
-    )
-    answer = VlmValidator((config,), EventMedia()).validate(event)
+    questions = (asking(("first", "second")),)
+    answer = VlmValidator(questions, EventMedia()).validate(event)
     assert answer.status is ValidationStatus.APPROVED
     assert calls == ["first", "second"]
 
@@ -242,29 +223,24 @@ def test_connected_model_lists_fall_back_to_another_key(event, monkeypatch, fail
         return response(True)
 
     monkeypatch.setattr(litellm, "completion", complete)
-    detector = DetectorConfig.model_validate(
-        {
-            "detection": {"source": "video.mp4"},
-            "vlm": [
-                {"prompt": "Check?", "model": "disabled", "key": None},
-                {
-                    "prompt": "Check?",
-                    "model": ["first", "second"],
-                    "key": "primary-key",
-                    "strategy": "IMAGE",
-                    "attempts": 1,
-                },
-                {
-                    "prompt": "Check?",
-                    "model": ["backup"],
-                    "key": "backup-key",
-                    "strategy": "IMAGE",
-                    "attempts": 1,
-                },
-            ],
-        }
+    question = {"prompt": "Check?", "strategy": "IMAGE", "attempts": 1}
+    settings = watching(
+        "video.mp4",
+        vlm=[
+            question,
+            question | {"connection": "primary"},
+            question | {"connection": "backup"},
+        ],
     )
-    answer = VlmValidator(detector.active_vlm, EventMedia()).validate(event)
+    settings["ai_connections"] = {
+        "primary": {"model": ["first", "second"], "key": "primary-key"},
+        "backup": {"model": "backup", "key": "backup-key"},
+        "unused": {"model": "unused"},
+    }
+    config = Config.model_validate(settings)
+    # The first question has nobody to ask yet, so it waits.
+    questions = config.questions(config.detectors["detector-1"])
+    answer = VlmValidator(questions, EventMedia()).validate(event)
     assert answer.status is ValidationStatus.APPROVED
     assert requests == [
         ("first", "primary-key"),
@@ -290,7 +266,6 @@ def test_preset_question_and_video_reach_provider(preset_name, event, monkeypatc
         / f"{preset_name}.json"
     )
     settings = json.loads(preset_path.read_text())["vlm"]
-    assert settings["key"] is None
     assert settings["strategy"] == "VIDEO"
     requests = []
 
@@ -299,13 +274,8 @@ def test_preset_question_and_video_reach_provider(preset_name, event, monkeypatc
         return response(True)
 
     monkeypatch.setattr(litellm, "completion", complete)
-    config = VLMConfig.model_validate(
-        {**settings, "key": "test-key", "model": "test-vision"}
-    )
-    assert (
-        VlmValidator((config,), EventMedia()).validate(event).status
-        is ValidationStatus.APPROVED
-    )
+    answer = VlmValidator(((VLMConfig(**settings), asking()[1]),), EventMedia())
+    assert answer.validate(event).status is ValidationStatus.APPROVED
     assert requests[0]["messages"][0]["content"][0] == {
         "type": "text",
         "text": settings["prompt"],
@@ -316,7 +286,7 @@ def test_preset_question_and_video_reach_provider(preset_name, event, monkeypatc
 
 
 @pytest.mark.parametrize("detected", [True, False])
-@pytest.mark.parametrize("key", ["secret-token", ""])
+@pytest.mark.parametrize("key", ["secret-token", "", None])
 def test_check_uses_real_validation_contract_and_synthetic_media(
     tmp_path, monkeypatch, capsys, detected, key
 ):
@@ -330,28 +300,17 @@ def test_check_uses_real_validation_contract_and_synthetic_media(
         )
 
     monkeypatch.setattr(litellm, "completion", complete)
+    monkeypatch.setenv("OPENAI_API_KEY", "environment-key-must-not-be-used")
     file = tmp_path / "check.json"
-    file.write_text(
-        json.dumps(
-            {
-                "prompt": "Private question",
-                "model": "openai/vision",
-                "key": key,
-                "headers": {"X-Tenant": "private"},
-                "strategy": "IMAGE",
-                "attempts": 10,
-                "timeout": 60,
-            }
-        )
-    )
+    connection = {"model": "openai/vision", "key": key}
+    file.write_text(json.dumps(connection | {"headers": {"X-Tenant": "private"}}))
     assert run_check(file) == 0
     [request] = requests
     assert request["extra_headers"] == {"X-Tenant": "private"}
-    assert request["api_key"] == ("not-needed" if key == "" else key)
+    assert request["api_key"] == (key or "not-needed")
     assert request["timeout"] == 20
     assert request["num_retries"] == 0
     content = request["messages"][0]["content"]
-    assert content[0]["text"] != "Private question"
     assert content[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
     assert capsys.readouterr().out.strip() == "AI connection check passed."
 
@@ -366,37 +325,20 @@ def test_check_reports_auth_failure_without_echoing_credentials(
 
     monkeypatch.setattr(litellm, "completion", denied)
     file = tmp_path / "check.json"
-    file.write_text(
-        json.dumps(
-            {
-                "prompt": "Check?",
-                "model": "openai/vision",
-                "key": "secret-token",
-                "strategy": "IMAGE",
-            }
-        )
-    )
+    file.write_text(json.dumps({"model": "openai/vision", "key": "secret-token"}))
     assert run_check(file) == 1
     output = capsys.readouterr()
     assert "AuthenticationError" in output.out
     assert "secret-token" not in output.out + output.err
 
 
-@pytest.mark.parametrize("settings", [{}, {"key": None}])
-def test_check_without_key_does_not_call_provider(
-    tmp_path, monkeypatch, capsys, settings
-):
-    def unexpected(**kwargs):
-        pytest.fail("A disconnected verifier must not contact the provider")
-
-    monkeypatch.setattr(litellm, "completion", unexpected)
-    monkeypatch.setenv("OPENAI_API_KEY", "environment-key-must-not-enable-validation")
+def test_check_of_what_is_no_connection_asks_nobody(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(litellm, "completion", lambda **_: pytest.fail("asked"))
     file = tmp_path / "check.json"
-    file.write_text(
-        json.dumps({"model": "openai/vision", "prompt": "Check?", **settings})
-    )
-    assert run_check(file) == 2
-    assert "connection" in capsys.readouterr().out
+    for settings in ({}, {"model": []}, {"key": "test-key"}):
+        file.write_text(json.dumps(settings))
+        assert run_check(file) == 2
+        assert "connection settings" in capsys.readouterr().out
 
 
 def test_connection_check_uses_the_next_model_when_quota_is_exhausted(
@@ -414,16 +356,7 @@ def test_connection_check_uses_the_next_model_when_quota_is_exhausted(
 
     monkeypatch.setattr(litellm, "completion", complete)
     file = tmp_path / "check.json"
-    file.write_text(
-        json.dumps(
-            {
-                "prompt": "Check?",
-                "model": ["first", "backup"],
-                "key": "test-key",
-                "strategy": "IMAGE",
-            }
-        )
-    )
+    file.write_text(json.dumps({"model": ["first", "backup"], "key": "test-key"}))
     assert run_check(file) == 0
     assert [request["model"] for request in requests] == ["first", "backup"]
     assert all(request["api_key"] == "test-key" for request in requests)

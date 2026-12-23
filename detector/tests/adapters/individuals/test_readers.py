@@ -9,7 +9,7 @@ from aidetector.adapters.individuals.readers import (
     TextReader,
     wearer,
 )
-from aidetector.configuration import ReaderConfig
+from aidetector.configuration.individuals import ReaderConfig
 from aidetector.domain.models import BoundingBox
 from tests.support.individuals import READER_RULES
 from tests.support.onnx_model import light_words, write_reader_model

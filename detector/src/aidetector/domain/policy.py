@@ -138,8 +138,8 @@ class Cooldown:
             default=1,
         )
 
-    def _outside(self, source: str, name: str, date: datetime) -> bool:
-        previous = self._last_accepted.get((source, name))
+    def _outside(self, camera: str, name: str, date: datetime) -> bool:
+        previous = self._last_accepted.get((camera, name))
         duration = (
             self.seconds.get(name, 0)
             if isinstance(self.seconds, dict)
@@ -152,7 +152,7 @@ class Cooldown:
             return True
         return sum(
             any(
-                self._outside(event.source, name, observation.date)
+                self._outside(event.camera, name, observation.date)
                 for name in observation.confidence
             )
             for observation in event.observations
@@ -170,10 +170,10 @@ class Cooldown:
         for observation in event.observations:
             for name, score in observation.confidence.items():
                 candidate = best.get(name)
-                if self._outside(event.source, name, observation.date) and (
+                if self._outside(event.camera, name, observation.date) and (
                     candidate is None or score > candidate.confidence[name]
                 ):
                     best[name] = observation
         # Decide against the old cooldowns before updating any class in this event.
         for name, observation in best.items():
-            self._last_accepted[event.source, name] = observation.date
+            self._last_accepted[event.camera, name] = observation.date

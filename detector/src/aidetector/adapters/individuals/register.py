@@ -39,7 +39,7 @@ from aidetector.adapters.individuals.work import Worker
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.images import encode_jpeg, encode_webp
 from aidetector.application.ports import IdentificationUnavailable
-from aidetector.configuration import IndividualsConfig
+from aidetector.configuration.individuals import IndividualsConfig
 from aidetector.contract.individuals import (
     CameraSeen,
     ExitsFile,

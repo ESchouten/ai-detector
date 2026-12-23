@@ -19,12 +19,12 @@
             },
             "alike_max": 0.8
         },
-        "cameras": {
+        "floor": {
             "near_max": 0.5,
             "sure_min": 6,
             "size": 1.6
         },
-        "providers": {
+        "places": {
             "departure": {
                 "inside_min": 2,
                 "named_max": 360,
@@ -46,22 +46,21 @@
                 "recent_max": 60,
                 "found_min": 2,
                 "moved_max": 0.05
-            },
-            "readers": {
-                "ear-tag": {
-                    "finder": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n-text.pt",
-                    "reader": "https://github.com/ultralytics/assets/releases/download/v8.4.0/PP-OCRv6_medium_rec.onnx",
-                    "size": 1600,
-                    "pattern": "(\\d{4})\\d?",
-                    "interval": 0.5,
-                    "height_min": 8,
-                    "reach": 2,
-                    "finder_confidence": 0.03,
-                    "confidence": 0.9,
-                    "reads_min": 2,
-                    "kept_max": 16,
-                    "cameras": []
-                }
+            }
+        },
+        "readers": {
+            "ear-tag": {
+                "finder": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n-text.pt",
+                "reader": "https://github.com/ultralytics/assets/releases/download/v8.4.0/PP-OCRv6_medium_rec.onnx",
+                "size": 1600,
+                "pattern": "(\\d{4})\\d?",
+                "interval": 0.5,
+                "height_min": 8,
+                "reach": 2,
+                "finder_confidence": 0.03,
+                "confidence": 0.9,
+                "reads_min": 2,
+                "kept_max": 16
             }
         }
     },

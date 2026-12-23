@@ -73,7 +73,6 @@ msgstr "录像失败"
 msgid "Detection delayed"
 msgstr "检测延迟"
 
-#: src/lib/components/setup-finish.svelte
 #: src/lib/monitoring.ts
 #: src/lib/monitoring.ts
 msgid "Monitoring"
@@ -92,32 +91,15 @@ msgstr "今天"
 msgid "Yesterday"
 msgstr "昨天"
 
-#. 0: ajv.errorsText(errors)
+#. 0: number
 #: src/lib/configuration.ts
-msgid "Invalid detector configuration: {0}"
-msgstr "检测器配置无效：{0}"
-
-#: src/lib/configuration.ts
-msgid "A detector cannot use the same source more than once."
-msgstr "一个检测器不能多次使用同一个来源。"
-
-#. 0: index + 1
-#. 0: index + 1
-#. 0: index + 1
-#: src/lib/configuration.ts
-#: src/lib/server/configuration/advanced.ts
-#: src/lib/server/runtime-status.ts
 msgid "Detector {0}"
 msgstr "检测器 {0}"
 
-#. 0: index + 1
-#. 0: streams.size + 1
+#. 0: number
 #. 0: parsed.output.$.token
-#. 0: this.cameras.size + 1
-#: src/lib/configuration.ts
 #: src/lib/configuration.ts
 #: src/lib/server/cameras/discovery.ts
-#: src/lib/server/runtime-status.ts
 msgid "Camera {0}"
 msgstr "摄像头 {0}"
 
@@ -137,6 +119,7 @@ msgstr "连接已断开"
 msgid "This page has not heard from AI Detector. Reopen the app if it does not reconnect."
 msgstr "此页面未收到 AI Detector 的消息。如果没有自动重新连接，请重新打开应用。"
 
+#: src/lib/components/setup-finish.svelte
 #: src/lib/monitoring.ts
 #: src/routes/(admin)/streams/+page.svelte
 msgid "Live view only"
@@ -145,14 +128,6 @@ msgstr "仅实时画面"
 #: src/lib/monitoring.ts
 msgid "Add a detector to start monitoring your cameras."
 msgstr "添加一个检测器，开始监控你的摄像头。"
-
-#: src/lib/monitoring.ts
-msgid "Runs separately"
-msgstr "独立运行"
-
-#: src/lib/monitoring.ts
-msgid "Detection is started and stopped outside this app, so its status is not shown here."
-msgstr "检测在此应用之外启动和停止，因此这里不显示其状态。"
 
 #: src/lib/monitoring.ts
 msgid "Stopping…"
@@ -183,23 +158,13 @@ msgstr "正在连接摄像头…"
 msgid "Preparing…"
 msgstr "正在准备…"
 
-#: src/lib/remote/llm.remote.ts
-msgid "Connection testing requires the desktop application. You can still save this connection."
-msgstr "测试连接需要桌面应用。你仍可以保存此连接。"
-
 #: src/lib/remote/installation-import.remote.ts
 msgid "Open the localhost dashboard on the computer running AI Detector to import its files."
 msgstr "请在运行 AI Detector 的电脑上打开 localhost 控制面板来导入其文件。"
 
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-settings.svelte
-#: src/lib/remote/camera.remote.ts
-#: src/lib/remote/camera.remote.ts
 #: src/lib/remote/identities.remote.ts
-#: src/lib/remote/identities.remote.ts
-#: src/lib/server/cameras/relocation.ts
-#: src/lib/server/configuration/camera-setup.ts
-#: src/lib/server/installation-import/metadata.ts
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Camera"
 msgstr "摄像头"
@@ -208,10 +173,6 @@ msgstr "摄像头"
 #: src/lib/remote/identities.remote.ts
 msgid "This preset is no longer available. Choose another preset."
 msgstr "此预设已不可用。请选择其他预设。"
-
-#: src/lib/remote/runtime.remote.ts
-msgid "Use the complete application download to start detection here."
-msgstr "请使用完整版应用下载，以便在这里启动检测。"
 
 #: src/lib/remote/settings.remote.ts
 msgid "Invalid JSON."
@@ -266,10 +227,6 @@ msgstr "检测器检查未能完成。请重试。"
 #: src/lib/server/detector-service.ts
 msgid "Storage is almost full ({0} GB free). Free space in Settings → Storage so recordings can continue."
 msgstr "存储空间快满了（剩余 {0} GB）。请在“设置 → 存储”中释放空间，以便继续录像。"
-
-#: src/lib/server/detector-service.ts
-msgid "This web server uses a separately managed detector. Download the complete application to start and stop it here."
-msgstr "此网页服务器使用单独管理的检测器。请下载完整应用，以便在这里启动和停止它。"
 
 #: src/lib/server/managed-detector.ts
 msgid "Ready to set up your camera."
@@ -399,12 +356,12 @@ msgstr "连接失败。"
 msgid "No recent camera frames. Waiting for the connection to recover."
 msgstr "最近没有摄像头画面。正在等待连接恢复。"
 
-#. 0: stale.label
+#. 0: stale.name
 #: src/lib/server/runtime-status.ts
 msgid "{0}: waiting for AI validation or delivery to finish."
 msgstr "{0}：正在等待 AI 复核或发送完成。"
 
-#. 0: stale.label
+#. 0: stale.name
 #: src/lib/server/runtime-status.ts
 msgid "{0}: processing has not completed recently."
 msgstr "{0}：最近没有完成处理。"
@@ -515,25 +472,9 @@ msgstr "已标记为误报"
 msgid "This recording is no longer available in AI Detector."
 msgstr "此录像在 AI Detector 中已不可用。"
 
-#: src/lib/server/cameras/archive-check.ts
-msgid "The recording location contains a file or linked folder. Choose a regular recording folder before testing it."
-msgstr "录像位置包含文件或链接的文件夹。测试前请选择一个普通的录像文件夹。"
-
-#: src/lib/server/cameras/archive-check.ts
-msgid "The recording location is invalid. Check the camera settings."
-msgstr "录像位置无效。请检查摄像头设置。"
-
 #: src/lib/server/cameras/connection.ts
 msgid "The camera software is missing. Repair or reinstall AI Detector and try again."
 msgstr "缺少摄像头软件。请修复或重新安装 AI Detector 后重试。"
-
-#: src/lib/server/cameras/archive-check.ts
-msgid "The test recording was saved but could not be played. Check the camera picture and try again."
-msgstr "测试录像已保存，但无法播放。请检查摄像头画面后重试。"
-
-#: src/lib/server/cameras/archive-check.ts
-msgid "The camera test recording is no longer available. Check its picture again."
-msgstr "摄像头测试录像已不可用。请重新检查其画面。"
 
 #: src/routes/recovery/+page.server.ts
 msgid "The saved settings could not be restored. Download diagnostics for help."
@@ -575,33 +516,9 @@ msgstr "无法连接到此摄像头。请检查是否已启用本地摄像头访
 msgid "The test recording could not be saved. Check that AI Detector’s data folder is writable, or repair the installation."
 msgstr "无法保存测试录像。请检查 AI Detector 的数据文件夹是否可写，或修复安装。"
 
-#: src/lib/server/configuration/advanced.ts
-msgid "Each AI connection needs a unique name."
-msgstr "每个 AI 连接都需要一个唯一的名称。"
-
-#: src/lib/server/configuration/camera-setup.ts
 #: src/lib/server/configuration/cameras.ts
-#: src/lib/server/configuration/cameras.ts
-#: src/lib/server/configuration/store.ts
-#: src/lib/server/configuration/store.ts
 msgid "This camera no longer exists."
 msgstr "此摄像头已不存在。"
-
-#: src/lib/server/configuration/camera-setup.ts
-msgid "Camera settings changed during the recording check. Check the recording location again."
-msgstr "录像检查期间摄像头设置已更改。请重新检查录像位置。"
-
-#: src/lib/server/configuration/camera-setup.ts
-msgid "Confirm the picture and check the recording location before finishing."
-msgstr "完成前请确认画面并检查录像位置。"
-
-#: src/lib/server/configuration/camera-setup.ts
-msgid "Monitoring has not been verified yet. Start monitoring and wait for the camera to process pictures before finishing."
-msgstr "监控尚未验证。请启动监控，等待摄像头处理画面后再完成。"
-
-#: src/lib/server/configuration/cameras.ts
-msgid "Camera identities are duplicated. Restore your camera settings from a backup."
-msgstr "摄像头标识重复。请从备份恢复摄像头设置。"
 
 #: src/lib/server/configuration/cameras.ts
 msgid "This camera is already saved. Edit it from Cameras."
@@ -623,20 +540,19 @@ msgstr "摄像头检查失败"
 msgid "Check the camera picture again before saving. The previous check has expired or the camera address changed."
 msgstr "保存前请重新检查摄像头画面。之前的检查已过期，或摄像头地址已更改。"
 
-#: src/lib/server/configuration/llms.ts
-#: src/lib/server/configuration/llms.ts
+#: src/lib/server/configuration/ai-connections.ts
+#: src/lib/server/configuration/ai-connections.ts
 msgid "This AI connection no longer exists."
 msgstr "此 AI 连接已不存在。"
 
-#: src/lib/server/configuration/llms.ts
+#: src/lib/server/configuration/ai-connections.ts
 msgid "An AI connection with this name already exists."
 msgstr "已存在同名 AI 连接。"
 
-#: src/lib/server/configuration/llms.ts
+#: src/lib/server/configuration/ai-connections.ts
 msgid "This connection is in use. Change its detectors before removing it."
 msgstr "此连接正在使用中。请先更改使用它的检测器，再将其移除。"
 
-#: src/lib/server/configuration/detectors.ts
 #: src/lib/server/configuration/detectors.ts
 msgid "This detector no longer exists."
 msgstr "此检测器已不存在。"
@@ -644,14 +560,6 @@ msgstr "此检测器已不存在。"
 #: src/lib/server/configuration/detectors.ts
 msgid "A detector with this name already exists."
 msgstr "已存在同名检测器。"
-
-#: src/lib/server/configuration/detectors.ts
-msgid "Choose an existing AI connection."
-msgstr "请选择一个现有的 AI 连接。"
-
-#: src/lib/server/configuration/detectors.ts
-msgid "Enter a question for AI verification."
-msgstr "请输入 AI 复核的问题。"
 
 #: src/lib/server/configuration/preset-files.ts
 msgid "A preset must contain a detector configuration."
@@ -697,18 +605,13 @@ msgstr "该摄像头通道已不可用。请重新连接并选择一个通道。
 msgid "The camera did not return a stream address."
 msgstr "摄像头未返回流地址。"
 
-#: src/lib/server/configuration/telegrams.ts
+#: src/lib/server/configuration/alerts.ts
 msgid "Confirm that you received the test alert before enabling new or changed connection details."
 msgstr "启用新的或已更改的连接信息前，请确认你已收到测试通知。"
 
-#: src/lib/server/configuration/phone-alarm.ts
-#: src/lib/server/configuration/telegrams.ts
+#: src/lib/server/configuration/alerts.ts
 msgid "A selected detector no longer exists."
 msgstr "所选的检测器已不存在。"
-
-#: src/lib/server/configuration/settings-files.ts
-msgid "A settings file is missing. Restore the last valid settings to continue."
-msgstr "缺少设置文件。请恢复最后一次有效的设置以继续。"
 
 #: src/lib/server/configuration/store.ts
 msgid "No previous valid settings are available."
@@ -717,10 +620,6 @@ msgstr "没有可用的旧版有效设置。"
 #: src/lib/server/configuration/store.ts
 msgid "This application already has a setup. Import into a new installation to avoid replacing your settings."
 msgstr "此应用已完成设置。请导入到新的安装中，以免替换你的设置。"
-
-#: src/lib/server/configuration/store.ts
-msgid "Add a camera before finishing setup."
-msgstr "完成设置前请添加一个摄像头。"
 
 #: src/lib/server/configuration/store.ts
 msgid "Settings changed since you opened the editor. Reload the saved settings before applying your changes."
@@ -761,15 +660,6 @@ msgstr "请选择位于新应用数据文件夹之外的旧安装。"
 #: src/lib/server/installation-import/configuration.ts
 msgid "Choose the old application folder containing config.json."
 msgstr "请选择包含 config.json 的旧应用文件夹。"
-
-#. 0: path.basename(file)
-#: src/lib/server/installation-import/configuration.ts
-msgid "{0} is not valid JSON. The original file has not been changed."
-msgstr "{0} 不是有效的 JSON。原始文件未被更改。"
-
-#: src/lib/server/installation-import/configuration.ts
-msgid "Removed the old strategy option, which the previous detector did not use."
-msgstr "已移除旧检测器未使用的旧 strategy 选项。"
 
 #. 0: value
 #: src/lib/server/installation-import/configuration.ts
@@ -861,10 +751,6 @@ msgid "Recordings could not be removed."
 msgstr "无法移除录像。"
 
 #: src/routes/(admin)/storage/+page.server.ts
-msgid "Cache cleanup requires the desktop application so monitoring can be checked."
-msgstr "清理缓存需要桌面应用，以便检查监控状态。"
-
-#: src/routes/(admin)/storage/+page.server.ts
 msgid "Prepared models and unused model downloads removed. Current source models were kept."
 msgstr "已移除准备好的模型和未使用的模型下载。当前的源模型已保留。"
 
@@ -876,18 +762,6 @@ msgstr "无法清除缓存。"
 #: src/routes/(admin)/cameras/pictures/+server.ts
 msgid "Camera not found."
 msgstr "未找到摄像头。"
-
-#: src/routes/(admin)/cameras/[id]/archive-check/+server.ts
-msgid "The recording check request was not valid."
-msgstr "录像检查请求无效。"
-
-#: src/routes/(admin)/cameras/[id]/archive-check/+server.ts
-msgid "This camera has no local recording destination to check."
-msgstr "此摄像头没有可检查的本地录像位置。"
-
-#: src/routes/(admin)/cameras/[id]/archive-check/+server.ts
-msgid "Check the camera picture again. The test recording has expired."
-msgstr "请重新检查摄像头画面。测试录像已过期。"
 
 #: src/routes/(admin)/camera-checks/[id]/picture.jpg/+server.ts
 msgid "This camera check has expired. Check the camera again."
@@ -912,10 +786,6 @@ msgstr "恢复未完成"
 #: src/routes/recovery/+page.svelte
 msgid "Restore saved settings"
 msgstr "恢复已保存的设置"
-
-#: src/routes/recovery/+page.svelte
-msgid "No valid recovery snapshot is available. Restore config.json and app.json from your settings backup, or ask for help using the diagnostics download."
-msgstr "没有可用的有效恢复快照。请从设置备份中恢复 config.json 和 app.json，或通过下载诊断信息寻求帮助。"
 
 #: src/lib/components/page-error.svelte
 #: src/routes/(admin)/logs/+page.svelte
@@ -957,13 +827,13 @@ msgstr "此设备的名称<0>（可选）</0>"
 msgid "Could not connect"
 msgstr "无法连接"
 
+#: src/lib/components/ai-connection-editor.svelte
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-picture.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
-#: src/lib/components/llm-connection-editor.svelte
 #: src/routes/pair/+page.svelte
 msgid "Connecting…"
 msgstr "正在连接…"
@@ -993,18 +863,9 @@ msgstr "<0/>恢复设置"
 msgid "Status is unavailable."
 msgstr "状态不可用。"
 
-#: src/lib/hooks/setup-verifier.svelte.ts
-msgid "This camera could not be checked. Try again."
-msgstr "无法检查此摄像头。请重试。"
-
-#: src/lib/hooks/setup-verifier.svelte.ts
-msgid "The recording check could not finish. Try again."
-msgstr "录像检查未能完成。请重试。"
-
 #: src/lib/components/app-sidebar.svelte
 #: src/lib/components/guided-header.svelte
 #: src/lib/components/mobile-header.svelte
-#: src/lib/phone-alarm.ts
 #: src/lib/server/identities-export.ts
 msgid "AI Detector"
 msgstr "AI Detector"
@@ -1094,7 +955,6 @@ msgstr "选择使用相同登录信息的摄像头。"
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-picture.svelte
 #: src/lib/components/monitoring-control.svelte
-#: src/lib/components/setup-finish.svelte
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Try again"
 msgstr "重试"
@@ -1134,12 +994,8 @@ msgstr "检查画面"
 msgid "Check the pictures"
 msgstr "检查画面"
 
-#: src/lib/components/camera-add.svelte
-msgid "Give each camera a name you’ll recognize. A short test recording is checked for you."
-msgstr "为每个摄像头起一个你认得出的名称。系统会自动检查一段简短的测试录像。"
-
 #. 0: camera.name
-#. 0: label || 'Camera'
+#. 0: name || 'Camera'
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-settings.svelte
 msgid "{0} connection preview"
@@ -1184,11 +1040,11 @@ msgstr "添加更多摄像头"
 msgid "Done"
 msgstr "完成"
 
+#: src/lib/components/ai-connection-editor.svelte
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/detector-editor.svelte
 #: src/lib/components/heartbeat-settings.svelte
-#: src/lib/components/llm-connection-editor.svelte
 #: src/lib/components/monitoring-control.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
@@ -1207,10 +1063,6 @@ msgstr "{0} 实时画面"
 #: src/lib/components/camera-picture.svelte
 msgid "The live picture is unavailable."
 msgstr "实时画面不可用。"
-
-#: src/lib/components/detector-verification.svelte
-msgid "Custom settings from JSON"
-msgstr "来自 JSON 的自定义设置"
 
 #: src/lib/components/detector-verification.svelte
 msgid "Check detections with"
@@ -1286,10 +1138,6 @@ msgid "Choose camera channel again"
 msgstr "重新选择摄像头通道"
 
 #: src/lib/components/camera-settings.svelte
-msgid "Reconnect camera"
-msgstr "重新连接摄像头"
-
-#: src/lib/components/camera-settings.svelte
 msgid "Keep current connection"
 msgstr "保留当前连接"
 
@@ -1318,13 +1166,13 @@ msgstr "保存更改"
 msgid "Change connection"
 msgstr "更改连接"
 
-#. 0: initial.label
-#. 0: originalLabel
-#. 0: connection.label
-#. 0: initial.label
+#. 0: connection.name
+#. 0: initial.name
+#. 0: opened.name
+#. 0: recipient.name
+#: src/lib/components/ai-connection-editor.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/detector-editor.svelte
-#: src/lib/components/llm-connection-editor.svelte
 #: src/lib/components/notification-editor.svelte
 msgid "Remove “{0}”?"
 msgstr "移除“{0}”？"
@@ -1396,14 +1244,10 @@ msgid "The preset could not be loaded."
 msgstr "无法加载预设。"
 
 #: src/lib/components/detector-editor.svelte
-msgid "Could not load the preset question."
-msgstr "无法加载预设问题。"
-
-#: src/lib/components/detector-editor.svelte
 msgid "Choose a preset for this detector."
 msgstr "请为此检测器选择一个预设。"
 
-#. 0: savedLabel
+#. 0: name
 #: src/lib/components/detector-editor.svelte
 msgid "Detector '{0}' saved."
 msgstr "检测器“{0}”已保存。"
@@ -1420,7 +1264,7 @@ msgstr "已恢复你未保存的选择。保存前请检查。"
 msgid "Monitoring presets are unavailable"
 msgstr "监控预设不可用"
 
-#. 0: presetWarning
+#. 0: warning
 #: src/lib/components/detector-editor.svelte
 msgid "{0} You can still edit and save the current configuration."
 msgstr "{0} 你仍可以编辑并保存当前配置。"
@@ -1656,10 +1500,6 @@ msgid "Saving restarts monitoring for a moment so the detector picks up the chan
 msgstr "保存时监控会短暂重启，以便检测器应用更改。"
 
 #: src/lib/components/heartbeat-settings.svelte
-msgid "Restart your detector after saving so it picks up the change."
-msgstr "保存后请重启检测器，以便应用更改。"
-
-#: src/lib/components/heartbeat-settings.svelte
 msgid "Save heartbeat"
 msgstr "保存心跳"
 
@@ -1706,77 +1546,65 @@ msgstr "无法加载编辑器。请重新加载此页面后重试。"
 msgid "Editor unavailable"
 msgstr "编辑器不可用"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Google Gemini"
 msgstr "Google Gemini"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Could not save this connection."
 msgstr "无法保存此连接。"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Could not remove this connection."
 msgstr "无法移除此连接。"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Connection name"
 msgstr "连接名称"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Open Google AI Studio and copy or create an API key. <0>Open Google AI Studio<0/></0>"
 msgstr "打开 Google AI Studio，复制或创建一个 API 密钥。<0>打开 Google AI Studio<0/></0>"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Paste the key below."
 msgstr "将密钥粘贴到下方。"
 
-#: src/lib/components/llm-connection-editor.svelte
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "API key"
 msgstr "API 密钥"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Kept on this computer. Clips of detected events are sent to Google to be checked."
 msgstr "保存在这台电脑上。检测到的事件片段会发送给 Google 进行检查。"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Google offers a limited free tier. Quotas and billing depend on your project. <0>Google’s pricing and data-use terms</0>."
 msgstr "Google 提供有限的免费额度。配额和计费取决于你的项目。<0>Google 的价格和数据使用条款</0>。"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "This connection uses custom settings. You can edit these in Advanced."
 msgstr "此连接使用自定义设置。你可以在“高级”中编辑。"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Open Advanced"
 msgstr "打开“高级”"
 
-#: src/lib/components/llm-connection-editor.svelte
-msgid "The key is checked with a test image before it is saved."
-msgstr "保存前会用一张测试图片检查密钥。"
-
-#: src/lib/components/llm-connection-editor.svelte
-msgid "Connection testing is available in the desktop application. Save settings here for your separate detector."
-msgstr "连接测试仅在桌面应用中可用。请在这里为你的独立检测器保存设置。"
-
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 #: src/lib/components/telegram-connection.svelte
 msgid "Connection needs attention"
 msgstr "连接需要处理"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Connect"
 msgstr "连接"
 
-#: src/lib/components/llm-connection-editor.svelte
-msgid "Save connection"
-msgstr "保存连接"
-
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Remove connection"
 msgstr "移除连接"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Remove this connection…"
 msgstr "移除此连接…"
 
@@ -1791,7 +1619,6 @@ msgid "Start monitoring"
 msgstr "开始监控"
 
 #: src/lib/components/monitoring-control.svelte
-#: src/lib/components/setup-finish.svelte
 msgid "Pause monitoring"
 msgstr "暂停监控"
 
@@ -1918,7 +1745,6 @@ msgid "Cameras"
 msgstr "摄像头"
 
 #: src/lib/components/setup-steps.svelte
-#: src/routes/(admin)/advanced/+page.svelte
 msgid "Detection"
 msgstr "检测"
 
@@ -1963,10 +1789,6 @@ msgid "How to create your Telegram bot"
 msgstr "如何创建 Telegram 机器人"
 
 #: src/lib/components/setup-finish.svelte
-msgid "Your progress could not be saved. Try again."
-msgstr "无法保存你的进度。请重试。"
-
-#: src/lib/components/setup-finish.svelte
 msgid "Could not start monitoring. Try again."
 msgstr "无法开始监控。请重试。"
 
@@ -1979,32 +1801,12 @@ msgid "Connection to the app was lost. Reconnecting…"
 msgstr "与应用的连接已断开。正在重新连接…"
 
 #: src/lib/components/setup-finish.svelte
-msgid "Checking the recording location…"
-msgstr "正在检查录像位置…"
-
-#: src/lib/components/setup-finish.svelte
-msgid "Checking the picture…"
-msgstr "正在检查画面…"
-
-#: src/lib/components/setup-finish.svelte
-msgid "Waiting to be checked…"
-msgstr "等待检查…"
-
-#: src/lib/components/setup-finish.svelte
-msgid "Open camera"
-msgstr "打开摄像头"
-
-#: src/lib/components/setup-finish.svelte
 msgid "No phone alerts. Recordings still appear in this app."
 msgstr "没有手机通知。录像仍会显示在此应用中。"
 
 #: src/lib/components/setup-finish.svelte
 msgid "Add phone alerts"
 msgstr "添加手机通知"
-
-#: src/lib/components/setup-finish.svelte
-msgid "Detection runs separately from this app. Restart your detector so it uses these settings."
-msgstr "检测独立于此应用运行。请重启检测器，使其使用这些设置。"
 
 #: src/lib/components/setup-finish.svelte
 msgid "Setup needs attention"
@@ -2021,14 +1823,6 @@ msgstr "打开摄像头"
 #: src/lib/components/setup-finish.svelte
 msgid "Starting monitoring…"
 msgstr "正在开始监控…"
-
-#: src/lib/components/setup-finish.svelte
-msgid "Finishing…"
-msgstr "正在完成…"
-
-#: src/lib/components/setup-finish.svelte
-msgid "Finish setup"
-msgstr "完成设置"
 
 #: src/lib/components/telegram-connection.svelte
 msgid "Open Telegram"
@@ -2096,7 +1890,7 @@ msgstr "取消连接"
 msgid "Use bot from"
 msgstr "使用以下来源的机器人"
 
-#. 0: bots[0].label
+#. 0: bots[0].name
 #: src/lib/components/telegram-connection.svelte
 msgid "Using the Telegram bot you set up for {0}."
 msgstr "正在使用你为 {0} 设置的 Telegram 机器人。"
@@ -2211,15 +2005,6 @@ msgid "Enter valid JSON."
 msgstr "请输入有效的 JSON。"
 
 #: src/routes/(admin)/advanced/+page.svelte
-msgid "AI connections"
-msgstr "AI 连接"
-
-#: src/routes/(admin)/advanced/+page.svelte
-msgid "Shared AI connections in app.json. Use a LiteLLM model name, API key, optional URL and headers. Changes apply to assigned detectors. Unassign a connection before removing or renaming it here."
-msgstr "app.json 中的共享 AI 连接。使用 LiteLLM 模型名称、API 密钥，以及可选的 URL 和请求头。更改会应用到已分配的检测器。在这里移除或重命名连接前，请先取消其分配。"
-
-#: src/routes/(admin)/advanced/+page.svelte
-#: src/routes/(admin)/advanced/+page.svelte
 msgid "Discard unsaved JSON changes?"
 msgstr "放弃未保存的 JSON 更改？"
 
@@ -2237,10 +2022,6 @@ msgstr "设置已保存。"
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Could not save settings."
 msgstr "无法保存设置。"
-
-#: src/routes/(admin)/advanced/+page.svelte
-msgid "Settings file"
-msgstr "设置文件"
 
 #: src/lib/components/json-editor.svelte
 msgid "Advanced settings JSON"
@@ -2504,7 +2285,7 @@ msgstr "最后画面 {0}"
 msgid "Technical details <0>For troubleshooting</0>"
 msgstr "技术详情<0>用于排查问题</0>"
 
-#. 0: backend.label
+#. 0: backend.detector
 #: src/routes/(admin)/status/+page.svelte
 msgid "{0} runs on"
 msgstr "{0} 运行于"
@@ -2542,10 +2323,6 @@ msgid "Pick a preset and the cameras it should watch. You can add more detectors
 msgstr "选择一个预设以及它要监控的摄像头。之后你可以添加更多检测器。"
 
 #: src/routes/(admin)/setup/+page.svelte
-msgid "Each camera is checked once. Monitoring then keeps running in the background, also when this page is closed."
-msgstr "每个摄像头会检查一次。之后监控会在后台持续运行，即使关闭此页面也是如此。"
-
-#: src/routes/(admin)/setup/+page.svelte
 msgid "Set up · AI Detector"
 msgstr "设置 · AI Detector"
 
@@ -2566,12 +2343,8 @@ msgstr "<0/>添加更多摄像头"
 msgid "Skip — use the cameras for live viewing only"
 msgstr "跳过：摄像头仅用于实时观看"
 
-#: src/lib/cameras.ts
-msgid "Custom source"
-msgstr "自定义来源"
-
-#. 0: meta.label
-#. 0: meta.label
+#. 0: name
+#. 0: name
 #: src/routes/(admin)/detectors/+page.svelte
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Edit {0}"
@@ -2596,7 +2369,7 @@ msgstr "通知"
 msgid "<0/>Add recipient"
 msgstr "<0/>添加接收者"
 
-#. 0: assigned.join(', ')
+#. 0: alerting
 #: src/routes/(admin)/notifications/+page.svelte
 msgid "Alerts from {0}"
 msgstr "来自 {0} 的通知"
@@ -2675,7 +2448,7 @@ msgstr "检测器会监控你选择的摄像头，录下看到的内容，并通
 msgid "<0/>Add detector"
 msgstr "<0/>添加检测器"
 
-#. 0: recipients.map(({ label }) => label).join(', ')
+#. 0: people.join(', ')
 #: src/routes/(admin)/detectors/+page.svelte
 msgid "<0/> Alerts to {0}"
 msgstr "<0/> 通知发送给 {0}"
@@ -2684,12 +2457,12 @@ msgstr "<0/> 通知发送给 {0}"
 msgid "No phone alerts"
 msgstr "没有手机通知"
 
-#. 0: unwatched[0].label
+#. 0: unwatched[0].name
 #: src/routes/(admin)/detectors/+page.svelte
 msgid "{0} is not watched by a detector, so it is for live viewing only."
 msgstr "{0} 未被任何检测器监控，因此仅用于实时观看。"
 
-#. 0: unwatched.map((camera) => camera.label).join(', ')
+#. 0: unwatched.map(({ name }) => name).join(', ')
 #: src/routes/(admin)/detectors/+page.svelte
 msgid "{0} are not watched by a detector, so they are for live viewing only."
 msgstr "{0} 未被任何检测器监控，因此仅用于实时观看。"
@@ -2775,7 +2548,7 @@ msgstr "在发送通知前，AI 模型会查看每个片段并过滤误报。它
 msgid "<0/>Add connection"
 msgstr "<0/>添加连接"
 
-#. 0: assigned.map(({ meta }) => meta.label).join(', ')
+#. 0: assigned.map(({ name }) => name).join(', ')
 #: src/routes/(admin)/validator/+page.svelte
 msgid "Checks {0}"
 msgstr "复核 {0}"
@@ -2855,7 +2628,7 @@ msgstr "清除模型缓存"
 msgid "<0/>Add camera"
 msgstr "<0/>添加摄像头"
 
-#. 0: camera.label
+#. 0: camera.name
 #: src/routes/(admin)/streams/+page.svelte
 msgid "Open {0}"
 msgstr "打开 {0}"
@@ -2908,8 +2681,8 @@ msgstr "此摄像头仅用于实时观看。将其添加到检测器即可录制
 msgid "Detectors on this camera"
 msgstr "此摄像头上的检测器"
 
-#. 0: alerts.join(', ')
-#. 0: camera.alerts.join(', ')
+#. 0: people.join(', ')
+#. 0: people.join(', ')
 #: src/lib/components/setup-finish.svelte
 #: src/routes/(admin)/streams/[id]/+page.svelte
 msgid "Alerts go to {0}."
@@ -3151,41 +2924,9 @@ msgstr "以 JSON 编辑阈值、提示词和检测引擎。"
 msgid "Recent activity and a diagnostics download for support."
 msgstr "最近的活动，以及供技术支持使用的诊断信息下载。"
 
-#: src/lib/schema.ts
+#: src/lib/configuration.ts
 msgid "Camera connection details must not contain login details or access tokens."
 msgstr "摄像头连接信息中不得包含登录信息或访问令牌。"
-
-#: src/lib/schema.ts
-msgid "Enter a valid header name."
-msgstr "请输入有效的请求头名称。"
-
-#: src/lib/schema.ts
-msgid "Use a single-line header value."
-msgstr "请使用单行的请求头值。"
-
-#: src/lib/schema.ts
-msgid "Enter a model name."
-msgstr "请输入模型名称。"
-
-#: src/lib/schema.ts
-msgid "Enter a model name, without spaces or a trailing slash."
-msgstr "请输入模型名称，不要包含空格或结尾斜杠。"
-
-#: src/lib/schema.ts
-msgid "Enter a connection name."
-msgstr "请输入连接名称。"
-
-#: src/lib/schema.ts
-msgid "Enter at least one model."
-msgstr "请至少输入一个模型。"
-
-#: src/lib/schema.ts
-msgid "Use an HTTP or HTTPS API URL."
-msgstr "请使用 HTTP 或 HTTPS 的 API 地址。"
-
-#: src/lib/schema.ts
-msgid "Each header name must be unique."
-msgstr "每个请求头名称必须唯一。"
 
 #: src/lib/server/telegram-pairing.ts
 msgid "This Telegram connection link expired. Create a new link and open it in Telegram."
@@ -3256,19 +2997,6 @@ msgstr "正在调用已保存的地址"
 #: src/routes/pair/+page.svelte
 msgid "Example: My phone"
 msgstr "示例：我的手机"
-
-#: src/lib/components/setup-finish.svelte
-msgid "Picture and recording location checked"
-msgstr "画面和录像位置已检查"
-
-#: src/lib/components/setup-finish.svelte
-msgid "Picture checked"
-msgstr "画面已检查"
-
-#. 0: meta.llmConnection
-#: src/routes/(admin)/detectors/+page.svelte
-msgid "Checked by {0}"
-msgstr "由 {0} 检查"
 
 #. 0: amount
 #: src/lib/format.ts
@@ -3353,10 +3081,6 @@ msgstr "主屏幕"
 #: src/routes/(admin)/settings/+page.svelte
 msgid "Open AI Detector with one tap from this device’s home screen."
 msgstr "在此设备的主屏幕上一点即可打开 AI Detector。"
-
-#: src/lib/schema.ts
-msgid "Enter a time such as 22:00."
-msgstr "请输入时间，例如 22:00。"
 
 #: src/lib/server/recording-export.ts
 msgid ""
@@ -3466,10 +3190,6 @@ msgstr "最近 24 小时"
 msgid "Last 7 days"
 msgstr "最近 7 天"
 
-#: src/routes/(admin)/streams/camera-history.svelte
-msgid "This installation runs its detector separately, so it does not know when cameras were watched. Recordings are shown."
-msgstr "此安装的检测器是单独运行的，因此无法得知摄像头何时被监控。下面显示的是录像。"
-
 #. 0: duration(watched)
 #: src/routes/(admin)/streams/camera-history.svelte
 msgid "Watched {0}"
@@ -3496,10 +3216,6 @@ msgstr "自动更新"
 #: src/lib/components/detector-editor.svelte
 msgid "When a newer model is published for this preset, this detector takes it by itself, at start and once a day."
 msgstr "当此预设发布新模型时，此检测器会在启动时以及每天一次自动采用新模型。"
-
-#: src/routes/(admin)/advanced/+page.svelte
-msgid "Everything in config.json: each detector’s model, prompts, thresholds and recording options, plus health and onnx for the whole installation. Saving applies the changes to active monitoring."
-msgstr "config.json 中的所有内容：每个检测器的模型、提示词、阈值和录像选项，以及整个安装的 health 和 onnx。保存后更改会应用到正在运行的监控。"
 
 #: src/lib/server/runtime-status.ts
 msgid "A recording could not be saved. Check free disk space and the storage folder."
@@ -3543,26 +3259,18 @@ msgstr ""
 msgid "{0} MB"
 msgstr "{0} MB"
 
-#: src/lib/server/configuration/telegrams.ts
-#: src/lib/server/configuration/telegrams.ts
+#: src/lib/server/configuration/alerts.ts
+#: src/lib/server/configuration/alerts.ts
 msgid "This recipient no longer exists."
 msgstr "此接收者已不存在。"
 
-#: src/lib/server/configuration/telegrams.ts
+#: src/lib/server/configuration/alerts.ts
 msgid "This recipient or name already exists."
 msgstr "此接收者或名称已存在。"
 
 #: src/lib/components/detector-editor.svelte
 msgid "Choose a preset. It supplies everything needed to recognize that kind of event."
 msgstr "请选择一个预设。它提供识别此类事件所需的一切。"
-
-#: src/lib/components/setup-finish.svelte
-msgid "Waiting for the first analyzed picture…"
-msgstr "正在等待第一张分析后的画面…"
-
-#: src/lib/components/setup-finish.svelte
-msgid "· Live view only"
-msgstr "· 仅实时画面"
 
 #: src/lib/server/managed-detector.ts
 msgid "The detector stopped responding. Restarting monitoring…"
@@ -3600,10 +3308,6 @@ msgstr "模式"
 msgid "Default"
 msgstr "默认"
 
-#: src/lib/server/configuration/preset-files.ts
-msgid "Telegram settings in a preset leave out token, chat and quiet: each recipient has its own."
-msgstr "预设中的 Telegram 设置不包含 token、chat 和 quiet：每个接收者都有自己的设置。"
-
 #: src/lib/components/detector-editor.svelte
 msgid "Send a Telegram message with the footage when this detector sees something."
 msgstr "当此检测器发现情况时，发送一条附带画面的 Telegram 消息。"
@@ -3630,14 +3334,6 @@ msgid "AI check <0>(optional)</0>"
 msgstr "AI 复核<0>（可选）</0>"
 
 #: src/lib/components/detector-editor.svelte
-msgid "Choose a preset to use its AI check question."
-msgstr "选择一个预设以使用其 AI 复核问题。"
-
-#: src/lib/components/detector-editor.svelte
-msgid "Choose a preset that supplies an AI check question."
-msgstr "请选择一个提供 AI 复核问题的预设。"
-
-#: src/lib/components/detector-editor.svelte
 msgid "The detector could not be removed."
 msgstr "无法移除检测器。"
 
@@ -3649,26 +3345,17 @@ msgstr "移除此检测器…"
 msgid "Remove detector"
 msgstr "移除检测器"
 
-#. 0: canTest ? 'The key is checked with a test image before it is saved.' \\: 'Connection testing is available in the desktop application. Save settings here for your separate detector.'
-#: src/lib/components/llm-connection-editor.svelte
-msgid "{0} Detectors waiting for an AI check start using this connection. You can turn it off for each detector."
-msgstr "{0} 等待 AI 复核的检测器将开始使用此连接。你可以为每个检测器单独关闭它。"
-
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "A detector that uses this connection must be given another one, or none, first."
 msgstr "必须先为使用此连接的检测器指定其他连接，或不使用连接。"
 
-#: src/lib/components/llm-connection-editor.svelte
+#: src/lib/components/ai-connection-editor.svelte
 msgid "Keep connection"
 msgstr "保留连接"
 
 #: src/routes/(admin)/detections/+page.svelte
 msgid "When a detector sees something, the recording appears here and stays until you remove it."
 msgstr "当检测器发现情况时，录像会显示在这里，并一直保留到你将其移除。"
-
-#: src/routes/(admin)/detectors/+page.svelte
-msgid "Checked with custom settings"
-msgstr "已使用自定义设置检查"
 
 #: src/routes/(admin)/validator/+page.svelte
 msgid "Turn the AI check on or off for each detector under <0>Detectors</0>."
@@ -3680,11 +3367,8 @@ msgstr "未连接 AI 复核"
 
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/notifications/add/+page.svelte
-#: src/routes/(admin)/validator/add/+page.svelte
-msgid "It may have been removed or renamed."
-msgstr "它可能已被移除或重命名。"
-
 #: src/routes/(admin)/streams/[id]/+page.svelte
+#: src/routes/(admin)/validator/add/+page.svelte
 msgid "It may have been removed."
 msgstr "它可能已被移除。"
 
@@ -3692,31 +3376,29 @@ msgstr "它可能已被移除。"
 msgid "Camera notifications could not be saved. Try again."
 msgstr "无法保存摄像头通知。请重试。"
 
-#. 0: app.telegrams.length + 1
+#. 0: number
 #: src/lib/configuration.ts
 msgid "Telegram {0}"
 msgstr "Telegram {0}"
 
-#. 0: file; 1: fields
-#: src/lib/server/installation-import/configuration.ts
+#. 0: name; 1: [...fields].join(', ')
+#: src/lib/server/configuration/version-1-0.ts
 msgid "Check {0}: {1}. These settings are invalid or missing."
 msgstr "请检查 {0}：{1}。这些设置无效或缺失。"
 
-#: src/lib/server/installation-import/metadata.ts
+#: src/lib/configuration.ts
 msgid "Detector"
 msgstr "检测器"
 
-#: src/lib/server/installation-import/metadata.ts
+#: src/lib/configuration.ts
+#: src/lib/server/configuration/version-1-0.ts
 msgid "Telegram"
 msgstr "Telegram"
 
-#: src/lib/server/installation-import/metadata.ts
+#: src/lib/configuration.ts
+#: src/lib/server/configuration/version-1-0.ts
 msgid "AI connection"
 msgstr "AI 连接"
-
-#: src/lib/server/installation-import/metadata.ts
-msgid "Filled in missing names and ignored empty optional settings in app.json."
-msgstr "已补全 app.json 中缺失的名称，并忽略了空的可选设置。"
 
 #: src/lib/individuals.ts
 msgid "Enter a name or number."
@@ -3818,7 +3500,7 @@ msgstr "它的图片已被删除。请等待方框再次显示它。"
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "点按画面中的一个个体，说明它是谁。它出现几秒后即可命名。"
 
-#. 0: label; 1: move.host
+#. 0: camera.name; 1: host
 #: src/lib/server/cameras/relocation.ts
 msgid "{0} got a new network address ({1}) and is watched there again."
 msgstr "{0} 获得了新的网络地址（{1}），已在新地址上恢复监控。"
@@ -3839,12 +3521,13 @@ msgstr "无法访问 ntfy。请检查这台电脑的网络连接。"
 msgid "Test alarm. This is how a detection sounds."
 msgstr "测试警报。检测到情况时就是这个声音。"
 
+#: src/lib/server/runtime-status.ts
 #: src/routes/(admin)/notifications/+page.svelte
 #: src/routes/(admin)/notifications/alarm/+page.svelte
 msgid "Phone alarm"
 msgstr "手机警报"
 
-#. 0: alarm.detectorLabels.join(', ')
+#. 0: ringing
 #: src/routes/(admin)/notifications/+page.svelte
 msgid "Rings for {0}"
 msgstr "响铃对象：{0}"
@@ -4056,7 +3739,7 @@ msgstr "画面的一部分"
 msgid "Whole picture"
 msgstr "整个画面"
 
-#. 0: camera.label
+#. 0: camera.name
 #: src/lib/components/detection-area.svelte
 msgid "Detection area · {0}"
 msgstr "检测区域 · {0}"
@@ -4207,10 +3890,6 @@ msgstr "Agrigate 已不再识别这个地点。"
 msgid "Agrigate knows no place yet."
 msgstr "Agrigate 还没有发现任何地点。"
 
-#: src/lib/server/configuration/preset-files.ts
-msgid "An identity preset leaves out Agrigate: its address, token and places are each installation’s own."
-msgstr "身份预设不包含 Agrigate：它的地址、令牌和地点属于每个安装自己。"
-
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Own settings"
 msgstr "自有设置"
@@ -4226,10 +3905,6 @@ msgstr "目前还没有模型识别它们。只要摄像头还在跟踪，个体
 #: src/lib/components/live-naming.svelte
 msgid "Give it a name or number."
 msgstr "为它命名或编号。"
-
-#: src/lib/server/configuration/detectors.ts
-msgid "Identities follow individuals with this detector. Turn identities off to remove it."
-msgstr "身份功能用此检测器跟踪个体。要删除它，请先关闭身份功能。"
 
 #: src/lib/server/configuration/followed-presets.ts
 msgid "Choose at least one camera."
@@ -4269,7 +3944,6 @@ msgid "Has identified nobody yet."
 msgstr "尚未识别任何个体。"
 
 #: src/lib/remote/identities.remote.ts
-#: src/lib/remote/identities.remote.ts
 msgid "The models of this preset cannot be downloaded now. Try again later."
 msgstr "此预设的模型目前无法下载。请稍后再试。"
 
@@ -4289,7 +3963,7 @@ msgstr "没有个体被跟踪或识别。"
 msgid "There is no preset to turn on yet."
 msgstr "还没有可开启的预设。"
 
-#. 0: watching.map((camera) => camera.label).join(', ')
+#. 0: watching.map(({ name }) => name).join(', ')
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Followed on {0}"
 msgstr "跟踪的摄像头：{0}"
@@ -4376,7 +4050,7 @@ msgstr "从机器人本身读取。"
 msgid "Read from {0}."
 msgstr "从 {0} 读取。"
 
-#. 0: camera.label; 1: tally.named; 2: tally.left
+#. 0: camera.name; 1: tally.named; 2: tally.left
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Named on {0}: {1} of the last {2} that left."
 msgstr "在 {0} 上已命名：最近离开的 {2} 个中的 {1} 个。"
@@ -4473,7 +4147,7 @@ msgstr "移除名称"
 msgid "Find by name or number"
 msgstr "按名称或编号查找"
 
-#. 0: here.label
+#. 0: here.name
 #: src/routes/(admin)/identities/named-identities.svelte
 msgid "On {0} now"
 msgstr "当前在 {0}"
@@ -4482,7 +4156,7 @@ msgstr "当前在 {0}"
 msgid "No matching identities."
 msgstr "没有匹配的个体。"
 
-#. 0: camera.label
+#. 0: camera.name
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Few names on {0}. The camera or exit point may have moved."
 msgstr "摄像头 {0} 标注较少，摄像头或出口位置可能已移动。"
@@ -4586,17 +4260,17 @@ msgstr "身份提供方知道谁在某个地点，例如挤奶机器人或饲喂
 msgid "Not used yet. Choose the camera that sees individuals come out of it."
 msgstr "尚未使用。请选择能看到个体从这里出来的摄像头。"
 
-#. 0: camera.label
+#. 0: camera.name
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "{0}: marked by you"
 msgstr "{0}：已由您标出"
 
-#. 0: camera.label
+#. 0: camera.name
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "{0}: found by itself"
 msgstr "{0}：已自动找到"
 
-#. 0: camera.label; 1: plural(counted, ['# let-out', '# let-outs'])
+#. 0: camera.name; 1: plural(counted, ['# let-out', '# let-outs'])
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "{0}: looking, {1} so far"
 msgstr "{0}：正在查找，目前已计 {1}"
@@ -4672,3 +4346,50 @@ msgstr "无法保存更改。请重试。"
 #: src/lib/components/barn-map.svelte
 msgid "The floor that these cameras see, from above"
 msgstr "这些摄像头所见的地面俯视图"
+
+#: src/lib/configuration.ts
+msgid "Two cameras have the same address."
+msgstr "两个摄像头的地址相同。"
+
+#. 0: name; 1: missing.join(', ')
+#: src/lib/configuration.ts
+msgid "Detector “{0}” uses something that is not set up: {1}."
+msgstr "检测器“{0}”使用了尚未设置的内容：{1}。"
+
+#. 0: number
+#: src/lib/configuration.ts
+msgid "AI connection {0}"
+msgstr "AI 连接 {0}"
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "Telegram settings in a preset leave out the recipient."
+msgstr "预设中的 Telegram 设置不包含接收者。"
+
+#: src/lib/server/configuration/settings-files.ts
+msgid "The settings file is missing. Restore the last valid settings to continue."
+msgstr "缺少设置文件。请恢复最后一次有效的设置以继续。"
+
+#: src/lib/components/ai-connection-editor.svelte
+msgid "The key is checked with a test image before it is saved. Detectors waiting for an AI check start using this connection. You can turn it off for each detector."
+msgstr "保存前会用一张测试图片检查密钥。等待 AI 复核的检测器将开始使用此连接。你可以为每个检测器单独关闭它。"
+
+#: src/lib/components/camera-add.svelte
+msgid "Give each camera a name you’ll recognize."
+msgstr "为每个摄像头起一个你认得出的名称。"
+
+#: src/lib/components/setup-finish.svelte
+msgid "Rings the phone alarm"
+msgstr "触发手机警报"
+
+#: src/routes/recovery/+page.svelte
+msgid "No valid recovery snapshot is available. Restore config.json from your settings backup, or ask for help using the diagnostics download."
+msgstr "没有可用的有效恢复快照。请从设置备份中恢复 config.json，或通过下载诊断信息寻求帮助。"
+
+#. 0: check.name
+#: src/routes/(admin)/detectors/+page.svelte
+msgid "<0/> Checked by {0}"
+msgstr "<0/> 由 {0} 检查"
+
+#: src/routes/(admin)/setup/+page.svelte
+msgid "Monitoring keeps running in the background, also when this page is closed."
+msgstr "监控会在后台持续运行，即使关闭此页面也是如此。"

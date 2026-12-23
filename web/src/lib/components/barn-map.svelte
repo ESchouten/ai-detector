@@ -12,7 +12,7 @@
 		type Point,
 		type Whereabouts
 	} from '$lib/barn-map';
-	import { detectionBoxLabel, type CameraOverlayFrame } from '$lib/live-preview';
+	import { detectionBoxLabel, type LivePreviewFrame } from '$lib/live-preview';
 	import { overlays } from './camera-detections.svelte';
 	// The floor that several cameras share, seen from above, with who is where on it now.
 	let {
@@ -33,7 +33,7 @@
 	const ids = $derived(map.cameras.map(({ id }) => id).join(' '));
 
 	$effect(() => {
-		const frames: Record<string, CameraOverlayFrame[]> = {};
+		const frames: Record<string, LivePreviewFrame[]> = {};
 		const releases = ids
 			.split(' ')
 			.map((id) => overlays.subscribe(id, (value) => (frames[id] = value)));
@@ -92,14 +92,14 @@
 				{@render sign(DoorOpen, name)}
 			</div>
 		{/each}
-		{#each map.cameras as { id, label, view } (id)}
+		{#each map.cameras as { id, name, view } (id)}
 			<a
 				href={resolve(`/streams/${encodeURIComponent(id)}`)}
 				class="absolute -translate-1/2"
 				style:left={across(view.x)}
 				style:top={down(view.y)}
 			>
-				{@render sign(Cctv, label)}
+				{@render sign(Cctv, name)}
 			</a>
 		{/each}
 		{#each everyone as { key, name, at, box, facing } (key)}

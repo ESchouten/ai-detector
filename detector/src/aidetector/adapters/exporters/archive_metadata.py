@@ -4,7 +4,6 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from aidetector.application.ports import camera_id
 from aidetector.contract.recordings import (
     CandidateMetadata,
     CropMetadata,
@@ -25,7 +24,7 @@ def event_metadata(result: EventResult, timestamp: str) -> EventMetadata:
     return EventMetadata(
         timestamp=timestamp,
         event_id=result.id,
-        camera=camera_id(event.source),
+        camera=event.camera,
         validated=result.validation.validated,
         confidence=best.score,
         confidences=dict(best.confidence),

@@ -12,29 +12,32 @@ import { temporaryDirectory } from './support/files.ts';
 test('support bundles include rotated, TensorRT and Windows ML logs while redacting saved credentials and excluding recordings', async (t) => {
 	const directory = await temporaryDirectory(t, 'detector-diagnostics-');
 	await writeJson(path.join(directory, 'config.json'), {
-		detectors: [
-			{
-				source: 'rtsp://farmer:camera-secret@192.168.1.2/feed',
-				areas: { 'rtsp://farmer:camera-secret@192.168.1.2/feed': [[0, 0]] },
-				vlm: {
-					key: 'vision-secret',
-					url: 'https://vision.example/v1',
-					headers: { Authorization: 'Bearer header-secret' }
-				},
-				exporters: { webhook: [{ url: 'https://ntfy.sh/alarm-secret' }] }
+		cameras: { barn: { source: 'rtsp://farmer:camera-secret@192.168.1.2/feed' } },
+		// Someone without a name in Telegram is named by the chat.
+		recipients: {
+			'recipient-1': { name: '1234567890', token: 'telegram-secret', chat: '1234567890' }
+		},
+		ai_connections: {
+			'connection-1': {
+				name: 'Vision',
+				key: 'vision-secret',
+				url: 'https://vision.example/v1',
+				headers: { Authorization: 'Bearer header-secret' }
 			}
-		],
+		},
+		alarm: { topic: 'alarm-secret' },
+		detectors: {
+			'detector-1': { exporters: { webhook: [{ url: 'https://hooks.example/hook-secret' }] } }
+		},
 		health: { url: 'https://ping.example/health-secret' }
 	});
 	await writeJson(path.join(directory, 'app.json'), {
-		telegrams: [{ label: '1234567890', token: 'telegram-secret', chat: '1234567890' }],
-		devices: [{ name: 'Private phone', hash: 'device-access-hash' }],
-		phoneAlarm: { topic: 'alarm-secret' }
+		devices: [{ name: 'Private phone', hash: 'device-access-hash' }]
 	});
 	await mkdir(path.join(directory, 'logs'));
 	await writeFile(
 		path.join(directory, 'logs', 'detector.log.1'),
-		'vision-secret telegram-secret Bearer header-secret rtsp://farmer:camera-secret@192.168.1.2/feed chat 1234567890 https://ping.example/health-secret https://ntfy.sh/alarm-secret'
+		'vision-secret telegram-secret Bearer header-secret rtsp://farmer:camera-secret@192.168.1.2/feed chat 1234567890 https://ping.example/health-secret https://ntfy.sh/alarm-secret https://hooks.example/hook-secret'
 	);
 	const build = path.join(directory, 'models', 'prepared', 'tensorrt', 'a'.repeat(64));
 	await mkdir(build, { recursive: true });
@@ -75,6 +78,7 @@ test('support bundles include rotated, TensorRT and Windows ML logs while redact
 		'1234567890',
 		'health-secret',
 		'alarm-secret',
+		'hook-secret',
 		'device-access-hash',
 		'Private phone',
 		'secret.json'
@@ -88,13 +92,13 @@ test('the system details stay valid JSON when a camera is named by its own addre
 	const directory = await temporaryDirectory(t, 'detector-diagnostics-');
 	const files = [];
 	for await (const file of diagnosticFiles(directory, {
-		cameras: [{ label: 'rtsp://farmer:camera-secret@192.168.1.2/stream_sub', state: 'online' }]
+		cameras: [{ name: 'rtsp://farmer:camera-secret@192.168.1.2/stream_sub', state: 'online' }]
 	}))
 		files.push(file);
 	const system = files.find((file) => file.name === 'system.json');
 	assert.ok(system && 'content' in system);
 	assert.deepEqual(JSON.parse(system.content).runtime.cameras, [
-		{ label: 'rtsp://***:***@192.168.1.2/stream_sub', state: 'online' }
+		{ name: 'rtsp://***:***@192.168.1.2/stream_sub', state: 'online' }
 	]);
 });
 

@@ -11,7 +11,7 @@ import {
 	recordingCleanup,
 	removeRecordings
 } from '../src/lib/server/storage.ts';
-import { cowIndividuals, readerRules } from './support/configuration.ts';
+import { cowIndividuals, readerRules, settings } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
 
 test('recording cleanup requires an unchanged preview and preserves recent and unfinished events', async (t) => {
@@ -60,20 +60,16 @@ test('model cleanup removes prepared and unused downloads while keeping referenc
 	await writeFile(path.join(directory, 'models', 'yolo.pt'), 'weights');
 	const base = cowIndividuals({
 		model: reidUrl,
-		providers: {
-			readers: {
-				'ear-tag': {
-					finder: finderUrl,
-					reader: readerUrl,
-					...readerRules
-				}
-			}
-		}
+		readers: { 'ear-tag': { finder: finderUrl, reader: readerUrl, ...readerRules } }
 	});
-	await clearModelCache(directory, {
-		detectors: [{ detection: { source: ['0'] }, yolo: { model: detUrl } }],
-		individuals: { ...base, pictures: { ...base.pictures, model: likenessUrl } }
-	});
+	await clearModelCache(
+		directory,
+		settings({
+			cameras: { barn: { source: '0' } },
+			detectors: { activity: { cameras: { barn: {} }, yolo: { model: detUrl } } },
+			individuals: { ...base, pictures: { ...base.pictures, model: likenessUrl } }
+		})
+	);
 	assert.deepEqual(
 		(await readdir(path.join(directory, 'models'))).sort(),
 		[...keptHashes, 'custom', 'yolo.pt'].sort()

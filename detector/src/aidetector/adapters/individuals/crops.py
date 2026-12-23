@@ -14,7 +14,7 @@ from numpy.typing import NDArray
 
 from aidetector.adapters.media.images import observation_image
 from aidetector.application.ports import IdentificationUnavailable
-from aidetector.configuration import VisitConfig
+from aidetector.configuration.individuals import VisitConfig
 from aidetector.contract.individuals import SightingFile
 from aidetector.domain.models import BoundingBox, Observation
 

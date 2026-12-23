@@ -9,14 +9,9 @@ export { CameraConnectionError } from './connection.ts';
 
 export const cameraChecks = new CameraChecks(path.join(DATA_DIRECTORY, '.camera-checks'));
 
-/** FFmpeg, which reads the cameras and plays their test recordings. */
-export async function cameraSoftware(): Promise<string> {
+/** Takes a picture of the camera at this address, to see and then save it. */
+export async function connectCamera(source: string, signal?: AbortSignal) {
 	const executable = await getFfmpegPathWithFallback();
 	if (!executable) throw cameraSoftwareMissing();
-	return executable;
-}
-
-export async function connectCamera(source: string, signal?: AbortSignal) {
-	const executable = await cameraSoftware();
 	return cameraChecks.check(cameraStream(source), executable, signal);
 }

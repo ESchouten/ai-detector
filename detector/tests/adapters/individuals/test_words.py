@@ -10,7 +10,7 @@ from aidetector.adapters.individuals import tracking as tracking_module
 from aidetector.adapters.individuals.exits import ExitFinder
 from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.adapters.individuals.tracking import TrackIdentifier
-from aidetector.configuration import DepartureConfig, FindingConfig
+from aidetector.configuration.individuals import DepartureConfig, FindingConfig
 from aidetector.contract.individuals import Finding, ReadsFile
 from tests.adapters.individuals.helpers import (
     FADED,
@@ -34,7 +34,7 @@ from tests.adapters.individuals.helpers import (
 )
 from tests.support.individuals import cow
 
-DEPARTURE = DepartureConfig(**cow()["providers"]["departure"])
+DEPARTURE = DepartureConfig(**cow()["places"]["departure"])
 # A robot's exit, inside PLACES[0].
 EXIT = (0.14, 0.29)
 
@@ -121,7 +121,7 @@ def test_what_a_place_counts_to_find_its_exit_is_kept_for_the_next_run(tmp_path)
     finder = ExitFinder(
         "Robot 1",
         robot,
-        FindingConfig(**cow()["providers"]["finding"]),
+        FindingConfig(**cow()["places"]["finding"]),
         DEPARTURE.early_max,
     )
     place = ProviderPlace("Robot 1", robot, DEPARTURE, None, finder)

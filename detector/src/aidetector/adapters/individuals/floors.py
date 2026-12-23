@@ -30,8 +30,7 @@ from numpy.typing import NDArray
 from aidetector.adapters.individuals.records import Floor
 from aidetector.adapters.individuals.scoring import Vectors, unit
 from aidetector.adapters.individuals.tracks import Track
-from aidetector.application.ports import camera_id, source_key
-from aidetector.configuration import CamerasConfig
+from aidetector.configuration.individuals import FloorConfig
 from aidetector.domain.models import Place
 
 Numbers = NDArray[np.floating]
@@ -406,12 +405,11 @@ class _Shared:
 
 class Floors:
     """The floors that the cameras of one detector share, two by two, found
-    by themselves and `kept` from one run to the next, under the hashed names
-    of the two: a camera's address can hold its password."""
+    by themselves and `kept` from one run to the next."""
 
     def __init__(
         self,
-        rules: CamerasConfig,
+        rules: FloorConfig,
         sources: Collection[str],
         kept: Mapping[str, Mapping[str, Floor | None]],
     ):
@@ -420,7 +418,7 @@ class Floors:
         self._shared: dict[tuple[str, str], _Shared] = {}
         self._now = 0.0
         for first, second in combinations(sorted(self._cameras), 2):
-            floor = kept.get(source_key(first), {}).get(source_key(second))
+            floor = kept.get(first, {}).get(second)
             self._shared[first, second] = _Shared(
                 None if floor is None else np.array(floor).reshape(2, 3, 3)
             )
@@ -549,12 +547,11 @@ class Floors:
         if before is None or found.floor is None:
             logger.info(
                 "Cameras %s and %s %s",
-                *map(camera_id, sources),
+                *sources,
                 "see the same floor" if before is None else "no longer see one floor",
             )
-        first, second = map(source_key, sources)
         kept = None if found.floor is None else found.floor.ravel().tolist()
-        return first, second, kept
+        return *sources, kept
 
 
 def _doubtful(apart: Numbers, near_max: float) -> NDArray[np.bool_]:

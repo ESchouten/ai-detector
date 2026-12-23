@@ -27,7 +27,7 @@
 	// An identity provider knows who is at a place, as a milking robot knows who it milks. Agrigate's
 	// farm service is one, and a place marked in a camera's picture ties what it says to the
 	// individual the camera sees leave.
-	type Camera = { id: string; label: string };
+	type Camera = { id: string; name: string };
 	let { cameras }: { cameras: Camera[] } = $props();
 	const saved = $derived(await getIdentityProvider());
 	let editing = $state(false);
@@ -259,21 +259,21 @@
 									{@const { exit, marked, counted, tally } = place.cameras[camera.id]}
 									<p class="text-sm text-muted-foreground">
 										{#if marked}
-											{camera.label}: marked by you
+											{camera.name}: marked by you
 										{:else if exit}
-											{camera.label}: found by itself
+											{camera.name}: found by itself
 										{:else}
-											{camera.label}: looking, {plural(counted, ['# let-out', '# let-outs'])} so far
+											{camera.name}: looking, {plural(counted, ['# let-out', '# let-outs'])} so far
 										{/if}
 									</p>
 									{#if exit && tally?.left}
 										<p class="text-sm text-muted-foreground">
-											Named on {camera.label}: {tally.named} of the last {tally.left} that left.
+											Named on {camera.name}: {tally.named} of the last {tally.left} that left.
 										</p>
 										<!-- Far fewer names than individuals says the place is marked at the wrong spot. -->
 										{#if tally.left >= 10 && tally.named / tally.left < 0.3}
 											<p class="text-sm text-danger-foreground">
-												Few names on {camera.label}. The camera or exit point may have moved.
+												Few names on {camera.name}. The camera or exit point may have moved.
 											</p>
 										{/if}
 									{/if}
@@ -303,7 +303,7 @@
 										{:else}
 											<Plus data-icon="inline-start" aria-hidden="true" />
 										{/if}
-										{camera.label}
+										{camera.name}
 									</Button>
 								{/each}
 							</div>

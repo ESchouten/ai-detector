@@ -225,6 +225,10 @@ test('an identity that brings its detector is turned on for the cameras a person
 		]
 	);
 	assert.deepEqual(newerIdentities(saved, [cow({ precision: 0.9 }), goat]).length, 1);
+	assert.deepEqual(
+		Object.values(saved.detectors).map(({ kind }) => kind),
+		['cow', 'goat']
+	);
 	const on = (kind: string) => [...followedCameras(saved, kind)];
 	assert.deepEqual([on('cow'), on('goat')], [[barn], [yard]]);
 

@@ -93,6 +93,9 @@ test('bundled preset files preserve their models, options and recording destinat
 		assert.deepEqual(preset.detector.exporters.disk, [raw.exporters.disk]);
 		assert.deepEqual(preset.telegram, raw.exporters.telegram);
 		assert.deepEqual(preset.detector.detection, raw.detection ?? {});
+		// Version 1.0 reads these files too and would refuse one that says so itself.
+		assert.equal(raw.kind, undefined);
+		assert.equal(preset.detector.kind, preset.id === 'general' ? undefined : 'cow');
 	}
 	assert.equal(
 		presets.find(({ id }) => id === 'calving-catcher-tailup')!.detector.yolo?.model,

@@ -9,7 +9,7 @@ import pytest
 import requests
 
 from aidetector.adapters.exporters.metadata import event_metadata
-from aidetector.adapters.exporters.telegram import TelegramExporter
+from aidetector.adapters.exporters.telegram import TelegramExporter, Wording
 from aidetector.adapters.exporters.webhook import WebhookExporter, phone_alarm
 from aidetector.adapters.http import send_request
 from aidetector.adapters.media import MediaError
@@ -19,6 +19,7 @@ from aidetector.application.delivery import Destination, EventDelivery
 from aidetector.application.ports import DeliveryError
 from aidetector.configuration.detectors import TelegramConfig, WebhookConfig
 from aidetector.configuration.services import RecipientConfig
+from aidetector.contract.messages import Words
 from aidetector.domain.models import (
     Candidate,
     DetectionEvent,
@@ -32,11 +33,19 @@ from aidetector.domain.models import (
 from aidetector.domain.policy import Cooldown, ExportPolicy
 
 
-def telegram(media=None, now=datetime.now, quiet=None, token="token", **settings):
+def telegram(
+    media=None,
+    now=datetime.now,
+    quiet=None,
+    token="token",
+    wording=None,
+    **settings,
+):
     return TelegramExporter(
         TelegramConfig(recipient="farmer", **settings),
         RecipientConfig(token=token, chat="chat", quiet=quiet),
         media or EventMedia(),
+        wording or Wording(),
         now,
     )
 
@@ -472,8 +481,24 @@ def test_telegram_caption_names_recognised_individuals_and_asks_about_others(
     exporter = telegram(include_video=False)
     exporter.export(replace(result, identification=identification))
     lines = requests_sent[0][2]["data"]["text"].splitlines()
-    assert lines[:2] == ["90%", "0 second(s)"]
+    assert lines[:2] == ["90%", "0 s"]
     assert lines[2:] == ([names] if names else [])
+
+
+def test_telegram_messages_are_in_the_words_the_application_gave_last(
+    result, requests_sent, monkeypatch
+):
+    monkeypatch.setattr(
+        "aidetector.adapters.media.event_media.encode_video", lambda *a, **kw: b"mp4"
+    )
+    wording = Wording()
+    exporter = telegram(wording=wording, include_image=True)
+    wording.words = Words(question="Klopt dit?", individuals={"cow": "Koe {name}"})
+    exporter.export(replace(result, identification=NAMED))
+    [album, question] = [data["data"] for _, _, data in requests_sent]
+    [first, *_] = json.loads(album["media"])
+    assert first["caption"].splitlines()[2:] == ["Koe 412"]
+    assert question["text"] == "Klopt dit?"
 
 
 def test_the_phone_alarm_rings_with_a_picture_and_the_detectors_name(

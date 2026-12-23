@@ -8,6 +8,7 @@
 	import SightingPicture from '#lib/components/sighting-picture.svelte';
 	import { plural, recentMoment } from '#lib/format.ts';
 	import type { NamedIndividual, SeenAcross } from '#lib/individuals.ts';
+	import { wordsFor } from '#lib/kinds/index.ts';
 	import { nameSightings, removeIdentity, unnameSightings } from '#lib/remote/identities.remote.ts';
 	import IdentityFacts from './identity-facts.svelte';
 	import RenameIdentityDialog from './rename-identity-dialog.svelte';
@@ -35,7 +36,7 @@
 </script>
 
 <section class="flex flex-col gap-3" aria-labelledby="identities-named">
-	<h2 id="identities-named" class="text-base font-semibold">Named identities</h2>
+	<h2 id="identities-named" class="text-base font-semibold">{wordsFor(kind).named}</h2>
 	{#if named.length}
 		{#if named.length >= 6}
 			<Input
@@ -142,7 +143,7 @@
 			onConfirm={() => change(() => removeIdentity({ kind, name: null }))}
 		/>
 	{:else}
-		<p class="text-sm text-muted-foreground">No identities named yet.</p>
+		<p class="text-sm text-muted-foreground">{wordsFor(kind).noneNamed}</p>
 	{/if}
 </section>
 

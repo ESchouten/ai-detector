@@ -14,6 +14,7 @@ import type { DetectorCommand } from './nvidia-runtime.ts';
 import { checked } from './contract.ts';
 import { DetectorPreparation, type DetectorOptions } from './detector-preparation.ts';
 import { LiveView } from './live-view.ts';
+import { messageWords } from './message-words.ts';
 import { followProviders } from './providers/following.ts';
 import { RuntimeProgress } from './runtime-status.ts';
 import { SetupError } from './setup-error.ts';
@@ -24,7 +25,7 @@ const MAX_RESTART_DELAY_MS = 30000;
 const STABLE_RUN_MS = 10 * 60 * 1000;
 
 type Message = Contract['status' | 'cameras' | 'picture' | 'frame'];
-type Command = Contract['stop' | 'watch' | 'happened' | 'known'];
+type Command = Contract['stop' | 'watch' | 'happened' | 'known' | 'words'];
 
 /** What the detector says in a line of its output; nothing when that is not a message. */
 function message(line: string): Message | undefined {
@@ -120,9 +121,10 @@ export class ManagedDetector {
 		return this.enabled || this.state.phase === 'checking';
 	}
 
-	/** Names can change while the detector runs on. */
+	/** Names and the language can change while the detector runs on. */
 	rename(config: Config): void {
 		this.progress.rename(config);
+		if (this.child) tell(this.child, messageWords(config));
 	}
 
 	initialize(): Promise<void> {
@@ -264,6 +266,7 @@ export class ManagedDetector {
 		createInterface({ input: child.stderr, crlfDelay: Infinity }).on('line', (line) =>
 			this.log.append(line + '\n')
 		);
+		tell(child, messageWords(config));
 		this.live.begin((command) => tell(child, command));
 		const closed = new AbortController();
 		followProviders(

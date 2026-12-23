@@ -9,6 +9,7 @@ from threading import Event
 
 import pytest
 
+from aidetector.adapters.exporters.telegram import Wording
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.pipe import Pipe, follow
 from aidetector.application.ports import StatusEvent
@@ -233,7 +234,9 @@ def test_a_status_can_name_every_destination_that_settings_have(tmp_path, pipe, 
     )
     names = [
         destination.name
-        for destination in build_destinations(config, "mounts", tmp_path, EventMedia())
+        for destination in build_destinations(
+            config, "mounts", tmp_path, EventMedia(), Wording()
+        )
     ]
     with pipe.open():
         for name in names:

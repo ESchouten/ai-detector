@@ -25,6 +25,7 @@ def event_metadata(result: EventResult, timestamp: str) -> EventMetadata:
         timestamp=timestamp,
         event_id=result.id,
         detector=result.detector,
+        kind=result.kind,
         camera=event.camera,
         validated=result.validation.validated,
         confidence=best.score,

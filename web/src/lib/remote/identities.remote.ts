@@ -19,6 +19,7 @@ import {
 	type SeenAcross
 } from '#lib/individuals.ts';
 import { ConfigurationError, followedCameras, withIds } from '#lib/configuration.ts';
+import { KINDS } from '#lib/kinds/index.ts';
 import { DATA_DIRECTORY } from '#lib/server/application-paths.ts';
 import { configuration } from '#lib/server/configuration/index.ts';
 import { identityDetector, presetFile } from '#lib/server/configuration/followed-presets.ts';
@@ -46,7 +47,7 @@ export const getIndividualKinds = query(async (): Promise<IndividualKind[]> => {
 		const settings = config.individuals[id];
 		return {
 			id,
-			name: readableName(id),
+			name: KINDS[id]?.words().title ?? readableName(id),
 			followed: !!settings,
 			recognised: !!settings?.model,
 			places: !!settings?.places && Agrigate.kind === id

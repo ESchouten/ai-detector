@@ -22,6 +22,7 @@ export interface Contract {
 	watch: Watch;
 	happened: Happened;
 	known: Known;
+	words: Words;
 }
 /**
  * An event as the detector tells it: metadata.json of its recording, and
@@ -34,6 +35,11 @@ export interface EventMetadata {
 	 * None in a recording of version 1.0 and before.
 	 */
 	detector: string | null;
+	/**
+	 * The kind of individual its detector is about; None when it is about
+	 * nothing in particular, and in a recording of version 1.0 and before.
+	 */
+	kind: string | null;
 	/**
 	 * None in a recording of before version 1.0.
 	 */
@@ -685,4 +691,19 @@ export interface KnownIndividual {
 	 * Numbers it carries of which only the end is large enough to read.
 	 */
 	long_numbers: string[];
+}
+/**
+ * To the detector: how its messages to people say something, in the
+ * language of the application.
+ */
+export interface Words {
+	type: 'words';
+	question: string;
+	/**
+	 * What an individual of a kind is called in full, with its name or number
+	 * in the place of `{name}`.
+	 */
+	individuals: {
+		[k: string]: string;
+	};
 }

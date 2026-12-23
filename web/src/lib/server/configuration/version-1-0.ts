@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import * as v from 'valibot';
 import { ConfigurationError } from '../../configuration.ts';
+import { kindOfPreset } from '../../kinds/index.ts';
 import { phoneAlarmUrl } from '../../phone-alarm.ts';
 import { DEFAULT_SCHEMA_URL } from '../../schema.ts';
 import { cameraId } from './cameras.ts';
@@ -205,6 +206,7 @@ export function fromVersion10(saved: SavedFiles): unknown {
 		return {
 			name: label,
 			preset: basis && { ...basis, mode },
+			kind: about.preset && kindOfPreset(about.preset),
 			cameras: Object.fromEntries(
 				source.map((address) => [cameraId(address), { area: areas?.[address] }])
 			),

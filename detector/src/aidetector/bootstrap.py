@@ -7,14 +7,13 @@ from dataclasses import dataclass, replace
 from functools import cache, partial
 from pathlib import Path
 from threading import Event
-from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from aidetector.adapters.diagnostics import log_detector_configuration
 from aidetector.adapters.dino import DinoValidator
 from aidetector.adapters.embedding import EmbeddingModel, model_key
 from aidetector.adapters.exporters.disk import DiskExporter
-from aidetector.adapters.exporters.telegram import TelegramExporter
+from aidetector.adapters.exporters.telegram import TelegramExporter, Wording
 from aidetector.adapters.exporters.webhook import WebhookExporter, phone_alarm
 from aidetector.adapters.health import Healthcheck
 from aidetector.adapters.individuals.outside import OutsideSystems
@@ -61,9 +60,6 @@ from aidetector.following import (
 )
 from aidetector.runtime import DetectorWorker, RunStats, run_detectors
 from aidetector.version import TYPE
-
-if TYPE_CHECKING:
-    pass
 
 logger = logging.getLogger(__name__)
 
@@ -115,7 +111,7 @@ def build_source(
 
 
 def build_destinations(
-    config: Config, name: str, directory: Path, media: EventMedia
+    config: Config, name: str, directory: Path, media: EventMedia, wording: Wording
 ) -> tuple[Destination, ...]:
     """Everything that this detector's events go to."""
     detector = config.detectors[name]
@@ -138,7 +134,7 @@ def build_destinations(
         destinations.append(
             Destination(
                 f"telegram-{index + 1}",
-                TelegramExporter(settings, recipient, media),
+                TelegramExporter(settings, recipient, media, wording),
                 ExportPolicy(settings.confidence, settings.export_rejected),
             )
         )
@@ -285,6 +281,7 @@ class _Run:
     runtime: Runtime
     following: Mapping[str, Following]
     streams: StreamPool
+    wording: Wording
     resources: ExitStack
 
 
@@ -325,7 +322,9 @@ def _open_worker(run: _Run, name: str) -> DetectorWorker:
     verification = _verification(
         config, settings, media, run.embeddings, run.data_directory, labels - followed
     )
-    destinations = build_destinations(config, name, run.data_directory, media)
+    destinations = build_destinations(
+        config, name, run.data_directory, media, run.wording
+    )
     following = run.following.get(name)
     pipeline = DetectionPipeline(
         detector,
@@ -347,6 +346,7 @@ def _open_worker(run: _Run, name: str) -> DetectorWorker:
         verification,
         report_status,
         following,
+        settings.kind,
     )
     logger.info(
         "%s ready: %d camera(s), %.2fs sampling interval, object detection %s, "
@@ -371,11 +371,12 @@ def run_application(
     report_status: ReportStatus = ignore_status,
     view: LiveView | None = None,
     outside: OutsideSystems | None = None,
+    wording: Wording | None = None,
     prefer_tensorrt: bool = False,
 ) -> tuple[RunStats, ...]:
-    """Run every detector until it ends. `view` shows live pictures and
-    `outside` holds what other systems say: both need the application that
-    started this detector."""
+    """Run every detector until it ends. `view` shows live pictures, `outside`
+    holds what other systems say and `wording` what messages to people do: they
+    are for the application that started this detector."""
     for name, settings in config.detectors.items():
         log_detector_configuration(
             config, name, _addresses(config, settings, config_directory)
@@ -440,6 +441,7 @@ def run_application(
             runtime,
             following,
             streams,
+            wording or Wording(),
             resources,
         )
         workers = tuple(_open_worker(run, name) for name in config.detectors)

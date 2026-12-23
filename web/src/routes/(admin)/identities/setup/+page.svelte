@@ -13,6 +13,7 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import { wordsFor } from '#lib/kinds/index.ts';
 	import { errorMessage } from '#lib/remote-calls.ts';
 	import type { Watched } from '#lib/schema.ts';
 	import {
@@ -57,7 +58,10 @@
 		{ value: '', label: 'Default' },
 		...(chosen?.modes ?? []).map(({ id, name }) => ({ value: id, label: name }))
 	]);
-	const back = { href: resolve('identities'), label: 'Identities' };
+	const back = $derived({
+		href: resolve('identities'),
+		label: kind?.followed ? kind.name : 'Identities'
+	});
 
 	async function save(change: () => Promise<unknown>) {
 		pending = true;
@@ -75,7 +79,7 @@
 </script>
 
 <section class="page-narrow">
-	<PageHeader {back} title={kind?.followed ? 'Change identities' : 'Turn on identities'} />
+	<PageHeader {back} title={kind?.followed ? 'Change identities' : wordsFor(chosen?.kind).turnOn} />
 
 	{#if choice.warning}
 		<Alert.Root variant="destructive">

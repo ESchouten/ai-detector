@@ -384,6 +384,20 @@
           "description": "None in a recording of version 1.0 and before.",
           "title": "Detector"
         },
+        "kind": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The kind of individual its detector is about; None when it is about\nnothing in particular, and in a recording of version 1.0 and before.",
+          "title": "Kind"
+        },
         "camera": {
           "anyOf": [
             {
@@ -1923,6 +1937,36 @@
       ],
       "title": "Watch",
       "type": "object"
+    },
+    "Words": {
+      "additionalProperties": false,
+      "description": "To the detector: how its messages to people say something, in the\nlanguage of the application.",
+      "properties": {
+        "type": {
+          "const": "words",
+          "default": "words",
+          "title": "Type",
+          "type": "string"
+        },
+        "question": {
+          "default": "Is this detection correct?",
+          "title": "Question",
+          "type": "string"
+        },
+        "individuals": {
+          "default": {},
+          "description": "What an individual of a kind is called in full, with its name or number\nin the place of `{name}`.",
+          "patternProperties": {
+            "^[a-z0-9][a-z0-9-]{0,31}$": {
+              "type": "string"
+            }
+          },
+          "title": "Individuals",
+          "type": "object"
+        }
+      },
+      "title": "Words",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -1981,6 +2025,9 @@
     },
     "known": {
       "$ref": "#/$defs/Known"
+    },
+    "words": {
+      "$ref": "#/$defs/Words"
     }
   },
   "required": [
@@ -2001,7 +2048,8 @@
     "stop",
     "watch",
     "happened",
-    "known"
+    "known",
+    "words"
   ],
   "title": "Contract",
   "type": "object"

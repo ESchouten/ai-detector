@@ -418,6 +418,7 @@ The web application starts the detector with `--managed`. From then on the two t
 | `cameras`, `picture`, `frame` | What there is to see [live](#live-pictures). |
 | `watch` | To the detector: what someone looks at now. |
 | `happened`, `known` | To the detector: what an outside system says happened at its [places](#names-given), and which individuals it knows. |
+| `words` | To the detector: how its messages on Telegram say something in the language of the application, such as `Cow {name}` for an individual of a kind. A detector run alone has English of its own. |
 | `stop` | To the detector: finish what was seen, deliver it and stop. The end of the input means the same, so a detector never outlives the application. |
 
 Whoever has something to tell leaves it at the [`Pipe`](src/aidetector/adapters/pipe.py), whose own thread writes it, so an application that reads slowly holds up neither a camera nor an event. Status records arrive in order, the frequent ones at most once a second per camera and detector. Of pictures and boxes only the newest waits, and it is made when its turn comes. Whatever else is printed, also by a library, goes to the error output with the log.

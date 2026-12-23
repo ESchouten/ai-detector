@@ -104,11 +104,6 @@ export function amount(value: number, unit?: string): string {
 	return new Intl.NumberFormat(language(), style || undefined).format(value);
 }
 
-/** 412, 233 or 87: alternatives, joined as the interface language does. */
-export function oneOf(items: string[]): string {
-	return new Intl.ListFormat(language(), { type: 'disjunction' }).format(items);
-}
-
 export function percent(fraction: number): string {
 	return `${Math.round(fraction * 100)}%`;
 }

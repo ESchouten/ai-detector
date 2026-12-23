@@ -59,6 +59,9 @@ class EventMetadata(Shape):
     event_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     detector: Id | None = None
     """None in a recording of version 1.0 and before."""
+    kind: Id | None = None
+    """The kind of individual its detector is about; None when it is about
+    nothing in particular, and in a recording of version 1.0 and before."""
     camera: Id | None = None
     """None in a recording of before version 1.0."""
     validated: bool | None

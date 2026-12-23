@@ -1,5 +1,6 @@
 import json
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import datetime, time
 
 from aidetector.adapters.http import Files, send_request
@@ -8,26 +9,31 @@ from aidetector.adapters.media.event_media import EventMedia
 from aidetector.application.ports import DeliveryError
 from aidetector.configuration.detectors import TelegramConfig
 from aidetector.configuration.services import QuietHours, RecipientConfig
-from aidetector.domain.models import EventResult
+from aidetector.contract.messages import Words
+from aidetector.domain.models import EventResult, Individual
 
 
-def _names(result: EventResult) -> str:
-    """Each individual's name, or the names it resembles as a question."""
-    names = [
-        " / ".join(individual.names) + ("" if individual.recognised else "?")
-        for individual in result.individuals
-        if individual.names
-    ]
-    return "\n" + " · ".join(names) if names else ""
+@dataclass
+class Wording:
+    """What messages say, which the application can change at any time."""
 
+    words: Words = field(default_factory=Words)
 
-def _caption(result: EventResult) -> str:
-    validated = result.validation.validated
-    status = " ✅" if validated is True else " ❌" if validated is False else ""
-    return (
-        f"{result.event.best.score:.0%}{status}\n"
-        f"{round(result.event.duration)} second(s){_names(result)}"
-    )
+    def called(self, individual: Individual) -> str:
+        """Its name, or the names it resembles as a question."""
+        names = " / ".join(individual.names) + ("" if individual.recognised else "?")
+        full = self.words.individuals.get(individual.kind, "{name}")
+        return full.replace("{name}", names)
+
+    def caption(self, result: EventResult) -> str:
+        validated = result.validation.validated
+        status = " ✅" if validated is True else " ❌" if validated is False else ""
+        lines = [
+            f"{result.event.best.score:.0%}{status}",
+            f"{round(result.event.duration)} s",
+            " · ".join(self.called(one) for one in result.individuals if one.names),
+        ]
+        return "\n".join(line for line in lines if line)
 
 
 def _review_buttons(result: EventResult) -> str:
@@ -64,11 +70,13 @@ class TelegramExporter:
         config: TelegramConfig,
         recipient: RecipientConfig,
         media: EventMedia,
+        wording: Wording,
         now: Callable[[], datetime] = datetime.now,
     ):
         self.config = config
         self.recipient = recipient
         self.media = media
+        self.wording = wording
         self._now = now
         self._attempted_alerts = 0
 
@@ -92,7 +100,7 @@ class TelegramExporter:
             "chat_id": self.recipient.chat,
             "disable_notification": "true" if silent else "false",
         }
-        caption = _caption(result)
+        caption = self.wording.caption(result)
         files = {}
         if not attachments:
             method = "sendMessage"
@@ -137,7 +145,7 @@ class TelegramExporter:
                 "sendMessage",
                 {
                     "chat_id": self.recipient.chat,
-                    "text": "Is this detection correct?",
+                    "text": self.wording.words.question,
                     "disable_notification": "true",
                     "reply_parameters": json.dumps({"message_id": message_id}),
                     "reply_markup": _review_buttons(result),

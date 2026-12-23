@@ -1,6 +1,6 @@
 # AI Detector
 
-AI Detector watches your cameras on your own computer, records what a detector recognises, and shows it in its app, on that computer and in any browser on your network. Alerts on your phone, as a Telegram message or a loud alarm, and a second check by an AI model are optional. Nothing runs on a server of ours.
+AI Detector watches your cameras on your own computer, records what it is asked to look for, and shows it in its app: on that computer, and in any browser on your network. Alerts on your phone, as a Telegram message or a loud alarm, and a second check by an AI model are optional. Nothing runs on a server of ours.
 
 ## Install
 
@@ -18,22 +18,22 @@ The downloads are not signed with an Apple or Windows publisher certificate, so 
 
 Open **AI Detector**. Setup opens in its window, in English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Russian, Ukrainian, Turkish or Chinese.
 
-1. **Cameras.** The cameras found on your network are already ticked; cameras that need a login ask for it. Or paste an RTSP address. Check each picture and give the cameras a name.
-2. **Detection.** Tick for each camera what it should watch for, such as heat or calving. **Detect something else** offers every preset with its settings.
-3. **Start.** Choose who gets the alerts. When cows are recognised, connect [Agrigate](https://github.com/ESchouten/agrigate) here too, which knows who comes out of a milking robot or a gate; one on your network is found automatically. **Start monitoring** opens Cameras once they are really being analysed.
+1. **Which cameras are there?** The cameras on your network are found by themselves. A login that they ask for is asked once for all of them. You see a picture of each, and give it a name.
+2. **What should it look for?** Tick it under each camera, such as heat or calving, or recognising cows.
+3. **Who gets the alerts?** Connect Telegram, or an alarm that rings a phone loudly. When cows are recognised, connect [Agrigate](https://github.com/ESchouten/agrigate) here too: it knows who is at a milking robot or a gate, so cows get their name automatically. **Start watching** opens the cameras once they are really being watched.
 
-Monitoring keeps running when you close the window: AI Detector stays in the tray or menu bar. While it is on, the Windows and Mac applications keep the computer from going to sleep by itself. Closing a laptop's lid still puts it to sleep, and so can a Windows laptop running on its battery; on Linux, switch automatic suspend off yourself. The [app guide](app/README.md) describes everything after setup.
+Watching goes on when you close the window: AI Detector stays beside the clock. While it watches, the computer does not go to sleep by itself. Closing a laptop's lid still puts it to sleep, and so can a Windows laptop on its battery. The [app guide](app/README.md) describes everything after setup.
 
 ## Good to know
 
-- **Other devices.** A browser on the same network opens `http://aidetector.local/` or `http://<computer-IP>/`, and pairs once with the code under **Settings → Phones and computers**, which also shows the address. If another program on the computer already uses port 80, the server moves to `:8070`, or the next number up, and keeps it; on Ubuntu it always does. The connection is not encrypted, so use a network you trust.
-- **Starting at sign-in.** AI Detector opens at sign-in, in the tray or menu bar; **Settings → This computer** turns that off.
-- **Updates.** On Mac and Windows, **Settings → This computer** looks for updates, and AI Detector also does so itself twice a day; Ubuntu updates it with the system's other software. A detector made from a preset gets newer models by itself.
+- **Other devices.** Under **Settings → Phones and computers** the app shows a code that you scan with a phone, or fill in at `http://aidetector.local/` or `http://<computer-IP>/` in a browser on the same network. If another program on the computer already uses port 80, the server moves to `:8070`, or the next number up; on Ubuntu it always does. The app shows the right address. The connection is not encrypted, so use a network you trust.
+- **Opening at sign-in.** AI Detector opens when you sign in to the computer, without its window. **Settings → This computer** turns that off.
+- **New versions.** On Windows and the Mac, AI Detector looks for one twice a day, and **Settings → This computer** installs it. Ubuntu updates it with the system's other software; if it was open then, it opens again. A detector made from a preset gets better models by itself.
 - **Your data.** Settings, models and recordings live outside the program, and uninstalling leaves them in place. Back up the whole folder:
   - Windows: `%LOCALAPPDATA%\AI Detector`
   - macOS: `~/Library/Application Support/AI Detector`
   - Linux: `~/.local/share/ai-detector`
-- **Something wrong?** **Logs → Download diagnostics** bundles what a bug report needs.
+- **Something wrong?** **Settings → Log and diagnostics** saves what a bug report needs, without passwords.
 - **Coming from a release before 1.0?** Install [version 1.0](https://github.com/ESchouten/ai-detector/releases/tag/v1.0.11) first and choose **Use existing setup** there, then update.
 
 ## Docker
@@ -45,7 +45,7 @@ cd example
 docker compose up -d
 ```
 
-Open `http://<computer-IP>/`. Settings, models and recordings live in the folder beside the Compose file. The container uses the host's network so the cameras on it can be found; update with `docker compose pull && docker compose up -d`. For preview builds, use the tag `preview` instead of `latest`. On a Jetson it is checked on an Orin Nano, not on a Thor.
+Open `http://localhost/` on that computer, or `http://<computer-IP>/` on another. The first one on another needs a code, which `docker compose logs` shows for five minutes after a start. Settings, models and recordings live in the folder beside the Compose file. The container uses the host's network so that the cameras on it can be found; update with `docker compose pull && docker compose up -d`. For preview builds, use the tag `preview` instead of `latest`. On a Jetson it is checked on an Orin Nano, not on a Thor.
 
 ### Start automatically on a Jetson or Linux PC
 
@@ -55,7 +55,7 @@ The Compose file starts the application again whenever Docker starts. Make Docke
 sudo systemctl enable --now docker
 ```
 
-Detection then runs from boot, also before anyone signs in. Keep `http://localhost/` as a bookmark or as the browser's start page to see it after login.
+It then watches from boot, also before anyone signs in. Keep `http://localhost/` as a bookmark or as the browser's start page to see it after login.
 
 ## Where to read on
 

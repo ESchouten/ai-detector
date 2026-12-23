@@ -1,47 +1,73 @@
 # App architecture
 
-One Kotlin Multiplatform project with one Compose UI, for the desktop, browsers (wasm), Android and iPhone. The app holds no state of its own beyond a phone's paired address: everything it shows and changes goes through the server's API (`aidetector --serve`, [detector/src/aidetector/server](../detector/src/aidetector/server/)), under `/api/v1`, and its live socket.
+One Compose Multiplatform app for the computer that watches, browsers, Android and iPhone. It holds nothing of its own beyond what is about one device: what it shows and changes goes through the server's API (`aidetector --serve`, [detector/src/aidetector/server](../detector/src/aidetector/server/)), under `/api/v1`, and one live connection.
 
-## Modules
+## Where things are
 
-| Module | What it is |
+All of it is one Gradle module, [`composeApp`](composeApp/), in the package `com.eschouten.aidetector`:
+
+| Part | What it has |
 | --- | --- |
-| [`shared`](shared/) | The API: [`Api`](shared/src/commonMain/kotlin/com/eschouten/aidetector/api/Api.kt) (one call per endpoint, each answers or throws an `ApiProblem`), the types in [`Models.kt`](shared/src/commonMain/kotlin/com/eschouten/aidetector/api/Models.kt), and [`Session`](shared/src/commonMain/kotlin/com/eschouten/aidetector/app/Session.kt), what every screen reads: settings, cameras, monitoring, access, kept up to date from the live socket. Ktor with one engine per platform (`Http.*.kt`). |
-| [`composeApp`](composeApp/) | The UI in `commonMain`, one file per part (`Setup`, `Live`, `Recordings`, `Identities`, `Settings`, `Alerts`, …), [`Shell.kt`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/Shell.kt) for the tabs and routes, and [`Platform`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/Platform.kt), the little that differs per platform: where the server is, links, files. `jvmMain` is the desktop program, `wasmJsMain` the page the server serves, `iosMain` the iPhone's entry. |
-| [`androidApp`](androidApp/) | The Android Activity around the UI. Only included when an Android SDK is present (`ANDROID_HOME`). |
-| [`iosApp`](iosApp/) | The SwiftUI window around the UI; `xcodegen` makes the Xcode project from `project.yml`. |
+| [`api`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/api/) | The server's API: [`Api`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/api/Api.kt) has a function for each call, which answers or throws a `Problem`, and the types beside it |
+| [`app`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/app/) | What the app knows: [`Session`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/app/Session.kt) the settings and how watching goes, `Live` what the cameras show |
+| [`texts`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/texts/) | Languages, and dates and sizes as people write them |
+| [`ui`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/) | What pages are made of: the theme, buttons, fields, the live picture, the floor map |
+| [`screens`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/screens/) | The pages, one file for each part of the app |
+| [`Routes.kt`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/Routes.kt), [`Shell.kt`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/Shell.kt), [`App.kt`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/App.kt) | The way between the pages, what stands around them, and what comes before: connecting, or settings that cannot be read |
+| [`desktop`](composeApp/src/jvmMain/kotlin/com/eschouten/aidetector/desktop/), [`browser`](composeApp/src/wasmJsMain/kotlin/com/eschouten/aidetector/browser/), [`android`](composeApp/src/androidMain/kotlin/com/eschouten/aidetector/android/), [`ios`](composeApp/src/iosMain/kotlin/com/eschouten/aidetector/ios/) | Where it runs. Each fills in [`Platform`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/Platform.kt): links, files, and what is kept on the device |
 
-## The desktop program
+[`androidApp`](androidApp/) and [`iosApp`](iosApp/) are the shells that a phone installs. The first is only part of the build where there is an Android SDK (`ANDROID_HOME`), and `xcodegen` makes the Xcode project of the second.
 
-[`Main.kt`](composeApp/src/jvmMain/kotlin/com/eschouten/aidetector/ui/Main.kt) is the program the installers put on Windows, macOS and Ubuntu. The frozen detector lies among its resources (`resources/detector`), and is also the server:
+## How it follows the server
 
-- [`LocalServer`](composeApp/src/jvmMain/kotlin/com/eschouten/aidetector/ui/LocalServer.kt) runs `aidetector --serve --attached` and starts it again after a stop, waiting longer each time (up to 30 s). A server already running for the same data folder (`server.json`) is used instead. On quit it writes `quit` on the server's input and waits for monitoring to stop.
-- [`SingleInstance`](composeApp/src/jvmMain/kotlin/com/eschouten/aidetector/ui/SingleInstance.kt) lets a second start show the first one's window, or quit it (`--quit`, which the Ubuntu package's menu and removal use).
-- [`SignIn`](composeApp/src/jvmMain/kotlin/com/eschouten/aidetector/ui/SignIn.kt) opens it at sign-in, with `--background`: the registry's Run key on Windows, a LaunchAgent on macOS, an autostart entry on Ubuntu.
-- [`Awake`](composeApp/src/jvmMain/kotlin/com/eschouten/aidetector/ui/Awake.kt) keeps the computer from sleeping by itself while monitoring is on.
-- [`DesktopUpdates`](composeApp/src/jvmMain/kotlin/com/eschouten/aidetector/ui/DesktopUpdates.kt) reads the signed Velopack feed (`release.json` says where, and with which key), chooses the newest version allowed, checks the package's size and SHA-256, and hands it to Velopack's updater. The signature format is [distribution/release_signatures.py](../distribution/release_signatures.py)'s, which a shared fixture checks from both sides.
+`GET /snapshot` has everything a person set, in the words of the language that is asked for, and every change answers with it anew. So no page keeps settings of its own, and a page is a function of the session.
 
-`AIDETECTOR_SERVER` runs another server program instead of the bundled one, such as the checkout's `detector/.venv/bin/aidetector`.
+The live connection carries the rest. The app says which cameras are on the screen, and gets their pictures and what is found on them, how watching goes, and a revision of the settings, the recordings and the individuals. When a revision changes, by somebody else or by the detector, whatever shows that part reads it again. When the connection breaks, the app connects again and says so if it takes more than a few seconds.
 
-## Words
+A page starts what a person asks for as [`Work`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/Work.kt), which shows that it is busy, or the `Problem`, in one way everywhere. It goes on when the page closes.
 
-The English text is in the code: `w("alerts.quiet", "Quiet hours")`, with `{name}` for values and `w.count(...)` for plurals. The other eleven languages are in [`composeResources/files/words`](composeApp/src/commonMain/composeResources/files/words/), one key per line. [`WordsTest`](composeApp/src/jvmTest/kotlin/com/eschouten/aidetector/ui/WordsTest.kt) fails when a language lacks a key, has one the code no longer uses, or loses a `{value}`.
+## Texts
 
-## The API's types
+The English texts stand in the code, as `t("Search again")`, with `{name}` for a value and `counted(count, "{count} camera", "{count} cameras")` for a number. Those of the other languages are found by them, in [`texts/<language>.json`](composeApp/src/commonMain/composeResources/files/texts/). `TextsTest` fails when a language lacks a text, has one that is not used any more, or loses a value.
 
-[`ApiSchemaTest`](shared/src/jvmTest/kotlin/com/eschouten/aidetector/api/ApiSchemaTest.kt) checks the app's types against [config/api.schema.json](../config/api.schema.json), which the server generates from its FastAPI routes (`generate-schema`, see [config/README.md](../config/README.md)): every field exists there, a field the app needs is one the server always gives, and every choice is one of its values. Change the server, regenerate the schema, then the types here.
+- What is recognised is a value too: `t("Recognise {many}", "many" to kind.many)`. Its words, and what its detectors look for, are in [`config/kind/`](../config/README.md), so nothing in the app is about cows.
+- Write for a farmer: short, everyday words, and neutral rather than chatty. Name a thing in one way everywhere.
+- Codes of what went wrong come from the server, and `texts/Problems.kt` says what each means and what to do about it.
+
+Inter is the app's typeface. A browser has none for Chinese, so that comes from Google Fonts when Chinese is chosen there.
+
+## On the computer that watches
+
+[`Main.kt`](composeApp/src/jvmMain/kotlin/com/eschouten/aidetector/desktop/Main.kt) is the program that people install. The frozen detector lies among its resources, and is also the server.
+
+- [`LocalServer`](composeApp/src/jvmMain/kotlin/com/eschouten/aidetector/desktop/LocalServer.kt) runs `aidetector --serve --attached`, starts it again when it stops, and has it finish what it does when the app quits. A server that already runs for the same data folder (`server.json`) is used instead.
+- [`OneApp`](composeApp/src/jvmMain/kotlin/com/eschouten/aidetector/desktop/OneApp.kt) lets a second start show the window of the first, or quit it (`--quit`).
+- [`SignIn`](composeApp/src/jvmMain/kotlin/com/eschouten/aidetector/desktop/SignIn.kt) opens it at sign-in, with `--background`: by the registry on Windows, a LaunchAgent on the Mac, and an autostart entry on Ubuntu.
+- [`Updater`](composeApp/src/jvmMain/kotlin/com/eschouten/aidetector/desktop/Updater.kt) finds new versions in the signed list that `release.json` names, checks the package, and has Velopack put it in place. [How updates are trusted](../distribution/README.md#how-updates-are-trusted) has the rest.
+
+It goes on without its window, and where the system shows no icon beside the clock also without that.
+
+## Tests
+
+The tests run on the JVM, against the real screens and a server of their own:
+
+- `ApiTest` makes every call of the app, and checks what it sends and reads against [config/api.schema.json](../config/api.schema.json), which the server generates from its routes. After a change of the server, generate that file again ([config/README.md](../config/README.md)), and the test says what to change here.
+- `AppTest` and the tests of `screens` do what a person does. `MadeUp` is an installation that answers what a test says, and otherwise as little as the API's description allows.
+- `desktop` has the server's program, a second start, and updates, with a stand-in for each other program.
 
 ## Working on it
 
 From `app/`, with a JDK 21:
 
 ```sh
-./gradlew :shared:jvmTest :composeApp:jvmTest      # the API types, words and updates
-./gradlew :composeApp:run                          # the desktop program; AIDETECTOR_SERVER=../detector/.venv/bin/aidetector
-./gradlew :composeApp:wasmJsBrowserDistribution    # the app for browsers, which AIDETECTOR_APP points the server at
+./gradlew :composeApp:jvmTest                      # the tests
+./gradlew :composeApp:run                          # the desktop app
+./gradlew :composeApp:wasmJsBrowserDistribution    # the app for browsers
 ./gradlew :androidApp:assembleDebug                # with ANDROID_HOME
 ```
 
-The iPhone app needs a Mac with Xcode: `cd iosApp && xcodegen`, then open the project. On Linux, `./gradlew -Pkotlin.native.enableKlibsCrossCompilation=true :composeApp:compileKotlinIosArm64` compiles its Kotlin, as CI does.
+The desktop app needs a server: set `AIDETECTOR_SERVER=../detector/.venv/bin/aidetector`, and `AIDETECTOR_DATA_DIR` to a folder to try things in. That server gives browsers the app that the third command built.
 
-The installers are built by [distribution/build.py](../distribution/build.py), which runs `createDistributable` with the detector among the resources.
+The iPhone app needs a Mac with Xcode: `cd iosApp && xcodegen`, then open the project. Elsewhere, `./gradlew :composeApp:compileKotlinIosArm64` compiles its Kotlin, as CI does.
+
+[distribution/build.py](../distribution/build.py) builds what people install.

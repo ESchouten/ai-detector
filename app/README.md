@@ -1,64 +1,51 @@
 # AI Detector app
 
-The app of AI Detector: setup, live cameras, recordings, identities and settings. It is one app for the computer the detector runs on, every browser on the network, and Android and iPhone. The [complete application](../README.md) starts it; this guide covers using it after setup, and the [architecture guide](ARCHITECTURE.md) working on it.
+The app of AI Detector: live cameras, recordings, who is recognised, and all settings. It is the same app on the computer that watches, in a browser, and on a phone. The [README](../README.md) covers installing it and the first setup, and the [architecture guide](ARCHITECTURE.md) working on it.
 
 ## Where it runs
 
-- **On the detector's computer** the app is the program you open. It starts the detector's server, starts it again when it stops, and stays in the tray or menu bar when you close its window, so monitoring goes on. **Settings → This computer** turns opening at sign-in on or off and, on Windows and macOS, looks for updates. **Previews too** also offers preview versions; turned off, a computer on a preview waits for the next official release.
-- **In a browser** on the same network, open `http://aidetector.local/` or `http://<computer-IP>/`; the server serves the same app. A browser on another device pairs once with a code.
-- **On a phone** the Android or iPhone app, which is not published yet, asks for the detector's address and a code once, and keeps both.
+- **On the computer that watches**, it is the program you open. Closing its window does not stop it: it stays beside the clock, and goes on watching. **Quit AI Detector** there stops it.
+- **In a browser** on the same network, the same app opens at the address under **Settings → Phones and computers**. On a phone, add it to the home screen to open it like an app.
+- **As an app for Android and iPhone**, which is not in the stores yet.
 
-Codes come from **Settings → Phones and computers** on the detector's computer. A code is valid for five minutes, and a paired device can be removed there. The connection is not encrypted, so use a network you trust.
+Another device needs a code once, which that same page shows, also as a QR code. A code is valid for five minutes, for one device. Connected devices are listed there and can be removed. The connection is not encrypted, so use a network you trust.
 
-## Using the app
+## The pages
 
-The tabs are **Live**, **Recordings**, **Identities** (once a kind is recognised) and **Settings**. The bar above every page says how monitoring goes, and pauses or starts it.
+Everything is under **Live**, **Recordings**, **Cows** (once they are recognised) and **Settings**.
 
-### Monitoring
+### Live
 
-- A camera counts as monitored only when fresh pictures are analysed by every detector on it. A started program is no proof.
-- Closing the window or the browser leaves monitoring running. **Pause** keeps it paused, also after a restart.
-- A detector that stops is started again by itself; the bar says why it stopped and when it tries again. Alerts that could not be delivered stay in the bar until one gets through.
-- **Settings → Heartbeat** is an address the detector calls while it watches, so a monitor such as Uptime Kuma or Healthchecks can warn you when the computer stops. It is the only warning that works while the computer is off.
+Every camera, with what is found drawn on it and who is who. Open one to see it large, what is looked for there and its latest recordings. When nothing is watched, or something needs attention, it says so above the cameras, with what you can do about it.
 
-### Live and cameras
+**The last days**, behind the clock at the top, shows for each camera when it was really watched, with every recording on the same line. A gap says why: the camera was offline, somebody paused, or AI Detector was not running. A camera counts as watched only when every detector on it looks at fresh pictures. Thirty days are kept.
 
-**Live** shows every camera with the newest detection boxes, and for a recognised kind who is who. A camera opens larger with its own state.
-
-**Settings → Camera history** shows per camera when it was really watched over the last hour, day or week, with every recording as a mark on the same line. A gap says why: the camera was offline, monitoring was paused, or AI Detector was not running. History is kept for thirty days.
-
-A camera whose network address changes is found again: after two minutes without pictures the server searches the network, and when it finds the camera at exactly one other address it watches it there. A fixed address in the router avoids the interruption.
-
-### Detectors and presets
-
-A detector made from a preset follows it under **Follow new versions of the preset**: a newer model arrives within a day or at the next start, while cameras, alerts and the AI check stay as set. A preset can have more than one mode, such as a lower-power one that looks less often.
-
-**Only a part** on a camera of a detector limits it to an area: tap the corners of the part to watch. A detection counts when the middle of its box is inside.
+**Pause** under the state of watching stops it, also after a restart, until somebody starts it again. A detector that stops by itself is started again. A camera that gets another address on the network is looked for after two minutes, and watched there when it is found; a fixed address in the router avoids the interruption.
 
 ### Recordings
 
-- The chips filter by category and by result. **Right** and **Wrong** on a recording are your own verdict; **As the check said** takes it back.
-- **Download these recordings** saves a ZIP of what the filter shows. **Remove** deletes one recording from the computer, after asking once.
-- A recording of a recognised kind says who is in it.
+Filter them by what was seen, the result, the camera and the days. In a recording, **Correct** or **False alarm** is your own review, and it says who is in it. **Save recordings** makes a ZIP of what the filter shows, or of only the photos, to improve a model with. Recordings are kept until you remove them, there or under **Settings → Storage**.
 
-### Alerts
+### Cows
 
-Under **Settings → Alerts**, and in the third step of setup:
+Whoever is recognised, by name or number: where they are now, when they were last seen, their pictures, and what [Agrigate](https://github.com/ESchouten/agrigate) knows about them. Tap one in the picture of a camera to say who it is; from then on it is recognised. At first names are only suggested, until enough of them were seen on several days. When a picture shows another one, tap it to say who that is.
 
-- **Add a Telegram chat**: paste a BotFather token once and open the link in Telegram, for yourself, a group or a channel. Alerts carry buttons that save your verdict. **Quiet hours** make alerts in a period of the day arrive without sound.
-- **The phone alarm** rings a phone loudly through the free ntfy app, without an account: subscribe to the name the app shows and confirm the test alarm. Every phone subscribed to that name rings, so keep it to yourself. A quiet message can also tell when a camera is no longer watched.
+## Settings
 
-### AI check
+- **Cameras** adds, renames and removes them. For a new address you see its picture first.
+- **What to look for** has a detector for each thing: on which cameras, in the whole picture or a part of it, who is told, and whether an AI checks it first. **Load on the computer** chooses a lighter or heavier variant. With **Use better models automatically**, it gets a newer model within a day.
+- **Recognise cows** turns recognising on for cameras that show them well, and has them named by the number on their ear tag. **Identity providers** are other systems that know who is somewhere: Agrigate gives cows their name as they leave a milking robot or a feeding station. The exit is found automatically, or tap it in the picture.
+- **Alerts** connects phones, groups and channels on Telegram, with quiet hours in which messages come without sound. Under an alert are buttons to review it. The **phone alarm** rings loudly, also at night, with the free ntfy app. Whoever knows the name of the alarm can hear it, so keep it to yourself.
+- **Check by an AI** connects a service that looks at a recording before anybody gets an alert.
+- **Phones and computers** connects them.
+- **Language and appearance** sets the language for every device and the alerts, and light or dark for this one.
+- **Storage** shows what takes space, and removes old recordings and unused models.
+- **Backup** saves all settings in one file, with the passwords of the cameras in it, and without recordings and names. It also restores one, also of version 1.0, which the first step of setup offers too.
+- **Warning when it stops** has a service such as Healthchecks.io or Uptime Kuma warn you when it hears nothing any more. Nothing else can warn you when the computer is off.
+- **This computer**, only on the computer itself, has opening at sign-in and new versions. **Previews too** also offers previews; turned off, a computer on a preview waits for the next official release.
+- **Log and diagnostics** shows what the detector writes, and saves a file for whoever helps you, without passwords and keys.
+- **Settings as text** has everything, also what has no page of its own.
 
-**Settings → AI check** connects an AI service that looks at each event again before the alert goes. A connection is saved once and used by any number of detectors, each with its own question.
+When the settings cannot be read, the app says why, and offers to go back to the last ones that worked or to restore a backup.
 
-### Backup, recovery and storage
-
-- **Settings → Backup** saves the settings as a ZIP, with camera passwords and alert tokens, and without recordings, models or paired devices. **Restore** there, and **Set up before?** in the first step of setup, put a backup in place, also one of version 1.0.
-- When the settings cannot be read, the app says why and offers to go back to the last valid settings or to restore a backup.
-- **Settings → Logs and diagnostics** shows what the detector wrote, and downloads a bundle for a bug report. Look at it before sharing: it holds paths and camera addresses.
-- **Settings → Storage** shows free space and removes recordings older than a date you choose. Nothing deletes recordings by itself.
-
-### Language
-
-English, Nederlands, Deutsch, Français, Español, Italiano, Português, Polski, Русский, Українська, Türkçe and 简体中文. An installation takes the language of the device that set it up, also for its Telegram messages; change it under **Settings → Language**. Logs and the detector's own messages stay in English.
+The app speaks English, Nederlands, Deutsch, Français, Español, Italiano, Português, Polski, Русский, Українська, Türkçe and 简体中文. A new installation takes the language of the device that sets it up. The log stays in English.

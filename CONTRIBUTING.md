@@ -1,12 +1,12 @@
 # Working on AI Detector
 
-The repository has three deployable responsibilities. The detector owns inference and event rules, and its server (`aidetector --serve`) the settings, the detector process and the API; the app owns what people see, on the computer, in browsers and on phones; distribution assembles them into one download.
+The repository has three deployable responsibilities. The detector owns inference and event rules, and its server (`aidetector --serve`) the settings, the detector's process and the API; the app owns what people see, on the computer, in browsers and on phones; distribution assembles them into one download.
 
 | Start here | Responsibility | Checks |
 | --- | --- | --- |
-| [App architecture](app/ARCHITECTURE.md) | Compose screens for desktop, browser, Android and iPhone, the desktop program | `cd app && ./gradlew :shared:jvmTest :composeApp:jvmTest` |
+| [App architecture](app/ARCHITECTURE.md) | The app for the computer, browsers, Android and iPhone; the program that people install | `cd app && ./gradlew :composeApp:jvmTest` |
 | [Detector reading path](detector/README.md) | Sources, models, events, validation and delivery; the server | The [development checks](detector/README.md#development-checks) in its README |
-| [Distribution](distribution/README.md) | Installers, update feeds and release smoke tests | The [fast checks](distribution/README.md#local-builds-and-tests) in its README |
+| [Distribution](distribution/README.md) | Installers, updates, and trying a release out | The [fast checks](distribution/README.md#local-builds-and-tests) in its README |
 
 ## How the parts connect
 
@@ -16,7 +16,7 @@ flowchart TB
     Sources["Cameras and video files"]
 
     subgraph Installation["Installation on a PC or Jetson"]
-        Server["Server · aidetector --serve<br/>Settings, presets, live pictures, recordings, pairing"]
+        Server["Server · aidetector --serve<br/>Settings, presets, live pictures, recordings, devices"]
         Config[("config.json")]
         App[("app.json")]
         Detector["Detector · aidetector --managed"]
@@ -37,7 +37,7 @@ flowchart TB
     Detector <-->|optional AI check| VLM["AI provider"]
     Detector -->|alerts| Telegram["Telegram"]
     Detector -->|alerts| Webhooks["Webhooks"]
-    Server <-->|pairing, review buttons| Telegram
+    Server <-->|connecting chats, review buttons| Telegram
     Server -->|test alarm, outage notices| Ntfy["ntfy"]
     Server -->|newer presets, daily| GitHub["Presets on GitHub"]
     Farm["Outside system, such as Agrigate"] -->|who is where| Server
@@ -64,7 +64,7 @@ cd detector && uv run --no-sync aidetector --serve --port 8070 --data-dir /tmp/a
 cd app && AIDETECTOR_SERVER=../detector/.venv/bin/aidetector AIDETECTOR_DATA_DIR=/tmp/ai-detector-development ./gradlew :composeApp:run
 ```
 
-The server serves the browser app from `app/composeApp/build/dist/wasmJs/productionExecutable` once `./gradlew :composeApp:wasmJsBrowserDistribution` built it. [The end-to-end test](detector/tests/e2e/) sets up Cow Catcher over the API with the real detector, a camera played by [mediamtx](https://github.com/bluenviron/mediamtx) and Telegram answered on this computer: put mediamtx on the `PATH` and run `uv run --no-sync pytest tests/e2e` in `detector/`.
+The desktop app starts a server by itself, and uses the one of the first line when that runs for the same data folder. Once `./gradlew :composeApp:wasmJsBrowserDistribution` built the app for browsers, the server of the checkout has it at its address. [The end-to-end test](detector/tests/e2e/) sets up Cow Catcher over the API with the real detector, a camera played by [mediamtx](https://github.com/bluenviron/mediamtx) and Telegram answered on this computer: put mediamtx on the `PATH` and run `uv run --no-sync pytest tests/e2e` in `detector/`.
 
 Never use real notification destinations in automated tests.
 
@@ -75,9 +75,9 @@ To build a complete desktop preview with the same stages used in CI, follow the 
 | Location | Owns |
 | --- | --- |
 | `detector/` | Python application, runtime dependencies, tests and architecture contracts |
-| `app/` | The Compose app: desktop program, browser page, Android and iPhone apps, and their checks |
-| `config/` | Generated shared schemas, bundled presets and configuration guidance |
-| `distribution/` | Build stages, installers, update feeds, toolchain pins and packaging tests |
+| `app/` | The Compose app, for the computer, browsers, Android and iPhone, and its tests |
+| `config/` | Presets, the generated schemas and configuration guidance |
+| `distribution/` | Building, installing and updating what people download, the tools for that and their tests |
 | `ruff.toml` | Shared Python formatting, import and complexity rules |
 | `.github/` | CI orchestration using those same build stages and quality tools |
 | `.vscode/` | Editor settings and recommended extensions |
@@ -104,8 +104,8 @@ An update of Ultralytics deserves a comparison of detections and tracks before a
 
 Follow one request through the relevant feature before adding files: the [app architecture](app/ARCHITECTURE.md), the [server](detector/src/aidetector/server/) and the [detector reading path](detector/README.md#working-on-it) show the route. Keep new behavior with its existing owner; create a module when it isolates a real responsibility, not to match a diagram.
 
-The Python-generated schemas in `config/` are shared contracts. After changing Python configuration, the contract between the server and the detector or the server's API, regenerate them as the [configuration guide](config/README.md#who-owns-which-file) describes; the app's [API schema test](app/ARCHITECTURE.md#the-apis-types) then says which of its types must follow.
+The Python-generated schemas in `config/` are shared contracts. After changing Python configuration, the contract between the server and the detector or the server's API, regenerate them as the [configuration guide](config/README.md#who-owns-which-file) describes; the app's [test of the API](app/ARCHITECTURE.md#tests) then says which of its types must follow.
 
-The app is translated (English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Russian, Ukrainian, Turkish, Chinese). Write text in sentences a farmer would understand, in the code as `w("key", "English")`, and add the key to every file in `app/composeApp/src/commonMain/composeResources/files/words/`; [Words](app/ARCHITECTURE.md#words) says what the test checks. The server's own few texts, such as Telegram replies, are in `detector/src/aidetector/server/texts.json`.
+The app is translated (English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Russian, Ukrainian, Turkish, Chinese). Write text in sentences a farmer would understand, in the code as `t("English")`, and add it to every file in `app/composeApp/src/commonMain/composeResources/files/texts/`; [Texts](app/ARCHITECTURE.md#texts) says how, and what the test checks. The server's own few texts, such as those on Telegram, are in `detector/src/aidetector/server/texts.json`.
 
 Before handing off a change, state what behavior changed, which tests establish it, and what still requires a target machine. A passing CPU smoke test does not establish GPU acceleration, live camera behavior or signed installer support.

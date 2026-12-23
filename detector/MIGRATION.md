@@ -4,7 +4,7 @@ What someone who comes from version 1.0, or reads the detector's files from othe
 
 ## Settings of version 1.0
 
-`config.json` now holds everything a person sets, with cameras, recipients and AI connections each told once and used by their ID; the [configuration guide](../config/README.md#how-configjson-is-laid-out) shows how. The application converts the settings of version 1.0 when it starts. To go back to that version, put the copies ending in `.version-1.0` back; recordings need nothing.
+`config.json` now holds everything a person sets, with cameras, recipients and AI connections each told once and used by their ID; the [configuration guide](../config/README.md#how-configjson-is-laid-out) shows how. The application converts the settings of version 1.0 when it first starts. To go back to that version, put the copies ending in `.version-1.0` back; recordings need nothing.
 
 A detector that runs without the application refuses the old form. Start from what `--init-config` writes, or convert the file:
 
@@ -66,7 +66,7 @@ An AI model is asked directly instead of through LiteLLM. Google's Gemini and ev
 
 ## NVIDIA cards on Windows
 
-The NVIDIA driver has to be of branch 580 or newer. With an older one monitoring does not start and the application asks to update the driver.
+The NVIDIA driver has to be of branch 580 or newer. With an older one nothing is watched, and the app asks to update the driver.
 
 ## Files and messages other software reads
 
@@ -76,4 +76,4 @@ The NVIDIA driver has to be of branch 580 or newer. With an older one monitoring
 
 ## Identities of test versions
 
-Identities were only in test versions. Their names and pictures stay, in the folder of their kind, `individuals/cow/`. Their settings do not: turn identities on again on the Identities page, connect Agrigate, which has to be version 2.0 or newer, and mark the exits of its places again.
+Identities were only in test versions. Their names and pictures stay, in the folder of their kind, `individuals/cow/`. Their settings do not: turn on **Recognise cows** in the settings again, and connect Agrigate there under **Identity providers**, which has to be version 2.0 or newer. The exits of its places are found again, or are tapped in the picture.

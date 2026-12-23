@@ -1,0 +1,10 @@
+.gradle/
+build/
+.kotlin/
+local.properties
+*.iml
+.idea/
+# yarn's lock file of the browser build: only build tools are in it
+kotlin-js-store/
+# made by xcodegen (project.yml)
+iosApp/*.xcodeproj/

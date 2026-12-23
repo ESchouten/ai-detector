@@ -1,0 +1,11 @@
+// The Android target of the UI (only with an Android SDK).
+apply plugin: 'com.android.kotlin.multiplatform.library'
+
+kotlin {
+  androidLibrary {
+    namespace = 'com.eschouten.aidetector.ui'
+    compileSdk { version = release(rootProject.ext.androidCompileSdk) { minorApiLevel = 0 } }
+    minSdk = rootProject.ext.androidMinSdk
+    androidResources { enable = true }
+  }
+}

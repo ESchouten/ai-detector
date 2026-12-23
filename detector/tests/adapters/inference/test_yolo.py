@@ -175,7 +175,7 @@ def test_a_setting_for_a_class_that_the_model_lacks_is_an_error(settings):
         YoloDetector(LoadedModel(Model()), config, ("pen",))
 
 
-def test_a_tracking_map_keeps_untracked_detections_on_the_first_frame_and_forgets_who_left():
+def test_a_tracking_map_leaves_the_other_classes_unfollowed_and_forgets_who_left():
     class MixedModel(Model):
         boxes = [[5, 6, 9, 10, 0.9, 1], [1, 1, 50, 50, 0.93, 0]]
 
@@ -189,26 +189,25 @@ def test_a_tracking_map_keeps_untracked_detections_on_the_first_frame_and_forget
         YoloConfig(model="barn.pt", tracking={"cow": True}),
         ("a", "b"),
     )
-    initial = detector.detect({"a": (frame(),), "b": (frame(),)})
+    [horse, _] = detector.detect({"a": (frame(),), "b": (frame(),)})["a"][0].boxes
+    assert horse.track_id is None
     assert len(model.calls) == 1
     assert model.calls[0]["batch"] == 2
     assert model.calls[0]["classes"] == [0, 1]
-    # The tracker gives a cow its number from the second time it sees her.
-    assert [box.track_id for box in initial["a"][0].boxes] == [None, None]
-    seen = detector.detect({"a": (frame(1),), "b": (frame(1),)})
-    assert seen["a"][0].boxes[0].track_id is None
-    first = seen["a"][0].boxes[1].track_id
-    other = seen["b"][0].boxes[1].track_id
+    second = detector.detect({"a": (frame(1),), "b": (frame(1),)})
+    assert second["a"][0].boxes[0].track_id is None
+    first = second["a"][0].boxes[1].track_id
+    other = second["b"][0].boxes[1].track_id
     assert first is not None and other is not None
     model.boxes = [[2, 2, 51, 51, 0.9, 0]]
     [back] = detector.detect({"b": (frame(5),)})["b"][0].boxes
     assert back.track_id == other
     model.boxes = []
-    for i in range(2, 14):
+    for i in range(2, 13):
         assert detector.detect({"a": (frame(i),)})["a"][0].boxes == ()
     model.boxes = [[2, 2, 51, 51, 0.9, 0]]
-    detector.detect({"a": (frame(14),)})
-    [new] = detector.detect({"a": (frame(15),)})["a"][0].boxes
+    detector.detect({"a": (frame(13),)})
+    [new] = detector.detect({"a": (frame(14),)})["a"][0].boxes
     assert new.track_id not in {None, first}
 
 
@@ -241,8 +240,8 @@ def test_mixed_segmentation_keeps_masks_for_identity_and_only_details_in_events(
                 publish_observation=lambda source, obs, _: live.append(obs),
                 followed=settings.followed,
             )
-            pipeline.process(SourceBatch({"pen": (frame(),)}))
-            pipeline.process(SourceBatch({"pen": (frame(1),)}))
+            for i in range(2):
+                pipeline.process(SourceBatch({"pen": (frame(i),)}))
             [event] = pipeline.finish()
     latest = live[-1]
     (cow,) = [b for b in latest.boxes if b.label == "cow"]

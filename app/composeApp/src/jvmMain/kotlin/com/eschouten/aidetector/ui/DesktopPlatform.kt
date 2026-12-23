@@ -10,7 +10,7 @@ import java.io.File
 import java.net.URI
 import java.util.Locale
 
-class DesktopPlatform : Platform {
+class DesktopPlatform(override val computer: Computer?) : Platform {
   override val place = Place.Computer
   override val deviceLanguage: String = Locale.getDefault().toLanguageTag()
 

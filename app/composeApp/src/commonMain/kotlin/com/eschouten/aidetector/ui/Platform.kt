@@ -23,6 +23,9 @@ interface Platform {
   /** What the video player opens for a video of the API: its address, or where it was saved here
    *  when the player cannot show who asks. */
   suspend fun playable(api: Api, url: String): String = url
+
+  /** The computer the app runs on, where the app sets things of its own: the desktop app only. */
+  val computer: Computer? get() = null
 }
 
 enum class Place {

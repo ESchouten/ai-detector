@@ -55,6 +55,7 @@ sealed interface Route {
   data object Heartbeat : Route
   data object Places : Route
   data object Recognition : Route
+  data object Computer : Route
 }
 
 enum class Part(val root: Route) {
@@ -160,5 +161,6 @@ private fun Screen(route: Route) {
     Route.Heartbeat -> HeartbeatPage(back)
     Route.Places -> PlacesPage(back)
     Route.Recognition -> RecognitionPage(back)
+    Route.Computer -> LocalPlatform.current.computer?.let { ComputerPage(it, back) }
   }
 }

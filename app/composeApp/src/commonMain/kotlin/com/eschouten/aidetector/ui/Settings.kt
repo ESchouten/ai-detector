@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Hub
@@ -105,6 +106,9 @@ fun SettingsScreen() {
       Item(Icons.Default.Storage, w("settings.storage", "Storage"), w("settings.storage_text", "Space, and removing old recordings")) { navigator.open(Route.Storage) }
       Item(Icons.Default.Archive, w("settings.backup", "Backup"), w("settings.backup_text", "Save or restore all settings")) { navigator.open(Route.Backup) }
       Item(Icons.Default.Devices, w("settings.devices", "Phones and computers"), w("settings.devices_text", "Pair a phone to use the app there")) { navigator.open(Route.Devices) }
+      LocalPlatform.current.computer?.let {
+        Item(Icons.Default.Computer, w("settings.computer", "This computer"), w("settings.computer_text", "Opening at sign-in, and updates")) { navigator.open(Route.Computer) }
+      }
       Item(Icons.Default.Language, w("settings.language", "Language"), LANGUAGE_NAMES[session.language] ?: w("settings.language_device", "As this device")) { navigator.open(Route.Language) }
     }
     Section {

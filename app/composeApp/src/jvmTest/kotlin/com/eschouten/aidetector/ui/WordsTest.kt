@@ -19,9 +19,9 @@ class WordsTest {
 
   /** The English texts, read from the calls in the sources: a key and a text, or a key and two. */
   private val english: Map<String, List<String>> = run {
-    val sources = folder.resolve("../../../kotlin").walk().filter { it.extension == "kt" }.joinToString("\n") { it.readText() }
+    val sources = folder.resolve("../../../..").walk().filter { it.extension == "kt" && "Test/" !in it.invariantSeparatorsPath }.joinToString("\n") { it.readText() }
     val text = """"((?:[^"\\]|\\.)*)""""
-    val single = Regex("""\bw\(\s*"([A-Za-z0-9_.\-]+)"\s*,\s*$text""").findAll(sources).map { it.groupValues[1] to listOf(it.groupValues[2]) }
+    val single = Regex("""\b(?:w|words)\(\s*"([A-Za-z0-9_.\-]+)"\s*,\s*$text""").findAll(sources).map { it.groupValues[1] to listOf(it.groupValues[2]) }
     val counted = Regex("""\bw\.count\(\s*"([A-Za-z0-9_.\-]+)"\s*,[^,]+,\s*$text\s*,\s*$text""").findAll(sources)
       .map { it.groupValues[1] to listOf(it.groupValues[2], it.groupValues[3]) }
     (single + counted).toMap()

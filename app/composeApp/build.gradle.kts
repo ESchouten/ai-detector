@@ -1,7 +1,5 @@
 // The UI, one code base for the desktop, the browser (wasm), Android and iPhone. The desktop app
 // starts the server on its computer; the browser's page is served by that server.
-import org.jetbrains.compose.desktop.application.dsl.TargetFormat
-
 plugins {
   id("org.jetbrains.kotlin.multiplatform")
   id("org.jetbrains.kotlin.plugin.compose")
@@ -45,6 +43,8 @@ kotlin {
     jvmMain.dependencies {
       implementation(compose.desktop.currentOs)
       implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
+      // Keeping Windows awake while the detector watches (Awake.kt).
+      implementation("net.java.dev.jna:jna-platform:5.19.1")
     }
     wasmJsMain.dependencies {
       implementation("org.jetbrains.kotlinx:kotlinx-browser:0.5.0")
@@ -57,18 +57,44 @@ compose.resources {
   packageOfResClass = "com.eschouten.aidetector.ui.resources"
 }
 
+// The desktop app, which installers put on Windows, macOS and Ubuntu (distribution/build.py):
+// beside it among its resources (build/app-resources/common) the frozen detector, which is also
+// the server, release.json, and the app for browsers, which the server serves to phones.
 compose.desktop {
   application {
     mainClass = "com.eschouten.aidetector.ui.MainKt"
     nativeDistributions {
       packageName = "AI Detector"
-      linux { packageName = "ai-detector" }
-      modules("java.net.http", "jdk.unsupported")
-      targetFormats(TargetFormat.Deb)
+      // 1.0 numbered its releases from 1.0.0; macOS wants a first number above 0.
       packageVersion = (rootProject.extra["appVersion"] as String).let { if (it.startsWith("0.")) "1.0.0" else it }
+      modules("java.net.http", "jdk.crypto.ec", "jdk.unsupported")
+      appResourcesRootDir.set(layout.buildDirectory.dir("app-resources"))
+      macOS {
+        iconFile.set(project.file("icons/AI Detector.icns"))
+        // As 1.0's, so that macOS knows it as the same app.
+        bundleID = "io.github.eschouten.ai-detector"
+        minimumSystemVersion = "14.0"
+        infoPlist {
+          extraKeysRawXml = """
+            <key>NSLocalNetworkUsageDescription</key>
+            <string>AI Detector connects to cameras on your local network to watch them and record what happens.</string>
+          """
+        }
+      }
+      windows { iconFile.set(project.file("icons/app.ico")) }
+      linux {
+        packageName = "ai-detector"
+        iconFile.set(project.file("src/commonMain/composeResources/files/icon.png"))
+      }
     }
   }
 }
+
+val appWeb by tasks.registering(Sync::class) {
+  from(tasks.named("wasmJsBrowserDistribution"))
+  into(layout.buildDirectory.dir("app-resources/common/app-web"))
+}
+tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(appWeb) }
 
 // The test of the words: each language has every text, with the same blanks.
 tasks.withType<Test>().configureEach { systemProperty("words", projectDir.resolve("src/commonMain/composeResources/files/words").path) }

@@ -27,7 +27,8 @@
 		onSaved: (id: string) => void | Promise<void>;
 		onCancel: () => void;
 	} = $props();
-	const detectors = await getDetectors();
+	// One that only follows individuals has nothing to alert about.
+	const detectors = (await getDetectors()).filter(({ identity }) => !identity);
 	const recipients = await getRecipients();
 	let name = $state(untrack(() => initial?.name ?? 'My phone'));
 	let token = $state(untrack(() => initial?.token ?? ''));
@@ -37,9 +38,7 @@
 	const alerting = (recipient?: { id: string }) =>
 		detectors.filter((detector) => recipient && alertsTo(detector, recipient.id));
 	let selected = $state(
-		untrack(() => (!initial && detectors.length === 1 ? detectors : alerting(initial))).map(
-			({ id }) => id
-		)
+		untrack(() => (initial ? alerting(initial) : detectors)).map(({ id }) => id)
 	);
 	let pending = $state(false);
 	let connecting = $state(false);

@@ -58,10 +58,10 @@ export async function readIdentities(): Promise<IdentityPreset[]> {
 		: bundledPresets(bundledIdentities, identityFromFile);
 }
 
-/** What saving a detector takes from presets; none while a preset file is invalid. */
-export async function readPresetsForSaving(): Promise<DetectorPreset[]> {
+/** These presets, or none while a file of them is invalid. */
+export async function validPresets<T>(read: () => Promise<T[]>): Promise<T[]> {
 	try {
-		return await readPresets();
+		return await read();
 	} catch (cause) {
 		if (!(cause instanceof ConfigurationError)) throw cause;
 		return [];
@@ -105,6 +105,16 @@ async function updateFollowedPresets(): Promise<void> {
 	} catch (error) {
 		webLog.warn(`Could not check for newer presets: ${(error as Error).message}`, error);
 	}
+}
+
+/** Refuses an identity preset whose models cannot be had now, which would stop monitoring. */
+export async function requireModels(
+	preset: Pick<IdentityPreset, 'individuals' | 'detector'>
+): Promise<void> {
+	if (!(await identityAvailable(preset, AbortSignal.timeout(10_000), DATA_DIRECTORY)))
+		throw new ConfigurationError(
+			'The models of this preset cannot be downloaded now. Try again later.'
+		);
 }
 
 /** Before monitoring starts, and once a day while the application runs. */

@@ -111,13 +111,13 @@ test('only the exact private user start message matches, with bounded polling an
 			{
 				timeout: 3,
 				limit: 100,
-				allowed_updates: ['message', 'channel_post', 'my_chat_member', 'callback_query']
+				allowed_updates: ['message', 'callback_query']
 			},
 			{
 				timeout: 3,
 				limit: 100,
 				offset: 8,
-				allowed_updates: ['message', 'channel_post', 'my_chat_member', 'callback_query']
+				allowed_updates: ['message', 'callback_query']
 			}
 		]
 	);
@@ -167,7 +167,7 @@ test('expiry rejects old sessions, frees a token and never accepts an expired ma
 	await f.pairings.cancel(old.id);
 });
 
-test('concurrent begins reserve a token before identity lookup and manual discovery cannot compete', async (t) => {
+test('concurrent begins reserve a token before identity lookup', async (t) => {
 	const f = fixture(t);
 	const valid = f.replies.getMe;
 	const gate = Promise.withResolvers<void>();
@@ -177,7 +177,6 @@ test('concurrent begins reserve a token before identity lookup and manual discov
 	};
 	const beginning = f.begin();
 	await assert.rejects(f.begin(), /connection in progress/);
-	await assert.rejects(f.pairings.discoverChats('fixture-token'), /connection in progress/);
 	assert.equal(f.calls.length, 1);
 	gate.resolve();
 	await beginning;
@@ -265,34 +264,10 @@ test('external polling conflict gives manual setup guidance and never changes th
 	await f.begin();
 });
 
-test('manual discovery owns its update request and keeps review callbacks enabled', async (t) => {
-	const f = fixture(t);
-	const gate = Promise.withResolvers<void>();
-	f.replies.getUpdates = async () => {
-		await gate.promise;
-		return [start(1, 'hello')];
-	};
-	const discovery = f.pairings.discoverChats('fixture-token');
-	await assert.rejects(f.begin(), /connection in progress/);
-	await assert.rejects(f.pairings.discoverChats('fixture-token'), /connection in progress/);
-	gate.resolve();
-	assert.deepEqual(await discovery, [{ id: '123', name: 'Farmer One' }]);
-	assert.deepEqual(f.calls[0].body, {
-		timeout: 3,
-		limit: 100,
-		allowed_updates: ['message', 'channel_post', 'my_chat_member', 'callback_query']
-	});
-	await f.begin();
-});
-
-test('background polling yields to pairing and cached chats remain discoverable', async (t) => {
+test('background polling yields to pairing', async (t) => {
 	const f = fixture(t);
 	f.replies.getUpdates = () => [start(1, 'hello')];
 	await f.pairings.receiveReviews('fixture-token', new AbortController().signal);
-	f.replies.getUpdates = () => [];
-	assert.deepEqual(await f.pairings.discoverChats('fixture-token'), [
-		{ id: '123', name: 'Farmer One' }
-	]);
 	await f.begin();
 	const count = f.calls.length;
 	await f.pairings.receiveReviews('fixture-token', new AbortController().signal);

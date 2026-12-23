@@ -3,37 +3,6 @@ import { test } from 'node:test';
 import { sendTelegramTest } from '../src/lib/server/telegram.ts';
 import { TelegramInbox } from '../src/lib/server/telegram-inbox.ts';
 
-test('chat discovery returns unique recipient names without exposing message bodies', async (t) => {
-	t.mock.method(
-		globalThis,
-		'fetch',
-		async () =>
-			new Response(
-				JSON.stringify({
-					ok: true,
-					result: [
-						{
-							update_id: 0,
-							message: {
-								chat: { id: 1, type: 'private', first_name: 'Farmer' },
-								text: 'private text'
-							}
-						},
-						{ update_id: 1, message: { chat: { id: 1, type: 'private', first_name: 'Farmer' } } },
-						{ update_id: 2, my_chat_member: { chat: { id: -2, type: 'group', title: 'Farm' } } },
-						{ update_id: 3 }
-					]
-				})
-			)
-	);
-	const inbox = new TelegramInbox();
-	await inbox.receive('fixture-token');
-	assert.deepEqual(inbox.chats('fixture-token'), [
-		{ id: '1', name: 'Farmer' },
-		{ id: '-2', name: 'Farm' }
-	]);
-});
-
 test('a test alert is clearly labelled and Telegram rejection reaches the caller', async (t) => {
 	let body = '';
 	t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {

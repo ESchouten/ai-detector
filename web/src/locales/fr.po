@@ -158,10 +158,6 @@ msgstr "Connexion des caméras…"
 msgid "Preparing…"
 msgstr "Préparation…"
 
-#: src/lib/remote/installation-import.remote.ts
-msgid "Open the localhost dashboard on the computer running AI Detector to import its files."
-msgstr "Ouvrez le tableau de bord via localhost sur l’ordinateur qui exécute AI Detector pour importer ses fichiers."
-
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/remote/identities.remote.ts
@@ -171,6 +167,7 @@ msgstr "Caméra"
 
 #: src/lib/remote/detector.remote.ts
 #: src/lib/remote/identities.remote.ts
+#: src/lib/remote/setup.remote.ts
 msgid "This preset is no longer available. Choose another preset."
 msgstr "Ce préréglage n’est plus disponible. Choisissez-en un autre."
 
@@ -190,10 +187,6 @@ msgstr "Connectez d’abord cet appareil à AI Detector."
 #: src/lib/server/archive.ts
 msgid "Invalid category."
 msgstr "Catégorie non valide."
-
-#: src/lib/server/folder-picker.ts
-msgid "The folder chooser could not open. Use “Enter folder path” instead."
-msgstr "Le sélecteur de dossier n’a pas pu s’ouvrir. Utilisez plutôt « Saisir le chemin du dossier »."
 
 #: src/lib/server/device-access.ts
 msgid "This code has expired. Create a new code on a connected device."
@@ -609,58 +602,9 @@ msgstr "Un détecteur sélectionné n’existe plus."
 msgid "No previous valid settings are available."
 msgstr "Aucun paramètre valide antérieur n’est disponible."
 
-#~ msgid "This application already has a setup. Import into a new installation to avoid replacing your settings."
-#~ msgstr "Cette application est déjà configurée. Importez dans une nouvelle installation pour ne pas remplacer vos paramètres."
-
 #: src/lib/server/configuration/store.ts
 msgid "Settings changed since you opened the editor. Reload the saved settings before applying your changes."
 msgstr "Les paramètres ont changé depuis l’ouverture de l’éditeur. Rechargez les paramètres enregistrés avant d’appliquer vos modifications."
-
-#. 0: file.source
-#: src/lib/server/installation-import/files.ts
-msgid "Expected a file: {0}"
-msgstr "Fichier attendu : {0}"
-
-#. 0: relative
-#. 0: next
-#: src/lib/server/installation-import/files.ts
-#: src/lib/server/installation-import/files.ts
-msgid "The old folder contains a symbolic link at {0}. Select a folder with the original files."
-msgstr "L’ancien dossier contient un lien symbolique à l’emplacement {0}. Sélectionnez un dossier contenant les fichiers d’origine."
-
-#: src/lib/server/installation-import/files.ts
-msgid "There is not enough free space. Free some space or keep recordings in their current folder."
-msgstr "L’espace libre est insuffisant. Libérez de l’espace ou laissez les enregistrements dans leur dossier actuel."
-
-#: src/lib/server/installation-import/files.ts
-msgid "The old installation changed during import. Stop the old detector and choose its folder again."
-msgstr "L’ancienne installation a changé pendant l’import. Arrêtez l’ancien détecteur et choisissez à nouveau son dossier."
-
-#: src/lib/server/installation-import/files.ts
-msgid "An incomplete import file has changed. Choose the old folder again to restart the import."
-msgstr "Un fichier d’import incomplet a changé. Choisissez à nouveau l’ancien dossier pour relancer l’import."
-
-#: src/lib/server/installation-import/files.ts
-msgid "Choose the folder containing config.json, rather than the file itself."
-msgstr "Choisissez le dossier qui contient config.json, et non le fichier lui-même."
-
-#: src/lib/server/installation-import/files.ts
-msgid "Choose the old installation, outside the new application data folder."
-msgstr "Choisissez l’ancienne installation, en dehors du dossier de données de la nouvelle application."
-
-#: src/lib/server/installation-import/configuration.ts
-msgid "Choose the old application folder containing config.json."
-msgstr "Choisissez le dossier de l’ancienne application qui contient config.json."
-
-#. 0: value
-#: src/lib/server/installation-import/configuration.ts
-msgid "The model {0} is not in the old folder. Ultralytics will try to download it when monitoring starts."
-msgstr "Le modèle {0} n’est pas dans l’ancien dossier. Ultralytics essaiera de le télécharger au démarrage de la surveillance."
-
-#. 0: model ? 'model' \\: 'video'; 1: value
-#: src/lib/server/installation-import/configuration.ts
-msgid "A local {0} file is missing: {1}. Restore it before importing."
-msgstr "Un fichier {0} local est manquant : {1}. Restaurez-le avant d’importer."
 
 #: src/routes/(admin)/camera-checks/+server.ts
 msgid "Choose a camera stream before checking its picture."
@@ -678,59 +622,6 @@ msgstr "Connectez cet ordinateur à votre réseau local et réessayez."
 #: src/routes/(admin)/devices/+page.server.ts
 msgid "Use another connected device to remove this browser."
 msgstr "Utilisez un autre appareil connecté pour retirer ce navigateur."
-
-#: src/lib/server/installation-import/service.ts
-msgid "An unfinished import is ready to resume."
-msgstr "Un import inachevé est prêt à être repris."
-
-#: src/lib/server/installation-import/service.ts
-msgid "Finish the current import before leaving setup."
-msgstr "Terminez l’import en cours avant de quitter la configuration."
-
-#: src/lib/server/installation-import/service.ts
-msgid "Finish the current import before choosing another folder."
-msgstr "Terminez l’import en cours avant de choisir un autre dossier."
-
-#: src/lib/server/installation-import/service.ts
-msgid "Choose the previous installation again."
-msgstr "Choisissez à nouveau l’installation précédente."
-
-#: src/lib/server/installation-import/service.ts
-msgid "Resume with the same recording option, or choose the folder again."
-msgstr "Reprenez avec la même option d’enregistrement, ou choisissez à nouveau le dossier."
-
-#: src/lib/server/installation-import/service.ts
-msgid "This application already has a setup. Import is available before adding cameras or detectors."
-msgstr "Cette application est déjà configurée. L’import est possible avant d’ajouter des caméras ou des détecteurs."
-
-#. 0: folder
-#: src/lib/server/installation-import/service.ts
-msgid "The new application already has a {0} folder. Import will not overwrite existing data."
-msgstr "La nouvelle application possède déjà un dossier {0}. L’import n’écrase pas les données existantes."
-
-#: src/lib/server/installation-import/service.ts
-msgid "Saving your setup…"
-msgstr "Enregistrement de votre configuration…"
-
-#: src/lib/server/installation-import/service.ts
-msgid "An imported folder is missing. Restore the drive before resuming the import."
-msgstr "Un dossier importé est manquant. Rétablissez le disque avant de reprendre l’import."
-
-#: src/lib/server/installation-import/service.ts
-msgid "The old folder or a file could not be found. Connect the drive and choose the folder again."
-msgstr "L’ancien dossier ou un fichier est introuvable. Branchez le disque et choisissez à nouveau le dossier."
-
-#: src/lib/server/installation-import/service.ts
-msgid "There is not enough free space. Free some space and resume the import."
-msgstr "L’espace libre est insuffisant. Libérez de l’espace et reprenez l’import."
-
-#: src/lib/server/installation-import/service.ts
-msgid "AI Detector cannot access this folder. Check its permissions and try again."
-msgstr "AI Detector ne peut pas accéder à ce dossier. Vérifiez ses autorisations et réessayez."
-
-#: src/lib/server/installation-import/service.ts
-msgid "The import could not finish. Your original files are unchanged. Check the drive and try again."
-msgstr "L’import n’a pas pu se terminer. Vos fichiers d’origine sont inchangés. Vérifiez le disque et réessayez."
 
 #: src/routes/(admin)/storage/+page.server.ts
 #: src/routes/(admin)/storage/+page.server.ts
@@ -764,9 +655,6 @@ msgstr "Récupérer les paramètres · AI Detector"
 #: src/routes/recovery/+page.svelte
 msgid "Recover settings"
 msgstr "Récupérer les paramètres"
-
-#~ msgid "Restore the last settings AI Detector could read. The current files are kept as copies for troubleshooting. Recordings are kept."
-#~ msgstr "Restaurez les derniers paramètres qu’AI Detector a pu lire. Les fichiers actuels sont conservés en copie pour le dépannage. Les enregistrements sont conservés."
 
 #: src/routes/recovery/+page.svelte
 msgid "Recovery did not finish"
@@ -1137,6 +1025,7 @@ msgstr "Conserver la connexion actuelle"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
+#: src/lib/components/setup-detection.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
@@ -1282,11 +1171,14 @@ msgid "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 msgstr "Un détecteur surveille les caméras que vous avez connectées. <0><0/>Ajouter des caméras</0>"
 
 #: src/lib/components/detector-editor.svelte
+#: src/lib/components/setup-finish.svelte
 msgid "Connect another phone or group"
 msgstr "Connecter un autre téléphone ou groupe"
 
 #: src/lib/components/detector-editor.svelte
 #: src/lib/components/detector-editor.svelte
+#: src/lib/components/setup-finish.svelte
+#: src/lib/components/setup-finish.svelte
 #: src/lib/components/telegram-connection.svelte
 msgid "Connect Telegram"
 msgstr "Connecter Telegram"
@@ -1323,129 +1215,6 @@ msgstr "Ouvrir sur un téléphone ou un autre ordinateur"
 #: src/lib/components/guided-header.svelte
 msgid "Logs and diagnostics"
 msgstr "Journaux et diagnostic"
-
-#: src/lib/components/import-installation.svelte
-msgid "Could not read the import progress. Reopen setup to try again."
-msgstr "Impossible de lire la progression de l’import. Rouvrez la configuration pour réessayer."
-
-#: src/lib/components/import-installation.svelte
-msgid "Import could not finish. Try again."
-msgstr "L’import n’a pas pu se terminer. Réessayez."
-
-#: src/lib/components/import-installation.svelte
-msgid "Reconnecting to the import…"
-msgstr "Reconnexion à l’import…"
-
-#: src/lib/components/import-installation.svelte
-msgid "Moving from an earlier AI Detector?"
-msgstr "Vous venez d’une version précédente d’AI Detector ?"
-
-#: src/lib/components/import-installation.svelte
-msgid "Bring its cameras, detectors, alerts and recordings along."
-msgstr "Reprenez ses caméras, détecteurs, alertes et enregistrements."
-
-#: src/lib/components/import-installation.svelte
-msgid "Use existing setup"
-msgstr "Utiliser une configuration existante"
-
-#: src/lib/components/import-installation.svelte
-msgid "Import previous installation"
-msgstr "Importer l’installation précédente"
-
-#: src/lib/components/import-installation.svelte
-msgid "Use your existing setup"
-msgstr "Utilisez votre configuration existante"
-
-#: src/lib/components/import-installation.svelte
-msgid "Bring your cameras, detectors, alerts and recordings from your previous AI Detector folder."
-msgstr "Reprenez vos caméras, détecteurs, alertes et enregistrements depuis le dossier de votre précédent AI Detector."
-
-#: src/lib/components/import-installation.svelte
-msgid "Open the localhost dashboard on the computer running AI Detector to choose its old folder."
-msgstr "Ouvrez le tableau de bord via localhost sur l’ordinateur qui exécute AI Detector pour choisir son ancien dossier."
-
-#: src/lib/components/import-installation.svelte
-msgid "<0/>Choose old folder"
-msgstr "<0/>Choisir l’ancien dossier"
-
-#: src/lib/components/import-installation.svelte
-msgid "Enter folder path"
-msgstr "Saisir le chemin du dossier"
-
-#: src/lib/components/import-installation.svelte
-msgid "Choose the folder containing your old config.json, usually next to the old application."
-msgstr "Choisissez le dossier qui contient votre ancien config.json, généralement à côté de l’ancienne application."
-
-#. 0: summary.source
-#: src/lib/components/import-installation.svelte
-msgid "From: {0}"
-msgstr "De : {0}"
-
-#. 0: summary.destination
-#: src/lib/components/import-installation.svelte
-msgid "To: {0}"
-msgstr "Vers : {0}"
-
-#: src/lib/components/import-installation.svelte
-msgid "Copying your files…"
-msgstr "Copie de vos fichiers…"
-
-#: src/lib/components/import-installation.svelte
-msgid "Import progress"
-msgstr "Progression de l’import"
-
-#: src/lib/components/import-installation.svelte
-msgid "Keep AI Detector open. You can close this browser tab."
-msgstr "Laissez AI Detector ouvert. Vous pouvez fermer cet onglet du navigateur."
-
-#: src/lib/components/import-installation.svelte
-msgid "<0/>Keep recordings in their current folder"
-msgstr "<0/>Laisser les enregistrements dans leur dossier actuel"
-
-#. 0: dataSize(summary.recordingBytes)
-#: src/lib/components/import-installation.svelte
-msgid "Saves {0} of copying. Keep the old folder and drive connected; new recordings will also be saved there."
-msgstr "Évite de copier {0}. Gardez l’ancien dossier et le disque connectés ; les nouveaux enregistrements y seront aussi sauvegardés."
-
-#: src/lib/components/import-installation.svelte
-msgid "Recording storage"
-msgstr "Stockage des enregistrements"
-
-#: src/lib/components/import-installation.svelte
-msgid "Resume import"
-msgstr "Reprendre l’import"
-
-#: src/lib/components/import-installation.svelte
-msgid "Import and review setup"
-msgstr "Importer et vérifier la configuration"
-
-#: src/lib/components/import-installation.svelte
-msgid "Choose another folder"
-msgstr "Choisir un autre dossier"
-
-#: src/lib/components/import-installation.svelte
-msgid "Your original files will stay in place. Monitoring starts when you’re ready in the final setup step."
-msgstr "Vos fichiers d’origine restent en place. La surveillance démarre quand vous êtes prêt, à la dernière étape de la configuration."
-
-#: src/lib/components/import-installation.svelte
-msgid "<0/>I’ve closed the previous AI Detector"
-msgstr "<0/>J’ai fermé le précédent AI Detector"
-
-#: src/lib/components/import-installation.svelte
-msgid "Old application folder"
-msgstr "Dossier de l’ancienne application"
-
-#: src/lib/components/import-installation.svelte
-msgid "Find existing setup"
-msgstr "Rechercher la configuration existante"
-
-#: src/lib/components/import-installation.svelte
-msgid "Cancel import"
-msgstr "Annuler l’import"
-
-#: src/lib/components/import-installation.svelte
-msgid "Back"
-msgstr "Retour"
 
 #: src/lib/components/heartbeat-settings.svelte
 msgid "Heartbeat saved."
@@ -1704,19 +1473,12 @@ msgid "Back up settings"
 msgstr "Sauvegarder les paramètres"
 
 #: src/routes/(admin)/settings/+page.svelte
-msgid "Save your cameras, detectors and alert settings in one ZIP."
-msgstr "Enregistrez vos caméras, détecteurs et paramètres d’alerte dans un seul ZIP."
-
-#: src/routes/(admin)/settings/+page.svelte
 msgid "<0/>Download backup"
 msgstr "<0/>Télécharger la sauvegarde"
 
 #: src/routes/(admin)/settings/+page.svelte
 msgid "Includes saved passwords and tokens. Keep this backup private."
 msgstr "Contient les mots de passe et jetons enregistrés. Gardez cette sauvegarde privée."
-
-#~ msgid "Recordings and model files are not included. To restore, extract the ZIP and choose Use existing setup in a new installation."
-#~ msgstr "Les enregistrements et les fichiers de modèle ne sont pas inclus. Pour restaurer, extrayez le ZIP et choisissez Utiliser une configuration existante dans une nouvelle installation."
 
 #: src/routes/(admin)/settings/+page.svelte
 msgid "<0/>Back up"
@@ -1787,14 +1549,7 @@ msgstr "Impossible de mettre la surveillance en pause. Réessayez."
 msgid "Connection to the app was lost. Reconnecting…"
 msgstr "La connexion à l’application a été perdue. Reconnexion…"
 
-#: src/lib/components/setup-finish.svelte
-msgid "No phone alerts. Recordings still appear in this app."
-msgstr "Pas d’alertes sur votre téléphone. Les enregistrements apparaissent tout de même dans cette application."
-
-#: src/lib/components/setup-finish.svelte
-msgid "Add phone alerts"
-msgstr "Ajouter des alertes sur votre téléphone"
-
+#: src/lib/components/setup-detection.svelte
 #: src/lib/components/setup-finish.svelte
 msgid "Setup needs attention"
 msgstr "La configuration requiert votre attention"
@@ -2003,6 +1758,7 @@ msgstr "Impossible de charger les paramètres."
 msgid "Settings saved."
 msgstr "Paramètres enregistrés."
 
+#: src/lib/components/setup-detection.svelte
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/name-readers.svelte
@@ -2209,10 +1965,6 @@ msgid "Automatic follows this device."
 msgstr "Automatique suit le réglage de cet appareil."
 
 #: src/routes/(admin)/settings/+page.svelte
-msgid "Download cameras, detectors and alert settings to keep them safe."
-msgstr "Téléchargez les caméras, les détecteurs et les paramètres d’alerte pour les conserver en lieu sûr."
-
-#: src/routes/(admin)/settings/+page.svelte
 msgid "This installation"
 msgstr "Cette installation"
 
@@ -2241,6 +1993,7 @@ msgstr "AI Detector version {0}"
 msgid "Whether your cameras are being watched right now, and what needs attention if they are not."
 msgstr "Si vos caméras sont surveillées en ce moment, et ce qui demande votre attention si ce n’est pas le cas."
 
+#: src/lib/components/setup-detection.svelte
 #: src/routes/(admin)/detectors/+page.svelte
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/status/+page.svelte
@@ -2306,17 +2059,9 @@ msgid "Choose what to detect"
 msgstr "Choisissez ce qu’il faut détecter"
 
 #: src/routes/(admin)/setup/+page.svelte
-msgid "Pick a preset and the cameras it should watch. You can add more detectors later."
-msgstr "Choisissez un préréglage et les caméras qu’il doit surveiller. Vous pourrez ajouter d’autres détecteurs plus tard."
-
-#: src/routes/(admin)/setup/+page.svelte
 msgid "Set up · AI Detector"
 msgstr "Configuration · AI Detector"
 
-#~ msgid "Your existing setup is here to review. Previous recordings are in Recordings. Monitoring is stopped until you start it in the last step."
-#~ msgstr "Votre configuration existante est ici pour vérification. Les enregistrements précédents se trouvent dans Enregistrements. La surveillance est arrêtée jusqu’à ce que vous la démarriez à la dernière étape."
-
-#: src/routes/(admin)/setup/+page.svelte
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Continue<0/>"
 msgstr "Continuer<0/>"
@@ -2325,25 +2070,18 @@ msgstr "Continuer<0/>"
 msgid "<0/>Add more cameras"
 msgstr "<0/>Ajouter d’autres caméras"
 
-#: src/routes/(admin)/setup/+page.svelte
-msgid "Skip — use the cameras for live viewing only"
-msgstr "Passer — utiliser les caméras uniquement pour l’image en direct"
-
 #. 0: name
 #. 0: name
+#: src/lib/components/setup-detection.svelte
 #: src/routes/(admin)/detectors/+page.svelte
-#: src/routes/(admin)/setup/+page.svelte
 msgid "Edit {0}"
 msgstr "Modifier {0}"
 
-#: src/routes/(admin)/setup/+page.svelte
+#: src/lib/components/setup-detection.svelte
 msgid "Edit"
 msgstr "Modifier"
 
-#: src/routes/(admin)/setup/+page.svelte
-msgid "<0/>Add another detector"
-msgstr "<0/>Ajouter un autre détecteur"
-
+#: src/lib/components/setup-finish.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/notifications/+page.svelte
 #: src/routes/(admin)/notifications/add/+page.svelte
@@ -2850,7 +2588,6 @@ msgid "Language"
 msgstr "Langue"
 
 #: src/lib/cameras.ts
-#: src/lib/components/import-installation.svelte
 msgid "# camera"
 msgid_plural "# cameras"
 msgstr[0] "# caméra"
@@ -2974,10 +2711,6 @@ msgstr "Mon groupe Telegram"
 msgid "My Telegram channel"
 msgstr "Mon canal Telegram"
 
-#: src/lib/server/folder-picker.ts
-msgid "Choose your previous AI Detector folder"
-msgstr "Choisissez le dossier de votre précédent AI Detector"
-
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-settings.svelte
 msgid "Example: Calving pen"
@@ -2986,20 +2719,6 @@ msgstr "Exemple : Box de vêlage"
 #: src/lib/components/detector-editor.svelte
 msgid "Example: Calving pen watch"
 msgstr "Exemple : Surveillance du box de vêlage"
-
-#: src/lib/components/import-installation.svelte
-msgid "# detector"
-msgid_plural "# detectors"
-msgstr[0] "# détecteur"
-msgstr[1] "# détecteurs"
-msgstr[2] "# détecteurs"
-
-#: src/lib/components/import-installation.svelte
-msgid "# recording"
-msgid_plural "# recordings"
-msgstr[0] "# enregistrement"
-msgstr[1] "# enregistrements"
-msgstr[2] "# enregistrements"
 
 #: src/lib/components/heartbeat-settings.svelte
 msgid "Calling the saved address"
@@ -3232,39 +2951,6 @@ msgstr "Lorsqu’un modèle plus récent est publié pour ce préréglage, ce d�
 #: src/lib/server/runtime-status.ts
 msgid "A recording could not be saved. Check free disk space and the storage folder."
 msgstr "Un enregistrement n’a pas pu être sauvegardé. Vérifiez l’espace libre sur le disque et le dossier de stockage."
-
-#~ msgid ""
-#~ "AI Detector settings backup\n"
-#~ "\n"
-#~ "Includes cameras, detectors and alert settings, including saved passwords and\n"
-#~ "tokens. Keep this ZIP private.\n"
-#~ "\n"
-#~ "To restore into a new installation, extract the ZIP, open Settings, choose\n"
-#~ "Use existing setup and select the extracted folder. Review the imported setup\n"
-#~ "before starting monitoring. Existing setups are never overwritten by import.\n"
-#~ "\n"
-#~ "Recordings, downloaded models, local video sources, custom preset files,\n"
-#~ "computer startup preferences and connected-device access are not included.\n"
-#~ "Keep any local model or video files referenced by config.json alongside this\n"
-#~ "backup, at their original relative paths, or update those paths before\n"
-#~ "importing on another computer.\n"
-#~ ""
-#~ msgstr ""
-#~ "Sauvegarde des paramètres d’AI Detector\n"
-#~ "\n"
-#~ "Contient les caméras, les détecteurs et les paramètres d’alerte, y compris les mots de passe et\n"
-#~ "jetons enregistrés. Gardez ce fichier ZIP privé.\n"
-#~ "\n"
-#~ "Pour restaurer dans une nouvelle installation, extrayez le ZIP, ouvrez Paramètres, choisissez\n"
-#~ "Utiliser une configuration existante et sélectionnez le dossier extrait. Vérifiez la configuration importée\n"
-#~ "avant de démarrer la surveillance. Une configuration existante n’est jamais écrasée par l’import.\n"
-#~ "\n"
-#~ "Les enregistrements, les modèles téléchargés, les sources vidéo locales, les préréglages personnalisés,\n"
-#~ "les préférences de démarrage de l’ordinateur et l’accès des appareils connectés ne sont pas inclus.\n"
-#~ "Conservez les fichiers de modèle ou de vidéo locaux référencés par config.json avec cette sauvegarde,\n"
-#~ "à leurs chemins relatifs d’origine, ou mettez ces chemins à jour avant d’importer sur un autre\n"
-#~ "ordinateur.\n"
-#~ ""
 
 #. 0: amount
 #: src/lib/format.ts
@@ -3655,6 +3341,8 @@ msgid "<0/>Connect ntfy"
 msgstr "<0/>Connecter ntfy"
 
 #: src/lib/components/detector-editor.svelte
+#: src/lib/components/setup-finish.svelte
+#: src/lib/components/setup-finish.svelte
 #: src/routes/(admin)/notifications/+page.svelte
 msgid "Connect ntfy"
 msgstr "Connecter ntfy"
@@ -3688,6 +3376,7 @@ msgstr "Fait sonner votre téléphone fort via l’application gratuite ntfy, m�
 msgid "Choose how you hear about what a detector sees: a message with the footage, a loud alarm on your phone, or both."
 msgstr "Choisissez comment vous apprenez ce qu’un détecteur voit : un message avec les images, une alarme forte sur votre téléphone, ou les deux."
 
+#: src/lib/components/setup-finish.svelte
 #: src/routes/(admin)/notifications/+page.svelte
 msgid "Messages"
 msgstr "Messages"
@@ -3696,6 +3385,7 @@ msgstr "Messages"
 msgid "Through Telegram, the footage goes to these people. They can confirm it or mark it as a false alarm right there."
 msgstr "Via Telegram, les images sont envoyées à ces personnes. Elles peuvent les confirmer ou les signaler comme fausse alerte directement."
 
+#: src/lib/components/setup-finish.svelte
 #: src/routes/(admin)/notifications/+page.svelte
 msgid "Alarm"
 msgstr "Alarme"
@@ -3930,9 +3620,6 @@ msgstr "Le détecteur d’un préréglage d’identité suit et détoure : \"tra
 msgid "No camera follows them yet."
 msgstr "Aucune caméra ne les suit encore."
 
-#~ msgid "Nobody has a name yet. Connect an identity provider below, or tap one in the live picture."
-#~ msgstr "Personne n’a encore de nom. Connectez un fournisseur d’identité ci-dessous, ou touchez-en un sur l’image en direct."
-
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "The identity provider does not answer, so its places name nobody."
 msgstr "Le fournisseur d’identité ne répond pas, ses endroits ne nomment donc personne."
@@ -3954,7 +3641,7 @@ msgstr "Dernier identifié : {0}, {1}"
 msgid "Has identified nobody yet."
 msgstr "N’a encore identifié personne."
 
-#: src/lib/remote/identities.remote.ts
+#: src/lib/server/configuration/presets.ts
 msgid "The models of this preset cannot be downloaded now. Try again later."
 msgstr "Les modèles de ce préréglage ne peuvent pas être téléchargés pour le moment. Réessayez plus tard."
 
@@ -3986,9 +3673,6 @@ msgstr "Activé. Les nouveaux réglages de ce préréglage sont repris automatiq
 #: src/routes/(admin)/detectors/+page.svelte
 msgid "<0/> Follows individuals for identities"
 msgstr "<0/> Suit les individus pour les identités"
-
-#~ msgid "An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it."
-#~ msgstr "Un individu suivi par une caméra reçoit un nom ou un numéro, de vous ou d’un fournisseur d’identité, et ses images sont conservées sous ce nom."
 
 #: src/lib/server/configuration/detectors.ts
 msgid "Identities follow individuals with this detector. Change it under Identities."
@@ -4178,9 +3862,6 @@ msgstr "Rechercher à nouveau"
 msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
 msgstr "Une identité nommée sur moins de trois jours est reconnue moins souvent et peut recevoir le nom d’une autre qui lui ressemble. Touchez-la sur l’image en direct ou sur un enregistrement."
 
-#~ msgid "Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise."
-#~ msgstr "Donnez un nom ou un numéro à un individu depuis l’image en direct, un enregistrement ou un fournisseur d’identité ; les alertes nomment ensuite les identités reconnues."
-
 #: src/routes/(admin)/identities/named-identities.svelte
 msgid "Rename…"
 msgstr "Renommer…"
@@ -4245,9 +3926,6 @@ msgstr "Les observations nommées sont conservées jusqu’à ce que vous les su
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Checking identity storage…"
 msgstr "Vérification du stockage des identités…"
-
-#~ msgid "Nobody has a name yet. Tap one in the live picture."
-#~ msgstr "Personne n’a encore de nom. Touchez-en un sur l’image en direct."
 
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
@@ -4386,17 +4064,10 @@ msgstr "Donnez à chaque caméra un nom que vous reconnaîtrez."
 msgid "Rings the phone alarm"
 msgstr "Déclenche l’alarme sur le téléphone"
 
-#~ msgid "No valid recovery snapshot is available. Restore config.json from your settings backup, or ask for help using the diagnostics download."
-#~ msgstr "Aucune copie de récupération valide n’est disponible. Restaurez config.json depuis votre sauvegarde des paramètres, ou demandez de l’aide en joignant le diagnostic téléchargé."
-
 #. 0: check.name
 #: src/routes/(admin)/detectors/+page.svelte
 msgid "<0/> Checked by {0}"
 msgstr "<0/> Vérifié par {0}"
-
-#: src/routes/(admin)/setup/+page.svelte
-msgid "Monitoring keeps running in the background, also when this page is closed."
-msgstr "La surveillance continue en arrière-plan, même lorsque cette page est fermée."
 
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset is for one kind of individual."
@@ -4598,6 +4269,7 @@ msgid "Give a cow a name or number in the live picture or on a recording. Alerts
 msgstr ""
 
 #: src/lib/kinds/cow.ts
+#: src/lib/kinds/cow.ts
 msgid "Recognise cows"
 msgstr ""
 
@@ -4661,4 +4333,65 @@ msgstr ""
 
 #: src/lib/components/restore-backup.svelte
 msgid "<0/>Restore a backup"
+msgstr ""
+
+#: src/routes/(admin)/setup/+page.svelte
+msgid "Tick what each camera should watch for; everything else is set for you. A camera without a tick is for live viewing only."
+msgstr ""
+
+#: src/routes/(admin)/setup/+page.svelte
+msgid "Choose who gets the alerts, then start. Monitoring keeps running in the background, also when this page is closed."
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "Heat"
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "Cow Catcher sees one cow mount another."
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "Calving"
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "Calving Catcher sees a calving start, from the water bag to the calf."
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "Each cow is followed, and recognised by her coat once you gave her a name or number."
+msgstr ""
+
+#: src/lib/components/setup-detection.svelte
+msgid "No camera"
+msgstr ""
+
+#: src/lib/components/setup-detection.svelte
+msgid "All cameras"
+msgstr ""
+
+#: src/lib/components/setup-detection.svelte
+msgid "Continue"
+msgstr ""
+
+#: src/lib/components/setup-detection.svelte
+msgid "Detect something else"
+msgstr ""
+
+#: src/lib/components/setup-finish.svelte
+msgid "A Telegram message with the footage of each event."
+msgstr ""
+
+#: src/lib/components/setup-finish.svelte
+msgid "A loud alarm through the ntfy app, also at night."
+msgstr ""
+
+#: src/lib/components/setup-finish.svelte
+msgid "Without alerts, recordings still appear in this app."
+msgstr ""
+
+#: src/routes/(admin)/settings/+page.svelte
+#: src/routes/(admin)/settings/+page.svelte
+msgid "Cameras, detectors and alert settings in one ZIP."
 msgstr ""

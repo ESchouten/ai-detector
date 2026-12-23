@@ -1,5 +1,5 @@
 import type { Fact } from '../facts.ts';
-import type { Words } from './kind.ts';
+import type { Task, Words } from './kind.ts';
 
 export const presets = ['cow-catcher', 'calving-catcher', 'calving-catcher-tailup'];
 
@@ -16,6 +16,23 @@ export function words(): Words {
 		isIt: (name) => `Is this cow ${name}?`,
 		called: (name) => `Cow ${name}`
 	};
+}
+
+export function tasks(): Task[] {
+	return [
+		{ name: 'Heat', about: 'Cow Catcher sees one cow mount another.', preset: 'cow-catcher' },
+		{
+			name: 'Calving',
+			about: 'Calving Catcher sees a calving start, from the water bag to the calf.',
+			preset: 'calving-catcher'
+		},
+		{
+			name: 'Recognise cows',
+			about: 'Each cow is followed, and recognised by her coat once you gave her a name or number.',
+			preset: 'cow',
+			identity: true
+		}
+	];
 }
 
 /** What can be known of a cow. */

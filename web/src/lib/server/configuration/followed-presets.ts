@@ -47,6 +47,15 @@ const version = (settings: unknown): string =>
 export const presetVersion = (detector: DetectorConfig): string =>
 	version(detectorSettings(detector));
 
+/** The detector that a preset gives, which follows it as it was chosen. */
+export const fromPreset = (
+	{ detector }: DetectorPreset,
+	{ id, mode }: PresetChoice
+): DetectorConfig => ({
+	...detector,
+	preset: { id, mode: mode || null, version: presetVersion(detector) }
+});
+
 /** Names the settings an identity preset gives, with those of the detector it brings. */
 export const identityVersion = (individuals: IndividualsConfig, detector?: DetectorConfig) =>
 	version({ ...individuals, preset: undefined, detector: detector && detectorSettings(detector) });

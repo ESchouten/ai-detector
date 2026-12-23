@@ -21,7 +21,7 @@
 		onCancel: () => void;
 	} = $props();
 	const alarm = await getAlarm();
-	const detectors = await getDetectors();
+	const detectors = (await getDetectors()).filter(({ identity }) => !identity);
 	const ringing = detectors.filter(({ exporters }) => exporters.alarm).map(({ id }) => id);
 	let selected = $state(alarm.saved ? ringing : detectors.map(({ id }) => id));
 	let testing = $state(false);

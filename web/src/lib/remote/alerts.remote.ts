@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import { alarmInput, recipientInput, withIds } from '#lib/configuration.ts';
 import { newPhoneAlarmTopic, phoneAlarmLink } from '#lib/phone-alarm.ts';
 import { configuration } from '#lib/server/configuration/index.ts';
-import { readPresetsForSaving } from '#lib/server/configuration/presets.ts';
+import { readPresets, validPresets } from '#lib/server/configuration/presets.ts';
 import { configurationAction } from '#lib/server/configuration/request.ts';
 import { sendPhoneAlarmTest } from '#lib/server/ntfy.ts';
 import { sendTelegramTest } from '#lib/server/telegram.ts';
@@ -26,9 +26,6 @@ export const pollTelegramPairing = command(pairingInput, ({ id }) =>
 export const cancelTelegramPairing = command(pairingInput, ({ id }) =>
 	configurationAction(() => pairings.cancel(id))
 );
-export const discoverTelegramChats = command(tokenInput, ({ token }) =>
-	configurationAction(() => pairings.discoverChats(token))
-);
 export const testTelegram = command(
 	v.object({ ...tokenInput.entries, chat: v.pipe(v.string(), v.trim(), v.minLength(1)) }),
 	({ token, chat }) => configurationAction(() => sendTelegramTest(token, chat))
@@ -37,7 +34,9 @@ export const testTelegram = command(
 export const getRecipients = query(async () => withIds((await configuration.read()).recipients));
 
 export const saveRecipient = command(recipientInput, (input) =>
-	configurationAction(async () => configuration.saveRecipient(input, await readPresetsForSaving()))
+	configurationAction(async () =>
+		configuration.saveRecipient(input, await validPresets(readPresets))
+	)
 );
 export const deleteRecipient = command(v.string(), (id) =>
 	configurationAction(() => configuration.deleteRecipient(id))

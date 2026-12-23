@@ -74,7 +74,6 @@ function confirmation(session: Session, update: TelegramUpdate) {
 /** Temporary local pairing; a bot has only one update consumer in this process. */
 export class TelegramPairings {
 	private readonly sessions = new Map<string, Session>();
-	private readonly discoveries = new Set<string>();
 	private readonly background = new Map<string, Promise<void>>();
 	private readonly now: () => number;
 	private readonly inbox: TelegramInbox;
@@ -138,20 +137,6 @@ export class TelegramPairings {
 		if (!session) return;
 		this.end(session, cancelled());
 		await session.polling?.catch(() => undefined);
-	}
-
-	async discoverChats(token: string): Promise<TelegramRecipient[]> {
-		this.expire();
-		this.assertAvailable(token);
-		this.discoveries.add(token);
-		try {
-			const background = this.background.get(token);
-			if (background) await background.catch(() => undefined);
-			await this.inbox.receive(token);
-			return this.inbox.chats(token);
-		} finally {
-			this.discoveries.delete(token);
-		}
 	}
 
 	private async receive(session: Session): Promise<TelegramPairingPoll> {
@@ -236,12 +221,9 @@ export class TelegramPairings {
 	}
 
 	private busy(token: string): boolean {
-		return (
-			this.discoveries.has(token) ||
-			[...this.sessions.values()].some(
-				(session) =>
-					session.token === token && (!session.confirmed || session.starting || session.polling)
-			)
+		return [...this.sessions.values()].some(
+			(session) =>
+				session.token === token && (!session.confirmed || session.starting || session.polling)
 		);
 	}
 

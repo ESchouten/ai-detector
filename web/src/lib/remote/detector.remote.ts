@@ -5,11 +5,11 @@ import { detectorInput, withIds } from '#lib/configuration.ts';
 import { configuration } from '#lib/server/configuration/index.ts';
 import {
 	followedKind,
-	presetFile,
-	presetVersion
+	fromPreset,
+	presetFile
 } from '#lib/server/configuration/followed-presets.ts';
 import { readPresetChoices } from '#lib/server/configuration/preset-files.ts';
-import { readPresets, readPresetsForSaving } from '#lib/server/configuration/presets.ts';
+import { readPresets, validPresets } from '#lib/server/configuration/presets.ts';
 import { configurationAction } from '#lib/server/configuration/request.ts';
 
 export const getDetectorPresets = query(() => readPresetChoices(readPresets));
@@ -22,11 +22,7 @@ export const getDetectorPreset = query(
 			const file = presetFile({ id, mode });
 			const preset = (await readPresets()).find((preset) => preset.id === file);
 			if (!preset) error(404, 'This preset is no longer available. Choose another preset.');
-			const { detector } = preset;
-			return {
-				...detector,
-				preset: { id, mode: mode || null, version: presetVersion(detector) }
-			};
+			return fromPreset(preset, { id, mode });
 		})
 );
 
@@ -49,7 +45,9 @@ export const getDetectors = query(async () => {
 });
 
 export const saveDetector = command(detectorInput, (input) =>
-	configurationAction(async () => configuration.saveDetector(input, await readPresetsForSaving()))
+	configurationAction(async () =>
+		configuration.saveDetector(input, await validPresets(readPresets))
+	)
 );
 export const deleteDetector = command(v.string(), (id) =>
 	configurationAction(() => configuration.deleteDetector(id))

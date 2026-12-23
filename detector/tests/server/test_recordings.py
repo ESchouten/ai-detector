@@ -8,7 +8,13 @@ from datetime import date
 import pytest
 
 from aidetector.server.problems import Problem
-from aidetector.server.recordings import Address, Archive, Filter
+from aidetector.server.recordings import (
+    Address,
+    Archive,
+    Filter,
+    presets_of_categories,
+)
+from aidetector.server.settings.model import read
 
 TIMESTAMP = "2026-09-22T10-00-00.000000"
 METADATA = {
@@ -21,7 +27,7 @@ METADATA = {
     "end": "2026-09-22T10:00:02",
     "duration": 2,
 }
-ADDRESS = Address(category="cow", folder="approved", timestamp=TIMESTAMP)
+ADDRESS = Address("cow", "approved", TIMESTAMP)
 
 
 @pytest.fixture
@@ -46,7 +52,7 @@ def event(root):
 
 
 def everything(archive, **filter):
-    return archive.page(Filter(**filter), 0, 24)
+    return archive.page(Filter(**filter))
 
 
 def test_a_review_overrules_the_check_is_kept_in_the_metadata_and_can_be_taken_back(
@@ -64,8 +70,8 @@ def test_a_review_overrules_the_check_is_kept_in_the_metadata_and_can_be_taken_b
         "review": {"validated": False, "source": "web", "reviewed_at": ""},
     }
     assert sorted(p.name for p in event.iterdir()) == ["metadata.json", "video.mp4"]
-    assert archive.locations(Filter(stage="approved")) == []
-    assert len(archive.locations(Filter(stage="rejected"))) == 1
+    assert archive.find(Filter(stage="approved")) == []
+    assert len(archive.find(Filter(stage="rejected"))) == 1
 
     restarted = Archive(root)
     assert everything(restarted).items[0].stage == "rejected"
@@ -98,7 +104,7 @@ def test_reviewing_refuses_what_is_outside_or_missing_without_making_folders(
     for category in ["..", "missing"]:
         with pytest.raises((Problem, FileNotFoundError)):
             archive.review(
-                Address(category=category, folder="approved", timestamp=TIMESTAMP),
+                ADDRESS._replace(category=category),
                 True,
                 "web",
             )
@@ -110,7 +116,7 @@ def test_removing_a_recording_takes_its_files_and_nothing_outside_the_archive(
 ):
     archive = Archive(root)
     with pytest.raises(Problem, match="recording_gone"):
-        archive.remove(ADDRESS.model_copy(update={"category": ".."}))
+        archive.remove(ADDRESS._replace(category=".."))
     archive.remove(ADDRESS)
     assert not event.exists()
     assert everything(archive).items == []
@@ -141,18 +147,35 @@ def test_a_review_keeps_the_permissions_the_detector_gave_the_metadata(root, eve
 def test_filters_and_pages_go_by_category_and_stage(root, event):
     record(root, "sheep")
     record(root, "cow", "rejected")
+    record(root, timestamp="2026-09-21T10-00-00.000000")
     (root / "cow" / ".pending" / "event-in-progress").mkdir(parents=True)
     archive = Archive(root)
     assert archive.categories() == ["cow", "sheep"]
-    first = archive.page(Filter(), 0, 2)
-    second = archive.page(Filter(), first.next, 2)
-    assert (first.more, second.more) == (True, False)
-    seen = {(r.category, r.folder, r.timestamp) for r in [*first.items, *second.items]}
-    assert len(seen) == 3
-    assert [r.stage for r in first.items] == ["approved", "rejected"]
-    assert archive.page(Filter(category="sheep", stage="rejected"), 0, 10).items == []
-    with pytest.raises(Problem, match="invalid_category"):
-        archive.page(Filter(category=".."), 0, 10)
+    first = archive.page(Filter(), limit=2)
+    assert [(r.category, r.stage) for r in first.items] == [
+        ("cow", "approved"),
+        ("cow", "rejected"),
+    ]
+    # One that is recorded or removed meanwhile does not shift the next page.
+    record(root, timestamp="2026-09-22T11-00-00.000000")
+    archive.remove(ADDRESS)
+    second = archive.page(Filter(), first.next, limit=2)
+    assert first.total == second.total
+    assert [(r.category, r.timestamp[:10]) for r in second.items] == [
+        ("sheep", "2026-09-22"),
+        ("cow", "2026-09-21"),
+    ]
+    assert second.next is None
+    assert archive.page(Filter(category="sheep", stage="rejected")).items == []
+    with pytest.raises(Problem, match="recording_gone"):
+        archive.page(Filter(category=".."))
+
+
+def test_the_recordings_of_one_camera(root):
+    record(root, camera="barn")
+    record(root, timestamp="2026-09-22T11-00-00.000000", camera="pen")
+    found = everything(Archive(root), camera="barn").items
+    assert [recording.timestamp for recording in found] == [TIMESTAMP]
 
 
 def test_a_damaged_recording_leaves_the_others_readable_and_a_repair_is_picked_up(
@@ -163,7 +186,7 @@ def test_a_damaged_recording_leaves_the_others_readable_and_a_repair_is_picked_u
     record(root, timestamp="2026-09-21T10-00-00.000000")
     archive = Archive(root)
     first = everything(archive)
-    assert (len(first.items), first.unreadable, first.next) == (1, 1, 2)
+    assert (len(first.items), first.unreadable, first.next) == (1, 1, None)
     (event / "metadata.json").write_text(
         json.dumps({**METADATA, "duration": "invalid"})
     )
@@ -177,12 +200,10 @@ def test_days_are_chosen_as_the_recordings_are_named(root, event):
     record(root, timestamp="2026-09-21T23-59-59.000000")
     record(root, timestamp="2026-09-23T00-00-00.000000")
     archive = Archive(root)
-    found = archive.page(
-        Filter(since=date(2026, 9, 22), until=date(2026, 9, 22)), 0, 24
-    )
+    found = everything(archive, since=date(2026, 9, 22), until=date(2026, 9, 22))
     assert [r.timestamp for r in found.items] == [TIMESTAMP]
-    old, revision = archive.before(date(2026, 9, 22))
-    assert [a.timestamp for a in old] == ["2026-09-21T23-59-59.000000"]
+    count, revision = archive.before(date(2026, 9, 22))
+    assert count == 1
     record(root, timestamp="2026-09-20T10-00-00.000000")
     with pytest.raises(Problem, match="recordings_changed"):
         archive.remove_before(date(2026, 9, 22), revision)
@@ -212,6 +233,41 @@ def test_files_outside_the_archive_are_never_reached(root, event, tmp_path):
         archive.path("cow", "approved", TIMESTAMP, "video.mp4")
         == (event / "video.mp4").resolve()
     )
+
+
+def test_only_pictures_and_clips_are_shown_in_the_app(root, event):
+    archive = Archive(root)
+    file, kind = archive.media(ADDRESS, "video.mp4")
+    assert (file.read_text(), kind) == ("0123456789", "video/mp4")
+    for name in ["metadata.json", "missing.jpg", "../video.mp4"]:
+        with pytest.raises(Problem, match="recording_gone"):
+            archive.media(ADDRESS, name)
+    assert archive.address(f"cow/approved/{TIMESTAMP}") == ADDRESS
+    for id in ["cow", "cow/other/time", "../approved/time", "cow/approved/a/b"]:
+        with pytest.raises(Problem, match="recording_gone"):
+            archive.address(id)
+
+
+def test_a_category_is_shown_by_the_preset_that_records_in_it():
+    def recording(preset, *directories):
+        disk = [{"directory": directory} for directory in directories]
+        followed = {"preset": {"id": preset, "version": "1"}} if preset else {}
+        return {"cameras": {"barn": {}}, "exporters": {"disk": disk}, **followed}
+
+    settings = read(
+        {
+            "cameras": {"barn": {"source": "rtsp://barn/live"}},
+            "detectors": {
+                "detector-1": recording("cow-catcher", "mounts", "shared"),
+                "detector-2": recording("calving-catcher", "calvings", "shared"),
+                "detector-3": recording(None, "own"),
+            },
+        }
+    )
+    assert presets_of_categories(settings) == {
+        "mounts": "cow-catcher",
+        "calvings": "calving-catcher",
+    }
 
 
 def test_an_export_holds_the_clip_and_details_or_only_the_photo_without_boxes(
@@ -256,24 +312,25 @@ def test_who_is_in_a_recording_is_as_named_now_and_a_guess_is_no_name(root, even
         return now.get(individual.sighting, individual.name)
 
     archive = Archive(root)
-    first = archive.page(Filter(individual="Bella"), 0, 1, name_of)
-    second = archive.page(Filter(individual="Bella"), first.next, 2, name_of)
-    assert (first.more, second.more) == (True, False)
+    bella = Filter(individual="Bella")
+    first = archive.page(bella, limit=1, name_of=name_of)
+    second = archive.page(bella, first.next, 2, name_of)
+    assert second.next is None
     assert [r.timestamp for r in [*first.items, *second.items]] == [
         "2026-09-22T12-00-00.000000",
         "2026-09-22T10-30-00.000000",
     ]
-    clara = archive.locations(Filter(individual="Clara"), name_of)
-    assert [location.address.timestamp for location in clara] == [
+    clara = archive.find(Filter(individual="Clara"), name_of)
+    assert [located.address.timestamp for located in clara] == [
         "2026-09-22T11-00-00.000000"
     ]
     # A recording of when there was one kind is of that kind, and a goat can have the same name.
     assert [
-        len(archive.locations(Filter(individual="Bella", kind=kind), name_of))
+        len(archive.find(Filter(individual="Bella", kind=kind), name_of))
         for kind in ["cow", "goat"]
     ] == [2, 0]
     assert archive.review_event(event_id, False, "telegram")
-    rejected = archive.locations(Filter(stage="rejected", individual="Bella"), name_of)
-    assert [location.address.timestamp for location in rejected] == [
+    rejected = archive.find(Filter(stage="rejected", individual="Bella"), name_of)
+    assert [located.address.timestamp for located in rejected] == [
         "2026-09-22T12-00-00.000000"
     ]

@@ -1,116 +1,102 @@
-"""All settings at once: as text to edit, a backup, going back to the last
-valid ones, and what is set for the whole installation."""
+"""What is set for the whole installation, all settings as text, and a backup."""
 
-from typing import Annotated, Any
+from __future__ import annotations
+
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import AnyHttpUrl, BaseModel, Field
 
-from aidetector.server.api.common import The
-from aidetector.server.downloads import backup_files, settings_in_backup, today, zipped
-from aidetector.server.texts import Language
+from aidetector.configuration.services import HealthcheckConfig
+from aidetector.server.api.common import Server, saved_as
+from aidetector.server.api.snapshot import Changed, Edit
+from aidetector.server.downloads.backup import backup, in_backup
+from aidetector.server.settings.model import Settings, changed, written
 
-router = APIRouter(tags=["settings"])
+router = APIRouter()
 
-MAX_BACKUP = 16 * 1024 * 1024
-
-
-@router.get("/settings")
-async def read(server: The) -> dict[str, Any]:
-    """The settings as saved; when they cannot be read, why, as a problem."""
-    return await server.read()
+Language = Literal[
+    "en", "nl", "de", "fr", "es", "it", "pt", "pl", "ru", "uk", "tr", "zh"
+]
 
 
-class Replacement(BaseModel):
-    settings: dict[str, Any]
-    opened: dict[str, Any]
-    """The settings as they were read to edit, to notice a change made since."""
-
-
-@router.put("/settings", status_code=204)
-async def replace(body: Replacement, server: The) -> None:
-    await server.settings.replace(body.settings, body.opened)
-    await server.read()
-
-
-class Recovery(BaseModel):
-    available: bool
-    """Whether there are last valid settings to go back to."""
-
-
-@router.get("/settings/recovery")
-def recovery(server: The) -> Recovery:
-    return Recovery(available=server.settings.recovery_available())
-
-
-@router.post("/settings/recover", status_code=204)
-async def recover(server: The) -> None:
-    await server.settings.recover()
-    await server.read()
-
-
-@router.get("/settings/backup")
-async def backup(server: The) -> StreamingResponse:
-    settings = await server.read()
-    return StreamingResponse(
-        zipped(backup_files(settings)),
-        media_type="application/zip",
-        headers={
-            "Content-Disposition": f'attachment; filename="AI-Detector-settings-{today()}.zip"'
-        },
-    )
-
-
-@router.post("/settings/restore", status_code=204)
-async def restore(file: UploadFile, server: The) -> None:
-    """A backup as it was downloaded, of this or of version 1.0."""
-    backup = await file.read(MAX_BACKUP + 1)
-    await server.settings.restore(settings_in_backup(backup[:MAX_BACKUP]))
-    await server.read()
-    await server.supervisor.initialize()
-
-
-class Language(BaseModel):
+class LanguageChange(BaseModel):
     language: Language
 
 
-@router.put("/settings/language", status_code=204)
-async def language(body: Language, server: The) -> None:
-    """Of every device, and of what is sent to Telegram and the phone."""
-
-    def change(settings: dict) -> None:
-        settings["language"] = body.language
-
-    await server.update(change)
+@router.put("/language")
+async def choose_language(body: LanguageChange, edit: Edit) -> Changed:
+    """Of the app on every device, and of what is sent to people."""
+    return await edit.change(lambda s: s.having(language=body.language))
 
 
-class Heartbeat(BaseModel):
-    """An address that is called while monitoring runs, so that another service notices when it stops."""
-
-    url: HttpUrl
-    interval: Annotated[float, Field(ge=5, le=86400)] = 60
+class HeartbeatChange(BaseModel):
+    url: AnyHttpUrl
+    interval: Annotated[float, Field(ge=5, le=24 * 60 * 60)] = 60
 
 
-@router.get("/settings/heartbeat")
-async def heartbeat(server: The) -> Heartbeat | None:
-    health = (await server.read()).get("health")
-    return (
-        Heartbeat(url=health["url"], interval=health.get("interval", 60))
-        if health
-        else None
-    )
+@router.put("/heartbeat")
+async def change_heartbeat(body: HeartbeatChange, edit: Edit) -> Changed:
+    def change(settings: Settings) -> Settings:
+        present = settings.health or HealthcheckConfig(url=str(body.url))
+        health = changed(present, url=str(body.url), interval=body.interval)
+        return settings.having(health=health)
+
+    return await edit.change(change)
 
 
-@router.put("/settings/heartbeat", status_code=204)
-async def save_heartbeat(body: Heartbeat | None, server: The) -> None:
-    def change(settings: dict) -> None:
-        if body is None:
-            settings.pop("health", None)
-        else:
-            settings["health"] = {
-                **(settings.get("health") or {}),
-                **body.model_dump(mode="json"),
-            }
+@router.delete("/heartbeat")
+async def stop_heartbeat(edit: Edit) -> Changed:
+    return await edit.change(lambda s: s.having(health=None))
 
-    await server.update(change)
+
+# ---- as text ----------------------------------------------------------------------------
+
+
+@router.get("/settings")
+async def all_settings(server: Server) -> dict[str, Any]:
+    return written(await server.read())
+
+
+class Edited(BaseModel):
+    settings: dict[str, Any]
+    opened: dict[str, Any]
+    """As they were when a person began to edit them."""
+
+
+@router.put("/settings")
+async def replace(body: Edited, edit: Edit) -> Changed:
+    await edit.server.take(edit.server.store.replace(body.settings, body.opened))
+    return edit.now()
+
+
+# ---- a backup, and what to do when the settings cannot be read --------------------------
+
+
+@router.get("/settings/backup")
+async def save_backup(server: Server) -> StreamingResponse:
+    return saved_as("settings", backup(await server.read()))
+
+
+@router.post("/settings/restore")
+async def restore(file: UploadFile, edit: Edit) -> Changed:
+    config, app = in_backup(await file.read())
+    await edit.server.take(edit.server.store.restore(config, app))
+    return edit.now()
+
+
+class Recovery(BaseModel):
+    possible: bool
+    """There are last valid settings to go back to."""
+
+
+@router.get("/settings/recovery")
+def recovery(server: Server) -> Recovery:
+    return Recovery(possible=server.store.recoverable())
+
+
+@router.post("/settings/recover")
+async def recover(edit: Edit) -> Changed:
+    await edit.server.take(edit.server.store.recover())
+    return edit.now()

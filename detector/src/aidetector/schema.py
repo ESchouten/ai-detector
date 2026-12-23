@@ -8,7 +8,7 @@ from aidetector.contract import Contract
 
 def schemas() -> dict[str, dict]:
     # The server's web framework is not loaded by the detector's own commands.
-    from aidetector.server.api import openapi
+    from aidetector.server.api.app import openapi
 
     return {
         "config.schema.json": Config.model_json_schema(),

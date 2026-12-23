@@ -1,173 +1,113 @@
-"""Detectors, the presets they are made from, and what setup does on each camera."""
+"""Detectors, and what is asked of the cameras."""
 
-from typing import Any
+from __future__ import annotations
+
+from typing import Annotated
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from aidetector.server.api.common import The
-from aidetector.server.kinds import KINDS, kind_of_preset
-from aidetector.server.problems import Problem
-from aidetector.server.settings import edits
-from aidetector.server.settings.presets import (
-    choices,
-    detector_models,
-    downloadable,
-    followed_kind,
-    from_preset,
-    identity_models,
+from aidetector.configuration.detectors import WatchedConfig
+from aidetector.server.api.snapshot import Changed, Edit, PresetChoice
+from aidetector.server.settings.detectors import (
+    Chosen,
+    cameras_detecting,
+    detect_on,
+    remove_detector,
+    save_detector,
 )
+from aidetector.server.settings.following import brought_detector
+from aidetector.server.settings.model import Settings
+from aidetector.server.settings.presets import detector_models
+from aidetector.server.settings.recognition import recognise_on
 
-router = APIRouter(tags=["detectors"])
-
-
-class Choice(BaseModel):
-    id: str
-    modes: list[str]
-    kind: str | None
-    """The kind of individuals it is about, if any."""
+router = APIRouter()
 
 
-@router.get("/presets/detectors")
-def presets(server: The) -> list[Choice]:
-    return [
-        Choice(id=c.id, modes=list(c.modes), kind=kind_of_preset(c.id))
-        for c in choices(p.id for p in server.presets.detectors())
-    ]
+class DetectorChange(BaseModel):
+    name: Annotated[str, Field(max_length=80)] = ""
+    """Empty to name it after its preset."""
+    preset: PresetChoice | None = None
+    """None for one that has settings of its own, which stay as they are."""
+    cameras: dict[str, WatchedConfig]
+    recipients: list[str] = []
+    alarm: bool = False
+    connection: str | None = None
 
 
-@router.get("/presets/detectors/{id}")
-def preset(id: str, server: The, mode: str | None = None) -> dict[str, Any]:
-    """The detector a preset gives in one of its modes, which follows it from then on."""
-    return from_preset(server.presets.detector(id, mode), id, mode)
-
-
-@router.get("/detectors")
-async def detectors(server: The) -> list[dict[str, Any]]:
-    """The saved detectors; `identity` marks one an identity preset brought."""
-    settings = await server.read()
-    return [
-        {"id": id, **detector, "identity": followed_kind(settings, id) is not None}
-        for id, detector in settings["detectors"].items()
-    ]
-
-
-class Saved(BaseModel):
-    id: str
-
-
-async def _save(server, id: str | None, detector: dict[str, Any]) -> Saved:
-    if (preset := detector.get("preset")) and not await downloadable(
-        server.client, server.paths.data, detector_models(detector)
-    ):
-        raise Problem("model_unavailable", status=503, preset=preset.get("id"))
-    presets = server.presets.valid_detectors()
-    return Saved(
-        id=await server.update(lambda s: edits.save_detector(s, id, detector, presets))
+async def _save(edit: Edit, id: str | None, body: DetectorChange) -> Changed:
+    server = edit.server
+    choice = body.preset.chosen() if body.preset else None
+    present = (await server.read()).detectors.get(id or "")
+    if choice and (not present or PresetChoice.of(present.preset) != body.preset):
+        preset = server.presets.detectors.get(choice.id, choice.mode)
+        await server.models.need(detector_models(preset))
+    chosen = Chosen(
+        name=body.name.strip(),
+        preset=choice,
+        cameras=body.cameras,
+        recipients=body.recipients,
+        alarm=body.alarm,
+        connection=body.connection,
     )
+    presets = server.presets.detectors.valid()
+    return await edit.save(lambda s: save_detector(s, id, chosen, presets))
 
 
 @router.post("/detectors")
-async def add(detector: dict[str, Any], server: The) -> Saved:
-    return await _save(server, None, detector)
+async def add(body: DetectorChange, edit: Edit) -> Changed:
+    return await _save(edit, None, body)
 
 
 @router.put("/detectors/{id}")
-async def change(id: str, detector: dict[str, Any], server: The) -> Saved:
-    return await _save(server, id, detector)
+async def change(id: str, body: DetectorChange, edit: Edit) -> Changed:
+    return await _save(edit, id, body)
 
 
-@router.delete("/detectors/{id}", status_code=204)
-async def delete(id: str, server: The) -> None:
-    await server.update(lambda s: edits.delete_detector(s, id))
+@router.delete("/detectors/{id}")
+async def remove(id: str, edit: Edit) -> Changed:
+    return await edit.change(lambda s: remove_detector(s, id))
 
 
-# ---- setup --------------------------------------------------------------------------------
-
-
-class Task(BaseModel):
-    """Something setup offers to do on cameras, and the cameras it is done on."""
-
-    id: str
-    kind: str
-    preset: str
-    identity: bool
-    cameras: list[str]
-
-
-def _preset(server, preset: str, identity: bool):
-    if identity:
-        found = [
-            p
-            for p in server.presets.valid_identities()
-            if p.id == preset and p.detector
-        ]
-    else:
-        found = [p for p in server.presets.valid_detectors() if p.id == preset]
-    return found[0] if found else None
-
-
-@router.get("/setup/tasks")
-async def tasks(server: The) -> list[Task]:
-    settings = await server.read()
-    offered = []
-    for kind, known in KINDS.items():
-        for task in known.tasks:
-            preset = _preset(server, task.preset, task.identity)
-            if preset is None:
-                continue
-            cameras = (
-                edits.cameras_recognising(settings, preset.kind)
-                if task.identity
-                else edits.cameras_detecting(settings, preset.id)
-            )
-            offered.append(
-                Task(
-                    id=task.id,
-                    kind=kind,
-                    preset=task.preset,
-                    identity=task.identity,
-                    cameras=cameras,
-                )
-            )
-    return offered
+# ---- what is asked of the cameras -------------------------------------------------------
 
 
 class TaskChoice(BaseModel):
     preset: str
-    identity: bool = False
+    recognises: bool = False
     cameras: list[str]
 
 
-@router.put("/setup/tasks", status_code=204)
-async def save_tasks(chosen: list[TaskChoice], server: The) -> None:
+@router.put("/tasks")
+async def save_tasks(body: list[TaskChoice], edit: Edit) -> Changed:
+    """On which cameras each of these is done. What is not among them stays."""
+    server = edit.server
     settings = await server.read()
-    found = []
-    for task in chosen:
-        preset = _preset(server, task.preset, task.identity)
-        if preset is None:
-            raise Problem("preset_gone", status=404)
-        models = (
-            [*identity_models(preset.individuals), *detector_models(preset.detector)]
-            if task.identity
-            else detector_models(preset.detector)
-        )
-        starts = not (
-            edits.cameras_recognising(settings, preset.kind) if task.identity else []
-        )
-        if (
-            task.cameras
-            and starts
-            and not await downloadable(server.client, server.paths.data, models)
-        ):
-            raise Problem("model_unavailable", status=503, preset=preset.id)
-        found.append((task, preset))
+    changes = []
+    for task in body:
+        if task.recognises:
+            identity = server.presets.identities.get(task.preset)
+            models = identity.models
+            already = brought_detector(settings, identity.kind) is not None
 
-    def change(settings: dict) -> None:
-        for task, preset in found:
-            if task.identity:
-                edits.recognise_on(settings, preset, task.cameras)
-            else:
-                edits.detect_on(settings, preset, task.cameras)
+            def change(s: Settings, task=task, identity=identity) -> Settings:
+                return recognise_on(s, task.preset, identity, task.cameras)
 
-    await server.update(change)
+        else:
+            preset = server.presets.detectors.get(task.preset)
+            models = detector_models(preset)
+            already = bool(cameras_detecting(settings, task.preset))
+
+            def change(s: Settings, task=task, preset=preset) -> Settings:
+                return detect_on(s, task.preset, preset, task.cameras)
+
+        if task.cameras and not already:
+            await server.models.need(models)
+        changes.append(change)
+
+    def all_of_them(settings: Settings) -> Settings:
+        for change in changes:
+            settings = change(settings)
+        return settings
+
+    return await edit.change(all_of_them)

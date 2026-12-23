@@ -1,4 +1,4 @@
-"""The detector process, started, stopped and restarted by the server alone."""
+"""The detector's process, as people and the server want it."""
 
 import asyncio
 import json
@@ -8,9 +8,15 @@ from pathlib import Path
 
 import pytest
 
+from aidetector.server.monitoring.supervisor import (
+    WAITS,
+    Around,
+    DetectorCommand,
+    Supervisor,
+)
 from aidetector.server.notes import Notes
 from aidetector.server.problems import Problem
-from aidetector.server.supervisor import DetectorCommand, Supervisor
+from aidetector.server.settings.model import read
 
 pytestmark = [
     pytest.mark.anyio,
@@ -25,190 +31,244 @@ BARN = {
 }
 
 
+class Data(Around):
+    """The folder the detector runs in, and what it left there."""
+
+    def __init__(self, folder: Path):
+        self.folder = folder
+        self.shown = []
+        self.beside_ended = 0
+        self.preparing = asyncio.Event()
+        self.prepared = asyncio.Event()
+        self.prepared.set()
+        self.write("config.json", BARN)
+
+    def write(self, name, value):
+        (self.folder / name).write_text(json.dumps(value))
+
+    @property
+    def starts(self):
+        file = self.folder / "starts.txt"
+        return file.read_text().count("started") if file.exists() else 0
+
+    async def begin(self):
+        return read(json.loads((self.folder / "config.json").read_text()))
+
+    async def prepare(self, settings, command, report):
+        self.preparing.set()
+        report("nvidia_download")
+        await self.prepared.wait()
+        return command
+
+    async def beside(self, settings, tell):
+        try:
+            await asyncio.Event().wait()
+        finally:
+            self.beside_ended += 1
+
+    def heard(self, message):
+        self.shown.append(message.type)
+
+
 class Pauses:
-    """The waits before restarts, which end when the test says so."""
+    """The waits before it starts again, which end when a test says so."""
 
     def __init__(self):
         self.waits: list[float] = []
-        self.go = asyncio.Event()
+        self.over = asyncio.Event()
 
     async def __call__(self, seconds):
         self.waits.append(seconds)
-        await self.go.wait()
-        self.go.clear()
+        await self.over.wait()
+        self.over.clear()
+
+
+@pytest.fixture
+def pauses():
+    return Pauses()
 
 
 @pytest.fixture
 def data(tmp_path):
-    # A space in the folder name, as a farmer's own user folder may have.
-    directory = tmp_path / "data folder"
-    directory.mkdir()
-    (directory / "config.json").write_text(json.dumps(BARN))
-    return directory
+    # With a space, as the folder of a person's own account may have.
+    folder = tmp_path / "data folder"
+    folder.mkdir()
+    return Data(folder)
 
 
 @pytest.fixture
-async def started(data):
-    made = []
+async def serving(data, pauses):
+    """Starts a server's supervisor; the one before it quits first."""
+    running = []
 
-    def supervisor(pauses=None):
-        made.append(
-            Supervisor(
-                data,
-                Notes(data / "app.json"),
-                DetectorCommand(sys.executable, (str(PROGRAM),)),
-                pauses or Pauses(),
-            )
-        )
-        return made[-1]
+    async def quit():
+        for supervisor, task in running:
+            supervisor.quit()
+            await task
+        running.clear()
 
-    yield supervisor
-    for supervisor in made:
-        await supervisor.stop(disable=False)
+    async def serve():
+        await quit()
+        command = DetectorCommand(sys.executable, (str(PROGRAM),))
+        notes = Notes(data.folder / "app.json")
+        supervisor = Supervisor(data.folder, notes, data, command, pauses)
+        running.append((supervisor, asyncio.create_task(supervisor.run())))
+        return supervisor
 
-
-def options(data, **chosen):
-    (data / "fixture-options.json").write_text(json.dumps(chosen))
-
-
-def starts(data):
-    try:
-        return (data / "starts.txt").read_text().count("started")
-    except FileNotFoundError:
-        return 0
+    yield serve
+    await quit()
 
 
 async def until(condition, within=10.0):
     async with asyncio.timeout(within):
         while not condition():
-            await asyncio.sleep(0.02)
+            await asyncio.sleep(0.01)
 
 
-async def test_starting_twice_starts_once_new_settings_restart_it_and_pausing_ends_resuming(
-    started, data
+async def test_monitoring_starts_once_starts_again_when_asked_and_stops(serving, data):
+    supervisor = await serving()
+    assert supervisor.status().state == "paused"
+    supervisor.start()
+    supervisor.start()
+    assert supervisor.status().state == "preparing"
+    await until(lambda: data.shown)
+    assert (data.starts, supervisor.status().state) == (1, "preparing")
+    transcript = supervisor.transcript
+    await until(lambda: "camera.local" in transcript.read())
+    assert "secret" not in transcript.read()
+
+    supervisor.restart("the settings changed")
+    await until(lambda: data.starts == 2)
+    assert "Starting again: the settings changed" in transcript.read()
+    assert data.beside_ended == 1
+    supervisor.stop()
+    assert supervisor.status().state in {"stopping", "paused"}
+    await until(lambda: supervisor.status().state == "paused")
+    # It finished what it saw.
+    assert (data.folder / "flushed.txt").read_text() == "flushed"
+    assert supervisor.status().cameras[0].state == "unwatched"
+
+
+async def test_what_a_running_detector_would_not_survive_waits_until_it_is_off(
+    serving, data
 ):
-    supervisor = started()
-    await supervisor.initialize()
-    assert not supervisor.monitoring
-    await asyncio.gather(supervisor.start(), supervisor.start())
-    await until(lambda: "camera.local" in supervisor.transcript.read())
-    assert supervisor.status().phase == "running"
-    assert supervisor.monitoring
-    assert "secret" not in supervisor.transcript.read()
-    with pytest.raises(Problem, match="pause_first"):
-        await supervisor.while_stopped(lambda: asyncio.sleep(0))
-    assert starts(data) == 1
-
-    await supervisor.apply()
-    await until(lambda: starts(data) == 2)
-    assert (
-        "Restart requested: detector settings changed" in supervisor.transcript.read()
-    )
-    await supervisor.stop()
-    assert "Stop requested: Monitoring disabled" in supervisor.transcript.read()
-    assert (data / "flushed.txt").read_text() == "flushed"
-    assert supervisor.status().phase == "stopped"
+    supervisor = await serving()
 
     async def clear():
-        return "cache cleared"
+        return "cleared"
 
-    assert await supervisor.while_stopped(clear) == "cache cleared"
-    assert not Notes(data / "app.json").monitoring
-    reopened = started()
-    await reopened.initialize()
-    assert reopened.status().phase == "stopped"
+    supervisor.start()
+    await until(lambda: data.starts == 1)
+    clearing = clear()
+    with pytest.raises(Problem, match="pause_first"):
+        await supervisor.while_off(clearing)
+    clearing.close()
+    supervisor.stop()
+    await until(lambda: supervisor.status().state == "paused")
+    assert await supervisor.while_off(clear()) == "cleared"
 
 
-async def test_a_server_that_quits_while_monitoring_resumes_it_at_its_next_start(
-    started, data
+async def test_monitoring_goes_on_when_the_server_starts_again_unless_it_was_off(
+    serving, data
 ):
-    first = started()
-    await first.start()
-    await until(lambda: starts(data) == 1)
-    await first.stop(disable=False)
-    assert Notes(data / "app.json").monitoring
-    second = started()
-    await second.initialize()
-    await until(lambda: starts(data) == 2)
-    assert second.status().phase == "running"
+    first = await serving()
+    first.start()
+    await until(lambda: data.starts == 1)
+    second = await serving()
+    await until(lambda: data.starts == 2)
+    assert second.on
+    assert "Resuming monitoring" in second.transcript.read()
+    second.stop()
+    third = await serving()
+    await asyncio.sleep(0.05)
+    assert (data.starts, third.status().state) == (2, "paused")
 
 
-async def test_settings_without_a_detector_fail_visibly(started, data):
-    (data / "config.json").write_text(json.dumps({**BARN, "detectors": {}}))
-    supervisor = started()
-    await supervisor.start()
+async def test_what_makes_it_impossible_to_start_is_told_and_tried_again(
+    serving, data, pauses
+):
+    data.write("config.json", {**BARN, "detectors": {}})
+    supervisor = await serving()
+    supervisor.start()
+    await until(lambda: pauses.waits)
     status = supervisor.status()
-    assert (status.phase, status.trouble.code) == ("failed", "nothing_to_monitor")
-    assert starts(data) == 0
-
-
-async def test_an_unexpected_exit_is_retried_ever_later_and_a_pause_cancels_the_retry(
-    started, data
-):
-    options(data, exit=3)
-    pauses = Pauses()
-    supervisor = started(pauses)
-    await supervisor.start()
-    for wait in [2, 4, 8, 16, 30, 30]:
-        await until(lambda wait=wait: pauses.waits[-1:] == [wait])
-        status = supervisor.status()
-        assert (status.phase, status.trouble.code, status.monitoring) == (
-            "failed",
-            "detector_stopped",
-            True,
-        )
-        assert status.trouble.params["exit"] == 3
-        assert status.restart_at is not None
-        pauses.go.set()
-    assert supervisor.status().failing
-    await supervisor.stop()
-    count = starts(data)
-    pauses.go.set()
-    await asyncio.sleep(0.2)
-    assert starts(data) == count
-    assert not supervisor.monitoring
-    assert supervisor.status().restart_at is None
-
-
-async def test_a_failed_preparation_is_the_reason_until_a_retry_gets_further(
-    started, data
-):
-    at = datetime.now(UTC).isoformat()
-    options(
-        data,
-        exit=1,
-        status=[
-            {"event": "preparation_failed", "at": at, "reason": "model_unreachable"}
-        ],
-    )
-    pauses = Pauses()
-    supervisor = started(pauses)
-    await supervisor.start()
-    await until(lambda: pauses.waits == [2])
-    assert supervisor.status().trouble.code == "model:model_unreachable"
-    options(data)
-    pauses.go.set()
-    await until(lambda: supervisor.status().phase == "running")
+    assert (status.state, status.trouble.code) == ("failed", "nothing_to_monitor")
+    data.write("config.json", BARN)
+    pauses.over.set()
+    await until(lambda: data.starts == 1)
     assert supervisor.status().trouble is None
 
 
-async def test_a_start_by_hand_starts_again_at_once(started, data):
-    options(data, exit=3)
-    pauses = Pauses()
-    supervisor = started(pauses)
-    await supervisor.start()
-    await until(lambda: pauses.waits == [2])
-    options(data)
-    await supervisor.start()
-    await until(lambda: supervisor.status().phase == "running")
-    assert supervisor.status().restart_at is None
+async def test_a_detector_that_ends_is_started_again_ever_later_until_it_is_switched_off(
+    serving, data, pauses
+):
+    data.write("fixture-options.json", {"exit": 3})
+    supervisor = await serving()
+    supervisor.start()
+    for number, wait in enumerate([*WAITS, WAITS[-1]], 1):
+        await until(lambda number=number: len(pauses.waits) == number)
+        assert pauses.waits[-1] == wait
+        status = supervisor.status()
+        assert (status.state, status.on) == ("failed", True)
+        assert status.trouble.code == "detector_stopped"
+        assert status.trouble.params == {"exit": 3}
+        assert status.again_at is not None
+        assert status.failing == (number >= len(WAITS))
+        pauses.over.set()
+    await until(lambda: len(pauses.waits) == 7)
+    supervisor.stop()
+    status = supervisor.status()
+    assert (status.state, status.again_at, status.trouble) == ("paused", None, None)
+    starts = data.starts
+    pauses.over.set()
+    await asyncio.sleep(0.05)
+    assert data.starts == starts
 
 
-async def test_a_detector_that_does_not_stop_cleanly_is_told(started, data):
-    options(data, stop_exit=4)
-    supervisor = started()
-    await supervisor.start()
-    await until(lambda: starts(data) == 1)
-    with pytest.raises(Problem, match="detector_stop_failed"):
-        await supervisor.stop()
-    assert not supervisor.monitoring
+async def test_why_the_detector_could_not_get_ready_is_the_trouble(
+    serving, data, pauses
+):
+    record = {"event": "preparation_failed", "reason": "model_unreachable"}
+    at = datetime.now(UTC).isoformat()
+    data.write("fixture-options.json", {"exit": 1, "status": [{**record, "at": at}]})
+    supervisor = await serving()
+    supervisor.start()
+    await until(lambda: pauses.waits)
+    assert supervisor.status().trouble.code == "model_unreachable"
+
+
+async def test_switching_on_while_it_waits_starts_it_at_once(serving, data, pauses):
+    data.write("fixture-options.json", {"exit": 3})
+    supervisor = await serving()
+    supervisor.start()
+    await until(lambda: pauses.waits)
+    data.write("fixture-options.json", {})
+    supervisor.start()
+    await until(lambda: data.shown and supervisor.status().trouble is None)
+    assert supervisor.status().again_at is None
+
+
+async def test_switching_off_does_not_wait_until_the_computer_is_made_ready(
+    serving, data
+):
+    data.prepared.clear()
+    supervisor = await serving()
+    supervisor.start()
+    await data.preparing.wait()
+    assert supervisor.status().preparing.step == "nvidia_download"
+    supervisor.stop()
+    assert supervisor.status().state == "paused"
+    data.prepared.set()
+    await asyncio.sleep(0.05)
+    assert data.starts == 0
+
+
+async def test_a_detector_that_does_not_stop_as_it_should_is_told(serving, data):
+    data.write("fixture-options.json", {"stop_exit": 4})
+    supervisor = await serving()
+    supervisor.start()
+    await until(lambda: data.shown)
+    supervisor.stop()
+    await until(lambda: supervisor.status().state == "paused")
+    trouble = supervisor.status().trouble
+    assert (trouble.code, trouble.params) == ("detector_stop_failed", {"exit": 4})

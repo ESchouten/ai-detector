@@ -1,229 +1,186 @@
-"""How far the detector is, from its status records alone."""
+"""How far the detector is, by its status records alone."""
 
 from datetime import UTC, datetime, timedelta
 
 from aidetector.contract.messages import StatusRecord
-from aidetector.server.progress import Progress
-from aidetector.server.settings.form import normalized
-from aidetector.server.status import Behind, Issue
+from aidetector.server.monitoring.progress import Progress
+from aidetector.server.settings.model import read
 
 NOW = datetime(2026, 9, 22, 12, tzinfo=UTC)
-T = NOW.timestamp()
-CAMERAS = {
-    "barn": {"name": "Barn", "source": "rtsp://farmer:secret@camera.example.test/live"}
-}
 
 
-def progress(detectors=None):
-    detectors = detectors or {
-        "detector-1": {"exporters": {"disk": {}}, "yolo": {"model": "model.onnx"}}
-    }
-    settings = normalized(
-        {
-            "cameras": CAMERAS,
-            "detectors": {
-                id: {"cameras": {"barn": {}}, **d} for id, d in detectors.items()
-            },
-        }
-    )
-    return Progress(settings)
+class Run:
+    """A run of the detector, and what it tells some seconds after the start."""
 
-
-def record(state, event, reason=None, after=0.0, **about):
-    state.take(
-        StatusRecord(
-            event=event,
-            at=NOW + timedelta(seconds=after),
-            camera=about.pop("camera", "barn"),
-            reason=reason,
-            detector=about.pop("detector", "detector-1"),
-            destination=about.pop("destination", "disk-1"),
-            **about,
+    def __init__(self, detectors=None, cameras=("barn",)):
+        disk = {"exporters": {"disk": {}}}
+        detectors = detectors or {"detector-1": disk}
+        self.progress = Progress(
+            read(
+                {
+                    "cameras": {c: {"source": f"rtsp://a:secret@{c}"} for c in cameras},
+                    "detectors": {
+                        id: {"cameras": {c: {} for c in cameras}, **detector}
+                        for id, detector in detectors.items()
+                    },
+                }
+            )
         )
-    )
+
+    def tell(self, *events, after=0.0, camera="barn", detector="detector-1", **about):
+        for event in events:
+            at = NOW + timedelta(seconds=after)
+            self.progress.take(
+                StatusRecord(
+                    event=event, at=at, camera=camera, detector=detector, **about
+                )
+            )
+
+    def cameras(self, after=0.0):
+        return self.progress.cameras(NOW.timestamp() + after)
+
+    def camera(self, after=0.0):
+        return self.cameras(after)[0]
+
+    def state(self, after=0.0):
+        return self.progress.state(self.cameras(after))
+
+    def stuck(self, after):
+        return self.progress.stuck(NOW.timestamp() + after)
 
 
-def readiness(state, after=0.0):
-    return state.snapshot(T + after)[1]
+def test_a_camera_is_watched_once_its_pictures_are_processed():
+    run = Run()
+    assert run.state() == "preparing"
+    run.tell("ready")
+    assert run.state() == "connecting"
+    run.tell("frame")
+    assert (run.state(), run.camera().state) == ("connecting", "connecting")
+    run.tell("inference")
+    assert (run.state(), run.camera().state) == ("watching", "watched")
+    assert "secret" not in str(run.cameras())
 
 
-def camera(state, after=0.0):
-    return state.snapshot(T + after)[0][0]
+def test_a_recording_that_was_not_saved_shows_at_its_camera_until_one_is():
+    run = Run()
+    run.tell("ready", "frame", "inference")
+    run.tell("delivery_failed", destination="disk-1")
+    assert run.state() == "degraded"
+    camera = run.camera()
+    assert (camera.state, camera.not_recording) == ("watched", ["detector-1"])
+    assert run.progress.undelivered == []
+    # Another folder of the same detector does not make up for it.
+    run.tell("delivery", destination="disk-2")
+    assert run.state() == "degraded"
+    run.tell("delivery", destination="disk-1")
+    assert run.state() == "watching"
 
 
-def test_a_camera_is_monitored_once_its_pictures_are_processed_and_recordings_are_apart():
-    state = progress()
-    assert readiness(state) == "preparing"
-    record(state, "ready")
-    assert readiness(state) == "connecting"
-    record(state, "frame")
-    assert camera(state).state == "receiving"
-    record(state, "inference")
-    assert readiness(state) == "monitoring"
-    assert camera(state).id == "barn"
-    assert "secret" not in str(state.snapshot(T))
-    record(state, "delivery_failed")
-    assert readiness(state) == "degraded"
-    assert (camera(state).state, camera(state).recording_failed) == (
-        "monitoring",
-        ["detector-1"],
-    )
-    assert state.issues() == []
-    record(state, "delivery")
-    assert readiness(state) == "monitoring"
-    assert camera(state).recording_failed == []
+def test_a_failed_preparation_keeps_its_reason():
+    run = Run()
+    run.tell("preparing", reason="downloading_model")
+    assert run.progress.preparing.step == "downloading_model"
+    run.tell("preparation_failed", reason="model_missing")
+    assert run.state() == "failed"
+    assert run.progress.failure.reason == "model_missing"
 
 
-def test_a_failed_preparation_fails_the_run_and_keeps_its_reason():
-    state = progress()
-    record(state, "preparing", "downloading_model")
-    assert (state.preparation.reason, state.preparation.detector) == (
-        "downloading_model",
-        "detector-1",
-    )
-    record(state, "preparation_failed", "model_unreachable")
-    assert readiness(state) == "failed"
-    assert state.preparation_failure.reason == "model_unreachable"
+def test_an_offline_camera_needs_a_new_picture_to_come_back():
+    run = Run()
+    run.tell("ready", "frame", "inference")
+    run.tell("offline", after=1, reason="disconnected")
+    assert (run.state(1), run.camera(1).offline) == ("degraded", "disconnected")
+    # An old picture that is finished does not bring it back.
+    run.tell("processed", after=2)
+    assert run.camera(2).state == "offline"
+    run.tell("frame", after=3)
+    assert run.camera(3).state == "connecting"
+    run.tell("inference", after=4)
+    assert run.camera(4).state == "watched"
+    late = run.camera(19)
+    assert (late.state, late.offline) == ("offline", "no_pictures")
 
 
-def test_an_offline_camera_needs_a_new_picture_and_an_old_batch_does_not_bring_it_back():
-    state = progress()
-    record(state, "frame")
-    record(state, "inference")
-    record(state, "offline", "disconnected")
-    record(state, "inference")
-    assert (camera(state).state, camera(state).offline) == ("offline", "disconnected")
-    record(state, "frame")
-    assert camera(state).state == "receiving"
-    record(state, "inference")
-    assert readiness(state) == "monitoring"
-    assert readiness(state, 16) == "degraded"
-    assert (camera(state, 16).state, camera(state, 16).offline) == (
-        "offline",
-        "no_frames",
-    )
+def test_a_detector_that_does_not_keep_up_shows_and_whether_it_waits_for_someone():
+    run = Run()
+    run.tell("ready", "frame", "inference")
+    run.tell("frame", after=16)
+    behind = run.camera(16).behind
+    assert (behind.detector, behind.waiting) == ("detector-1", False)
+    assert run.state(16) == "degraded"
+    run.tell("waiting_delivery", after=17, camera=None)
+    assert run.camera(17).behind.waiting
+    run.tell("processing_resumed", after=18, camera=None)
+    run.tell("processed", after=18)
+    assert run.camera(18).behind is None
 
 
-def test_processing_that_stopped_shows_while_fresh_pictures_arrive():
-    state = progress()
-    record(state, "frame")
-    record(state, "inference")
-    record(state, "frame", after=16)
-    assert readiness(state, 16) == "degraded"
-    assert camera(state, 16).state == "receiving"
-    assert camera(state, 16).behind == Behind(
-        detector="detector-1", waiting_delivery=False
-    )
+def test_a_detector_that_looks_seldom_is_given_the_time():
+    run = Run({"detector-1": {"detection": {"interval": 30}}})
+    run.tell("ready", "frame", "inference")
+    run.tell("frame", after=90)
+    assert run.camera(90).behind is None
+    run.tell("frame", after=96)
+    assert run.camera(96).behind
 
 
-def test_a_stall_waits_for_readiness_and_fresh_pictures_and_is_no_offline_camera():
-    state = progress()
-    record(state, "frame")
-    record(state, "frame", after=121)
-    assert state.stalled(T + 121) is None, "preparing a model may take long"
-    record(state, "ready")
-    assert state.stalled(T + 121) == "detector-1"
-    record(state, "inference", after=121)
-    assert state.stalled(T + 121) is None
-    assert state.stalled(T + 300) is None, "without recent pictures the camera recovers"
-    record(state, "frame", after=300)
-    record(state, "offline")
-    assert state.stalled(T + 300) is None
+def test_a_detector_that_finishes_nothing_while_pictures_come_is_stuck():
+    run = Run()
+    run.tell("frame", "inference")
+    run.tell("frame", after=130)
+    assert run.stuck(130) is None  # It is not ready yet.
+    run.tell("ready", after=130)
+    assert "detector-1" in run.stuck(130)
+    # A camera that is offline is another matter, and so is waiting for an answer.
+    run.tell("waiting_delivery", after=131, camera=None)
+    assert run.stuck(131) is None
+    run.tell("offline", after=260)
+    assert run.stuck(260) is None
 
 
-def test_a_ready_detector_silent_for_a_minute_is_frozen_and_one_without_cameras_still_reports():
-    state = progress()
-    record(state, "preparing", "downloading_model")
-    assert not state.silent(T + 600), "preparing a model may take long"
-    record(state, "ready")
-    assert not state.silent(T + 60)
-    assert state.silent(T + 61)
-    record(state, "offline", "unreachable", after=55)
-    assert not state.silent(T + 115)
-    assert state.silent(T + 116)
+def test_a_detector_that_says_nothing_for_a_minute_is_stuck():
+    run = Run()
+    run.tell("ready", camera=None)
+    assert run.stuck(60) is None
+    assert run.stuck(61)
+    # Without an answer of any camera it still reports.
+    run.tell("offline", after=61)
+    assert run.stuck(62) is None
 
 
-def test_checks_and_deliveries_that_failed_show_until_that_connection_succeeds():
-    state = progress()
-    record(state, "frame")
-    record(state, "inference")
-    record(state, "backend", detail="ENGINE on cuda:0")
-    record(state, "validation_failed")
-    record(state, "delivery_failed", destination="telegram-1")
-    assert readiness(state) == "degraded"
-    assert len(state.issues()) == 2
-    assert [(e.detector, e.engine) for e in state.engine_list()] == [
-        ("detector-1", "ENGINE on cuda:0")
-    ]
-    record(state, "validation")
-    assert state.issues() == [Issue(detector="detector-1", destination="telegram-1")]
-    record(state, "delivery", destination="telegram-1")
-    assert readiness(state) == "monitoring"
+def test_alerts_and_checks_that_failed_show_until_that_one_succeeds():
+    run = Run()
+    run.tell("ready", "frame", "inference")
+    run.tell("validation_failed", "validation_failed")
+    run.tell("delivery_failed", destination="telegram-1")
+
+    def undelivered():
+        return [(u.detector, u.to) for u in run.progress.undelivered]
+
+    assert undelivered() == [("detector-1", "ai"), ("detector-1", "telegram-1")]
+    assert run.state() == "degraded"
+    run.tell("delivery", destination="telegram-2")
+    run.tell("validation")
+    assert undelivered() == [("detector-1", "telegram-1")]
+    run.tell("delivery", destination="telegram-1")
+    assert run.state() == "watching"
 
 
-def test_waiting_for_a_delivery_keeps_the_worker_alive_without_claiming_work_done():
-    state = progress()
-    record(state, "ready")
-    record(state, "frame")
-    record(state, "inference")
-    record(state, "waiting_delivery", after=180)
-    record(state, "frame", after=180)
-    assert state.stalled(T + 180) is None
-    assert camera(state, 180).behind == Behind(
-        detector="detector-1", waiting_delivery=True
-    )
-    record(state, "processing_resumed", after=181)
-    assert state.stalled(T + 182) is None
-    assert camera(state, 182).behind.waiting_delivery is False
-    record(state, "frame", after=303)
-    assert state.stalled(T + 303) == "detector-1"
+def test_every_detector_has_to_process_a_camera_for_it_to_be_watched():
+    run = Run({"detector-1": {}, "detector-2": {}})
+    run.tell("ready", "frame", "inference")
+    assert run.camera().state == "connecting"
+    run.tell("inference", detector="detector-2")
+    assert run.camera().state == "watched"
+    run.tell("frame", "processed", after=20)
+    assert run.camera(20).behind.detector == "detector-2"
+    # One that waits does not hide that another is stuck.
+    run.tell("ready", "frame", "processed", after=130)
+    run.tell("waiting_delivery", after=130, camera=None)
+    assert "detector-2" in run.stuck(130)
 
 
-def test_waiting_of_another_detector_does_not_hide_a_stall():
-    state = progress()
-    record(state, "ready")
-    record(state, "frame")
-    record(state, "waiting_delivery")
-    record(state, "waiting_delivery", after=180, detector="detector-99")
-    record(state, "frame", after=180)
-    assert state.stalled(T + 180) == "detector-1"
-
-
-def test_a_camera_that_is_not_watched_makes_no_monitoring():
-    state = progress()
-    record(state, "inference", camera="another")
-    assert readiness(state) == "preparing"
-
-
-def test_every_detector_must_process_the_camera_and_one_cannot_hide_another_that_stalled():
-    state = progress(
-        {"detector-1": {"name": "Calving"}, "detector-2": {"name": "Mounts"}}
-    )
-    record(state, "frame")
-    record(state, "inference")
-    assert camera(state).state == "receiving"
-    record(state, "inference", detector="detector-2")
-    assert readiness(state) == "monitoring"
-    record(state, "frame", after=16)
-    record(state, "inference", after=16)
-    assert readiness(state, 16) == "degraded"
-    assert camera(state, 16).behind.detector == "detector-2"
-
-
-def test_a_failed_recording_stays_with_its_detector_and_destination_until_that_one_succeeds():
-    state = progress(
-        {
-            "detector-1": {"name": "Calving", "exporters": {"disk": [{}, {}]}},
-            "detector-2": {"name": "Mounts", "exporters": {"disk": {}}},
-        }
-    )
-    record(state, "frame")
-    record(state, "processed")
-    record(state, "processed", detector="detector-2")
-    record(state, "delivery_failed")
-    record(state, "delivery", detector="detector-2")
-    record(state, "delivery", destination="disk-2")
-    assert readiness(state) == "degraded"
-    assert camera(state).recording_failed == ["detector-1"]
-    record(state, "delivery")
-    assert readiness(state) == "monitoring"
+def test_a_detector_of_which_a_camera_was_removed_is_not_missed():
+    run = Run()
+    run.tell("frame", "inference", camera="gone")
+    assert [camera.id for camera in run.cameras()] == ["barn"]

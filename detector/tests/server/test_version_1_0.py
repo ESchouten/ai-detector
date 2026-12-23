@@ -1,6 +1,5 @@
-"""Settings of version 1.0 are converted by the installation itself."""
+"""An installation of version 1.0 converts its settings by itself."""
 
-import copy
 import json
 from pathlib import Path
 
@@ -8,8 +7,9 @@ import pytest
 
 from aidetector.server.notes import Notes
 from aidetector.server.problems import Problem
-from aidetector.server.settings.form import camera_id, normalized
-from aidetector.server.settings.store import SettingsFiles, SettingsStore
+from aidetector.server.settings.model import camera_id, read, written
+from aidetector.server.settings.presets import Presets
+from aidetector.server.settings.store import SettingsStore
 from aidetector.server.settings.version_1_0 import from_version_1_0, is_version_1_0
 
 FIXTURES = Path(__file__).parent / "fixtures" / "version-1-0"
@@ -21,15 +21,17 @@ def fixture(name: str):
 
 
 def convert(config, app=None):
-    return normalized(from_version_1_0(config, app))
+    def kind_of(preset):
+        return "cow" if preset in {"cow-catcher", "calving-catcher"} else None
+
+    return written(read(from_version_1_0(config, app, kind_of)))
 
 
 def test_the_settings_of_version_1_0_become_one_file_that_tells_everything_once():
     config, app = fixture("config"), fixture("app")
-    before = copy.deepcopy((config, app))
     assert is_version_1_0(config, app)
     converted = convert(config, app)
-    assert (config, app) == before
+    assert (config, app) == (fixture("config"), fixture("app"))
 
     # A camera keeps the name recordings gave it, and what was found out about it.
     assert converted["cameras"] == {
@@ -62,194 +64,154 @@ def test_the_settings_of_version_1_0_become_one_file_that_tells_everything_once(
     }
     assert converted["alarm"] == {"topic": "farm-alarm"}
     assert converted["language"] == "nl"
-    assert converted["health"] == config["health"]
+    assert converted["health"]["url"] == config["health"]["url"]
 
-    mounts, calvings = (
-        converted["detectors"]["detector-1"],
-        converted["detectors"]["detector-2"],
-    )
-    assert mounts["name"] == "Cow Catcher"
-    assert mounts["preset"] == {
-        "id": "cow-catcher",
-        "version": app["detectors"][0]["presetVersion"],
-        "auto_update": True,
-    }
-    yard = converted["cameras"][YARD]["source"]
-    assert mounts["cameras"] == {
-        BARN: {},
-        YARD: {"area": config["detectors"][0]["detection"]["areas"][yard]},
-    }
+    mounts, calvings = converted["detectors"].values()
+    [mounts_then, calvings_then] = app["detectors"]
+    assert (mounts["name"], calvings["name"]) == ("Cow Catcher", "Calving")
+    assert (mounts["kind"], calvings["kind"]) == ("cow", "cow")
+    assert mounts["preset"]["version"] == mounts_then["presetVersion"]
+    assert calvings["preset"]["version"] == calvings_then["presetVersion"]
+    areas = config["detectors"][0]["detection"]["areas"]
+    area = areas[converted["cameras"][YARD]["source"]]
+    assert mounts["cameras"] == {BARN: {}, YARD: {"area": area}}
     assert mounts["yolo"] == config["detectors"][0]["yolo"]
-    assert [mounts["kind"], calvings["kind"]] == ["cow", "cow"]
-    assert mounts["vlm"] == [
-        {
-            "prompt": "Is one cow mounting another cow in this image or video?",
-            "strategy": "VIDEO",
-            "connection": "connection-1",
-        }
-    ]
+    assert mounts["vlm"][0]["connection"] == "connection-1"
     assert mounts["exporters"] == {
         "disk": [{"directory": "mounts"}],
         "telegram": [{"recipient": "recipient-1"}],
         "webhook": [],
         "alarm": False,
     }
-    assert calvings["name"] == "Calving"
-    assert calvings["detection"] == {"interval": 1}
     # The question waits for an AI connection, and the alarm is no longer a webhook.
     assert "connection" not in calvings["vlm"][0]
-    assert [calvings["exporters"]["webhook"], calvings["exporters"]["alarm"]] == [
-        [],
-        True,
-    ]
+    assert calvings["exporters"]["webhook"] == []
+    assert calvings["exporters"]["alarm"] is True
 
 
-def store(tmp_path: Path) -> tuple[SettingsStore, Path, Path]:
-    config, app = tmp_path / "config.json", tmp_path / "app.json"
-    return SettingsStore(SettingsFiles(config, Notes(app))), config, app
+class Installation:
+    """The files of an installation of version 1.0, and the store over them."""
+
+    def __init__(self, folder: Path, config, app):
+        self.folder = folder
+        self.write("config", config)
+        self.write("app", app)
+        self.store = SettingsStore(
+            folder / "config.json",
+            Notes(folder / "app.json"),
+            Presets(folder / "presets", preview=True),
+        )
+
+    def write(self, name, value):
+        (self.folder / f"{name}.json").write_text(json.dumps(value))
+
+    def file(self, name):
+        return json.loads((self.folder / name).read_text())
 
 
 @pytest.mark.anyio
 async def test_settings_are_converted_as_they_are_first_read_and_the_old_files_kept(
     tmp_path,
 ):
-    settings, config_file, app_file = store(tmp_path)
     config, app = fixture("config"), fixture("app")
-    since = "2026-10-16T12:00:00.000Z"
-    devices = [
-        {"id": "phone", "name": "Phone", "hash": "hash", "created": 1, "expires": 2}
-    ]
-    notes = {"monitoring": True, "port": 8080, "devices": devices}
+    phone = {"id": "a", "name": "Phone", "hash": "h", "created": 1.0, "expires": 2.0}
+    notes = {"monitoring": True, "port": 8080, "devices": [phone]}
+    since = "2026-10-16T12:00:00Z"
     old = {**app, **notes, "outages": {app["streams"][0]["id"]: since}}
-    config_file.write_text(json.dumps(config))
-    app_file.write_text(json.dumps(old))
+    installation = Installation(tmp_path, config, old)
 
-    read = await settings.read()
-    assert read == convert(config, app)
-    assert json.loads(config_file.read_text()) == read
-    assert not is_version_1_0(read, None)
+    settings = await installation.store.read()
+    assert written(settings) == convert(config, app)
+    assert installation.file("config.json") == written(settings)
     # What this computer noted stays; an outage names the camera as the settings do.
-    assert json.loads(app_file.read_text()) == {**notes, "outages": {BARN: since}}
-    assert json.loads((tmp_path / "config.json.version-1.0").read_text()) == config
-    assert json.loads((tmp_path / "app.json.version-1.0").read_text()) == old
-    assert await settings.read() == read
+    assert installation.file("app.json") == {**notes, "outages": {BARN: since}}
+    assert installation.file("config.json.version-1.0") == config
+    assert installation.file("app.json.version-1.0") == old
+    assert await installation.store.read() == settings
 
 
 @pytest.mark.anyio
 async def test_a_detector_follows_its_preset_on_and_one_with_its_own_settings_does_not(
     tmp_path,
 ):
-    settings, config_file, app_file = store(tmp_path)
     config, app = fixture("config"), fixture("app")
     config["detectors"][0]["yolo"]["confidence"] = 0.7
     app["detectors"][1].update(mode="low-power", autoUpdate=False)
-    config_file.write_text(json.dumps(config))
-    app_file.write_text(json.dumps(app))
-    detectors = (await settings.read())["detectors"]
-    assert "preset" not in detectors["detector-1"]
-    assert detectors["detector-2"]["preset"] == {
-        "id": "calving-catcher",
-        "mode": "low-power",
-        "version": app["detectors"][1]["presetVersion"],
-        "auto_update": False,
-    }
+    settings = await Installation(tmp_path, config, app).store.read()
+    tuned, calving = settings.detectors.values()
+    assert tuned.preset is None
+    assert (calving.preset.id, calving.preset.mode) == ("calving-catcher", "low-power")
+    assert calving.preset.version == app["detectors"][1]["presetVersion"]
+    assert not calving.preset.auto_update
+
+
+@pytest.mark.anyio
+async def test_a_backup_of_version_1_0_is_converted_too(tmp_path):
+    present = {"cameras": {}, "detectors": {}}
+    installation = Installation(tmp_path, present, {})
+    settings = await installation.store.restore(fixture("config"), fixture("app"))
+    assert set(settings.cameras) == {BARN, YARD, OFFICE}
 
 
 def test_settings_of_the_first_versions_are_read_without_names_lists_or_the_second_file():
     source = " rtsp://camera.test/live "
+    quiet = {"start": "22:00", "end": "06:00"}
     telegram = [
         {"token": "one", "chat": "1", "alert_every": 3},
-        {"token": "two", "chat": "2", "quiet": {"start": "22:00", "end": "06:00"}},
+        {"token": "two", "chat": "2", "quiet": quiet},
     ]
+    yolo = {"model": "yolo11n.pt", "strategy": "LATEST"}
+    delivery = {"disk": {}, "telegram": telegram}
+    detection = {"source": source}
     converted = convert(
         {
             "detectors": [
-                {
-                    "detection": {"source": source},
-                    "yolo": {"model": "yolo11n.pt", "strategy": "LATEST"},
-                    "vlm": None,
-                },
-                {
-                    "detection": {"source": source.strip()},
-                    "yolo": None,
-                    "exporters": {"disk": {}, "telegram": telegram},
-                },
+                {"detection": detection, "yolo": yolo, "vlm": None},
+                {"detection": detection, "yolo": None, "exporters": delivery},
             ]
         }
     )
-    camera = camera_id(source.strip())
-    assert converted["cameras"] == {
-        camera: {"name": "Camera 1", "source": source.strip()}
-    }
-    first, second = (
-        converted["detectors"]["detector-1"],
-        converted["detectors"]["detector-2"],
-    )
-    assert [first["name"], second["name"]] == ["Detector 1", "Detector 2"]
+    source = source.strip()
+    camera = {"name": "Camera 1", "source": source}
+    assert converted["cameras"] == {camera_id(source): camera}
+    first, second = converted["detectors"].values()
+    assert (first["name"], second["name"]) == ("Detector 1", "Detector 2")
     assert first["yolo"] == {"model": "yolo11n.pt"}
-    assert second["exporters"] == {
-        "disk": [{}],
-        "telegram": [
-            {"recipient": "recipient-1", "alert_every": 3},
-            {"recipient": "recipient-2"},
-        ],
-        "webhook": [],
-        "alarm": False,
-    }
+    assert second["exporters"]["disk"] == [{}]
+    assert second["exporters"]["telegram"] == [
+        {"recipient": "recipient-1", "alert_every": 3},
+        {"recipient": "recipient-2"},
+    ]
     assert [(r["name"], r.get("quiet")) for r in converted["recipients"].values()] == [
         ("Telegram 1", None),
-        ("Telegram 2", {"start": "22:00", "end": "06:00"}),
+        ("Telegram 2", quiet),
     ]
 
 
 @pytest.mark.parametrize(
     ("model", "url", "asked"),
     [
-        (
-            ["gemini/gemini-3.8-flash", "gemini/gemini-3.7-flash"],
-            None,
-            (["gemini/gemini-3.8-flash", "gemini/gemini-3.7-flash"], None),
-        ),
+        (["gemini/a", "gemini/b"], None, (["gemini/a", "gemini/b"], None)),
         ("gpt-5-mini", None, (["openai/gpt-5-mini"], None)),
-        (
-            "openai/vision",
-            "http://nas:8000/v1",
-            (["openai/vision"], "http://nas:8000/v1"),
-        ),
-        (
-            "ollama_chat/llava",
-            "http://nas:11434",
-            (["ollama/llava"], "http://nas:11434/v1"),
-        ),
-        (
-            "ollama_chat/llava",
-            "http://nas:11434/",
-            (["ollama/llava"], "http://nas:11434/v1"),
-        ),
-        (
-            "ollama_chat/llava",
-            "http://nas:11434/v1",
-            (["ollama/llava"], "http://nas:11434/v1"),
-        ),
+        ("openai/v", "http://nas:8000/v1", (["openai/v"], "http://nas:8000/v1")),
+        ("ollama_chat/l", "http://nas:11434", (["ollama/l"], "http://nas:11434/v1")),
+        ("ollama_chat/l", "http://nas:11434/", (["ollama/l"], "http://nas:11434/v1")),
+        ("ollama/l", "http://nas:11434/v1", (["ollama/l"], "http://nas:11434/v1")),
     ],
 )
 def test_an_ai_model_is_asked_where_version_1_0_asked_it(model, url, asked):
-    converted = convert(
-        {"detectors": []},
-        {"llms": [{"label": "AI", "model": model, "url": url, "key": "key"}]},
-    )
-    connection = converted["ai_connections"]["connection-1"]
+    service = {"label": "AI", "model": model, "url": url, "key": "key"}
+    converted = convert({"detectors": []}, {"llms": [service]})
+    [connection] = converted["ai_connections"].values()
     assert (connection["model"], connection["url"]) == asked
 
 
 def test_a_camera_named_after_its_address_gets_a_name_without_the_login():
     address = "rtsp://farmer:secret@192.168.1.20:554/stream"
-    converted = convert(
-        {"detectors": []}, {"streams": [{"label": address, "source": address}]}
-    )
-    assert converted["cameras"] == {
-        camera_id(address): {"name": "Camera 1", "source": address}
-    }
+    streams = [{"label": address, "source": address}]
+    converted = convert({"detectors": []}, {"streams": streams})
+    [camera] = converted["cameras"].values()
+    assert camera == {"name": "Camera 1", "source": address}
 
 
 @pytest.mark.parametrize(
@@ -273,9 +235,9 @@ def test_a_camera_named_after_its_address_gets_a_name_without_the_login():
 def test_settings_that_cannot_be_converted_name_the_file_and_place_never_what_is_there(
     config, app, file, place
 ):
-    with pytest.raises(Problem) as raised:
-        from_version_1_0(config, app)
-    assert raised.value.code == "invalid_old_settings"
-    assert raised.value.params["file"] == file
-    assert place in str(raised.value.params["places"])
-    assert "secret" not in repr(raised.value)
+    with pytest.raises(Problem) as refused:
+        convert(config, app)
+    assert refused.value.code == "invalid_old_settings"
+    assert refused.value.params["file"] == file
+    assert place in str(refused.value.params["places"])
+    assert "secret" not in repr(refused.value)

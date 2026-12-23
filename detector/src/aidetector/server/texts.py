@@ -1,8 +1,7 @@
-"""The few words the server itself sends: to Telegram, to the phone alarm and
-to the detector for its own messages. Everything else the app words.
+"""The few words the server sends itself: to Telegram, to phones that ring and
+to the detector for its alerts. The app has its own.
 
-texts.json holds each text in the twelve languages of the app, made from its
-translations.
+texts.json holds each in every language of the app.
 """
 
 from __future__ import annotations
@@ -11,44 +10,40 @@ import json
 from datetime import datetime
 from functools import cache
 from importlib import resources
-from typing import Literal, get_args
 
-from babel.dates import format_datetime, format_time
+from babel.dates import format_skeleton, format_time
 
-Language = Literal[
-    "en", "nl", "de", "fr", "es", "it", "pt", "pl", "ru", "uk", "tr", "zh"
-]
-LANGUAGES: tuple[str, ...] = get_args(Language)
-_LOCALES = {"zh": "zh_Hans"}
+LANGUAGES = ("en", "nl", "de", "fr", "es", "it", "pt", "pl", "ru", "uk", "tr", "zh")
 
 
 @cache
 def _texts() -> dict[str, dict[str, str]]:
-    return json.loads(
-        resources.files(__package__).joinpath("texts.json").read_text("utf-8")
-    )
+    file = resources.files(__package__) / "texts.json"
+    return json.loads(file.read_text("utf-8"))
 
 
-def language_of(language: str | None) -> str:
-    """A language of the app: a regional one as its own, else English."""
-    base = (language or "en").replace("_", "-").split("-")[0].lower()
-    return base if base in LANGUAGES else "en"
+def language_of(asked: str | None) -> str:
+    """The app's language for one that is asked for, such as nl-BE; English
+    when it has none."""
+    language = (asked or "").replace("_", "-").partition("-")[0].lower()
+    return language if language in LANGUAGES else "en"
 
 
 def text(language: str | None, key: str, **values: str) -> str:
-    texts = _texts()[key]
-    return texts.get(language_of(language), texts["en"]).format(**values)
+    return _texts()[key][language_of(language)].format(**values)
 
 
-def has_text(key: str) -> bool:
-    return key in _texts()
+def capitalised(words: str, language: str | None) -> str:
+    """As they begin a sentence."""
+    first = "İ" if language == "tr" and words[:1] == "i" else words[:1].upper()
+    return first + words[1:]
 
 
-def moment(at: datetime, language: str | None, now: datetime | None = None) -> str:
-    """The time of day for today, and the day with it for another day."""
-    now = now or datetime.now().astimezone()
-    at = at.astimezone(now.tzinfo)
-    locale = _LOCALES.get(language_of(language), language_of(language))
+def moment(at: datetime, language: str | None, now: datetime) -> str:
+    """The time, with its day when that is not today."""
+    at, language = at.astimezone(now.tzinfo), language_of(language)
+    locale = "en_GB" if language == "en" else language
+    time = format_time(at, "short", locale=locale)
     if at.date() == now.date():
-        return format_time(at, "short", locale=locale)
-    return format_datetime(at, "EEE d MMM HH:mm", locale=locale)
+        return time
+    return f"{format_skeleton('MMMEd', at, locale=locale)} {time}"

@@ -10,6 +10,7 @@ from aidetector.application.ports import DeliveryError
 from aidetector.configuration.detectors import TelegramConfig
 from aidetector.configuration.services import QuietHours, RecipientConfig
 from aidetector.contract.messages import Words
+from aidetector.contract.review_buttons import review_buttons
 from aidetector.domain.models import EventResult, Individual
 
 
@@ -34,25 +35,6 @@ class Wording:
             " · ".join(self.called(one) for one in result.individuals if one.names),
         ]
         return "\n".join(line for line in lines if line)
-
-
-def _review_buttons(result: EventResult) -> str:
-    return json.dumps(
-        {
-            "inline_keyboard": [
-                [
-                    {
-                        "text": "👍",
-                        "callback_data": f"review:{result.id}:approved",
-                    },
-                    {
-                        "text": "👎",
-                        "callback_data": f"review:{result.id}:rejected",
-                    },
-                ]
-            ]
-        }
-    )
 
 
 def _is_quiet(hours: QuietHours | None, now: time) -> bool:
@@ -131,7 +113,7 @@ class TelegramExporter:
                 for item in attachments
             }
         if method != "sendMediaGroup":
-            fields["reply_markup"] = _review_buttons(result)
+            fields["reply_markup"] = json.dumps(review_buttons(result.id))
         sent = self._send(method, fields, files)
         if method == "sendMediaGroup":
             # Telegram albums cannot carry buttons; reply to the album instead.
@@ -148,7 +130,7 @@ class TelegramExporter:
                     "text": self.wording.words.question,
                     "disable_notification": "true",
                     "reply_parameters": json.dumps({"message_id": message_id}),
-                    "reply_markup": _review_buttons(result),
+                    "reply_markup": json.dumps(review_buttons(result.id)),
                 },
                 {},
             )

@@ -7,10 +7,11 @@ import time
 
 import pytest
 
-from aidetector.server.nvidia import NvidiaRuntime, chosen_card, needed
+from aidetector.server.monitoring.nvidia import NvidiaRuntime, usable_card, wanted
+from aidetector.server.monitoring.supervisor import DetectorCommand
 from aidetector.server.problems import Problem
-from aidetector.server.supervisor import DetectorCommand
-from tests.server.conftest import PROGRAMS, program
+from aidetector.server.settings.model import read
+from tests.server.fakes import PROGRAMS, program
 
 UUID = "GPU-00000000-0000-0000-0000-000000000001"
 SETTINGS = {
@@ -20,21 +21,22 @@ SETTINGS = {
 DETECTOR = DetectorCommand("aidetector")
 
 
-def test_automatic_inference_on_windows_prepares_cuda_and_a_chosen_provider_wins():
-    assert needed(SETTINGS, "win32")
-    assert not needed(SETTINGS, "darwin")
-    assert not needed(SETTINGS, "linux")
-    assert not needed(
-        {**SETTINGS, "onnx": {"provider": "CPUExecutionProvider"}}, "win32"
-    )
-    assert not needed({**SETTINGS, "detectors": {"activity": {"yolo": None}}}, "win32")
+def test_only_windows_with_no_provider_chosen_and_a_model_to_run_wants_cuda():
+    def on(platform, **settings):
+        return wanted(read({**SETTINGS, **settings}), platform)
+
+    assert on("win32")
+    assert not on("darwin")
+    assert not on("linux")
+    assert not on("win32", onnx={"provider": "CPUExecutionProvider"})
+    assert not on("win32", detectors={"activity": {"cameras": {"barn": {}}}})
 
 
 def test_the_first_card_from_turing_on_is_chosen_and_what_is_not_understood_is_no_card():
-    card = chosen_card(
+    card = usable_card(
         f"GPU-old, NVIDIA GTX 1060, 6.1, 572.83\r\n{UUID}, NVIDIA RTX 5060, 12.0, 580.88\r\n"
     )
-    assert (card.uuid, card.name, card.capability, card.branch) == (
+    assert (card.uuid, card.name, card.capability, card.driver_branch) == (
         UUID,
         "NVIDIA RTX 5060",
         12.0,
@@ -46,7 +48,7 @@ def test_the_first_card_from_turing_on_is_chosen_and_what_is_not_understood_is_n
         "GPU-one, NVIDIA, N/A, 580.88",
         f"{UUID}, RTX, 8.6, beta",
     ]:
-        assert chosen_card(output) is None
+        assert usable_card(output) is None
 
 
 @pytest.fixture
@@ -90,7 +92,7 @@ def runtime(bundle, data):
 
 async def prepared(nvidia):
     steps = []
-    command = await nvidia.prepare(SETTINGS, DETECTOR, steps.append)
+    command = await nvidia.prepare(read(SETTINGS), DETECTOR, steps.append)
     return command, steps
 
 
@@ -200,7 +202,7 @@ async def test_nothing_is_prepared_without_a_card_its_files_or_on_another_system
     bundle, _, _ = computer
     other, _ = runtime(bundle, tmp_path / "data")
     other.platform = "linux"
-    assert await other.prepare(SETTINGS, DETECTOR, lambda step: None) == DETECTOR
+    assert await other.prepare(read(SETTINGS), DETECTOR, lambda step: None) == DETECTOR
     (bundle / "runtime.json").unlink()
     nvidia, _ = runtime(bundle, tmp_path / "data")
     with pytest.raises(Problem, match="nvidia_files_missing"):

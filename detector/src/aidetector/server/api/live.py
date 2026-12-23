@@ -1,89 +1,89 @@
-"""One WebSocket per app for all that changes by itself: the pictures of the
-cameras looked at, what the detectors find in them, and the monitoring status.
+"""One connection for all that changes by itself.
 
-The app sends what it looks at, as often as that changes:
-`{"pictures": [camera, ...], "frames": [camera, ...]}`. It is sent:
+The app says what it looks at, whenever that changes:
+`{"pictures": [camera, ...], "frames": [camera, ...]}`. It is sent
 
-- a picture as a binary message: the camera's ID, a newline, and the JPEG;
-  only the newline for a camera that shows nothing now,
-- `{"type": "frame", ...}` as the detector tells it, and
-  `{"type": "cleared", "camera": ...}` once that no longer holds,
-- `{"type": "status", ...}` at once and whenever it changes.
-
-A connection that falls behind gets the newest of each and misses what was between.
+- a camera's picture as a binary message: its ID, a newline and the JPEG,
+  or nothing after the newline when the camera shows nothing now,
+- `{"type": "frame", ...}` with what a detector sees on a camera, and
+  `{"type": "cleared", "camera": ...}` when that no longer holds,
+- `{"type": "status", "status": ...}`, at once and when it changes,
+- `{"type": "changed", "revisions": ...}`, at once and when a person, here or
+  on another device, or the detector changed something else.
 """
+
+from __future__ import annotations
 
 import asyncio
 import contextlib
 import json
+from collections.abc import Callable
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ValidationError
 
 from aidetector.contract.messages import LiveFrame
-from aidetector.server.api.common import device_of
-from aidetector.server.live import Cleared, LiveHub, Picture, Viewer
-from aidetector.server.supervisor import Supervisor
+from aidetector.server.api.common import Device, Server
+from aidetector.server.live import Cleared, Live, Picture, Viewer
 
-router = APIRouter(tags=["live"])
+router = APIRouter()
 
-STATUS_EVERY = 1.0
+PAIR_FIRST = 4401
+LOOK_EVERY = 1.0
 
 
 class Looking(BaseModel):
-    pictures: list[str] = []
-    frames: list[str] = []
+    pictures: set[str] = set()
+    frames: set[str] = set()
 
 
-async def _listen(socket: WebSocket, live: LiveHub, viewer: Viewer) -> None:
+async def _listen(socket: WebSocket, live: Live, viewer: Viewer) -> None:
     while True:
-        try:
+        with contextlib.suppress(ValidationError):
             looking = Looking.model_validate_json(await socket.receive_text())
-        except ValidationError:
-            continue
-        live.watch(viewer, set(looking.pictures), set(looking.frames))
+            live.look(viewer, looking.pictures, looking.frames)
 
 
-async def _status(socket: WebSocket, supervisor: Supervisor) -> None:
-    sent = None
-    while True:
-        now = supervisor.status().model_dump_json()
-        if now != sent:
-            await socket.send_text(f'{{"type":"status","status":{now}}}')
-            sent = now
-        await asyncio.sleep(STATUS_EVERY)
-
-
-async def _send(socket: WebSocket, viewer: Viewer) -> None:
+async def _show(socket: WebSocket, viewer: Viewer) -> None:
     while True:
         for sent in await viewer.next():
             match sent:
-                case Picture(camera, jpeg):
+                case Picture(camera=camera, jpeg=jpeg):
                     await socket.send_bytes(camera.encode() + b"\n" + (jpeg or b""))
-                case Cleared(camera):
-                    await socket.send_text(
-                        json.dumps({"type": "cleared", "camera": camera})
-                    )
+                case Cleared(camera=camera):
+                    cleared = {"type": "cleared", "camera": camera}
+                    await socket.send_text(json.dumps(cleared))
                 case LiveFrame():
                     await socket.send_text(sent.model_dump_json())
 
 
+async def _tell(
+    socket: WebSocket, type: str, name: str, now: Callable[[], BaseModel]
+) -> None:
+    """Sends something whenever it differs from what was sent."""
+    sent = None
+    while True:
+        value = await asyncio.to_thread(now)
+        if value != sent:
+            message = f'{{"type":"{type}","{name}":{value.model_dump_json()}}}'
+            await socket.send_text(message)
+            sent = value
+        await asyncio.sleep(LOOK_EVERY)
+
+
 @router.websocket("/live")
-async def live(socket: WebSocket) -> None:
-    if device_of(socket) is None:
-        await socket.close(code=4401)
-        return
-    server = socket.app.state.server
+async def live(socket: WebSocket, server: Server, device: Device) -> None:
     await socket.accept()
+    if not device:
+        return await socket.close(PAIR_FIRST)
     viewer = Viewer()
     try:
         async with asyncio.TaskGroup() as group:
             group.create_task(_listen(socket, server.live, viewer))
-            group.create_task(_status(socket, server.supervisor))
-            group.create_task(_send(socket, viewer))
-    except* (WebSocketDisconnect, RuntimeError):
+            group.create_task(_show(socket, viewer))
+            group.create_task(_tell(socket, "status", "status", server.status))
+            group.create_task(_tell(socket, "changed", "revisions", server.revisions))
+    except* WebSocketDisconnect:
         pass
     finally:
         server.live.leave(viewer)
-        with contextlib.suppress(RuntimeError):
-            await socket.close()

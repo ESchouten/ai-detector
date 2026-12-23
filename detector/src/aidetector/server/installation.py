@@ -1,0 +1,330 @@
+"""An installation: everything the server has, put together, and what goes on
+by itself while it runs."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import sys
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
+from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
+
+import httpx
+from pydantic import BaseModel
+
+from aidetector.configuration.settings import DeviceConfig
+from aidetector.contract.messages import Words
+from aidetector.server.access import Access
+from aidetector.server.cameras.checks import CameraChecks
+from aidetector.server.cameras.moving import Following, notice
+from aidetector.server.cameras.onvif import Search
+from aidetector.server.individuals import Individuals
+from aidetector.server.live import Live
+from aidetector.server.models import Models
+from aidetector.server.monitoring.history import WatchHistory, WatchState
+from aidetector.server.monitoring.nvidia import NvidiaRuntime
+from aidetector.server.monitoring.outages import (
+    OutageNotices,
+    Outages,
+    notices_topic,
+)
+from aidetector.server.monitoring.status import CameraState, Status
+from aidetector.server.monitoring.supervisor import (
+    Around,
+    DetectorCommand,
+    Report,
+    Supervisor,
+    Tell,
+    while_running,
+)
+from aidetector.server.monitoring.supervisor import Live as Shown
+from aidetector.server.notes import Notes
+from aidetector.server.ntfy import publish
+from aidetector.server.paths import Paths
+from aidetector.server.problems import Problem
+from aidetector.server.providers import following as outside
+from aidetector.server.recordings import Archive
+from aidetector.server.settings.cameras import Move, move, remember_device
+from aidetector.server.settings.following import follow, newer
+from aidetector.server.settings.model import (
+    Settings,
+    for_detector,
+    new_settings,
+    version,
+    written,
+)
+from aidetector.server.settings.presets import Presets, detector_models
+from aidetector.server.settings.store import SettingsStore
+from aidetector.server.storage import space_for
+from aidetector.server.telegram.inbox import Telegram
+from aidetector.server.texts import capitalised, text
+from aidetector.version import PREVIEW
+
+logger = logging.getLogger(__name__)
+
+SAMPLE_EVERY = 10.0
+HOUR = 60 * 60.0
+
+
+class Revisions(BaseModel):
+    """Another text when that part changed, so that every app reads it again."""
+
+    settings: str
+    recordings: str
+    individuals: str
+
+
+class Installation(Around):
+    def __init__(
+        self,
+        paths: Paths,
+        client: httpx.AsyncClient | None = None,
+        command: DetectorCommand | None = None,
+        cameras: Following | None = None,
+    ):
+        """`client` asks whatever is outside this computer, `command` starts
+        the detector, and `cameras` finds the cameras that moved."""
+        self.paths = paths
+        self.client = client or httpx.AsyncClient(follow_redirects=True, timeout=30)
+        self.notes = Notes(paths.notes)
+        self.access = Access(self.notes)
+        self.presets = Presets(paths.presets, PREVIEW)
+        self.models = Models(paths.models, self.client)
+        self.store = SettingsStore(paths.config, self.notes, self.presets)
+        self.settings = new_settings()
+        """As last read. While the file cannot be read, all that goes on by
+        itself goes on with these."""
+        self._revision = ""
+        self.supervisor = Supervisor(paths.data, self.notes, self, command)
+        self.archive = Archive(paths.detections)
+        self.individuals = Individuals(paths.individuals)
+        self.history = WatchHistory(paths.history)
+        self.checks = CameraChecks(paths.camera_checks)
+        self.search = Search(self.client)
+        self.live = Live(self._sources)
+        self.telegram = Telegram(
+            self.client,
+            self.archive,
+            recipients=lambda: self.settings.recipients.values(),
+            language=lambda: self.settings.language,
+        )
+        self._nvidia = NvidiaRuntime(
+            Path(sys.executable).parent / "nvidia-runtime",
+            paths.data,
+            self.supervisor.transcript.note,
+        )
+        self._cameras = cameras or Following(self)
+        self._watching_with: Settings | None = None
+        """What the detector was last started with."""
+        self._told: Words | None = None
+
+    def _sources(self) -> dict[str, str]:
+        return {id: camera.source for id, camera in self.settings.cameras.items()}
+
+    # ---- the settings --------------------------------------------------------------------
+
+    async def read(self) -> Settings:
+        """The settings, read anew: a person may have edited the file."""
+        return await self.take(self.store.read())
+
+    async def take(self, read: Awaitable[Settings]) -> Settings:
+        """Goes on with these settings."""
+        self._go_on_with(await read)
+        return self.settings
+
+    async def change(self, change: Callable[[Settings], Settings]) -> None:
+        await self.save(lambda settings: (change(settings), None))
+
+    async def save[T](self, change: Callable[[Settings], tuple[Settings, T]]) -> T:
+        """`change` gives the settings and what it wants to tell."""
+        settings, told = await self.store.update(change)
+        self._go_on_with(settings)
+        return told
+
+    def _go_on_with(self, settings: Settings) -> None:
+        self.settings, self._revision = settings, version(written(settings))
+        if not settings.detectors:
+            self.supervisor.stop()
+        used = for_detector(settings)
+        if self._watching_with and used != self._watching_with:
+            self._watching_with = used
+            self.supervisor.restart("the settings changed")
+        if self._told and self._words() != self._told:
+            self._tell_words(self.supervisor.tell)
+
+    async def _read_first(self) -> None:
+        """At the start, also when a newer version cannot read what an older
+        one saved. What cannot be read stays, for a person to put right."""
+        try:
+            await self.read()
+        except Problem as problem:
+            logger.error("The settings cannot be read: %r", problem)
+            if refitted := await self.store.refit():
+                logger.info("They follow their presets as those are now")
+                self._go_on_with(refitted)
+
+    # ---- around the detector -------------------------------------------------------------
+
+    async def begin(self) -> Settings:
+        self._watching_with = None
+        settings = await self.read()
+        self._watching_with = for_detector(settings)
+        return settings
+
+    async def prepare(
+        self, settings: Settings, command: DetectorCommand, report: Report
+    ) -> DetectorCommand:
+        return await self._nvidia.prepare(settings, command, report)
+
+    async def beside(self, settings: Settings, tell: Tell) -> None:
+        self._tell_words(tell)
+        with self.live.detector(tell):
+            async with while_running(outside.follow(self.client, settings, tell)):
+                await asyncio.Event().wait()
+
+    def heard(self, message: Shown) -> None:
+        self.live.heard(message)
+
+    def _words(self) -> Words:
+        """What the detector's alerts say, with the names of individuals as
+        their kind is called."""
+        language, kinds = self.settings.language, self.presets.kinds.valid()
+        return Words(
+            question=text(language, "question"),
+            individuals={
+                kind: f"{capitalised(kinds[kind].called(language).one, language)} {{name}}"
+                for kind in self.settings.individuals
+                if kind in kinds
+            },
+        )
+
+    def _tell_words(self, tell: Tell) -> None:
+        self._told = self._words()
+        tell(self._told)
+
+    # ---- how it goes ---------------------------------------------------------------------
+
+    def status(self) -> Status:
+        space = space_for(self.paths.detections)
+        status = self.supervisor.status()
+        return status.model_copy(
+            update={"storage_low": space.free if space.low else None}
+        )
+
+    def camera_states(self) -> Mapping[str, CameraState] | None:
+        if not self.supervisor.on:
+            return None
+        return {camera.id: camera.state for camera in self.supervisor.status().cameras}
+
+    def _watch_states(self) -> dict[str, WatchState]:
+        """For the history: a person switched it off, or it does not run."""
+        states = self.camera_states()
+        if states is None:
+            detectors = self.settings.detectors.values()
+            return {id: "paused" for detector in detectors for id in detector.cameras}
+        return {
+            id: "stopped" if state == "unwatched" else state
+            for id, state in states.items()
+        }
+
+    def revisions(self) -> Revisions:
+        return Revisions(
+            settings=self._revision,
+            recordings=self.archive.revision(),
+            individuals=self.individuals.revision(),
+        )
+
+    # ---- what goes on by itself ----------------------------------------------------------
+
+    async def remember_device(
+        self, camera: str, source: str, device: DeviceConfig
+    ) -> None:
+        await self.change(lambda s: remember_device(s, camera, source, device))
+
+    async def cameras_moved(self, moves: list[Move]) -> list[Move]:
+        made = await self.save(lambda settings: move(settings, moves))
+        if made and (topic := notices_topic(self.settings)):
+            with contextlib.suppress(Problem):
+                await publish(self.client, topic, notice(self.settings, made))
+        return made
+
+    async def take_newer_presets(self) -> None:
+        """What follows a preset goes on with the one published now, once its
+        models can be had."""
+        await self.presets.fetch(self.client)
+        detectors, identities = newer(
+            self.settings,
+            self.presets.detectors.valid(),
+            self.presets.identities.valid(),
+        )
+        detectors = {
+            file: preset
+            for file, preset in detectors.items()
+            if await self.models.can_be_had(detector_models(preset))
+        }
+        identities = {
+            file: preset
+            for file, preset in identities.items()
+            if await self.models.can_be_had(preset.models)
+        }
+        if detectors or identities:
+            await self.change(lambda s: follow(s, detectors, identities))
+            logger.info("Took newer presets: %s", ", ".join([*detectors, *identities]))
+
+    async def _follow_presets(self) -> None:
+        while True:
+            wait = 24 * HOUR
+            try:
+                await self.take_newer_presets()
+            except (httpx.HTTPError, ValueError, Problem) as error:
+                logger.warning("Newer presets have to wait: %r", error)
+                wait = HOUR
+            await asyncio.sleep(wait)
+
+    async def _keep_history(self) -> None:
+        while True:
+            try:
+                states = self._watch_states()
+                await asyncio.to_thread(self.history.sample, states)
+            except OSError:
+                logger.exception("Could not note when the cameras were watched")
+            await asyncio.sleep(SAMPLE_EVERY)
+
+    def _outage_notices(self, last_ran: datetime | None) -> OutageNotices:
+        def watched() -> set[str] | None:
+            states = self.camera_states()
+            if states is None:
+                return None
+            return {id for id, state in states.items() if state == "watched"}
+
+        noted = self.notes.read()
+        return OutageNotices(
+            settings=lambda: self.settings,
+            watched=watched,
+            publish=lambda topic, words: publish(self.client, topic, words),
+            note=lambda warned: self.notes.note(outages=warned),
+            outages=Outages(noted.outages, last_ran if noted.monitoring else None),
+        )
+
+    @asynccontextmanager
+    async def running(self) -> AsyncGenerator[None]:
+        last_ran = await asyncio.to_thread(self.history.start)
+        await self._read_first()
+        monitoring = asyncio.create_task(self.supervisor.run())
+        try:
+            async with while_running(
+                self._keep_history(),
+                self._follow_presets(),
+                self._outage_notices(last_ran).run(),
+                self._cameras.run(),
+                self.telegram.run(),
+            ):
+                yield
+        finally:
+            self.supervisor.quit()
+            await monitoring
+            await self.live.close()
+            await self.client.aclose()

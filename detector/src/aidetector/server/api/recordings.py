@@ -1,150 +1,98 @@
-"""Recordings: pages of them, their pictures and clips, reviews, and a ZIP."""
+"""The recordings, as people look through them and say what they make of them."""
+
+from __future__ import annotations
 
 import asyncio
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Query
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-from aidetector.server.api.common import The
-from aidetector.server.downloads import recording_files, today, zipped
-from aidetector.server.problems import Problem, gone
+from aidetector.server.api.common import Server, saved_as, shown
+from aidetector.server.downloads.exports import recordings
+from aidetector.server.problems import Problem
 from aidetector.server.recordings import (
-    MEDIA_TYPES,
-    STAGES,
-    Address,
     Filter,
     Page,
     Recording,
-    Stage,
-    categories_of_presets,
+    presets_of_categories,
 )
 
-router = APIRouter(tags=["recordings"])
+router = APIRouter(prefix="/recordings")
+
+HOUR = 60 * 60
+
+type Wanted = Annotated[Filter, Query()]
 
 
-class Categories(BaseModel):
-    categories: list[str]
-    presets: dict[str, str]
-    """The preset each category comes from, to colour it by."""
+class Category(BaseModel):
+    """Recordings that belong together, by the folder they are in."""
+
+    id: str
+    preset: str | None
+    """What its detectors look for, when that is one thing."""
 
 
-@router.get("/recordings/categories")
-async def categories(server: The) -> Categories:
-    settings = await server.read()
-    return Categories(
-        categories=await asyncio.to_thread(server.archive.categories),
-        presets=categories_of_presets(settings),
-    )
+@router.get("/categories")
+async def categories(server: Server) -> list[Category]:
+    presets = presets_of_categories(server.settings)
+    found = await asyncio.to_thread(server.archive.categories)
+    return [Category(id=category, preset=presets.get(category)) for category in found]
 
 
-def _checked(filter: Filter) -> Filter:
-    if filter.since and filter.until and filter.since > filter.until:
-        raise Problem("dates_reversed")
-    return filter
-
-
-type Filtered = Annotated[Filter, Query()]
-
-
-@router.get("/recordings")
+@router.get("")
 async def page(
-    server: The,
-    filter: Filtered,
-    offset: Annotated[int, Field(ge=0)] = 0,
-    limit: Annotated[int, Field(ge=1, le=100)] = 30,
+    server: Server,
+    filter: Wanted,
+    after: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
 ) -> Page:
-    filter = _checked(filter)
-    name_of = server.individuals.name_of() if filter.individual else None
-    return await asyncio.to_thread(server.archive.page, filter, offset, limit, name_of)
-
-
-@router.get("/recordings/count")
-async def count(server: The, filter: Filtered) -> int:
-    filter = _checked(filter)
-    name_of = server.individuals.name_of() if filter.individual else None
-    return len(await asyncio.to_thread(server.archive.locations, filter, name_of))
-
-
-class Review(BaseModel):
-    validated: bool | None
-    """None takes a person's review off."""
-
-
-@router.put("/recordings/{category}/{folder}/{timestamp}/review")
-async def review(
-    category: str, folder: Stage, timestamp: str, body: Review, server: The
-) -> Recording:
-    address = Address(category=category, folder=folder, timestamp=timestamp)
-    return await asyncio.to_thread(
-        server.archive.review, address, body.validated, "web"
-    )
-
-
-class Reviewed(BaseModel):
-    address: Address
-    stage: Stage
-
-
-@router.post("/recordings/reviews")
-async def reviews(
-    addresses: Annotated[list[Address], Field(max_length=100)], server: The
-) -> list[Reviewed]:
-    """The stage each recording has now, as reviews elsewhere may have changed it."""
-
-    def read() -> list[Reviewed]:
-        found = []
-        for address in addresses:
-            review = server.archive.review_of(address)
-            stage = (
-                address.folder
-                if review is None
-                else ("approved" if review.validated else "rejected")
-            )
-            found.append(Reviewed(address=address, stage=stage))
-        return found
+    def read() -> Page:
+        name_of = server.individuals.name_of()
+        return server.archive.page(filter, after, limit, name_of)
 
     return await asyncio.to_thread(read)
 
 
-@router.delete("/recordings/{category}/{folder}/{timestamp}", status_code=204)
-async def remove(category: str, folder: Stage, timestamp: str, server: The) -> None:
-    address = Address(category=category, folder=folder, timestamp=timestamp)
-    await asyncio.to_thread(server.archive.remove, address)
-
-
-@router.get("/recordings/{category}/{folder}/{timestamp}/{file}")
-def media(
-    category: str, folder: Stage, timestamp: str, file: str, server: The
-) -> FileResponse:
-    """A picture or clip of a recording, or its metadata.json; clips by parts as players ask."""
-    kind = {**MEDIA_TYPES, ".json": "application/json"}.get(
-        f".{file.rsplit('.', 1)[-1].lower()}"
-    )
-    if folder not in STAGES or kind is None:
-        raise gone("recording")
-    path = server.archive.path(category, folder, timestamp, file)
-    if not path.is_file():
-        raise gone("recording")
-    return FileResponse(
-        path, media_type=kind, headers={"Cache-Control": "private, max-age=30"}
-    )
-
-
-@router.get("/recordings/export")
+@router.get("/export")
 async def export(
-    server: The, filter: Filtered, content: Literal["all", "photos"] = "all"
+    server: Server, filter: Wanted, photos_only: bool = False
 ) -> StreamingResponse:
-    filter = _checked(filter)
-    name_of = server.individuals.name_of() if filter.individual else None
-    located = await asyncio.to_thread(server.archive.locations, filter, name_of)
-    if not located:
+    name_of = await asyncio.to_thread(server.individuals.name_of)
+    found = await asyncio.to_thread(server.archive.find, filter, name_of)
+    if not found:
         raise Problem("no_recordings", status=404)
-    return StreamingResponse(
-        zipped(recording_files(server.archive, located, content == "photos")),
-        media_type="application/zip",
-        headers={
-            "Content-Disposition": f'attachment; filename="AI-Detector-recordings-{today()}.zip"'
-        },
-    )
+    return saved_as("recordings", recordings(server.archive, found, photos_only))
+
+
+@router.get("/{id:path}/media/{file}")
+def media(id: str, file: str, server: Server) -> FileResponse:
+    path, kind = server.archive.media(server.archive.address(id), file)
+    return shown(path, kind, HOUR)
+
+
+class Review(BaseModel):
+    right: bool | None
+    """Whether the detector was right; None takes that back."""
+
+
+@router.put("/{id:path}/review")
+def review(id: str, body: Review, server: Server) -> Recording:
+    server.archive.review(server.archive.address(id), body.right, "web")
+    return _recording(id, server)
+
+
+@router.get("/{id:path}")
+def one(id: str, server: Server) -> Recording:
+    return _recording(id, server)
+
+
+def _recording(id: str, server: Server) -> Recording:
+    name_of = server.individuals.name_of()
+    return server.archive.read(server.archive.address(id), name_of)
+
+
+@router.delete("/{id:path}", status_code=204)
+def remove(id: str, server: Server) -> None:
+    server.archive.remove(server.archive.address(id))

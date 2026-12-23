@@ -1,8 +1,8 @@
 """app.json: what the server notes about this computer.
 
-Everything a person sets is in config.json. These notes stay with the
-installation, so a backup and restoring one leave them alone. A note that
-cannot be read is no note at all.
+What a person sets is in config.json. These notes stay with the installation,
+so a backup does not hold them and restoring one leaves them alone. A note
+that cannot be read is as good as none.
 """
 
 from __future__ import annotations
@@ -10,20 +10,36 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable
-from datetime import datetime
 from pathlib import Path
 from threading import Lock
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    ValidationError,
+    ValidatorFunctionWrapHandler,
+    WrapValidator,
+)
 
-from aidetector.server.jsonfiles import read_json, write_json
+from aidetector.server.files import read_json, write_json
 
 logger = logging.getLogger(__name__)
 
 
+def _or_none(value: Any, read: ValidatorFunctionWrapHandler) -> Any:
+    try:
+        return read(value)
+    except ValidationError:
+        return None
+
+
+type Note[T] = Annotated[T | None, WrapValidator(_or_none)]
+
+
 class PairedDevice(BaseModel):
-    """A device that may open the app: only the hash of its key is kept."""
+    """A device that may open the app. Only the hash of its key is kept."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -31,102 +47,57 @@ class PairedDevice(BaseModel):
     name: str
     hash: str
     created: float
-    """Seconds since the epoch, as `expires`."""
+    """In seconds since the epoch, as `expires`."""
     expires: float
 
 
-def _note[T](value: Any, kind: type[T] | Any) -> T | None:
-    try:
-        return TypeAdapter(kind).validate_python(value)
-    except ValidationError:
-        return None
+class Noted(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    monitoring: Note[bool] = None
+    """Whether monitoring goes on when the server starts."""
+    port: Note[int] = None
+    """The port the server moved to when another program had its own."""
+    devices: Note[list[PairedDevice]] = None
+    outages: Note[dict[str, AwareDatetime]] = None
+    """The cameras people were warned about, and since when each is not watched."""
 
 
 class Notes:
-    """One change of the file at a time: the settings, the detector and
-    pairing all make notes."""
-
     def __init__(self, path: Path):
         self.path = path
-        self._lock = Lock()
+        self._one_at_a_time = Lock()
 
-    def _saved(self) -> dict[str, Any]:
+    def read(self) -> Noted:
         try:
-            saved = read_json(self.path, {})
+            saved = read_json(self.path)
         except json.JSONDecodeError:
-            logger.warning("app.json is damaged; devices must pair again")
-            return {}
-        return saved if isinstance(saved, dict) else {}
+            logger.warning("app.json is damaged: devices have to pair again")
+            saved = None
+        return Noted.model_validate(saved if isinstance(saved, dict) else {})
 
-    @property
-    def monitoring(self) -> bool:
-        """Whether monitoring resumes when the server starts."""
-        return _note(self._saved().get("monitoring"), bool) is True
+    def change(self, change: Callable[[Noted], dict[str, Any]]) -> None:
+        """`change` gives the notes that differ, by name. Pairing, monitoring
+        and warnings each change their own at any time."""
+        with self._one_at_a_time:
+            noted = self.read()
+            changed = noted.model_copy(update=change(noted))
+            if changed != noted:
+                self._write(changed)
 
-    @property
-    def outages(self) -> dict[str, datetime]:
-        """The cameras people were warned about, by ID, and since when each
-        is not watched."""
-        return _note(self._saved().get("outages"), dict[str, datetime]) or {}
+    def note(self, **notes: Any) -> None:
+        self.change(lambda _: {name: value or None for name, value in notes.items()})
 
-    @property
-    def port(self) -> int | None:
-        """Where the desktop app moved when another program had its port."""
-        return _note(self._saved().get("port"), int)
+    def _write(self, noted: Noted) -> None:
+        write_json(self.path, noted.model_dump(mode="json", exclude_none=True))
 
-    @property
-    def devices(self) -> list[PairedDevice]:
-        return _note(self._saved().get("devices"), list[PairedDevice]) or []
-
-    def _change(self, key: str, change: Callable[[Any], Any]) -> None:
-        with self._lock:
-            saved = self._saved()
-            value = change(saved.get(key))
-            if value == saved.get(key):
-                # In particular a new installation gets no file for "off".
-                return
-            if value is None:
-                saved.pop(key, None)
-            else:
-                saved[key] = value
-            write_json(self.path, saved)
-
-    def set_monitoring(self, enabled: bool) -> None:
-        self._change("monitoring", lambda _: enabled or None)
-
-    def set_outages(self, outages: dict[str, datetime]) -> None:
-        self._change(
-            "outages",
-            lambda _: (
-                {camera: since.isoformat() for camera, since in outages.items()} or None
-            ),
-        )
-
-    def set_port(self, port: int | None) -> None:
-        self._change("port", lambda _: port)
-
-    def change_devices(
-        self, change: Callable[[list[PairedDevice]], list[PairedDevice]]
-    ) -> None:
-        def changed(saved: Any) -> Any:
-            devices = change(_note(saved, list[PairedDevice]) or [])
-            return [device.model_dump() for device in devices] or None
-
-        self._change("devices", changed)
-
-    def keep_only_notes(self, convert_camera: Callable[[str], str]) -> None:
-        """Leaves only the notes in the file, which held settings too up to
-        version 1.0."""
-        with self._lock:
-            saved = self._saved()
-            kept: dict[str, Any] = {
-                key: saved[key]
-                for key in ("monitoring", "port", "devices")
-                if key in saved
-            }
-            outages = _note(saved.get("outages"), dict[str, str]) or {}
-            if outages:
-                kept["outages"] = {
-                    convert_camera(id): since for id, since in outages.items()
-                }
-            write_json(self.path, kept)
+    def keep_only_notes(self, camera_now: Callable[[str], str]) -> None:
+        """Takes the settings of version 1.0 out of the file, which held them
+        too. `camera_now` gives the ID that a camera has now."""
+        with self._one_at_a_time:
+            noted = self.read()
+            kept = noted.model_dump(include=set(Noted.model_fields))
+            kept["outages"] = {
+                camera_now(id): since for id, since in (noted.outages or {}).items()
+            } or None
+            self._write(Noted.model_validate(kept))

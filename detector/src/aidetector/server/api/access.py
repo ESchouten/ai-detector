@@ -1,49 +1,52 @@
 """Pairing a device, and the devices that may open the app."""
 
+from __future__ import annotations
+
+import re
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
-from aidetector.server.about import PREVIEW, VERSION
 from aidetector.server.access import COOKIE, LOCAL, YEAR
-from aidetector.server.api.common import The, device, local_only
-from aidetector.server.cameras.network import lan_addresses
+from aidetector.server.api.common import Device, Server, this_computer
+from aidetector.server.cameras.network import reachable_addresses
+from aidetector.version import PREVIEW, REF_NAME
 
-router = APIRouter(tags=["access"])
+VERSION = re.sub(r"^v(?=\d)", "", REF_NAME)
+
+open_router = APIRouter()
+"""What a device may ask before it is paired."""
+router = APIRouter()
 
 
-class AccessState(BaseModel):
-    """Whether this device may open the app, and what it runs."""
-
+class Access(BaseModel):
     device: Literal["local", "paired", "unpaired"]
     version: str
     preview: bool
 
 
-@router.get("/access")
-def access(request: Request) -> AccessState:
-    found = request.state.device
-    state = "local" if found == LOCAL else "paired" if found else "unpaired"
-    return AccessState(device=state, version=VERSION, preview=PREVIEW)
+@open_router.get("/access")
+def access(device: Device) -> Access:
+    kind = "local" if device == LOCAL else "paired" if device else "unpaired"
+    return Access(device=kind, version=VERSION, preview=PREVIEW)
 
 
-class PairRequest(BaseModel):
-    code: Annotated[str, Field(pattern=r"^\s*\d{6}\s*$")]
+class PairingRequest(BaseModel):
+    code: str
     name: Annotated[str, Field(max_length=80)] = ""
 
 
 class Paired(BaseModel):
     key: str
-    """For an app to send as `Authorization: Bearer <key>`; a browser gets it as a cookie."""
-    id: str
+    """For an app to send as a bearer token. A browser gets it as a cookie."""
 
 
-@router.post("/pair")
+@open_router.post("/pair")
 def pair(
-    body: PairRequest, request: Request, response: Response, server: The
+    body: PairingRequest, request: Request, response: Response, server: Server
 ) -> Paired:
-    key, paired = server.access.pair(body.code, body.name)
+    key, _ = server.access.pair(body.code, body.name)
     response.set_cookie(
         COOKIE,
         key,
@@ -52,34 +55,27 @@ def pair(
         samesite="strict",
         secure=request.url.scheme == "https",
     )
-    return Paired(key=key, id=paired.id)
+    return Paired(key=key)
 
 
-class Device(BaseModel):
+class PairedDevice(BaseModel):
     id: str
     name: str
-    created: float
-    expires: float
+    paired: float
     this: bool
-    """The device that asks."""
+    """It is the one that asks."""
 
 
 @router.get("/devices")
-def devices(server: The, asking: Annotated[str, Depends(device)]) -> list[Device]:
+def devices(server: Server, device: Device) -> list[PairedDevice]:
     return [
-        Device(
-            id=d.id,
-            name=d.name,
-            created=d.created,
-            expires=d.expires,
-            this=d.id == asking,
-        )
+        PairedDevice(id=d.id, name=d.name, paired=d.created, this=d.id == device)
         for d in server.access.devices()
     ]
 
 
 @router.delete("/devices/{id}", status_code=204)
-def revoke(id: str, server: The) -> None:
+def forget(id: str, server: Server) -> None:
     server.access.revoke(id)
 
 
@@ -87,19 +83,16 @@ class PairingCode(BaseModel):
     code: str
     expires: float
     addresses: list[str]
-    """Where the device to pair finds this server: by name, then by each address."""
+    """Where another device finds this server, the easiest first."""
 
 
-@router.post("/devices/pairing", dependencies=[Depends(local_only)])
-def pairing(server: The, request: Request) -> PairingCode:
-    """A code that pairs one device in the next five minutes; only this computer gives one."""
-    code, expires = server.access.create_pairing()
-    port = request.url.port
-    suffix = f":{port}" if port not in (None, 80) else ""
+@router.post("/devices/pairing", dependencies=[Depends(this_computer)])
+def pairing(server: Server, request: Request) -> PairingCode:
+    pairing = server.access.begin_pairing()
+    port = f":{request.url.port}" if request.url.port not in {None, 80} else ""
+    hosts = ["aidetector.local", *reachable_addresses()]
     return PairingCode(
-        code=code,
-        expires=expires,
-        addresses=[
-            f"{host}{suffix}" for host in ("aidetector.local", *lan_addresses())
-        ],
+        code=pairing.code,
+        expires=pairing.expires,
+        addresses=[f"http://{host}{port}" for host in hosts],
     )

@@ -1,10 +1,9 @@
 """Who may use the server.
 
-The app on this computer is trusted: the peer and the address asked for are
-both loopback, the request is not cross-site and it carries no proxy headers.
-Another device pairs once with a six-digit code that a trusted one shows, and
-gets a key it sends from then on, as a cookie in a browser and as a bearer
-token from an app; only the key's hash is kept, in app.json.
+The app on this computer may: the request comes from loopback, asks for a
+loopback name, is not of another site and went through no proxy. Any other
+device pairs once, with six digits that this computer shows for five minutes,
+and gets a key: a cookie in a browser, a bearer token in an app.
 """
 
 from __future__ import annotations
@@ -15,105 +14,110 @@ import secrets
 import time
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from urllib.parse import urlsplit
 
-from aidetector.server.notes import Notes, PairedDevice
+from aidetector.server.notes import Noted, Notes, PairedDevice
 from aidetector.server.problems import Problem
 
 YEAR = 365 * 24 * 60 * 60
 CODE_VALID = 5 * 60
+TRIES = 10
+DEVICES = 50
 COOKIE = "ai-detector-device"
 LOCAL = "local"
-"""The device ID of the app on this computer."""
+"""What the app on this computer is called in place of a device's ID."""
 
-_PROXY_HEADERS = (
-    "forwarded",
-    "x-forwarded-for",
-    "x-forwarded-host",
-    "x-real-ip",
-    "via",
-)
 _LOOPBACK = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
-_LOCAL_NAMES = {"localhost", "127.0.0.1", "[::1]", "::1"}
+_LOCAL_NAMES = {"localhost", "127.0.0.1", "::1"}
+_OF_A_PROXY = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip", "via")
 
 
 def _hash(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
 
-def is_local(peer: str | None, host: str, headers: Mapping[str, str]) -> bool:
-    """Whether the request comes from the app or a browser on this computer.
-    A reverse proxy here forwards from loopback, and what it forwards is not local."""
-    name = (
-        host.rsplit(":", 1)[0] if not host.startswith("[") else host.split("]")[0] + "]"
-    )
+def of_another_site(headers: Mapping[str, str]) -> bool:
+    """A page elsewhere asks, for which a browser sends the cookie along."""
+    return headers.get("sec-fetch-site") in {"cross-site", "same-site"}
+
+
+def is_local(peer: str | None, headers: Mapping[str, str]) -> bool:
+    host = headers.get("host", "")
     origin = headers.get("origin")
     return (
         peer in _LOOPBACK
-        and not any(header in headers for header in _PROXY_HEADERS)
-        and name in _LOCAL_NAMES
-        and headers.get("sec-fetch-site", "") not in {"cross-site", "same-site"}
-        and (origin is None or origin.split("://", 1)[-1] == host)
+        and urlsplit(f"//{host}").hostname in _LOCAL_NAMES
+        and not any(header in headers for header in _OF_A_PROXY)
+        and not of_another_site(headers)
+        and (origin is None or urlsplit(origin).netloc == host)
     )
 
 
-@dataclass
-class _Pairing:
+@dataclass(frozen=True)
+class Pairing:
     code: str
     expires: float
-    attempts: int = 0
+    tries_left: int = TRIES
 
 
 class Access:
     def __init__(self, notes: Notes, now: Callable[[], float] = time.time):
         self.notes = notes
         self.now = now
-        self._pairing: _Pairing | None = None
+        self._pairing: Pairing | None = None
 
     def devices(self) -> list[PairedDevice]:
-        return [device for device in self.notes.devices if device.expires > self.now()]
+        return self._valid(self.notes.read())
 
-    def identify(self, key: str | None) -> PairedDevice | None:
+    def _valid(self, noted: Noted) -> list[PairedDevice]:
+        return [d for d in noted.devices or [] if d.expires > self.now()]
+
+    def device(self, key: str | None) -> PairedDevice | None:
+        """The device that has this key."""
         if not key:
             return None
-        digest = _hash(key)
-        return next(
-            (d for d in self.devices() if hmac.compare_digest(d.hash, digest)), None
-        )
+        hashed = _hash(key)
+        for device in self.devices():
+            if hmac.compare_digest(device.hash, hashed):
+                return device
+        return None
 
-    def create_pairing(self) -> tuple[str, float]:
-        """A new code, which replaces the one before; its time to expire."""
-        self._pairing = _Pairing(
-            f"{secrets.randbelow(1_000_000):06d}", self.now() + CODE_VALID
-        )
-        return self._pairing.code, self._pairing.expires
+    def begin_pairing(self) -> Pairing:
+        """A new code for one device, instead of the one before."""
+        code = f"{secrets.randbelow(1_000_000):06}"
+        self._pairing = Pairing(code, self.now() + CODE_VALID)
+        return self._pairing
 
     def pair(self, code: str, name: str) -> tuple[str, PairedDevice]:
-        """The key of a device that gave the code, and how it is known."""
+        """The key of the device that gives the right code."""
         pairing = self._pairing
-        if not pairing or pairing.expires <= self.now() or pairing.attempts >= 10:
+        if not pairing or pairing.expires <= self.now():
             raise Problem("pairing_expired")
-        pairing.attempts += 1
-        if not hmac.compare_digest(code.strip(), pairing.code):
+        if not hmac.compare_digest(pairing.code, code.strip()):
+            left = pairing.tries_left - 1
+            self._pairing = replace(pairing, tries_left=left) if left else None
             raise Problem("pairing_wrong_code")
         self._pairing = None
         key = secrets.token_urlsafe(32)
         device = PairedDevice(
-            id=str(uuid.uuid4()),
-            name=name.strip()[:80] or "Device",
+            id=uuid.uuid4().hex,
+            name=name.strip() or "Device",
             hash=_hash(key),
             created=self.now(),
             expires=self.now() + YEAR,
         )
 
-        def add(saved: list[PairedDevice]) -> list[PairedDevice]:
-            devices = [d for d in saved if d.expires > self.now()]
-            if len(devices) >= 50:
+        def added(noted: Noted) -> dict[str, list[PairedDevice]]:
+            devices = self._valid(noted)
+            if len(devices) >= DEVICES:
                 raise Problem("too_many_devices", status=409)
-            return [*devices, device]
+            return {"devices": [*devices, device]}
 
-        self.notes.change_devices(add)
+        self.notes.change(added)
         return key, device
 
     def revoke(self, id: str) -> None:
-        self.notes.change_devices(lambda devices: [d for d in devices if d.id != id])
+        self.notes.change(
+            lambda noted: {"devices": [d for d in self._valid(noted) if d.id != id]}
+        )

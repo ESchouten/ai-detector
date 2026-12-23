@@ -1,26 +1,31 @@
-"""What is kept of the individuals: individuals/<kind>/, which the detector
-writes (see aidetector/contract/individuals.py).
+"""Who there are, by the pictures the detector keeps: individuals/<kind>/.
 
-The server writes only names.json, whole and one change at a time, and takes
-a place out of exits.json to have its exit found again.
+aidetector/contract/individuals.py describes these files, which the detector
+writes. The server writes the names that people give, and has a place's exit
+found again by taking it out of exits.json.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import threading
-from collections.abc import Callable
+from collections import defaultdict
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
-from itertools import groupby
+from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Literal, NamedTuple
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
+from aidetector.configuration.common import Id
 from aidetector.contract.individuals import (
     ExitsFile,
     FloorMap,
     Given,
+    LastSeen,
     MapsFile,
     NamesFile,
     PlacesFile,
@@ -31,43 +36,34 @@ from aidetector.contract.individuals import (
     Tally,
 )
 from aidetector.contract.recordings import IndividualMetadata
-from aidetector.server.jsonfiles import read_json, write_json
-from aidetector.server.problems import Problem
+from aidetector.server.files import read_json, write_json
+from aidetector.server.problems import Problem, gone
 
 PICTURES_SHOWN = 12
-SUSPECTS_SHOWN = 24
-SIGHTING = re.compile(r"^[a-f0-9]{32}$")
-MAP_PICTURE = re.compile(r"^map-[a-f0-9]{64}\.webp$")
-PICTURE = re.compile(r"^(crop-[1-9]\d*|read-[a-z][a-z0-9-]*-(picture|found))\.jpg$")
+DOUBTS_SHOWN = 24
+NOW_IS = timedelta(minutes=2)
+"""What the detector wrote longer ago does not say who is there now."""
+PERSON = "person"
+SIGHTING = re.compile(r"[a-f0-9]{32}")
+PICTURE = re.compile(r"(crop-[1-9]\d*|read-[a-z][a-z0-9-]*-(picture|found))\.jpg")
+MAP = re.compile(r"map-[a-f0-9]{64}\.webp")
+KIND = TypeAdapter(Id)
 
 
-def natural(text: str) -> list[object]:
-    """Sorts 9 before 10, as people count."""
-    return [
-        int(part) if part.isdigit() else part.casefold()
-        for part in re.split(r"(\d+)", text)
-    ]
-
-
-def spelled(wanted: str, existing: list[str]) -> str:
-    """A name in the spelling it already has where it differs only by case."""
-    if wanted in existing:
-        return wanted
-    same = sorted(name for name in existing if name.casefold() == wanted.casefold())
-    return same[0] if same else wanted
+# ---- as the app shows them --------------------------------------------------------------
 
 
 class Sighting(BaseModel):
-    """A sighting as the app shows it."""
+    """One time that someone was seen, with pictures crop-1.jpg and onwards."""
 
-    kind: str
     id: str
-    seen: str
-    crops: int
-    outlines: list[list[tuple[int, int]]]
+    seen: datetime
+    pictures: int
 
 
-class Read(BaseModel):
+class Reading(BaseModel):
+    """A name that was read on a picture, and where."""
+
     reader: str
     name: str
     box: tuple[int, int, int, int]
@@ -75,379 +71,459 @@ class Read(BaseModel):
 
 class SightingDetail(Sighting):
     name: str | None
-    reads: list[Read]
+    outlines: list[list[tuple[int, int]]]
+    """Around the individual in each picture, in its pixels."""
+    readings: list[Reading]
 
 
-class NamedIndividual(BaseModel):
-    """An individual by its name, with its latest sightings first."""
+class Last(BaseModel):
+    camera: str
+    at: datetime
 
+
+class Individual(BaseModel):
     name: str
-    ids: list[str]
+    sightings: list[str]
+    """Every sighting under this name, the latest first."""
     shown: list[Sighting]
+    """The latest of those."""
     days: int
+    """On how many days it was seen; from three on it is recognised well."""
     provided: bool
-    """Whether an outside system or a reader gave the name."""
+    """Another system or a reader gives this name, so changing it does not last."""
+    last: Last | None
+    """Where it was seen last."""
 
 
-class Overview(BaseModel):
-    named: list[NamedIndividual]
-    colour: bool
-    """Whether any of the pictures is in colour."""
+class OnCamera(BaseModel):
+    camera: str
+    names: list[str]
+    unnamed: int
 
 
-class Suspect(BaseModel):
+class Doubt(BaseModel):
+    """A name that another system gave to who looks like someone else."""
+
     given: str
     suggested: str
     sighting: Sighting
 
 
+class Overview(BaseModel):
+    individuals: list[Individual]
+    cameras: list[OnCamera]
+    """Who is there now, on each camera that says so."""
+    doubts: list[Doubt]
+    only_suggested: Literal["always", "by_day", "at_night"] | None
+    """When names are suggested and not given, for want of pictures."""
+
+
 class Map(FloorMap):
-    kind: str
     picture: str
+    """The file of the floor from above."""
     drawn: float
 
 
-@dataclass
-class NamedSighting:
-    """A named sighting as the detector saved it, to train a model with."""
+# ---- names ------------------------------------------------------------------------------
 
-    kind: str
-    file: SightingFile
-    given: Given
+
+def natural(text: str) -> list[tuple[int, int | str]]:
+    """Orders names as people count: 9 before 10."""
+    parts = re.split(r"(\d+)", text)
+    return [(0, int(p)) if p.isdecimal() else (1, p.casefold()) for p in parts if p]
+
+
+def spelled(wanted: str, existing: Iterable[str]) -> str:
+    """The name as it is written already, whatever its capitals."""
+    same = {name for name in existing if name.casefold() == wanted.casefold()}
+    return wanted if wanted in same or not same else min(same)
 
 
 @dataclass
 class _Names:
-    own: dict[str, str]
-    provided: dict[str, Given]
+    """What each sighting is called: by a person, or else as it came."""
+
+    by_people: dict[str, str]
     confirmed: set[str]
     unnamed: set[str]
     discarded: set[str]
+    provided: dict[str, Given]
+
+    @classmethod
+    def of(cls, names: NamesFile, provided: ProvidedFile) -> _Names:
+        return cls(
+            dict(names.names),
+            set(names.confirmed),
+            set(names.unnamed),
+            set(names.discarded),
+            dict(provided.names),
+        )
 
     @property
     def given(self) -> dict[str, Given]:
-        """What each is called now: by a person, else as it came unless a
-        person took that off."""
-        given = {
-            id: name for id, name in self.provided.items() if id not in self.unnamed
+        came = {id: g for id, g in self.provided.items() if id not in self.unnamed}
+        return came | {
+            id: Given(name=name, by=PERSON, confirmed=id in self.confirmed)
+            for id, name in self.by_people.items()
         }
-        for id, name in self.own.items():
-            given[id] = Given(name=name, by="person", confirmed=id in self.confirmed)
-        return given
+
+    def give(self, id: str, name: str, confirmed: bool) -> None:
+        self.by_people[id] = name
+        self.unnamed.discard(id)
+        self.confirmed.discard(id)
+        if confirmed:
+            self.confirmed.add(id)
+
+    def take_off(self, id: str) -> None:
+        self.by_people.pop(id, None)
+        self.confirmed.discard(id)
+        if id in self.provided:
+            self.unnamed.add(id)
+
+    def file(self, there: Collection[str]) -> NamesFile:
+        """What the detector reads. It lists a sighting that is thrown away
+        until the detector removed it."""
+        thrown = (self.discarded & set(there)) - self.given.keys()
+        return NamesFile(
+            names=self.by_people,
+            confirmed=sorted(self.confirmed),
+            unnamed=sorted(self.unnamed & self.provided.keys()),
+            discarded=sorted(thrown),
+        )
 
 
-class Folder:
-    """One kind's folder, which need not be there yet."""
+class NamedSighting(NamedTuple):
+    file: SightingFile
+    given: Given
 
-    def __init__(self, directory: Path, kind: str):
-        self.kind = kind
-        self.directory = directory / kind
-        self._lock = threading.Lock()
-        self._summaries: dict[str, tuple[str, bool | None]] = {}
 
-    def _written[T: BaseModel](self, model: type[T], *names: str) -> T | None:
-        """A file the detector writes; one it would not understand itself says nothing."""
-        try:
-            value = read_json(self.directory.joinpath(*names))
-            return None if value is None else model.model_validate(value)
-        except (json.JSONDecodeError, ValidationError, OSError):
-            return None
+class _Brief(NamedTuple):
+    """What is kept of each sighting, which never changes."""
 
-    def tallies(self) -> dict[str, dict[str, Tally]]:
-        file = self._written(PlacesFile, "places.json")
-        return file.places if file else {}
+    seen: str
+    pictures: int
+    monochrome: bool | None
 
-    def exits(self) -> ExitsFile:
-        return self._written(ExitsFile, "exits.json") or ExitsFile()
 
-    def forget_exit(self, camera: str, place: str) -> None:
-        """The detector, started again, finds the place's exit anew."""
-        exits = self.exits()
-        if exits.exits.get(camera, {}).pop(place, None) is not None:
-            write_json(self.directory / "exits.json", exits.model_dump(mode="json"))
+class KindFolder:
+    """What is kept of one kind, if there is anything yet."""
 
-    def maps(self) -> list[Map]:
-        """The floors that cameras share; one whose picture is gone the detector draws again."""
-        file = self._written(MapsFile, "maps.json")
-        found = []
-        for name, floor in (file.maps if file else {}).items():
-            picture = f"map-{name}.webp"
-            try:
-                drawn = (self.directory / picture).stat().st_mtime
-            except FileNotFoundError:
-                continue
-            found.append(
-                Map(**floor.model_dump(), kind=self.kind, picture=picture, drawn=drawn)
-            )
-        return found
+    def __init__(self, directory: Path):
+        self.kind = directory.name
+        self.directory = directory
+        self._one_at_a_time = threading.Lock()
+        """For the names."""
+        self._briefs: dict[str, _Brief] = {}
 
-    def map_picture(self, picture: str) -> Path | None:
-        return self.directory / picture if MAP_PICTURE.match(picture) else None
+    def _read[T: BaseModel](self, model: type[T], *parts: str) -> T | None:
+        """A file of the detector; none is as good as one that is damaged."""
+        with contextlib.suppress(json.JSONDecodeError, ValidationError, OSError):
+            if (value := read_json(self.directory.joinpath(*parts))) is not None:
+                return model.model_validate(value)
+        return None
 
-    def seen(self) -> SeenFile:
-        return self._written(SeenFile, "seen.json") or SeenFile()
+    def changed(self) -> int:
+        """When anything of what the app shows last did."""
+        shown = ("names", "provided", "seen", "exits", "places", "maps")
+        found = [0]
+        for name in ("sightings", *(f"{file}.json" for file in shown)):
+            with contextlib.suppress(FileNotFoundError):
+                found.append((self.directory / name).stat().st_mtime_ns)
+        return max(found)
+
+    # ---- sightings -----------------------------------------------------------------------
 
     def _ids(self) -> set[str]:
-        try:
-            ids = {entry.name for entry in (self.directory / "sightings").iterdir()}
-        except FileNotFoundError:
-            ids = set()
-        ids = {id for id in ids if SIGHTING.match(id)}
-        for id in set(self._summaries) - ids:
-            del self._summaries[id]
+        ids = set()
+        with contextlib.suppress(FileNotFoundError):
+            folders = (self.directory / "sightings").iterdir()
+            ids = {folder.name for folder in folders if SIGHTING.fullmatch(folder.name)}
+        for id in self._briefs.keys() - ids:
+            del self._briefs[id]
         return ids
 
-    def _sighting(self, id: str) -> SightingFile | None:
-        return self._written(SightingFile, "sightings", id, "sighting.json")
+    def _file(self, id: str) -> SightingFile | None:
+        return self._read(SightingFile, "sightings", id, "sighting.json")
 
-    def _summary(self, id: str) -> tuple[str, bool | None] | None:
-        """When it was seen and whether in colour: a sighting never changes."""
-        if id not in self._summaries:
-            file = self._sighting(id)
-            if file is None:
-                return None
-            self._summaries[id] = (file.seen, file.monochrome)
-        return self._summaries[id]
+    def _brief(self, id: str) -> _Brief | None:
+        if id not in self._briefs and (file := self._file(id)):
+            self._briefs[id] = _Brief(file.seen, file.crops, file.monochrome)
+        return self._briefs.get(id)
 
     def _shown(self, id: str) -> Sighting | None:
-        file = self._sighting(id)
-        if file is None:
-            return None
-        return Sighting(
-            kind=self.kind,
-            id=id,
-            seen=file.seen,
-            crops=file.crops,
-            outlines=file.outlines,
+        brief = self._brief(id)
+        return brief and Sighting(
+            id=id, seen=_moment(brief.seen), pictures=brief.pictures
         )
 
-    def _names(self) -> _Names:
-        names = self._written(NamesFile, "names.json") or NamesFile()
-        provided = self._written(ProvidedFile, "provided.json") or ProvidedFile()
-        return _Names(
-            own=dict(names.names),
-            provided=dict(provided.names),
-            confirmed=set(names.confirmed),
-            unnamed=set(names.unnamed),
-            discarded=set(names.discarded),
-        )
-
-    def name_of(self) -> Callable[[str], str | None | bool]:
-        """A sighting's name: None for one without, False once it is gone."""
-        ids, names = self._ids(), self._names()
-        given = names.given
-
-        def of(id: str) -> str | None | bool:
-            if id not in ids or id in names.discarded:
-                return False
-            found = given.get(id)
-            return found.name if found else None
-
-        return of
-
-    def names(self) -> list[str]:
-        return sorted(
-            {given.name for given in self._names().given.values()}, key=natural
-        )
-
-    def counts(self) -> tuple[int, int]:
-        """How many sightings have a name, and how many not."""
-        ids, given = self._ids(), self._names().given
-        named = len(ids & set(given))
-        return named, len(ids) - named
-
-    def overview(self) -> Overview:
-        ids, names = self._ids(), self._names()
-        seen = []
-        for id, given in names.given.items():
-            summary = self._summary(id) if id in ids else None
-            if summary:
-                seen.append((given.name, summary[0], id, summary[1]))
-        seen.sort(key=lambda item: natural(item[0]))
-        named = []
-        for name, group in groupby(seen, key=lambda item: item[0]):
-            own = sorted(group, key=lambda item: item[1], reverse=True)
-            shown = [self._shown(id) for _, _, id, _ in own[:PICTURES_SHOWN]]
-            named.append(
-                NamedIndividual(
-                    name=name,
-                    ids=[id for _, _, id, _ in own],
-                    shown=[sighting for sighting in shown if sighting],
-                    days=len({when[:10] for _, when, _, _ in own}),
-                    provided=any(
-                        (given := names.provided.get(id)) is not None
-                        and given.name == name
-                        and given.by != "person"
-                        for _, _, id, _ in own
-                    ),
-                )
-            )
-        return Overview(
-            named=named, colour=any(monochrome is False for *_, monochrome in seen)
-        )
-
-    def suspects(self) -> list[Suspect]:
-        """The doubted names nobody looked at yet."""
-        names = self._names()
-        given = names.given
-        found = []
-        for suspect in self.seen().suspects:
-            if suspect.id not in given or suspect.id in names.own:
-                continue
-            sighting = self._shown(suspect.id)
-            if sighting:
-                found.append(
-                    Suspect(
-                        given=suspect.given,
-                        suggested=suspect.suggested,
-                        sighting=sighting,
-                    )
-                )
-            if len(found) == SUSPECTS_SHOWN:
-                break
-        return found
-
-    def named(self) -> list[NamedSighting]:
-        """Every named sighting, without doubted names a person did not look at."""
-        names = self._names()
-        doubted = {s.id for s in self.seen().suspects if s.id not in names.own}
-        found = []
-        for id, given in names.given.items():
-            file = None if id in doubted else self._sighting(id)
-            if file:
-                found.append(NamedSighting(self.kind, file, given))
-        return found
-
-    def sighting(self, id: str) -> SightingDetail | None:
-        shown = self._shown(id) if SIGHTING.match(id) else None
-        if shown is None:
-            return None
-        reads = self._written(ReadsFile, "sightings", id, "reads.json") or ReadsFile()
+    def sighting(self, id: str) -> SightingDetail:
+        file = self._file(id) if SIGHTING.fullmatch(id) else None
+        if not file:
+            raise gone("sighting")
         given = self._names().given.get(id)
+        reads = self._read(ReadsFile, "sightings", id, "reads.json") or ReadsFile()
         return SightingDetail(
-            **shown.model_dump(),
+            id=id,
+            seen=_moment(file.seen),
+            pictures=file.crops,
             name=given.name if given else None,
-            reads=[
-                Read(reader=reader, name=read.name, box=read.box)
+            outlines=file.outlines,
+            readings=[
+                Reading(reader=reader, name=read.name, box=read.box)
                 for reader, read in reads.readers.items()
                 if read.name and read.box
             ],
         )
 
-    def _change[T](self, update: Callable[[_Names, set[str]], T]) -> T:
-        with self._lock:
+    def picture(self, sighting: str, name: str) -> Path:
+        if not SIGHTING.fullmatch(sighting) or not PICTURE.fullmatch(name):
+            raise gone("sighting")
+        file = self.directory / "sightings" / sighting / name
+        if not file.is_file():
+            raise gone("sighting")
+        return file
+
+    # ---- who there are -------------------------------------------------------------------
+
+    def _names(self) -> _Names:
+        return _Names.of(
+            self._read(NamesFile, "names.json") or NamesFile(),
+            self._read(ProvidedFile, "provided.json") or ProvidedFile(),
+        )
+
+    def names(self) -> list[str]:
+        """The names there are, to choose from."""
+        return sorted({g.name for g in self._names().given.values()}, key=natural)
+
+    def overview(self, now: datetime | None = None) -> Overview:
+        now = now or datetime.now().astimezone()
+        ids, names, seen = self._ids(), self._names(), self.seen()
+        under: defaultdict[str, list[tuple[_Brief, str]]] = defaultdict(list)
+        for id, given in names.given.items():
+            if id in ids and (brief := self._brief(id)):
+                under[given.name].append((brief, id))
+        for its in under.values():
+            its.sort(key=lambda each: each[0].seen, reverse=True)
+        individuals = [
+            self._individual(name, under[name], names, seen)
+            for name in sorted(under, key=natural)
+        ]
+        briefs = [brief for each in under.values() for brief, _ in each]
+        return Overview(
+            individuals=individuals,
+            cameras=[
+                OnCamera(camera=id, names=camera.names, unnamed=camera.unnamed)
+                for id, camera in seen.cameras.items()
+                if now - _moment(camera.updated) <= NOW_IS
+            ],
+            doubts=self._doubts(names, seen),
+            only_suggested=_only_suggested(briefs, seen),
+        )
+
+    def _individual(
+        self, name: str, its: list[tuple[_Brief, str]], names: _Names, seen: SeenFile
+    ) -> Individual:
+        last: LastSeen | None = seen.last.get(name)
+        came = [names.provided.get(id) for _, id in its if id not in names.by_people]
+        return Individual(
+            name=name,
+            sightings=[id for _, id in its],
+            shown=[s for _, id in its[:PICTURES_SHOWN] if (s := self._shown(id))],
+            days=len({brief.seen[:10] for brief, _ in its}),
+            provided=any(given and given.by != PERSON for given in came),
+            last=Last(camera=last.camera, at=_moment(last.seen)) if last else None,
+        )
+
+    def _doubts(self, names: _Names, seen: SeenFile) -> list[Doubt]:
+        """Those that no person looked at yet."""
+        given, found = names.given, []
+        for suspect in seen.suspects:
+            if suspect.id not in given or suspect.id in names.by_people:
+                continue
+            if sighting := self._shown(suspect.id):
+                found.append(
+                    Doubt(
+                        given=suspect.given,
+                        suggested=suspect.suggested,
+                        sighting=sighting,
+                    )
+                )
+        return found[:DOUBTS_SHOWN]
+
+    def name_of(self) -> Callable[[IndividualMetadata], str | None]:
+        """What an individual in a recording is called now: as the recording
+        has it while its sighting has no name, and nothing once that is gone."""
+        ids, names = self._ids(), self._names()
+        given = names.given
+
+        def name(individual: IndividualMetadata) -> str | None:
+            id = individual.sighting
+            if id not in ids or id in names.discarded:
+                return None
+            return given[id].name if id in given else individual.name
+
+        return name
+
+    def counts(self) -> tuple[int, int]:
+        """How many sightings have a name, and how many have none."""
+        ids = self._ids()
+        named = len(ids & self._names().given.keys())
+        return named, len(ids) - named
+
+    def named(self) -> list[NamedSighting]:
+        """To train a model with, so without names that are in doubt."""
+        names = self._names()
+        doubted = {s.id for s in self.seen().suspects} - names.by_people.keys()
+        return [
+            NamedSighting(file, given)
+            for id, given in names.given.items()
+            if id not in doubted and (file := self._file(id))
+        ]
+
+    # ---- naming --------------------------------------------------------------------------
+
+    def _change[T](self, change: Callable[[_Names, set[str]], T]) -> T:
+        with self._one_at_a_time:
             names, ids = self._names(), self._ids()
-            result = update(names, ids)
-            # Only a sighting that came with a name can have that taken off, and
-            # only one without a name is thrown away, listed until the detector removed it.
-            off = [
-                id
-                for id in names.unnamed
-                if id in names.provided and id not in names.own
-            ]
+            told = change(names, ids)
+            file = names.file(ids).model_dump(mode="json")
+            write_json(self.directory / "names.json", file)
+            return told
 
-            def has_name(id: str) -> bool:
-                return id in names.own or (id in names.provided and id not in off)
-
-            write_json(
-                self.directory / "names.json",
-                NamesFile(
-                    names=names.own,
-                    confirmed=sorted(names.confirmed),
-                    unnamed=sorted(off),
-                    discarded=sorted(
-                        id for id in names.discarded if id in ids and not has_name(id)
-                    ),
-                ).model_dump(mode="json"),
-            )
-            return result
-
-    def name(self, sightings: list[str], name: str, confirmed: bool = False) -> str:
-        """Gives sightings one name; `confirmed` when it was a Yes to the detector's guess."""
+    def name(self, sightings: Collection[str], name: str, confirmed: bool) -> str:
+        """Gives sightings a name, and says how it is spelled. `confirmed` is a
+        Yes to what the detector guessed."""
         name = name.strip()
         if not name:
-            raise Problem("name_missing")
+            raise Problem("name_needed")
 
-        def change(names: _Names, ids: set[str]) -> str:
-            if not set(sightings) <= ids:
-                raise Problem("sighting_gone", status=404)
-            others = [
-                given.name for id, given in names.given.items() if id not in sightings
-            ]
+        def give(names: _Names, ids: set[str]) -> str:
+            if not ids.issuperset(sightings):
+                raise gone("sighting")
+            others = {g.name for id, g in names.given.items() if id not in sightings}
             chosen = spelled(name, others)
             for id in sightings:
-                names.own[id] = chosen
-                (names.confirmed.add if confirmed else names.confirmed.discard)(id)
+                names.give(id, chosen, confirmed)
             return chosen
 
-        return self._change(change)
+        return self._change(give)
 
-    def unname(self, sightings: list[str]) -> None:
-        def change(names: _Names, _: set[str]) -> None:
+    def unname(self, sightings: Collection[str]) -> None:
+        def take_off(names: _Names, _: set[str]) -> None:
             for id in sightings:
-                names.own.pop(id, None)
-                names.confirmed.discard(id)
-                names.unnamed.add(id)
+                names.take_off(id)
 
-        self._change(change)
+        self._change(take_off)
 
-    def discard(self, sightings: list[str]) -> None:
-        """Throws away sightings without a name."""
+    def discard(self, sightings: Collection[str]) -> None:
+        """Throws away sightings that have no name."""
 
-        def change(names: _Names, _: set[str]) -> None:
-            names.discarded.update(id for id in sightings if id not in names.given)
+        def throw(names: _Names, _: set[str]) -> None:
+            names.discarded.update(set(sightings) - names.given.keys())
 
-        self._change(change)
+        self._change(throw)
 
     def remove(self, name: str | None) -> None:
-        """Deletes an individual, or all with None, and the pictures under the name."""
+        """Forgets an individual with its pictures; None forgets them all."""
 
-        def change(names: _Names, _: set[str]) -> None:
+        def forget(names: _Names, _: set[str]) -> None:
             for id, given in names.given.items():
-                if name is not None and given.name != name:
-                    continue
-                names.own.pop(id, None)
-                names.confirmed.discard(id)
-                names.unnamed.add(id)
-                names.discarded.add(id)
+                if name in {None, given.name}:
+                    names.take_off(id)
+                    names.discarded.add(id)
 
-        self._change(change)
+        self._change(forget)
 
-    def picture(self, sighting: str, picture: str) -> Path | None:
-        if SIGHTING.match(sighting) and PICTURE.match(picture):
-            return self.directory / "sightings" / sighting / picture
-        return None
+    # ---- cameras, places and floors ------------------------------------------------------
+
+    def seen(self) -> SeenFile:
+        return self._read(SeenFile, "seen.json") or SeenFile()
+
+    def exits(self) -> ExitsFile:
+        return self._read(ExitsFile, "exits.json") or ExitsFile()
+
+    def tallies(self) -> dict[str, dict[str, Tally]]:
+        return (self._read(PlacesFile, "places.json") or PlacesFile()).places
+
+    def find_again(self, camera: str, place: str) -> None:
+        """Has the detector, once it starts again, find a place's exit anew."""
+        exits = self.exits()
+        if exits.exits.get(camera, {}).pop(place, None):
+            write_json(self.directory / "exits.json", exits.model_dump(mode="json"))
+
+    def maps(self) -> list[Map]:
+        """The floors that cameras share, as far as they are drawn."""
+        file = self._read(MapsFile, "maps.json") or MapsFile()
+        found = []
+        for name, floor in file.maps.items():
+            picture = f"map-{name}.webp"
+            with contextlib.suppress(FileNotFoundError):
+                drawn = (self.directory / picture).stat().st_mtime
+                floor_map = Map(**floor.model_dump(), picture=picture, drawn=drawn)
+                found.append(floor_map)
+        return found
+
+    def map_picture(self, name: str) -> Path:
+        file = self.directory / name
+        if not MAP.fullmatch(name) or not file.is_file():
+            raise gone("map")
+        return file
+
+
+def _moment(text: str) -> datetime:
+    """A time as the detector writes it, by this computer's clock."""
+    return datetime.fromisoformat(text).astimezone()
+
+
+def _only_suggested(
+    briefs: list[_Brief], seen: SeenFile
+) -> Literal["always", "by_day", "at_night"] | None:
+    by_day = seen.threshold is not None
+    at_night = seen.gray is not None and seen.gray.threshold is not None
+    if not by_day and not at_night:
+        return "always" if briefs else None
+    if not by_day:
+        in_colour = any(not brief.monochrome for brief in briefs)
+        return "by_day" if in_colour else None
+    return "at_night" if seen.gray and not at_night else None
 
 
 class Individuals:
+    """The folders of every kind."""
+
     def __init__(self, directory: Path):
         self.directory = directory
-        self._folders: dict[str, Folder] = {}
+        self._folders: dict[str, KindFolder] = {}
 
-    def of(self, kind: str) -> Folder:
-        if not re.match(r"^[a-z][a-z0-9-]*$", kind):
-            raise Problem("kind_gone", status=404)
-        return self._folders.setdefault(kind, Folder(self.directory, kind))
-
-    def all(self) -> list[Folder]:
+    def of(self, kind: str) -> KindFolder:
         try:
-            kinds = sorted(
-                entry.name for entry in self.directory.iterdir() if entry.is_dir()
-            )
-        except FileNotFoundError:
-            return []
-        return [self.of(kind) for kind in kinds if re.match(r"^[a-z][a-z0-9-]*$", kind)]
+            KIND.validate_python(kind)
+        except ValidationError:
+            raise gone("kind") from None
+        if kind not in self._folders:
+            self._folders[kind] = KindFolder(self.directory / kind)
+        return self._folders[kind]
+
+    def all(self) -> list[KindFolder]:
+        """Of each kind of which something is kept."""
+        found = []
+        with contextlib.suppress(FileNotFoundError):
+            for entry in sorted(self.directory.iterdir()):
+                with contextlib.suppress(Problem):
+                    if entry.is_dir():
+                        found.append(self.of(entry.name))
+        return found
+
+    def revision(self) -> str:
+        """Another text once anything of what the app shows changed."""
+        return str(max((folder.changed() for folder in self.all()), default=0))
 
     def name_of(self) -> Callable[[IndividualMetadata], str | None]:
-        """The name of an individual of a recording now, to filter recordings
-        by; what the recording says when the sighting is gone or unnamed."""
-        lookups = {folder.kind: folder.name_of() for folder in self.all()}
+        """What an individual in a recording is called now."""
+        by_kind = {folder.kind: folder.name_of() for folder in self.all()}
 
-        def of(individual: IndividualMetadata) -> str | None:
-            lookup = lookups.get(individual.kind)
-            found = lookup(individual.sighting) if lookup else False
-            if found is False:
-                return None
-            return found if isinstance(found, str) else individual.name
+        def name(individual: IndividualMetadata) -> str | None:
+            named = by_kind.get(individual.kind)
+            return named(individual) if named else None
 
-        return of
+        return name

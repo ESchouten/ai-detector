@@ -27,8 +27,8 @@ def test_logins_keys_bot_tokens_and_pairing_codes_are_hidden():
 def test_a_transcript_keeps_the_start_and_the_latest_and_survives_reopening(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(logs, "START_LIMIT", 100)
-    monkeypatch.setattr(logs, "RECENT_LIMIT", 200)
+    monkeypatch.setattr(logs, "START", 100)
+    monkeypatch.setattr(logs, "LATEST", 200)
     path = tmp_path / "logs" / "detector.log"
     transcript = Transcript(path)
     transcript.begin()
@@ -42,16 +42,16 @@ def test_a_transcript_keeps_the_start_and_the_latest_and_survives_reopening(
         and "hunter22" not in saved
         and "\x1b" not in saved
     )
-    assert "Earlier activity omitted" in saved
+    assert "Earlier activity left out" in saved
     assert saved.endswith("frame 99\n") and "frame 50\n" not in saved
     assert transcript.read() == saved
     # After the server restarts, the latest of what was said before is the start.
     again = Transcript(path)
     assert again.read() == saved
-    again.begin(resumed=True)
+    again.resume()
     again.flush()
     assert "Resuming monitoring after the server started" in path.read_text()
-    assert path.read_text().startswith(saved[-logs.START_LIMIT :])
+    assert path.read_text().startswith(saved[-logs.START :])
 
 
 def test_a_transcript_that_is_not_there_is_empty_and_a_new_attempt_starts_it_again(

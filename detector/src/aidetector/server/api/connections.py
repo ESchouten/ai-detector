@@ -1,80 +1,60 @@
-"""AI connections, which a detector asks to check what it saw."""
+"""The AI services that are asked whether a detection is right."""
+
+from __future__ import annotations
 
 import asyncio
 import json
-import os
 import tempfile
-from pathlib import Path
-from typing import Any
 
 from fastapi import APIRouter
-from pydantic import BaseModel
 
-from aidetector.server.api.common import The
+from aidetector.configuration.services import AiConnectionConfig
+from aidetector.server.api.common import Server
+from aidetector.server.api.snapshot import Changed, Edit
 from aidetector.server.problems import Problem
-from aidetector.server.settings import edits
+from aidetector.server.settings.alerts import remove_connection, save_connection
+from aidetector.server.settings.model import written
 
-router = APIRouter(tags=["connections"])
+router = APIRouter(prefix="/connections")
 
-
-@router.get("/connections")
-async def connections(server: The) -> list[dict[str, Any]]:
-    return [
-        {"id": id, **c} for id, c in (await server.read())["ai_connections"].items()
-    ]
+ANSWERS_WITHIN = 45.0
 
 
-class Saved(BaseModel):
-    id: str
+@router.post("")
+async def add(body: AiConnectionConfig, edit: Edit) -> Changed:
+    return await edit.save(lambda s: save_connection(s, None, body))
 
 
-@router.post("/connections")
-async def add(connection: dict[str, Any], server: The) -> Saved:
-    return Saved(
-        id=await server.update(lambda s: edits.save_connection(s, None, connection))
-    )
+@router.put("/{id}")
+async def change(id: str, body: AiConnectionConfig, edit: Edit) -> Changed:
+    return await edit.save(lambda s: save_connection(s, id, body))
 
 
-@router.put("/connections/{id}")
-async def change(id: str, connection: dict[str, Any], server: The) -> Saved:
-    return Saved(
-        id=await server.update(lambda s: edits.save_connection(s, id, connection))
-    )
+@router.delete("/{id}")
+async def remove(id: str, edit: Edit) -> Changed:
+    return await edit.change(lambda s: remove_connection(s, id))
 
 
-@router.delete("/connections/{id}", status_code=204)
-async def delete(id: str, server: The) -> None:
-    await server.update(lambda s: edits.delete_connection(s, id))
-
-
-@router.post("/connections/test", status_code=204)
-async def test(connection: dict[str, Any], server: The) -> None:
-    """Asks the model about a made-up picture, to see that it answers."""
-    checked = edits.checked_connection(connection)
-    command = server.supervisor.command
-    descriptor, name = tempfile.mkstemp(suffix=".json", dir=server.paths.data)
-    file = Path(name)
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as output:
-            json.dump(checked, output)
-        process = await asyncio.create_subprocess_exec(
-            command.program,
-            *command.arguments,
+@router.post("/test", status_code=204)
+async def test(body: AiConnectionConfig, server: Server) -> None:
+    """Has the detector ask it about a picture that it makes itself."""
+    with tempfile.NamedTemporaryFile(
+        "w", suffix=".json", encoding="utf-8", delete_on_close=False
+    ) as file:
+        json.dump(written(body), file)
+        file.close()
+        process = await server.supervisor.command.start(
             "--test-vlm",
-            str(file),
+            file.name,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
-            env={**os.environ, **(command.environment or {})},
         )
         try:
-            output, _ = await asyncio.wait_for(process.communicate(), 45)
+            said, _ = await asyncio.wait_for(process.communicate(), ANSWERS_WITHIN)
         except TimeoutError:
             process.kill()
             await process.wait()
             raise Problem("ai_late", status=503) from None
-    finally:
-        file.unlink(missing_ok=True)
-    said = output.decode(errors="replace").strip().splitlines()
-    result = said[-1] if said else "invalid"
-    if process.returncode != 0 or result != "passed":
-        raise Problem(f"ai_{result}", status=503 if process.returncode == 1 else 400)
+    *_, outcome = ["invalid", *said.decode("utf-8", "replace").split()]
+    if outcome != "passed":
+        raise Problem(f"ai_{outcome}", status=503)

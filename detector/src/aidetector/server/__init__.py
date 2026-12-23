@@ -1,6 +1,6 @@
 """The server of AI Detector: what people set and see, in an app or a browser.
 
-`aidetector serve` runs it as a process of its own, which starts the detector
+`aidetector --serve` runs it as a process of its own, which starts the detector
 with `--managed` and watches over it, and never loads a model itself: the app
 stays reachable while the detector prepares, crashes or restarts. It keeps the
 settings, the recordings and the names people give, connects the outside

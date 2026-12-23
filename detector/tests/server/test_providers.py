@@ -6,9 +6,14 @@ import json
 import httpx
 import pytest
 
+from aidetector.configuration.services import AgrigateConfig
 from aidetector.contract.messages import Happened, Known
-from aidetector.server import providers
-from aidetector.server.providers import Agrigate, Unanswered, find_agrigate, follow
+from aidetector.server.providers import agrigate as module
+from aidetector.server.providers import following
+from aidetector.server.providers.agrigate import Agrigate, find_agrigate
+from aidetector.server.providers.following import KNOWN_FOR, follow
+from aidetector.server.providers.provider import Unanswered
+from aidetector.server.settings.model import read
 
 TOKEN = "farm-secret"
 AT = "2026-12-21T18:28:51.042Z"
@@ -120,7 +125,7 @@ def farm(has=FARM, asked=None):
 
 
 def agrigate(client, token=TOKEN):
-    return Agrigate(client, {"url": "http://farm:8080/", "token": token})
+    return Agrigate(client, AgrigateConfig(url="http://farm:8080/", token=token))
 
 
 @pytest.mark.anyio
@@ -132,14 +137,14 @@ async def test_agrigate_tells_of_its_places_what_happens_there_and_its_herd():
         {
             "name": "Robot 2",
             "kind": "milkingRobot",
-            "program": "T4C / Horizon",
+            "through": "T4C / Horizon",
             "connected": True,
             "last": {"name": "73", "at": "2026-12-21T18:28:51.042000Z"},
         },
         {
             "name": "Robot 3",
             "kind": "milkingRobot",
-            "program": None,
+            "through": None,
             "connected": False,
             "last": None,
         },
@@ -165,15 +170,16 @@ async def test_agrigate_tells_of_its_places_what_happens_there_and_its_herd():
 @pytest.mark.anyio
 async def test_what_agrigate_knows_of_a_cow_is_read_as_the_cow_has_it():
     provider = agrigate(farm())
-    assert await provider.facts("73") == {
-        "name": "JANNA 4",
-        "lactation": 3,
-        "calvingDate": "2026-11-12",
-        "daysInMilk": 41,
-        "reproduction": "inseminated",
-        "daysSinceInsemination": 1,
-    }
-    assert await provider.facts("1000073") == {}
+    facts = await provider.facts("73")
+    assert [(fact.name, fact.type, fact.value) for fact in facts] == [
+        ("Name", "text", "JANNA 4"),
+        ("Lactation number", "number", 3),
+        ("Last calving", "date", "2026-11-12"),
+        ("Since calving", "days", 41),
+        ("Fertility", "word", "Inseminated"),
+        ("Since last insemination", "days", 1),
+    ]
+    assert await provider.facts("1000073") == []
     with pytest.raises(Unanswered, match="status 404"):
         await provider.facts("412")
 
@@ -182,7 +188,7 @@ async def test_what_agrigate_knows_of_a_cow_is_read_as_the_cow_has_it():
 async def test_a_refused_token_or_something_else_than_agrigate_is_said_without_address_or_token():
     with pytest.raises(Unanswered) as refused:
         await agrigate(farm(), token="wrong").places()
-    assert (str(refused.value), refused.value.problem) == (
+    assert (str(refused.value), refused.value.trouble) == (
         "it refuses the token",
         "token",
     )
@@ -198,8 +204,12 @@ async def test_a_refused_token_or_something_else_than_agrigate_is_said_without_a
             await agrigate(
                 httpx.AsyncClient(transport=httpx.MockTransport(answer))
             ).places()
-        assert error.value.problem == "unreachable"
+        assert error.value.trouble == "unreachable"
         assert "farm" not in str(error.value) and TOKEN not in str(error.value)
+
+
+def connected_to(**agrigate):
+    return read({"cameras": {}, "providers": {"agrigate": agrigate}})
 
 
 class Clock:
@@ -215,7 +225,7 @@ class Clock:
 
     async def pause(self, seconds: float):
         self.waits.append(seconds)
-        if seconds == providers.KNOWN_FOR:
+        if seconds == KNOWN_FOR:
             # Ten minutes do not pass in a test.
             await asyncio.Event().wait()
         if seconds:
@@ -239,7 +249,7 @@ async def until(condition):
 async def test_a_detector_is_told_whom_a_connected_system_knows_and_what_happens_there(
     caplog,
 ):
-    caplog.set_level("INFO", "aidetector.server.providers")
+    caplog.set_level("INFO", following.__name__)
     events = {
         **FARM,
         "/api/events": lambda query: (
@@ -248,10 +258,8 @@ async def test_a_detector_is_told_whom_a_connected_system_knows_and_what_happens
     }
     told = []
     clock = Clock()
-    settings = {"providers": {"agrigate": {"url": "http://farm", "token": TOKEN}}}
-    following = asyncio.create_task(
-        follow(farm(events), settings, told.append, clock.pause)
-    )
+    settings = connected_to(url="http://farm", token=TOKEN)
+    task = asyncio.create_task(follow(farm(events), settings, told.append, clock.pause))
     await until(lambda: len(told) >= 3)
     # Before the first answer nobody is known, so what is read is nobody's name.
     assert told[0] == Known(provider="agrigate", kind="cow", individuals=[])
@@ -260,18 +268,18 @@ async def test_a_detector_is_told_whom_a_connected_system_knows_and_what_happens
     known = [message for message in told if isinstance(message, Known)][-1]
     assert [individual.name for individual in known.individuals] == ["45", "87"]
     # Whom it knows is asked again after ten minutes.
-    assert providers.KNOWN_FOR in clock.waits
-    following.cancel()
+    assert KNOWN_FOR in clock.waits
+    task.cancel()
     with pytest.raises(asyncio.CancelledError):
-        await following
+        await task
     assert sorted(
-        r.message for r in caplog.records if r.name == providers.__name__
+        r.message for r in caplog.records if r.name == following.__name__
     ) == [
         "Agrigate says who is at which place",
         "Agrigate says who there are",
     ]
     told.clear()
-    await follow(farm(), {}, told.append, clock.pause)
+    await follow(farm(), read({"cameras": {}}), told.append, clock.pause)
     assert told == []
 
 
@@ -279,7 +287,7 @@ async def test_a_detector_is_told_whom_a_connected_system_knows_and_what_happens
 async def test_a_system_that_stops_answering_is_asked_again_and_that_is_said_once(
     caplog,
 ):
-    caplog.set_level("INFO", "aidetector.server.providers")
+    caplog.set_level("INFO", following.__name__)
     answers = ["away", "away", "refuses", "answers"]
 
     def answer(request):
@@ -294,10 +302,10 @@ async def test_a_system_that_stops_answering_is_asked_again_and_that_is_said_onc
 
     clock = Clock()
     client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
-    following = asyncio.create_task(
+    task = asyncio.create_task(
         follow(
             client,
-            {"providers": {"agrigate": {"url": "http://farm"}}},
+            connected_to(url="http://farm"),
             lambda m: None,
             clock.pause,
         )
@@ -306,11 +314,11 @@ async def test_a_system_that_stops_answering_is_asked_again_and_that_is_said_onc
         await until(lambda left=left: len(answers) == left and clock.sleeping())
         clock.go.set()
     await until(lambda: not answers and clock.waits.count(0) >= 2)
-    following.cancel()
+    task.cancel()
     with pytest.raises(asyncio.CancelledError):
-        await following
+        await task
     # A wrong token is not tried as often: Agrigate would stop listening for a while.
-    assert [wait for wait in clock.waits if wait != providers.KNOWN_FOR][:3] == [
+    assert [wait for wait in clock.waits if wait != KNOWN_FOR][:3] == [
         5.0,
         5.0,
         60.0,
@@ -318,7 +326,7 @@ async def test_a_system_that_stops_answering_is_asked_again_and_that_is_said_onc
     said = [
         r.message
         for r in caplog.records
-        if r.name == providers.__name__ and "place" in r.message
+        if r.name == following.__name__ and "place" in r.message
     ]
     assert said == [
         "Agrigate does not say who is at which place (no answer)",
@@ -331,9 +339,8 @@ async def test_a_system_that_stops_answering_is_asked_again_and_that_is_said_onc
 async def test_agrigate_on_the_network_is_found_by_what_it_says_also_when_it_asks_a_token(
     monkeypatch,
 ):
-    monkeypatch.setattr(
-        providers, "local_addresses", lambda: [("Ethernet", "192.168.1.20")]
-    )
+    others = [f"192.168.1.{number}" for number in range(1, 255)]
+    monkeypatch.setattr(module, "everyone", lambda: others)
     said = {
         "localhost:8080": (200, json.dumps({"service": "agrigate", "api": 3})),
         "192.168.1.30:8099": (401, json.dumps({"error": "unauthorized"})),

@@ -1,136 +1,77 @@
-"""A picture of a camera that is being added, which it must show before its
-address is saved. Checks run one at a time: set-up connects several cameras
-at once, and the others wait."""
+"""The picture of a camera that is being added: people see that it is the right
+one, and an address is saved only after it showed one."""
 
 from __future__ import annotations
 
 import asyncio
-import logging
-import re
 import shutil
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from aidetector.server.live import camera_input, ffmpeg
-from aidetector.server.logs import redact
+from aidetector.server.cameras.stream import take_picture
 from aidetector.server.problems import Problem
 
-logger = logging.getLogger(__name__)
-
-CHECK_FOR = 15 * 60
+VALID_FOR = 15 * 60.0
 KEPT = 16
-PICTURE = "picture.jpg"
 
 
-def failure(said: str) -> Problem:
-    """What a person can do about what FFmpeg said."""
-    if re.search(r"No space left on device|Disk quota exceeded", said, re.I):
-        return Problem("camera_check_no_space")
-    if re.search(
-        r"\b(401|403)\b|unauthori[sz]ed|not ?authori[sz]ed|authentication failed|authorization failed",
-        said,
-        re.I,
-    ):
-        return Problem("camera_login_refused")
-    if re.search(
-        r"refused|not known|unreachable|timed? ?out|timeout|No route", said, re.I
-    ):
-        return Problem("camera_no_answer")
-    if re.search(
-        r"Invalid data found|does not contain any stream|matches no streams|unsupported codec"
-        r"|decoder.*not found|Could not find codec parameters",
-        said,
-        re.I,
-    ):
-        return Problem("camera_stream_unsupported")
-    return Problem("camera_not_connected")
-
-
-@dataclass
+@dataclass(frozen=True)
 class _Check:
     source: str
     at: float
-    folder: Path
+    picture: Path
 
 
 class CameraChecks:
     def __init__(
-        self, directory: Path, clock: Callable[[], float] = time.time, program=ffmpeg
+        self,
+        directory: Path,
+        now: Callable[[], float] = time.time,
+        take: Callable[[str, Path], Awaitable[None]] = take_picture,
     ):
         self.directory = directory
-        self.clock = clock
-        self.program = program
+        self.now = now
+        self._take = take
         self._checks: dict[str, _Check] = {}
-        self._lock = asyncio.Lock()
+        self._one_at_a_time = asyncio.Lock()
+        """Several cameras are added at once, and decoding all would take the computer."""
 
     async def check(self, source: str) -> str:
-        """The check's ID, once the camera showed a picture."""
-        async with self._lock:
-            self._prune()
+        """The ID of the check, once the camera showed a picture."""
+        async with self._one_at_a_time:
+            self._make_room()
             id = str(uuid.uuid4())
-            folder = self.directory / id
-            folder.mkdir(parents=True, mode=0o700)
+            picture = self.directory / f"{id}.jpg"
             try:
-                await self._picture(source, folder / PICTURE)
+                await self._take(source, picture)
             except BaseException:
-                shutil.rmtree(folder, ignore_errors=True)
+                picture.unlink(missing_ok=True)
                 raise
-            self._checks[id] = _Check(source, self.clock(), folder)
+            self._checks[id] = _Check(source, self.now(), picture)
             return id
 
-    async def _picture(self, source: str, picture: Path) -> None:
-        """Two seconds into the stream, by when it shows what the camera sees."""
-        try:
-            process = await asyncio.create_subprocess_exec(
-                self.program(),
-                "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
-                *camera_input(source),
-                "-map", "0:v:0", "-an", "-vf", "fps=12,scale=640:-2",
-                # A live stream may start between keyframes: count decoded pictures.
-                "-frames:v", "24", "-update", "1", str(picture),
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.PIPE,
-            )  # fmt: skip
-        except FileNotFoundError as error:
-            raise Problem("camera_software_missing", status=503) from error
-        try:
-            _, said = await asyncio.wait_for(process.communicate(), 25)
-        except TimeoutError:
-            process.kill()
-            await process.wait()
-            logger.warning("Camera check of %s gave no picture in time", redact(source))
-            raise Problem("camera_check_slow") from None
-        if process.returncode != 0 or not picture.exists():
-            text = redact(said.decode("utf-8", "replace").strip())
-            logger.warning(
-                "Camera check of %s failed: %s", redact(source), text[-2000:]
-            )
-            raise failure(text)
+    def _valid(self, id: str | None) -> _Check | None:
+        check = self._checks.get(id or "")
+        return check if check and self.now() - check.at < VALID_FOR else None
 
     def confirm(self, id: str | None, source: str) -> None:
-        """Refuses to save an address that has not just shown a picture."""
-        check = self._checks.get(id or "")
-        if not check or check.source != source or self.clock() - check.at >= CHECK_FOR:
+        """Refuses an address that did not just show a picture."""
+        check = self._valid(id)
+        if not check or check.source != source:
             raise Problem("camera_check_again", status=409)
 
     def picture(self, id: str) -> Path | None:
-        check = self._checks.get(id)
-        if not check or self.clock() - check.at >= CHECK_FOR:
-            return None
-        return check.folder / PICTURE
+        check = self._valid(id)
+        return check.picture if check else None
 
-    def _prune(self) -> None:
+    def _make_room(self) -> None:
+        if not self._checks:
+            # What an earlier run left.
+            shutil.rmtree(self.directory, ignore_errors=True)
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-        cutoff = self.clock() - CHECK_FOR
-        for id, check in list(self._checks.items()):
-            if check.at <= cutoff or len(self._checks) >= KEPT:
-                shutil.rmtree(check.folder, ignore_errors=True)
-                del self._checks[id]
-        # Also those an earlier run left.
-        for folder in self.directory.iterdir():
-            if folder.name not in self._checks and folder.is_dir():
-                if folder.stat().st_mtime <= cutoff:
-                    shutil.rmtree(folder, ignore_errors=True)
+        for id in list(self._checks):
+            if not self._valid(id) or len(self._checks) >= KEPT:
+                self._checks.pop(id).picture.unlink(missing_ok=True)

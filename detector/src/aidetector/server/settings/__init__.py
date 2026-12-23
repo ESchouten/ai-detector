@@ -1,1 +1,1 @@
-"""config.json as the server keeps and changes it."""
+"""config.json: reading it, changing it, and the presets it follows."""

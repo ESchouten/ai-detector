@@ -13,20 +13,6 @@
   "tr": "Bu algılama doğru mu?",
   "zh": "此检测正确吗？"
  },
- "kind.cow.called": {
-  "en": "Cow {name}",
-  "nl": "Koe {name}",
-  "de": "Kuh {name}",
-  "fr": "Vache {name}",
-  "es": "Vaca {name}",
-  "it": "Mucca {name}",
-  "pt": "Vaca {name}",
-  "pl": "Krowa {name}",
-  "ru": "Корова {name}",
-  "uk": "Корова {name}",
-  "tr": "İnek {name}",
-  "zh": "奶牛 {name}"
- },
  "telegram.test": {
   "en": "AI Detector setup test. If you received this message on the intended device, confirm receipt in AI Detector to enable alerts.",
   "nl": "Test van AI Detector. Heb je dit bericht op het juiste apparaat ontvangen? Bevestig dat dan in AI Detector om meldingen aan te zetten.",
@@ -208,20 +194,6 @@
   "uk": "Цей запис більше недоступний в AI Detector.",
   "tr": "Bu kayıt artık AI Detector’da mevcut değil.",
   "zh": "此录像在 AI Detector 中已不可用。"
- },
- "telegram.my_chat": {
-  "en": "My Telegram",
-  "nl": "Mijn Telegram",
-  "de": "Mein Telegram",
-  "fr": "Mon Telegram",
-  "es": "Mi Telegram",
-  "it": "Il mio Telegram",
-  "pt": "Meu Telegram",
-  "pl": "Mój Telegram",
-  "ru": "Мой Telegram",
-  "uk": "Мій Telegram",
-  "tr": "Telegram’ım",
-  "zh": "我的 Telegram"
  },
  "telegram.my_group": {
   "en": "My Telegram group",

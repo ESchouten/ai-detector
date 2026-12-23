@@ -17,24 +17,24 @@ test('architecture rules reject cycles, reverse dependencies, aliases and dynami
 		path.join(web, '.dependency-cruiser.cjs'),
 		path.join(directory, '.dependency-cruiser.cjs')
 	);
-	await cp(path.join(web, 'tools'), path.join(directory, 'tools'), { recursive: true });
+	await cp(path.join(web, 'package.json'), path.join(directory, 'package.json'));
 	await symlink(path.join(web, 'node_modules'), path.join(directory, 'node_modules'), 'junction');
 	await writeFile(
 		path.join(directory, 'tsconfig.json'),
 		JSON.stringify({ compilerOptions: { target: 'ESNext', module: 'ESNext' }, include: ['src'] })
 	);
 	const files = {
-		'src/lib/server/database.ts': "import '$lib/remote/save.remote'; export const result = 1;",
+		'src/lib/server/database.ts': "import '#lib/remote/save.remote.ts'; export const result = 1;",
 		'src/lib/remote/save.remote.ts':
 			"import 'node:fs'; import './other.remote'; export const save = true;",
 		'src/lib/remote/other.remote.ts': 'export const other = true;',
 		'src/lib/schema.ts':
-			"import type { Model } from './generated/config.js'; export type Config = Model;",
-		'src/lib/generated/config.d.ts':
+			"import type { Model } from './generated/config.ts'; export type Config = Model;",
+		'src/lib/generated/config.ts':
 			"import type { Runtime } from '../server/runtime'; export type Model = Runtime;",
 		'src/lib/server/runtime.ts': 'export interface Runtime { name: string }',
 		'src/lib/components/Async.svelte':
-			'<script lang="ts">const service = await import("$lib/server/database");</script><p>{service.result}</p>',
+			'<script lang="ts">const service = await import("#lib/server/database.ts");</script><p>{service.result}</p>',
 		'src/lib/a.ts': "import './b'; export const a = 1;",
 		'src/lib/b.ts': "import './a'; export const b = 2;",
 		'src/lib/missing.ts': "import './does-not-exist';"
@@ -75,7 +75,7 @@ test('architecture rules reject cycles, reverse dependencies, aliases and dynami
 	assert.ok(
 		graph.summary.violations.some(
 			(entry: { from: string; rule: { name: string } }) =>
-				entry.from === 'src/lib/generated/config.d.ts' &&
+				entry.from === 'src/lib/generated/config.ts' &&
 				entry.rule.name === 'shared-models-stay-independent'
 		)
 	);

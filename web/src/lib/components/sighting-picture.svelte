@@ -1,15 +1,17 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { ClassValue } from 'svelte/elements';
-	import type { Sighting } from '$lib/individuals';
+	import type { Sighting } from '#lib/individuals.ts';
+
 	let {
 		sighting,
 		index = 0,
 		loading,
 		class: className
+
+		/** Which of its pictures, from 0. */
 	}: {
 		sighting: Sighting;
-		/** Which of its pictures, from 0. */
 		index?: number;
 		loading?: 'lazy' | 'eager';
 		class?: ClassValue;
@@ -22,7 +24,7 @@
 <!-- Fills its parent, which positions it. The picture keeps its background, so the outline shows
 	which one it is. -->
 <img
-	src={resolve(`/identities/${sighting.kind}/${sighting.id}/crop-${index + 1}.jpg`)}
+	src={resolve(`identities/${sighting.kind}/${sighting.id}/crop-${index + 1}.jpg`)}
 	alt=""
 	{loading}
 	decoding="async"
@@ -45,7 +47,7 @@
 			stroke-width="4"
 			stroke-linejoin="round"
 			vector-effect="non-scaling-stroke"
-		/>
+		></polygon>
 		<polygon
 			{points}
 			fill="none"
@@ -53,6 +55,6 @@
 			stroke-width="2"
 			stroke-linejoin="round"
 			vector-effect="non-scaling-stroke"
-		/>
+		></polygon>
 	</svg>
 {/if}

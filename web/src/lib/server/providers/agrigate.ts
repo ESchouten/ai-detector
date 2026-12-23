@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import type { KnownIndividual, PlaceEvent } from '../../generated/contract.js';
+import type { KnownIndividual, PlaceEvent } from '../../generated/contract.ts';
 import type { Known } from '../../facts.ts';
 import type { FoundProvider } from '../../individuals.ts';
 import { facts } from '../../kinds/cow.ts';

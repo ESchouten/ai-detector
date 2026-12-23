@@ -4,7 +4,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { unzipSync } from 'fflate';
-import type { Finding } from '../src/lib/generated/contract.js';
+import type { Finding } from '../src/lib/generated/contract.ts';
 import { providerPlaces, suggestsOnly, type PicturePoint } from '../src/lib/individuals.ts';
 import { exportIdentities } from '../src/lib/server/identities-export.ts';
 import { IndividualsFolders, SightingMissingError } from '../src/lib/server/individuals-folder.ts';

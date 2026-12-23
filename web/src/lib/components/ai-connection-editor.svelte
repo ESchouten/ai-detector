@@ -3,29 +3,31 @@
 	import { ExternalLink } from '@lucide/svelte';
 	import ConfirmRemove from './confirm-remove.svelte';
 	import SecretInput from './secret-input.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import * as Field from '$lib/components/ui/field';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
 	import { resolve } from '$app/paths';
-	import * as Alert from '$lib/components/ui/alert';
-	import { AI_STUDIO_KEYS, GEMINI_MODELS } from '$lib/ai-check';
-	import { uniqueName, type WithId } from '$lib/configuration';
-	import type { AiConnection } from '$lib/schema';
-	import { errorMessage, refresh } from '$lib/remote-calls';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import { AI_STUDIO_KEYS, GEMINI_MODELS } from '#lib/ai-check.ts';
+	import { uniqueName, type WithId } from '#lib/configuration.ts';
+	import type { AiConnection } from '#lib/schema.ts';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
 	import {
 		deleteConnection,
 		getConnections,
 		saveConnection,
 		testConnection
-	} from '$lib/remote/ai-connections.remote';
-	import { getDetectors } from '$lib/remote/detector.remote';
+	} from '#lib/remote/ai-connections.remote.ts';
+	import { getDetectors } from '#lib/remote/detector.remote.ts';
+
 	let {
 		initial,
 		onSaved,
 		onCancel
+
+		/** Told the ID of the connection. */
 	}: {
 		initial?: WithId<AiConnection>;
-		/** Told the ID of the connection. */
 		onSaved: (id: string) => void | Promise<void>;
 		onCancel: () => void;
 	} = $props();
@@ -112,8 +114,9 @@
 						variant="outline"
 						size="sm"
 						class="mt-2 flex w-fit"
-						>Open Google AI Studio<ExternalLink data-icon="inline-end" aria-hidden="true" /></Button
 					>
+						Open Google AI Studio<ExternalLink data-icon="inline-end" aria-hidden="true" />
+					</Button>
 				</li>
 				<li>Paste the key below.</li>
 			</ol>
@@ -129,15 +132,17 @@
 					href="https://ai.google.dev/gemini-api/docs/pricing"
 					target="_blank"
 					rel="noopener noreferrer"
-					class="underline underline-offset-4">Google’s pricing and data-use terms</a
-				>.
+					class="underline underline-offset-4"
+				>
+					Google’s pricing and data-use terms
+				</a>.
 			</p>
 		{:else}
 			<p class="text-sm text-muted-foreground">
 				This connection uses custom settings. You can edit these in Advanced.
 			</p>
-			<Button href={resolve('/advanced')} variant="outline" class="self-start">Open Advanced</Button
-			>
+
+			<Button href={resolve('advanced')} variant="outline" class="self-start">Open Advanced</Button>
 		{/if}
 	</Field.Group>
 	<p class="text-sm leading-relaxed text-muted-foreground">
@@ -154,11 +159,12 @@
 		<Button type="submit" disabled={busy || (isGemini && !key.trim())}>
 			{busy ? 'Connecting…' : 'Connect'}
 		</Button>
+
 		<Button onclick={onCancel} variant="outline" disabled={busy}>Cancel</Button>
 	</div>
 </form>
 {#if initial}
-	{@const connection = initial}
+	{const connection = $derived(initial)}
 	<!-- Outside the form, so its gap does not reach here. -->
 	<div class="mt-6">
 		<ConfirmRemove

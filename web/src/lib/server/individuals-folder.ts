@@ -9,7 +9,7 @@ import type {
 	PlacesFile,
 	SeenFile,
 	SightingFile
-} from '../generated/contract.js';
+} from '../generated/contract.ts';
 import {
 	canonicalName,
 	type IndividualsOverview,

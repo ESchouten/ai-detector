@@ -49,8 +49,6 @@ The native launchers own the menu, login startup and updates. Everything about c
 - `windows/launcher` is a small .NET Framework 4.8 program, using the runtime that supported Windows versions already include.
 - The Mac bundle embeds PyInstaller's `aidetector.app` under `Contents/Helpers/Detector.app` and links to it, so no unsigned Python files sit in `Contents/MacOS`.
 
-The SvelteKit executable adapter carries a small patch: upstream has no application-bootstrap hook and no way to pass compiler arguments. The patch delegates startup to `web/desktop` and holds no application logic. Remove it when upstream offers the hooks.
-
 ## Windows NVIDIA runtime
 
 The Windows installer carries no GPU binaries. When automatic inference finds an NVIDIA device with compute capability 7.5 or newer, the web application's process manager downloads a CUDA environment into the data folder and runs the same detector source in it. That environment uses CUDA 13.2, which needs driver branch 580 or newer. With an older driver starting stops with a request to update it, and does not fall back to Windows ML: every supported card has a newer driver. An explicit ONNX provider and a configuration without a YOLO model bypass the download; a computer without such a device uses the bundled Windows ML build.

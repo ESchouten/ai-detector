@@ -2,26 +2,26 @@
 	import { onMount } from 'svelte';
 	import { Check, LoaderCircle, Plug, Plus, Search } from '@lucide/svelte';
 	import * as v from 'valibot';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as Field from '$lib/components/ui/field';
-	import * as RadioGroup from '$lib/components/ui/radio-group';
-	import SecretInput from '$lib/components/secret-input.svelte';
-	import { plural, recentMoment } from '$lib/format';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import SecretInput from '#lib/components/secret-input.svelte';
+	import { plural, recentMoment } from '#lib/format.ts';
 	import {
 		AGRIGATE_ADDRESS,
 		providerInput,
 		type FoundProvider,
 		type ProviderPlace
-	} from '$lib/individuals';
-	import { errorMessage, refresh } from '$lib/remote-calls';
+	} from '#lib/individuals.ts';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
 	import {
 		findIdentityProviders,
 		getIdentityProvider,
 		saveIdentityProvider,
 		savePlace
-	} from '$lib/remote/identities.remote';
+	} from '#lib/remote/identities.remote.ts';
 	import PlaceExit from './place-exit.svelte';
 
 	// An identity provider knows who is at a place, as a milking robot knows who it milks. Agrigate
@@ -137,7 +137,7 @@
 							onValueChange={(value) => (url = value)}
 						>
 							{#each found as service, index (service.url)}
-								{@const host = new URL(service.url).hostname}
+								{const host = $derived(new URL(service.url).hostname)}
 								<label
 									for={`agrigate-choice-${index}`}
 									class="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-accent"
@@ -247,7 +247,7 @@
 									</p>
 								{/if}
 								{#each cameras.filter(({ id }) => id in place.cameras) as camera (camera.id)}
-									{@const { exit, marked, counted, tally } = place.cameras[camera.id]}
+									{const { exit, marked, counted, tally } = $derived(place.cameras[camera.id])}
 									<p class="text-sm text-muted-foreground">
 										{#if marked}
 											{camera.name}: marked by you
@@ -282,7 +282,7 @@
 							</div>
 							<div class="flex flex-wrap gap-2">
 								{#each cameras as camera (camera.id)}
-									{@const enabled = camera.id in place.cameras}
+									{const enabled = $derived(camera.id in place.cameras)}
 									<Button
 										variant={enabled ? 'secondary' : 'outline'}
 										size="sm"
@@ -319,7 +319,7 @@
 >
 	<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
 		{#if marking}
-			{@const { place, camera } = marking}
+			{const { place, camera } = $derived(marking)}
 			<PlaceExit
 				{camera}
 				{place}

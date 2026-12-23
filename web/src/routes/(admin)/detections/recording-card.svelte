@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { Play } from '@lucide/svelte';
-	import Pill from '$lib/components/pill.svelte';
-	import { categoryName, recordingVerdict, type Detection } from '$lib/detections';
-	import { clipLength, oneOf, percent, timeOfDay } from '$lib/format';
-	import ReviewButtons from '$lib/components/review-buttons.svelte';
-	import { recordingMedia } from '$lib/components/recording-viewer.svelte';
+	import Pill from '#lib/components/pill.svelte';
+	import { categoryName, recordingVerdict, type Detection } from '#lib/detections.ts';
+	import { clipLength, oneOf, percent, timeOfDay } from '#lib/format.ts';
+	import ReviewButtons from '#lib/components/review-buttons.svelte';
+	import { recordingMedia } from '#lib/components/recording-viewer.svelte';
 
 	let {
 		showRejectionSource = false,

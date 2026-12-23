@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Alert from '$lib/components/ui/alert';
-	import * as Field from '$lib/components/ui/field';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
 	import ConfirmRemove from './confirm-remove.svelte';
-	import { deleteAlarm, getAlarm, saveAlarm, testAlarm } from '$lib/remote/alerts.remote';
-	import { getDetectors } from '$lib/remote/detector.remote';
-	import { errorMessage, refresh } from '$lib/remote-calls';
+	import { deleteAlarm, getAlarm, saveAlarm, testAlarm } from '#lib/remote/alerts.remote.ts';
+	import { getDetectors } from '#lib/remote/detector.remote.ts';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
 
 	let {
 		inline = false,
@@ -81,15 +81,19 @@
 					class="underline"
 					href="https://play.google.com/store/apps/details?id=io.heckel.ntfy"
 					target="_blank"
-					rel="noreferrer">Google Play</a
+					rel="noreferrer"
 				>
+					Google Play
+				</a>
 				·
 				<a
 					class="underline"
 					href="https://apps.apple.com/app/ntfy/id1625396347"
 					target="_blank"
-					rel="noreferrer">App Store</a
+					rel="noreferrer"
 				>
+					App Store
+				</a>
 			</span>
 		</li>
 		<li class="flex flex-col gap-2">

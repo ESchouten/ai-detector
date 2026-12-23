@@ -1,4 +1,4 @@
-import { dev } from '$app/environment';
+import { dev } from '$app/env';
 import path from 'node:path';
 import { dataDirectory } from '../../../desktop/paths.ts';
 

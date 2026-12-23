@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import type { LiveFrame, Watch } from '../src/lib/generated/contract.js';
+import type { LiveFrame, Watch } from '../src/lib/generated/contract.ts';
 import { LiveRecords, type LiveRecord } from '../src/lib/live-stream.ts';
 import { createLiveStream, LiveView } from '../src/lib/server/live-view.ts';
 

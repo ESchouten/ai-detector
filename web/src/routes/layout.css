@@ -8,7 +8,7 @@
 
 /*
  * The application's look lives in these tokens and in the components outside `ui/`.
- * The shadcn components in `$lib/components/ui` stay as published, so they can be updated.
+ * The shadcn components in `src/lib/components/ui` stay as published, so they can be updated.
  */
 :root {
 	--radius: 0.75rem;

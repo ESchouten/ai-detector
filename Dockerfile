@@ -1,22 +1,17 @@
 ARG TARGETARCH
 # Update these digests deliberately after qualifying the upstream runtime.
-ARG ULTRALYTICS_TAG_AMD64=latest@sha256:ed0f6dada510fb220d864d0d72d0dba356ed58b3845940999fd8ba64255851b5
+ARG ULTRALYTICS_TAG_AMD64=8.4.243@sha256:09bcbac01b9ca0a9d91c22dab76c8fd6b1d60fbe2b877a31343c967d15d023ef
 
-# Multi-platform Node 24 base; update deliberately alongside container smoke checks.
-FROM node:24-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6 AS node
+# Multi-platform Node 26 base; update deliberately alongside container smoke checks.
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node
 
 FROM node AS web
 
-ENV PNPM_HOME=/pnpm
-ENV PATH=$PNPM_HOME:$PATH
-
-RUN corepack enable
-
 WORKDIR /app/web
 
-COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml web/.npmrc ./
-COPY web/patches ./patches
-RUN pnpm install --frozen-lockfile
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+RUN npm install --global "$(node -p 'require("./package.json").packageManager')" \
+    && pnpm install --frozen-lockfile
 
 COPY web .
 COPY config /app/config
@@ -36,7 +31,7 @@ FROM --platform=linux/amd64 ultralytics/ultralytics:${ULTRALYTICS_TAG_AMD64} AS 
 # ARM64 is for Jetson Orin and Thor with JetPack 7.2, which run the standard ARM64 CUDA 13
 # software. This follows Ultralytics' recipe for it and leaves out the many gigabytes of
 # NVIDIA's general PyTorch image that the detector never loads.
-FROM --platform=linux/arm64 ubuntu:24.04@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55 AS runtime-arm64
+FROM --platform=linux/arm64 ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS runtime-arm64
 ENV PIP_BREAK_SYSTEM_PACKAGES=1 PIP_NO_CACHE_DIR=1
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends ca-certificates libgl1 libglib2.0-0 python3 python3-pip \
@@ -61,7 +56,7 @@ FROM runtime-${TARGETARCH} AS runtime
 ARG TARGETARCH
 
 # Replace the base image's uv, which takes precedence over /bin on PATH.
-COPY --from=ghcr.io/astral-sh/uv:0.12.19 /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /usr/local/bin/
 
 WORKDIR /app/detector
 
@@ -101,10 +96,11 @@ RUN printf 'TYPE = "cuda"\nREF_NAME = "%s"\n' "$REF_NAME" > src/aidetector/versi
     fi
 
 # The web application, which starts the detector and keeps it running. Node may listen on
-# port 80 without being root, also when the container shares the host's network.
+# port 80 without being root, also when the container shares the host's network. It needs
+# libatomic, which the ARM64 base lacks.
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends libcap2-bin \
+    && apt-get install --yes --no-install-recommends libatomic1 libcap2-bin \
     && rm -rf /var/lib/apt/lists/* \
     && setcap cap_net_bind_service=+ep /usr/local/bin/node
 COPY --from=web --chown=nonroot:nonroot /app/web/build /app/build

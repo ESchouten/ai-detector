@@ -1,17 +1,17 @@
 import { fail } from '@sveltejs/kit';
-import { calendarDateInput } from '$lib/detections';
-import { calendarDay, plural } from '$lib/format';
+import { calendarDateInput } from '#lib/detections.ts';
+import { calendarDay, plural } from '#lib/format.ts';
 import * as v from 'valibot';
-import { DATA_DIRECTORY } from '$lib/server/application-paths';
-import { recordings } from '$lib/server/recordings';
-import { configuration } from '$lib/server/configuration';
-import { detector } from '$lib/server/detector-service';
+import { DATA_DIRECTORY } from '#lib/server/application-paths.ts';
+import { recordings } from '#lib/server/recordings.ts';
+import { configuration } from '#lib/server/configuration/index.ts';
+import { detector } from '#lib/server/detector-service.ts';
 import {
 	diskSpace,
 	recordingCleanup,
 	removeRecordings,
 	clearModelCache
-} from '$lib/server/storage';
+} from '#lib/server/storage.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const beforeDate = v.pipe(

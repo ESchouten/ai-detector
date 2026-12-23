@@ -1,8 +1,8 @@
 <script lang="ts">
-	import type { DiscoveredCamera } from '$lib/cameras';
-	import { Button } from '$lib/components/ui/button';
+	import type { DiscoveredCamera } from '#lib/cameras.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import { LoaderCircle, Search } from '@lucide/svelte';
-	import * as RadioGroup from '$lib/components/ui/radio-group';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
 	let {
 		candidates,
 		address,
@@ -71,7 +71,8 @@
 			aria-expanded={manualAddress}
 			{disabled}
 			onclick={onToggleManual}
-			>{manualAddress ? 'Choose from the list instead' : 'Enter a stream URL instead'}</Button
 		>
+			{manualAddress ? 'Choose from the list instead' : 'Enter a stream URL instead'}
+		</Button>
 	{/if}
 </section>

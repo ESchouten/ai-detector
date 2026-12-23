@@ -3,7 +3,14 @@ import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import type { Camera, CameraDevice } from '../../schema.ts';
 import { movedSource } from './connection.ts';
-import { localAddresses, neighbours, onvifCamera, open } from './discovery.ts';
+import {
+	findServices,
+	localAddresses,
+	neighbours,
+	onvifCamera,
+	open,
+	readClock
+} from './discovery.ts';
 
 const execute = promisify(execFile);
 
@@ -61,37 +68,31 @@ function xmlValue(xml: string, name: string): string | undefined {
 	return xml.match(new RegExp(`<(?:[\\w-]+:)?${name}>([^<]*)</`))?.[1]?.trim() || undefined;
 }
 
-function ask(
-	call: (callback: (error: Error | null, data?: unknown, xml?: string) => void) => void
-) {
-	return new Promise<string>((resolve, reject) =>
-		call((error, _data, xml) => (error ? reject(error) : resolve(xml ?? '')))
-	);
-}
-
 /** The serial number and MAC address an ONVIF device gives of itself, as far as it gives them. */
 export async function onvifIdentity(
 	address: string,
 	username: string,
 	password: string
 ): Promise<CameraDevice> {
-	const { camera, agent } = onvifCamera(new URL(address), username, password);
+	const camera = onvifCamera(new URL(address), username, password);
+	let reply = '';
+	camera.on('rawResponse', (xml) => {
+		reply = xml;
+	});
 	try {
-		await promisify(camera.getSystemDateAndTime.bind(camera))();
+		await readClock(camera);
+		await camera.device.getDeviceInformation();
 		// The SDK turns a serial number of digits into a number; the reply itself keeps it exact.
-		const information = await ask((callback) => camera.getDeviceInformation(callback));
-		// The network settings are asked of the device service, which the SDK must first find.
-		const interfaces = await promisify(camera.getServices.bind(camera))()
-			.catch(() => promisify(camera.getCapabilities.bind(camera))())
-			.then(() => ask((callback) => camera.getNetworkInterfaces(callback)))
-			.catch(() => '');
-		const serial = xmlValue(information, 'SerialNumber');
-		const mac = macAddress(xmlValue(interfaces, 'HwAddress'));
+		const serial = xmlValue(reply, 'SerialNumber');
+		const interfaces = await findServices(camera)
+			.then(() => camera.device.getNetworkInterfaces())
+			.catch(() => []);
+		const mac = macAddress(interfaces.map(({ info }) => info?.hwAddress).find(Boolean));
 		return { ...(serial ? { serial } : {}), ...(mac ? { mac } : {}) };
 	} catch {
 		return {};
 	} finally {
-		agent.destroy();
+		await camera.close();
 	}
 }
 

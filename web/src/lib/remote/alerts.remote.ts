@@ -1,14 +1,14 @@
 import { command, query } from '$app/server';
 import * as v from 'valibot';
 import QRCode from 'qrcode';
-import { alarmInput, recipientInput, withIds } from '$lib/configuration';
-import { newPhoneAlarmTopic, phoneAlarmLink } from '$lib/phone-alarm';
-import { configuration } from '$lib/server/configuration';
-import { readPresetsForSaving } from '$lib/server/configuration/presets';
-import { configurationAction } from '$lib/server/configuration/request';
-import { sendPhoneAlarmTest } from '$lib/server/ntfy';
-import { sendTelegramTest } from '$lib/server/telegram';
-import { telegramPairings as pairings } from '$lib/server/telegram-service';
+import { alarmInput, recipientInput, withIds } from '#lib/configuration.ts';
+import { newPhoneAlarmTopic, phoneAlarmLink } from '#lib/phone-alarm.ts';
+import { configuration } from '#lib/server/configuration/index.ts';
+import { readPresetsForSaving } from '#lib/server/configuration/presets.ts';
+import { configurationAction } from '#lib/server/configuration/request.ts';
+import { sendPhoneAlarmTest } from '#lib/server/ntfy.ts';
+import { sendTelegramTest } from '#lib/server/telegram.ts';
+import { telegramPairings as pairings } from '#lib/server/telegram-service.ts';
 
 const tokenInput = v.object({ token: v.pipe(v.string(), v.trim(), v.minLength(1)) });
 const pairingInput = v.object({ id: v.pipe(v.string(), v.minLength(1)) });

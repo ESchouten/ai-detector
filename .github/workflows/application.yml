@@ -31,7 +31,7 @@ jobs:
       release_url: ${{ steps.release.outputs.release_url }}
       branch_tags: ${{ steps.branches.outputs.tags }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Choose version and update channel
         id: release
         run: python distribution/release_config.py
@@ -91,7 +91,7 @@ jobs:
       YOLO_AUTOINSTALL: 'false'
       ULTRALYTICS_SKIP_REQUIREMENTS_CHECKS: '1'
     steps: &native-steps
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-distribution
       - uses: ./.github/actions/build-launcher
         with:
@@ -114,7 +114,7 @@ jobs:
         id: earlier
         if: steps.detector.outputs.run-id != ''
         continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: native-build-${{ env.PLATFORM }}
           run-id: ${{ steps.detector.outputs.run-id }}
@@ -236,10 +236,10 @@ jobs:
         shell: bash
     env: *release-environment
     steps: &desktop-test-steps
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-distribution
       - name: Download this build's binaries
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: native-build-${{ env.PLATFORM }}
       - name: Unpack the compiled web application and launcher build
@@ -293,7 +293,7 @@ jobs:
         shell: bash
     env: *release-environment
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/package-application
         with:
           signing-key: ${{ secrets.SPARKLE_PRIVATE_KEY }}
@@ -306,7 +306,7 @@ jobs:
     defaults: {run: {shell: bash}}
     env: *release-environment
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/package-application
         with:
           signing-key: ${{ secrets.SPARKLE_PRIVATE_KEY }}
@@ -319,7 +319,7 @@ jobs:
     defaults: {run: {shell: bash}}
     env: *release-environment
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/package-application
 
   nvidia-checks:
@@ -329,7 +329,7 @@ jobs:
     timeout-minutes: 40
     defaults: {run: {shell: bash}}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-distribution
       - name: Stage the shipped NVIDIA bootstrap
         run: python distribution/nvidia_runtime.py "$RUNNER_TEMP/nvidia-runtime" --ref "$GITHUB_REF_NAME"
@@ -360,13 +360,13 @@ jobs:
       contents: write
     steps:
       - name: Download installers
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: AI-Detector-*
           path: downloads
           merge-multiple: true
       - name: Download updater files
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: update-files-*
           path: downloads
@@ -395,7 +395,7 @@ jobs:
           gpg --batch --import <<< "$APT_SIGNING_KEY"
           apt-ftparchive packages . > Packages
           apt-ftparchive release . | gpg --batch --clearsign > InRelease
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           token: ${{ secrets.RELEASE_TOKEN || github.token }}
           tag_name: ${{ needs.configuration.outputs.tag }}
@@ -457,11 +457,11 @@ jobs:
             arch: arm64
             runner: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-container
       - name: Image tags and labels
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with: &image-metadata
           images: ${{ env.IMAGE }}
           flavor: latest=${{ needs.configuration.outputs.channel == 'stable' }}
@@ -473,7 +473,7 @@ jobs:
             ${{ needs.configuration.outputs.branch_tags }}
       - name: Build and push by digest
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: ${{ matrix.platform }}
@@ -508,8 +508,8 @@ jobs:
     permissions: *image-permissions
     env: *image-environment
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v7
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: ${{ runner.temp }}/digests
           pattern: digests-*
@@ -517,7 +517,7 @@ jobs:
       - uses: ./.github/actions/setup-container
       - name: Image tags and labels
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with: *image-metadata
       - name: Publish tested manifest
         working-directory: ${{ runner.temp }}/digests

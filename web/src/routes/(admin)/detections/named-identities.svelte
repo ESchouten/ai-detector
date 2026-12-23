@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { ScanFace } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Empty from '$lib/components/ui/empty';
-	import SightingPicture from '$lib/components/sighting-picture.svelte';
-	import { plural } from '$lib/format';
-	import { getIdentityOverview, getIndividualKinds } from '$lib/remote/identities.remote';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Empty from '#lib/components/ui/empty/index.ts';
+	import SightingPicture from '#lib/components/sighting-picture.svelte';
+	import { plural } from '#lib/format.ts';
+	import { getIdentityOverview, getIndividualKinds } from '#lib/remote/identities.remote.ts';
 
 	// What an export of the identities holds: the latest pictures of each named one.
 	const kinds = $derived(await getIndividualKinds());
@@ -30,11 +30,12 @@
 					</h2>
 					<a
 						href={resolve(
-							`/detections?individual=${encodeURIComponent(identity.name)}&kind=${identity.kind}`
+							`detections?individual=${encodeURIComponent(identity.name)}&kind=${identity.kind}`
 						)}
 						class="text-sm font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
-						>Recordings</a
 					>
+						Recordings
+					</a>
 				</div>
 				<ul class="flex flex-wrap gap-2">
 					{#each identity.shown as sighting (sighting.id)}
@@ -53,7 +54,7 @@
 			<Empty.Title>No identities named yet.</Empty.Title>
 		</Empty.Header>
 		<Empty.Content>
-			<Button variant="outline" href={resolve('/identities')}>Identities</Button>
+			<Button variant="outline" href={resolve('identities')}>Identities</Button>
 		</Empty.Content>
 	</Empty.Root>
 {/if}

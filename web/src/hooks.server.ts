@@ -1,22 +1,22 @@
-import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit';
-import { building } from '$app/environment';
-import { cameraSoftware } from '$lib/server/cameras';
-import { initializeDetector } from '$lib/server/detector-service';
-import { startTelegramReviews } from '$lib/server/telegram-service';
-import { configuration } from '$lib/server/configuration';
-import { followPresets } from '$lib/server/configuration/presets';
-import { individuals } from '$lib/server/individuals';
-import { previews } from '$lib/server/preview-pool';
-import { access, authorizeRequest } from '$lib/server/access';
-import { webLog } from '$lib/server/web-log';
-import { version } from '$lib/version';
-import { CONFIG_PATH, DATA_DIRECTORY } from '$lib/server/application-paths';
-import { negotiateLocale, SOURCE_LOCALE } from '$lib/locales';
+import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
+import { building } from '$app/env';
+import { cameraSoftware } from '#lib/server/cameras/index.ts';
+import { initializeDetector } from '#lib/server/detector-service.ts';
+import { startTelegramReviews } from '#lib/server/telegram-service.ts';
+import { configuration } from '#lib/server/configuration/index.ts';
+import { followPresets } from '#lib/server/configuration/presets.ts';
+import { individuals } from '#lib/server/individuals.ts';
+import { previews } from '#lib/server/preview-pool.ts';
+import { access, authorizeRequest } from '#lib/server/access.ts';
+import { webLog } from '#lib/server/web-log.ts';
+import { version } from '#lib/version.ts';
+import { CONFIG_PATH, DATA_DIRECTORY } from '#lib/server/application-paths.ts';
+import { negotiateLocale, SOURCE_LOCALE } from '#lib/locales.ts';
 import {
 	installationLanguage,
 	loadInstallationLanguage,
 	runInLanguage
-} from '$lib/server/request-language';
+} from '#lib/server/request-language.ts';
 
 export const init: ServerInit = async () => {
 	if (!building) {
@@ -48,7 +48,9 @@ export const init: ServerInit = async () => {
 	}
 };
 
-export const handleError: HandleServerError = ({ error, event }) => {
+export const handleError: HandleServerError = ({ error, event, kind }) => {
+	// An error with its own words for the person is an answer, not a fault.
+	if (kind === 'app') return;
 	webLog.error(
 		`Request failed: ${event.request.method} ${event.route.id ?? 'unknown route'}`,
 		error
@@ -60,11 +62,6 @@ export const handle: Handle = ({ event, resolve }) => {
 	const requested = negotiateLocale(event.request.headers.get('accept-language'));
 	const language = installationLanguage() ?? requested ?? SOURCE_LOCALE;
 	return runInLanguage({ language, requested }, async () => {
-		const disconnectSignal = event.platform?.req?.disconnectSignal;
-		if (disconnectSignal)
-			event.request = new Request(event.request, {
-				signal: AbortSignal.any([event.request.signal, disconnectSignal])
-			});
 		await authorizeRequest(event);
 		const response = await resolve(event, {
 			transformPageChunk: ({ html }) => html.replace('%lang%', language)

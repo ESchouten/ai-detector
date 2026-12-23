@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
-	import type { LiveBox } from '$lib/generated/contract.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import type { LiveBox } from '#lib/generated/contract.ts';
 	import CameraDetections, { live } from './camera-detections.svelte';
 	let {
 		id,
@@ -111,8 +111,10 @@
 				onclick={() => {
 					failed = false;
 					version += 1;
-				}}>Try again</Button
+				}}
 			>
+				Try again
+			</Button>
 		</div>
 	{/if}
 	<div

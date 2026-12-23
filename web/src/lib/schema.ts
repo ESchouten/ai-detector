@@ -1,4 +1,4 @@
-import type * as Input from './generated/config.js';
+import type * as Input from './generated/config.ts';
 import type { Locale } from './locales.ts';
 
 // The settings as this application works with them: config.json, checked and in one form. Every

@@ -1,5 +1,5 @@
 import { command, query } from '$app/server';
-import { detector, detectorStatus } from '$lib/server/detector-service';
+import { detector, detectorStatus } from '#lib/server/detector-service.ts';
 
 export const getRuntime = query(() => detectorStatus());
 

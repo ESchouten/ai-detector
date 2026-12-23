@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import type * as Monaco from 'monaco-editor';
 	import { mode } from 'mode-watcher';
-	import * as Alert from '$lib/components/ui/alert';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
 
 	let {
 		value = $bindable(''),
@@ -106,10 +106,10 @@
 <div class="flex flex-col gap-2">
 	<div bind:this={container} class="h-[min(60dvh,640px)] overflow-hidden rounded-xl border"></div>
 	{#if loadError}
-		<Alert.Root variant="destructive"
-			><Alert.Title>Editor unavailable</Alert.Title><Alert.Description
-				>{loadError}</Alert.Description
-			></Alert.Root
-		>
+		<Alert.Root variant="destructive">
+			<Alert.Title>Editor unavailable</Alert.Title><Alert.Description>
+				{loadError}
+			</Alert.Description>
+		</Alert.Root>
 	{/if}
 </div>

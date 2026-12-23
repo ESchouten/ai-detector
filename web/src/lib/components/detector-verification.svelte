@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { Sparkles } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Field from '$lib/components/ui/field';
-	import * as NativeSelect from '$lib/components/ui/native-select';
-	import { askThrough, withoutCheck } from '$lib/ai-check';
-	import type { WithId } from '$lib/configuration';
-	import type { AiConnection, DetectorConfig } from '$lib/schema';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.ts';
+	import { askThrough, withoutCheck } from '#lib/ai-check.ts';
+	import type { WithId } from '#lib/configuration.ts';
+	import type { AiConnection, DetectorConfig } from '#lib/schema.ts';
 	let {
 		detector = $bindable(),
 		connections,

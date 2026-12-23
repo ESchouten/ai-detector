@@ -130,7 +130,7 @@ public sealed class SignatureTests
         var update = await manager.CheckForUpdatesAsync();
         var file = Path.Combine(root, Pending().FileName);
         File.WriteAllBytes(file, new byte[package.Length]);
-        Assert.ThrowsAsync<OperationCanceledException>(() => manager.DownloadUpdatesAsync(update,
+        await Assert.ThrowsAsync<OperationCanceledException>(() => manager.DownloadUpdatesAsync(update,
             cancelToken: new CancellationToken(canceled: true)));
         Assert.That(downloader.Downloads, Is.Zero);
         Assert.That(File.Exists(file), Is.True);
@@ -142,7 +142,7 @@ public sealed class SignatureTests
         downloader.Package = new byte[package.Length];
         var manager = new VerifiedUpdateManager(source, Locator());
         var update = await manager.CheckForUpdatesAsync();
-        Assert.ThrowsAsync<ChecksumFailedException>(() => manager.DownloadUpdatesAsync(update));
+        await Assert.ThrowsAsync<ChecksumFailedException>(() => manager.DownloadUpdatesAsync(update));
         Assert.That(downloader.Downloads, Is.EqualTo(1));
         Assert.That(File.Exists(Path.Combine(root, Pending().FileName)), Is.False);
     }
@@ -158,7 +158,7 @@ public sealed class SignatureTests
         var manager = new VerifiedUpdateManager(restartedSource, locator);
         Assert.That(await manager.VerifyPendingUpdateAsync(), Is.EqualTo(release with { FileName = pending.FileName }));
         File.WriteAllBytes(Path.Combine(root, pending.FileName), new byte[package.Length]);
-        Assert.ThrowsAsync<ChecksumFailedException>(() => manager.VerifyPendingUpdateAsync());
+        await Assert.ThrowsAsync<ChecksumFailedException>(() => manager.VerifyPendingUpdateAsync());
         Assert.That(File.Exists(Path.Combine(root, pending.FileName)), Is.False);
     }
 
@@ -169,7 +169,7 @@ public sealed class SignatureTests
         File.WriteAllBytes(Path.Combine(root, pending.FileName), package);
         var manager = new VerifiedUpdateManager(source, Locator(pending));
         Assert.That(manager.UpdatePendingRestart, Is.Null);
-        Assert.ThrowsAsync<InvalidOperationException>(() => manager.VerifyPendingUpdateAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => manager.VerifyPendingUpdateAsync());
         await manager.DownloadUpdatesAsync(await manager.CheckForUpdatesAsync());
         Assert.That(downloader.Downloads, Is.Zero);
         Assert.That(manager.UpdatePendingRestart, Is.Not.Null);
@@ -178,14 +178,14 @@ public sealed class SignatureTests
     [TestCase("{\"Assets\":[]}")]
     [TestCase("{")]
     [TestCase("{\"payload\":\"!\",\"signature\":\"\"}")]
-    public void UnreadableCachedMetadataLeavesNoPendingUpdateAndKeepsThePackage(string metadata)
+    public async Task UnreadableCachedMetadataLeavesNoPendingUpdateAndKeepsThePackage(string metadata)
     {
         var pending = Pending();
         File.WriteAllBytes(Path.Combine(root, pending.FileName), package);
         File.WriteAllText(cache, metadata);
         var manager = new VerifiedUpdateManager(source, Locator(pending));
         Assert.That(manager.UpdatePendingRestart, Is.Null);
-        Assert.ThrowsAsync<InvalidOperationException>(() => manager.VerifyPendingUpdateAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => manager.VerifyPendingUpdateAsync());
         Assert.That(File.Exists(Path.Combine(root, pending.FileName)), Is.True);
     }
 

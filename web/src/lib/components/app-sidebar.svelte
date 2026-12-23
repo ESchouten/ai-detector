@@ -1,19 +1,19 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
+	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { ChevronRight } from '@lucide/svelte';
 	import LifeBuoyIcon from '@lucide/svelte/icons/life-buoy';
 	import BrandMark from './brand-mark.svelte';
 	import NavMain from './nav-main.svelte';
 	import StatusDot from './status-dot.svelte';
 	import ThemeToggle from './theme-toggle.svelte';
-	import type { MonitoringSummary } from '$lib/monitoring';
-	import { mainNavigation, REPOSITORY_URL } from '$lib/navigation';
-	import { version } from '$lib/version';
+	import type { MonitoringSummary } from '#lib/monitoring.ts';
+	import { mainNavigation, REPOSITORY_URL } from '#lib/navigation.ts';
+	import { version } from '#lib/version.ts';
 
 	let { summary }: { summary: MonitoringSummary } = $props();
-	const statusPage = resolve('/status');
+	const statusPage = resolve('status');
 </script>
 
 <Sidebar.Root
@@ -22,7 +22,7 @@
 >
 	<Sidebar.Header class="gap-3 p-3">
 		<a
-			href={resolve('/')}
+			href={resolve('')}
 			class="flex items-center gap-2.5 rounded-md px-1 py-1 outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
 		>
 			<BrandMark />
@@ -35,11 +35,12 @@
 		>
 			<StatusDot tone={summary.tone} />
 			<span class="flex min-w-0 flex-1 flex-col">
-				<span class="truncate text-sm leading-tight font-medium" role="status">{summary.label}</span
-				>
-				<span class="truncate text-xs text-muted-foreground"
-					>{summary.tone === 'ok' ? summary.detail : 'View monitoring status'}</span
-				>
+				<span class="truncate text-sm leading-tight font-medium" role="status">
+					{summary.label}
+				</span>
+				<span class="truncate text-xs text-muted-foreground">
+					{summary.tone === 'ok' ? summary.detail : 'View monitoring status'}
+				</span>
 			</span>
 			<ChevronRight
 				class="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"

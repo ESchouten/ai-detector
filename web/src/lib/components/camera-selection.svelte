@@ -1,15 +1,15 @@
 <script lang="ts">
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Button } from '$lib/components/ui/button';
-	import * as Field from '$lib/components/ui/field';
-	import * as Dialog from '$lib/components/ui/dialog';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { SquareDashed } from '@lucide/svelte';
 	import CameraPicture from './camera-picture.svelte';
 	import AreaOutline from './area-outline.svelte';
 	import DetectionArea from './detection-area.svelte';
-	import { plural } from '$lib/format';
-	import { withArea } from '$lib/detector-editor';
-	import type { Watched } from '$lib/schema';
+	import { plural } from '#lib/format.ts';
+	import { withArea } from '#lib/detector-editor.ts';
+	import type { Watched } from '#lib/schema.ts';
 	type Choice = { id: string; name: string };
 	let {
 		cameras,
@@ -36,15 +36,15 @@
 			<Field.Description>A camera can be watched by several detectors.</Field.Description>
 		</div>
 		{#if cameras.length > 1}
-			<Button variant="outline" size="sm" {disabled} onclick={() => select(all ? [] : cameras)}
-				>{all ? 'Clear selection' : 'Select all cameras'}</Button
-			>
+			<Button variant="outline" size="sm" {disabled} onclick={() => select(all ? [] : cameras)}>
+				{all ? 'Clear selection' : 'Select all cameras'}
+			</Button>
 		{/if}
 	</div>
 	<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 		{#each cameras as camera (camera.id)}
-			{@const checked = camera.id in watched}
-			{@const area = watched[camera.id]?.area}
+			{const checked = $derived(camera.id in watched)}
+			{const area = $derived(watched[camera.id]?.area)}
 			<div
 				class={[
 					'relative rounded-xl outline-2 outline-offset-2 transition-[outline-color]',
@@ -105,7 +105,7 @@
 >
 	<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
 		{#if editing}
-			{@const camera = editing}
+			{const camera = $derived(editing)}
 			<DetectionArea
 				{camera}
 				area={watched[camera.id].area ?? []}

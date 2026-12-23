@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { LifeBuoy } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import BrandMark from './brand-mark.svelte';
 	import LanguageMenu from './language-menu.svelte';
 	import ThemeToggle from './theme-toggle.svelte';
-	import { REPOSITORY_URL } from '$lib/navigation';
+	import { REPOSITORY_URL } from '#lib/navigation.ts';
 </script>
 
 <header class="flex h-14 items-center justify-between gap-3 border-b px-4 md:px-8">
@@ -28,21 +28,24 @@
 			<DropdownMenu.Content align="end">
 				<DropdownMenu.Group>
 					<DropdownMenu.Item>
-						{#snippet child({ props })}<a {...props} href={resolve('/devices')}
-								>Open on a phone or other computer</a
-							>{/snippet}
+						{#snippet child({ props })}
+							<a {...props} href={resolve('devices')}>Open on a phone or other computer</a>
+						{/snippet}
 					</DropdownMenu.Item>
 					<DropdownMenu.Item>
-						{#snippet child({ props })}<a {...props} href={resolve('/logs')}>Logs and diagnostics</a
-							>{/snippet}
+						{#snippet child({ props })}
+							<a {...props} href={resolve('logs')}>Logs and diagnostics</a>
+						{/snippet}
 					</DropdownMenu.Item>
 					<DropdownMenu.Item>
 						{#snippet child({ props })}<a
 								{...props}
 								href={REPOSITORY_URL}
 								target="_blank"
-								rel="noreferrer">Help on GitHub</a
-							>{/snippet}
+								rel="noreferrer"
+							>
+								Help on GitHub
+							</a>{/snippet}
 					</DropdownMenu.Item>
 				</DropdownMenu.Group>
 			</DropdownMenu.Content>

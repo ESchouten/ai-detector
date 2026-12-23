@@ -1,49 +1,50 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import CategoryDot from '$lib/components/category-dot.svelte';
+	import CategoryDot from '#lib/components/category-dot.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { Bell, BellRing, Plus } from '@lucide/svelte';
-	import CameraSelection from '$lib/components/camera-selection.svelte';
-	import ConfirmRemove from '$lib/components/confirm-remove.svelte';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import NotificationEditor from '$lib/components/notification-editor.svelte';
-	import PhoneAlarmEditor from '$lib/components/phone-alarm-editor.svelte';
-	import AiConnectionEditor from '$lib/components/ai-connection-editor.svelte';
-	import DetectorVerification from '$lib/components/detector-verification.svelte';
-	import SegmentedControl from '$lib/components/segmented-control.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Switch } from '$lib/components/ui/switch';
-	import * as Field from '$lib/components/ui/field';
-	import * as RadioGroup from '$lib/components/ui/radio-group';
-	import * as Alert from '$lib/components/ui/alert';
-	import { askThrough } from '$lib/ai-check';
-	import { alertsTo, type WithId } from '$lib/configuration';
-	import { readDraft, restoreDraft, writeDraft } from '$lib/detector-draft';
-	import { choosePreset, newDetector } from '$lib/detector-editor';
-	import { errorMessage, refresh } from '$lib/remote-calls';
-	import type { DetectorConfig } from '$lib/schema';
-	import { version } from '$lib/version';
-	import { getAlarm, getRecipients } from '$lib/remote/alerts.remote';
-	import { getConnections } from '$lib/remote/ai-connections.remote';
-	import { getCameras } from '$lib/remote/camera.remote';
+	import CameraSelection from '#lib/components/camera-selection.svelte';
+	import ConfirmRemove from '#lib/components/confirm-remove.svelte';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import NotificationEditor from '#lib/components/notification-editor.svelte';
+	import PhoneAlarmEditor from '#lib/components/phone-alarm-editor.svelte';
+	import AiConnectionEditor from '#lib/components/ai-connection-editor.svelte';
+	import DetectorVerification from '#lib/components/detector-verification.svelte';
+	import SegmentedControl from '#lib/components/segmented-control.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import { askThrough } from '#lib/ai-check.ts';
+	import { alertsTo, type WithId } from '#lib/configuration.ts';
+	import { readDraft, restoreDraft, writeDraft } from '#lib/detector-draft.ts';
+	import { choosePreset, newDetector } from '#lib/detector-editor.ts';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import type { DetectorConfig } from '#lib/schema.ts';
+	import { version } from '#lib/version.ts';
+	import { getAlarm, getRecipients } from '#lib/remote/alerts.remote.ts';
+	import { getConnections } from '#lib/remote/ai-connections.remote.ts';
+	import { getCameras } from '#lib/remote/camera.remote.ts';
 	import {
 		deleteDetector,
 		getDetectorPreset,
 		getDetectors,
 		getDetectorPresets,
 		saveDetector
-	} from '$lib/remote/detector.remote';
+	} from '#lib/remote/detector.remote.ts';
 
 	let {
 		initial,
 		onDone,
 		onCancel,
 		pending = $bindable(false)
-	}: {
+
 		/** The saved detector to edit; without one, a detector is added. */
+	}: {
 		initial?: WithId<DetectorConfig> & { identity: boolean };
 		onDone: () => Promise<void>;
 		onCancel?: () => Promise<void>;
@@ -271,7 +272,8 @@
 				<Alert.Title>Add a camera first</Alert.Title>
 				<Alert.Description>
 					A detector watches cameras you have connected.
-					<Button href={resolve('/streams/add')} variant="outline" size="sm" class="mt-2">
+
+					<Button href={resolve('streams/add')} variant="outline" size="sm" class="mt-2">
 						<Plus data-icon="inline-start" aria-hidden="true" />Add cameras
 					</Button>
 				</Alert.Description>
@@ -375,8 +377,10 @@
 						await onCancel?.();
 					}}
 					disabled={pending}
-					variant="outline">Cancel</Button
+					variant="outline"
 				>
+					Cancel
+				</Button>
 			{/if}
 		</div>
 

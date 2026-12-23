@@ -2,8 +2,8 @@
 	import { Cctv, DoorOpen } from '@lucide/svelte';
 	import { fade } from 'svelte/transition';
 	import { resolve } from '$app/paths';
-	import type { LiveBox, LiveFrame } from '$lib/generated/contract.js';
-	import { badgeHue } from '$lib/badge-colors';
+	import type { LiveBox, LiveFrame } from '#lib/generated/contract.ts';
+	import { badgeHue } from '#lib/badge-colors.ts';
 	import {
 		Facings,
 		onMap,
@@ -11,18 +11,19 @@
 		type BarnMap,
 		type Point,
 		type Whereabouts
-	} from '$lib/barn-map';
-	import { detectionBoxLabel } from '$lib/live-boxes';
+	} from '#lib/barn-map.ts';
+	import { detectionBoxLabel } from '#lib/live-boxes.ts';
 	import { live } from './camera-detections.svelte';
 	// The floor that several cameras share, seen from above, with who is where on it now.
 	let {
 		map,
 		onpill,
 		selected
+
+		/** The sighting being named; it stands out. */
 	}: {
 		map: BarnMap;
 		onpill: (box: LiveBox) => void;
-		/** The sighting being named; it stands out. */
 		selected?: string;
 	} = $props();
 	/** Everyone moves on in one go, for as long as it takes until the next. */
@@ -49,10 +50,10 @@
 						const place = onMap(view, [x * image.width, y * image.height], image, map.level);
 						return place ? [{ name, at: place.at }] : [];
 					});
-				})
-				// Two cameras may see individuals come out of one place.
+				}) // Two cameras may see individuals come out of one place.
 				.filter(({ name }, index, all) => all.findIndex((one) => one.name === name) === index);
 		}, STEP);
+
 		return () => {
 			clearInterval(timer);
 			for (const release of releases) release();
@@ -81,7 +82,7 @@
 		style:aspect-ratio="{map.width} / {map.height}"
 	>
 		<img
-			src={resolve(`/streams/maps/${map.kind}/${map.picture}`) + `?drawn=${map.drawn}`}
+			src={resolve(`streams/maps/${map.kind}/${map.picture}`) + `?drawn=${map.drawn}`}
 			alt="The floor that these cameras see, from above"
 			class="absolute inset-0 size-full opacity-70"
 		/>
@@ -92,7 +93,7 @@
 		{/each}
 		{#each map.cameras as { id, name, view } (id)}
 			<a
-				href={resolve(`/streams/${encodeURIComponent(id)}`)}
+				href={resolve(`streams/${encodeURIComponent(id)}`)}
 				class="absolute -translate-1/2"
 				style:left={across(view.x)}
 				style:top={down(view.y)}
@@ -137,10 +138,11 @@
 							aria-hidden="true"
 						>
 							{#if facing === null}
-								<circle r="0.42" />
+								<circle r="0.42"></circle>
 							{:else}
-								<ellipse cx="0.85" rx="0.34" ry="0.18" />
-								<rect x="-1.15" y="-0.4" width="1.85" height="0.8" rx="0.36" />
+								<ellipse cx="0.85" rx="0.34" ry="0.18"></ellipse>
+
+								<rect x="-1.15" y="-0.4" width="1.85" height="0.8" rx="0.36"></rect>
 							{/if}
 						</svg>
 						<span class="absolute text-xs font-bold whitespace-nowrap text-shadow-sm">{name}</span>

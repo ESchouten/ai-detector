@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import CameraAdd from '$lib/components/camera-add.svelte';
-	import PageHeader from '$lib/components/page-header.svelte';
+	import CameraAdd from '#lib/components/camera-add.svelte';
+	import PageHeader from '#lib/components/page-header.svelte';
 
-	const cameras = () => goto(resolve('/streams'));
+	const cameras = () => goto(resolve('streams'));
 </script>
 
 <section class="page-narrow">
 	<PageHeader
-		back={{ href: resolve('/streams'), label: 'Cameras' }}
+		back={{ href: resolve('streams'), label: 'Cameras' }}
 		title="Add cameras"
 		description="Choose the cameras to connect, or enter a stream URL. Keep them on the same network as this computer."
 	/>

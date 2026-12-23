@@ -1,11 +1,11 @@
 import { command, query, getRequestEvent } from '$app/server';
 import { error } from '@sveltejs/kit';
 import * as v from 'valibot';
-import { connectionInput, normalizeConnection, withIds } from '$lib/configuration';
-import { configuration } from '$lib/server/configuration';
-import { configurationAction } from '$lib/server/configuration/request';
-import { detector } from '$lib/server/detector-service';
-import { SetupError } from '$lib/server/setup-error';
+import { connectionInput, normalizeConnection, withIds } from '#lib/configuration.ts';
+import { configuration } from '#lib/server/configuration/index.ts';
+import { configurationAction } from '#lib/server/configuration/request.ts';
+import { detector } from '#lib/server/detector-service.ts';
+import { SetupError } from '#lib/server/setup-error.ts';
 
 export const getConnections = query(async () =>
 	withIds((await configuration.read()).ai_connections)

@@ -6,7 +6,7 @@ import { presetVersion } from '../../src/lib/server/configuration/followed-prese
 import { loadPresets } from '../../src/lib/server/configuration/preset-files.ts';
 import { ConfigurationStore } from '../../src/lib/server/configuration/store.ts';
 import { normalizeConfig } from '../../src/lib/configuration.ts';
-import type * as Input from '../../src/lib/generated/config.js';
+import type * as Input from '../../src/lib/generated/config.ts';
 import type { Camera, DetectorConfig } from '../../src/lib/schema.ts';
 import { temporaryDirectory } from './files.ts';
 

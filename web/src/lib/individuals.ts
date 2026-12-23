@@ -7,7 +7,7 @@ import type {
 	SightingFile,
 	SuspectSighting,
 	Tally
-} from './generated/contract.js';
+} from './generated/contract.ts';
 import type { Camera } from './schema.ts';
 
 /** A kind of individual, such as cows: what a name means belongs to its kind. */

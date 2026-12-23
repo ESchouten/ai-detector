@@ -1,5 +1,5 @@
 import timers from 'node:timers/promises';
-import type { Contract } from '../../generated/contract.js';
+import type { Contract } from '../../generated/contract.ts';
 import type { Config } from '../../schema.ts';
 import { connected } from './index.ts';
 import { Unanswered } from './provider.ts';

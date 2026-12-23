@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { plural } from '../format.ts';
-import type { Contract } from '../generated/contract.js';
+import type { Contract } from '../generated/contract.ts';
 import type { RuntimeStatus } from '../runtime.ts';
 import { normalizeConfig } from '../configuration.ts';
 import type { AiConnection, Config } from '../schema.ts';

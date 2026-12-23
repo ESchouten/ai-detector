@@ -1,14 +1,14 @@
 import { command, query } from '$app/server';
 import * as v from 'valibot';
-import { recordings as archive } from '$lib/server/recordings';
-import { configuration } from '$lib/server/configuration';
-import { individuals } from '$lib/server/individuals';
+import { recordings as archive } from '#lib/server/recordings.ts';
+import { configuration } from '#lib/server/configuration/index.ts';
+import { individuals } from '#lib/server/individuals.ts';
 import {
 	detectionFilterInput,
 	recordingPresets,
 	recordingExportInput,
 	reviewDetectionInput
-} from '$lib/detections';
+} from '#lib/detections.ts';
 
 export const reviewDetection = command(reviewDetectionInput, ({ validated, ...address }) =>
 	archive.review(address, validated, 'web')

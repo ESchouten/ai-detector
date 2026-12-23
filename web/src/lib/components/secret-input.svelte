@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Eye, EyeOff } from '@lucide/svelte';
 	import type { HTMLInputAttributes } from 'svelte/elements';
-	import * as InputGroup from '$lib/components/ui/input-group';
+	import * as InputGroup from '#lib/components/ui/input-group/index.ts';
 
 	// Passwords, keys and stream URLs with logins stay hidden until someone asks to see them.
 	let {

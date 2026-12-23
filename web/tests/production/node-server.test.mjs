@@ -22,10 +22,10 @@ const names = [
 	'setLanguage'
 ];
 const commands = {};
-for (const [id, load] of Object.entries(manifest._.remotes)) {
+for (const [id, load] of Object.entries(manifest.remotes)) {
 	const { default: remote } = await load();
 	for (const name of names) {
-		if (name in remote) commands[name] = `/${manifest.appPath}/remote/${id}/${name}`;
+		if (name in remote) commands[name] = `/${manifest.app_path}/remote/${id}/${name}`;
 	}
 }
 assert.ok(
@@ -329,7 +329,7 @@ test(
 		});
 		const remoteError = await remoteHost.json();
 		assert.equal(remoteError.type, 'error');
-		assert.equal(remoteError.status, 403);
+		assert.equal(remoteError.error.status, 403);
 		const inspected = await command(base, 'inspectInstallation', previous);
 		assert.equal(inspected.status, 200, await inspected.clone().text());
 		const summary = returned(await inspected.json());
@@ -559,7 +559,7 @@ test(
 		}
 		const unverified = await answer('saveCamera', { name: 'Pen', source });
 		assert.equal(unverified.type, 'error');
-		assert.equal(unverified.status, 400);
+		assert.equal(unverified.error.status, 400);
 		await assert.rejects(readSettings(directory), { code: 'ENOENT' });
 		async function checkCamera(source) {
 			const response = await send(base + '/camera-checks', {

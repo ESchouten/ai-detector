@@ -2,13 +2,13 @@
 	import { resolve } from '$app/paths';
 	import { beforeNavigate, refreshAll } from '$app/navigation';
 	import { Check, RotateCcw, Save } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import PageHeader from '$lib/components/page-header.svelte';
-	import * as Alert from '$lib/components/ui/alert';
-	import JsonEditor from '$lib/components/json-editor.svelte';
-	import { configurationSchema, normalizeConfig } from '$lib/configuration';
-	import { errorMessage, refresh } from '$lib/remote-calls';
-	import { getSettings, saveSettings } from '$lib/remote/settings.remote';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import PageHeader from '#lib/components/page-header.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import JsonEditor from '#lib/components/json-editor.svelte';
+	import { configurationSchema, normalizeConfig } from '#lib/configuration.ts';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { getSettings, saveSettings } from '#lib/remote/settings.remote.ts';
 
 	const initial = await getSettings();
 	let opened = $state(initial);
@@ -26,7 +26,9 @@
 		}
 	});
 	const discards = () => !dirty || window.confirm('Discard unsaved JSON changes?');
-	beforeNavigate(({ cancel, willUnload }) => {
+
+	beforeNavigate(({ cancel, willUnload, shallow, type }) => {
+		if (shallow && type === 'goto') return;
 		if (dirty && (willUnload || !discards())) cancel();
 	});
 	async function run(action: () => Promise<void>, failed: string) {
@@ -58,7 +60,7 @@
 
 <section class="page max-w-6xl">
 	<PageHeader
-		back={{ href: resolve('/settings'), label: 'Settings' }}
+		back={{ href: resolve('settings'), label: 'Settings' }}
 		title="Advanced"
 		description="Everything the presets decide for you, as JSON: thresholds, prompts, delivery and the detection engine. Changes are checked before they are saved."
 	/>

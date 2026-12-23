@@ -1,21 +1,21 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { FolderOpen, LoaderCircle } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Progress } from '$lib/components/ui/progress';
-	import * as Field from '$lib/components/ui/field';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Progress } from '#lib/components/ui/progress/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
 	import {
 		getImportStatus,
 		pickImportFolder,
 		inspectInstallation,
 		importInstallation,
 		cancelInstallationImport
-	} from '$lib/remote/installation-import.remote';
-	import type { ImportStatus } from '$lib/installation-import';
-	import { dataSize, plural } from '$lib/format';
-	import { errorMessage } from '$lib/remote-calls';
+	} from '#lib/remote/installation-import.remote.ts';
+	import type { ImportStatus } from '#lib/installation-import.ts';
+	import { dataSize, plural } from '#lib/format.ts';
+	import { errorMessage } from '#lib/remote-calls.ts';
 
 	let {
 		onComplete,
@@ -119,8 +119,10 @@
 			variant="outline"
 			onclick={() => {
 				opened = true;
-			}}>Use existing setup</Button
+			}}
 		>
+			Use existing setup
+		</Button>
 	</div>
 {:else}
 	<section aria-label="Import previous installation" class="flex w-full flex-col gap-5 text-left">
@@ -139,16 +141,18 @@
 				Choose the folder containing your old config.json, usually next to the old application.
 			</p>
 			<div class="flex flex-wrap gap-2">
-				<Button onclick={choose} disabled={busy}
-					><FolderOpen data-icon="inline-start" />Choose old folder</Button
-				>
+				<Button onclick={choose} disabled={busy}>
+					<FolderOpen data-icon="inline-start" />Choose old folder
+				</Button>
 				<Button
 					variant="outline"
 					onclick={() => {
 						manual = !manual;
 					}}
-					disabled={busy}>Enter folder path</Button
+					disabled={busy}
 				>
+					Enter folder path
+				</Button>
 			</div>
 			{#if manual}
 				<form
@@ -158,17 +162,17 @@
 					}}
 					class="flex flex-col gap-3"
 				>
-					<Field.Field
-						><Field.Label for="import-folder">Old application folder</Field.Label><Input
+					<Field.Field>
+						<Field.Label for="import-folder">Old application folder</Field.Label><Input
 							id="import-folder"
 							bind:value={folder}
 							disabled={busy}
 							required
-						/></Field.Field
-					>
-					<Button type="submit" class="self-start" disabled={busy || !folder.trim()}
-						>Find existing setup</Button
-					>
+						/>
+					</Field.Field>
+					<Button type="submit" class="self-start" disabled={busy || !folder.trim()}>
+						Find existing setup
+					</Button>
 				</form>
 			{/if}
 		{:else}
@@ -206,10 +210,10 @@
 					<details class="text-sm">
 						<summary class="cursor-pointer font-medium">Recording storage</summary>
 						<div class="mt-3 flex flex-col gap-2">
-							<label class="flex items-center gap-2"
-								><Checkbox bind:checked={keepRecordings} disabled={locked || busy} />Keep recordings
-								in their current folder</label
-							>
+							<label class="flex items-center gap-2">
+								<Checkbox bind:checked={keepRecordings} disabled={locked || busy} />Keep recordings
+								in their current folder
+							</label>
 							<p class="text-muted-foreground">
 								Saves {dataSize(summary.recordingBytes)} of copying. Keep the old folder and drive connected;
 								new recordings will also be saved there.
@@ -217,30 +221,31 @@
 						</div>
 					</details>
 				{/if}
-				<label class="flex items-center gap-2 text-sm"
-					><Checkbox bind:checked={closed} disabled={busy} />I’ve closed the previous AI Detector</label
-				>
+				<label class="flex items-center gap-2 text-sm">
+					<Checkbox bind:checked={closed} disabled={busy} />I’ve closed the previous AI Detector
+				</label>
 				<div class="flex flex-wrap gap-2">
-					<Button onclick={start} disabled={busy || !closed}
-						>{#if busy}<LoaderCircle class="animate-spin" data-icon="inline-start" />{/if}{locked
+					<Button onclick={start} disabled={busy || !closed}>
+						{#if busy}<LoaderCircle class="animate-spin" data-icon="inline-start" />{/if}{locked
 							? 'Resume import'
-							: 'Import and review setup'}</Button
-					>
+							: 'Import and review setup'}
+					</Button>
 					{#if status.canRestart !== false}<Button
 							variant="outline"
 							onclick={() => {
 								status = { phase: 'idle', copiedBytes: 0, totalBytes: 0 };
 								message = '';
 							}}
-							disabled={busy}>Choose another folder</Button
-						>{/if}
+							disabled={busy}
+						>
+							Choose another folder
+						</Button>{/if}
 				</div>
 			{/if}
 		{/if}
 		{#if message || (status.message && !copying)}<p
 				role={message || status.phase === 'failed' ? 'alert' : 'status'}
-				class="text-sm"
-				class:text-danger-foreground={Boolean(message) || status.phase === 'failed'}
+				class={['text-sm', (message || status.phase === 'failed') && 'text-danger-foreground']}
 			>
 				{message || status.message}
 			</p>{/if}
@@ -255,7 +260,9 @@
 						}
 						opened = false;
 					})}
-				disabled={busy}>{summary ? 'Cancel import' : 'Back'}</Button
-			>{/if}
+				disabled={busy}
+			>
+				{summary ? 'Cancel import' : 'Back'}
+			</Button>{/if}
 	</section>
 {/if}

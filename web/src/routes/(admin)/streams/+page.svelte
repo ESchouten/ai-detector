@@ -2,23 +2,23 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { Cctv, Plus } from '@lucide/svelte';
-	import type { LiveIdentity } from '$lib/generated/contract.js';
-	import { Button } from '$lib/components/ui/button';
-	import * as Empty from '$lib/components/ui/empty';
-	import BarnMap from '$lib/components/barn-map.svelte';
-	import CameraPicture from '$lib/components/camera-picture.svelte';
-	import FilterChips from '$lib/components/filter-chips.svelte';
-	import LiveNaming from '$lib/components/live-naming.svelte';
-	import MonitoringBanner from '$lib/components/monitoring-banner.svelte';
-	import PageHeader from '$lib/components/page-header.svelte';
-	import Pill from '$lib/components/pill.svelte';
-	import StatusDot from '$lib/components/status-dot.svelte';
-	import { plural } from '$lib/format';
-	import { cameraStatusBadge } from '$lib/monitoring';
-	import { getCameras } from '$lib/remote/camera.remote';
-	import { getDetectorPresets } from '$lib/remote/detector.remote';
-	import { getBarnMaps, getIndividualKinds, getSeenAcross } from '$lib/remote/identities.remote';
-	import { useRuntimeStatus } from '$lib/hooks/runtime-status.svelte';
+	import type { LiveIdentity } from '#lib/generated/contract.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Empty from '#lib/components/ui/empty/index.ts';
+	import BarnMap from '#lib/components/barn-map.svelte';
+	import CameraPicture from '#lib/components/camera-picture.svelte';
+	import FilterChips from '#lib/components/filter-chips.svelte';
+	import LiveNaming from '#lib/components/live-naming.svelte';
+	import MonitoringBanner from '#lib/components/monitoring-banner.svelte';
+	import PageHeader from '#lib/components/page-header.svelte';
+	import Pill from '#lib/components/pill.svelte';
+	import StatusDot from '#lib/components/status-dot.svelte';
+	import { plural } from '#lib/format.ts';
+	import { cameraStatusBadge } from '#lib/monitoring.ts';
+	import { getCameras } from '#lib/remote/camera.remote.ts';
+	import { getDetectorPresets } from '#lib/remote/detector.remote.ts';
+	import { getBarnMaps, getIndividualKinds, getSeenAcross } from '#lib/remote/identities.remote.ts';
+	import { useRuntimeStatus } from '#lib/hooks/runtime-status.svelte.ts';
 	import CameraHistory from './camera-history.svelte';
 	const cameras = $derived(await getCameras());
 	const { presets } = await getDetectorPresets();
@@ -47,7 +47,7 @@
 	<PageHeader title="Cameras">
 		{#snippet actions()}
 			{#if cameras.length}
-				<Button href={resolve('/streams/add')}>
+				<Button href={resolve('streams/add')}>
 					<Plus data-icon="inline-start" aria-hidden="true" />Add camera
 				</Button>
 			{/if}
@@ -76,14 +76,18 @@
 				</li>
 			{/each}
 			{#each cameras as camera (camera.id)}
-				{@const status = runtime.cameras.find((item) => item.id === camera.id)}
-				{@const here = seen.flatMap(({ cameras }) => cameras.filter(({ id }) => id === camera.id))}
-				{@const names = here.flatMap(({ names }) => names)}
-				{@const unnamed = here.reduce((sum, { unnamed }) => sum + unnamed, 0)}
-				{@const monitored = camera.detectors.length > 0}
-				{@const badge = monitored
-					? cameraStatusBadge(status, runtime, stale)
-					: { label: 'Live view only', tone: 'neutral' as const }}
+				{const status = $derived(runtime.cameras.find((item) => item.id === camera.id))}
+				{const here = $derived(
+					seen.flatMap(({ cameras }) => cameras.filter(({ id }) => id === camera.id))
+				)}
+				{const names = $derived(here.flatMap(({ names }) => names))}
+				{const unnamed = $derived(here.reduce((sum, { unnamed }) => sum + unnamed, 0))}
+				{const monitored = $derived(camera.detectors.length > 0)}
+				{const badge = $derived(
+					monitored
+						? cameraStatusBadge(status, runtime, stale)
+						: { label: 'Live view only', tone: 'neutral' as const }
+				)}
 				<li class="flex min-w-0 flex-col gap-2">
 					<div class="group relative">
 						<CameraPicture
@@ -115,7 +119,7 @@
 							{/snippet}
 						</CameraPicture>
 						<a
-							href={resolve(`/streams/${encodeURIComponent(camera.id)}`)}
+							href={resolve(`streams/${encodeURIComponent(camera.id)}`)}
 							class="absolute inset-0 z-10 rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/70"
 							aria-label={`Open ${camera.name}`}
 						></a>
@@ -154,7 +158,7 @@
 				</Empty.Description>
 			</Empty.Header>
 			<Empty.Content>
-				<Button href={resolve('/streams/add')}>Add your first camera</Button>
+				<Button href={resolve('streams/add')}>Add your first camera</Button>
 			</Empty.Content>
 		</Empty.Root>
 	{/if}

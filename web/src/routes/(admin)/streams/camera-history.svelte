@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { badgeHue } from '$lib/badge-colors';
-	import { axisTicks, watchedTime, type WatchState } from '$lib/camera-history';
-	import FilterChips from '$lib/components/filter-chips.svelte';
-	import { categoryName, detectionKey, type Detection } from '$lib/detections';
-	import { percent, timeOfDay, weekday } from '$lib/format';
-	import { getCameraHistory } from '$lib/remote/camera.remote';
-	import { getRecordingPresets } from '$lib/remote/detections.remote';
-	import RecordingViewer from '$lib/components/recording-viewer.svelte';
+	import { badgeHue } from '#lib/badge-colors.ts';
+	import { axisTicks, watchedTime, type WatchState } from '#lib/camera-history.ts';
+	import FilterChips from '#lib/components/filter-chips.svelte';
+	import { categoryName, detectionKey, type Detection } from '#lib/detections.ts';
+	import { percent, timeOfDay, weekday } from '#lib/format.ts';
+	import { getCameraHistory } from '#lib/remote/camera.remote.ts';
+	import { getRecordingPresets } from '#lib/remote/detections.remote.ts';
+	import RecordingViewer from '#lib/components/recording-viewer.svelte';
 
 	// When each camera was really watched, with what it recorded on the same line: a gap in the
 	// green is time nothing would have been noticed.
@@ -92,7 +92,7 @@
 
 	<ul class="flex flex-col gap-4">
 		{#each rows as row (row.id)}
-			{@const watched = watchedTime(row.stretches)}
+			{const watched = $derived(watchedTime(row.stretches))}
 			<li class="grid gap-x-4 gap-y-1.5 md:grid-cols-[11rem_minmax(0,1fr)] md:items-center">
 				<div class="flex min-w-0 items-baseline justify-between gap-3 md:flex-col md:gap-0">
 					<p class="min-w-0 truncate text-sm font-semibold">{row.name}</p>
@@ -118,7 +118,9 @@
 						></div>
 					{/each}
 					{#each shown(row.detections) as detection (detectionKey(detection))}
-						{@const label = `${moment(detection.start)} · ${categoryName(detection.type)} · ${percent(detection.confidence)}`}
+						{const label = $derived(
+							`${moment(detection.start)} · ${categoryName(detection.type)} · ${percent(detection.confidence)}`
+						)}
 						<button
 							type="button"
 							class={[

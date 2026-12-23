@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { LoaderCircle, Pause, Play, RotateCw, X } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
-	import { Button, type ButtonSize } from '$lib/components/ui/button';
-	import { useRuntimeStatus } from '$lib/hooks/runtime-status.svelte';
-	import type { MonitoringAction } from '$lib/monitoring';
-	import { errorMessage, refresh } from '$lib/remote-calls';
-	import { startDetector, stopDetector } from '$lib/remote/runtime.remote';
+	import { Button, type ButtonSize } from '#lib/components/ui/button/index.ts';
+	import { useRuntimeStatus } from '#lib/hooks/runtime-status.svelte.ts';
+	import type { MonitoringAction } from '#lib/monitoring.ts';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { startDetector, stopDetector } from '#lib/remote/runtime.remote.ts';
 
 	let {
 		action,

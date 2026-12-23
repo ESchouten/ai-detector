@@ -17,15 +17,15 @@ process.env.PORT = '0';
 await import('/app/node-server.mjs');
 const { server } = await import('/app/build/index.js');
 try {
-	if (!server.server.listening) await once(server.server, 'listening');
-	const response = await fetch(`http://127.0.0.1:${server.server.address().port}/setup`);
+	if (!server.listening) await once(server, 'listening');
+	const response = await fetch(`http://127.0.0.1:${server.address().port}/setup`);
 	assert.equal(response.status, 200, await response.text());
 	assert.match(response.headers.get('content-type'), /text\/html/);
 	console.info('Container passed: setup page, FFmpeg and detector');
 } finally {
-	server.server.closeAllConnections();
+	server.closeAllConnections();
 	await new Promise((resolve, reject) =>
-		server.server.close((error) => (error ? reject(error) : resolve()))
+		server.close((error) => (error ? reject(error) : resolve()))
 	);
 	clearTimeout(deadline);
 }

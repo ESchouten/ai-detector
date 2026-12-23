@@ -1,8 +1,8 @@
 <script lang="ts">
-	import type { LiveIdentity } from '$lib/generated/contract.js';
-	import type { Detection } from '$lib/detections';
-	import { identityLabel } from '$lib/live-boxes';
-	import { getSighting } from '$lib/remote/identities.remote';
+	import type { LiveIdentity } from '#lib/generated/contract.ts';
+	import type { Detection } from '#lib/detections.ts';
+	import { identityLabel } from '#lib/live-boxes.ts';
+	import { getSighting } from '#lib/remote/identities.remote.ts';
 	import LiveNaming from './live-naming.svelte';
 	import SightingPicture from './sighting-picture.svelte';
 

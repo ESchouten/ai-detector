@@ -28,7 +28,7 @@ jobs:
         # GitHub often has no Mac free. Until that is better, these run on a Mac by hand.
         exclude: [{ os: macos-latest }]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-web
       - name: Static checks
         if: runner.os == 'Linux'

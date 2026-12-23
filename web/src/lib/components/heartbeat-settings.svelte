@@ -2,14 +2,14 @@
 	import { HeartPulse } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import * as v from 'valibot';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import * as Alert from '$lib/components/ui/alert';
-	import * as Field from '$lib/components/ui/field';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
 	import SecretInput from './secret-input.svelte';
-	import { heartbeatInput } from '$lib/configuration';
-	import { errorMessage, refresh } from '$lib/remote-calls';
-	import { getHeartbeat, saveHeartbeat } from '$lib/remote/settings.remote';
+	import { heartbeatInput } from '#lib/configuration.ts';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { getHeartbeat, saveHeartbeat } from '#lib/remote/settings.remote.ts';
 
 	// An outside service notices when this computer stops: the detector calls it while it runs.
 	const saved = $derived(await getHeartbeat());

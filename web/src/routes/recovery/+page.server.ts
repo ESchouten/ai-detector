@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { configuration } from '$lib/server/configuration';
-import { detector } from '$lib/server/detector-service';
-import { webLog } from '$lib/server/web-log';
+import { configuration } from '#lib/server/configuration/index.ts';
+import { detector } from '#lib/server/detector-service.ts';
+import { webLog } from '#lib/server/web-log.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {

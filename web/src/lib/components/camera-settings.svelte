@@ -1,29 +1,29 @@
 <script lang="ts">
-	import { errorMessage, refresh } from '$lib/remote-calls';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
 	import { onDestroy, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import * as Field from '$lib/components/ui/field';
-	import * as Alert from '$lib/components/ui/alert';
-	import * as NativeSelect from '$lib/components/ui/native-select';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.ts';
 	import CameraDiscovery from './camera-discovery.svelte';
 	import CameraPicture from './camera-picture.svelte';
 	import ConfirmRemove from './confirm-remove.svelte';
 	import Pill from './pill.svelte';
 	import CameraConnectionFields from './camera-connection-fields.svelte';
-	import type { WithId } from '$lib/configuration';
-	import type { Camera } from '$lib/schema';
-	import { cameraUsername, checkCameraPicture } from '$lib/cameras';
+	import type { WithId } from '#lib/configuration.ts';
+	import type { Camera } from '#lib/schema.ts';
+	import { cameraUsername, checkCameraPicture } from '#lib/cameras.ts';
 	import {
 		discoverCameras,
 		getCameraConnection,
 		getCameras,
 		removeCamera,
 		saveCamera
-	} from '$lib/remote/camera.remote';
-	import { getDetectors } from '$lib/remote/detector.remote';
+	} from '#lib/remote/camera.remote.ts';
+	import { getDetectors } from '#lib/remote/detector.remote.ts';
 
 	// Rename, reconnect or remove one saved camera. Its detectors are chosen under Detectors.
 	let {
@@ -100,8 +100,14 @@
 			const connection = await getCameraConnection(
 				manualAddress
 					? { streamUri }
-					: { address, username, password, ...(profileToken ? { profileToken } : {}) }
+					: {
+							address,
+							username,
+							password,
+							...(profileToken ? { profileToken } : {})
+						}
 			);
+
 			controller.signal.throwIfAborted();
 			profiles = connection.profiles;
 			onvif = connection.onvif;
@@ -109,7 +115,7 @@
 			check = await checkCameraPicture(
 				connection.source,
 				controller.signal,
-				resolve('/camera-checks')
+				resolve('camera-checks')
 			);
 			source = check.source;
 		} catch (cause) {
@@ -251,8 +257,10 @@
 						size="sm"
 						class="self-start"
 						disabled={checking || saving}
-						onclick={connectionChangedInput}>Choose camera channel again</Button
+						onclick={connectionChangedInput}
 					>
+						Choose camera channel again
+					</Button>
 				{/if}
 			</div>
 		{/if}
@@ -281,8 +289,10 @@
 						changingConnection = false;
 						source = initial.source;
 						invalidateCheck();
-					}}>Keep current connection</Button
+					}}
 				>
+					Keep current connection
+				</Button>
 			{:else}
 				<Button type="submit" disabled={checking || saving || !canSave}>
 					{checking ? 'Connecting…' : saving ? 'Saving…' : 'Save changes'}
@@ -296,8 +306,10 @@
 							invalidateCheck();
 							manualAddress = !initial.onvif;
 							if (!candidates.length) void find();
-						}}>Change connection</Button
+						}}
 					>
+						Change connection
+					</Button>
 					<Button variant="outline" disabled={saving} onclick={onDone}>Cancel</Button>
 				{/if}
 			{/if}

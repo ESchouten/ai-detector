@@ -27,11 +27,30 @@ export interface NavItem {
 /** The sidebar and the phone's tabs: what people open every day, and Settings for the rest. */
 export function mainNavigation(): NavItem[] {
 	return [
-		{ title: 'Recordings', href: resolve('/detections'), icon: FilmIcon },
-		{ title: 'Cameras', href: resolve('/streams'), icon: CctvIcon },
-		{ title: 'Detectors', href: resolve('/detectors'), icon: ScanSearchIcon },
-		{ title: 'Identities', href: resolve('/identities'), icon: ScanFaceIcon },
-		{ title: 'Settings', href: resolve('/settings'), icon: SettingsIcon, area: 'settings' }
+		{
+			title: 'Recordings',
+			href: resolve('detections'),
+			icon: FilmIcon
+		},
+		{ title: 'Cameras', href: resolve('streams'), icon: CctvIcon },
+		{
+			title: 'Detectors',
+			href: resolve('detectors'),
+			icon: ScanSearchIcon
+		},
+
+		{
+			title: 'Identities',
+			href: resolve('identities'),
+			icon: ScanFaceIcon
+		},
+
+		{
+			title: 'Settings',
+			href: resolve('settings'),
+			icon: SettingsIcon,
+			area: 'settings'
+		}
 	];
 }
 
@@ -40,31 +59,31 @@ export function settingsNavigation(): NavItem[] {
 	return [
 		{
 			title: 'Alerts',
-			href: resolve('/notifications'),
+			href: resolve('notifications'),
 			icon: BellIcon,
 			description: 'A message with the footage, a loud alarm on your phone, or both.'
 		},
 		{
 			title: 'AI check',
-			href: resolve('/validator'),
+			href: resolve('validator'),
 			icon: SparklesIcon,
 			description: 'Let AI double-check detections before an alert is sent.'
 		},
 		{
 			title: 'Devices',
-			href: resolve('/devices'),
+			href: resolve('devices'),
 			icon: SmartphoneIcon,
 			description: 'Phones and computers that can open this dashboard.'
 		},
 		{
 			title: 'Storage',
-			href: resolve('/storage'),
+			href: resolve('storage'),
 			icon: HardDriveIcon,
 			description: 'Free space and old recordings.'
 		},
 		{
 			title: 'Advanced',
-			href: resolve('/advanced'),
+			href: resolve('advanced'),
 			icon: BracesIcon,
 			description: 'Edit thresholds, prompts and the detection engine as JSON.'
 		}
@@ -74,7 +93,7 @@ export function settingsNavigation(): NavItem[] {
 export function logsNavigation(): NavItem {
 	return {
 		title: 'Logs',
-		href: resolve('/logs'),
+		href: resolve('logs'),
 		icon: ScrollTextIcon,
 		description: 'Recent activity and a diagnostics download for support.'
 	};

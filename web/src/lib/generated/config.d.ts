@@ -34,9 +34,11 @@ export interface Config {
 	};
 	providers?: ProvidersConfig;
 	/**
-	 * Follow the individuals on the cameras of every detector that tracks and outlines them, and say who each is.
+	 * Per kind of individual, such as cow, how to follow those on the cameras of every detector that tracks and outlines them, and say who each is. A name belongs to a kind: cow 412 is not goat 412.
 	 */
-	individuals?: IndividualsConfig | null;
+	individuals?: {
+		[k: string]: IndividualsConfig;
+	};
 	onnx?: OnnxConfig;
 	health?: HealthcheckConfig | null;
 }
@@ -356,22 +358,22 @@ export interface AiConnectionConfig {
 	};
 }
 /**
- * What says who an individual is at the places marked on a camera (`exits`).
+ * What else knows the individuals, such as who is at the places marked on a camera (`exits`). It takes the web application.
  */
 export interface ProvidersConfig {
 	agrigate?: AgrigateConfig | null;
 }
 /**
- * Agrigate's farm service, which reads who is at a place from the farm's
- * own systems, such as its milking robots.
+ * Agrigate, which reads who is at a place from a farm's own systems, such
+ * as its milking robots, and knows the cows of its herd.
  */
 export interface AgrigateConfig {
 	/**
-	 * Where the farm service answers.
+	 * Where it answers.
 	 */
-	url?: string;
+	url: string;
 	/**
-	 * The farm service's token, when it asks for one.
+	 * Its token, when it asks for one.
 	 */
 	token?: string | null;
 }

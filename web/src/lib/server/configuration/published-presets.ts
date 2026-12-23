@@ -65,8 +65,7 @@ export function withPublished(
 }
 
 /** Every model address or file an `individuals` block can reference. */
-export function identityModels(individuals: IndividualsConfig | null | undefined): string[] {
-	if (!individuals) return [];
+export function identityModels(individuals: IndividualsConfig): string[] {
 	const models = [
 		individuals.model,
 		individuals.pictures.model,

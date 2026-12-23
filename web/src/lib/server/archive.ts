@@ -24,13 +24,15 @@ class ArchiveDataError extends Error {}
 
 const REVIEW_READS = 32;
 
-export type IndividualNameLookup = (sighting: string) => string | null | undefined;
+/** What an individual of a recording is called now, as `IndividualsFolders` tells. */
+export type IndividualNameLookup = (
+	individual: Pick<IndividualMetadata, 'kind' | 'sighting'>
+) => string | null | undefined;
 
 interface CachedSummary {
 	checked: number;
 	review: ManualReview | null;
 	individuals: IndividualMetadata[];
-	dinoChecked: boolean;
 }
 
 /** A recording's metadata as the contract has it, or nothing when it is damaged. */
@@ -39,16 +41,6 @@ function understood(metadata: unknown): EventMetadata | undefined {
 		return checked('recording', metadata);
 	} catch (error) {
 		if (error instanceof ContractError) return undefined;
-		throw error;
-	}
-}
-
-// Keep damaged files available for export, but never trust their labels for training.
-export function exportedMetadata(content: string | undefined): EventMetadata | undefined {
-	try {
-		return content === undefined ? undefined : understood(JSON.parse(content));
-	} catch (error) {
-		if (error instanceof SyntaxError) return undefined;
 		throw error;
 	}
 }
@@ -78,8 +70,6 @@ export interface ArchiveLocation {
 	archiveStage: Stage;
 	timestamp: string;
 	review: ManualReview | null;
-	/** Whether the local DINO check looked at the event. */
-	dinoChecked: boolean;
 }
 
 export class DetectionArchive {
@@ -146,10 +136,10 @@ export class DetectionArchive {
 	}
 
 	async page(
-		{ type, stage, individual, offset, limit }: DetectionFilter,
+		{ offset, limit, ...filter }: DetectionFilter,
 		nameOf?: IndividualNameLookup
 	): Promise<DetectionPage> {
-		const locations = await this.locations({ type, stage, individual }, nameOf);
+		const locations = await this.locations(filter, nameOf);
 		const items: Detection[] = [];
 		let nextOffset = offset;
 		while (items.length < limit && nextOffset < locations.length) {
@@ -173,7 +163,9 @@ export class DetectionArchive {
 		type,
 		from,
 		to
-	}: Omit<RecordingExportFilter, 'stage' | 'individual'> = {}): Promise<RecordingAddress[]> {
+	}: Omit<RecordingExportFilter, 'stage' | 'individual' | 'kind'> = {}): Promise<
+		RecordingAddress[]
+	> {
 		if (type !== undefined && !isArchiveSegment(type))
 			throw new ArchivePathError('Invalid category.');
 		const types = type ? [type] : await this.types();
@@ -200,7 +192,7 @@ export class DetectionArchive {
 	}
 
 	async locations(
-		{ stage, individual, ...filter }: RecordingExportFilter,
+		{ stage, individual, kind, ...filter }: RecordingExportFilter,
 		nameOf?: IndividualNameLookup
 	): Promise<ArchiveLocation[]> {
 		const addresses = await this.addresses(filter);
@@ -225,17 +217,13 @@ export class DetectionArchive {
 				if (
 					individual &&
 					!individuals.some((item) => {
-						const resolved = nameOf ? nameOf(item.sighting) : undefined;
+						if (kind && item.kind !== kind) return false;
+						const resolved = nameOf?.(item);
 						return (resolved === undefined ? item.name : resolved) === individual;
 					})
 				)
 					continue;
-				locations.push({
-					...address,
-					stage: effectiveStage,
-					review,
-					dinoChecked: summary.dinoChecked
-				});
+				locations.push({ ...address, stage: effectiveStage, review });
 			}
 		}
 		return locations;
@@ -262,7 +250,7 @@ export class DetectionArchive {
 		return items;
 	}
 
-	private async read(location: Omit<ArchiveLocation, 'dinoChecked'>): Promise<Detection> {
+	private async read(location: ArchiveLocation): Promise<Detection> {
 		const metadata = checked('recording', (await this.metadataFile(location)).metadata);
 		this.eventIds.set(detectionKey(location), metadata.event_id);
 		this.warnings.delete(detectionKey(location));
@@ -281,13 +269,11 @@ export class DetectionArchive {
 		const summary: CachedSummary = {
 			checked: Date.now(),
 			review: null,
-			individuals: [],
-			dinoChecked: false
+			individuals: []
 		};
 		try {
 			const { metadata } = await this.readMetadata(address);
 			summary.review = savedReview(metadata);
-			summary.dinoChecked = !!metadata.dino;
 			summary.individuals = understood(metadata)?.individuals ?? [];
 		} catch (error) {
 			if (!(

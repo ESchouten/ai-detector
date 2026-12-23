@@ -1,12 +1,12 @@
-from contextlib import ExitStack, nullcontext
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
-from aidetector import following
+from aidetector.adapters.individuals.outside import OutsideSystems
 from aidetector.adapters.individuals.places import ProviderPlace
 from aidetector.configuration.individuals import DepartureConfig, IndividualsConfig
 from aidetector.configuration.settings import Config
 from aidetector.contract.individuals import Finding
+from aidetector.following import open_places
 from tests.support.individuals import cow
 
 START = datetime(2026, 10, 1, 12, 0, 0)
@@ -35,7 +35,7 @@ class Robot:
         self.said = [(at(second), name) for second, name in named]
         self.visits = [(at(start), at(end)) for start, end in visits]
         self.out = [
-            (at(entry[0]), entry[1], entry[2] if len(entry) == 3 else "visitEnded")
+            (at(entry[0]), entry[1], entry[2] if len(entry) == 3 else "visit_ended")
             for entry in out
         ]
 
@@ -123,17 +123,17 @@ def test_a_track_that_comes_out_before_the_place_says_so_waits_for_its_word():
     place = ProviderPlace("Robot 1", robot, RULES, EXIT)
     # The place has read 73 and has not let her out yet: that names nobody.
     assert walk(place, [{1: COMING}] * 5, start=3) == {}
-    robot.out.append((at(8), "73", "visitEnded"))
+    robot.out.append((at(8), "73", "visit_ended"))
     assert walk(place, [{1: COMING}] * 3, start=8) == {1: (8, "73")}
     # One that came out within early_max (20 s) before the let-out still gets it.
     robot.said.append((at(15), "15"))
     assert walk(place, [{4: COMING}] * 13, start=16) == {}
-    robot.out.append((at(29), "15", "visitEnded"))
+    robot.out.append((at(29), "15", "visit_ended"))
     assert walk(place, [{4: COMING}] * 2, start=29) == {4: (29, "15")}
     # One that came out longer before the place lets the next out is not her.
     robot.said.append((at(40), "412"))
     assert walk(place, [{2: COMING}] * 22, start=41) == {}
-    robot.out.append((at(63), "412", "visitEnded"))
+    robot.out.append((at(63), "412", "visit_ended"))
     assert walk(place, [{2: COMING}] * 3, start=63) == {}
     assert walk(place, [{3: COMING}] * 3, start=66) == {3: (68, "412")}
 
@@ -160,10 +160,10 @@ def test_a_place_tells_how_many_it_let_out_and_how_many_of_them_got_the_name():
     assert place.tally() == (1, 1)
     # 412 is let out as well, and the camera first sees her elsewhere: she
     # counts once the place lets out the next.
-    robot.out.append((at(25), "412", "visitEnded"))
+    robot.out.append((at(25), "412", "visit_ended"))
     assert walk(place, [{2: OUTSIDE}] * 5, start=26) == {}
     assert place.tally() == (1, 1)
-    robot.out.append((at(40), "87", "visitEnded"))
+    robot.out.append((at(40), "87", "visit_ended"))
     assert place.tally() == (2, 1)
     # What the provider no longer remembers is not counted either.
     robot.out = robot.out[2:]
@@ -195,7 +195,7 @@ def test_latest_waiting_track_over_the_exit_claims_a_new_let_out_first():
     # Track 1 appeared 12 s before the let-out, track 2 appeared 4 s before.
     assert walk(place, [{1: COMING}] * 8, start=3) == {}
     assert walk(place, [{1: COMING, 2: COMING}] * 4, start=11) == {}
-    robot.out.append((at(15), "45", "visitEnded"))
+    robot.out.append((at(15), "45", "visit_ended"))
     assert walk(place, [{1: COMING, 2: COMING}] * 2, start=15) == {2: (15, "45")}
 
 
@@ -226,7 +226,7 @@ def test_a_track_still_over_the_exit_is_whom_the_place_refuses_again():
 def test_only_the_same_cow_refused_again_soon_takes_a_name_back():
     for second, name, kind in (
         (30, "73", "refused"),
-        (30, "61", "visitEnded"),
+        (30, "61", "visit_ended"),
         (75, "61", "refused"),
     ):
         robot = Robot(out=[(10, "61", "refused")])
@@ -269,19 +269,19 @@ def test_one_that_was_at_another_watched_place_since_is_not_who_comes_out():
         place = ProviderPlace("Robot 1", Robots(out, said), RULES, EXIT, others=others)
         return walk(place, [{1: COMING}] * 7, start=start)
 
-    ended = [(10, "80", "visitEnded")]
+    ended = [(10, "80", "visit_ended")]
     # She left the other since, or it named her; then it is the next that
     # comes out, if one does soon.
-    other = [(25, "80", "refused"), (30, "12", "visitEnded")]
+    other = [(25, "80", "refused"), (30, "12", "visit_ended")]
     assert named({"Robot 1": ended, "Robot 2": other}, start=40) == {}
-    following = [*ended, (24, "73", "visitEnded")]
+    following = [*ended, (24, "73", "visit_ended")]
     assert named({"Robot 1": following}, {"Robot 2": [(20, "80")]}) == {1: (22, "73")}
 
     # Not when the other let her out before, or later than she came out here,
     # nor when it is no place that is watched.
-    around = [(10, "80", "refused"), (15, "12", "visitEnded"), (25, "80", "refused")]
+    around = [(10, "80", "refused"), (15, "12", "visit_ended"), (25, "80", "refused")]
     assert named({"Robot 1": ended, "Robot 2": around}) == {1: (22, "80")}
-    twin = {"Robot 1": ended, "Melkrobot 1": [(15, "80", "visitEnded")]}
+    twin = {"Robot 1": ended, "Melkrobot 1": [(15, "80", "visit_ended")]}
     assert named(twin) == {1: (22, "80")}
 
 
@@ -307,24 +307,19 @@ def test_it_is_a_tracks_outline_that_comes_over_the_exit():
     assert named([miss] * 13 + [hit] * 4, away) == {}
 
 
-def test_places_are_opened_on_the_cameras_they_are_marked_on(monkeypatch, tmp_path):
+CONNECTED = {"agrigate": {"url": "http://localhost:8099"}}
+
+
+def test_places_are_opened_on_the_cameras_they_are_marked_on(tmp_path):
     kept = {
         "cam-1": {"Robot 1": Finding(exit=(0.4, 0.4))},
         "cam-2": {"Robot 2": Finding(exit=(0.6, 0.2))},
     }
 
-    class Farm(Robots):
-        def __init__(self, _settings, directory):
-            super().__init__({})
-            assert directory == tmp_path
+    register = SimpleNamespace(findings=lambda: kept, kind="cow")
+    outside = OutsideSystems(tmp_path)
 
-        def following(self):
-            return nullcontext()
-
-    monkeypatch.setattr(following, "Agrigate", Farm)
-    register = SimpleNamespace(findings=lambda: kept, directory=tmp_path)
-
-    def opened(exits):
+    def opened(exits, outside=outside, providers=CONNECTED):
         config = Config.model_validate(
             {
                 "cameras": {
@@ -334,20 +329,18 @@ def test_places_are_opened_on_the_cameras_they_are_marked_on(monkeypatch, tmp_pa
                     for camera, source in (("cam-1", "0"), ("cam-2", "1"))
                 },
                 "detectors": {"people": {"cameras": {"cam-1": {}}}},
-                "providers": {"agrigate": {}},
+                "providers": providers,
             }
         )
         rules = IndividualsConfig(**cow())
-        with ExitStack() as stack:
-            places = following.open_places(config, rules, register, stack)
-            return {
-                camera: [
-                    # Whether its exit is still to be found.
-                    (place.name, place.exit, place.finding is not None)
-                    for place in places(camera)
-                ]
-                for camera in ("cam-1", "cam-2")
-            }
+        return {
+            camera: [
+                # Whether its exit is still to be found.
+                (place.name, place.exit, place.finding is not None)
+                for place in open_places(camera, config, rules, register, outside)
+            ]
+            for camera in ("cam-1", "cam-2")
+        }
 
     assert opened({}) == {"cam-1": [], "cam-2": []}
     exits = {
@@ -358,6 +351,9 @@ def test_places_are_opened_on_the_cameras_they_are_marked_on(monkeypatch, tmp_pa
         "cam-1": [("Robot 1", (0.4, 0.4), False), ("Robot 2", None, True)],
         "cam-2": [("Robot 1", (0.7, 0.3), False)],
     }
+    # Nobody says who is there without the application, or once it is turned off.
+    nobody = {"cam-1": [], "cam-2": []}
+    assert opened(exits, outside=None) == opened(exits, providers={}) == nobody
 
 
 def test_unnamed_departure_blocks_earlier_and_later_namings_and_breaks_refusal():
@@ -365,11 +361,11 @@ def test_unnamed_departure_blocks_earlier_and_later_namings_and_breaks_refusal()
     # earlier named let-out (73) and also blocks a later named let-out (88).
     robot = Robot(
         out=[
-            (10, "73", "visitEnded"),
-            (129, "", "visitEnded"),
-            (135, "88", "visitEnded"),
-            (150, "", "visitEnded"),
-            (160, "91", "visitEnded"),
+            (10, "73", "visit_ended"),
+            (129, "", "visit_ended"),
+            (135, "88", "visit_ended"),
+            (150, "", "visit_ended"),
+            (160, "91", "visit_ended"),
         ]
     )
     place = ProviderPlace("Robot 1", robot, RULES, EXIT)
@@ -382,14 +378,14 @@ def test_unnamed_departure_blocks_earlier_and_later_namings_and_breaks_refusal()
 
     # An unnamed departure arriving shortly after `came` (within early_max)
     # terminates waiting so a later named cow cannot steal the track.
-    after_robot = Robot(out=[(12, "", "visitEnded"), (16, "99", "visitEnded")])
+    after_robot = Robot(out=[(12, "", "visit_ended"), (16, "99", "visit_ended")])
     after_place = ProviderPlace("Robot 1", after_robot, RULES, EXIT)
     assert walk(after_place, [{1: COMING}] * 10, start=10) == {}
 
     # An unnamed departure between two refusals of the same cow breaks the
     # repeated-refusal cancellation chain.
     chain_robot = Robot(
-        out=[(10, "61", "refused"), (20, "", "visitEnded"), (30, "61", "refused")]
+        out=[(10, "61", "refused"), (20, "", "visit_ended"), (30, "61", "refused")]
     )
     chain_place = ProviderPlace("Robot 1", chain_robot, RULES, EXIT)
     assert walk(chain_place, [{1: COMING}] * 4, start=10) == {1: (12, "61")}

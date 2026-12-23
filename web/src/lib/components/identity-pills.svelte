@@ -1,14 +1,13 @@
 <script lang="ts">
 	import { Check } from '@lucide/svelte';
-	import type { LiveBox } from '$lib/generated/contract.js';
+	import type { LiveBox, LiveFrame } from '$lib/generated/contract.js';
 	import {
 		detectionBoxLabel,
 		identityNames,
 		isIndividual,
 		nameOnLeft,
-		pictureFit,
-		type LivePreviewFrame
-	} from '$lib/live-preview';
+		pictureFit
+	} from '$lib/live-boxes';
 	// The individuals the detector follows, as it draws them on the pictures it sends: a dot on
 	// each, and a line from it to its name once it has one or resembles someone.
 	let {
@@ -19,7 +18,7 @@
 		naming,
 		selected
 	}: {
-		frame: LivePreviewFrame;
+		frame: LiveFrame;
 		/** The overlay's size; the picture is fitted inside it. */
 		width: number;
 		height: number;

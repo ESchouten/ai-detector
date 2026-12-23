@@ -2,7 +2,7 @@
 
 The Python detector reads cameras or recorded media, groups YOLO observations into events, can compare them with local reviews or verify them with a vision language model, and delivers them to disk, Telegram or HTTP endpoints.
 
-Most people use it through the [complete application](../README.md). This guide is for running it by itself and for working on it. Read [MIGRATION.md](MIGRATION.md) before replacing an existing installation.
+Most people use it through the [complete application](../README.md). This guide is for running it by itself and for working on it. Coming from version 1.0, read [MIGRATION.md](MIGRATION.md).
 
 ## Run it
 
@@ -29,14 +29,13 @@ Install exactly one runtime extra per environment. They share the `onnxruntime` 
 | `--init-config` | Writes a template; refuses to overwrite a file. A normal run never creates or repairs configuration. |
 | `--check-config` | Validates fields, bounds and source syntax without loading models, opening sources or making requests. |
 | `--config FILE --data-dir FOLDER` | Keeps runtime data apart from the program. Relative input and model paths resolve against the configuration's folder; the data folder defaults to it and holds `detections/`, `models/` and `logs/`. |
-| `--live-preview` | Publishes the detection boxes of the latest analyzed picture for the web application, which must share the data folder. See the [protocol](ARCHITECTURE.md#live-analyzed-pictures). |
 | `--test-vlm FILE` | Checks a verifier connection with generated media, without starting detection. |
-| `--control-stdin` | Stops gracefully on a line `stop` or on EOF from the parent. |
+| `--managed` | Exchanges [messages](ARCHITECTURE.md#the-connection-with-the-application) with the program that starts it: status and live pictures on the output, commands on the input, whose end stops it. |
 | `--log-level` | `WARNING` hides routine activity; `DEBUG` adds per-batch details. |
 
 **Executables and Docker.** [Releases](https://github.com/ESchouten/ai-detector/releases) carry the application installers, and the detector inside them takes the same flags; `--version` reports the build and runtime type. The [container image](../README.md#docker) holds the detector together with the web application that starts it; `docker run --rm IMAGE python3 -m aidetector …` runs the detector by itself from `/data`. A package that passes its smoke test has not shown that every GPU provider works on every machine.
 
-**Jetson.** The ARM64 image is for Orin and Thor with JetPack 7.2. See [Jetson](MIGRATION.md#jetson) for what has been checked on that hardware and for JetPack 6 hosts.
+**Jetson.** The ARM64 image is for Orin and Thor with JetPack 7.2; JetPack 6 is not supported. It starts on PyTorch on the GPU and prepares TensorRT engines before monitoring starts, because building one beside a running detector takes more memory than an Orin has. On an Orin Nano with one RTSP camera, the engine of a YOLO26m model took about twenty minutes to build, and then about 16 ms per frame where PyTorch takes 45 ms. A Thor is untested.
 
 **Stopping and exit codes.** Ctrl+C or SIGTERM stops acquisition, flushes eligible events and drains accepted deliveries. Exit `0` is success or a graceful stop, `1` an application, verification or delivery failure, and `2` a configuration error. The detector does not restart itself.
 
@@ -154,7 +153,7 @@ Every exporter accepts `confidence`, `crop_padding` (`0.1`) and `export_rejected
 
 **Phone alarm.** `"alarm": true` rings the phones that listen to the ntfy topic in `alarm.topic`, with a picture of the event.
 
-**Webhook.** Needs `url`; defaults to `method: "POST"` and `data_type: "binary"` (form fields and files), with `base64` (JSON), `none` and `file` (the first chosen picture or video as the whole body, or `body` without one) as alternatives. `headers` adds headers, `token` becomes the `Authorization` value, `body` replaces the generated content, and `data_max` limits each attachment. Payloads carry `confidence`, `timestamp`, `duration` and `validated`.
+**Webhook.** Needs `url`; defaults to `method: "POST"` and `data_type: "binary"` (form fields and files), with `base64` (JSON), `none` and `file` (the first chosen picture or video as the whole body, or `body` without one) as alternatives. `headers` adds headers, `token` becomes the `Authorization` value, `body` replaces the generated content, and `data_max` limits each attachment. The payload is what `metadata.json` of a recording says: among others `event_id`, `detector`, `camera`, `confidence`, `timestamp`, `start`, `duration`, `validated` and the `individuals` with their `kind` and `name`; [contract.schema.json](../config/contract.schema.json) describes it. In a form, lists and objects are JSON.
 
 | Field | Telegram | Webhook |
 | --- | --- | --- |
@@ -167,7 +166,7 @@ Every exporter accepts `confidence`, `crop_padding` (`0.1`) and `export_rejected
 
 ### Individuals
 
-`individuals` says who each tracked individual is, such as a cow, in every detector that has `yolo.tracking` on and a segmentation model (`"task": "segment"`). It is off without it. An [identity preset](../config/README.md#identity-presets) fills it in: [cow.json](../config/identity/cow.json) states every number, and the [schema](../config/config.schema.json) says what each means.
+`individuals` says who each tracked individual is, in every detector that has `yolo.tracking` on and a segmentation model (`"task": "segment"`). It holds one part per kind of individual, under an ID such as `cow`: each kind has its own models, names and folder, and a name belongs to its kind. Nobody is followed without it. An [identity preset](../config/README.md#identity-presets) fills it in: [cow.json](../config/identity/cow.json) states every number, and the [schema](../config/config.schema.json) says what each means.
 
 | Field | Default | Meaning |
 | --- | --- | --- |
@@ -179,14 +178,14 @@ Every exporter accepts `confidence`, `crop_padding` (`0.1`) and `export_rejected
 | `places` | none | When an individual has come out of a place, and how the point where it does is found; required for places |
 | `readers` | none | Readers of the name an individual carries on itself, such as the number on its ear tag, each under a name of its own |
 
-What depends on the installation stands beside it: `providers.agrigate` has the address and token of [Agrigate](https://github.com/ESchouten/agrigate)'s farm service, which knows who is at a place such as a milking robot and whose clock has to agree with this computer's; a camera's `exits` says where individuals come out of each place in its picture, and its `readers` which readers read it.
+What depends on the installation stands beside it: a camera's `exits` says where individuals come out of each place in its picture, such as a milking robot, and its `readers` which readers read it. Who is at a place comes from the application, which asks the systems in `providers`: `providers.agrigate` has the address and token of [Agrigate](https://github.com/ESchouten/agrigate) 2.0 or newer, whose clock has to agree with this computer's. A detector run by itself gets no names from places.
 
-- A track is saved as a sighting a few seconds after it appears, under `individuals/sightings/` in the data folder. People name sightings in the web application, on the live picture, a recording or the Identities page. Sightings without a name go after half an hour, unless a recording shows them.
+- A track is saved as a sighting a few seconds after it appears, under `individuals/<kind>/sightings/` in the data folder. People name sightings in the web application, on the live picture, a recording or the Identities page. Sightings without a name go after half an hour, unless a recording shows them.
 - An individual that comes by a name, from a person, a place or a reader, is followed for two minutes, and the pictures that differ from those already kept under the name are kept. A person's name stands above the others.
 - Recognition starts by itself once two individuals are named on two days, the least from which the installation can check its own threshold. Until then, and for an individual it is not sure of, it only suggests names.
 - Alerts show `412` for a known individual and `412, 233 or 87?` for suggestions. `metadata.json` lists them under `individuals`, or the reason there are none under `individuals_error`. A detector that follows nobody itself, such as one that finds a mounting, gets the individuals inside its boxes from a detector that does on the same camera.
 - A place's exit is a point, `"exits": {"agrigate": {"Robot 1": [0.45, 0.4]}}` as fractions of the picture's width and height, or `"auto"` to find it from where individuals are first seen when the place lets one out. Only the places listed for a camera are watched there.
-- A reader needs individuals close by: a tag about 40 pixels high, its digits about 11. It reads the camera's own picture, not the one shrunk to `detection.frames_width`. `pattern` says what a name looks like; with Agrigate a read only counts when one animal of the herd carries it, as its work number or the end of its life number. The Cow presets have a reader of ear tags, `ear-tag`, that reads no camera until one is switched on on the Identities page.
+- A reader needs individuals close by: a tag about 40 pixels high, its digits about 11. It reads the camera's own picture, not the one shrunk to `detection.frames_width`. `pattern` says what a name looks like; with a system connected that knows them all, such as Agrigate, a read only counts when one of them carries it, such as a cow her work number or the end of her life number. The Cow presets have a reader of ear tags, `ear-tag`, that reads no camera until one is switched on on the Identities page.
 
 [Individuals](ARCHITECTURE.md#individuals) explains how it works and why.
 

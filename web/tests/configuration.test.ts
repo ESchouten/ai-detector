@@ -53,6 +53,7 @@ test('settings are read in one form, whatever the file leaves out or writes as o
 		onnx: { provider: 'CPUExecutionProvider' },
 		cameras: { barn: { name: 'Camera 1', source: barn.source } },
 		recipients: { phone: { name: 'Telegram 1', token: ' token ', chat: 'chat' } },
+		individuals: {},
 		ai_connections: {},
 		detectors: {
 			activity: {

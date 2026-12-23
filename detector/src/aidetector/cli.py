@@ -4,13 +4,15 @@ import logging
 import os
 import signal
 import sys
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from threading import Event, Thread
-from typing import TextIO
 
 from aidetector.adapters.diagnostics import diagnostic_logging, log_environment
-from aidetector.application.ports import ReportStatus, ignore_status
 from aidetector.configuration.settings import Config, ConfigurationError, load_config
+from aidetector.contract.messages import Command, Happened, Known, Stop, Watch
+from aidetector.runtime import RunStats
 from aidetector.version import REF_NAME, TYPE
 
 logger = logging.getLogger(__name__)
@@ -41,16 +43,6 @@ def _interrupt(signum: int, frame: object) -> None:
     raise KeyboardInterrupt
 
 
-def _read_stop_request(stream: TextIO, stopped: Event) -> None:
-    for line in stream:
-        if line.strip() == "stop":
-            logger.info("Launcher sent an explicit stop command")
-            break
-    else:
-        logger.warning("Launcher control connection closed (EOF); stopping detector")
-    stopped.set()
-
-
 def _arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Detect and validate events in video sources."
@@ -70,19 +62,10 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
         "--version", action="version", version=f"%(prog)s {REF_NAME} ({TYPE})"
     )
     parser.add_argument(
-        "--control-stdin",
+        "--managed",
         action="store_true",
-        help="Gracefully stop on a 'stop' line or EOF from the parent application",
-    )
-    parser.add_argument(
-        "--status-json",
-        action="store_true",
-        help="Emit versioned operational status records for the application launcher",
-    )
-    parser.add_argument(
-        "--live-preview",
-        action="store_true",
-        help="Publish the latest detection boxes only while the web application has a live viewer",
+        help="Exchange messages with the application that starts this detector: status "
+        "and live pictures on the output, commands on the input, whose end stops it",
     )
     parser.add_argument(
         "--prefer-tensorrt", action="store_true", help=argparse.SUPPRESS
@@ -174,6 +157,37 @@ def main(argv: list[str] | None = None) -> int:
         return _run(args, config, config_path, directory)
 
 
+def _managed(
+    run: Callable[..., tuple[RunStats, ...]], directory: Path
+) -> tuple[RunStats, ...]:
+    """Run under the application that started this process."""
+    from aidetector.adapters.individuals.outside import OutsideSystems
+    from aidetector.adapters.live_view import LiveView
+    from aidetector.adapters.pipe import Pipe, follow, own_output
+
+    stop_requested = Event()
+    pipe = Pipe(own_output())
+    view = LiveView(pipe.send_newest)
+    outside = OutsideSystems(directory / "individuals")
+
+    def obey(command: Command) -> None:
+        match command:
+            case Stop():
+                stop_requested.set()
+            case Watch(pictures=pictures, frames=frames):
+                view.watch(pictures, frames)
+            case Happened():
+                outside.happened(command)
+            case Known():
+                outside.know(command)
+
+    Thread(
+        target=follow, args=(sys.stdin, obey), name="application", daemon=True
+    ).start()
+    with pipe.open():
+        return run(stop_requested, pipe.report, view, outside)
+
+
 def _run(
     args: argparse.Namespace, config: Config, config_path: Path, directory: Path
 ) -> int:
@@ -192,39 +206,23 @@ def _run(
             os.environ["MPLCONFIGDIR"] = str(directory / "cache" / "matplotlib")
         log_environment()
         logger.info(
-            "Execution settings: provider=%s; windows_ml=%s; opset=%d; live_preview=%s; launcher_control=%s; health=%s",
+            "Execution settings: provider=%s; windows_ml=%s; opset=%d; managed=%s; health=%s",
             config.onnx.provider or "automatic",
             config.onnx.winml,
             config.onnx.opset,
-            args.live_preview,
-            args.control_stdin,
+            args.managed,
             config.health is not None,
         )
         from aidetector.bootstrap import run_application
 
-        stop_requested = None
-        if args.control_stdin:
-            stop_requested = Event()
-            Thread(
-                target=_read_stop_request,
-                args=(sys.stdin, stop_requested),
-                name="launcher-control",
-                daemon=True,
-            ).start()
-        report_status: ReportStatus = ignore_status
-        if args.status_json:
-            from aidetector.adapters.operational_status import JsonStatusReporter
-
-            report_status = JsonStatusReporter(sys.stdout)
-        stats = run_application(
+        run = partial(
+            run_application,
             config,
             config_path.parent,
             directory,
-            stop_requested,
-            report_status,
-            live_preview=args.live_preview,
             prefer_tensorrt=args.prefer_tensorrt,
         )
+        stats = _managed(run, directory) if args.managed else run()
         logger.info(
             "Processing finished: %d event(s), %d skipped, %d delivery failure(s), %d validation failure(s)",
             sum(item.events for item in stats),
@@ -232,8 +230,8 @@ def _run(
             sum(item.delivery_failures for item in stats),
             sum(item.validation_failures for item in stats),
         )
-        # The app already shows each failed delivery; a requested stop is not a failure.
-        if args.control_stdin:
+        # The application already shows each failed delivery; a requested stop is not one.
+        if args.managed:
             return 0
         return 1 if any(item.failed for item in stats) else 0
     except KeyboardInterrupt:

@@ -6,7 +6,7 @@ import {
 	type detectorInput
 } from '../../configuration.ts';
 import type { Config, DetectorPreset } from '../../schema.ts';
-import { identityDetector, withPresetTelegram } from './followed-presets.ts';
+import { followedKind, withPresetTelegram } from './followed-presets.ts';
 
 /** `presets` give the Telegram settings of a detector that follows one. */
 export function saveDetector(
@@ -36,7 +36,7 @@ export function deleteDetector(config: Config, id: string): void {
 function savedDetector(config: Config, id: string): void {
 	if (!Object.hasOwn(config.detectors, id))
 		throw new ConfigurationError('This detector no longer exists.');
-	if (id === identityDetector(config))
+	if (followedKind(config, id))
 		throw new ConfigurationError(
 			'Identities follow individuals with this detector. Change it under Identities.'
 		);

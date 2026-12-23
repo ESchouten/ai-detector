@@ -42,12 +42,19 @@ module.exports = {
 			name: 'shared-models-stay-independent',
 			severity: 'error',
 			from: {
-				path: '^src/lib/((schema|runtime|detections|individuals|live-preview|locales)\\.ts$|generated/)'
+				path: '^src/lib/((schema|runtime|detections|individuals|live-boxes|locales)\\.ts$|generated/)'
 			},
 			to: {
 				pathNot:
-					'^src/lib/((schema|runtime|detections|individuals|live-preview|locales)\\.ts$|generated/)|(?:^|/)node_modules/valibot/'
+					'^src/lib/((schema|runtime|detections|individuals|live-boxes|locales)\\.ts$|generated/)|(?:^|/)node_modules/valibot/'
 			}
+		},
+		{
+			name: 'only-its-own-parts-know-a-kind',
+			comment: 'The application is about individuals of any kind; see src/lib/kinds/index.ts.',
+			severity: 'error',
+			from: { pathNot: '^src/lib/(kinds|server/providers)/' },
+			to: { path: '^src/lib/kinds/', pathNot: '^src/lib/kinds/index\\.ts$' }
 		},
 		{
 			name: 'resolve-project-imports',

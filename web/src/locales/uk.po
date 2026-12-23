@@ -165,7 +165,7 @@ msgstr "Щоб імпортувати файли, відкрийте панел�
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/remote/identities.remote.ts
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Camera"
 msgstr "Камера"
 
@@ -759,7 +759,6 @@ msgid "The cache could not be cleared."
 msgstr "Не вдалося очистити кеш."
 
 #: src/routes/(admin)/cameras/live/+server.ts
-#: src/routes/(admin)/cameras/pictures/+server.ts
 msgid "Camera not found."
 msgstr "Камеру не знайдено."
 
@@ -3452,8 +3451,8 @@ msgstr "Використовуйте не більше 40 символів."
 msgid "A picture to name no longer exists. Reload the page."
 msgstr "Фото, якому треба дати ім’я, більше не існує. Оновіть сторінку."
 
-#: src/routes/(admin)/identities/[sighting]/[picture]/+server.ts
-#: src/routes/(admin)/streams/maps/[picture]/+server.ts
+#: src/routes/(admin)/identities/[kind=kind]/[sighting]/[picture]/+server.ts
+#: src/routes/(admin)/streams/maps/[kind=kind]/[picture]/+server.ts
 msgid "Picture not found."
 msgstr "Фото не знайдено."
 
@@ -3508,7 +3507,7 @@ msgstr "Особини з іменами"
 msgid "Name {0}"
 msgstr "Назвати: {0}"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On camera now"
 msgstr "Зараз у кадрі"
 
@@ -3539,7 +3538,7 @@ msgstr "Хто це?"
 msgid "Its pictures were removed. Wait for the box to show it again."
 msgstr "Фото цієї особини видалено. Зачекайте, доки рамка знову її покаже."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "Торкніться особини на зображенні, щоб указати, хто це. Назвати її можна за кілька секунд після появи."
 
@@ -3827,7 +3826,7 @@ msgstr ""
 "Містять доступні архівні журнали, останні журнали збирання TensorRT і Windows ML, відомості про середовище виконання й налаштування з прихованими секретами. Записів не включено. Перегляньте файли перед надсиланням: журнали можуть містити локальні шляхи й адреси камер.\n"
 ""
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "and # more"
 msgid_plural "and # more"
 msgstr[0] "і ще #"
@@ -3835,7 +3834,7 @@ msgstr[1] "і ще #"
 msgstr[2] "і ще #"
 msgstr[3] "і ще #"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Name these on more days"
 msgstr "Назвіть цих особин в інші дні"
 
@@ -3906,10 +3905,6 @@ msgstr[1] "Вибрано # знімки."
 msgstr[2] "Вибрано # знімків."
 msgstr[3] "Вибрано # знімка."
 
-#: src/lib/server/configuration/store.ts
-msgid "Turn on identities before connecting an identity provider."
-msgstr "Спочатку ввімкніть особин, а потім підключайте джерело імен."
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Identity providers"
 msgstr "Джерела імен"
@@ -3942,15 +3937,15 @@ msgstr "Agrigate більше не знає цього місця."
 msgid "Agrigate knows no place yet."
 msgstr "Agrigate ще не знає жодного місця."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Own settings"
 msgstr "Власні налаштування"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On, as set in config.json."
 msgstr "Увімкнено, як задано в config.json."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
 msgstr "Модель поки що їх не впізнає. Особина має дане їй ім’я, доки за нею стежить камера, а її знімки зберігаються під цим ім’ям."
 
@@ -3966,19 +3961,19 @@ msgstr "Виберіть принаймні одну камеру."
 msgid "The detector of an identity preset follows and outlines: \"tracking\": true and \"task\": \"segment\"."
 msgstr "Детектор шаблону особин відстежує та обводить: \"tracking\": true і \"task\": \"segment\"."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "No camera follows them yet."
 msgstr "Поки що жодна камера за ними не стежить."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Nobody has a name yet. Connect an identity provider below, or tap one in the live picture."
 msgstr "Поки що ні в кого немає імені. Підключіть нижче джерело імен або торкніться особини на живому зображенні."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "The identity provider does not answer, so its places name nobody."
 msgstr "Джерело імен не відповідає, тому його місця нікому не дають імен."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Still to do"
 msgstr "Залишилося зробити"
 
@@ -4016,11 +4011,11 @@ msgid "There is no preset to turn on yet."
 msgstr "Поки що немає шаблону, який можна ввімкнути."
 
 #. 0: watching.map(({ name }) => name).join(', ')
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Followed on {0}"
 msgstr "Відстежуються на {0}"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On. Newer settings of this preset are taken by themselves."
 msgstr "Увімкнено. Новіші налаштування цього шаблону застосовуються самі."
 
@@ -4081,7 +4076,7 @@ msgstr "Цей детектор відстежує особин для розп�
 msgid "When this preset gets newer settings, such as a newer model, identities take them by themselves, at start and once a day."
 msgstr "Коли цей шаблон отримує новіші налаштування, наприклад новішу модель, розпізнавання особин саме переходить на них — під час запуску й раз на день."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Увімкнено. Новіші налаштування цього шаблону не застосовуються."
 
@@ -4093,11 +4088,7 @@ msgstr "Шаблон розпізнавання особин містить \"in
 msgid "This name was read from this picture."
 msgstr "Це ім’я прочитано з цього зображення."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Read from the robot itself."
-msgstr "Прочитано із самого робота."
-
-#. 0: PROGRAMS[place.driver] ?? place.driver
+#. 0: place.program
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Read from {0}."
 msgstr "Прочитано з {0}."
@@ -4223,7 +4214,7 @@ msgstr "Мало імен на {0}. Можливо, змістилася кам�
 msgid "Find again"
 msgstr "Знайти знову"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
 msgstr "Особина, названа менш ніж за три дні, розпізнається рідше й може отримати ім’я іншої, схожої. Торкніться її на зображенні в реальному часі або на записі."
 
@@ -4261,15 +4252,15 @@ msgstr "Перейменувати"
 msgid "Names could not be given to this recording."
 msgstr "Не вдалося визначити імена на цьому записі."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Automatic naming is waiting"
 msgstr "Автоматичне називання очікує"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Alerts only suggest names for now. The named pictures do not yet tell the identities apart surely enough. Name more of them on other days."
 msgstr "Поки що сповіщення лише пропонують імена. Названі знімки ще недостатньо надійно розрізняють особин. Назвіть більше знімків в інші дні."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "At night, alerts only suggest names for now. Naming some at night helps."
 msgstr "Уночі сповіщення поки що лише пропонують імена. Допоможе, якщо назвати кілька особин уночі."
 
@@ -4297,11 +4288,7 @@ msgstr "Названі спостереження зберігаються, до
 msgid "Checking identity storage…"
 msgstr "Перевірка обсягу сховища особин…"
 
-#: src/lib/server/configuration/store.ts
-msgid "This identity preset names nobody at places."
-msgstr "Цей пресет особин не називає нікого на місцях."
-
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Nobody has a name yet. Tap one in the live picture."
 msgstr "Ще ніхто не має імені. Торкніться особини на зображенні наживо."
 
@@ -4346,11 +4333,11 @@ msgstr "{0} ще не використовується на цій камері.
 msgid "This point was found by itself, from where the individuals {0} let out were first seen."
 msgstr "Цю точку було знайдено автоматично за місцем, де вперше з’являлися особини, випущені з {0}."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "No place of the identity provider is on a camera yet. Choose a camera for each place below."
 msgstr "Жодне місце джерела імен ще не вибрано на камері. Виберіть камеру для кожного місця нижче."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
 msgstr "Удень сповіщення поки що лише пропонують імена. Допоможе, якщо назвати кілька особин при денному світлі."
 
@@ -4400,7 +4387,7 @@ msgstr "Імена, зчитані із зображення"
 msgid "A name an individual carries on itself, such as the number on an ear tag, can be read from a camera’s picture and is then its name. Turn this on for the cameras that see the individuals from close by: the characters have to stand large enough in the picture to be read."
 msgstr "Ім’я, яке особина носить на собі, наприклад номер на вушній бирці, можна зчитати із зображення камери, і воно стає її іменем. Увімкніть це для камер, які бачать особин зблизька: символи мають бути достатньо великими на зображенні, щоб їх можна було прочитати."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Could not save the change. Try again."
 msgstr "Не вдалося зберегти зміну. Спробуйте ще раз."
 
@@ -4454,3 +4441,79 @@ msgstr "<0/> Перевіряє: {0}"
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Monitoring keeps running in the background, also when this page is closed."
 msgstr "Спостереження триває у фоні, зокрема коли цю сторінку закрито."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset is for one kind of individual."
+msgstr "Шаблон розпізнавання особин призначений для одного виду особин."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Kind"
+msgstr "Вид"
+
+#: src/lib/kinds/cow.ts
+msgid "Name"
+msgstr "Кличка"
+
+#: src/lib/kinds/cow.ts
+msgid "Group"
+msgstr "Група"
+
+#: src/lib/kinds/cow.ts
+msgid "Lactation number"
+msgstr "Номер лактації"
+
+#: src/lib/kinds/cow.ts
+msgid "Last calving"
+msgstr "Останній отел"
+
+#: src/lib/kinds/cow.ts
+msgid "Since calving"
+msgstr "Від отелу"
+
+#: src/lib/kinds/cow.ts
+msgid "Fertility"
+msgstr "Відтворення"
+
+#: src/lib/kinds/cow.ts
+msgid "Not pregnant"
+msgstr "Не тільна"
+
+#: src/lib/kinds/cow.ts
+msgid "Inseminated"
+msgstr "Осіменена"
+
+#: src/lib/kinds/cow.ts
+msgid "Pregnant"
+msgstr "Тільна"
+
+#: src/lib/kinds/cow.ts
+msgid "Do not inseminate"
+msgstr "Не осіменяти"
+
+#: src/lib/kinds/cow.ts
+msgid "Since last heat"
+msgstr "Від останньої охоти"
+
+#: src/lib/kinds/cow.ts
+msgid "Since last insemination"
+msgstr "Від останнього осіменіння"
+
+#: src/lib/kinds/cow.ts
+msgid "Inseminations this lactation"
+msgstr "Осіменінь за цю лактацію"
+
+#: src/lib/kinds/cow.ts
+msgid "Expected to calve"
+msgstr "Очікуваний отел"
+
+#: src/lib/kinds/cow.ts
+msgid "Dry off"
+msgstr "Запуск"
+
+#: src/lib/kinds/cow.ts
+msgid "Born"
+msgstr "Дата народження"
+
+#: src/lib/kinds/cow.ts
+msgid "Life number"
+msgstr "Ідентифікаційний номер"

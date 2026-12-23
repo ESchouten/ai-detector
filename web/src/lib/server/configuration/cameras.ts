@@ -4,7 +4,7 @@ import { ConfigurationError, type cameraInput } from '../../configuration.ts';
 import type { Camera, CameraDevice, Config } from '../../schema.ts';
 import { movedSource } from '../cameras/connection.ts';
 import type { CameraMove } from '../cameras/identity.ts';
-import { identityDetector, turnOffIdentity } from './followed-presets.ts';
+import { followedKind, turnOffIdentity } from './followed-presets.ts';
 
 /**
  * The ID for a camera added at this address, which it keeps when its address changes. It is what
@@ -50,11 +50,11 @@ export function saveCamera(
 export function removeCamera(config: Config, id: string): void {
 	savedCamera(config, id);
 	delete config.cameras[id];
-	const following = identityDetector(config);
 	for (const [name, { cameras }] of Object.entries(config.detectors)) {
 		delete cameras[id];
 		if (Object.keys(cameras).length) continue;
-		if (name === following) turnOffIdentity(config);
+		const kind = followedKind(config, name);
+		if (kind) turnOffIdentity(config, kind);
 		else delete config.detectors[name];
 	}
 }

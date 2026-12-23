@@ -10,7 +10,12 @@ import {
 	type heartbeatInput,
 	type recipientInput
 } from '../../configuration.ts';
-import type { identityInput, placeInput, providerInput } from '../../individuals.ts';
+import type {
+	identityInput,
+	placeInput,
+	providerInput,
+	readerCamerasInput
+} from '../../individuals.ts';
 import type { Locale } from '../../locales.ts';
 import type { CameraDevice, Config, DetectorPreset, IdentityPreset } from '../../schema.ts';
 import type { CameraMove } from '../cameras/identity.ts';
@@ -29,7 +34,7 @@ import {
 	applyIdentity,
 	followPresets,
 	forgetChangedPresets,
-	newerIdentity,
+	newerIdentities,
 	presetAsFollowed,
 	refitIdentity,
 	turnOffIdentity
@@ -93,7 +98,11 @@ function forDetector(config: Config) {
 			detectors.flatMap(({ vlm }) => vlm.map(({ connection }) => connection))
 		),
 		alarm: config.alarm?.topic,
-		individuals: config.individuals && { ...config.individuals, preset: undefined }
+		individuals: Object.entries(config.individuals).map(([kind, individuals]) => ({
+			...individuals,
+			kind,
+			preset: undefined
+		}))
 	};
 }
 
@@ -297,17 +306,9 @@ export class ConfigurationStore {
 	/** Connect Agrigate, change its address or token, or turn it off with `null`. */
 	saveIdentityProvider(input: v.InferOutput<typeof providerInput>): Promise<void> {
 		return this.update((config) => {
-			if (!input) {
-				delete config.providers?.agrigate;
-				return;
-			}
-			if (!config.individuals)
-				throw new ConfigurationError('Turn on identities before connecting an identity provider.');
-			if (!config.individuals.places)
-				throw new ConfigurationError('This identity preset names nobody at places.');
 			config.providers = {
 				...config.providers,
-				agrigate: { url: input.url, token: input.token || null }
+				agrigate: input && { url: input.url, token: input.token || null }
 			};
 		});
 	}
@@ -331,13 +332,13 @@ export class ConfigurationStore {
 	}
 
 	/**
-	 * The readers read these cameras, of those the individuals are followed on, and no other; none
-	 * turns reading off.
+	 * The readers of a kind read these cameras, of those the individuals are followed on, and no
+	 * other; none turns reading off.
 	 */
-	saveReaderCameras(cameras: string[]): Promise<void> {
+	saveReaderCameras({ kind, cameras }: v.InferOutput<typeof readerCamerasInput>): Promise<void> {
 		return this.update((config) => {
 			for (const id of cameras) savedCamera(config, id);
-			chooseReaderCameras(config, cameras);
+			chooseReaderCameras(config, kind, cameras);
 		});
 	}
 
@@ -350,17 +351,16 @@ export class ConfigurationStore {
 	}
 
 	/**
-	 * Turn identities on as `preset` sets them, or off without one. `watched` are the cameras its
-	 * detector follows individuals on; without them it stays on the ones it has. Without
-	 * `autoUpdate` identities that follow the preset already keep the settings they have, now and
-	 * when the preset gets newer ones.
+	 * Follow the kind of individual that `preset` is for as it sets that. `watched` are the cameras
+	 * its detector follows them on; without them it stays on the ones it has. Without `autoUpdate`
+	 * a kind that follows the preset already keeps the settings it has, now and when the preset
+	 * gets newer ones.
 	 */
 	saveIdentity(
-		preset: IdentityPreset | null,
+		preset: IdentityPreset,
 		{ id, mode, watched, autoUpdate }: v.InferOutput<typeof identityInput>
 	): Promise<void> {
 		return this.update((config) => {
-			if (!preset || id === null) return turnOffIdentity(config);
 			for (const camera of Object.keys(watched ?? {})) savedCamera(config, camera);
 			applyIdentity(
 				config,
@@ -371,12 +371,16 @@ export class ConfigurationStore {
 		});
 	}
 
-	/** Give identities that follow this preset its current settings; says whether they changed. */
+	/** No longer follow this kind of individual. */
+	turnOffIdentity(kind: string): Promise<void> {
+		return this.update((config) => turnOffIdentity(config, kind));
+	}
+
+	/** Give those that follow this preset its current settings; says whether they changed. */
 	followIdentity(preset: IdentityPreset): Promise<boolean> {
 		return this.update((config) => {
-			const followed = config.individuals?.preset;
-			if (!followed || !newerIdentity(config, [preset])) return false;
-			applyIdentity(config, preset, followed);
+			if (!newerIdentities(config, [preset]).length) return false;
+			applyIdentity(config, preset, config.individuals[preset.kind].preset!);
 			return true;
 		});
 	}

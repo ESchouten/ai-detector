@@ -2,7 +2,7 @@
 	import { Cctv, DoorOpen } from '@lucide/svelte';
 	import { fade } from 'svelte/transition';
 	import { resolve } from '$app/paths';
-	import type { LiveBox } from '$lib/generated/contract.js';
+	import type { LiveBox, LiveFrame } from '$lib/generated/contract.js';
 	import { badgeHue } from '$lib/badge-colors';
 	import {
 		Facings,
@@ -12,8 +12,8 @@
 		type Point,
 		type Whereabouts
 	} from '$lib/barn-map';
-	import { detectionBoxLabel, type LivePreviewFrame } from '$lib/live-preview';
-	import { overlays } from './camera-detections.svelte';
+	import { detectionBoxLabel } from '$lib/live-boxes';
+	import { live } from './camera-detections.svelte';
 	// The floor that several cameras share, seen from above, with who is where on it now.
 	let {
 		map,
@@ -33,10 +33,8 @@
 	const ids = $derived(map.cameras.map(({ id }) => id).join(' '));
 
 	$effect(() => {
-		const frames: Record<string, LivePreviewFrame[]> = {};
-		const releases = ids
-			.split(' ')
-			.map((id) => overlays.subscribe(id, (value) => (frames[id] = value)));
+		const frames: Record<string, LiveFrame[]> = {};
+		const releases = ids.split(' ').map((id) => live.onFrames(id, (value) => (frames[id] = value)));
 		const facings = new Facings();
 		const timer = setInterval(() => {
 			everyone = whereabouts(map, Object.values(frames).flat()).map((one) => ({
@@ -83,7 +81,7 @@
 		style:aspect-ratio="{map.width} / {map.height}"
 	>
 		<img
-			src={resolve(`/streams/maps/${map.picture}`) + `?drawn=${map.drawn}`}
+			src={resolve(`/streams/maps/${map.kind}/${map.picture}`) + `?drawn=${map.drawn}`}
 			alt="The floor that these cameras see, from above"
 			class="absolute inset-0 size-full opacity-70"
 		/>

@@ -4,7 +4,7 @@ import * as v from 'valibot';
 import { detectorInput, withIds } from '$lib/configuration';
 import { configuration } from '$lib/server/configuration';
 import {
-	identityDetector,
+	followedKind,
 	presetFile,
 	presetVersion
 } from '$lib/server/configuration/followed-presets';
@@ -39,13 +39,12 @@ export const getDetectorCount = query(async () => {
 	}
 });
 
-/** The saved detectors; `identity` marks the one the followed identity preset brought. */
+/** The saved detectors; `identity` marks one that a followed identity preset brought. */
 export const getDetectors = query(async () => {
 	const config = await configuration.read();
-	const identity = identityDetector(config);
 	return withIds(config.detectors).map((detector) => ({
 		...detector,
-		identity: detector.id === identity
+		identity: !!followedKind(config, detector.id)
 	}));
 });
 

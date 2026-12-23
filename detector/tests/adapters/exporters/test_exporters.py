@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import datetime
 from unittest.mock import Mock
 
@@ -7,6 +8,7 @@ import numpy as np
 import pytest
 import requests
 
+from aidetector.adapters.exporters.metadata import event_metadata
 from aidetector.adapters.exporters.telegram import TelegramExporter
 from aidetector.adapters.exporters.webhook import WebhookExporter, phone_alarm
 from aidetector.adapters.http import send_request
@@ -39,6 +41,20 @@ def telegram(media=None, now=datetime.now, quiet=None, token="token", **settings
     )
 
 
+NAMED = Identification(
+    (
+        Individual(
+            1,
+            "cow",
+            "cow",
+            "0" * 32,
+            (Candidate("412", 0.8),),
+            recognised=True,
+        ),
+    )
+)
+
+
 @pytest.fixture
 def result():
     observation = Observation(
@@ -48,6 +64,7 @@ def result():
         DetectionEvent("camera", (observation,)),
         ValidationResult(ValidationStatus.UNVALIDATED),
         id="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        detector="detector-1",
     )
 
 
@@ -108,7 +125,21 @@ def test_webhook_base64_includes_metadata_and_selected_media(result, requests_se
     assert request["headers"] == {"X-Test": "value", "Authorization": "secret"}
 
 
+def test_a_webhook_is_told_what_the_recording_says(result, requests_sent):
+    WebhookExporter(
+        WebhookConfig(url="https://example.test", data_type="base64"), EventMedia()
+    ).export(result)
+    told = requests_sent[0][2]["json"]
+    recorded = event_metadata(result, "2026-01-01T00-00-00").model_dump(mode="json")
+    # `crop` is the name of a picture in a webhook.
+    del recorded["crop"]
+    assert told == recorded | {"timestamp": "2026-01-01T00:00:00"}
+    assert told["detector"] == "detector-1"
+    assert told["camera"] == "camera"
+
+
 def test_webhook_multipart_uses_matching_file_names(result, requests_sent):
+    result = replace(result, identification=NAMED)
     exporter = WebhookExporter(
         WebhookConfig(
             url="https://example.test", include_image=True, include_plot=True
@@ -119,7 +150,10 @@ def test_webhook_multipart_uses_matching_file_names(result, requests_sent):
     request = requests_sent[0][2]
     assert set(request["files"]) == {"image", "photo"}
     assert request["files"]["image"][2] == "image/jpeg"
-    assert request["data"]["confidence"] == 0.9
+    form = request["data"]
+    assert form["confidence"] == 0.9
+    # What has parts is JSON in a form.
+    assert json.loads(form["individuals"])[0]["name"] == "412"
 
 
 @pytest.mark.parametrize(
@@ -263,6 +297,7 @@ def test_transport_failure_keeps_independent_destinations_and_safe_diagnostics(
     monkeypatch.setattr(requests, "request", request)
     media = EventMedia()
     delivery = EventDelivery(
+        "detector-1",
         (
             Destination(
                 "telegram",
@@ -297,6 +332,7 @@ def test_telegram_compresses_large_photos_to_the_photo_limit(requests_sent, albu
         DetectionEvent("camera", (observation,)),
         ValidationResult(ValidationStatus.UNVALIDATED),
         id="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        detector="detector-1",
     )
     exporter = telegram(include_image=True, include_plot=album, include_video=False)
     exporter.export(result)
@@ -404,10 +440,16 @@ def test_request_exception_reports_its_kind_without_credential_details(
             Identification(
                 (
                     Individual(
-                        1, "cow", "a" * 32, (Candidate("412", 0.9),), recognised=True
+                        1,
+                        "cow",
+                        "cow",
+                        "a" * 32,
+                        (Candidate("412", 0.9),),
+                        recognised=True,
                     ),
                     Individual(
                         2,
+                        "cow",
                         "cow",
                         "b" * 32,
                         (
@@ -416,8 +458,8 @@ def test_request_exception_reports_its_kind_without_credential_details(
                             Candidate("15", 0.3),
                         ),
                     ),
-                    Individual(3, "cow", "c" * 32, (Candidate("9", 0.2),)),
-                    Individual(4, "cow", "d" * 32),
+                    Individual(3, "cow", "cow", "c" * 32, (Candidate("9", 0.2),)),
+                    Individual(4, "cow", "cow", "d" * 32),
                 )
             ),
             "412 · 233 / 87 / 15? · 9?",
@@ -428,9 +470,7 @@ def test_telegram_caption_names_recognised_individuals_and_asks_about_others(
     result, requests_sent, identification, names
 ):
     exporter = telegram(include_video=False)
-    exporter.export(
-        EventResult(result.event, result.validation, result.id, identification)
-    )
+    exporter.export(replace(result, identification=identification))
     lines = requests_sent[0][2]["data"]["text"].splitlines()
     assert lines[:2] == ["90%", "0 second(s)"]
     assert lines[2:] == ([names] if names else [])

@@ -48,7 +48,7 @@ class Robot:
         # What it said, as when in the first day, who and what for.
         self.outs = [(at(second), name, kind) for second, name, kind in outs]
 
-    def lets_out(self, second, name, kind="visitEnded"):
+    def lets_out(self, second, name, kind="visit_ended"):
         self.outs.append((at(second), name, kind))
 
     def named(self, place, after, until):
@@ -87,7 +87,7 @@ def leave(identifier, start, name, track, *coats, box=PLACES[1], beside=()):
 
 def test_a_track_that_leaves_a_robot_has_the_name_and_its_pictures_are_kept(tmp_path):
     register = register_of(tmp_path)
-    robot = Robot((4, "412", "visitEnded"))
+    robot = Robot((4, "412", "visit_ended"))
     identifier = at_robot(register, robot)
     # She comes out, and shows her other side two seconds later.
     watch(identifier, [0], [])
@@ -116,7 +116,7 @@ def test_a_track_that_leaves_a_robot_has_the_name_and_its_pictures_are_kept(tmp_
 def test_what_a_place_counts_to_find_its_exit_is_kept_for_the_next_run(tmp_path):
     register = register_of(tmp_path)
     assert register.findings() == {}
-    robot = Robot((10, "412", "visitEnded"))
+    robot = Robot((10, "412", "visit_ended"))
     robot.identified = lambda place, after: at(12) if after < at(12) else None
     finder = ExitFinder(
         "Robot 1",
@@ -246,7 +246,7 @@ def test_the_likeness_model_sees_a_picture_in_a_grey_square(tmp_path):
 
 def test_what_is_known_of_a_track_still_followed_is_kept_at_the_end(tmp_path):
     register = register_of(tmp_path)
-    identifier = at_robot(register, Robot((0, "412", "visitEnded")))
+    identifier = at_robot(register, Robot((0, "412", "visit_ended")))
     watch(identifier, range(1, 3), [(1, "412", PLACES[0])])
     watch(identifier, range(3, 8), [(1, "412", PLACES[1])])
     assert provided(register) == {}
@@ -257,7 +257,7 @@ def test_what_is_known_of_a_track_still_followed_is_kept_at_the_end(tmp_path):
 
 def test_the_name_and_its_pictures_go_on_with_a_track_that_goes_on(tmp_path):
     register = register_of(tmp_path)
-    identifier = at_robot(register, Robot((0, "412", "visitEnded")))
+    identifier = at_robot(register, Robot((0, "412", "visit_ended")))
     watch(identifier, range(1, 4), [(1, "412", PLACES[0])])
     watch(identifier, range(4, 9), [(1, "412", PLACES[1])])
     # The tracker loses her, and follows her under another number.
@@ -269,7 +269,7 @@ def test_the_name_and_its_pictures_go_on_with_a_track_that_goes_on(tmp_path):
 
 def test_nothing_is_kept_of_one_that_was_taken_for_another(tmp_path):
     register = register_of(tmp_path)
-    identifier = at_robot(register, Robot((0, "412", "visitEnded")))
+    identifier = at_robot(register, Robot((0, "412", "visit_ended")))
     watch(identifier, range(1, 4), [(1, "412", PLACES[0])])
     watch(identifier, range(4, 9), [(1, "412", PLACES[1])])
     # The tracker loses her, and another that looks like her goes by her name
@@ -285,7 +285,7 @@ def test_nothing_is_kept_of_one_that_was_taken_for_another(tmp_path):
 
 def test_one_first_seen_over_a_robots_exit_is_nobody_that_was_lost(tmp_path):
     register = register_of(tmp_path)
-    identifier = at_robot(register, Robot((0, "412", "visitEnded")))
+    identifier = at_robot(register, Robot((0, "412", "visit_ended")))
     x1, y1, x2, y2 = PLACES[0]
     beside = (x1 + 30, y1, x2 + 30, y2)
     watch(identifier, range(1, 4), [(1, "412", PLACES[0])])
@@ -353,7 +353,7 @@ def test_what_is_kept_after_a_yes_sets_no_threshold_either(tmp_path):
 
 def test_a_persons_word_stands_above_a_robots(tmp_path):
     register = register_of(tmp_path)
-    identifier = at_robot(register, Robot((0, "412", "visitEnded")))
+    identifier = at_robot(register, Robot((0, "412", "visit_ended")))
     watch(identifier, range(1, 4), [(1, "412", PLACES[0])])
     watch(identifier, range(4, 10), [(1, "412", PLACES[1])])
     watch(identifier, range(10, 21), [])
@@ -369,7 +369,7 @@ def test_a_persons_word_stands_above_a_robots(tmp_path):
 
 def test_a_robots_name_that_a_person_takes_off_is_taken_off_the_track_too(tmp_path):
     register = register_of(tmp_path)
-    identifier = at_robot(register, Robot((0, "412", "visitEnded")))
+    identifier = at_robot(register, Robot((0, "412", "visit_ended")))
     watch(identifier, range(1, 4), [(1, "412", PLACES[0])])
     watch(identifier, range(4, 10), [(1, "412", PLACES[1])])
     watch(identifier, range(10, 21), [])
@@ -462,7 +462,7 @@ def test_the_number_on_a_tracks_tag_is_its_name_once_two_pictures_agree(tmp_path
 
 def test_a_reader_that_reads_another_name_than_the_robot_gave_is_believed(tmp_path):
     register = register_of(tmp_path, tags="5359")
-    identifier = at_robot(register, Robot((0, "412", "visitEnded")))
+    identifier = at_robot(register, Robot((0, "412", "visit_ended")))
     x1, y1, x2, y2 = PLACES[0]
     watch(identifier, range(1, 4), [(1, "412", PLACES[0])])
     watch(identifier, range(4, 6), [(1, "412", PLACES[1])])

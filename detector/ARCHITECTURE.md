@@ -34,20 +34,20 @@ Adapters are grouped by responsibility:
 
 ```text
 adapters/
-├── exporters/     disk, archive_metadata, telegram, webhook
+├── exporters/     disk, metadata, telegram, webhook
 ├── sources/       files, streams
 ├── inference/     model assets, ONNX providers, YOLO, prepared models and engines
 ├── individuals/   who the tracked individuals are: tracks, names, places, readers, shared floors, matching
 ├── media/         images, video, event attachments
 ├── files.py       files that are replaced whole
 ├── health.py      periodic pings, supervised by runtime
+├── pipe.py, live_view.py   the connection with the application
 ├── diagnostics.py log formatting, redaction, rotation, configuration summaries
 ├── http.py        transport shared by exporters and health
-├── live_preview.py, operational_status.py   desktop integration
 └── vlm.py         event verification and its connection check
 ```
 
-Exporters, sources, inference and individuals never import one another, directly or indirectly; bootstrap connects them through application ports. Media and HTTP are shared. Archive metadata sits beside the disk exporter because it defines the public archive format. Package initializers do not re-export their children: import the module that owns an operation.
+Exporters, sources, inference and individuals never import one another, directly or indirectly; bootstrap connects them through application ports. Media and HTTP are shared. What is said of an event, by `metadata.json` and a webhook alike, is made in one place, `exporters/metadata.py`. Package initializers do not re-export their children: import the module that owns an operation.
 
 [`.importlinter`](.importlinter) declares the layers, the forbidden imports, adapter-group independence and acyclic siblings, including imports inside functions and type-checking-only imports. Two test files add what the contracts cannot see. `tests/test_architecture.py` checks that every source file is in the import graph; a folder without `__init__.py` would otherwise escape the rules. `tests/test_import_safety.py` imports the core in a child process and fails if that reads configuration, writes files, opens sockets, starts threads or processes, or loads an inference library. These checks establish structure, not that every responsibility is well placed.
 
@@ -82,8 +82,8 @@ Tests mirror the `domain`, `application` and `adapters` packages.
 | Startup, shutdown, or worker supervision | [CLI](src/aidetector/cli.py), [bootstrap](src/aidetector/bootstrap.py), [runtime](src/aidetector/runtime.py) | [CLI](tests/test_cli.py), [runtime](tests/test_runtime.py) |
 | Managed process recovery | [CLI exit codes](src/aidetector/cli.py), [process manager](../web/src/lib/server/managed-detector.ts) | [CLI](tests/test_cli.py), [process recovery](../web/tests/runtime-recovery.test.ts) |
 | Support logs, safe configuration summaries, or log retention | [diagnostics](src/aidetector/adapters/diagnostics.py) | [diagnostics](tests/adapters/test_diagnostics.py), [CLI](tests/test_cli.py), [runtime](tests/test_runtime.py) |
-| Launcher readiness and camera health | [status record](src/aidetector/contract/status.py), [JSON status writer](src/aidetector/adapters/operational_status.py) | [status protocol](tests/adapters/test_operational_status.py), [CLI integration](tests/test_cli.py), [shared capture](tests/adapters/sources/test_shared_streams.py) |
-| Live analyzed pictures | [protocol](#live-analyzed-pictures), [live preview adapter](src/aidetector/adapters/live_preview.py), [pipeline](src/aidetector/application/pipeline.py) | [publisher lifecycle](tests/adapters/test_live_preview.py), [pipeline observations](tests/application/test_pipeline.py), [web bridge](../web/tests/live-preview.test.ts) |
+| What the detector and the application tell each other while it runs | [messages](src/aidetector/contract/messages.py), [pipe](src/aidetector/adapters/pipe.py) | [pipe](tests/adapters/test_pipe.py), [CLI](tests/test_cli.py), [shared capture](tests/adapters/sources/test_shared_streams.py) |
+| Live pictures and boxes | [live view](src/aidetector/adapters/live_view.py), [pipeline](src/aidetector/application/pipeline.py) | [live view](tests/adapters/test_live_view.py), [pipeline observations](tests/application/test_pipeline.py), [the application's side](../web/tests/live-view.test.ts) |
 | Camera sharing or file sampling | [streams](src/aidetector/adapters/sources/streams.py), [files](src/aidetector/adapters/sources/files.py) | [shared streams](tests/adapters/sources/test_shared_streams.py), [sources and file sampling](tests/adapters/sources/test_sources.py) |
 | YOLO, model assets, or ONNX providers | [inference adapters](src/aidetector/adapters/inference/) | [YOLO and SDK lifetime](tests/adapters/inference/test_yolo.py), [ONNX](tests/adapters/inference/test_onnx.py), [model assets](tests/adapters/inference/test_model_assets.py), [model loading](tests/adapters/inference/test_model_loading.py) |
 | Inference timing logs | [YOLO adapter](src/aidetector/adapters/inference/yolo.py), [streams](src/aidetector/adapters/sources/streams.py), [measurement guide](PERFORMANCE.md) | [timing summary](tests/adapters/inference/test_yolo.py), [shared resize](tests/adapters/sources/test_shared_streams.py) |
@@ -95,13 +95,13 @@ Tests mirror the `domain`, `application` and `adapters` packages.
 | Cropping, annotations, or encoded media | [media adapters](src/aidetector/adapters/media/) | [media](tests/adapters/media/test_media.py) |
 | What is opened to follow individuals, and on which cameras | [following](src/aidetector/following.py) | [places](tests/adapters/individuals/test_places.py), [sources](tests/adapters/sources/test_sources.py), [YOLO](tests/adapters/inference/test_yolo.py) |
 | Following individuals, their names or their pictures | [tracking](src/aidetector/adapters/individuals/tracking.py), [tracks](src/aidetector/adapters/individuals/tracks.py), [visits](src/aidetector/adapters/individuals/visits.py) | [tracking](tests/adapters/individuals/test_tracking.py), [names given](tests/adapters/individuals/test_words.py), [register](tests/adapters/individuals/test_register.py) |
-| Names from a place or a tag | [places](src/aidetector/adapters/individuals/places.py), [exits](src/aidetector/adapters/individuals/exits.py), [Agrigate](src/aidetector/adapters/individuals/agrigate.py), [readers](src/aidetector/adapters/individuals/readers.py) | [places](tests/adapters/individuals/test_places.py), [exits](tests/adapters/individuals/test_exits.py), [Agrigate](tests/adapters/individuals/test_agrigate.py), [readers](tests/adapters/individuals/test_readers.py) |
+| Names from a place or a tag | [places](src/aidetector/adapters/individuals/places.py), [exits](src/aidetector/adapters/individuals/exits.py), [outside systems](src/aidetector/adapters/individuals/outside.py), [readers](src/aidetector/adapters/individuals/readers.py) | [places](tests/adapters/individuals/test_places.py), [exits](tests/adapters/individuals/test_exits.py), [outside systems](tests/adapters/individuals/test_outside.py), [readers](tests/adapters/individuals/test_readers.py) |
 | Recognising individuals or the naming threshold | [scoring](src/aidetector/adapters/individuals/scoring.py), [calibration](src/aidetector/adapters/individuals/calibration.py), [outliers](src/aidetector/adapters/individuals/outliers.py), [galleries](src/aidetector/adapters/individuals/galleries.py) | [scoring](tests/adapters/individuals/test_scoring.py), [calibration](tests/adapters/individuals/test_calibration.py), [outliers](tests/adapters/individuals/test_outliers.py), [galleries](tests/adapters/individuals/test_galleries.py) |
 | Following individuals from camera to camera | [floors](src/aidetector/adapters/individuals/floors.py) | [floors](tests/adapters/individuals/test_floors.py) |
 | The map of a floor that cameras share | [maps](src/aidetector/adapters/individuals/maps.py), [views](src/aidetector/adapters/individuals/views.py), [who is where on it](../web/src/lib/barn-map.ts) | [maps](tests/adapters/individuals/test_maps.py), [views](tests/adapters/individuals/test_views.py), [who is where on it](../web/tests/barn-map.test.ts) |
 | Local event checks: trained model and reviews | [DINO adapter](src/aidetector/adapters/dino.py), [embedding model](src/aidetector/adapters/individuals/embedding.py) |
 | VLM responses, fallback or connection check | [VLM adapter](src/aidetector/adapters/vlm.py) | [VLM validation and connection check](tests/adapters/test_vlm.py) |
-| Archive format or publication | [disk](src/aidetector/adapters/exporters/disk.py), [recording](src/aidetector/contract/recordings.py) | [disk](tests/adapters/exporters/test_disk.py), [reference flow](tests/test_reference_flow.py), [schemas](tests/test_schemas.py) |
+| What is said of an event, and its archive | [metadata](src/aidetector/adapters/exporters/metadata.py), [disk](src/aidetector/adapters/exporters/disk.py), [recording](src/aidetector/contract/recordings.py) | [disk](tests/adapters/exporters/test_disk.py), [reference flow](tests/test_reference_flow.py), [schemas](tests/test_schemas.py) |
 | Telegram, webhooks, or health requests | [Telegram](src/aidetector/adapters/exporters/telegram.py), [webhook](src/aidetector/adapters/exporters/webhook.py), [health](src/aidetector/adapters/health.py) | [exporters and HTTP](tests/adapters/exporters/test_exporters.py), [health](tests/adapters/test_health.py) |
 
 ## Vocabulary
@@ -118,7 +118,7 @@ The detector has one model: turn footage from a source into a completed event, o
 | Event window | The assembler's mutable, per-camera collection while an event is active. |
 | `DetectionEvent` | A completed, nonempty sequence of observations from one camera in source-time order. Its best observation has the highest score; ties keep the first. |
 | `ValidationResult` | Approved, rejected, unvalidated (no verifier) or failed (verifiers could not answer). |
-| `EventResult` | An event, its verification outcome, its ID and, when individuals are recognised, its `Identification`. Delivery outcomes belong to the application's `DeliveryReport`. |
+| `EventResult` | An event, the detector it is of, its verification outcome, its ID and, when individuals are recognised, its `Identification`. Delivery outcomes belong to the application's `DeliveryReport`. |
 | Sighting | One track's best pictures, kept so a person can name them. |
 | `Individual` | A tracked object of an event with the named individuals it resembles most; recognised when the best clears the installation's own threshold. |
 | Cooldown | The interval since a class's best eligible observation in an accepted event, per camera and class within one detector. |
@@ -262,7 +262,7 @@ Annotated media are drawn by `annotation.py`, the same for the picture, the cut-
 
 ## Individuals
 
-`individuals` in `config.json` names the classes whose tracked objects are individuals, such as cows, and says how to tell them apart. It needs a detector that tracks those classes with a segmentation model: an individual is named per track, not per picture, and its outline keeps neighbours in its box out of its pictures. Nothing about a species is built in. Every number that depends on one is a required setting, which an identity preset states.
+`individuals` in `config.json` has a part for each kind of individual that is followed, such as `cow`: the classes whose tracked objects are of that kind, and how to tell them apart. A kind has its own register, models and folder, and a name is always a name of a kind: number 412 of one is nobody of another. A kind needs a detector that tracks those classes with a segmentation model: an individual is named per track, not per picture, and its outline keeps neighbours in its box out of its pictures. Nothing about a species is built in. Every number that depends on one is a required setting, which an identity preset states.
 
 An individual is known by what someone said of it and by what it looks like:
 
@@ -284,7 +284,7 @@ flowchart LR
 | `tracks.py` | A track, the individual it shows (`Someone`), and when two tracks show the same one. |
 | `visits.py` | Which pictures of an individual that came by a name are kept. |
 | `naming.py` | Who the individuals on one camera are, decided together. |
-| `places.py`, `exits.py`, `agrigate.py` | Names from a place such as a milking robot, finding where it lets individuals out, and Agrigate's farm service, which says who is there. |
+| `places.py`, `exits.py`, `outside.py` | Names from a place such as a milking robot, finding where it lets individuals out, and what the application passes on from the systems that know who is there. |
 | `readers.py` | Names read from the picture, such as the number on an ear tag. |
 | `floors.py` | The floor two cameras share, and who is who on it. |
 | `maps.py`, `views.py` | That floor from above, for the web application to show who is where, and how each camera hangs above it. |
@@ -323,7 +323,7 @@ Tracks with different names are never joined, nor are two that were seen beside 
 
 Whoever names an individual says a `Word`: a person in the web application, a place it came out of, or a reader that read its tag. A person's word stands above the others; of the others the last one stands. A word on one track holds for the individual's other tracks, and one that contradicts what they go by parts the track from them. A word can be withdrawn, by the place that sees it was wrong or by a newer one, and then everything that was kept under it goes too.
 
-**Places.** The exit is one point in the picture, and the track first seen there whose outline comes over it is the individual the place says it let out. A point, not an area: on eight recorded hours at two robots, an area of a cow's size at the best spot named 64 of 83 and 61 of 75 cows right and 8 and none wrong, and a point 69 and 68 with 1 and none wrong, over a wider range of spots. A track that was first seen elsewhere is a passer-by, whatever it walks through. The place may speak seconds after the camera saw the individual leave, and an individual the place refuses twice within `departure.repeat_max` never left, so its name is withdrawn.
+**Places.** The application follows the systems that know who is at a place, such as a farm's milking robots, and passes on what happens there and whom they know; the detector knows no such system, and one run by itself gets no names from places. The exit is one point in the picture, and the track first seen there whose outline comes over it is the individual the place says it let out. A point, not an area: on eight recorded hours at two robots, an area of a cow's size at the best spot named 64 of 83 and 61 of 75 cows right and 8 and none wrong, and a point 69 and 68 with 1 and none wrong, over a wider range of spots. A track that was first seen elsewhere is a passer-by, whatever it walks through. The place may speak seconds after the camera saw the individual leave, and an individual the place refuses twice within `departure.repeat_max` never left, so its name is withdrawn.
 
 With `"auto"` the exit is found: the cell where tracks are first seen in at least half of the times the place let one out, and ten times as often then as otherwise, twice in a row. On the same hours it was found after 11 and 13 let-outs, and 60 of 72 and 58 of 60 of the cows after that were named right with 1 and none wrong, as many as with the best point marked by hand. With let-outs at random moments, 200 runs on each camera found no point; with a contrast of 5 and found once, up to 12 of 100 did. The last let-outs are also looked at alone, because a night in which the camera saw nobody come out once hid the exit for four hours of the next day.
 
@@ -354,7 +354,7 @@ Delivery asks the `EventIdentifier` port who an event's tracks are, after verifi
 
 ### Files
 
-The folder `individuals/` is the only thing the detector and the web application share about individuals. [`contract/individuals.py`](src/aidetector/contract/individuals.py) lists its files and who writes each: a person's changes are all in `names.json`, which only the web application writes, and the rest is the detector's. Files are written whole, beside the old one, and then put in its place. One that is not understood is made again, except `names.json`, which holds a person's work: it is left as it is, and the reason is logged and given with each event until it can be read.
+Each kind has a folder of its own under `individuals/`, such as `individuals/cow/`. [`contract/individuals.py`](src/aidetector/contract/individuals.py) lists its files and who writes each: a person's changes are all in `names.json`, which only the web application writes, and the rest is the detector's. Files are written whole, beside the old one, and then put in its place. One that is not understood is made again, except `names.json`, which holds a person's work: it is left as it is, and the reason is logged and given with each event until it can be read.
 
 A model key, the start of the model file's SHA-256, is part of the name of every file with embeddings. After a change of model the named sightings are embedded again from their pictures, so names survive it. The models are any ONNX files that keep to the contract in [`embedding.py`](src/aidetector/adapters/individuals/embedding.py).
 
@@ -389,40 +389,28 @@ Backend selection lives in the inference adapters; the domain and application ne
 - **Windows ML** (`windows_ml.py`): provider discovery and preparation run in a short-lived helper process, which keeps PyWinRT out of the inference process (a [documented conflict](https://ryzenai.docs.amd.com/en/latest/winml/troubleshooting.html) with TensorRT RTX registration). The helper has a 150-second deadline and resolves package-relative DLL names to existing absolute paths before its Windows package dependency graph closes. The inference process keeps each provider's DLL directory available until that provider is unregistered. Automatic selection prefers vendor GPUs, then built-in DirectML, then CPU devices. Experimental WebGPU is only prepared and used when explicitly requested. It skips unavailable downloaded providers while retaining built-in acceleration; CPU fallback carries a notice. An explicitly requested provider stays a visible failure. Before automatic selection includes built-in DirectML, a separate process runs a tiny matrix multiplication through the same provider/device API. A native crash, incorrect result or thirty-second timeout removes it from automatic selection with a notice; an explicit DirectML request fails visibly. This probe imports no PyWinRT. DirectML shares a session only with CPU, so a preferred vendor GPU or NPU leaves it out. DirectML sessions disable memory patterns and parallel execution as its runtime requires. Startup logs list built-in and selected providers separately.
 - **Windows ML compiled models** (`compiled_models.py`): a vendor provider such as AMD's may compile a model at its first inference, for minutes, and again in every new process; monitoring would count that as a stalled detector and restart it. So when automatic selection picks a downloaded provider and built-in DirectML can run the same prepared model, monitoring starts on DirectML and a short-lived helper process compiles the model for the provider with ONNX Runtime's `ModelCompiler`. It then opens the result and requires every batch size up to the source count, on square, 4:3 and 16:9 pictures, to finish its first run within sixty seconds. A provider that compiles nothing is tested with the model as it is. A passed test publishes `models/prepared/compiled/<identity>/`, keyed by model contents, devices, provider libraries and runtime version, and sends one `models_ready` record, as TensorRT does. A failed or timed-out attempt, or a compiled model the inference process cannot open, leaves DirectML in use for 24 hours; `build.log` and `failure.txt` sit beside it. An explicitly configured provider runs directly.
 
-## Desktop integration
+## The connection with the application
 
-The web application starts the detector and talks to it through four optional, separate channels. None of them reaches the domain.
+The web application starts the detector with `--managed`. From then on the two tell each other what they need to know over the process's output and input, a line of JSON each, as [`contract/messages.py`](src/aidetector/contract/messages.py) defines them. None of it reaches the domain. A run without `--managed` reads no input and shows nothing live.
 
-- `--control-stdin`: a line `stop`, or EOF on the parent's pipe, requests the normal stop-and-drain path on every OS. Ordinary runs do not read stdin.
-- `--status-json`: versioned records on stdout, prefixed `AIDETECTOR_STATUS `, carrying an event kind, a UTC time, the IDs of the camera and the detector, and the destination (`disk-N`, `telegram-N`, `webhook-N` or `alarm`). They contain no camera address. `contract/status.py` defines them; `adapters/operational_status.py` writes them, limiting the frequent ones (frames, inference, processing, offline, waiting for delivery) to one per camera and detector per second. The web application derives readiness from these records and their freshness, never from log text or from the process having started.
-- `--live-preview`: the size and boxes of the latest analyzed picture per detector, published only while someone is watching; see [live analyzed pictures](#live-analyzed-pictures).
-- Reviews: the delivery use case gives each `EventResult` a UUID shared by all destinations. Disk stores it as `event_id`; Telegram puts it in the review buttons. Receiving reviews and writing them into `metadata.json` belongs to the web application.
+| Message | Says |
+| --- | --- |
+| `status` | How far a detector is and what goes well or wrong, with the IDs of the camera, the detector and the destination (`disk-N`, `telegram-N`, `webhook-N` or `alarm`). The web application derives readiness from these and their freshness, never from log text or from the process having started. |
+| `cameras`, `picture`, `frame` | What there is to see [live](#live-pictures). |
+| `watch` | To the detector: what someone looks at now. |
+| `happened`, `known` | To the detector: what an outside system says happened at its [places](#names-given), and which individuals it knows. |
+| `stop` | To the detector: finish what was seen, deliver it and stop. The end of the input means the same, so a detector never outlives the application. |
 
-Managed monitoring is continuous: the web application restarts the detector after any unexpected exit. A standalone CLI run finishes at EOF and reports its exit status.
+Whoever has something to tell leaves it at the [`Pipe`](src/aidetector/adapters/pipe.py), whose own thread writes it, so an application that reads slowly holds up neither a camera nor an event. Status records arrive in order, the frequent ones at most once a second per camera and detector. Of pictures and boxes only the newest waits, and it is made when its turn comes. Whatever else is printed, also by a library, goes to the error output with the log.
+
+Managed monitoring is continuous: the web application restarts the detector after any unexpected exit. A run by itself finishes at the end of its files and reports its exit status.
+
+The delivery use case gives each `EventResult` an ID shared by all destinations: a recording and a webhook carry it as `event_id`, and Telegram has it in the review buttons. Receiving reviews and writing them into `metadata.json` belongs to the web application.
 
 Logs are for people and are a separate concern: the diagnostics adapter writes the console and a rotating `logs/detector.log`, redacts credentials in messages and tracebacks, and names cameras by their ID, never by address.
 
-### Live analyzed pictures
+### Live pictures
 
-`--live-preview` is a file transport in the data folder shared with the web application. Managed launches enable it; a standalone run must opt in and share that folder. It creates no HTTP server and opens no extra camera connection; instead it spares the web application one. It assumes one detector publisher and one web process per data folder, as in managed installations and the supplied Compose file, and it is an operational view, not a recording or proof that recording and alerts succeeded.
+[`LiveView`](src/aidetector/adapters/live_view.py) sends what someone looks at and nothing else: of each watched camera a picture of 960 pixels wide and, per detector, the boxes of the newest picture it looked at, both at most eight times a second. The pictures are those of the connection that detection has already, since some cameras allow no second one and each decodes the whole stream again; `cameras` says which the detector reads. The web application connects to any other camera itself.
 
-`DetectionPipeline` calls its `PublishObservation` callback after successful inference and before event assembly, with the latest analyzed observation and, where its source kept that for a reader, the frame's picture as the camera gave it; detectors without a YOLO model publish theirs with empty boxes. With [individuals](#individuals), bootstrap sends the same observations to `TrackIdentifier` too. Publishing creates no event, changes no score and does not depend on recording or notification thresholds. Track IDs are optional, scoped to one tracking run, and identify nothing. The adapter owns one thread: the callback only replaces the pending observation of a camera and detector while a viewer is active, and the thread writes at most eight times per second per pair, so a slow disk can neither block inference nor collect a frame history. It writes the size of the analyzed picture and its boxes, never pixels, beside the camera's own pictures (below).
-
-The files are under `DATA_DIR/live`, and [`contract/live.py`](src/aidetector/contract/live.py) says what each holds. They name a camera and a detector by ID, never by address.
-
-- `session.json`: a unique ID per process run, and the live cameras whose pictures it writes. The publisher replaces this heartbeat once per second and removes it on orderly shutdown.
-- `leases/`: the web process shares one lease between the viewers of a camera, renews it every three seconds and removes it when the last viewer leaves; after a web crash it expires within twelve seconds. The detector ignores invalid or expired leases.
-- `frames/`: the boxes of the latest analyzed picture, with that picture's size, per camera and detector. An outline is within two pixels of the segmentation's. Each is written to a temporary sibling and atomically replaced, so size and boxes stay coherent.
-- `pictures/`: while a camera has a viewer, its newest picture as a JPEG, 960 pixels wide, at most eight a second. The `StreamPool` converts a frame for it besides the detectors' samples and shrinks it on the camera's thread; the publishing thread encodes and replaces it. On Windows a replacement the web application is reading at that moment is skipped.
-
-Each detector and camera pair keeps one record. A starting publisher removes the previous run's records and its known temporary files. A failed preview write is logged apart from event processing and does not stop other detectors from publishing.
-
-The web server accepts a frame only from the current session and for the matching camera and detector. A session is unavailable after six seconds without a heartbeat, and a frame after the larger of fifteen seconds or three inference intervals plus five seconds, counted from publication because file footage may carry historical timestamps. `GET /cameras/live?camera=<camera-id>`, with the parameter repeated per camera, streams same-origin server-sent events over one connection for all visible cameras ([shared contracts](../web/src/lib/live-preview.ts)):
-
-- `frame`: the record with the detector's present name. Boxes scale from the record's image size onto the independently playing video, letterboxing included, so a moving object can leave its box between inferences.
-- `status`: a camera and detector without a current result, whose boxes are cleared; `{}` clears every box when the stream fails. An empty detection result also clears that detector's boxes.
-- `heartbeat`: `{}` when nothing changed, so the browser can tell an unchanged result from a stalled connection.
-
-A changed run ID closes the stream, so a reconnection resolves current settings and names. A slow consumer skips intermediate records instead of queuing them.
-
-`GET /cameras/pictures` gives a camera's pictures from `pictures/` while a fresh session lists it, so the camera has one connection: some cameras allow no second stream. Otherwise, or when the detector stops, the web application connects to the camera itself with FFmpeg, and goes back to the detector's pictures, closing its own connection, once the session lists the camera again. With the detector's pictures, twenty seconds without a first picture or eight without a next end the stream, as FFmpeg's do.
+`DetectionPipeline` calls its `PublishObservation` callback after inference and before event assembly, with the observation and, where its source kept that for a reader, the frame's picture as the camera gave it. With [individuals](#individuals), bootstrap sends the same observations to `TrackIdentifier`. Publishing creates no event, changes no score and does not depend on what is recorded or alerted. A frame says how long it holds when nothing newer comes (`valid_for`), and its boxes are in pixels of the picture it gives the size of, so they can be laid over any other size of the same view.

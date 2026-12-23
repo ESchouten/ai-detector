@@ -28,7 +28,6 @@ export const watchedBarn = {
 /** The status records of a detector that is ready and has analysed that camera. */
 export function monitoringRecords(at = Date.now()) {
 	return ['ready', 'frame', 'inference'].map((event) => ({
-		version: 1,
 		event,
 		detector: 'detector-1',
 		camera: 'barn',

@@ -1,5 +1,5 @@
 # AI Detector on a Linux PC with an NVIDIA GPU and the NVIDIA Container Toolkit, or on a Jetson
-# Orin or Thor with JetPack 7.2. Checked on an Orin Nano, not on a Thor: see detector/MIGRATION.md.
+# Orin or Thor with JetPack 7.2. Checked on an Orin Nano, not on a Thor: see detector/README.md.
 services:
   aidetector:
     image: "ghcr.io/eschouten/ai-detector:latest"

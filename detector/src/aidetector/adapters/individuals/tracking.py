@@ -824,7 +824,9 @@ class TrackIdentifier:
                 if one.called is None:
                     someone.recognised = one.name
             individuals = {
-                track: asked[track.someone].individual(track, track.sighting.id)
+                track: asked[track.someone].individual(
+                    self.register.kind, track, track.sighting.id
+                )
                 for track in tracks
                 if track.camera == camera.id and track.sighting is not None
             }

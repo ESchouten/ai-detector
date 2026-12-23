@@ -32,7 +32,7 @@ export const readerRules = {
 
 /** The Cow preset's `individuals` with a test's own settings, without its model and reader. */
 export function cowIndividuals(changes: Partial<Input.IndividualsConfig> = {}) {
-	const { model, readers, ...individuals } = structuredClone(cowPreset.individuals);
+	const { model, readers, ...individuals } = structuredClone(cowPreset.individuals.cow);
 	return { ...individuals, ...changes } as Input.IndividualsConfig;
 }
 

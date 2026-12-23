@@ -81,31 +81,26 @@ class AiConnectionConfig(ConfigModel):
 
 
 class AgrigateConfig(ConfigModel):
-    """Agrigate's farm service, which reads who is at a place from the farm's
-    own systems, such as its milking robots."""
+    """Agrigate, which reads who is at a place from a farm's own systems, such
+    as its milking robots, and knows the cows of its herd."""
 
-    url: NonEmptyString = Field(
-        default="http://localhost:8099",
-        repr=False,
-        description="Where the farm service answers.",
-    )
+    url: NonEmptyString = Field(repr=False, description="Where it answers.")
     token: str | None = Field(
-        default=None,
-        repr=False,
-        description="The farm service's token, when it asks for one.",
+        default=None, repr=False, description="Its token, when it asks for one."
     )
 
     @field_validator("url")
     @classmethod
     def http_url(cls, value: str) -> str:
-        return http_url(value, "The farm service's URL is invalid")
+        return http_url(value, "Agrigate's URL is invalid")
 
 
 Provider = Literal["agrigate"]
 
 
 class ProvidersConfig(ConfigModel):
-    """The other systems of this installation that say who an individual is."""
+    """The other systems of this installation that know its individuals. The web
+    application follows them and passes on to the detector what they say."""
 
     agrigate: AgrigateConfig | None = None
 

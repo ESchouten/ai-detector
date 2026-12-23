@@ -1,4 +1,4 @@
-import { readdir, stat } from 'node:fs/promises';
+import { mkdir, readdir, rename, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type {
 	Contract,
@@ -17,6 +17,7 @@ import {
 	type SightingRead
 } from '../individuals.ts';
 import { checked, ContractError, readShared } from './contract.ts';
+import type { IndividualNameLookup } from './archive.ts';
 import { isMissingFile, writeJson } from './json-file.ts';
 
 /** How many pictures each named individual lists at first, and how many doubted names are asked about. */
@@ -40,6 +41,7 @@ interface Names {
 }
 
 export interface NamedSighting extends SightingFile {
+	kind: string;
 	name: string;
 	/** Who gave the name, as in `Given`. */
 	source: string;
@@ -54,19 +56,21 @@ const days = (sightings: { seen: string }[]) =>
 	new Set(sightings.map(({ seen }) => seen.slice(0, 10))).size;
 
 /**
- * The detector's individuals folder (see the detector's architecture). The detector writes
+ * What is kept of one kind of individual (see the detector's architecture). The detector writes
  * sightings and provided.json, and removes discarded or expired unnamed sightings; this service
  * writes only names.json, whole, one change at a time, and exits.json when an exit is to be found
  * again.
  */
 export class IndividualsFolder {
+	readonly kind: string;
 	readonly directory: string;
 	#changes: Promise<unknown> = Promise.resolve();
 	/** What is listed of every sighting: a sighting never changes, and there can be thousands. */
 	#summaries = new Map<string, Pick<SightingFile, 'seen' | 'monochrome'>>();
 
-	constructor(directory: string) {
-		this.directory = directory;
+	constructor(directory: string, kind: string) {
+		this.kind = kind;
+		this.directory = path.join(directory, kind);
 	}
 
 	#file(...names: string[]): string {
@@ -108,13 +112,18 @@ export class IndividualsFolder {
 	 * The floors that cameras share, each with its picture and when the detector drew that. One
 	 * whose picture is gone is left out: the detector draws it again.
 	 */
-	async maps(): Promise<(FloorMap & { picture: string; drawn: number })[]> {
+	async maps(): Promise<(FloorMap & { kind: string; picture: string; drawn: number })[]> {
 		const file = await this.#written('maps', 'maps.json');
 		const maps = await Promise.all(
 			Object.entries(file?.maps ?? {}).map(async ([name, map]) => {
 				const picture = `map-${name}.webp`;
 				try {
-					return { ...map, picture, drawn: (await stat(this.#file(picture))).mtimeMs };
+					return {
+						...map,
+						kind: this.kind,
+						picture,
+						drawn: (await stat(this.#file(picture))).mtimeMs
+					};
 				} catch (error) {
 					if (isMissingFile(error)) return null;
 					throw error;
@@ -163,7 +172,9 @@ export class IndividualsFolder {
 	/** A sighting as pages show it, without what the detector keeps for itself. */
 	async #shown(id: string): Promise<Sighting | null> {
 		const file = await this.#sighting(id);
-		return file && { id, seen: file.seen, crops: file.crops, outlines: file.outlines };
+		return (
+			file && { kind: this.kind, id, seen: file.seen, crops: file.crops, outlines: file.outlines }
+		);
 	}
 
 	async #names(): Promise<Names> {
@@ -181,10 +192,7 @@ export class IndividualsFolder {
 		return { own, provided, given, confirmed, unnamed, discarded: new Set(file?.discarded) };
 	}
 
-	/**
-	 * The name of a sighting for filtering recordings: `null` when it is gone, and `undefined` for
-	 * one without a name, whose recording can still tell the name of then.
-	 */
+	/** The name of a sighting: `null` when it is gone, and `undefined` for one without a name. */
 	async nameLookup(): Promise<(sighting: string) => string | null | undefined> {
 		const [ids, { given, discarded }] = await Promise.all([this.#sightingIds(), this.#names()]);
 		return (id) => (ids.has(id) && !discarded.has(id) ? given.get(id)?.name : null);
@@ -262,7 +270,7 @@ export class IndividualsFolder {
 				.filter(([id]) => !doubted.has(id))
 				.map(async ([id, { name, by, confirmed }]) => {
 					const file = await this.#sighting(id);
-					return file && { ...file, name, source: by, confirmed };
+					return file && { ...file, kind: this.kind, name, source: by, confirmed };
 				})
 		);
 		return named.filter((item) => item !== null);
@@ -355,5 +363,66 @@ export class IndividualsFolder {
 		return SIGHTING_ID.test(sighting) && PICTURE.test(picture)
 			? this.#file('sightings', sighting, picture)
 			: null;
+	}
+}
+
+/** What is kept of the individuals: a folder for each kind, which the detector writes. */
+export class IndividualsFolders {
+	readonly directory: string;
+	#folders = new Map<string, IndividualsFolder>();
+
+	constructor(directory: string) {
+		this.directory = directory;
+	}
+
+	/** The folder of a kind, which need not be there yet. */
+	of(kind: string): IndividualsFolder {
+		const folder = this.#folders.get(kind) ?? new IndividualsFolder(this.directory, kind);
+		this.#folders.set(kind, folder);
+		return folder;
+	}
+
+	/** The folders that are there. */
+	async all(): Promise<IndividualsFolder[]> {
+		const entries = await this.#entries();
+		return entries.filter((entry) => entry.isDirectory()).map(({ name }) => this.of(name));
+	}
+
+	/** Makes what test versions kept, before each kind had its folder, that of this kind. */
+	async adopt(kind: string): Promise<void> {
+		const names = (await this.#entries()).map(({ name }) => name);
+		if (!names.includes('sightings')) return;
+		const { directory } = this.of(kind);
+		await mkdir(directory, { recursive: true });
+		// The sightings go last: as long as they are there, this is not finished.
+		const others = names.filter((name) => name !== kind && name !== 'sightings');
+		for (const name of [...others, 'sightings'])
+			await rename(path.join(this.directory, name), path.join(directory, name));
+	}
+
+	async #entries() {
+		try {
+			return await readdir(this.directory, { withFileTypes: true });
+		} catch (error) {
+			if (isMissingFile(error)) return [];
+			throw error;
+		}
+	}
+
+	/**
+	 * The name of an individual of a recording, for filtering those: `null` when what was kept of it
+	 * is gone, and `undefined` for one without a name, whose recording can still tell the name of
+	 * then.
+	 */
+	async nameLookup(): Promise<IndividualNameLookup> {
+		const lookups = new Map(
+			await Promise.all(
+				(await this.all()).map(async (folder) => [folder.kind, await folder.nameLookup()] as const)
+			)
+		);
+		return ({ kind, sighting }) => {
+			const nameOf = lookups.get(kind);
+			return nameOf ? nameOf(sighting) : null;
+		};
 	}
 }

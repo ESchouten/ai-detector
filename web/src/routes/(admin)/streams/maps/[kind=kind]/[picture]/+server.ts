@@ -4,7 +4,7 @@ import { individuals } from '$lib/server/individuals';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = ({ params, request }) => {
-	const file = individuals.mapPicture(params.picture);
+	const file = individuals.of(params.kind).mapPicture(params.picture);
 	if (!file) error(404, 'Picture not found.');
 	return fileMedia(file, request, 'image/webp');
 };

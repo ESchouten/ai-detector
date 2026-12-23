@@ -4,6 +4,7 @@ import { initializeDetector } from '$lib/server/detector-service';
 import { startTelegramReviews } from '$lib/server/telegram-service';
 import { configuration } from '$lib/server/configuration';
 import { followPresets } from '$lib/server/configuration/presets';
+import { individuals } from '$lib/server/individuals';
 import { previews } from '$lib/server/preview-pool';
 import { access, authorizeRequest } from '$lib/server/access';
 import { webLog } from '$lib/server/web-log';
@@ -30,6 +31,9 @@ export const init: ServerInit = async () => {
 				`AI Detector initial pairing code: ${pairing.code} (valid for five minutes). Open the dashboard on this computer or enter this code on your device.`
 			);
 		}
+		await individuals
+			.adopt('cow')
+			.catch((error) => webLog.error('Could not move the identities of a test version', error));
 		await followPresets();
 		await initializeDetector(() => configuration.read(), {
 			remember: (id, source, device) => configuration.rememberCameraDevice(id, source, device),

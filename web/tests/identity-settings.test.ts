@@ -3,11 +3,12 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import * as v from 'valibot';
+import { followedCameras } from '../src/lib/configuration.ts';
 import { placeInput } from '../src/lib/individuals.ts';
 import type { Config, IdentityPreset, Watched } from '../src/lib/schema.ts';
 import {
 	identityVersion,
-	newerIdentity,
+	newerIdentities,
 	presetFile
 } from '../src/lib/server/configuration/followed-presets.ts';
 import { identityFromFile } from '../src/lib/server/configuration/preset-files.ts';
@@ -21,7 +22,7 @@ import {
 	settingsStore
 } from './support/configuration.ts';
 
-const connection = { url: 'http://192.168.1.20:8099', token: '' };
+const connection = { url: 'http://192.168.1.20:8080', token: '' };
 const exit: [number, number] = [0.45, 0.4];
 const reading = (finder: string) => ({
 	readers: { 'ear-tag': { finder, reader: 'reader.onnx', ...readerRules } }
@@ -29,7 +30,7 @@ const reading = (finder: string) => ({
 const follows = (model: string) => ({ yolo: { model, task: 'segment', tracking: true } });
 const cow = (changes?: Parameters<typeof cowIndividuals>[0]) =>
 	identityFromFile('cow.json', {
-		individuals: cowIndividuals(changes),
+		individuals: { cow: cowIndividuals(changes) },
 		detector: follows('yolo26m-seg.pt')
 	});
 
@@ -43,8 +44,6 @@ const turnOn = (
 	const [id, mode = ''] = preset.id.split('.');
 	return store.saveIdentity(preset, { id, mode, watched, autoUpdate });
 };
-const turnOff = (store: ConfigurationStore) =>
-	store.saveIdentity(null, { id: null, mode: '', autoUpdate: true });
 
 /** A store with two cameras. */
 async function twoCameras(t: TestContext) {
@@ -59,8 +58,6 @@ test('a place is marked in the picture of a camera, and stays with it', async (t
 	const { store, calls, barn } = await twoCameras(t);
 	const placesOn = async () => (await store.read()).cameras[barn].exits?.agrigate;
 	const agrigate = async () => (await store.read()).providers?.agrigate;
-	await assert.rejects(store.saveIdentityProvider(connection), /Turn on identities/);
-
 	await turnOn(store, cow(), { [barn]: {} });
 	await store.saveIdentityProvider(connection);
 	assert.deepEqual(await agrigate(), { url: connection.url, token: null });
@@ -89,7 +86,7 @@ test('a place is marked in the picture of a camera, and stays with it', async (t
 
 	// Disconnected, the places are there for the next time.
 	await store.saveIdentityProvider(null);
-	assert.equal(await agrigate(), undefined);
+	assert.equal(await agrigate(), null);
 	assert.deepEqual(await placesOn(), { 'Robot 1': 'auto' });
 });
 
@@ -107,7 +104,7 @@ test('identities are turned on from a preset and follow it, and what is the inst
 	const first = cow({ model: model(1) });
 	await turnOn(store, first, { [barn]: {} });
 	const individuals = async () => {
-		const { preset, ...settings } = (await store.read()).individuals!;
+		const { preset, ...settings } = (await store.read()).individuals.cow;
 		return { preset, settings };
 	};
 	const following = {
@@ -122,11 +119,11 @@ test('identities are turned on from a preset and follow it, and what is the inst
 	// A connection and a place are no change to what the preset set.
 	await store.saveIdentityProvider(connection);
 	await store.savePlace({ camera: barn, place: 'Robot 1', exit });
-	assert.equal(newerIdentity(await store.read(), [first]), undefined);
+	assert.deepEqual(newerIdentities(await store.read(), [first]), []);
 
 	// A newer file names another model and has a reader too.
 	const newer = cow({ model: model(2), ...reading('words.pt') });
-	assert.equal(newerIdentity(await store.read(), [newer]), newer);
+	assert.deepEqual(newerIdentities(await store.read(), [newer]), [newer]);
 	assert.equal(await store.followIdentity(newer), true);
 	const version = identityVersion(newer.individuals, newer.detector);
 	assert.deepEqual(await individuals(), {
@@ -145,20 +142,20 @@ test('identities are turned on from a preset and follow it, and what is the inst
 		preset: { ...following, version, auto_update: false },
 		settings: newer.individuals
 	});
-	assert.equal(newerIdentity(await store.read(), [newest]), undefined);
+	assert.deepEqual(newerIdentities(await store.read(), [newest]), []);
 	assert.equal(await store.followIdentity(newest), false);
 	await turnOn(store, newer);
 	assert.equal((await individuals()).preset?.auto_update, true);
 
 	// Settings changed in config.json are the installation's own: no preset updates them.
 	const saved = await store.read();
-	saved.individuals!.precision = 0.95;
+	saved.individuals.cow.precision = 0.95;
 	await writeJson(files.config, saved);
 	assert.equal((await individuals()).preset, undefined);
-	assert.equal(newerIdentity(await store.read(), [first]), undefined);
+	assert.deepEqual(newerIdentities(await store.read(), [first]), []);
 
-	await turnOff(store);
-	assert.equal((await store.read()).individuals, undefined);
+	await store.turnOffIdentity('cow');
+	assert.deepEqual((await store.read()).individuals, {});
 });
 
 test('an identity that brings its detector is turned on for the cameras a person chooses', async (t) => {
@@ -178,14 +175,14 @@ test('an identity that brings its detector is turned on for the cameras a person
 	const both = { [barn]: {}, [yard]: {} };
 	await turnOn(store, cow(), both);
 	const light = identityFromFile('cow.low-power.json', {
-		individuals: cowIndividuals(),
+		individuals: { cow: cowIndividuals() },
 		detector: follows('yolo26s-seg.pt')
 	});
 	assert.equal(light.name, 'Cow Low Power');
 	await turnOn(store, light);
 	assert.deepEqual(await detectors(), [['Cow Low Power', 'yolo26s-seg.pt', both]]);
 	const { individuals } = await store.read();
-	assert.equal(presetFile(individuals!.preset!), 'cow.low-power');
+	assert.equal(presetFile(individuals.cow.preset!), 'cow.low-power');
 
 	// It is the identities' own: changed with them, and gone only with them.
 	const { 'detector-1': detector } = (await store.read()).detectors;
@@ -196,10 +193,10 @@ test('an identity that brings its detector is turned on for the cameras a person
 	// Turning off removes it, and keeps the connection and what is marked for the next time.
 	await store.saveIdentityProvider(connection);
 	await store.savePlace({ camera: barn, place: 'Robot 1', exit });
-	await turnOff(store);
+	await store.turnOffIdentity('cow');
 	const off = ({ detectors, individuals }: Config) => [detectors, individuals];
 	let saved = await store.read();
-	assert.deepEqual(off(saved), [{}, undefined]);
+	assert.deepEqual(off(saved), [{}, {}]);
 	assert.deepEqual(saved.providers, { agrigate: { url: connection.url, token: null } });
 	assert.deepEqual(saved.cameras[barn].exits, { agrigate: { 'Robot 1': exit } });
 	const area: [number, number][] = [
@@ -211,64 +208,78 @@ test('an identity that brings its detector is turned on for the cameras a person
 	await turnOn(store, cow(), part);
 	assert.deepEqual(await detectors(), [['Cow', 'yolo26m-seg.pt', part]]);
 
-	// So does a preset that names nobody at places, with which no provider can be connected.
-	const { places, ...elsewhere } = cowIndividuals();
-	assert.ok(places);
-	const dog = identityFromFile('dog.json', {
-		individuals: { ...elsewhere, labels: ['dog'] },
-		detector: follows('yolo26s-seg.pt')
+	// Another kind is followed beside it, each with a detector, settings and a preset of its own.
+	const goat = identityFromFile('goat.json', {
+		individuals: { goat: cowIndividuals({ labels: ['goat'] }) },
+		detector: follows('goats-seg.pt')
 	});
-	await turnOn(store, dog);
+	await turnOn(store, goat, { [yard]: {} });
+	const goats = ['Goat', 'goats-seg.pt', { [yard]: {} }];
+	assert.deepEqual(await detectors(), [['Cow', 'yolo26m-seg.pt', part], goats]);
 	saved = await store.read();
-	assert.deepEqual(saved.providers, { agrigate: { url: connection.url, token: null } });
-	assert.deepEqual(saved.cameras[barn].exits, { agrigate: { 'Robot 1': exit } });
-	await assert.rejects(store.saveIdentityProvider(connection), /names nobody at places/);
+	assert.deepEqual(
+		Object.values(saved.individuals).map(({ labels, preset }) => [labels, preset?.id]),
+		[
+			[['cow'], 'cow'],
+			[['goat'], 'goat']
+		]
+	);
+	assert.deepEqual(newerIdentities(saved, [cow({ precision: 0.9 }), goat]).length, 1);
+	const on = (kind: string) => [...followedCameras(saved, kind)];
+	assert.deepEqual([on('cow'), on('goat')], [[barn], [yard]]);
 
-	// Without the only camera they were followed on, identities are off.
+	// Without the only camera that a kind was followed on, it no longer is.
 	await store.removeCamera(barn);
-	assert.deepEqual(off(await store.read()), [{}, undefined]);
+	assert.deepEqual(await detectors(), [goats]);
+	assert.deepEqual(Object.keys((await store.read()).individuals), ['goat']);
 });
 
 test('the readers read the cameras a person switches on, also when the preset or a camera changes', async (t) => {
 	const { files, store, barn, yard } = await twoCameras(t);
 	const both = { [barn]: {}, [yard]: {} };
-	const read = async () => readerCameras(await store.read());
+	const read = async () => readerCameras(await store.read(), 'cow');
 
 	// Without a reader there is nothing to switch on.
 	await turnOn(store, cow(), both);
 	assert.equal(await read(), null);
-	await assert.rejects(store.saveReaderCameras([barn]), /has no reader/);
+	await assert.rejects(store.saveReaderCameras({ kind: 'cow', cameras: [barn] }), /has no reader/);
 
 	// The preset's reader reads no camera until one is switched on, which is not a change to it.
 	const tagged = cow(reading('words.pt'));
 	await turnOn(store, tagged, both);
 	assert.deepEqual(await read(), []);
-	await store.saveReaderCameras([yard]);
+	await store.saveReaderCameras({ kind: 'cow', cameras: [yard] });
 	assert.deepEqual(await read(), [yard]);
-	assert.equal(newerIdentity(await store.read(), [tagged]), undefined);
-	await assert.rejects(store.saveReaderCameras(['gone']), /no longer exists/);
+	assert.deepEqual(newerIdentities(await store.read(), [tagged]), []);
+	await assert.rejects(
+		store.saveReaderCameras({ kind: 'cow', cameras: ['gone'] }),
+		/no longer exists/
+	);
 
 	// A newer preset and a camera's new address leave the choice as it is.
 	const newer = cow(reading('finer-words.pt'));
 	assert.equal(await store.followIdentity(newer), true);
 	await store.saveCamera({ id: yard, name: 'Yard', source: 'rtsp://192.168.1.41/yard' });
 	const saved = await store.read();
-	assert.equal(saved.individuals?.readers?.['ear-tag'].finder, 'finer-words.pt');
+	assert.equal(saved.individuals.cow.readers?.['ear-tag'].finder, 'finer-words.pt');
 	assert.deepEqual(await read(), [yard]);
 
 	// So do settings this version cannot read, which take the preset's again.
-	const unread = { ...saved, individuals: { ...saved.individuals, compared_max: 10 } };
+	const unread = {
+		...saved,
+		individuals: { cow: { ...saved.individuals.cow, compared_max: 10 } }
+	};
 	await writeJson(files.config, unread);
 	assert.equal(await store.refitIdentity(async () => [newer]), true);
 	assert.deepEqual(await store.read(), saved);
 
 	// Only cameras the individuals are followed on are read, and one that is gone is forgotten.
-	await store.saveReaderCameras([barn, yard]);
+	await store.saveReaderCameras({ kind: 'cow', cameras: [barn, yard] });
 	await turnOn(store, newer, { [barn]: {} });
 	assert.deepEqual(await read(), [barn]);
 	await store.removeCamera(yard);
 	assert.deepEqual(await read(), [barn]);
-	await store.saveReaderCameras([]);
+	await store.saveReaderCameras({ kind: 'cow', cameras: [] });
 	assert.deepEqual(await read(), []);
 });
 
@@ -282,13 +293,15 @@ test('identities that follow a preset take its settings again when this version 
 	assert.equal(await store.refitIdentity(async () => [preset]), false);
 
 	// As a version before this one saved them: a number it did not know, and one it had.
-	const { pictures, ...individuals } = fitting.individuals!;
+	const { pictures, ...individuals } = fitting.individuals.cow;
 	const older = {
 		...fitting,
 		individuals: {
-			...individuals,
-			pictures: { ...pictures, alike_max: undefined },
-			compared_max: 10
+			cow: {
+				...individuals,
+				pictures: { ...pictures, alike_max: undefined },
+				compared_max: 10
+			}
 		}
 	};
 	await writeJson(files.config, older);
@@ -301,14 +314,14 @@ test('identities that follow a preset take its settings again when this version 
 	assert.deepEqual(await store.read(), fitting);
 	const kept = (await readdir(directory)).find((name) => /^config\.json\..*\.invalid$/.test(name));
 	assert.equal(
-		JSON.parse(await readFile(path.join(directory, kept!), 'utf8')).individuals.compared_max,
+		JSON.parse(await readFile(path.join(directory, kept!), 'utf8')).individuals.cow.compared_max,
 		10
 	);
 
 	// Settings of the installation's own follow no preset, and stay as they are.
 	await writeJson(files.config, {
 		...older,
-		individuals: { ...older.individuals, preset: undefined }
+		individuals: { cow: { ...older.individuals.cow, preset: undefined } }
 	});
 	assert.equal(await store.refitIdentity(async () => [preset]), false);
 	await unreadable();

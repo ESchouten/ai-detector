@@ -67,7 +67,7 @@ test('model cleanup removes prepared and unused downloads while keeping referenc
 		settings({
 			cameras: { barn: { source: '0' } },
 			detectors: { activity: { cameras: { barn: {} }, yolo: { model: detUrl } } },
-			individuals: { ...base, pictures: { ...base.pictures, model: likenessUrl } }
+			individuals: { cow: { ...base, pictures: { ...base.pictures, model: likenessUrl } } }
 		})
 	);
 	assert.deepEqual(

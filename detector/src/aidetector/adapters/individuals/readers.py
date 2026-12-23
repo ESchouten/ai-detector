@@ -40,8 +40,8 @@ from aidetector.domain.models import BoundingBox
 Box = tuple[int, int, int, int]
 # The corners of the words in a BGR picture, N×4×2, each word's in order around it.
 Finder = Callable[[Image], NDArray[np.float32]]
-# Who carries a name that was read, such as the animal of a herd whose ear tag
-# shows it; None when nobody does, so the read does not count.
+# Whose name was read, such as that of the animal whose ear tag shows it; None
+# when it is nobody's, so the read does not count.
 Carrier = Callable[[str], str | None]
 # What the reader's model takes: a word this high and, with grey to its right,
 # at least this wide.
@@ -169,7 +169,8 @@ class TextReader:
 
     Create it outside the inference runtime's scope: the reader's model is
     small and its words vary in width. `rules` are its numbers, from the
-    configuration, and `carrier`, when given, says who carries a name read.
+    configuration, and `carrier` says whose name was read: unless given, what
+    was read is the name.
     """
 
     def __init__(
@@ -177,7 +178,7 @@ class TextReader:
         rules: ReaderConfig,
         finder: Finder,
         reader: str,
-        carrier: Carrier | None = None,
+        carrier: Carrier = str,
     ):
         self.rules = rules
         self._finder = finder
@@ -224,12 +225,8 @@ class TextReader:
         sure = min(reading.sure[start:end], default=0.0)
         if not name or sure < rules.confidence:
             return None
-        if self._carrier is not None:
-            carried = self._carrier(name)
-            if carried is None:
-                return None
-            name = carried
-        return name, sure
+        carried = self._carrier(name)
+        return None if carried is None else (carried, sure)
 
 
 @dataclass(frozen=True)

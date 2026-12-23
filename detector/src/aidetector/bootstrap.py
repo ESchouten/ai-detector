@@ -1,12 +1,12 @@
 import logging
-from collections.abc import Callable, Collection
-from contextlib import ExitStack
+from collections.abc import Callable
+from contextlib import AbstractContextManager, ExitStack
 from dataclasses import replace
 from functools import cache, partial
 from importlib import import_module
 from pathlib import Path
 from threading import Event
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from aidetector.adapters.diagnostics import log_detector_configuration
@@ -16,10 +16,11 @@ from aidetector.adapters.exporters.telegram import TelegramExporter
 from aidetector.adapters.exporters.webhook import WebhookExporter, phone_alarm
 from aidetector.adapters.health import Healthcheck
 from aidetector.adapters.individuals.embedding import EmbeddingModel, model_key
-from aidetector.adapters.individuals.tracking import TrackIdentifier
+from aidetector.adapters.individuals.outside import OutsideSystems
+from aidetector.adapters.individuals.readers import Finder
 from aidetector.adapters.inference.model_assets import resolve_model_path
 from aidetector.adapters.inference.onnx import ModelRequirements, inference_runtime
-from aidetector.adapters.live_preview import LivePreview
+from aidetector.adapters.live_view import LiveView
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.media.images import (
     EVENT_FRAME_JPEG_QUALITY,
@@ -42,7 +43,15 @@ from aidetector.configuration.detectors import DetectorConfig, YoloConfig
 from aidetector.configuration.settings import CameraConfig, Config, OnnxConfig
 from aidetector.domain.models import Observation
 from aidetector.domain.policy import Cooldown, EventPolicy, ExportPolicy
-from aidetector.following import Following, IdentityModels, read_cameras
+from aidetector.following import (
+    Embeddings,
+    Followers,
+    Following,
+    IdentityModels,
+    OpenFinder,
+    follow,
+    read_cameras,
+)
 from aidetector.runtime import DetectorWorker, RunStats, run_detectors
 from aidetector.version import TYPE
 
@@ -152,21 +161,19 @@ def build_destinations(
 
 
 def _publisher(
-    preview: LivePreview | None,
+    view: LiveView | None,
     detector: str,
-    cameras: Collection[str],
-    identifier: TrackIdentifier | None,
+    interval: float,
+    followers: Followers | None,
 ) -> PublishObservation:
     """Live pictures for viewers, and every track for recognising individuals."""
-    show = (
-        preview.observer(detector, cameras, identifier) if preview is not None else None
-    )
-    if identifier is None and show is None:
+    show = view.observer(detector, interval, followers) if view is not None else None
+    if followers is None and show is None:
         return ignore_observation
 
     def publish(camera: str, observation: Observation, original: Image | None) -> None:
-        if identifier is not None:
-            identifier.observe(camera, observation, original)
+        if followers is not None:
+            followers.observe(camera, observation, original)
         if show is not None:
             show(camera, observation)
 
@@ -193,18 +200,13 @@ def _build_type(
     return "default", onnx
 
 
-def _dino_models(
+def _open_dino_models(
     config: Config,
     config_directory: Path,
     model_cache: Path,
-    likeness: EmbeddingModel | None,
+    embeddings: Embeddings,
     report_status: ReportStatus,
-) -> dict[tuple[str, int | None], EmbeddingModel | None]:
-    # All event workers and picture selection share one CPU session per model and size.
-    embeddings: dict[tuple[str, int | None], EmbeddingModel | None] = {}
-    if config.individuals is not None:
-        pictures = config.individuals.pictures
-        embeddings[pictures.model, pictures.size] = likeness
+) -> None:
     for rule in config.detectors.values():
         if rule.dino is None:
             continue
@@ -239,7 +241,6 @@ def _dino_models(
                 error,
             )
             embeddings[key] = None
-    return embeddings
 
 
 def _per_class[T](value: T | dict[str, T], label: str | None, default: T) -> T:
@@ -282,6 +283,19 @@ def _event_policies(
     return policy(None), cache(policy)
 
 
+def _finder_opener(**runtime: Any) -> OpenFinder:
+    """Opens the finder of a reader; only that takes PyTorch."""
+
+    def opened(
+        file: str, size: int, confidence: float
+    ) -> AbstractContextManager[Finder]:
+        from aidetector.adapters.inference.text import open_finder
+
+        return open_finder(file, size, confidence, **runtime)
+
+    return opened
+
+
 def _event_labels(settings: DetectorConfig, detector: "YoloDetector") -> frozenset[str]:
     """The classes a detector raises events for, which its local check judges."""
     if settings.dino is None or settings.yolo is None:
@@ -294,7 +308,7 @@ def _verification(
     config: Config,
     settings: DetectorConfig,
     media: EventMedia,
-    embeddings: dict[tuple[str, int | None], EmbeddingModel | None],
+    embeddings: Embeddings,
     data_directory: Path,
     labels: frozenset[str],
 ) -> VerificationPipeline:
@@ -321,37 +335,34 @@ def run_application(
     data_directory: Path,
     stop_requested: Event | None = None,
     report_status: ReportStatus = ignore_status,
-    live_preview: bool = False,
+    view: LiveView | None = None,
+    outside: OutsideSystems | None = None,
     prefer_tensorrt: bool = False,
 ) -> tuple[RunStats, ...]:
-    """Construct workers and own their shared captures, models and providers."""
+    """Construct workers and own their shared captures, models and providers.
+    `view` shows live pictures and `outside` holds what other systems say:
+    both need the application that started this detector."""
     for name, settings in config.detectors.items():
         log_detector_configuration(
             config, name, _addresses(config, settings, config_directory)
         )
     model_cache = data_directory / "models"
     prepared = model_cache / "prepared"
-    individuals = (
-        None
-        if config.individuals is None
-        else IdentityModels.resolve(
-            config, config.individuals, config_directory, model_cache, report_status
+    embeddings: Embeddings = {}
+    individuals = {
+        kind: IdentityModels.resolve(
+            config, rules, config_directory, model_cache, report_status, embeddings
         )
-    )
-    embeddings = _dino_models(
-        config,
-        config_directory,
-        model_cache,
-        None if individuals is None else individuals.likeness,
-        report_status,
-    )
+        for kind, rules in config.individuals.items()
+    }
+    _open_dino_models(config, config_directory, model_cache, embeddings, report_status)
     models = (
         *(
             ModelRequirements(rule.yolo.model, rule.yolo.imgsz, len(rule.cameras))
             for rule in config.detectors.values()
             if rule.yolo is not None
         ),
-        *([] if individuals is None else individuals.requirements()),
+        *(needed for one in individuals.values() for needed in one.requirements()),
     )
     build_type, onnx = _build_type(config.onnx, models)
     with ExitStack() as resources:
@@ -378,27 +389,21 @@ def run_application(
                 stop_requested,
                 report_status,
             )
-        following = None
-        if individuals is not None:
-            from aidetector.adapters.inference.text import open_finder
-
-            following = Following(
-                individuals,
-                config,
-                data_directory,
-                partial(
-                    open_finder,
-                    onnx=onnx,
-                    build_type=build_type,
-                    options=options,
-                    cache_directory=prepared,
-                    report_status=report_status,
-                    engines=engines,
-                ),
-                resources,
-            )
-        preview = LivePreview(data_directory / "live") if live_preview else None
-        streams = StreamPool(report_status, preview)
+        if individuals and outside is None:
+            logger.info("Without the web application no other system names individuals")
+        find = _finder_opener(
+            onnx=onnx,
+            build_type=build_type,
+            options=options,
+            cache_directory=prepared,
+            report_status=report_status,
+            engines=engines,
+        )
+        following = [
+            Following(kind, one, config, data_directory, find, outside, resources)
+            for kind, one in individuals.items()
+        ]
+        streams = StreamPool(report_status, view)
         workers: list[DetectorWorker] = []
         for name, settings in config.detectors.items():
             logger.info(
@@ -445,9 +450,9 @@ def run_application(
                         cache_directory=prepared,
                         report_status=detector_status,
                         engines=engines,
-                        outlined=frozenset()
-                        if following is None
-                        else following.register.labels,
+                        outlined=frozenset().union(
+                            *(kind.register.labels for kind in following)
+                        ),
                         areas={
                             camera: watched.area
                             for camera, watched in settings.cameras.items()
@@ -461,9 +466,7 @@ def run_application(
             verification = _verification(
                 config, settings, media, embeddings, data_directory, event_labels
             )
-            follower, identifier = (
-                (None, None) if following is None else following.on(settings)
-            )
+            follower, identifier = follow(following, settings)
             destinations = build_destinations(config, name, data_directory, media)
             # A live detector without destinations or validation (such as the
             # identities follower) has nothing to deliver, so do not retain full
@@ -473,9 +476,9 @@ def run_application(
                 event_policy,
                 detector_status,
                 _publisher(
-                    preview,
+                    view,
                     name,
-                    settings.cameras,
+                    settings.detection.interval,
                     follower,
                 ),
                 assemble_events=bool(
@@ -488,6 +491,7 @@ def run_application(
                 class_policy=class_policy,
             )
             delivery = EventDelivery(
+                name,
                 destinations,
                 Cooldown(
                     settings.yolo.cooldown if settings.yolo is not None else 0,
@@ -515,8 +519,8 @@ def run_application(
                     report_status=detector_status,
                 )
             )
-        if preview is not None:
-            resources.enter_context(preview.open(streams.cameras))
+        if view is not None:
+            view.give(streams.cameras)
         resources.enter_context(streams.open())
         report_status(StatusEvent("ready"))
         if engines is not None:

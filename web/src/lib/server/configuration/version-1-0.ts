@@ -65,8 +65,8 @@ const oldApp = v.object({
 	llms: list(v.object({ label: filled, ...service })),
 	phoneAlarm: v.nullish(v.object({ topic: text, outages: v.optional(v.boolean()) })),
 	detectors: list(v.object({ label: filled, ...preset, mode: filled })),
-	// Only test versions could follow individuals.
-	identity: v.nullish(v.object({ ...preset, detector: filled }))
+	// Only test versions could follow individuals, with a detector that a preset brought for it.
+	identity: v.nullish(v.object({ detector: filled }))
 });
 type OldConfig = v.InferOutput<typeof oldConfig>;
 type OldApp = v.InferOutput<typeof oldApp>;
@@ -139,7 +139,7 @@ function cameraList({ detectors }: OldConfig, { streams }: OldApp) {
 	return cameras;
 }
 
-const followed = ({ preset, presetVersion, autoUpdate }: OldApp['detectors'][number]) =>
+const basedOn = ({ preset, presetVersion, autoUpdate }: OldApp['detectors'][number]) =>
 	preset && presetVersion
 		? { id: preset, version: presetVersion, auto_update: autoUpdate !== false }
 		: undefined;
@@ -177,15 +177,20 @@ export function fromVersion10(saved: SavedFiles): unknown {
 	for (const { token, chat, quiet, label } of app.telegrams) recipient(token, chat, quiet, label);
 	for (const { label, ...settings } of app.llms) connection(settings, label);
 
-	const { detectors, individuals, ...shared } = old;
+	// Following individuals is turned on anew, which brings its own detector again.
+	const { detectors, individuals: _, ...shared } = old;
+	const kept = detectors
+		.map((detector, index) => ({ detector, about: app.detectors[index] ?? {} }))
+		.filter(({ about }) => !about.label || about.label !== app.identity?.detector);
 	const alarmUrl = app.phoneAlarm && phoneAlarmUrl(app.phoneAlarm.topic);
 	const ringsAlarm = ({ url }: { url: string }) =>
 		url === alarmUrl || url.startsWith(`${alarmUrl}?`);
 
-	const converted = detectors.map(({ detection, yolo, vlm, exporters, ...detector }, index) => {
+	const converted = kept.map(({ detector: settings, about }) => {
+		const { detection, yolo, vlm, exporters, ...detector } = settings;
 		const { source, areas, ...sampling } = detection;
-		const { label, mode, ...about } = app.detectors[index] ?? {};
-		const basis = followed(about);
+		const { label, mode, ...followed } = about;
+		const basis = basedOn(followed);
 		return {
 			name: label,
 			preset: basis && { ...basis, mode },
@@ -212,29 +217,16 @@ export function fromVersion10(saved: SavedFiles): unknown {
 			}
 		};
 	});
-	const byId = Object.fromEntries(
-		converted.map((detector, index) => [`detector-${index + 1}`, detector])
-	);
-	const [identity, mode] = app.identity?.preset?.split('.') ?? [];
-	const follower = app.detectors.findIndex(({ label }) => label === app.identity?.detector);
-	const basis = app.identity && followed(app.identity);
 	return {
 		$schema: DEFAULT_SCHEMA_URL,
 		language: app.language,
 		cameras: cameraList(old, app),
-		detectors: byId,
+		detectors: Object.fromEntries(
+			converted.map((detector, index) => [`detector-${index + 1}`, detector])
+		),
 		recipients: recipients.entries,
 		ai_connections: connections.entries,
 		alarm: app.phoneAlarm,
-		individuals: individuals && {
-			...individuals,
-			preset: basis && {
-				...basis,
-				id: identity,
-				mode,
-				detector: follower < 0 ? undefined : `detector-${follower + 1}`
-			}
-		},
 		...shared
 	};
 }

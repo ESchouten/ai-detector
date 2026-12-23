@@ -23,7 +23,6 @@ from aidetector.configuration.settings import Config
 from tests.support.https import enable_https
 from tests.support.onnx_model import write_detection_model
 from tests.support.settings import watching
-from tests.support.status import status_records
 
 _CONNECT = socket.socket.connect
 
@@ -188,7 +187,7 @@ def test_startup_reports_actionable_download_failure_without_losing_its_cause(
 @pytest.mark.parametrize("asset_server", ["https"], indirect=True)
 @pytest.mark.parametrize("custom_ca", [False, True])
 def test_packaged_startup_downloads_over_https_with_bundled_or_custom_certificates(
-    tmp_path, monkeypatch, asset_server, custom_ca, capsys
+    tmp_path, monkeypatch, asset_server, custom_ca, caplog
 ):
     base, assets, requests = asset_server
     # Substitute a test CA for the public bundle; use real TLS and SDK inference.
@@ -214,10 +213,9 @@ def test_packaged_startup_downloads_over_https_with_bundled_or_custom_certificat
             }
         )
     )
-    assert main(["--config", str(config), "--status-json"]) == 0
+    assert main(["--config", str(config), "--log-level", "DEBUG"]) == 0
     assert requests == ["/model.onnx"]
-    records = status_records(capsys.readouterr().out)
-    assert any(record["event"] == "inference" for record in records)
+    assert "Predict time:" in caplog.text
 
 
 @pytest.mark.parametrize("asset_server", ["https"], indirect=True)

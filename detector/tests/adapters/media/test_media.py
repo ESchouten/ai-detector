@@ -122,16 +122,18 @@ def test_annotations_clip_boxes_to_image_bounds(box, clipped):
 
 def named(track, name, place, *others, sure=False, date=datetime(2026, 1, 1)):
     candidates = tuple(Candidate(each, 0.4) for each in (name, *others))
-    return Individual(track, "cow", f"{track:032x}", candidates, sure, ((date, place),))
+    return Individual(
+        track, "cow", "cow", f"{track:032x}", candidates, sure, ((date, place),)
+    )
 
 
 def test_a_picture_names_each_individual_beside_a_dot_on_it():
     original = observation(BoundingBox(10, 10, 150, 90, "mounting", 0.9))
     plain = draw_boxes(original)
     unnamed = Individual(
-        1, "cow", "a" * 32, places=((original.date, (0.1, 0.2, 0.5, 0.8)),)
+        1, "cow", "cow", "a" * 32, places=((original.date, (0.1, 0.2, 0.5, 0.8)),)
     )
-    elsewhere = Individual(3, "cow", "c" * 32, (Candidate("233", 0.9),), True)
+    elsewhere = Individual(3, "cow", "cow", "c" * 32, (Candidate("233", 0.9),), True)
     # Nobody named yet, or not seen about then: nothing more is drawn.
     assert np.array_equal(draw_boxes(original, individuals=(unnamed, elsewhere)), plain)
 
@@ -181,6 +183,7 @@ def test_a_name_follows_its_individual_between_the_moments_it_was_seen():
     started = datetime(2026, 1, 1)
     seen = Individual(
         1,
+        "cow",
         "cow",
         "a" * 32,
         (Candidate("412", 0.9),),

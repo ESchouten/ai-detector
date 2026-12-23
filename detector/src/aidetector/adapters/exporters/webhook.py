@@ -1,7 +1,9 @@
 import base64
+import json
 from typing import Any
 from urllib.parse import urlencode
 
+from aidetector.adapters.exporters.metadata import event_metadata
 from aidetector.adapters.http import send_request
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.event_media import Attachment, EventMedia
@@ -63,13 +65,11 @@ class WebhookExporter:
             }
         if self.config.body is not None or self.config.data_type == "none":
             return {"data": self.config.body}
-        event = result.event
-        payload: dict[str, object] = {
-            "confidence": event.best.score,
-            "timestamp": event.best.date.isoformat(),
-            "duration": event.duration,
-            "validated": result.validation.validated,
-        }
+        payload = event_metadata(result, result.event.best.date.isoformat()).model_dump(
+            mode="json",
+            # The picture of that part goes by the same name.
+            exclude={"crop"},
+        )
         attachments = self._attachments(result)
         if self.config.data_type == "base64":
             payload.update(
@@ -78,7 +78,11 @@ class WebhookExporter:
             )
             return {"json_body": payload}
         return {
-            "data": payload,
+            # A form holds only text, so what has parts goes as JSON.
+            "data": {
+                key: json.dumps(value) if isinstance(value, dict | list) else value
+                for key, value in payload.items()
+            },
             "files": {
                 item.name: (item.filename, item.content, item.content_type)
                 for item in attachments

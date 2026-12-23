@@ -1,7 +1,8 @@
-"""The individuals folder.
+"""The individuals folder, which has one like this for each kind: what a name
+means, and what an individual looks like, belongs to its kind.
 
 ```text
-individuals/
+individuals/<kind>/
 ├── names.json                 written by people: sighting ID -> name, which were a Yes, and which to remove
 ├── provided.json              written by the detector: sighting ID -> the name its track had, and who gave it
 ├── places.json                written by the detector: per camera and place, how many left it and got a name
@@ -101,7 +102,7 @@ class Given(Shape):
 
     name: Name
     by: str
-    """Who gave it: a `person`, or an identity provider by its name, such as
+    """Who gave it: a `person`, or an outside system by its name, such as
     `agrigate`, or a reader by its name, such as `ear-tag`."""
     confirmed: bool = False
     """Whether a person only said Yes to the detector's own guess."""

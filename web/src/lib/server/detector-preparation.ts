@@ -94,9 +94,7 @@ export class DetectorPreparation {
 				path.join(this.options.dataDirectory, 'config.json'),
 				'--data-dir',
 				this.options.dataDirectory,
-				'--control-stdin',
-				'--status-json',
-				'--live-preview'
+				'--managed'
 			]
 		};
 	}

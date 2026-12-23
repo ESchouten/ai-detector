@@ -48,7 +48,7 @@ def test_identity_presets_say_themselves_which_pictures_are_kept(path):
     document = watching("0", **preset["detector"])
     document["individuals"] = preset["individuals"]
     Draft202012Validator(schemas()["config.schema.json"]).validate(document)
-    individuals = Config.model_validate(document).individuals
+    individuals = Config.model_validate(document).individuals["cow"]
     # Nothing is left to what the detector would take by itself.
     pictures = individuals.pictures
     assert pictures.model_dump(exclude_unset=True) == pictures.model_dump()

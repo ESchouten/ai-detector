@@ -1,27 +1,30 @@
 import { ConfigurationError, followedCameras } from '../../configuration.ts';
 import type { Config } from '../../schema.ts';
 
-const readerNames = ({ individuals }: Config) => Object.keys(individuals?.readers ?? {});
+const readerNames = ({ individuals }: Config, kind: string) =>
+	Object.keys(individuals[kind]?.readers ?? {});
 
-/** The followed cameras that every reader reads, by ID, or null without a reader. */
-export function readerCameras(config: Config): string[] | null {
-	const names = readerNames(config);
+/** The followed cameras that every reader of a kind reads, by ID, or null without a reader. */
+export function readerCameras(config: Config, kind: string): string[] | null {
+	const names = readerNames(config, kind);
 	if (!names.length) return null;
-	return [...followedCameras(config)].filter((id) =>
+	return [...followedCameras(config, kind)].filter((id) =>
 		names.every((name) => config.cameras[id].readers?.includes(name))
 	);
 }
 
 /**
- * Every reader reads these cameras, of those the individuals are followed on, and no other: none
- * turns reading off, and a camera added later is not read until it is chosen.
+ * Every reader of a kind reads these cameras, of those the individuals are followed on, and no
+ * other: none turns reading off, and a camera added later is not read until it is chosen.
  */
-export function chooseReaderCameras(config: Config, chosen: string[]): void {
-	const readers = readerNames(config);
+export function chooseReaderCameras(config: Config, kind: string, chosen: string[]): void {
+	const readers = readerNames(config, kind);
 	if (!readers.length) throw new ConfigurationError('This identity preset has no reader.');
-	const followed = followedCameras(config);
+	const followed = followedCameras(config, kind);
 	for (const [id, camera] of Object.entries(config.cameras)) {
-		if (chosen.includes(id) && followed.has(id)) camera.readers = readers;
+		const others = camera.readers?.filter((name) => !readers.includes(name)) ?? [];
+		if (chosen.includes(id) && followed.has(id)) camera.readers = [...others, ...readers];
+		else if (others.length) camera.readers = others;
 		else delete camera.readers;
 	}
 }

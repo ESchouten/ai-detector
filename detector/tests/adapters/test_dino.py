@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from aidetector.adapters.dino import DinoValidator
-from aidetector.adapters.exporters.archive_metadata import event_metadata
+from aidetector.adapters.exporters.metadata import event_metadata
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.delivery import EventDelivery
 from aidetector.application.pipeline import VerificationPipeline
@@ -77,7 +77,10 @@ def bank(root):
         folder.mkdir(parents=True)
         record = event(real)
         result = EventResult(
-            record, ValidationResult(ValidationStatus.UNVALIDATED), f"{i:032x}"
+            record,
+            ValidationResult(ValidationStatus.UNVALIDATED),
+            f"{i:032x}",
+            "detector-1",
         )
         data = event_metadata(result, str(i)).model_dump()
         data.update(
@@ -109,7 +112,10 @@ def test_dino_advice_preserves_delivery_and_archive(tmp_path):
     sample = event(False, False, False, False)
     result = (
         EventDelivery(
-            (), Cooldown(), VerificationPipeline(dino=validator(tmp_path, "observe"))
+            "detector-1",
+            (),
+            Cooldown(),
+            VerificationPipeline(dino=validator(tmp_path, "observe")),
         )
         .deliver(sample)
         .result
@@ -135,7 +141,9 @@ def test_dino_advice_preserves_delivery_and_archive(tmp_path):
 def test_filter_requires_agreement_and_does_not_consume_cooldown(tmp_path):
     bank(tmp_path)
     gate = validator(tmp_path)
-    delivery = EventDelivery((), Cooldown(100), VerificationPipeline(dino=gate))
+    delivery = EventDelivery(
+        "detector-1", (), Cooldown(100), VerificationPipeline(dino=gate)
+    )
     sample = event(False, False, False)
     first, mid, last = sample.observations
     sample = replace(
@@ -235,7 +243,7 @@ def test_a_trained_model_judges_events_without_any_review(tmp_path):
     assert (
         EventMetadata.model_validate_json(
             event_metadata(
-                EventResult(event(False), false, f"{1:032x}"), "t"
+                EventResult(event(False), false, f"{1:032x}", "detector-1"), "t"
             ).model_dump_json()
         ).dino
         == review

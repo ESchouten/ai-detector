@@ -56,11 +56,13 @@ export async function readInstallation(
 		await move(yolo, 'model');
 		await move(dino, 'model');
 	}
-	await move(config.individuals, 'model');
-	await move(config.individuals?.pictures, 'model');
-	for (const reader of Object.values(config.individuals?.readers ?? {})) {
-		await move(reader, 'finder');
-		await move(reader, 'reader');
+	for (const individuals of Object.values(config.individuals)) {
+		await move(individuals, 'model');
+		await move(individuals.pictures, 'model');
+		for (const reader of Object.values(individuals.readers ?? {})) {
+			await move(reader, 'finder');
+			await move(reader, 'reader');
+		}
 	}
 	return { config, files: [...files.values()], notes: [...notes] };
 }

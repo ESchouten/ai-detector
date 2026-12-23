@@ -18,16 +18,16 @@ import cv2
 import numpy as np
 
 from tests.support.https import enable_https
+from tests.support.managed import messages, run_managed
 from tests.support.media import write_still_video
 from tests.support.onnx_model import write_detection_model
-from tests.support.status import status_records
 
 
 def run_executable(
     executable: Path, config: Path, root: Path, timeout: int = 120
 ) -> subprocess.CompletedProcess[str]:
-    process = subprocess.run(
-        [str(executable), "--config", str(config), "--status-json"],
+    process = run_managed(
+        [str(executable), "--config", str(config)],
         cwd=root,
         env={
             **os.environ,
@@ -36,8 +36,6 @@ def run_executable(
             "SSL_CERT_FILE": str(root / "server-ca.pem"),
             "REQUESTS_CA_BUNDLE": str(root / "server-ca.pem"),
         },
-        capture_output=True,
-        text=True,
         timeout=timeout,
     )
     assert process.returncode == 0, (
@@ -54,8 +52,7 @@ def run_executable(
     ):
         assert diagnostic in saved_logs, saved_logs
     assert "local-test-key" not in saved_logs
-    records = status_records(process.stdout)
-    assert all(record["version"] == 1 for record in records)
+    records = messages(process.stdout)
     cameras = {record["camera"] for record in records if record["event"] == "frame"}
     assert cameras == {"one", "two"}, process.stdout + process.stderr
     inferences = [record for record in records if record["event"] == "inference"]

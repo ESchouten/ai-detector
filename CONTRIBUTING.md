@@ -21,17 +21,14 @@ flowchart TB
         App[("app.json")]
         Detector["Python detector"]
         Archive[("detections/<br/>Metadata, pictures and video")]
-        Live[("live/<br/>Latest analysed boxes")]
 
         Web <-->|settings| Config
         Web <-->|notes about this computer| App
         Config -->|read at start| Detector
         Detector -->|recordings| Archive
-        Detector -->|boxes| Live
         Archive -->|recordings and reviews| Web
-        Live -->|boxes over live pictures| Web
-        Web -.->|starts and stops| Detector
-        Detector -.->|status records| Web
+        Web -.->|starts and stops, who is where| Detector
+        Detector -.->|status, live pictures and boxes| Web
     end
 
     User <-->|HTTP| Web
@@ -43,9 +40,10 @@ flowchart TB
     Web <-->|pairing, review buttons| Telegram
     Web -->|test alarm, outage notices| Ntfy["ntfy"]
     Web -->|newer presets, daily| GitHub["Presets on GitHub"]
+    Farm["Outside system, such as Agrigate"] -->|who is where| Web
 ```
 
-The dotted arrows are the managed process: the web application starts the detector and reads the status records it prints. The detector offers no HTTP API; `config.json`, `detections/`, `live/` and those records are the contract between the two. Model downloads and health checks are left out. Update the diagram when a process boundary or one of these exchanges changes.
+The dotted arrows are the managed process: the web application starts the detector, and the two talk over its [output and input](detector/ARCHITECTURE.md#the-connection-with-the-application). The detector offers no HTTP API; `config.json`, the folders `detections/` and `individuals/` and those messages are the contract between the two. Model downloads and health checks are left out. Update the diagram when a process boundary or one of these exchanges changes.
 
 The web application starts and stops the detector, through `ManagedDetector`, and restarts it when settings that it uses are saved. The detector also [runs by itself](detector/README.md#run-it) on a `config.json` written by hand.
 

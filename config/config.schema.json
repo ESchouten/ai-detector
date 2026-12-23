@@ -2,11 +2,10 @@
   "$defs": {
     "AgrigateConfig": {
       "additionalProperties": false,
-      "description": "Agrigate's farm service, which reads who is at a place from the farm's\nown systems, such as its milking robots.",
+      "description": "Agrigate, which reads who is at a place from a farm's own systems, such\nas its milking robots, and knows the cows of its herd.",
       "properties": {
         "url": {
-          "default": "http://localhost:8099",
-          "description": "Where the farm service answers.",
+          "description": "Where it answers.",
           "minLength": 1,
           "pattern": "\\S",
           "title": "Url",
@@ -22,10 +21,13 @@
             }
           ],
           "default": null,
-          "description": "The farm service's token, when it asks for one.",
+          "description": "Its token, when it asks for one.",
           "title": "Token"
         }
       },
+      "required": [
+        "url"
+      ],
       "title": "AgrigateConfig",
       "type": "object"
     },
@@ -1188,7 +1190,7 @@
     },
     "ProvidersConfig": {
       "additionalProperties": false,
-      "description": "The other systems of this installation that say who an individual is.",
+      "description": "The other systems of this installation that know its individuals. The web\napplication follows them and passes on to the detector what they say.",
       "properties": {
         "agrigate": {
           "anyOf": [
@@ -2106,19 +2108,18 @@
     },
     "providers": {
       "$ref": "#/$defs/ProvidersConfig",
-      "description": "What says who an individual is at the places marked on a camera (`exits`)."
+      "description": "What else knows the individuals, such as who is at the places marked on a camera (`exits`). It takes the web application."
     },
     "individuals": {
-      "anyOf": [
-        {
+      "additionalProperties": false,
+      "description": "Per kind of individual, such as cow, how to follow those on the cameras of every detector that tracks and outlines them, and say who each is. A name belongs to a kind: cow 412 is not goat 412.",
+      "patternProperties": {
+        "^[a-z0-9][a-z0-9-]{0,31}$": {
           "$ref": "#/$defs/IndividualsConfig"
-        },
-        {
-          "type": "null"
         }
-      ],
-      "default": null,
-      "description": "Follow the individuals on the cameras of every detector that tracks and outlines them, and say who each is."
+      },
+      "title": "Individuals",
+      "type": "object"
     },
     "onnx": {
       "$ref": "#/$defs/OnnxConfig"

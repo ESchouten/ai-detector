@@ -234,7 +234,8 @@ class Candidate:
 
 @dataclass(frozen=True)
 class Individual:
-    """One tracked object of an event, compared with the named individuals.
+    """One tracked object of an event, compared with the named individuals of
+    its kind.
 
     Candidates are ordered best first and can be empty even with named
     sightings. An explicit name takes priority; automatic recognition
@@ -245,6 +246,7 @@ class Individual:
     """
 
     track_id: int
+    kind: str
     label: str
     sighting: str
     candidates: tuple[Candidate, ...] = ()
@@ -273,7 +275,8 @@ class Identification:
 
 @dataclass(frozen=True)
 class EventResult:
-    """An event and its verification outcome, independent of delivery.
+    """An event of a detector and its verification outcome, independent of
+    delivery.
 
     `identification` is None when no individuals were looked for.
     """
@@ -281,6 +284,7 @@ class EventResult:
     event: DetectionEvent
     validation: ValidationResult
     id: str
+    detector: str
     identification: Identification | None = None
 
     @property

@@ -97,8 +97,9 @@ def register_of(
     tags="",
     recognising=True,
     readers=None,
-    carrier=None,
+    carrier=str,
     recorded=frozenset,
+    kind="cow",
     **settings,
 ):
     """A register in a folder, with the numbers of the Cow preset but for
@@ -121,7 +122,8 @@ def register_of(
     individuals["pictures"]["model"] = likeness
     config = IndividualsConfig(**individuals)
     return Register(
-        folder / "individuals",
+        kind,
+        folder / "individuals" / kind,
         EmbeddingModel(str(path), model_key(str(path))) if recognising else None,
         EmbeddingModel(
             likeness, model_key(likeness), config.pictures.size, processor=True

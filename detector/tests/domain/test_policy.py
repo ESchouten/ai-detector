@@ -21,7 +21,9 @@ def observation(second: float, **scores: float) -> Observation:
 
 
 def result(event: DetectionEvent, status: ValidationStatus) -> EventResult:
-    return EventResult(event, ValidationResult(status), id="a" * 32)
+    return EventResult(
+        event, ValidationResult(status), id="a" * 32, detector="detector-1"
+    )
 
 
 def test_default_cooldown_allows_an_immediate_repeat():

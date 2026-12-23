@@ -51,48 +51,56 @@ export const presetVersion = (detector: DetectorConfig): string =>
 export const identityVersion = (individuals: IndividualsConfig, detector?: DetectorConfig) =>
 	version({ ...individuals, preset: undefined, detector: detector && detectorSettings(detector) });
 
-/** The ID of the detector that the followed identity preset brought. */
-export function identityDetector({ individuals, detectors }: Config): string | undefined {
-	const id = individuals?.preset?.detector;
+/** The ID of the detector that the preset brought which a kind of individual follows. */
+export function identityDetector(
+	{ individuals, detectors }: Config,
+	kind: string
+): string | undefined {
+	const id = individuals[kind]?.preset?.detector;
 	return id && Object.hasOwn(detectors, id) ? id : undefined;
 }
+
+/** The kind of individual that a preset brought this detector for, if one did. */
+export const followedKind = (config: Config, detector: string): string | undefined =>
+	Object.keys(config.individuals).find((kind) => identityDetector(config, kind) === detector);
 
 /** Detectors and identities whose settings were changed outside this application follow no preset. */
 export function forgetChangedPresets(config: Config): Config {
 	for (const detector of Object.values(config.detectors))
 		if (detector.preset && detector.preset.version !== presetVersion(detector))
 			delete detector.preset;
-	const { individuals } = config;
-	const following = identityDetector(config);
-	const detector = following ? config.detectors[following] : undefined;
-	if (individuals?.preset && individuals.preset.version !== identityVersion(individuals, detector))
-		delete individuals.preset;
+	for (const [kind, individuals] of Object.entries(config.individuals)) {
+		const following = identityDetector(config, kind);
+		const detector = following ? config.detectors[following] : undefined;
+		if (individuals.preset && individuals.preset.version !== identityVersion(individuals, detector))
+			delete individuals.preset;
+	}
 	return config;
 }
 
-/** Turn identities off, with the detector that a preset brought for them. */
-export function turnOffIdentity(config: Config): void {
-	const following = identityDetector(config);
+/** No longer follow a kind of individual, also not with the detector that a preset brought for it. */
+export function turnOffIdentity(config: Config, kind: string): void {
+	const following = identityDetector(config, kind);
 	if (following) delete config.detectors[following];
-	delete config.individuals;
+	delete config.individuals[kind];
 }
 
 /**
- * Turn identities on as a preset sets them. The detector it brings goes to the cameras `watched`,
- * or stays on the ones it has. What belongs to the installation and not to the preset is set
- * elsewhere and stays: the providers, and the places and readers of each camera.
+ * Follow the kind of individual a preset is for as it sets that. The detector it brings goes to
+ * the cameras `watched`, or stays on the ones it has. What belongs to the installation and not to
+ * the preset is set elsewhere and stays: the providers, and the places and readers of each camera.
  */
 export function applyIdentity(
 	config: Config,
-	{ name, individuals, detector }: IdentityPreset,
+	{ name, kind, individuals, detector }: IdentityPreset,
 	followed: PresetChoice & { auto_update?: boolean },
 	watched?: Watched
 ): void {
-	const id = identityDetector(config);
+	const id = identityDetector(config, kind);
 	const cameras = watched ?? (id ? config.detectors[id].cameras : {});
 	if (id) delete config.detectors[id];
 	const following = detector ? (id ?? newId('detector', config.detectors)) : undefined;
-	config.individuals = {
+	config.individuals[kind] = {
 		...individuals,
 		preset: {
 			id: followed.id,
@@ -115,22 +123,40 @@ const savedPreset = v.object({
 	detector: v.nullish(v.string())
 });
 
+const savedKinds = v.record(v.string(), v.looseObject({ preset: v.optional(v.unknown()) }));
+
 /**
- * Settings that cannot be read, with the identities as the preset they follow sets them now: a
- * newer version may ask for other identity settings than the one that saved them. Nothing when
- * the identities follow none of these presets, or the settings are still not valid then.
+ * Settings that cannot be read, with each kind of individual as the preset it follows sets that
+ * now: a newer version may ask for other identity settings than the one that saved them. Nothing
+ * when none follows one of these presets, or the settings are still not valid then.
  */
 export function refitIdentity(saved: unknown, presets: IdentityPreset[]): Config | undefined {
-	const { individuals, ...rest } = { ...(saved as { individuals?: { preset?: unknown } }) };
-	const followed = v.safeParse(savedPreset, individuals?.preset);
-	const preset = followed.success && presets.find(({ id }) => id === presetFile(followed.output));
-	if (!preset) return undefined;
+	const { individuals, ...rest } = { ...(saved as { individuals?: unknown }) };
+	const kinds = v.safeParse(savedKinds, individuals);
+	if (!kinds.success) return undefined;
+	const refitted = Object.entries(kinds.output).flatMap(([kind, { preset }]) => {
+		const followed = v.safeParse(savedPreset, preset);
+		if (!followed.success) return [];
+		const own = presets.find(
+			(preset) => preset.kind === kind && preset.id === presetFile(followed.output)
+		);
+		return own ? [{ preset: own, followed: followed.output }] : [];
+	});
+	if (!refitted.length) return undefined;
 	try {
 		const config = normalizeConfig({
 			...rest,
-			individuals: { ...preset.individuals, preset: { ...followed.output, version: 'unknown' } }
+			individuals: {
+				...kinds.output,
+				...Object.fromEntries(
+					refitted.map(({ preset, followed }) => [
+						preset.kind,
+						{ ...preset.individuals, preset: { ...followed, version: 'unknown' } }
+					])
+				)
+			}
 		});
-		applyIdentity(config, preset, followed.output);
+		for (const { preset, followed } of refitted) applyIdentity(config, preset, followed);
 		return config;
 	} catch (error) {
 		if (error instanceof ConfigurationError) return undefined;
@@ -139,20 +165,22 @@ export function refitIdentity(saved: unknown, presets: IdentityPreset[]): Config
 }
 
 /**
- * The preset the identities follow, when it has settings they lack, unless a person switched
- * taking those off.
+ * The presets that a kind of individual follows and that have settings it lacks, unless a person
+ * switched taking those off.
  */
-export function newerIdentity(
+export function newerIdentities(
 	{ individuals }: Config,
 	presets: IdentityPreset[]
-): IdentityPreset | undefined {
-	const followed = individuals?.preset;
-	if (!followed || followed.auto_update === false) return undefined;
-	return presets.find(
-		(preset) =>
+): IdentityPreset[] {
+	return presets.filter((preset) => {
+		const followed = individuals[preset.kind]?.preset;
+		return (
+			followed &&
+			followed.auto_update !== false &&
 			preset.id === presetFile(followed) &&
 			followed.version !== identityVersion(preset.individuals, preset.detector)
-	);
+		);
+	});
 }
 
 /**
@@ -160,12 +188,13 @@ export function newerIdentity(
  * are not taken.
  */
 export function presetAsFollowed(config: Config, preset: IdentityPreset): IdentityPreset {
-	const { preset: followed, ...individuals } = config.individuals ?? {};
-	if (!followed || presetFile(followed) !== preset.id) return preset;
-	const following = identityDetector(config);
+	const saved = config.individuals[preset.kind];
+	if (!saved?.preset || presetFile(saved.preset) !== preset.id) return preset;
+	const { preset: _, ...individuals } = saved;
+	const following = identityDetector(config, preset.kind);
 	return {
 		...preset,
-		individuals: individuals as IndividualsConfig,
+		individuals,
 		detector: following ? config.detectors[following] : undefined
 	};
 }

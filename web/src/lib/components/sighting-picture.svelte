@@ -22,7 +22,7 @@
 <!-- Fills its parent, which positions it. The picture keeps its background, so the outline shows
 	which one it is. -->
 <img
-	src={resolve(`/identities/${sighting.id}/crop-${index + 1}.jpg`)}
+	src={resolve(`/identities/${sighting.kind}/${sighting.id}/crop-${index + 1}.jpg`)}
 	alt=""
 	{loading}
 	decoding="async"

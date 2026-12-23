@@ -1,14 +1,8 @@
-<script lang="ts" module>
-	import { resolve } from '$app/paths';
-	import type { LiveBox } from '$lib/generated/contract.js';
-	import { CameraPictures } from '$lib/camera-pictures';
-	const pictures = new CameraPictures(() => resolve('/cameras/pictures'));
-</script>
-
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
-	import CameraDetections from './camera-detections.svelte';
+	import type { LiveBox } from '$lib/generated/contract.js';
+	import CameraDetections, { live } from './camera-detections.svelte';
 	let {
 		id,
 		label,
@@ -61,9 +55,9 @@
 		// Asking again after a failure is a new subscription.
 		void version;
 		if (!active) return;
-		const release = pictures.subscribe(id, (url) => {
-			if (url) picture = url;
-			else failed = true;
+		const release = live.onPicture(id, (url) => {
+			failed = url === null;
+			picture = url ?? undefined;
 		});
 		return () => {
 			release();

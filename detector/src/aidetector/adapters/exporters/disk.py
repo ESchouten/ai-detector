@@ -4,7 +4,7 @@ import tempfile
 from datetime import timedelta
 from pathlib import Path
 
-from aidetector.adapters.exporters.archive_metadata import event_metadata
+from aidetector.adapters.exporters.metadata import event_metadata
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.media.images import encode_jpeg

@@ -165,7 +165,7 @@ msgstr "请在运行 AI Detector 的电脑上打开 localhost 控制面板来导
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/remote/identities.remote.ts
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Camera"
 msgstr "摄像头"
 
@@ -759,7 +759,6 @@ msgid "The cache could not be cleared."
 msgstr "无法清除缓存。"
 
 #: src/routes/(admin)/cameras/live/+server.ts
-#: src/routes/(admin)/cameras/pictures/+server.ts
 msgid "Camera not found."
 msgstr "未找到摄像头。"
 
@@ -3412,8 +3411,8 @@ msgstr "最多使用 40 个字符。"
 msgid "A picture to name no longer exists. Reload the page."
 msgstr "一张待命名的图片已不存在。请重新加载页面。"
 
-#: src/routes/(admin)/identities/[sighting]/[picture]/+server.ts
-#: src/routes/(admin)/streams/maps/[picture]/+server.ts
+#: src/routes/(admin)/identities/[kind=kind]/[sighting]/[picture]/+server.ts
+#: src/routes/(admin)/streams/maps/[kind=kind]/[picture]/+server.ts
 msgid "Picture not found."
 msgstr "未找到图片。"
 
@@ -3465,7 +3464,7 @@ msgstr "已命名的身份"
 msgid "Name {0}"
 msgstr "为 {0} 命名"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On camera now"
 msgstr "当前在画面中"
 
@@ -3496,7 +3495,7 @@ msgstr "这是谁？"
 msgid "Its pictures were removed. Wait for the box to show it again."
 msgstr "它的图片已被删除。请等待方框再次显示它。"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "点按画面中的一个个体，说明它是谁。它出现几秒后即可命名。"
 
@@ -3784,12 +3783,12 @@ msgstr ""
 "包含可用的轮转日志、最新的 TensorRT 和 Windows ML 构建日志、运行时详情以及已隐去敏感信息的设置。不包含任何录像。分享前请检查这些文件：日志中可能包含本地路径和摄像头地址。\n"
 ""
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "and # more"
 msgid_plural "and # more"
 msgstr[0] "另有 # 个"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Name these on more days"
 msgstr "请在更多天里为这些身份命名"
 
@@ -3854,10 +3853,6 @@ msgid "# picture selected."
 msgid_plural "# pictures selected."
 msgstr[0] "已选择 # 张照片。"
 
-#: src/lib/server/configuration/store.ts
-msgid "Turn on identities before connecting an identity provider."
-msgstr "请先开启身份功能，再连接身份提供方。"
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Identity providers"
 msgstr "身份提供方"
@@ -3890,15 +3885,15 @@ msgstr "Agrigate 已不再识别这个地点。"
 msgid "Agrigate knows no place yet."
 msgstr "Agrigate 还没有发现任何地点。"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Own settings"
 msgstr "自有设置"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On, as set in config.json."
 msgstr "已开启，按 config.json 中的设置。"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
 msgstr "目前还没有模型识别它们。只要摄像头还在跟踪，个体就保留所给的名称，它的图片也保存在该名称下。"
 
@@ -3914,19 +3909,19 @@ msgstr "请至少选择一个摄像头。"
 msgid "The detector of an identity preset follows and outlines: \"tracking\": true and \"task\": \"segment\"."
 msgstr "身份预设的检测器需要跟踪并勾勒轮廓：\"tracking\": true 和 \"task\": \"segment\"。"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "No camera follows them yet."
 msgstr "还没有摄像头跟踪它们。"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Nobody has a name yet. Connect an identity provider below, or tap one in the live picture."
 msgstr "还没有个体有名称。请在下方连接身份提供方，或在实时画面中点按一个个体。"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "The identity provider does not answer, so its places name nobody."
 msgstr "身份提供方没有响应，因此它的地点不会为任何个体命名。"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Still to do"
 msgstr "待完成"
 
@@ -3964,11 +3959,11 @@ msgid "There is no preset to turn on yet."
 msgstr "还没有可开启的预设。"
 
 #. 0: watching.map(({ name }) => name).join(', ')
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Followed on {0}"
 msgstr "跟踪的摄像头：{0}"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On. Newer settings of this preset are taken by themselves."
 msgstr "已开启。此预设的更新设置会自动采用。"
 
@@ -4029,7 +4024,7 @@ msgstr "此检测器为身份功能跟踪个体。它的预设和摄像头在“
 msgid "When this preset gets newer settings, such as a newer model, identities take them by themselves, at start and once a day."
 msgstr "当此预设有更新的设置（例如新模型）时，身份功能会在启动时以及每天一次自动采用。"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On. Newer settings of this preset are not taken."
 msgstr "已开启。不会采用此预设的更新设置。"
 
@@ -4041,11 +4036,7 @@ msgstr "身份预设包含 \"individuals\"，如果自带检测器，还包含 \
 msgid "This name was read from this picture."
 msgstr "此名称是从这张图片中读取的。"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Read from the robot itself."
-msgstr "从机器人本身读取。"
-
-#. 0: PROGRAMS[place.driver] ?? place.driver
+#. 0: place.program
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Read from {0}."
 msgstr "从 {0} 读取。"
@@ -4165,7 +4156,7 @@ msgstr "摄像头 {0} 标注较少，摄像头或出口位置可能已移动。"
 msgid "Find again"
 msgstr "重新查找"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
 msgstr "只在不到三天里命名过的身份较少被认出，还可能被当成与它相像的另一个。请在实时画面或录像中点按它。"
 
@@ -4203,15 +4194,15 @@ msgstr "重命名"
 msgid "Names could not be given to this recording."
 msgstr "无法为此录像分配名称。"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Automatic naming is waiting"
 msgstr "自动命名正在等待中"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Alerts only suggest names for now. The named pictures do not yet tell the identities apart surely enough. Name more of them on other days."
 msgstr "警报目前仅提供名称建议。已命名的照片还不足以可靠地区分各个身份，请在其他日子继续命名更多照片。"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "At night, alerts only suggest names for now. Naming some at night helps."
 msgstr "夜间警报目前仅提供名称建议，在夜间命名一些个体会有所帮助。"
 
@@ -4236,11 +4227,7 @@ msgstr "已命名的记录会一直保留，直到您在<0>身份</0>页面中�
 msgid "Checking identity storage…"
 msgstr "正在检查身份存储空间…"
 
-#: src/lib/server/configuration/store.ts
-msgid "This identity preset names nobody at places."
-msgstr "此身份预设不会在位置处命名个体。"
-
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Nobody has a name yet. Tap one in the live picture."
 msgstr "目前还没有已命名的个体。请在实时画面中点按一个个体。"
 
@@ -4285,11 +4272,11 @@ msgstr "{0} 尚未在此摄像头上使用。点按个体从这里出来的位�
 msgid "This point was found by itself, from where the individuals {0} let out were first seen."
 msgstr "此点是根据首次看到由 {0} 放出的个体的位置自动找到的。"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "No place of the identity provider is on a camera yet. Choose a camera for each place below."
 msgstr "身份提供方的地点尚未关联到任何摄像头。请在下方为每个地点选择摄像头。"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
 msgstr "白天警报目前仅提供名称建议，在日光下命名一些个体会有所帮助。"
 
@@ -4339,7 +4326,7 @@ msgstr "从画面中读取的名字"
 msgid "A name an individual carries on itself, such as the number on an ear tag, can be read from a camera’s picture and is then its name. Turn this on for the cameras that see the individuals from close by: the characters have to stand large enough in the picture to be read."
 msgstr "个体身上带着的名字，例如耳标上的号码，可以从摄像头画面中读取，并成为它的名字。请为能近距离看到个体的摄像头开启此功能：字符在画面中必须足够大才能被读取。"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Could not save the change. Try again."
 msgstr "无法保存更改。请重试。"
 
@@ -4393,3 +4380,79 @@ msgstr "<0/> 由 {0} 检查"
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Monitoring keeps running in the background, also when this page is closed."
 msgstr "监控会在后台持续运行，即使关闭此页面也是如此。"
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset is for one kind of individual."
+msgstr "一个身份预设只用于一种个体。"
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Kind"
+msgstr "种类"
+
+#: src/lib/kinds/cow.ts
+msgid "Name"
+msgstr "名字"
+
+#: src/lib/kinds/cow.ts
+msgid "Group"
+msgstr "牛群分组"
+
+#: src/lib/kinds/cow.ts
+msgid "Lactation number"
+msgstr "胎次"
+
+#: src/lib/kinds/cow.ts
+msgid "Last calving"
+msgstr "上次产犊"
+
+#: src/lib/kinds/cow.ts
+msgid "Since calving"
+msgstr "产犊至今"
+
+#: src/lib/kinds/cow.ts
+msgid "Fertility"
+msgstr "繁殖"
+
+#: src/lib/kinds/cow.ts
+msgid "Not pregnant"
+msgstr "未怀孕"
+
+#: src/lib/kinds/cow.ts
+msgid "Inseminated"
+msgstr "已配种"
+
+#: src/lib/kinds/cow.ts
+msgid "Pregnant"
+msgstr "已怀孕"
+
+#: src/lib/kinds/cow.ts
+msgid "Do not inseminate"
+msgstr "不再配种"
+
+#: src/lib/kinds/cow.ts
+msgid "Since last heat"
+msgstr "上次发情至今"
+
+#: src/lib/kinds/cow.ts
+msgid "Since last insemination"
+msgstr "上次配种至今"
+
+#: src/lib/kinds/cow.ts
+msgid "Inseminations this lactation"
+msgstr "本胎配种次数"
+
+#: src/lib/kinds/cow.ts
+msgid "Expected to calve"
+msgstr "预产期"
+
+#: src/lib/kinds/cow.ts
+msgid "Dry off"
+msgstr "干奶"
+
+#: src/lib/kinds/cow.ts
+msgid "Born"
+msgstr "出生日期"
+
+#: src/lib/kinds/cow.ts
+msgid "Life number"
+msgstr "终身编号"

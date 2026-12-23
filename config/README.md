@@ -30,7 +30,8 @@ Everything is told once, under an ID, and used by that ID:
 | `ai_connections` | An AI model and how to reach it | `vlm[].connection`; a question without one waits |
 | `alarm` | The phone alarm's ntfy topic | `exporters.alarm: true` |
 | `detectors` | What each detector watches, looks for, asks and sends | |
-| `individuals`, `providers` | How individuals are told apart, and the systems that know them | |
+| `individuals` | How the individuals of each kind are told apart, under the kind's ID, such as `cow` | |
+| `providers` | The systems that know individuals, such as Agrigate | |
 
 An ID is up to 32 lowercase letters, digits and dashes. The web application makes them up; any word will do when you write the file yourself. A camera's recordings and names are kept under its ID, so keep the ID when its address changes. The detector refuses a file that uses an ID it does not hold, and one with the same address twice.
 
@@ -103,15 +104,15 @@ Publishing is therefore a change to a file in `config/detector/` on `main`: ever
 
 Each JSON file in [identity/](identity/) is an identity preset, named like a detector preset and with modes like one: `cow.json` appears as **Cow** on the Identities page, with `cow.low-power.json` and `cow.high-power.json` as its modes **Low Power** and **High Power**. Choosing one there turns identities on. The file holds two parts of the [configuration schema](config.schema.json):
 
-- `individuals`: the classes whose tracked objects are individuals, the model that recognises them and every number that depends on what they are. The [detector's guide](../detector/README.md#individuals) introduces its parts and the schema describes each number. None is fixed in the program, and none is filled in when a file leaves it out.
+- `individuals`: under the ID of the kind it is for, such as `cow`, the classes whose tracked objects are of that kind, the model that recognises them and every number that depends on what they are. A preset is for one kind; several kinds are followed side by side, each with its own preset. The [detector's guide](../detector/README.md#individuals) introduces its parts and the schema describes each number. None is fixed in the program, and none is filled in when a file leaves it out.
 - `detector`: the detector that follows and outlines them, as a detector preset holds one, with `"tracking": true` and `"task": "segment"`. Choosing the preset asks which cameras follow the individuals, and in which part of each picture, and adds that detector on them. It is changed and removed only on the Identities page. A preset without `detector` needs a detector of the installation's own that follows and outlines.
 
 The modes of **Cow** differ only in the size of the detector's model, which a test holds: `yolo26l-seg.pt`, `yolo26s-seg.pt` for Low Power, which a processor without a GPU keeps up with, and `yolo26x-seg.pt` for High Power. Each takes boxes from a confidence of 0.3: a box the model is less sure of still keeps a track going, and on a recorded hour tracks then lasted about twice as long as from 0.5.
 
 What belongs to the installation cannot come from a preset and stays when the preset changes, or when identities are turned off: Agrigate's address and token (`providers.agrigate`), and per camera the places it sees (`exits`) and what reads it (`readers`). A reader that reads no camera, as the Cow presets' reader of ear tags at first, does not fetch its models.
 
-Choosing a preset copies its settings into `individuals`, whose `preset` names it as a detector's does. Before monitoring starts, and once a day, identities take the preset's newest settings when every model it names can be downloaded, unless **Update automatically** is off. Changing `individuals`, or the detection settings of the identity's detector, in `config.json` itself makes them the installation's own: no preset updates them. When a newer version can no longer read the saved `individuals`, identities that follow a preset take its settings again as it starts, and the files as they were are kept beside them, ending in `.invalid`; settings of the installation's own are never replaced.
+Choosing a preset copies its settings into its kind's part of `individuals`, whose `preset` names it as a detector's does. Before monitoring starts, and once a day, identities take the preset's newest settings when every model it names can be downloaded, unless **Update automatically** is off. Changing `individuals`, or the detection settings of the identity's detector, in `config.json` itself makes them the installation's own: no preset updates them. When a newer version can no longer read the saved `individuals`, identities that follow a preset take its settings again as it starts, and the files as they were are kept beside them, ending in `.invalid`; settings of the installation's own are never replaced.
 
-Turning identities off removes `individuals` and the preset's detector. Sightings and names stay in the data folder.
+Turning a kind off removes its part of `individuals` and the preset's detector. Sightings and names stay in the data folder.
 
 An installation's own files go in `presets/identity/` in the data folder and replace the bundled ones. Identity presets come with the application and are not published between its versions.

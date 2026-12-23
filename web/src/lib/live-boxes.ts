@@ -1,11 +1,8 @@
-import type { LiveBox, LiveFrame, LiveIdentity } from './generated/contract.js';
-
-/** What one detector found in a camera's picture, with that detector's name. */
-export type LivePreviewFrame = LiveFrame & { name: string };
+import type { LiveBox, LiveIdentity, LiveImage } from './generated/contract.js';
 
 /** How a frame's picture is fitted within an overlay of the given size: what one of its pixels
  * measures there, and where its left and top are. */
-export function pictureFit(image: LivePreviewFrame['image'], width: number, height: number) {
+export function pictureFit(image: LiveImage, width: number, height: number) {
 	const scale = Math.min(width / image.width, height / image.height);
 	return {
 		scale,
@@ -52,10 +49,4 @@ export function detectionBoxLabel(box: LiveBox): string {
 	]
 		.filter((part) => part !== null)
 		.join(' · ');
-}
-
-/** Clears the boxes of a detector on a camera, or all boxes when it names none. */
-export interface LivePreviewStatus {
-	camera?: string;
-	detector?: string;
 }

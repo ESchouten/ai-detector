@@ -1,15 +1,23 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { unzipSync } from 'fflate';
 import type { Finding } from '../src/lib/generated/contract.js';
 import { providerPlaces, suggestsOnly, type PicturePoint } from '../src/lib/individuals.ts';
 import { exportIdentities } from '../src/lib/server/identities-export.ts';
-import { IndividualsFolder, SightingMissingError } from '../src/lib/server/individuals-folder.ts';
+import { IndividualsFolders, SightingMissingError } from '../src/lib/server/individuals-folder.ts';
 import { readJson, writeJson } from '../src/lib/server/json-file.ts';
 import { temporaryDirectory } from './support/files.ts';
+
+/** What is kept of cows, in an individuals folder of its own. */
+async function individualsFolder(t: TestContext) {
+	const individuals = new IndividualsFolders(await temporaryDirectory(t, 'individuals-'));
+	const folder = individuals.of('cow');
+	await mkdir(folder.directory);
+	return { individuals, folder, directory: folder.directory };
+}
 
 const id = (digit: string) => digit.repeat(32);
 
@@ -58,8 +66,7 @@ async function sighting(directory: string, sightingId: string, seen: string) {
 }
 
 test('the floors that cameras share come with their pictures', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	assert.deepEqual(await folder.maps(), []);
 
 	const view = { focal: 1, bend: 0, tilt: 1, roll: 0, height: 3, x: 1, y: 2, turn: 0 };
@@ -76,7 +83,7 @@ test('the floors that cameras share come with their pictures', async (t) => {
 	await writeJson(path.join(directory, 'maps.json'), { version: 1, maps: { [name]: map } });
 
 	const [{ picture, drawn, ...kept }] = await folder.maps();
-	assert.deepEqual(kept, map);
+	assert.deepEqual(kept, { ...map, kind: 'cow' });
 	assert.ok(Date.now() - drawn < 60_000);
 	assert.equal(folder.mapPicture(picture), path.join(directory, `map-${name}.webp`));
 	assert.equal(folder.mapPicture('../maps.json'), null);
@@ -86,8 +93,7 @@ test('the floors that cameras share come with their pictures', async (t) => {
 });
 
 test('overview starts empty and lists named individuals newest sighting first', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	assert.deepEqual(await folder.overview(), { named: [], hasColour: false });
 
 	await sighting(directory, id('1'), '2026-10-01T12:00:00');
@@ -99,7 +105,9 @@ test('overview starts empty and lists named individuals newest sighting first', 
 		{
 			name: '233',
 			ids: [id('3')],
-			shown: [{ id: id('3'), seen: '2026-10-02T08:00:00', crops: 1, outlines: [outline] }],
+			shown: [
+				{ kind: 'cow', id: id('3'), seen: '2026-10-02T08:00:00', crops: 1, outlines: [outline] }
+			],
 			days: 1,
 			provided: false
 		}
@@ -107,8 +115,7 @@ test('overview starts empty and lists named individuals newest sighting first', 
 });
 
 test('naming reuses existing spelling ignoring case, keeping exact match when duplicates pre-exist', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	for (const digit of ['1', '2', '3', '4'])
 		await sighting(directory, id(digit), `2026-10-0${digit}T12:00:00`);
 
@@ -129,8 +136,7 @@ test('naming reuses existing spelling ignoring case, keeping exact match when du
 });
 
 test('naming all sightings of an individual renames it or merges it with another', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	for (const digit of ['1', '2', '3', '4'])
 		await sighting(directory, id(digit), `2026-10-0${digit}T12:00:00`);
 	await writeJson(path.join(directory, 'provided.json'), {
@@ -167,8 +173,7 @@ test('naming all sightings of an individual renames it or merges it with another
 });
 
 test('overview caches immutable sighting summaries beyond the displayed pictures and evicts deleted folders', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	const allIds = Array.from({ length: 14 }, (_, i) => i.toString(16).padStart(32, '0'));
 	for (const [index, sightingId] of allIds.entries()) {
 		const day = String(index + 1).padStart(2, '0');
@@ -195,8 +200,7 @@ test('overview caches immutable sighting summaries beyond the displayed pictures
 });
 
 test('name() rejects a sighting deleted after its summary was cached without overview()', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	await sighting(directory, id('1'), '2026-10-01T12:00:00');
 	assert.ok(await folder.sighting(id('1')));
 
@@ -207,8 +211,7 @@ test('name() rejects a sighting deleted after its summary was cached without ove
 });
 
 test('naming writes the whole names file the detector reads, and a name can be taken off again', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	await sighting(directory, id('1'), '2026-10-01T12:00:00');
 	await sighting(directory, id('2'), '2026-10-02T12:00:00');
 	await sighting(directory, id('3'), '2026-10-02T13:00:00');
@@ -233,6 +236,7 @@ test('naming writes the whole names file the detector reads, and a name can be t
 
 	// A box on the live picture looks up the sighting it shows.
 	assert.deepEqual(await folder.sighting(id('3')), {
+		kind: 'cow',
 		id: id('3'),
 		seen: '2026-10-02T13:00:00',
 		crops: 1,
@@ -249,8 +253,7 @@ test('naming writes the whole names file the detector reads, and a name can be t
 });
 
 test("a name given by a Yes to the detector's guess is marked so, until it is typed or taken off", async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	for (const digit of ['1', '2', '3']) await sighting(directory, id(digit), '2026-10-01T12:00:00');
 	const confirmed = async () =>
 		JSON.parse(await readFile(path.join(directory, 'names.json'), 'utf8')).confirmed;
@@ -265,8 +268,7 @@ test("a name given by a Yes to the detector's guess is marked so, until it is ty
 });
 
 test('a sighting has the name an identity provider gave it, until a person names it or takes that name off', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	for (const digit of ['1', '2', '3']) await sighting(directory, id(digit), '2026-10-01T12:00:00');
 	await writeFile(
 		path.join(directory, 'provided.json'),
@@ -306,8 +308,7 @@ test('a sighting has the name an identity provider gave it, until a person names
 });
 
 test("a deleted identity is gone with every sighting under its name, a provider's too", async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	for (const digit of ['1', '2', '3', '4'])
 		await sighting(directory, id(digit), `2026-10-0${digit}T12:00:00`);
 	await writeFile(
@@ -344,8 +345,7 @@ test("a deleted identity is gone with every sighting under its name, a provider'
 });
 
 test('only existing sightings can be named and only their pictures are served', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	await sighting(directory, id('1'), '2026-10-01T12:00:00');
 	await assert.rejects(folder.name([id('1'), id('9')], '412'), SightingMissingError);
 	await assert.rejects(readFile(path.join(directory, 'names.json')), { code: 'ENOENT' });
@@ -374,8 +374,7 @@ test('only existing sightings can be named and only their pictures are served', 
 });
 
 test('a sighting carries the name a reader read on it once the detector is sure of one', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	await sighting(directory, id('1'), '2026-10-01T12:00:00');
 	const file = path.join(directory, 'sightings', id('1'), 'reads.json');
 	const reads = (readers: object) => writeFile(file, JSON.stringify({ version: 1, readers }));
@@ -394,8 +393,7 @@ test('a sighting carries the name a reader read on it once the detector is sure 
 });
 
 test('how the naming at a place goes is read as the detector wrote it, and nothing before it did', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	assert.deepEqual(await folder.tallies(), {});
 	const places = { barn: { 'Robot 1': { left: 8, named: 6 } } };
 	await writeJson(path.join(directory, 'places.json'), { version: 1, places });
@@ -403,8 +401,7 @@ test('how the naming at a place goes is read as the detector wrote it, and nothi
 });
 
 test('where the detector found a place’s exit is read, and taken out to have it found again', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	assert.deepEqual(await folder.exits(), {});
 	await folder.forgetExit('barn', 'Robot 1');
 	const counting = found(null, 4);
@@ -421,10 +418,9 @@ test('where the detector found a place’s exit is read, and taken out to have i
 });
 
 test('the named sightings are exported with their names and manifest', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { individuals, directory, folder } = await individualsFolder(t);
 	const request = new Request('http://localhost/identities/export');
-	assert.equal((await exportIdentities(folder, request)).status, 404);
+	assert.equal((await exportIdentities(individuals, request)).status, 404);
 
 	for (const digit of ['1', '2', '4']) await sighting(directory, id(digit), '2026-10-01T12:00:00');
 	await sighting(directory, id('3'), '2026-10-01T12:00:00');
@@ -447,7 +443,7 @@ test('the named sightings are exported with their names and manifest', async (t)
 		]
 	);
 
-	const response = await exportIdentities(folder, request);
+	const response = await exportIdentities(individuals, request);
 	const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
 	const manifest = JSON.parse(new TextDecoder().decode(files['manifest.json']));
 	assert.equal('installation_id' in manifest, false);
@@ -467,6 +463,7 @@ test('the named sightings are exported with their names and manifest', async (t)
 	assert.deepEqual(first, {
 		key: `${id('1')}-1`,
 		individual: '412',
+		kind: 'cow',
 		label: 'cow',
 		t: new Date('2026-10-01T12:00:00').getTime() / 1000,
 		camera: 'c'.repeat(12),
@@ -488,8 +485,7 @@ test('the named sightings are exported with their names and manifest', async (t)
 });
 
 test('who is seen is read as the detector wrote it, and nothing before it did', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	const nothing = { version: 1, threshold: null, gray: null, cameras: {}, last: {}, suspects: [] };
 	assert.deepEqual(await folder.seen(), nothing);
 	const snapshot = {
@@ -503,8 +499,7 @@ test('who is seen is read as the detector wrote it, and nothing before it did', 
 });
 
 test('a doubted name is asked about and left out of an export until a person looked at it', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	for (const digit of ['1', '2', '3']) await sighting(directory, id(digit), '2026-12-06T08:00:00');
 	await writeJson(path.join(directory, 'provided.json'), {
 		version: 1,
@@ -546,8 +541,7 @@ test('a doubted name is asked about and left out of an export until a person loo
 });
 
 test('sightingCounts counts existing named and unnamed sighting folders while ignoring stale IDs and pending', async (t) => {
-	const directory = await temporaryDirectory(t, 'ai-individuals-counts-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	assert.deepEqual(await folder.sightingCounts(), { named: 0, other: 0 });
 	await sighting(directory, id('1'), '2026-12-06T08:00:00');
 	await sighting(directory, id('2'), '2026-12-06T09:00:00');
@@ -565,8 +559,7 @@ test('sightingCounts counts existing named and unnamed sighting folders while ig
 });
 
 test('nameLookup distinguishes assigned names, present unnamed sightings, discarded sightings, and missing folders', async (t) => {
-	const directory = await temporaryDirectory(t, 'ai-individuals-lookup-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	await sighting(directory, id('1'), '2026-12-06T08:00:00');
 	await sighting(directory, id('2'), '2026-12-06T09:00:00');
 	await sighting(directory, id('3'), '2026-12-06T10:00:00');
@@ -580,8 +573,52 @@ test('nameLookup distinguishes assigned names, present unnamed sightings, discar
 	assert.equal(lookup(id('4')), null);
 });
 
+test('each kind has its own names, and a recording goes by those of its kind', async (t) => {
+	const { individuals, directory, folder: cows } = await individualsFolder(t);
+	const goats = individuals.of('goat');
+	assert.deepEqual(
+		(await individuals.all()).map(({ kind }) => kind),
+		['cow']
+	);
+	await sighting(directory, id('1'), '2026-12-06T08:00:00');
+	await sighting(goats.directory, id('2'), '2026-12-06T09:00:00');
+	await cows.name([id('1')], '412');
+	await goats.name([id('2')], '412');
+	await goats.name([id('2')], '87');
+	assert.deepEqual([await cows.nameList(), await goats.nameList()], [['412'], ['87']]);
+
+	const nameOf = await individuals.nameLookup();
+	assert.equal(nameOf({ kind: 'cow', sighting: id('1') }), '412');
+	assert.equal(nameOf({ kind: 'goat', sighting: id('2') }), '87');
+	for (const kind of ['goat', 'sheep']) assert.equal(nameOf({ kind, sighting: id('1') }), null);
+
+	const request = new Request('http://localhost/identities/export');
+	const response = await exportIdentities(individuals, request);
+	const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+	const { photos } = JSON.parse(new TextDecoder().decode(files['manifest.json']));
+	assert.deepEqual(
+		photos.map(({ kind, individual }: Record<string, string>) => `${kind} ${individual}`).sort(),
+		['cow 412', 'goat 87']
+	);
+});
+
+test('what test versions kept before there were kinds becomes that of cows, once', async (t) => {
+	const directory = await temporaryDirectory(t, 'individuals-');
+	const individuals = new IndividualsFolders(directory);
+	await individuals.adopt('cow');
+	assert.deepEqual(await individuals.all(), []);
+
+	await sighting(directory, id('1'), '2026-12-06T08:00:00');
+	await writeJson(path.join(directory, 'names.json'), { version: 1, names: { [id('1')]: '412' } });
+	await individuals.adopt('cow');
+	await individuals.adopt('cow');
+	assert.deepEqual(await readdir(directory), ['cow']);
+	assert.deepEqual(await individuals.of('cow').nameList(), ['412']);
+	assert.equal((await individuals.of('cow').sighting(id('1')))?.name, '412');
+});
+
 test('a place goes by what is set on each camera, not by what was kept of it before', () => {
-	const robot = { kind: 'milkingRobot', driver: 'astronaut', connected: true, last: null };
+	const robot = { kind: 'milkingRobot', program: null, connected: true, last: null };
 	const tally = { left: 10, named: 9 };
 	const places = providerPlaces(
 		[
@@ -617,7 +654,7 @@ test('a place goes by what is set on each camera, not by what was kept of it bef
 		{
 			name: 'Gone',
 			kind: null,
-			driver: null,
+			program: null,
 			connected: false,
 			last: null,
 			cameras: { yard: { ...looking, counted: 0 } }
@@ -626,8 +663,7 @@ test('a place goes by what is set on each camera, not by what was kept of it bef
 });
 
 test('it is said on which pictures alerts only suggest names', async (t) => {
-	const directory = await temporaryDirectory(t, 'individuals-');
-	const folder = new IndividualsFolder(directory);
+	const { directory, folder } = await individualsFolder(t);
 	const waiting = async (threshold: number | null, gray: { threshold: number | null } | null) =>
 		suggestsOnly(await folder.overview(), { threshold, gray });
 	assert.equal(await waiting(null, null), null);

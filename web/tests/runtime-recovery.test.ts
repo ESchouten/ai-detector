@@ -38,7 +38,7 @@ test(
 	'completed model builds trigger one drained restart and preserve monitoring settings',
 	posixOnly,
 	async (t) => {
-		const modelsReady = { version: 1, event: 'models_ready', at: new Date().toISOString() };
+		const modelsReady = { event: 'models_ready', at: new Date().toISOString() };
 		const { detector, directory, pid, starts } = await fixture(t, {
 			modelsReadyEvents: [modelsReady, modelsReady]
 		});
@@ -182,7 +182,7 @@ test(
 		await writeJson(path.join(directory, 'fixture-options.json'), {
 			...options,
 			statusEvents: [],
-			modelsReadyEvents: [{ version: 1, event: 'ready', at: new Date().toISOString() }]
+			modelsReadyEvents: [{ event: 'ready', at: new Date().toISOString() }]
 		});
 		t.mock.timers.tick(30000);
 		await waitFor(async () => (await starts()) === 6 && detector.status().phase === 'running');
@@ -244,9 +244,7 @@ test('a stop that explains itself is shown with its own explanation', posixOnly,
 		'The detection model could not be downloaded. Check the internet connection and try again.';
 	await writeJson(path.join(directory, 'fixture-options.json'), {
 		crash: true,
-		statusEvents: [
-			{ version: 1, event: 'preparation_failed', at: new Date().toISOString(), message }
-		]
+		statusEvents: [{ event: 'preparation_failed', at: new Date().toISOString(), message }]
 	});
 	process.kill(await running.pid(), 'SIGUSR2');
 	const waits = [2000, 4000, 8000, 16000];

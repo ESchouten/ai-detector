@@ -13,9 +13,9 @@ import pytest
 
 from aidetector.cli import main
 from tests.support.individuals import READER_RULES, cow
+from tests.support.managed import messages, run_managed
 from tests.support.media import write_still_video
 from tests.support.settings import watching
-from tests.support.status import status_records
 
 SOURCE = Path(__file__).resolve().parents[1] / "src"
 
@@ -27,6 +27,16 @@ def run_cli(directory, *arguments):
         env={**os.environ, "PYTHONPATH": str(SOURCE)},
         capture_output=True,
         text=True,
+        timeout=30,
+    )
+
+
+def run_as_the_application(directory, *arguments, said=()):
+    return run_managed(
+        [sys.executable, "-m", "aidetector", *map(str, arguments)],
+        said,
+        cwd=directory,
+        env={**os.environ, "PYTHONPATH": str(SOURCE)},
         timeout=30,
     )
 
@@ -145,13 +155,12 @@ def test_config_check_rejects_unsupported_sources_without_side_effects(
     assert list(tmp_path.iterdir()) == [path]
 
 
-@pytest.mark.parametrize("live_preview", [False, True])
 @pytest.mark.parametrize(
     "verification",
     [{}, {"vlm": {"prompt": "Check?"}}],
 )
 def test_cli_runs_no_model_detection_relative_to_config_with_separate_output(
-    tmp_path, live_preview, verification, monkeypatch
+    tmp_path, verification, monkeypatch
 ):
     configured = tmp_path / "configured"
     configured.mkdir()
@@ -164,8 +173,7 @@ def test_cli_runs_no_model_detection_relative_to_config_with_separate_output(
         json.dumps(watching("input.png", exporters={"disk": {}}, **verification))
     )
     output = tmp_path / "output"
-    preview = ["--live-preview"] if live_preview else []
-    process = run_cli(tmp_path, "--config", config, "--data-dir", output, *preview)
+    process = run_cli(tmp_path, "--config", config, "--data-dir", output)
     assert process.returncode == 0, process.stderr
     records = list(
         (output / "detections" / "unclassified" / "unvalidated").glob("*/metadata.json")
@@ -185,12 +193,10 @@ def test_cli_runs_no_model_detection_relative_to_config_with_separate_output(
     assert "Processing finished: 1 event(s)" in process.stderr
     assert not (tmp_path / "detections").exists()
     assert not (configured / "detections").exists()
-    assert (output / "live" / "frames").is_dir() is live_preview
-    assert not (output / "live" / "session.json").exists()
 
 
 @pytest.mark.parametrize("blocked_archive", [False, True])
-def test_launcher_status_reports_real_capture_processing_and_archive_outcome(
+def test_the_application_hears_of_real_capture_processing_and_archive_outcome(
     tmp_path, blocked_archive
 ):
     source = tmp_path / "input.png"
@@ -200,8 +206,8 @@ def test_launcher_status_reports_real_capture_processing_and_archive_outcome(
     )
     if blocked_archive:
         (tmp_path / "detections").write_text("Cannot create a directory here")
-    process = run_cli(tmp_path, "--status-json")
-    records = status_records(process.stdout)
+    process = run_as_the_application(tmp_path)
+    records = messages(process.stdout)
     events = [record["event"] for record in records]
     assert events[:2] == ["preparing", "ready"]
     assert events[2:4] == ["frame", "processed"]
@@ -210,16 +216,15 @@ def test_launcher_status_reports_real_capture_processing_and_archive_outcome(
     assert records[3]["detector"] == "detector-1"
     assert records[-1]["detector"] == "detector-1"
     assert records[-1]["destination"] == "disk-1"
-    assert process.returncode == (1 if blocked_archive else 0), process.stderr
-    assert str(source) not in "\n".join(json.dumps(record) for record in records)
+    # It shows a failed delivery itself; the detector did its work.
+    assert process.returncode == 0, process.stderr
+    assert str(source) not in process.stdout
 
 
 # Tracking itself is covered by the inference adapter; CLI only needs each
-# logging level once to prove machine-readable status is independent of logs.
+# logging level once to prove that messages are independent of logs.
 @pytest.mark.parametrize("tracking, level", [(False, "DEBUG"), (True, "WARNING")])
-def test_launcher_inference_status_follows_real_onnx_prediction(
-    tmp_path, tracking, level
-):
+def test_inference_is_told_after_a_real_onnx_prediction(tmp_path, tracking, level):
     from tests.support.onnx_model import write_detection_model
 
     source = tmp_path / "input.avi"
@@ -243,9 +248,9 @@ def test_launcher_inference_status_follows_real_onnx_prediction(
             }
         )
     )
-    process = run_cli(tmp_path, "--status-json", "--log-level", level)
+    process = run_as_the_application(tmp_path, "--log-level", level)
     assert process.returncode == 0, process.stderr
-    records = status_records(process.stdout)
+    records = messages(process.stdout)
     events = [record["event"] for record in records]
     assert events.index("frame") < events.index("inference") < events.index("delivery")
     assert "processed" not in events
@@ -314,34 +319,37 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
                         "exporters": {"disk": {}},
                     }
                 },
-                # Nothing answers there: who is where stays unknown.
                 "providers": {"agrigate": {"url": "http://127.0.0.1:9"}},
-                "individuals": cow(
-                    model="herd.onnx",
-                    pictures={"model": "likeness.onnx"},
-                    readers={
-                        "ear-tag": {
-                            "finder": "words.pt",
-                            "reader": "reader.onnx",
-                            **READER_RULES,
-                        }
-                    },
-                ),
+                "individuals": {
+                    "cow": cow(
+                        model="herd.onnx",
+                        pictures={"model": "likeness.onnx"},
+                        readers={
+                            "ear-tag": {
+                                "finder": "words.pt",
+                                "reader": "reader.onnx",
+                                **READER_RULES,
+                            }
+                        },
+                    )
+                },
             }
         )
     )
 
-    def run():
-        process = run_cli(tmp_path)
+    def run(as_=run_cli, **how):
+        process = as_(tmp_path, **how)
         assert process.returncode == 0, process.stderr
         [path] = tmp_path.glob("detections/cow/unvalidated/*/metadata.json")
         metadata = json.loads(path.read_text())
         shutil.rmtree(path.parent)
         return metadata["individuals"], process.stderr
 
-    [unnamed], _ = run()
+    [unnamed], logs = run()
+    assert "Without the web application no other system names individuals" in logs
     assert (unnamed["track"], unnamed["name"], unnamed["candidates"]) == (1, None, [])
-    sighting = tmp_path / "individuals" / "sightings" / unnamed["sighting"]
+    assert unnamed["kind"] == "cow"
+    sighting = tmp_path / "individuals" / "cow" / "sightings" / unnamed["sighting"]
     assert (sighting / "crop-1.jpg").is_file()
     # The segmentation's outline around the whole box, in the picture's pixels.
     record = json.loads((sighting / "sighting.json").read_text())
@@ -352,17 +360,35 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
         (51, 51),
     ]
 
-    (tmp_path / "individuals" / "names.json").write_text(
+    (tmp_path / "individuals" / "cow" / "names.json").write_text(
         json.dumps({"version": 1, "names": {unnamed["sighting"]: "412"}})
     )
-    [suggested], logs = run()
+    [suggested], logs = run(
+        run_as_the_application,
+        said=[
+            {
+                "type": "happened",
+                "provider": "agrigate",
+                "kind": "cow",
+                "events": [
+                    {
+                        "at": "2026-10-01T12:00:00Z",
+                        "place": "Robot 1",
+                        "what": "identified",
+                        "individual": "412",
+                    }
+                ],
+            }
+        ],
+    )
     # One day of names suggests; the threshold needs a second day.
     assert suggested["name"] is None
     assert [candidate["name"] for candidate in suggested["candidates"]] == ["412"]
     assert "Individuals: 412" in logs
     assert "Reading names too, with ear-tag" in logs
-    assert "Asking Agrigate who is at which place" in logs
     assert "Naming the individuals that leave Robot 1, Robot 2 on camera" in logs
+    heard = (tmp_path / "individuals" / "cow" / "agrigate.jsonl").read_text()
+    assert json.loads(heard)["individual"] == "412"
 
 
 @pytest.mark.parametrize("mixed", [False, True])
@@ -387,20 +413,22 @@ def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
         json.dumps(
             {
                 "onnx": {"provider": "CPUExecutionProvider"},
-                "individuals": cow(
-                    model=None,
-                    pictures={"model": "likeness.onnx"},
-                    # A reader that reads no camera: its models, which are not
-                    # there, are not asked for.
-                    # No camera has it read there, so it is not opened.
-                    readers={
-                        "ear-tag": {
-                            "finder": "words.pt",
-                            "reader": "reader.onnx",
-                            **READER_RULES,
-                        }
-                    },
-                ),
+                "individuals": {
+                    "cow": cow(
+                        model=None,
+                        pictures={"model": "likeness.onnx"},
+                        # A reader that reads no camera: its models, which are not
+                        # there, are not asked for.
+                        # No camera has it read there, so it is not opened.
+                        readers={
+                            "ear-tag": {
+                                "finder": "words.pt",
+                                "reader": "reader.onnx",
+                                **READER_RULES,
+                            }
+                        },
+                    )
+                },
                 **watching(
                     str(source),
                     yolo={
@@ -427,7 +455,7 @@ def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
     assert set(metadata["confidences"]) == {label}
     [individual] = metadata["individuals"]
     assert (individual["name"], individual["candidates"]) == (None, [])
-    sighting = tmp_path / "individuals" / "sightings" / individual["sighting"]
+    sighting = tmp_path / "individuals" / "cow" / "sightings" / individual["sighting"]
     # ByteTrack activates on the first frame of the two-frame clip. The
     # standard tracker waits for the second before publishing the track.
     expected_crops = 2 if mixed else 1
@@ -468,9 +496,9 @@ def test_launcher_keeps_shared_camera_rule_and_archive_failures_distinct(tmp_pat
             }
         )
     )
-    process = run_cli(tmp_path, "--status-json")
-    assert process.returncode == 1, process.stderr
-    records = status_records(process.stdout)
+    process = run_as_the_application(tmp_path)
+    assert process.returncode == 0, process.stderr
+    records = messages(process.stdout)
     outcomes = {
         (record["event"], record["detector"], record["destination"])
         for record in records
@@ -518,9 +546,9 @@ def test_cli_identifies_each_detector_when_the_same_destination_fails(tmp_path):
     assert "2 delivery failure(s)" in process.stderr
 
 
-@pytest.mark.parametrize("control", ["signal", "stdin", "eof"])
+@pytest.mark.parametrize("control", ["signal", "command", "eof"])
 @pytest.mark.parametrize("delivery,expected_status", [("success", 0), ("failure", 1)])
-def test_launcher_shutdown_drains_events_and_preserves_delivery_failures(
+def test_a_requested_stop_drains_events_and_preserves_delivery_failures(
     tmp_path, delivery, expected_status, control
 ):
     if control == "signal" and sys.platform == "win32":
@@ -532,7 +560,7 @@ def test_launcher_shutdown_drains_events_and_preserves_delivery_failures(
             sys.executable,
             str(script),
             delivery,
-            *(["--control-stdin"] if control != "signal" else []),
+            *(["--managed"] if control != "signal" else []),
         ],
         cwd=tmp_path,
         env={**os.environ, "PYTHONPATH": str(SOURCE)},
@@ -553,7 +581,7 @@ def test_launcher_shutdown_drains_events_and_preserves_delivery_failures(
         if control == "signal":
             process.send_signal(signal.SIGTERM)
         stdout, stderr = process.communicate(
-            "stop\n" if control == "stdin" else "", timeout=10
+            '{"type": "stop"}\n' if control == "command" else "", timeout=10
         )
         # Failures are reported as status; only signal-controlled runs exit with them.
         expected = expected_status if control == "signal" else 0
@@ -561,12 +589,8 @@ def test_launcher_shutdown_drains_events_and_preserves_delivery_failures(
         assert (tmp_path / "flushed").read_text() == "unvalidated"
         assert (tmp_path / "health-stopped").exists()
         assert "Shutdown requested" in stderr
-        if control == "stdin":
-            assert "Launcher sent an explicit stop command" in stderr
-            assert "Launcher control connection closed" not in stderr
-        elif control == "eof":
-            assert "Launcher control connection closed (EOF)" in stderr
-            assert "Launcher sent an explicit stop command" not in stderr
+        assert ("The application asked to stop" in stderr) is (control == "command")
+        assert ("The application is gone" in stderr) is (control == "eof")
     finally:
         if process.poll() is None:
             process.kill()

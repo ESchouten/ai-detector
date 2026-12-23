@@ -61,8 +61,8 @@ function diagnosticRedactor(...documents: unknown[]) {
 
 type DiagnosticRedactor = ReturnType<typeof diagnosticRedactor>;
 
-const INDIVIDUAL_JSON_FILES = ['exits.json', 'places.json', 'floors.json', 'maps.json'] as const;
-const INDIVIDUAL_JSONL_FILES = ['agrigate.jsonl', 'agrigate.jsonl.1'] as const;
+/** What the detector notes of a kind of individual beside the sightings and their names. */
+const INDIVIDUAL_FILES = /^(?:exits|places|floors|maps)\.json$|^[a-z]+\.jsonl(?:\.1)?$/;
 
 function redactJsonl(content: string, redact: DiagnosticRedactor): string {
 	return content
@@ -82,32 +82,20 @@ async function* individualDiagnosticFiles(
 	directory: string,
 	redact: DiagnosticRedactor
 ): AsyncGenerator<ZipEntry> {
-	const individuals = path.join(directory, 'individuals');
-	for (const name of INDIVIDUAL_JSON_FILES) {
-		try {
-			const raw = await readFile(path.join(individuals, name), 'utf8');
-			yield {
-				name: `individuals/${name}`,
-				content: JSON.stringify(redact.value(JSON.parse(raw)), null, 2)
-			};
-		} catch (error) {
-			if (!isMissingFile(error))
-				yield {
-					name: `individuals/${name}`,
-					content: JSON.stringify({ unreadable: (error as Error).name }, null, 2)
-				};
-		}
-	}
-	for (const name of INDIVIDUAL_JSONL_FILES) {
-		try {
-			const content = await readFile(path.join(individuals, name), 'utf8');
-			yield { name: `individuals/${name}`, content: redactJsonl(content, redact) };
-		} catch (error) {
-			if (!isMissingFile(error))
-				yield {
-					name: `individuals/${name}`,
-					content: JSON.stringify({ unreadable: (error as Error).name })
-				};
+	for (const kind of await entries(path.join(directory, 'individuals'))) {
+		if (!kind.isDirectory()) continue;
+		for (const { name: file } of await entries(path.join(directory, 'individuals', kind.name))) {
+			if (!INDIVIDUAL_FILES.test(file)) continue;
+			const name = `individuals/${kind.name}/${file}`;
+			try {
+				const saved = await readFile(path.join(directory, name), 'utf8');
+				const content = file.endsWith('.json')
+					? JSON.stringify(redact.value(JSON.parse(saved)), null, 2)
+					: redactJsonl(saved, redact);
+				yield { name, content };
+			} catch (error) {
+				yield { name, content: JSON.stringify({ unreadable: (error as Error).name }) };
+			}
 		}
 	}
 }

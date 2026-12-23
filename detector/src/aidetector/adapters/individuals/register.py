@@ -91,6 +91,7 @@ class Register:
 
     def __init__(
         self,
+        kind: str,
         directory: Path,
         model: EmbeddingModel | None,
         likeness: EmbeddingModel,
@@ -98,6 +99,7 @@ class Register:
         readers: Mapping[str, TextReader] | None = None,
         recorded: Callable[[], Collection[str]] = frozenset,
     ):
+        self.kind = kind
         self.directory = directory
         self.sightings = directory / "sightings"
         self.model = model
@@ -128,7 +130,9 @@ class Register:
         self._held: dict[str, float] = {}
         self._tidy_from = monotonic() + GRACE
         logger.info(
-            "Following individuals of %s; %s; model %s says which pictures differ",
+            "Following individuals of the kind %s, detected as %s; %s; model %s "
+            "says which pictures differ",
+            kind,
             ", ".join(sorted(self.labels)),
             "without a model that recognises them"
             if model is None
@@ -238,9 +242,10 @@ class Register:
     def known(self, latest: bool = False) -> Known:
         """What there is to compare tracks with. For the `latest` it holds
         every name that was given; otherwise it may lag behind."""
+        names = self.names(latest)
         if self.model is None:
             return NOTHING
-        return self._galleries.known(self.names(latest), latest)
+        return self._galleries.known(names, latest)
 
     def _named(self, names: Names, grey: bool) -> list[NamedSighting]:
         """The named sightings with embeddings that can be compared: those

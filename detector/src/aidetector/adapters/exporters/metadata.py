@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 def event_metadata(result: EventResult, timestamp: str) -> EventMetadata:
-    """What the archive says of an event, for people and the web application."""
+    """What a recording and a webhook say of an event."""
     event = result.event
     best = event.best
     box = best.enclosing_box
@@ -24,6 +24,7 @@ def event_metadata(result: EventResult, timestamp: str) -> EventMetadata:
     return EventMetadata(
         timestamp=timestamp,
         event_id=result.id,
+        detector=result.detector,
         camera=event.camera,
         validated=result.validation.validated,
         confidence=best.score,
@@ -40,6 +41,7 @@ def event_metadata(result: EventResult, timestamp: str) -> EventMetadata:
         else [
             IndividualMetadata(
                 track=individual.track_id,
+                kind=individual.kind,
                 label=individual.label,
                 sighting=individual.sighting,
                 name=individual.name,

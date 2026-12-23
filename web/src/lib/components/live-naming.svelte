@@ -4,11 +4,11 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
-	import { identityGuess } from '$lib/live-preview';
+	import { identityGuess } from '$lib/live-boxes';
 	import { errorMessage } from '$lib/remote-calls';
 	import {
 		getIdentityNames,
-		getIdentitySettings,
+		getIndividualKinds,
 		getSighting,
 		nameSightings,
 		unnameSightings
@@ -46,10 +46,10 @@
 		if (!identity) return;
 		saving = true;
 		message = '';
-		const sightings = [identity.sighting];
+		const which = { kind: identity.kind, sightings: [identity.sighting] };
 		try {
-			if (given === null) await unnameSightings(sightings);
-			else await nameSightings({ sightings, name: given, confirmed });
+			if (given === null) await unnameSightings(which);
+			else await nameSightings({ ...which, name: given, confirmed });
 			identity = null;
 			await refreshAll();
 		} catch (cause) {
@@ -68,6 +68,7 @@
 >
 	<Dialog.Content class="sm:max-w-lg">
 		{#if identity}
+			{@const { kind } = identity}
 			<Dialog.Header>
 				<Dialog.Title>
 					{#if guess}Is this {guess}?{:else}Who is this?{/if}
@@ -77,7 +78,7 @@
 						Shown as {identity.name}. Enter another name or number if that is wrong.
 					{:else if identity.candidates.length}
 						Looks most like {identity.candidates[0].name}, but not enough to be sure.
-					{:else if (await getIdentitySettings()).recognised}
+					{:else if (await getIndividualKinds()).find(({ id }) => id === kind)?.recognised}
 						Give it a name or number; the camera then recognises it.
 					{:else}
 						Give it a name or number.
@@ -98,7 +99,7 @@
 						{#if message}<p role="alert" class="text-sm text-danger-foreground">{message}</p>{/if}
 					</div>
 				{:else}
-					{#await getIdentityNames() then existing}
+					{#await getIdentityNames(kind) then existing}
 						<datalist id={listId}>
 							{#each existing as item (item)}
 								<option value={item}></option>
@@ -147,7 +148,7 @@
 					</form>
 				{/if}
 			{/snippet}
-			{#await getSighting(identity.sighting)}
+			{#await getSighting({ kind, id: identity.sighting })}
 				{@render controls(false)}
 			{:then sighting}
 				{#if sighting}

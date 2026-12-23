@@ -324,21 +324,34 @@ def following(tracking=True, task="segment", **settings):
 
 
 def test_individuals_need_a_tracking_detector_with_a_segmentation_model():
-    individuals = cow(model="herd.onnx", labels="cow")
+    individuals = {"cow": cow(model="herd.onnx", labels="cow")}
     config = Config.model_validate(following(individuals=individuals))
-    assert config.individuals == IndividualsConfig(
-        **individuals | {"labels": ("cow",), "precision": 0.99}
-    )
+    assert config.individuals == {
+        "cow": IndividualsConfig(
+            **individuals["cow"] | {"labels": ("cow",), "precision": 0.99}
+        )
+    }
     for wrong in ({"tracking": False}, {"task": "detect"}):
         with pytest.raises(ValidationError, match="tracking and a segmentation model"):
             Config.model_validate(following(**wrong, individuals=individuals))
 
 
-def test_an_identity_provider_has_an_address_and_a_token_that_is_not_shown():
-    agrigate = AgrigateConfig(token="farm-secret")
-    assert (agrigate.url, agrigate.token) == ("http://localhost:8099", "farm-secret")
+def test_each_kind_of_individual_has_labels_of_its_own():
+    def kinds(goat):
+        both = {"cow": cow(labels=["cow", "calf"]), "goat": cow(labels=goat)}
+        return Config.model_validate(following(individuals=both)).individuals
+
+    assert list(kinds("goat")) == ["cow", "goat"]
+    with pytest.raises(ValidationError, match="Two kinds .* have the label calf"):
+        kinds(["goat", "calf"])
+    with pytest.raises(ValidationError):
+        Config.model_validate(following(individuals={"A cow": cow()}))
+
+
+def test_an_outside_system_has_an_address_and_a_token_that_is_not_shown():
+    agrigate = AgrigateConfig(url="http://localhost:8099", token="farm-secret")
     assert "farm-secret" not in repr(agrigate)
-    with pytest.raises(ValidationError, match="farm service's URL is invalid"):
+    with pytest.raises(ValidationError, match="Agrigate's URL is invalid"):
         AgrigateConfig(url="localhost:8099")
 
 

@@ -194,7 +194,7 @@ def test_a_detector_gets_whole_pictures_of_the_cameras_a_reader_reads(
                     # It follows no individuals, so nothing is read from its pictures.
                     "calving": {"cameras": {"yard": {}}, "yolo": {"model": "a.pt"}},
                 },
-                "individuals": cow(readers={"ear-tag": reader}),
+                "individuals": {"cow": cow(readers={"ear-tag": reader})},
             }
         )
         return [

@@ -36,7 +36,7 @@ def tilted(word, degrees, width=320, height=240):
     return cv2.warpAffine(image, turn, (width, height), borderValue=RED)
 
 
-def text_reader(tmp_path, text="5359", carrier=None, **changes):
+def text_reader(tmp_path, text="5359", carrier=str, **changes):
     model = write_reader_model(tmp_path, text)
     rules = ReaderConfig(finder="words.pt", reader=model, **READER_RULES | changes)
     return TextReader(rules, light_words, model, carrier)

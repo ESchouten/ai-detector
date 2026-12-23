@@ -14,17 +14,26 @@ export interface Contract {
 	maps: MapsFile;
 	sighting: SightingFile;
 	reads: ReadsFile;
-	session: LiveSession;
-	frame: LiveFrame;
-	lease: LiveLease;
 	status: StatusRecord;
+	cameras: LiveCameras;
+	picture: LivePicture;
+	frame: LiveFrame;
+	stop: Stop;
+	watch: Watch;
+	happened: Happened;
+	known: Known;
 }
 /**
- * metadata.json: an event as the detector recorded it, once.
+ * An event as the detector tells it: metadata.json of its recording, and
+ * what a webhook is sent.
  */
 export interface EventMetadata {
 	timestamp: string;
 	event_id: string | null;
+	/**
+	 * None in a recording of version 1.0 and before.
+	 */
+	detector: string | null;
 	/**
 	 * None in a recording of before version 1.0.
 	 */
@@ -117,9 +126,18 @@ export interface DinoSample {
  */
 export interface IndividualMetadata {
 	track: number;
+	/**
+	 * The kind of individual it is, by its ID in the settings. A recording of
+	 * when there was only one leaves it out.
+	 */
+	kind: string;
+	/**
+	 * The class it was tracked as.
+	 */
 	label: string;
 	/**
-	 * The one under individuals/sightings/ that holds this track's pictures.
+	 * The one under individuals/<kind>/sightings/ that holds this track's
+	 * pictures.
 	 */
 	sighting: string;
 	/**
@@ -190,7 +208,7 @@ export interface ProvidedFile {
 export interface Given {
 	name: string;
 	/**
-	 * Who gave it: a `person`, or an identity provider by its name, such as
+	 * Who gave it: a `person`, or an outside system by its name, such as
 	 * `agrigate`, or a reader by its name, such as `ear-tag`.
 	 */
 	by: string;
@@ -469,27 +487,64 @@ export interface ReadCrop {
 	confidence: number;
 }
 /**
- * session.json: the running detector, which writes it every second.
+ * From the detector: how far it is, and what goes well or wrong.
  */
-export interface LiveSession {
-	version: 1;
-	run_id: string;
-	updated_at: string;
-	/**
-	 * The cameras whose pictures the detector shows: those it reads itself.
-	 */
-	pictures: string[];
+export interface StatusRecord {
+	type: 'status';
+	event:
+		| 'preparing'
+		| 'preparation_failed'
+		| 'ready'
+		| 'models_ready'
+		| 'frame'
+		| 'inference'
+		| 'processed'
+		| 'offline'
+		| 'notice'
+		| 'backend'
+		| 'validation'
+		| 'validation_failed'
+		| 'delivery'
+		| 'delivery_failed'
+		| 'waiting_delivery'
+		| 'processing_resumed';
+	at: string;
+	camera: string | null;
+	message: string | null;
+	detector: string | null;
+	destination: string | null;
 }
 /**
- * frames/<camera>.<detector>.json: what one detector found in one
- * picture of a camera.
+ * From the detector: the cameras it reads itself from now on, and so can
+ * give pictures of. Some cameras allow no second connection.
+ */
+export interface LiveCameras {
+	type: 'cameras';
+	cameras: string[];
+}
+/**
+ * From the detector: the newest picture of a camera someone watches.
+ */
+export interface LivePicture {
+	type: 'picture';
+	camera: string;
+	/**
+	 * The JPEG file in Base64.
+	 */
+	jpeg: string;
+}
+/**
+ * From the detector: what one of its detectors found in the newest
+ * picture of a camera someone watches.
  */
 export interface LiveFrame {
-	version: 1;
-	run_id: string;
+	type: 'frame';
 	camera: string;
 	detector: string;
-	published_at: string;
+	/**
+	 * For how many seconds this says what is there, when nothing newer comes.
+	 */
+	valid_for: number;
 	image: LiveImage;
 	boxes: LiveBox[];
 }
@@ -518,6 +573,10 @@ export interface LiveBox {
  * Who a tracked box is, once its pictures were saved as a sighting.
  */
 export interface LiveIdentity {
+	/**
+	 * The kind of individual it is, by its ID in the settings.
+	 */
+	kind: string;
 	sighting: string;
 	/**
 	 * Set when it is recognised, or was given a name: by a person, an
@@ -534,41 +593,73 @@ export interface LiveCandidate {
 	score: number;
 }
 /**
- * leases/<camera>.json: until when someone looks at a camera. Only the
- * web application writes it.
+ * To the detector: finish what was seen, deliver it, and stop.
  */
-export interface LiveLease {
-	version: 1;
-	/**
-	 * In seconds since 1970.
-	 */
-	expires_at: number;
+export interface Stop {
+	type: 'stop';
 }
 /**
- * A line of the detector's output after `STATUS_PREFIX`.
+ * To the detector: what someone looks at from now on, and nothing else.
  */
-export interface StatusRecord {
-	version: 1;
-	event:
-		| 'preparing'
-		| 'preparation_failed'
-		| 'ready'
-		| 'models_ready'
-		| 'frame'
-		| 'inference'
-		| 'processed'
-		| 'offline'
-		| 'notice'
-		| 'backend'
-		| 'validation'
-		| 'validation_failed'
-		| 'delivery'
-		| 'delivery_failed'
-		| 'waiting_delivery'
-		| 'processing_resumed';
+export interface Watch {
+	type: 'watch';
+	/**
+	 * The cameras whose pictures are shown.
+	 */
+	pictures: string[];
+	/**
+	 * The cameras of which is shown what was found.
+	 */
+	frames: string[];
+}
+/**
+ * To the detector: what happened at the places of an outside system,
+ * oldest first, also what did before the detector started.
+ */
+export interface Happened {
+	type: 'happened';
+	provider: 'agrigate';
+	/**
+	 * The kind of individual the names are for.
+	 */
+	kind: string;
+	events: PlaceEvent[];
+}
+/**
+ * What happened at a place where another system knows who is there, such
+ * as a milking robot. Whom it refused leaves it at once.
+ */
+export interface PlaceEvent {
 	at: string;
-	camera: string | null;
-	message: string | null;
-	detector: string | null;
-	destination: string | null;
+	/**
+	 * Its name, as the `exits` of a camera have it.
+	 */
+	place: string;
+	what: 'identified' | 'visit_started' | 'visit_ended' | 'refused';
+	/**
+	 * The name the system has for it; None when it did not say.
+	 */
+	individual: string | null;
+}
+/**
+ * To the detector: every individual of a kind that an outside system
+ * knows, instead of those it knew before. From then on a name that a reader
+ * reads counts only when one of them carries it.
+ */
+export interface Known {
+	type: 'known';
+	provider: 'agrigate';
+	kind: string;
+	individuals: KnownIndividual[];
+}
+export interface KnownIndividual {
+	name: string;
+	/**
+	 * Numbers it carries on itself, as they are read.
+	 */
+	numbers: string[];
+	/**
+	 * Numbers it carries of which only the end is large enough to read.
+	 */
+	long_numbers: string[];
 }

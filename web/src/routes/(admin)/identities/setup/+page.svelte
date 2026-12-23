@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import * as v from 'valibot';
 	import { Plus } from '@lucide/svelte';
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import CameraSelection from '$lib/components/camera-selection.svelte';
 	import ConfirmRemove from '$lib/components/confirm-remove.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
@@ -13,24 +13,39 @@
 	import * as Field from '$lib/components/ui/field';
 	import * as RadioGroup from '$lib/components/ui/radio-group';
 	import { Switch } from '$lib/components/ui/switch';
-	import { identityInput } from '$lib/individuals';
 	import { errorMessage } from '$lib/remote-calls';
 	import type { Watched } from '$lib/schema';
-	import { getIdentityPresets, saveIdentity } from '$lib/remote/identities.remote';
+	import {
+		getIdentityPresets,
+		getIndividualKinds,
+		saveIdentity,
+		turnOffIdentity
+	} from '$lib/remote/identities.remote';
 
 	// Identities are turned on by choosing a preset, as a detector is made from one: its file says
 	// what is recognised and with which models, and identities follow that file from then on. A
 	// preset can bring the detector that follows the individuals, on the cameras a person chooses.
-	const choice = $derived(await getIdentityPresets());
-	// The form starts from what is saved, read once.
-	const saved = untrack(() => choice);
-	const [only, ...more] = saved.presets;
-	let preset = $state(saved.followed?.id ?? (more.length ? '' : (only?.id ?? '')));
-	let mode = $state(saved.followed?.mode ?? '');
-	let autoUpdate = $state(saved.autoUpdate);
-	let watched = $state.raw<Watched>(
-		saved.cameras.length === 1 ? { [saved.cameras[0].id]: {}, ...saved.watched } : saved.watched
-	);
+	const [choice, kinds] = $derived(await Promise.all([getIdentityPresets(), getIndividualKinds()]));
+	/** The kind to change, unless this is to follow another one. */
+	const kind = $derived(kinds.find(({ id }) => id === page.url.searchParams.get('kind')));
+	let preset = $state('');
+	let mode = $state('');
+	let autoUpdate = $state(true);
+	let watched = $state.raw<Watched>({});
+	/** Start from how this preset is followed, or else from what most people need. */
+	function choose(id: string) {
+		const { presets, cameras } = choice;
+		const followed = presets.find((preset) => preset.id === id)?.followed;
+		preset = id;
+		mode = followed?.mode ?? '';
+		autoUpdate = followed?.autoUpdate ?? true;
+		watched = { ...(cameras.length === 1 && { [cameras[0].id]: {} }), ...followed?.watched };
+	}
+	untrack(() => {
+		const { presets } = choice;
+		const own = presets.find((preset) => preset.kind === kind?.id && preset.followed);
+		choose((own ?? (presets.length === 1 ? presets[0] : undefined))?.id ?? '');
+	});
 	let pending = $state(false);
 	let error = $state('');
 	const chosen = $derived(choice.presets.find(({ id }) => id === preset));
@@ -40,13 +55,11 @@
 	]);
 	const back = { href: resolve('/identities'), label: 'Identities' };
 
-	async function save(input: Parameters<typeof saveIdentity>[0]) {
-		const checked = v.safeParse(identityInput, input);
-		error = checked.success ? '' : checked.issues[0].message;
-		if (error) return;
+	async function save(change: () => Promise<unknown>) {
 		pending = true;
+		error = '';
 		try {
-			await saveIdentity(input);
+			await change();
 			await refreshAll();
 			await goto(back.href);
 		} catch (cause) {
@@ -58,7 +71,7 @@
 </script>
 
 <section class="page-narrow">
-	<PageHeader {back} title={choice.on ? 'Change identities' : 'Turn on identities'} />
+	<PageHeader {back} title={kind?.followed ? 'Change identities' : 'Turn on identities'} />
 	{#if choice.warning}
 		<Alert.Root variant="destructive">
 			<Alert.Title>Identity presets are unavailable</Alert.Title>
@@ -69,12 +82,14 @@
 		class="flex flex-col gap-8"
 		onsubmit={(event) => {
 			event.preventDefault();
-			void save({
-				id: preset,
-				mode,
-				autoUpdate,
-				watched: chosen?.cameras ? watched : undefined
-			});
+			void save(() =>
+				saveIdentity({
+					id: preset,
+					mode,
+					autoUpdate,
+					watched: chosen?.cameras ? watched : undefined
+				})
+			);
 		}}
 	>
 		<Field.Set>
@@ -85,10 +100,7 @@
 			{#if choice.presets.length}
 				<RadioGroup.Root
 					value={preset}
-					onValueChange={(id) => {
-						preset = id;
-						mode = '';
-					}}
+					onValueChange={choose}
 					disabled={pending}
 					aria-label="Preset"
 					class="grid gap-3 sm:grid-cols-2"
@@ -162,7 +174,7 @@
 			</Button>
 			<Button variant="outline" href={back.href} disabled={pending}>Cancel</Button>
 		</div>
-		{#if choice.on}
+		{#if kind?.followed}
 			<ConfirmRemove
 				trigger="Turn identities off…"
 				title="Turn identities off?"
@@ -170,7 +182,7 @@
 				keep="Keep identities on"
 				confirm="Turn off"
 				disabled={pending}
-				onConfirm={() => save({ id: null })}
+				onConfirm={() => save(() => turnOffIdentity(kind.id))}
 			/>
 		{/if}
 	</form>

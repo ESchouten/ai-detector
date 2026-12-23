@@ -33,12 +33,12 @@ export interface DetectorConfig extends Omit<
 /** The cameras a detector watches, by ID, each with the area it is watched in if that is a part. */
 export type Watched = DetectorConfig['cameras'];
 
-/** What the detector recognises individuals with. */
+/** What the detector recognises one kind of individual with. */
 export type IndividualsConfig = Input.IndividualsConfig;
 
 export interface Config extends Omit<
 	Input.Config,
-	'language' | 'cameras' | 'detectors' | 'recipients' | 'ai_connections'
+	'language' | 'cameras' | 'detectors' | 'recipients' | 'ai_connections' | 'individuals'
 > {
 	/** The language of this installation; absent until setup or a choice records one. */
 	language?: Locale;
@@ -47,6 +47,8 @@ export interface Config extends Omit<
 	detectors: Record<string, DetectorConfig>;
 	recipients: Record<string, Recipient>;
 	ai_connections: Record<string, AiConnection>;
+	/** By kind, such as `cow`; empty while identities are off. */
+	individuals: Record<string, IndividualsConfig>;
 }
 
 export const STAGES = ['approved', 'rejected', 'unvalidated'] as const;
@@ -78,6 +80,8 @@ export interface DetectorPreset {
 export interface IdentityPreset {
 	id: string;
 	name: string;
+	/** The kind of individual it recognises, which its file names. */
+	kind: string;
 	individuals: IndividualsConfig;
 	/** The detector that follows the individuals, which the preset brings to the chosen cameras. */
 	detector?: DetectorConfig;

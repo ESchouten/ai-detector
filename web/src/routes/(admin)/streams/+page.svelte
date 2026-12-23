@@ -17,14 +17,14 @@
 	import { cameraStatusBadge } from '$lib/monitoring';
 	import { getCameras } from '$lib/remote/camera.remote';
 	import { getDetectorPresets } from '$lib/remote/detector.remote';
-	import { getBarnMaps, getSeenAcross } from '$lib/remote/identities.remote';
+	import { getBarnMaps, getIndividualKinds, getSeenAcross } from '$lib/remote/identities.remote';
 	import { useRuntimeStatus } from '$lib/hooks/runtime-status.svelte';
 	import CameraHistory from './camera-history.svelte';
 	const cameras = $derived(await getCameras());
 	const { presets } = await getDetectorPresets();
-	const seenAcross = $derived(await getSeenAcross());
+	const kinds = $derived((await getIndividualKinds()).filter(({ followed }) => followed));
+	const seen = $derived(await Promise.all(kinds.map(({ id }) => getSeenAcross(id))));
 	const maps = $derived(await getBarnMaps());
-	const seenByCamera = $derived(new Map(seenAcross.cameras.map((entry) => [entry.id, entry])));
 	const monitor = useRuntimeStatus();
 	const runtime = $derived(monitor.runtime);
 	const stale = $derived(monitor.stale);
@@ -36,7 +36,8 @@
 	onMount(() => {
 		const timer = setInterval(() => {
 			if (view !== 'live' || naming || document.hidden) return;
-			for (const live of [getSeenAcross(), getBarnMaps()]) live.refresh().catch(() => undefined);
+			for (const live of [getBarnMaps(), ...kinds.map(({ id }) => getSeenAcross(id))])
+				live.refresh().catch(() => undefined);
 		}, SEEN_REFRESH);
 		return () => clearInterval(timer);
 	});
@@ -76,7 +77,9 @@
 			{/each}
 			{#each cameras as camera (camera.id)}
 				{@const status = runtime.cameras.find((item) => item.id === camera.id)}
-				{@const cameraSeen = seenByCamera.get(camera.id)}
+				{@const here = seen.flatMap(({ cameras }) => cameras.filter(({ id }) => id === camera.id))}
+				{@const names = here.flatMap(({ names }) => names)}
+				{@const unnamed = here.reduce((sum, { unnamed }) => sum + unnamed, 0)}
 				{@const monitored = camera.detectors.length > 0}
 				{@const badge = monitored
 					? cameraStatusBadge(status, runtime, stale)
@@ -117,17 +120,14 @@
 							aria-label={`Open ${camera.name}`}
 						></a>
 					</div>
-					{#if monitored && cameraSeen && (cameraSeen.names.length || cameraSeen.unnamed)}
+					{#if monitored && (names.length || unnamed)}
 						<div class="flex flex-wrap items-center gap-1.5">
-							{#each cameraSeen.names as name (name)}
+							{#each names as name, index (index)}
 								<Pill tone="neutral">{name}</Pill>
 							{/each}
-							{#if cameraSeen.unnamed}
+							{#if unnamed}
 								<span class="text-xs text-muted-foreground">
-									{cameraSeen.names.length ? '+' : ''}{plural(cameraSeen.unnamed, [
-										'# unnamed',
-										'# unnamed'
-									])}
+									{names.length ? '+' : ''}{plural(unnamed, ['# unnamed', '# unnamed'])}
 								</span>
 							{/if}
 						</div>

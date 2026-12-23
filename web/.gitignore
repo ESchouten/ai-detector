@@ -35,7 +35,7 @@ vite.config.ts.timestamp-*
 /.camera-checks/
 /cache/
 /history/
-/live/
+/individuals/
 /logs/
 /models/
 /presets/

@@ -1,11 +1,11 @@
-"""What the detector keeps in the individuals folder for itself, beside the
-files it shares with the web application (`contract/individuals.py`).
+"""What the detector keeps in the folder of a kind of individuals for itself,
+beside the files it shares with the web application (`contract/individuals.py`).
 
 ```text
-individuals/
+individuals/<kind>/
 ├── floors.json                per two cameras, how the floor both see lies in their pictures
 ├── thresholds.json            the naming thresholds it last set for a large gallery
-├── agrigate.jsonl             what the farm service said and when, for diagnostics
+├── <system>.jsonl             what an outside system said of its places and when, for diagnostics
 └── sightings/<sighting ID>/
     ├── vectors-<model>.npy    the embeddings of its pictures, per model file
     ├── gray-<model>.npy       their embeddings in grey, to compare with infrared pictures

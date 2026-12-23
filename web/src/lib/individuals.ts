@@ -10,8 +10,23 @@ import type {
 } from './generated/contract.js';
 import type { Camera } from './schema.ts';
 
+/** A kind of individual, such as cows: what a name means belongs to its kind. */
+export interface IndividualKind {
+	/** What the settings call it, such as `cow`. */
+	id: string;
+	name: string;
+	/** Whether they are followed now; if not, their names and pictures are still kept. */
+	followed: boolean;
+	/** Whether a model recognises them; without it, one has only the name it was given. */
+	recognised: boolean;
+	/** Whether an identity provider can name them at its places. */
+	places: boolean;
+}
+
 /** One track's pictures, as pages show them. */
-export type Sighting = Pick<SightingFile, 'id' | 'seen' | 'crops' | 'outlines'>;
+export interface Sighting extends Pick<SightingFile, 'id' | 'seen' | 'crops' | 'outlines'> {
+	kind: string;
+}
 
 /** A name a reader was sure of on a sighting, such as the number on the tag it wears. */
 export interface SightingRead {
@@ -80,7 +95,11 @@ export function suggestsOnly(
 	return gray && night === null ? 'night' : null;
 }
 
-export const sightingIdInput = v.pipe(v.string(), v.regex(/^[a-f0-9]{32}$/));
+/** The ID of a kind of individual, which is also the name of its folder. */
+export const kindInput = v.pipe(v.string(), v.regex(/^[a-z0-9][a-z0-9-]{0,31}$/));
+
+const sightingId = v.pipe(v.string(), v.regex(/^[a-f0-9]{32}$/));
+export const sightingInput = v.object({ kind: kindInput, id: sightingId });
 
 export const individualNameInput = v.pipe(
 	v.string(),
@@ -89,11 +108,21 @@ export const individualNameInput = v.pipe(
 	v.maxLength(40, () => 'Use at most 40 characters.')
 );
 
+export const sightingsInput = v.object({ kind: kindInput, sightings: v.array(sightingId) });
+
 export const nameSightingsInput = v.object({
-	sightings: v.array(sightingIdInput),
+	...sightingsInput.entries,
 	name: individualNameInput,
 	/** Whether the name was a Yes to the detector's guess. */
 	confirmed: v.boolean()
+});
+
+export const individualInput = v.object({ kind: kindInput, name: individualNameInput });
+
+/** A named individual, or with `null` every one of the kind. */
+export const removeIdentityInput = v.object({
+	kind: kindInput,
+	name: v.nullable(individualNameInput)
 });
 
 /** A place where an identity provider says who is, such as a milking robot or a feeding station. */
@@ -101,8 +130,8 @@ export interface ProviderPlace {
 	name: string;
 	/** What the provider says the place is, such as `milkingRobot`; null for one it no longer knows, which can still be marked. */
 	kind: string | null;
-	/** What the provider reads the place through, such as Agrigate's driver `astronaut` for a robot's own messages; null when it does not say. */
-	driver: string | null;
+	/** The program through which the provider knows, where that is not the place itself; null when it is, or is not known. */
+	program: string | null;
 	/** Whether the provider hears from the place now. */
 	connected: boolean;
 	/** Who the place identified last, and when, in milliseconds since 1970; null before anyone. */
@@ -136,7 +165,7 @@ export function providerPlaces(
 	);
 	for (const [id, { exits }] of Object.entries(cameras))
 		for (const [name, set] of Object.entries(exits?.agrigate ?? {})) {
-			const gone = { name, kind: null, driver: null, connected: false, last: null, cameras: {} };
+			const gone = { name, kind: null, program: null, connected: false, last: null, cameras: {} };
 			const place: ProviderPlace = places.get(name) ?? gone;
 			places.set(name, place);
 			const finding = found[id]?.[name];
@@ -153,13 +182,13 @@ export function providerPlaces(
 /** Why the provider's places are not listed: no answer that is understood, or a refused token. */
 export type ProviderProblem = 'unreachable' | 'token';
 
-/** Where Agrigate's farm service answers when it runs on this computer. */
-export const AGRIGATE_ADDRESS = 'http://localhost:8099';
+/** Where Agrigate answers when it runs on this computer. */
+export const AGRIGATE_ADDRESS = 'http://localhost:8080';
 
-/** Agrigate's farm service found on the network, and whether it asks for a token. */
+/** Agrigate found on the network, and whether it asks for a token. */
 export type FoundProvider = { url: string; token: boolean };
 
-/** Agrigate's farm service: where it answers, and its token when it asks for one. */
+/** Agrigate: where it answers, and its token when it asks for one. */
 export const providerInput = v.nullable(
 	v.object({
 		url: v.pipe(
@@ -183,15 +212,18 @@ export const placeInput = v.object({
 	exit: v.union([point, v.literal('auto'), v.null()])
 });
 
-/** The cameras the readers read, by their IDs. */
-export const readerCamerasInput = v.array(v.pipe(v.string(), v.minLength(1)));
+/** The cameras the readers of a kind read, by their IDs. */
+export const readerCamerasInput = v.object({
+	kind: kindInput,
+	cameras: v.array(v.pipe(v.string(), v.minLength(1)))
+});
 
 /** A point in a picture, as fractions of its width and height. */
 export type PicturePoint = [number, number];
 
 /** The identity preset to turn on, in one of its modes, and the cameras its detector watches. */
 export const identityInput = v.object({
-	id: v.nullable(v.string()),
+	id: v.string(),
 	mode: v.optional(v.string(), ''),
 	autoUpdate: v.optional(v.boolean(), true),
 	/** By camera ID, each with the area it is watched in if that is a part of the picture. */

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { RuntimeProgress, STATUS_PREFIX } from '../src/lib/server/runtime-status.ts';
+import type { StatusRecord } from '../src/lib/generated/contract.js';
+import { checked } from '../src/lib/server/contract.ts';
+import { RuntimeProgress } from '../src/lib/server/runtime-status.ts';
 import { settings } from './support/configuration.ts';
 
 const cameras = {
@@ -22,23 +24,22 @@ function progress(
 
 function record(
 	state: RuntimeProgress,
-	event: string,
+	event: StatusRecord['event'],
 	message?: string,
 	at = now,
 	about: { detector?: string; destination?: string } = {}
 ) {
-	state.accept(
-		STATUS_PREFIX +
-			JSON.stringify({
-				version: 1,
-				event,
-				camera: 'barn',
-				at: new Date(at).toISOString(),
-				message,
-				detector: 'detector-1',
-				destination: 'disk-1',
-				...about
-			})
+	state.take(
+		checked('status', {
+			type: 'status',
+			event,
+			camera: 'barn',
+			at: new Date(at).toISOString(),
+			message,
+			detector: 'detector-1',
+			destination: 'disk-1',
+			...about
+		})
 	);
 }
 
@@ -178,25 +179,11 @@ test('a lost queue-wait signal cannot suppress stall recovery indefinitely', () 
 	assert.equal(state.stalledDetector(now + 180000), 'Detector 1');
 });
 
-test('unsupported, invalid and unknown-camera status records cannot create monitoring success', () => {
+test('a camera that is not watched cannot create monitoring success', () => {
 	const state = progress();
-	for (const value of [
-		'{broken',
-		JSON.stringify({
-			version: 2,
-			event: 'inference',
-			at: new Date(now).toISOString(),
-			camera: 'barn'
-		}),
-		JSON.stringify({ version: 1, event: 'inference', at: 'tomorrow', camera: 'barn' }),
-		JSON.stringify({
-			version: 1,
-			event: 'inference',
-			at: new Date(now).toISOString(),
-			camera: 'another'
-		})
-	])
-		state.accept(STATUS_PREFIX + value);
+	const at = new Date(now).toISOString();
+	const another = { type: 'status', event: 'inference', at, camera: 'another' };
+	state.take(checked('status', another));
 	assert.equal(state.snapshot(now).readiness, 'preparing');
 });
 

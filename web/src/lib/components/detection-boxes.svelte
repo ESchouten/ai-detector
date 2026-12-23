@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { isIndividual, pictureFit, type LivePreviewFrame } from '$lib/live-preview';
+	import type { LiveFrame } from '$lib/generated/contract.js';
+	import { isIndividual, pictureFit } from '$lib/live-boxes';
 	// Boxes as the detector draws them on the pictures it sends: one colour within a thin dark line
 	// and, joined to it underneath, what the box holds and how sure the detector is.
 	let {
@@ -7,7 +8,7 @@
 		width,
 		height
 	}: {
-		frame: LivePreviewFrame;
+		frame: LiveFrame;
 		/** The overlay's size; the picture is fitted inside it. */
 		width: number;
 		height: number;

@@ -168,10 +168,8 @@ function checkReferences({ cameras, detectors, recipients, ai_connections, alarm
  * read back from the file.
  */
 export function normalizeConfig(input: unknown): Config {
-	const { language, cameras, detectors, recipients, ai_connections, ...shared } = valid(
-		validateConfig,
-		JSON.parse(JSON.stringify(input))
-	);
+	const { language, cameras, detectors, recipients, ai_connections, individuals, ...shared } =
+		valid(validateConfig, JSON.parse(JSON.stringify(input)));
 	const config: Config = {
 		...shared,
 		...(isLocale(language) && { language }),
@@ -187,7 +185,8 @@ export function normalizeConfig(input: unknown): Config {
 		),
 		ai_connections: mapEntries(ai_connections, (connection, number) =>
 			named(connection, `AI connection ${number}`)
-		)
+		),
+		individuals: individuals ?? {}
 	};
 	checkReferences(config);
 	return config;
@@ -214,14 +213,21 @@ export function uniqueName(name: string, used: Iterable<string>): string {
 }
 
 /**
- * The IDs of the cameras individuals are followed on: those of a detector that tracks with a
- * segmentation model, since they are recognised by their outlined pictures.
+ * The IDs of the cameras a kind of individual is followed on: those of a detector that tracks with
+ * a segmentation model, since they are recognised by their outlined pictures, unless a preset
+ * brought that detector for another kind.
  */
-export function followedCameras({ detectors }: Pick<Config, 'detectors'>): Set<string> {
-	const following = Object.values(detectors).filter(
-		({ yolo }) => yolo?.tracking && yolo.task === 'segment'
+export function followedCameras(
+	{ detectors, individuals }: Pick<Config, 'detectors' | 'individuals'>,
+	kind: string
+): Set<string> {
+	const others = Object.entries(individuals)
+		.filter(([id]) => id !== kind)
+		.map(([, { preset }]) => preset?.detector);
+	const following = Object.entries(detectors).filter(
+		([id, { yolo }]) => yolo?.tracking && yolo.task === 'segment' && !others.includes(id)
 	);
-	return new Set(following.flatMap(({ cameras }) => Object.keys(cameras)));
+	return new Set(following.flatMap(([, { cameras }]) => Object.keys(cameras)));
 }
 
 /** Whether this detector alerts the recipient with this ID. */

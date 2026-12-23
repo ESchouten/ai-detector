@@ -1,9 +1,6 @@
 import type { StatusRecord } from '../generated/contract.js';
 import type { Config, DetectorConfig } from '../schema.ts';
 import type { CameraRuntimeStatus, RuntimeReadiness } from '../runtime.ts';
-import { checked } from './contract.ts';
-
-export const STATUS_PREFIX = 'AIDETECTOR_STATUS ';
 
 interface DetectorProgress {
 	name: string;
@@ -18,14 +15,6 @@ interface CameraProgress {
 	connectedAt: string | null;
 	/** The detectors that watch it, by ID, each with how far it is with this camera. */
 	detectors: Map<string, DetectorProgress>;
-}
-
-function statusRecord(line: string): StatusRecord | undefined {
-	try {
-		return checked('status', JSON.parse(line.slice(STATUS_PREFIX.length)));
-	} catch {
-		return undefined;
-	}
 }
 
 function detectorProgress({ name, detection, exporters }: DetectorConfig): DetectorProgress {
@@ -98,15 +87,8 @@ export class RuntimeProgress {
 		}
 	}
 
-	accept(line: string): StatusRecord | undefined {
-		const event = statusRecord(line);
-		if (!event) return;
+	take(event: StatusRecord): void {
 		this.lastRecordAt = Date.parse(event.at);
-		this.take(event);
-		return event;
-	}
-
-	private take(event: StatusRecord): void {
 		const message = event.message ?? undefined;
 		switch (event.event) {
 			case 'preparing': {

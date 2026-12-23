@@ -56,7 +56,7 @@ def configuration():
                     "url": "https://example.test/private-api",
                 }
             },
-            "providers": {"agrigate": {"token": "farm-token"}},
+            "providers": {"agrigate": {"url": "http://farm", "token": "farm-token"}},
             "health": {
                 "url": "https://example.test/private-health",
                 "headers": {"X-Key": "health-secret"},

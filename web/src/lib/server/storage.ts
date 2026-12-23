@@ -97,7 +97,7 @@ export async function clearModelCache(directory: string, config: Config): Promis
 		...Object.values(config.detectors)
 			.flatMap((detector) => [detector.yolo?.model, detector.dino?.model])
 			.filter((model): model is string => typeof model === 'string' && model.length > 0),
-		...identityModels(config.individuals)
+		...Object.values(config.individuals).flatMap(identityModels)
 	];
 	const retained = new Set(
 		referenced.flatMap((model) => {

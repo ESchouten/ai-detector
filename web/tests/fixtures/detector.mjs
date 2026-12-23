@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
 if (process.argv.includes('--test-vlm')) {
 	const file = process.argv[process.argv.indexOf('--test-vlm') + 1];
 	const connection = JSON.parse(readFileSync(file, 'utf8'));
@@ -42,16 +43,16 @@ if (options.failureExitCode !== undefined) {
 }
 process.on('SIGUSR1', () => {
 	for (const event of options.modelsReadyEvents ?? [
-		{ version: 1, event: 'models_ready', at: new Date().toISOString() }
+		{ event: 'models_ready', at: new Date().toISOString() }
 	])
-		console.log('AIDETECTOR_STATUS ' + JSON.stringify(event));
+		console.log(JSON.stringify({ type: 'status', ...event }));
 });
 writeFileSync('pid.txt', String(process.pid));
 // A start is observable only after its signal handlers and PID are ready.
 appendFileSync('starts.txt', 'started\n');
 console.log('Camera rtsp://farmer:secret@camera.local/live?token=secret');
 for (const event of options.statusEvents ?? []) {
-	const record = 'AIDETECTOR_STATUS ' + JSON.stringify(event) + '\n';
+	const record = JSON.stringify({ type: 'status', ...event }) + '\n';
 	process.stdout.write(record.slice(0, 20));
 	await new Promise((resolve) => setImmediate(resolve));
 	process.stdout.write(record.slice(20));
@@ -67,7 +68,12 @@ function stop() {
 		process.exit(options.stopExitCode ?? 0);
 	}, options.stopDelayMs ?? 0);
 }
-process.stdin.on('data', stop);
-process.stdin.on('end', stop);
+for await (const line of createInterface({ input: process.stdin })) {
+	const command = JSON.parse(line);
+	if (command.type === 'stop') break;
+	// What it is asked to show, it sees.
+	for (const camera of command.pictures)
+		console.log(JSON.stringify({ type: 'picture', camera, jpeg: btoa(`picture of ${camera}`) }));
+}
+stop();
 if (options.ignoreStop) setInterval(() => {}, 1000);
-process.stdin.resume();

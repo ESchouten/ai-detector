@@ -354,7 +354,7 @@ def test_a_map_goes_when_its_cameras_share_no_floor_any_more(tmp_path):
 
 def test_what_was_found_and_is_not_understood_is_found_again(tmp_path):
     register = register_of(tmp_path)
-    register.directory.mkdir()
+    register.directory.mkdir(parents=True)
     for name in ("exits", "floors", "maps", "seen", "thresholds"):
         (register.directory / f"{name}.json").write_text('{"version": 9}')
     again = register_of(tmp_path)

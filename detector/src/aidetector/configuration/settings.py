@@ -127,13 +127,15 @@ class Config(ConfigModel):
     )
     providers: ProvidersConfig = Field(
         default_factory=ProvidersConfig,
-        description="What says who an individual is at the places marked on a "
-        "camera (`exits`).",
+        description="What else knows the individuals, such as who is at the "
+        "places marked on a camera (`exits`). It takes the web application.",
     )
-    individuals: IndividualsConfig | None = Field(
-        default=None,
-        description="Follow the individuals on the cameras of every detector "
-        "that tracks and outlines them, and say who each is.",
+    individuals: dict[Id, IndividualsConfig] = Field(
+        default_factory=dict,
+        description="Per kind of individual, such as cow, how to follow those on "
+        "the cameras of every detector that tracks and outlines them, and say "
+        "who each is. A name belongs to a kind: cow 412 is not goat 412.",
+        json_schema_extra=ONLY_IDS,
     )
     onnx: OnnxConfig = Field(default_factory=OnnxConfig)
     health: HealthcheckConfig | None = None
@@ -185,7 +187,13 @@ class Config(ConfigModel):
 
     @model_validator(mode="after")
     def tracked_individuals(self) -> Config:
-        if self.individuals is not None and not any(
+        labels = Counter(
+            label for rules in self.individuals.values() for label in {*rules.labels}
+        )
+        for label, kinds in labels.items():
+            if kinds > 1:
+                raise ValueError(f"Two kinds of individuals have the label {label}")
+        if self.individuals and not any(
             detector.follows_individuals for detector in self.detectors.values()
         ):
             raise ValueError(

@@ -24,9 +24,9 @@
 	} from '$lib/remote/identities.remote';
 	import PlaceExit from './place-exit.svelte';
 
-	// An identity provider knows who is at a place, as a milking robot knows who it milks. Agrigate's
-	// farm service is one, and a place marked in a camera's picture ties what it says to the
-	// individual the camera sees leave.
+	// An identity provider knows who is at a place, as a milking robot knows who it milks. Agrigate
+	// is one, and a place marked in a camera's picture ties what it says to the individual the
+	// camera sees leave.
 	type Camera = { id: string; name: string };
 	let { cameras }: { cameras: Camera[] } = $props();
 	const saved = $derived(await getIdentityProvider());
@@ -48,11 +48,6 @@
 
 	// Who a place identified last changes all the time, so it is asked again while the page shows.
 	const REFRESH = 5000;
-	// What Agrigate reads a place through, by its driver, where that is not the robot itself.
-	const PROGRAMS: Record<string, string> = {
-		t4c: /* @wc-ignore */ 'T4C / Horizon',
-		fullsense: 'FULLSENSE'
-	};
 	onMount(() => {
 		const timer = setInterval(() => {
 			if (editing || marking || pending || document.hidden) return;
@@ -241,12 +236,8 @@
 									</span>
 								</p>
 								<!-- Two places can be one robot, read in two ways that need not agree. -->
-								{#if place.driver === 'astronaut'}
-									<p class="text-sm text-muted-foreground">Read from the robot itself.</p>
-								{:else if place.driver}
-									<p class="text-sm text-muted-foreground">
-										Read from {PROGRAMS[place.driver] ?? place.driver}.
-									</p>
+								{#if place.program}
+									<p class="text-sm text-muted-foreground">Read from {place.program}.</p>
 								{/if}
 								{#if !place.kind && !saved.problem}
 									<p class="text-sm text-muted-foreground">Agrigate no longer knows this place.</p>

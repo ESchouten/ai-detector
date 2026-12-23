@@ -70,7 +70,9 @@ def worker(source, exporter, pending=1, name="detector", report_status=ignore_st
     return DetectorWorker(
         source,
         DetectionPipeline(),
-        EventDelivery((Destination("test", exporter, ExportPolicy()),), Cooldown()),
+        EventDelivery(
+            "detector-1", (Destination("test", exporter, ExportPolicy()),), Cooldown()
+        ),
         pending_events=pending,
         name=name,
         report_status=report_status,
@@ -158,7 +160,12 @@ def test_validation_failures_are_counted_without_stopping_later_events():
     detector = DetectorWorker(
         FiniteSource(3),
         DetectionPipeline(),
-        EventDelivery((), Cooldown(), VerificationPipeline(vlm=UnavailableValidator())),
+        EventDelivery(
+            "detector-1",
+            (),
+            Cooldown(),
+            VerificationPipeline(vlm=UnavailableValidator()),
+        ),
     )
     stats = detector.run()
     assert stats.events == stats.validation_failures == 3
@@ -254,7 +261,7 @@ def test_failed_inference_reports_camera_and_frame_metadata_without_pixels(caplo
     detector = DetectorWorker(
         source,
         DetectionPipeline(BrokenDetector()),
-        EventDelivery((), Cooldown()),
+        EventDelivery("detector-1", (), Cooldown()),
         name="detector-2",
     )
     with pytest.raises(RuntimeError, match="Inference failed for this batch"):

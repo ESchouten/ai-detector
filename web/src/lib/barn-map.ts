@@ -1,9 +1,10 @@
-import type { CameraView, FloorMap, LiveBox } from './generated/contract.js';
-import { isIndividual, type LivePreviewFrame } from './live-preview.ts';
+import type { CameraView, FloorMap, LiveBox, LiveFrame } from './generated/contract.js';
+import { isIndividual } from './live-boxes.ts';
 
 /** The floor that cameras share, seen from above. */
 export interface BarnMap extends Omit<FloorMap, 'cameras' | 'places'> {
-	/** The name of its picture, and when that was drawn. */
+	/** The kind of individuals it was found by, the name of its picture, and when that was drawn. */
+	kind: string;
 	picture: string;
 	drawn: number;
 	cameras: MappedCamera[];
@@ -68,7 +69,7 @@ function turned([x, y]: Point, angle: number): Point {
  * the nearer camera counting for more. One without a name is left out where another camera shows
  * someone, since that is mostly the same one.
  */
-export function whereabouts(map: BarnMap, frames: LivePreviewFrame[]): Whereabouts[] {
+export function whereabouts(map: BarnMap, frames: LiveFrame[]): Whereabouts[] {
 	const seen = map.cameras
 		.flatMap(({ id, view }) =>
 			frames

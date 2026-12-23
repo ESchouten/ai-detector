@@ -6,11 +6,13 @@
 	import { nameSightings, unnameSightings } from '$lib/remote/identities.remote';
 
 	let {
+		kind,
 		suspects,
 		named,
 		saving,
 		change
 	}: {
+		kind: string;
 		suspects: SeenAcross['suspects'];
 		named: NamedIndividual[];
 		saving: boolean;
@@ -34,7 +36,9 @@
 		{#each suspects as { sighting, given, suggested } (sighting.id)}
 			{@const other = pictured(suggested)}
 			{@const name = (chosen: string) =>
-				change(() => nameSightings({ sightings: [sighting.id], name: chosen, confirmed: false }))}
+				change(() =>
+					nameSightings({ kind, sightings: [sighting.id], name: chosen, confirmed: false })
+				)}
 			<li class="panel flex flex-col gap-3 p-4">
 				<div class="flex flex-wrap items-start gap-3">
 					{#each [{ picture: sighting, called: given }, { picture: other, called: suggested }] as { picture, called } (called)}
@@ -65,7 +69,7 @@
 						variant="ghost"
 						size="sm"
 						disabled={saving}
-						onclick={() => change(() => unnameSightings([sighting.id]))}
+						onclick={() => change(() => unnameSightings({ kind, sightings: [sighting.id] }))}
 					>
 						Remove name
 					</Button>

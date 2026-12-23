@@ -40,7 +40,7 @@ class Robot:
     def left(self, place, after):
         minute = int((after - START).total_seconds() // 60)
         outs = [
-            (at(60 * visit + 30), str(visit), "visitEnded")
+            (at(60 * visit + 30), str(visit), "visit_ended")
             for visit in range(minute - 1, 90)
         ]
         return [out for out in outs if out[0] > after and out[0] > START]

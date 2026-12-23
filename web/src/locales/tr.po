@@ -165,7 +165,7 @@ msgstr "Dosyaları içe aktarmak için AI Detector’ın çalıştığı bilgisa
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/remote/identities.remote.ts
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Camera"
 msgstr "Kamera"
 
@@ -759,7 +759,6 @@ msgid "The cache could not be cleared."
 msgstr "Önbellek temizlenemedi."
 
 #: src/routes/(admin)/cameras/live/+server.ts
-#: src/routes/(admin)/cameras/pictures/+server.ts
 msgid "Camera not found."
 msgstr "Kamera bulunamadı."
 
@@ -3426,8 +3425,8 @@ msgstr "En fazla 40 karakter kullanın."
 msgid "A picture to name no longer exists. Reload the page."
 msgstr "Adlandırılacak bir fotoğraf artık yok. Sayfayı yeniden yükleyin."
 
-#: src/routes/(admin)/identities/[sighting]/[picture]/+server.ts
-#: src/routes/(admin)/streams/maps/[picture]/+server.ts
+#: src/routes/(admin)/identities/[kind=kind]/[sighting]/[picture]/+server.ts
+#: src/routes/(admin)/streams/maps/[kind=kind]/[picture]/+server.ts
 msgid "Picture not found."
 msgstr "Fotoğraf bulunamadı."
 
@@ -3480,7 +3479,7 @@ msgstr "Adlandırılmış kimlikler"
 msgid "Name {0}"
 msgstr "Adlandır: {0}"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On camera now"
 msgstr "Şu an kamerada"
 
@@ -3511,7 +3510,7 @@ msgstr "Bu kim?"
 msgid "Its pictures were removed. Wait for the box to show it again."
 msgstr "Fotoğrafları kaldırıldı. Çerçeve onu yeniden gösterene kadar bekleyin."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "Kim olduğunu belirtmek için görüntüde birine dokunun. Göründükten birkaç saniye sonra adlandırılabilir."
 
@@ -3799,13 +3798,13 @@ msgstr ""
 "Mevcut döndürülmüş günlükleri, en son TensorRT ve Windows ML derleme günlüklerini, çalışma zamanı ayrıntılarını ve parolaları gizlenmiş ayarları içerir. Kayıt içermez. Paylaşmadan önce dosyaları gözden geçirin: günlükler yerel yolları ve kamera adreslerini içerebilir.\n"
 ""
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "and # more"
 msgid_plural "and # more"
 msgstr[0] "ve # tane daha"
 msgstr[1] "ve # tane daha"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Name these on more days"
 msgstr "Bunları daha fazla günde adlandırın"
 
@@ -3872,10 +3871,6 @@ msgid_plural "# pictures selected."
 msgstr[0] "# fotoğraf seçildi."
 msgstr[1] "# fotoğraf seçildi."
 
-#: src/lib/server/configuration/store.ts
-msgid "Turn on identities before connecting an identity provider."
-msgstr "Bir kimlik sağlayıcısı bağlamadan önce kimlikleri açın."
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Identity providers"
 msgstr "Kimlik sağlayıcıları"
@@ -3908,15 +3903,15 @@ msgstr "Agrigate bu yeri artık tanımıyor."
 msgid "Agrigate knows no place yet."
 msgstr "Agrigate henüz bir yer tanımıyor."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Own settings"
 msgstr "Kendi ayarları"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On, as set in config.json."
 msgstr "Açık, config.json içinde ayarlandığı gibi."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
 msgstr "Henüz onları tanıyan bir model yok. Bir kimlik, kamera onu izlediği sürece verilen adı taşır ve görüntüleri bu adla saklanır."
 
@@ -3932,19 +3927,19 @@ msgstr "En az bir kamera seçin."
 msgid "The detector of an identity preset follows and outlines: \"tracking\": true and \"task\": \"segment\"."
 msgstr "Bir kimlik hazır ayarının dedektörü izler ve çevresini çizer: \"tracking\": true ve \"task\": \"segment\"."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "No camera follows them yet."
 msgstr "Henüz hiçbir kamera onları izlemiyor."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Nobody has a name yet. Connect an identity provider below, or tap one in the live picture."
 msgstr "Henüz kimsenin adı yok. Aşağıdan bir kimlik sağlayıcısı bağlayın veya canlı görüntüde birine dokunun."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "The identity provider does not answer, so its places name nobody."
 msgstr "Kimlik sağlayıcısı yanıt vermiyor, bu yüzden yerleri kimseye ad vermiyor."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Still to do"
 msgstr "Yapılacaklar"
 
@@ -3982,11 +3977,11 @@ msgid "There is no preset to turn on yet."
 msgstr "Henüz açılacak bir hazır ayar yok."
 
 #. 0: watching.map(({ name }) => name).join(', ')
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Followed on {0}"
 msgstr "İzlendiği kameralar: {0}"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On. Newer settings of this preset are taken by themselves."
 msgstr "Açık. Bu hazır ayarın yeni ayarları kendiliğinden alınır."
 
@@ -4047,7 +4042,7 @@ msgstr "Bu dedektör kimlikler için bireyleri izler. Hazır ayarı ve kameralar
 msgid "When this preset gets newer settings, such as a newer model, identities take them by themselves, at start and once a day."
 msgstr "Bu hazır ayar daha yeni bir model gibi yeni ayarlar aldığında kimlikler bunları kendiliğinden alır; başlangıçta ve günde bir kez."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Açık. Bu hazır ayarın yeni ayarları alınmaz."
 
@@ -4059,11 +4054,7 @@ msgstr "Bir kimlik hazır ayarı \"individuals\" ve bir dedektör getiriyorsa \"
 msgid "This name was read from this picture."
 msgstr "Bu ad bu görüntüden okundu."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Read from the robot itself."
-msgstr "Robotun kendisinden okundu."
-
-#. 0: PROGRAMS[place.driver] ?? place.driver
+#. 0: place.program
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Read from {0}."
 msgstr "{0} üzerinden okundu."
@@ -4185,7 +4176,7 @@ msgstr "Az ad bulundu ({0}). Kamera veya çıkış noktası yerinden oynamış o
 msgid "Find again"
 msgstr "Yeniden bul"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
 msgstr "Üç günden az günde adlandırılmış bir kimlik daha seyrek tanınır ve kendisine benzeyen birinin adını alabilir. Canlı görüntüde veya bir kayıtta ona dokunun."
 
@@ -4223,15 +4214,15 @@ msgstr "Yeniden adlandır"
 msgid "Names could not be given to this recording."
 msgstr "Bu kayda ad verilemedi."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Automatic naming is waiting"
 msgstr "Otomatik adlandırma bekliyor"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Alerts only suggest names for now. The named pictures do not yet tell the identities apart surely enough. Name more of them on other days."
 msgstr "Uyarılar şimdilik yalnızca ad öneriyor. Adlandırılan fotoğraflar kimlikleri henüz yeterince güvenle ayıramıyor. Başka günlerde daha fazlasını adlandırın."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "At night, alerts only suggest names for now. Naming some at night helps."
 msgstr "Geceleri uyarılar şimdilik yalnızca ad öneriyor. Gece birkaç tanesini adlandırmak yardımcı olur."
 
@@ -4257,11 +4248,7 @@ msgstr "Adlandırılan gözlemler, siz onları <0>Kimlikler</0> sayfasından sil
 msgid "Checking identity storage…"
 msgstr "Kimlik depolama alanı kontrol ediliyor…"
 
-#: src/lib/server/configuration/store.ts
-msgid "This identity preset names nobody at places."
-msgstr "Bu kimlik ön ayarı konumlarda kimseyi adlandırmaz."
-
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Nobody has a name yet. Tap one in the live picture."
 msgstr "Henüz kimsenin adı yok. Canlı görüntüde birine dokunun."
 
@@ -4306,11 +4293,11 @@ msgstr "{0} bu kamerada henüz kullanılmıyor. Bir bireyin çıktığı yere, k
 msgid "This point was found by itself, from where the individuals {0} let out were first seen."
 msgstr "Bu nokta, {0} tarafından dışarı bırakılan bireylerin ilk görüldüğü yerden kendiliğinden bulundu."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "No place of the identity provider is on a camera yet. Choose a camera for each place below."
 msgstr "Kimlik sağlayıcısının hiçbir yeri henüz bir kamerada değil. Aşağıda her yer için bir kamera seçin."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
 msgstr "Gündüzleri uyarılar şimdilik yalnızca ad öneriyor. Gün ışığında birkaç tanesini adlandırmak yardımcı olur."
 
@@ -4360,7 +4347,7 @@ msgstr "Görüntüden okunan adlar"
 msgid "A name an individual carries on itself, such as the number on an ear tag, can be read from a camera’s picture and is then its name. Turn this on for the cameras that see the individuals from close by: the characters have to stand large enough in the picture to be read."
 msgstr "Bir bireyin üzerinde taşıdığı ad, örneğin kulak küpesindeki numara, kamera görüntüsünden okunabilir ve o zaman onun adı olur. Bunu bireyleri yakından gören kameralar için açın: karakterlerin okunabilmesi için görüntüde yeterince büyük olması gerekir."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Could not save the change. Try again."
 msgstr "Değişiklik kaydedilemedi. Tekrar deneyin."
 
@@ -4414,3 +4401,79 @@ msgstr "<0/> Kontrol eden: {0}"
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Monitoring keeps running in the background, also when this page is closed."
 msgstr "İzleme, bu sayfa kapalıyken de arka planda çalışmaya devam eder."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset is for one kind of individual."
+msgstr "Bir kimlik hazır ayarı tek bir birey türü içindir."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Kind"
+msgstr "Tür"
+
+#: src/lib/kinds/cow.ts
+msgid "Name"
+msgstr "Ad"
+
+#: src/lib/kinds/cow.ts
+msgid "Group"
+msgstr "Grup"
+
+#: src/lib/kinds/cow.ts
+msgid "Lactation number"
+msgstr "Laktasyon sayısı"
+
+#: src/lib/kinds/cow.ts
+msgid "Last calving"
+msgstr "Son buzağılama"
+
+#: src/lib/kinds/cow.ts
+msgid "Since calving"
+msgstr "Buzağılamadan beri"
+
+#: src/lib/kinds/cow.ts
+msgid "Fertility"
+msgstr "Üreme"
+
+#: src/lib/kinds/cow.ts
+msgid "Not pregnant"
+msgstr "Gebe değil"
+
+#: src/lib/kinds/cow.ts
+msgid "Inseminated"
+msgstr "Tohumlandı"
+
+#: src/lib/kinds/cow.ts
+msgid "Pregnant"
+msgstr "Gebe"
+
+#: src/lib/kinds/cow.ts
+msgid "Do not inseminate"
+msgstr "Tohumlanmasın"
+
+#: src/lib/kinds/cow.ts
+msgid "Since last heat"
+msgstr "Son kızgınlıktan beri"
+
+#: src/lib/kinds/cow.ts
+msgid "Since last insemination"
+msgstr "Son tohumlamadan beri"
+
+#: src/lib/kinds/cow.ts
+msgid "Inseminations this lactation"
+msgstr "Bu laktasyondaki tohumlamalar"
+
+#: src/lib/kinds/cow.ts
+msgid "Expected to calve"
+msgstr "Beklenen buzağılama"
+
+#: src/lib/kinds/cow.ts
+msgid "Dry off"
+msgstr "Kuruya çıkarma"
+
+#: src/lib/kinds/cow.ts
+msgid "Born"
+msgstr "Doğum"
+
+#: src/lib/kinds/cow.ts
+msgid "Life number"
+msgstr "Küpe numarası"

@@ -147,7 +147,7 @@ test('support bundles include individual exit, place and Agrigate diagnostics wh
 			}
 		}
 	});
-	const individuals = path.join(directory, 'individuals');
+	const individuals = path.join(directory, 'individuals', 'cow');
 	await mkdir(path.join(individuals, 'sightings', 'a'.repeat(32)), { recursive: true });
 	await writeJson(path.join(individuals, 'exits.json'), {
 		version: 1,
@@ -188,25 +188,25 @@ test('support bundles include individual exit, place and Agrigate diagnostics wh
 	for await (const file of diagnosticFiles(directory, {})) files.push(file);
 	const byName = new Map(files.map((file) => [file.name, 'content' in file ? file.content : '']));
 
-	assert.ok(byName.has('individuals/exits.json'));
-	assert.ok(byName.has('individuals/places.json'));
-	assert.ok(byName.has('individuals/agrigate.jsonl'));
-	assert.ok(byName.has('individuals/agrigate.jsonl.1'));
-	assert.ok(!byName.has('individuals/floors.json'));
-	assert.ok(!byName.has('individuals/names.json'));
+	assert.ok(byName.has('individuals/cow/exits.json'));
+	assert.ok(byName.has('individuals/cow/places.json'));
+	assert.ok(byName.has('individuals/cow/agrigate.jsonl'));
+	assert.ok(byName.has('individuals/cow/agrigate.jsonl.1'));
+	assert.ok(!byName.has('individuals/cow/floors.json'));
+	assert.ok(!byName.has('individuals/cow/names.json'));
 	assert.ok(!files.some((file) => file.name.includes('sightings') || file.name.includes('crop-1')));
 
 	// Redacted exits.json and places.json remain valid JSON with stripped camera credentials.
-	const exits = JSON.parse(byName.get('individuals/exits.json')!);
+	const exits = JSON.parse(byName.get('individuals/cow/exits.json')!);
 	assert.deepEqual(Object.keys(exits.exits), ['rtsp://***:***@192.168.1.2/feed']);
-	const places = JSON.parse(byName.get('individuals/places.json')!);
+	const places = JSON.parse(byName.get('individuals/cow/places.json')!);
 	assert.deepEqual(Object.keys(places.places), ['rtsp://***:***@192.168.1.2/feed']);
 
 	// Redacted agrigate.jsonl remains valid JSONL with secrets stripped.
-	const agLine = JSON.parse(byName.get('individuals/agrigate.jsonl')!.trim());
+	const agLine = JSON.parse(byName.get('individuals/cow/agrigate.jsonl')!.trim());
 	assert.equal(agLine.kind, 'visitEnded');
 	assert.equal(agLine.place.kind, 'selectionGate');
-	const agRot = JSON.parse(byName.get('individuals/agrigate.jsonl.1')!.trim());
+	const agRot = JSON.parse(byName.get('individuals/cow/agrigate.jsonl.1')!.trim());
 	assert.equal(agRot.note, '***');
 
 	const bundleText = JSON.stringify(files);
@@ -216,13 +216,13 @@ test('support bundles include individual exit, place and Agrigate diagnostics wh
 
 test('corrupt individual JSON files are reported without failing the diagnostics bundle', async (t) => {
 	const directory = await temporaryDirectory(t, 'detector-diagnostics-corrupt-');
-	const individuals = path.join(directory, 'individuals');
+	const individuals = path.join(directory, 'individuals', 'cow');
 	await mkdir(individuals, { recursive: true });
 	await writeFile(path.join(individuals, 'exits.json'), '{broken');
 
 	const files = [];
 	for await (const file of diagnosticFiles(directory, {})) files.push(file);
-	const exits = files.find((file) => file.name === 'individuals/exits.json');
+	const exits = files.find((file) => file.name === 'individuals/cow/exits.json');
 	assert.ok(exits && 'content' in exits);
 	assert.deepEqual(JSON.parse(exits.content), { unreadable: 'SyntaxError' });
 });

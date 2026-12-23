@@ -121,6 +121,7 @@ def test_video_to_validated_archive_uses_real_media_and_flushes_at_eof(
     root = tmp_path / "detections"
     exporter = DiskExporter(DiskConfig(directory=category), root, EventMedia())
     delivery = EventDelivery(
+        "detector-1",
         (Destination("disk", exporter, ExportPolicy()),),
         Cooldown(),
         VerificationPipeline(vlm=ApprovingValidator()),
@@ -173,6 +174,7 @@ def test_no_yolo_flow_archives_unclassified_frames_without_overwriting(tmp_path)
     [event] = pipeline.process(batch)
     root = tmp_path / "detections"
     delivery = EventDelivery(
+        "detector-1",
         (
             Destination(
                 "disk", DiskExporter(DiskConfig(), root, EventMedia()), ExportPolicy()

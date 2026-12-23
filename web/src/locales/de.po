@@ -165,7 +165,7 @@ msgstr "Öffnen Sie das Dashboard über localhost auf dem Computer, auf dem AI D
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/remote/identities.remote.ts
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Camera"
 msgstr "Kamera"
 
@@ -759,7 +759,6 @@ msgid "The cache could not be cleared."
 msgstr "Der Cache konnte nicht geleert werden."
 
 #: src/routes/(admin)/cameras/live/+server.ts
-#: src/routes/(admin)/cameras/pictures/+server.ts
 msgid "Camera not found."
 msgstr "Kamera nicht gefunden."
 
@@ -3426,8 +3425,8 @@ msgstr "Verwenden Sie höchstens 40 Zeichen."
 msgid "A picture to name no longer exists. Reload the page."
 msgstr "Ein Bild, das Sie benennen wollten, gibt es nicht mehr. Laden Sie die Seite neu."
 
-#: src/routes/(admin)/identities/[sighting]/[picture]/+server.ts
-#: src/routes/(admin)/streams/maps/[picture]/+server.ts
+#: src/routes/(admin)/identities/[kind=kind]/[sighting]/[picture]/+server.ts
+#: src/routes/(admin)/streams/maps/[kind=kind]/[picture]/+server.ts
 msgid "Picture not found."
 msgstr "Bild nicht gefunden."
 
@@ -3480,7 +3479,7 @@ msgstr "Benannte Identitäten"
 msgid "Name {0}"
 msgstr "{0} benennen"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On camera now"
 msgstr "Jetzt im Bild"
 
@@ -3511,7 +3510,7 @@ msgstr "Wer ist das?"
 msgid "Its pictures were removed. Wait for the box to show it again."
 msgstr "Die Bilder dazu wurden entfernt. Warten Sie, bis der Rahmen es wieder zeigt."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "Tippen Sie im Bild auf eines, um zu sagen, wer es ist. Ein paar Sekunden nach dem Erscheinen kann es benannt werden."
 
@@ -3799,13 +3798,13 @@ msgstr ""
 "Enthält die verfügbaren Protokolldateien, die neuesten Build-Protokolle von TensorRT und Windows ML, Laufzeitdetails und Einstellungen ohne Passwörter. Aufnahmen sind nicht enthalten. Prüfen Sie die Dateien, bevor Sie sie weitergeben: Protokolle können lokale Pfade und Kameraadressen enthalten.\n"
 ""
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "and # more"
 msgid_plural "and # more"
 msgstr[0] "und # weitere"
 msgstr[1] "und # weitere"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Name these on more days"
 msgstr "Diese an mehr Tagen benennen"
 
@@ -3872,10 +3871,6 @@ msgid_plural "# pictures selected."
 msgstr[0] "# Bild ausgewählt."
 msgstr[1] "# Bilder ausgewählt."
 
-#: src/lib/server/configuration/store.ts
-msgid "Turn on identities before connecting an identity provider."
-msgstr "Schalten Sie zuerst die Identitäten ein, bevor Sie einen Identitätsanbieter verbinden."
-
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Identity providers"
 msgstr "Identitätsanbieter"
@@ -3908,15 +3903,15 @@ msgstr "Agrigate kennt diesen Ort nicht mehr."
 msgid "Agrigate knows no place yet."
 msgstr "Agrigate kennt noch keinen Ort."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Own settings"
 msgstr "Eigene Einstellungen"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On, as set in config.json."
 msgstr "Ein, wie in config.json eingestellt."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
 msgstr "Noch erkennt kein Modell sie wieder. Eine Identität hat den Namen, den sie bekommt, solange eine Kamera ihr folgt, und ihre Bilder werden unter diesem Namen aufbewahrt."
 
@@ -3932,19 +3927,19 @@ msgstr "Wählen Sie mindestens eine Kamera."
 msgid "The detector of an identity preset follows and outlines: \"tracking\": true and \"task\": \"segment\"."
 msgstr "Der Detektor einer Voreinstellung für Identitäten verfolgt und umrandet: \"tracking\": true und \"task\": \"segment\"."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "No camera follows them yet."
 msgstr "Noch folgt ihnen keine Kamera."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Nobody has a name yet. Connect an identity provider below, or tap one in the live picture."
 msgstr "Noch hat niemand einen Namen. Verbinden Sie unten einen Identitätsanbieter oder tippen Sie im Livebild auf eines."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "The identity provider does not answer, so its places name nobody."
 msgstr "Der Identitätsanbieter antwortet nicht, daher benennen seine Orte niemanden."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Still to do"
 msgstr "Noch zu tun"
 
@@ -3982,11 +3977,11 @@ msgid "There is no preset to turn on yet."
 msgstr "Es gibt noch keine Voreinstellung zum Einschalten."
 
 #. 0: watching.map(({ name }) => name).join(', ')
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Followed on {0}"
 msgstr "Verfolgt auf {0}"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On. Newer settings of this preset are taken by themselves."
 msgstr "Ein. Neuere Einstellungen dieser Voreinstellung werden von selbst übernommen."
 
@@ -4047,7 +4042,7 @@ msgstr "Dieser Detektor folgt Individuen für Identitäten. Seine Voreinstellung
 msgid "When this preset gets newer settings, such as a newer model, identities take them by themselves, at start and once a day."
 msgstr "Erhält diese Voreinstellung neuere Einstellungen, etwa ein neueres Modell, übernehmen die Identitäten sie von selbst, beim Start und einmal täglich."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On. Newer settings of this preset are not taken."
 msgstr "Ein. Neuere Einstellungen dieser Voreinstellung werden nicht übernommen."
 
@@ -4059,11 +4054,7 @@ msgstr "Eine Voreinstellung für Identitäten enthält \"individuals\" und, wenn
 msgid "This name was read from this picture."
 msgstr "Dieser Name wurde von diesem Bild abgelesen."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
-msgid "Read from the robot itself."
-msgstr "Vom Roboter selbst gelesen."
-
-#. 0: PROGRAMS[place.driver] ?? place.driver
+#. 0: place.program
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Read from {0}."
 msgstr "Aus {0} gelesen."
@@ -4185,7 +4176,7 @@ msgstr "Wenige Namen auf {0}. Die Kamera oder der Ausgang hat sich möglicherwei
 msgid "Find again"
 msgstr "Neu suchen"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
 msgstr "Eine Identität mit Namen von weniger als drei Tagen wird seltener erkannt und kann den Namen einer ähnlichen bekommen. Tippen Sie sie im Livebild oder in einer Aufnahme an."
 
@@ -4223,15 +4214,15 @@ msgstr "Umbenennen"
 msgid "Names could not be given to this recording."
 msgstr "Für diese Aufnahme konnten keine Namen vergeben werden."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Automatic naming is waiting"
 msgstr "Automatische Benennung wartet"
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Alerts only suggest names for now. The named pictures do not yet tell the identities apart surely enough. Name more of them on other days."
 msgstr "Meldungen schlagen vorerst nur Namen vor. Die benannten Bilder unterscheiden die Identitäten noch nicht sicher genug. Benennen Sie weitere an anderen Tagen."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "At night, alerts only suggest names for now. Naming some at night helps."
 msgstr "Nachts schlagen Meldungen vorerst nur Namen vor. Einige nachts zu benennen hilft."
 
@@ -4257,11 +4248,7 @@ msgstr "Benannte Sichtungen bleiben erhalten, bis du sie unter <0>Identitäten</
 msgid "Checking identity storage…"
 msgstr "Speicherplatz der Identitäten wird geprüft…"
 
-#: src/lib/server/configuration/store.ts
-msgid "This identity preset names nobody at places."
-msgstr "Diese Identitätsvorlage benennt niemanden an Orten."
-
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Nobody has a name yet. Tap one in the live picture."
 msgstr "Noch niemand hat einen Namen. Tippe im Livebild auf jemanden."
 
@@ -4306,11 +4293,11 @@ msgstr "{0} wird auf dieser Kamera noch nicht verwendet. Tippen Sie dorthin, wo 
 msgid "This point was found by itself, from where the individuals {0} let out were first seen."
 msgstr "Dieser Punkt wurde von selbst gefunden, anhand der Stelle, an der die von {0} herausgelassenen Individuen zuerst gesehen wurden."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "No place of the identity provider is on a camera yet. Choose a camera for each place below."
 msgstr "Noch kein Ort des Identitätsanbieters ist einer Kamera zugeordnet. Wählen Sie unten für jeden Ort eine Kamera."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
 msgstr "Tagsüber schlagen Meldungen vorerst nur Namen vor. Einige bei Tageslicht zu benennen hilft."
 
@@ -4360,7 +4347,7 @@ msgstr "Aus dem Bild gelesene Namen"
 msgid "A name an individual carries on itself, such as the number on an ear tag, can be read from a camera’s picture and is then its name. Turn this on for the cameras that see the individuals from close by: the characters have to stand large enough in the picture to be read."
 msgstr "Ein Name, den ein Individuum an sich trägt, etwa die Nummer auf einer Ohrmarke, kann aus dem Kamerabild gelesen werden und ist dann sein Name. Schalten Sie dies für die Kameras ein, die die Individuen aus der Nähe sehen: Die Zeichen müssen im Bild groß genug sein, um gelesen zu werden."
 
-#: src/routes/(admin)/identities/+page.svelte
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Could not save the change. Try again."
 msgstr "Die Änderung konnte nicht gespeichert werden. Versuchen Sie es erneut."
 
@@ -4414,3 +4401,79 @@ msgstr "<0/> Geprüft von {0}"
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Monitoring keeps running in the background, also when this page is closed."
 msgstr "Die Überwachung läuft im Hintergrund weiter, auch wenn diese Seite geschlossen ist."
+
+#: src/lib/server/configuration/preset-files.ts
+msgid "An identity preset is for one kind of individual."
+msgstr "Eine Voreinstellung für Identitäten ist für eine einzige Art von Individuum."
+
+#: src/routes/(admin)/identities/+page.svelte
+msgid "Kind"
+msgstr "Art"
+
+#: src/lib/kinds/cow.ts
+msgid "Name"
+msgstr "Name"
+
+#: src/lib/kinds/cow.ts
+msgid "Group"
+msgstr "Gruppe"
+
+#: src/lib/kinds/cow.ts
+msgid "Lactation number"
+msgstr "Laktationsnummer"
+
+#: src/lib/kinds/cow.ts
+msgid "Last calving"
+msgstr "Letzte Kalbung"
+
+#: src/lib/kinds/cow.ts
+msgid "Since calving"
+msgstr "Seit der Kalbung"
+
+#: src/lib/kinds/cow.ts
+msgid "Fertility"
+msgstr "Fruchtbarkeit"
+
+#: src/lib/kinds/cow.ts
+msgid "Not pregnant"
+msgstr "Nicht trächtig"
+
+#: src/lib/kinds/cow.ts
+msgid "Inseminated"
+msgstr "Besamt"
+
+#: src/lib/kinds/cow.ts
+msgid "Pregnant"
+msgstr "Trächtig"
+
+#: src/lib/kinds/cow.ts
+msgid "Do not inseminate"
+msgstr "Nicht besamen"
+
+#: src/lib/kinds/cow.ts
+msgid "Since last heat"
+msgstr "Seit der letzten Brunst"
+
+#: src/lib/kinds/cow.ts
+msgid "Since last insemination"
+msgstr "Seit der letzten Besamung"
+
+#: src/lib/kinds/cow.ts
+msgid "Inseminations this lactation"
+msgstr "Besamungen in dieser Laktation"
+
+#: src/lib/kinds/cow.ts
+msgid "Expected to calve"
+msgstr "Erwartete Kalbung"
+
+#: src/lib/kinds/cow.ts
+msgid "Dry off"
+msgstr "Trockenstellen"
+
+#: src/lib/kinds/cow.ts
+msgid "Born"
+msgstr "Geboren"
+
+#: src/lib/kinds/cow.ts
+msgid "Life number"
+msgstr "Lebensnummer"

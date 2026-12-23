@@ -5,7 +5,7 @@ import { ConfigurationError, normalizeConfig, normalizeDetector } from '../../co
 import type { DetectorPreset, IdentityPreset, PresetInfo } from '../../schema.ts';
 
 /** A file name as people read it: `cow-catcher` is Cow Catcher, `low-power` is Low Power. */
-function readableName(id: string): string {
+export function readableName(id: string): string {
 	return id
 		.split(/[-_.\s]+/)
 		.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
@@ -78,27 +78,28 @@ function presetSettings(input: unknown): Pick<DetectorPreset, 'detector' | 'tele
 }
 
 /**
- * What an identity preset sets: `individuals` of the settings, and under `detector` the detector
- * that follows them, as a detector preset holds one.
+ * What an identity preset sets: `individuals` of the settings for one kind, and under `detector`
+ * the detector that follows them, as a detector preset holds one.
  */
-function identitySettings(input: unknown): Pick<IdentityPreset, 'individuals' | 'detector'> {
+function identitySettings(input: unknown): Omit<IdentityPreset, 'id' | 'name'> {
 	const { individuals: settings, detector, ...other } = (input ?? {}) as Record<string, unknown>;
 	if (settings == null || Object.keys(other).length)
 		throw new ConfigurationError(
 			'An identity preset holds "individuals" and, when it brings one, "detector".'
 		);
-	const individuals = normalizeConfig({
-		cameras: {},
-		detectors: {},
-		individuals: settings
-	}).individuals!;
-	if (detector === undefined) return { individuals };
+	const kinds = Object.entries(
+		normalizeConfig({ cameras: {}, detectors: {}, individuals: settings }).individuals
+	);
+	if (kinds.length !== 1)
+		throw new ConfigurationError('An identity preset is for one kind of individual.');
+	const [[kind, individuals]] = kinds;
+	if (detector === undefined) return { kind, individuals };
 	const brought = presetSettings(detector).detector;
 	if (!brought.yolo?.tracking || brought.yolo.task !== 'segment')
 		throw new ConfigurationError(
 			'The detector of an identity preset follows and outlines: "tracking": true and "task": "segment".'
 		);
-	return { individuals, detector: brought };
+	return { kind, individuals, detector: brought };
 }
 
 /** A preset named after its file, with what `settings` reads from the file. */

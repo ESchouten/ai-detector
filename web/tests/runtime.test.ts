@@ -57,9 +57,7 @@ test(
 		await writeJson(path.join(directory, 'config.json'), config);
 		await writeJson(path.join(directory, 'fixture-options.json'), {
 			crash: true,
-			statusEvents: [
-				{ version: 1, event: 'preparation_failed', at: new Date().toISOString(), message }
-			]
+			statusEvents: [{ event: 'preparation_failed', at: new Date().toISOString(), message }]
 		});
 		await detector.start();
 		await waitFor(() => detector.status().message.includes('Restarting monitoring'));
@@ -239,18 +237,43 @@ test(
 );
 
 test(
+	'whoever looks sees what the detector sees, also of one that starts later, until it stops',
+	posixOnly,
+	async (t) => {
+		const { detector, directory } = await managedDetector(t);
+		await writeJson(path.join(directory, 'config.json'), config);
+		const seen: string[] = [];
+		const viewer = {
+			picture: (camera: string, jpeg: Uint8Array) =>
+				seen.push(`${camera}: ${Buffer.from(jpeg).toString()}`),
+			frame: () => undefined,
+			changed: () => seen.push('changed')
+		};
+		const leave = detector.live.watch(viewer, { pictures: ['barn'], frames: [] });
+		await detector.start();
+		await waitFor(() => seen.length === 1);
+		detector.live.watch({ ...viewer, picture: () => undefined }, { pictures: ['pen'], frames: [] });
+		await waitFor(() => seen.length === 2);
+		leave();
+		await detector.stop();
+		assert.deepEqual(seen, ['barn: picture of barn', 'barn: picture of barn', 'changed']);
+	}
+);
+
+test(
 	'split structured records establish readiness while process spawn and human logs do not',
 	posixOnly,
 	async (t) => {
 		const { detector, directory } = await managedDetector(t);
 		await writeJson(path.join(directory, 'config.json'), config);
 		await writeJson(path.join(directory, 'fixture-options.json'), {
-			statusEvents: monitoringRecords()
+			statusEvents: [{ event: 'inference', at: 'tomorrow', camera: 'barn' }, ...monitoringRecords()]
 		});
 		await detector.start();
 		await waitFor(() => detector.status().readiness === 'monitoring');
 		assert.equal(detector.status().cameras[0].id, 'barn');
-		assert.ok(!(await detector.log.read()).includes('AIDETECTOR_STATUS'));
+		// Only what is no message is a line of the log.
+		assert.deepEqual((await detector.log.read()).match(/"at":"[^"]+"/g), ['"at":"tomorrow"']);
 		const { source } = config.cameras.barn;
 		detector.rename({ ...config, cameras: { barn: { name: 'North barn', source } } });
 		assert.equal(detector.status().cameras[0].name, 'North barn');
@@ -280,9 +303,9 @@ test(
 		await writeJson(path.join(directory, 'config.json'), config);
 		await writeJson(path.join(directory, 'fixture-options.json'), {
 			statusEvents: [
-				{ version: 1, event: 'ready', at: new Date(now).toISOString() },
-				{ version: 1, event: 'frame', camera, at: new Date(now - 180000).toISOString() },
-				{ version: 1, event: 'frame', camera, at: new Date(now).toISOString() }
+				{ event: 'ready', at: new Date(now).toISOString() },
+				{ event: 'frame', camera, at: new Date(now - 180000).toISOString() },
+				{ event: 'frame', camera, at: new Date(now).toISOString() }
 			]
 		});
 		await detector.start();

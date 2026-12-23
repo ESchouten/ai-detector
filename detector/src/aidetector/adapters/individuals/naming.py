@@ -80,7 +80,7 @@ class Asked:
         if name in self.names:
             self.scores[self.names.index(name)] = -np.inf
 
-    def individual(self, track: Track, sighting: str) -> Individual:
+    def individual(self, kind: str, track: Track, sighting: str) -> Individual:
         """The one of its tracks that has this sighting, with its name."""
         order = np.argsort(-self.scores, kind="stable")[: CANDIDATES + 1]
         candidates = [
@@ -92,6 +92,7 @@ class Asked:
             candidates.insert(0, Candidate(self.called, 1.0))
         return Individual(
             track.number,
+            kind,
             track.label,
             sighting,
             tuple(candidates[:CANDIDATES]),

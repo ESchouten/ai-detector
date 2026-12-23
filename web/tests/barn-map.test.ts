@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { LiveBox } from '../src/lib/generated/contract.js';
+import type { LiveBox, LiveFrame } from '../src/lib/generated/contract.js';
 import { Facings, onMap, whereabouts, type BarnMap, type Point } from '../src/lib/barn-map.ts';
-import type { LivePreviewFrame } from '../src/lib/live-preview.ts';
 
 const degrees = (angle: number) => (angle * Math.PI) / 180;
 const image = { width: 1000, height: 600 };
@@ -18,6 +17,7 @@ const near = (actual: Point, expected: Point, off = 1e-3) =>
 
 /** Two cameras side by side, whose pictures overlap by half. */
 const map: BarnMap = {
+	kind: 'cow',
 	picture: 'map.webp',
 	drawn: 0,
 	width: 10,
@@ -31,7 +31,8 @@ const map: BarnMap = {
 };
 
 function box(track_id: number, x: number, y: number, name?: string | null): LiveBox {
-	const identity = name === undefined ? null : { sighting: 'a'.repeat(32), name, candidates: [] };
+	const identity =
+		name === undefined ? null : { kind: 'cow', sighting: 'a'.repeat(32), name, candidates: [] };
 	const outline: Point[] = [
 		[x - 50, y - 50],
 		[x + 50, y - 50],
@@ -44,7 +45,7 @@ function box(track_id: number, x: number, y: number, name?: string | null): Live
 }
 
 const frame = (camera: string, ...boxes: LiveBox[]) =>
-	({ camera, detector: 'cow', image, boxes }) as unknown as LivePreviewFrame;
+	({ camera, detector: 'cow', image, boxes }) as unknown as LiveFrame;
 
 test('a place is on the map where the detector has it', () => {
 	// The same camera and points as in the detector's test_views.py.

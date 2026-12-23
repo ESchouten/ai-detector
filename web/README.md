@@ -44,15 +44,6 @@ A detector watches the whole picture of each of its cameras. **Whole picture** o
 - The bin in the viewer deletes that recording from the computer, after asking once.
 - **Export** downloads a ZIP of the current filter, optionally between two dates, laid out as `detections/<category>/<stage>/<timestamp>/` with images, clips and `metadata.json`. In that file `review` is the person's decision, `validated` the AI check's and `dino.filtered` whether the local check stopped the alert. **Only the original photos** leaves out videos and pictures with boxes, for a small ZIP to share with the people who train the model. A confirmed event is not a checked bounding box: annotate the original images before training a model with them.
 
-Both ZIP formats include `dino-evaluation.json` when the selection contains local decisions. Export **all results** for the period you want to measure. A filtered selection leaves out corrections that moved to another result. Check `total` for the whole selection and `groups` for each camera, class, rule and `source`: whether the model or the camera's reviews decided.
-
-| Local action | A person confirmed the event                       | A person marked a false alarm                        |
-| ------------ | -------------------------------------------------- | ---------------------------------------------------- |
-| Stopped      | `filtered.approved` — missed events to investigate | `filtered.rejected` — false alarms prevented locally |
-| Continued    | `passed.approved` — real events allowed through    | `passed.rejected` — false alarms that passed DINO    |
-
-Each row also counts `unreviewed` recordings. A VLM verdict never counts as a human review. The report counts each event ID once and excludes invalid metadata, missing IDs and conflicting copies from the totals. All copies stay in the ZIP. Inspect the rule and each box's scores in `metadata.json` when investigating missed events.
-
 ### Telegram alerts
 
 **Connect Telegram** opens inside the detector editor. Paste a BotFather token once, choose **My phone**, **A group** or **A channel**, and confirm the test alert in that chat. Recipients belong to detectors, so one bot can send different detectors' alerts to different chats.

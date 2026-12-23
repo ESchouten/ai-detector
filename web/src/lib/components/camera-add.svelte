@@ -83,6 +83,13 @@
 		selected = selected.filter((value) => value !== address);
 		if (!queue.some((camera) => camera.state !== 'saved')) choosing = true;
 	}
+	/** Cameras of the same make have the same name of their own, but not here. */
+	function freeName(name: string): string {
+		return uniqueName(
+			name,
+			[...existing, ...queue].map((camera) => camera.name)
+		);
+	}
 	function start(): AbortSignal {
 		controller = new AbortController();
 		connecting = true;
@@ -91,12 +98,9 @@
 
 	async function connect() {
 		const queued = new Set(queue.map((camera) => camera.address));
-		queue = [
-			...queue,
-			...candidates
-				.filter((camera) => selected.includes(camera.address) && !queued.has(camera.address))
-				.map((camera) => ({ ...camera, state: 'waiting' as const }))
-		];
+		for (const camera of candidates)
+			if (selected.includes(camera.address) && !queued.has(camera.address))
+				queue.push({ ...camera, name: freeName(camera.name), state: 'waiting' });
 		const signal = start();
 		choosing = false;
 		await connectCameraBatch(
@@ -126,16 +130,12 @@
 				signal,
 				checks
 			);
-			const used = [...existing, ...queue].map(({ name }) => name);
-			queue = [
-				...queue,
-				{
-					address: `manual:${++manualCount}`,
-					name: uniqueName('Camera', used),
-					state: 'ready',
-					connection
-				}
-			];
+			queue.push({
+				address: `manual:${++manualCount}`,
+				name: freeName('Camera'),
+				state: 'ready',
+				connection
+			});
 			streamUri = '';
 			choosing = false;
 		} catch (cause) {

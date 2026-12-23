@@ -109,9 +109,15 @@ class Hooks:
 
 class Supervisor:
     def __init__(
-        self, data: Path, notes: Notes, command: DetectorCommand | None = None
+        self,
+        data: Path,
+        notes: Notes,
+        command: DetectorCommand | None = None,
+        pause: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ):
+        """`pause` waits before a restart."""
         self.data = data
+        self.pause = pause
         self.notes = notes
         self.command = command or own_detector()
         self.transcript = Transcript(data / "logs" / "application.log")
@@ -446,7 +452,7 @@ class Supervisor:
         self.transcript.note(f"Restarting the detector in {wait:g} seconds.")
 
         async def later() -> None:
-            await asyncio.sleep(wait)
+            await self.pause(wait)
             async with self._lock:
                 self._restart = None
                 await self._start(resumed=True)

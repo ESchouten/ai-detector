@@ -56,9 +56,10 @@ def ffmpeg() -> str:
     return get_ffmpeg_exe()
 
 
-@dataclass
+@dataclass(eq=False)
 class Viewer:
-    """One app that looks: its newest unsent picture and boxes per camera."""
+    """One app that looks: its newest unsent picture and boxes per camera;
+    each is itself, as it is kept in a set."""
 
     pictures: set[str] = field(default_factory=set)
     frames: set[str] = field(default_factory=set)

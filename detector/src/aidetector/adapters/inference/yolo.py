@@ -1,24 +1,24 @@
 """Detect and track objects with an Ultralytics model."""
 
 import logging
-from argparse import Namespace
 from collections.abc import Generator, Iterable, Mapping
 from contextlib import contextmanager
 from copy import copy
 from datetime import datetime
 from time import perf_counter
+from types import SimpleNamespace
 from typing import Any, cast
 
 import numpy as np
 from ultralytics import YOLO
 from ultralytics.data.loaders import LoadStreams, SourceTypes
 from ultralytics.engine.results import Boxes, Results
-from ultralytics.trackers.byte_tracker import BYTETracker
+from ultralytics.trackers.ultralytics_tracker import UltralyticsTracker
 from ultralytics.utils import YAML
 from ultralytics.utils.checks import check_yaml
 
 from aidetector.adapters.inference.conversion import MAX_DETECTIONS
-from aidetector.adapters.inference.loading import LoadedModel, open_model
+from aidetector.adapters.inference.loading import TRACKER, LoadedModel, open_model
 from aidetector.adapters.inference.runtime import Runtime
 from aidetector.application.ports import Frames, ReportStatus, ignore_status
 from aidetector.configuration.detectors import YoloConfig
@@ -66,30 +66,20 @@ class InMemoryStreamBatch(LoadStreams):
 
 
 class ClassTracker:
-    """Keep the original detection order and masks while tracking some classes."""
+    """Follows some classes on one camera. The SDK's own way to track keeps only what
+    it follows, so here the detections stay as they are and get their track IDs."""
 
-    def __init__(self, class_ids: list[int], settings: Namespace):
+    def __init__(self, class_ids: list[int]):
         self.class_ids = class_ids
-        self.tracker = BYTETracker(settings)
+        self.tracker = UltralyticsTracker(
+            SimpleNamespace(**YAML.load(check_yaml(TRACKER)))
+        )
 
-    def ids(self, boxes: Boxes) -> dict[int, int]:
-        data = boxes.numpy()
-        indices = np.flatnonzero(np.isin(data.cls, self.class_ids))
-        # An empty selection still advances this camera's lost-track lifetime.
-        tracks = self.tracker.update(data[indices])
-        # ByteTrack returns xyxy, track id, score, class and index in its input.
-        return {int(indices[int(row[-1])]): int(row[4]) for row in tracks}
-
-
-def _class_trackers(
-    classes: dict[int, tuple[str, float]],
-    labels: frozenset[str],
-    cameras: tuple[str, ...],
-) -> dict[str, ClassTracker]:
-    """One ByteTrack per camera for the classes a tracking map follows."""
-    followed = [index for index, (name, _) in classes.items() if name in labels]
-    settings = Namespace(**YAML.load(check_yaml("bytetrack.yaml")))
-    return {camera: ClassTracker(followed, settings) for camera in cameras}
+    def ids(self, boxes: Boxes, seconds: float) -> dict[int, int]:
+        """Track IDs by position in `boxes`, found `seconds` after those before."""
+        tracks = self.tracker.update(boxes, dt=seconds, classes=self.class_ids)
+        # It returns xyxy, track ID, score, class and position.
+        return {int(row[-1]): int(row[4]) for row in tracks}
 
 
 def map_observations(
@@ -98,12 +88,12 @@ def map_observations(
     classes: dict[int, tuple[str, float]],
     area: Area | None = None,
     outlined: frozenset[str] = frozenset(),
-    *,
-    tracker: ClassTracker | None = None,
+    ids: Mapping[int, int] | None = None,
 ) -> tuple[Observation, ...]:
     """Map the boxes that count: of a watched class, and centred in the area if any.
 
     Tracked boxes of `outlined` classes carry the outline a segmentation model found.
+    `ids` are the track IDs by position, when the result has none itself.
     """
     height, width = frames[-1].image.shape[:2]
     boxes: list[BoundingBox] = []
@@ -113,7 +103,6 @@ def map_observations(
     # Detect and segment results always have boxes; the SDK annotation spans all tasks.
     # Transfer once: reading individual GPU scalars repeatedly synchronizes MPS/CUDA.
     detections = cast(Boxes, result.boxes).cpu()
-    ids = tracker.ids(detections) if tracker else {}
     for index, box in enumerate(detections):
         class_id = int(box.cls.item())
         configured = classes.get(class_id)
@@ -128,7 +117,7 @@ def map_observations(
             area, (x1 + x2) / 2 / width, (y1 + y2) / 2 / height
         ):
             continue
-        track_id = int(box.id.item()) if box.id is not None else ids.get(index)
+        track_id = int(box.id.item()) if box.id is not None else (ids or {}).get(index)
         outline: tuple[tuple[int, int], ...] = ()
         if outlines is not None and track_id is not None and name in outlined:
             points = np.rint(outlines[index]).astype(int).tolist()
@@ -184,10 +173,13 @@ class YoloDetector:
             ),
             self.labels,
         )
+        followed = [
+            index
+            for index, (name, _) in self.classes.items()
+            if name in config.followed
+        ]
         self.class_trackers = (
-            _class_trackers(self.classes, config.followed, cameras)
-            if config.followed
-            else {}
+            {camera: ClassTracker(followed) for camera in cameras} if followed else {}
         )
         self._arguments: dict[str, Any] = {
             "conf": min(threshold for _, threshold in self.classes.values()),
@@ -207,18 +199,27 @@ class YoloDetector:
         self._busy_ms = 0.0
         self._slowest_ms = 0.0
 
-    def _rates(self, frames: Frames, cameras: tuple[str, ...]) -> list[float]:
-        rates: list[float] = []
-        for camera in cameras:
-            date = frames[camera][-1].date
-            previous = self._last_dates.get(camera, date)
-            self._last_dates[camera] = date
-            rates.append(
-                min(1 / (date - previous).total_seconds(), REPEATED)
-                if date > previous
+    def _rates(self, frames: Frames) -> dict[str, float]:
+        """The frames a second of each camera, by the time since its last one."""
+        rates: dict[str, float] = {}
+        for camera, (*_, latest) in frames.items():
+            previous = self._last_dates.get(camera, latest.date)
+            self._last_dates[camera] = latest.date
+            rates[camera] = (
+                min(1 / (latest.date - previous).total_seconds(), REPEATED)
+                if latest.date > previous
                 else REPEATED
             )
         return rates
+
+    def _ids(
+        self, camera: str, result: Results, rates: Mapping[str, float]
+    ) -> dict[int, int]:
+        """The track IDs that a result does not have itself, by position."""
+        tracker = self.class_trackers.get(camera)
+        if not tracker:
+            return {}
+        return tracker.ids(cast(Boxes, result.boxes).cpu(), 1 / rates[camera])
 
     def _track(
         self,
@@ -259,11 +260,17 @@ class YoloDetector:
         return results
 
     def _infer(
-        self, model: YOLO, frames: Frames, cameras: tuple[str, ...]
+        self,
+        model: YOLO,
+        frames: Frames,
+        cameras: tuple[str, ...],
+        rates: Mapping[str, float],
     ) -> list[Results]:
         images = [frames[camera][-1].image for camera in cameras]
         if self.tracking and not self.class_trackers:
-            return self._track(model, cameras, images, self._rates(frames, cameras))
+            return self._track(
+                model, cameras, images, [rates[camera] for camera in cameras]
+            )
         # Only a request for embeddings returns tensors instead of results.
         return cast(
             list[Results],
@@ -274,10 +281,11 @@ class YoloDetector:
         started = perf_counter()
         cameras = tuple(frames)
         images = [frames[camera][-1].image for camera in cameras]
+        rates = self._rates(frames)
         by_camera: dict[str, Results] = {}
         for model, indices in self.model.by_shape(images):
             group = tuple(cameras[index] for index in indices)
-            found = self._infer(model, frames, group)
+            found = self._infer(model, frames, group, rates)
             by_camera.update(zip(group, found, strict=True))
         predicted = perf_counter()
         mapped = {
@@ -287,7 +295,7 @@ class YoloDetector:
                 self.classes,
                 self.areas.get(camera),
                 self.outlined,
-                tracker=self.class_trackers.get(camera),
+                self._ids(camera, by_camera[camera], rates),
             )
             for camera in cameras
         }

@@ -1,149 +1,68 @@
-import { createHash } from 'node:crypto';
-import { access, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { homedir } from 'node:os';
-import * as v from 'valibot';
-import { ConfigurationError, normalizeConfiguration } from '../../configuration.ts';
-import type { Configuration } from '../../schema.ts';
-import { isMissingFile } from '../json-file.ts';
-import { migrateAppMetadata } from './metadata.ts';
+import { ConfigurationError, normalizeConfig } from '../../configuration.ts';
+import type { Config } from '../../schema.ts';
+import { SettingsFiles } from '../configuration/settings-files.ts';
+import { contains, exists, type ReferencedFile } from './files.ts';
 
-const legacySchema = v.looseObject({
-	detectors: v.array(
-		v.looseObject({
-			yolo: v.optional(
-				v.nullable(v.looseObject({ strategy: v.optional(v.picklist(['LATEST', 'ALL'])) }))
-			)
-		})
-	)
-});
-
-export interface ReferencedFile {
-	source: string;
-	relative: string;
-}
-
-function issueField(issue: v.BaseIssue<unknown>): string {
-	// Custom API header names are user input too, not schema field names.
-	const steps = issue.path ?? [];
-	const headers = steps.findIndex((item) => item.key === 'headers');
-	return (
-		steps
-			.slice(0, headers < 0 ? steps.length : headers + 1)
-			.map((item) => String(item.key))
-			.join('.') || '(root)'
-	);
-}
-
-function invalidSettings(
-	file: string,
-	issues: readonly v.BaseIssue<unknown>[]
-): ConfigurationError {
-	const fields = [...new Set(issues.map(issueField))].join(', ');
-	// Validator messages can quote input values, including camera URLs and credentials.
-	return new ConfigurationError(`Check ${file}: ${fields}. These settings are invalid or missing.`);
-}
-
-async function readDocument(file: string, optional = false): Promise<unknown> {
-	let content: string;
-	try {
-		content = await readFile(file, 'utf8');
-	} catch (error) {
-		if (!isMissingFile(error)) throw error;
-		if (optional) return {};
+/**
+ * The settings of the installation in this folder, with the files of the folder that they name
+ * and what a person should know. A file elsewhere stays where it is and is named in full.
+ */
+export async function readInstallation(
+	folder: string
+): Promise<{ config: Config; files: ReferencedFile[]; notes: string[] }> {
+	const { settings } = await new SettingsFiles({
+		config: path.join(folder, 'config.json'),
+		app: path.join(folder, 'app.json')
+	}).saved();
+	if (settings === undefined)
 		throw new ConfigurationError('Choose the old application folder containing config.json.');
-	}
-	try {
-		return JSON.parse(content);
-	} catch {
-		throw new ConfigurationError(
-			`${path.basename(file)} is not valid JSON. The original file has not been changed.`
-		);
-	}
-}
-
-/** Translate only known legacy options; the canonical validator rejects everything else. */
-export async function readLegacyConfiguration(source: string): Promise<{
-	document: Configuration;
-	files: ReferencedFile[];
-	notes: string[];
-}> {
-	const parsed = v.safeParse(legacySchema, await readDocument(path.join(source, 'config.json')));
-	if (!parsed.success) throw invalidSettings('config.json', parsed.issues);
-	const input = parsed.output;
-	const notes: string[] = [];
-	for (const detector of input.detectors) {
-		if (detector.yolo?.strategy !== undefined) {
-			delete detector.yolo.strategy;
-			if (!notes.length)
-				notes.push('Removed the old strategy option, which the previous detector did not use.');
-		}
-	}
-	const app = migrateAppMetadata(await readDocument(path.join(source, 'app.json'), true), notes);
-	let document: Configuration;
-	try {
-		document = normalizeConfiguration(input, app);
-	} catch (error) {
-		if (v.isValiError(error)) throw invalidSettings('app.json', error.issues);
-		if (error instanceof ConfigurationError)
-			throw new ConfigurationError(`config.json: ${error.message}`, { cause: error });
-		throw error;
-	}
+	const config = normalizeConfig(settings);
 	const files = new Map<string, ReferencedFile>();
-	const references = new Map<string, string>();
-	async function relocate(value: string, model = false): Promise<string> {
-		if (/^[a-z][a-z\d+.-]*:\/\//i.test(value) || /^\d+$/.test(value)) return value;
-		const existing = references.get(value);
-		if (existing) return existing;
-		const file = value.startsWith('~/')
-			? path.join(homedir(), value.slice(2))
-			: path.resolve(source, value);
-		try {
-			await access(file);
-		} catch (error) {
-			// Standard YOLO model names can be downloaded by Ultralytics on first use.
-			if (model && path.basename(value) === value && isMissingFile(error)) {
-				notes.push(
-					`The model ${value} is not in the old folder. Ultralytics will try to download it when monitoring starts.`
+	const notes = new Set<string>();
+
+	async function moved(value: string, model: boolean): Promise<string> {
+		if (/^([a-z][a-z\d+.-]*:\/\/|\d+$|~)/i.test(value)) return value;
+		const file = path.resolve(folder, value);
+		if (!(await exists(file))) {
+			if (!model || path.basename(value) !== value)
+				throw new ConfigurationError(
+					`A local ${model ? 'model' : 'video'} file is missing: ${value}. Restore it before importing.`
 				);
-				references.set(value, value);
-				return value;
-			}
-			throw new ConfigurationError(
-				`A local ${model ? 'model' : 'video'} file is missing: ${value}. Restore it before importing.`
+			// Standard YOLO model names can be downloaded by Ultralytics on first use.
+			notes.add(
+				`The model ${value} is not in the old folder. Ultralytics will try to download it when monitoring starts.`
 			);
+			return value;
 		}
-		const resolved = await realpath(file);
-		const key = createHash('sha256').update(resolved).digest('hex').slice(0, 16);
-		const relative = path.join('imported-files', key, path.basename(resolved));
-		files.set(relative, { source: resolved, relative });
-		references.set(value, relative);
+		if (!contains(folder, file)) return file;
+		const relative = path.relative(folder, file);
+		files.set(relative, { source: file, relative });
 		// ONNX external tensors commonly accompany the model in this sibling file.
-		if (model && resolved.endsWith('.onnx')) {
-			try {
-				await access(`${resolved}.data`);
-				files.set(`${relative}.data`, { source: `${resolved}.data`, relative: `${relative}.data` });
-			} catch (error) {
-				if (!isMissingFile(error)) throw error;
-			}
-		}
+		const tensors = { source: `${file}.data`, relative: `${relative}.data` };
+		if (model && (await exists(tensors.source))) files.set(tensors.relative, tensors);
 		return relative;
 	}
-	for (const detector of document.config.detectors) {
-		if (detector.yolo) detector.yolo.model = await relocate(detector.yolo.model, true);
-		if (detector.dino) detector.dino.model = await relocate(detector.dino.model, true);
-		const sources = detector.detection.source;
-		detector.detection.source = await Promise.all(sources.map((value) => relocate(value)));
-		const areas = detector.detection.areas;
-		if (areas)
-			detector.detection.areas = Object.fromEntries(
-				sources.flatMap((value, index) =>
-					areas[value] ? [[detector.detection.source[index], areas[value]]] : []
-				)
-			);
+	async function move<Key extends string>(
+		settings: { [key in Key]?: string | null } | null | undefined,
+		key: Key,
+		model = true
+	): Promise<void> {
+		const value = settings?.[key];
+		if (value) settings[key] = await moved(value, model);
 	}
-	for (const camera of document.app.streams) {
-		camera.source = await relocate(camera.source);
+	for (const camera of Object.values(config.cameras)) await move(camera, 'source', false);
+	for (const { yolo, dino } of Object.values(config.detectors)) {
+		await move(yolo, 'model');
+		await move(dino, 'model');
 	}
-	return { document, files: [...files.values()], notes };
+	for (const individuals of Object.values(config.individuals)) {
+		await move(individuals, 'model');
+		await move(individuals.pictures, 'model');
+		for (const reader of Object.values(individuals.readers ?? {})) {
+			await move(reader, 'finder');
+			await move(reader, 'reader');
+		}
+	}
+	return { config, files: [...files.values()], notes: [...notes] };
 }

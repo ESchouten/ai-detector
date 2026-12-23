@@ -70,7 +70,7 @@
 					{@const badge = cameraStatusBadge(camera, runtime, stale)}
 					<li class="flex flex-col gap-1.5 px-4 py-3.5">
 						<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-							<p class="min-w-0 text-sm font-medium break-words">{camera.label}</p>
+							<p class="min-w-0 text-sm font-medium break-words">{camera.name}</p>
 							<Pill tone={badge.tone}>{badge.label}</Pill>
 						</div>
 						{#if camera.state === 'receiving' && !stale && !camera.error}
@@ -95,7 +95,7 @@
 		</section>
 	{/if}
 
-	<HeartbeatSettings managed={runtime.managed} />
+	<HeartbeatSettings />
 
 	<p class="text-sm leading-relaxed text-muted-foreground">
 		Monitoring keeps running when you close this page. If AI Detector opens when you log in, it
@@ -119,13 +119,10 @@
 			<dl class="flex flex-col gap-3 border-t px-4 py-4 text-sm">
 				{#each runtime.backends ?? [] as backend, index (index)}
 					<div class="flex flex-wrap justify-between gap-x-4 gap-y-0.5">
-						<dt class="text-muted-foreground">{backend.label} runs on</dt>
+						<dt class="text-muted-foreground">{backend.detector} runs on</dt>
 						<dd class="font-medium break-all">{backend.engine}</dd>
 					</div>
 				{/each}
-				{#if !runtime.managed}
-					<p class="text-muted-foreground">{runtime.message}</p>
-				{/if}
 				<div class="flex flex-col gap-0.5">
 					<dt class="text-muted-foreground">Settings and recordings folder</dt>
 					<dd class="font-mono text-xs break-all">{runtime.dataDirectory}</dd>

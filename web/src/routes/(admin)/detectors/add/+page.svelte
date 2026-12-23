@@ -7,24 +7,20 @@
 	import { Button } from '$lib/components/ui/button';
 	import { getDetectors } from '$lib/remote/detector.remote';
 
-	const label = $derived(page.url.searchParams.get('label') ?? '');
+	const id = $derived(page.url.searchParams.get('id'));
 	const detectors = $derived(await getDetectors());
-	const saved = $derived(detectors.find((item) => item.meta.label === label));
+	const saved = $derived(detectors.find((item) => item.id === id));
 	const back = { href: resolve('/detectors'), label: 'Detectors' };
 	const done = async () => void (await goto(resolve('/detectors')));
 </script>
 
 <section class="page-narrow">
-	{#if label && !saved}
-		<PageHeader
-			{back}
-			title="Detector not found"
-			description="It may have been removed or renamed."
-		/>
+	{#if id && !saved}
+		<PageHeader {back} title="Detector not found" description="It may have been removed." />
 	{:else if saved?.identity}
 		<PageHeader
 			{back}
-			title={saved.meta.label}
+			title={saved.name}
 			description="This detector follows individuals for identities. Its preset and cameras are chosen under Identities."
 		>
 			{#snippet actions()}
@@ -32,8 +28,8 @@
 			{/snippet}
 		</PageHeader>
 	{:else}
-		<PageHeader {back} title={saved ? saved.meta.label : 'Add a detector'} />
-		{#key label}
+		<PageHeader {back} title={saved ? saved.name : 'Add a detector'} />
+		{#key id}
 			<DetectorEditor initial={saved} onDone={done} onCancel={done} />
 		{/key}
 	{/if}

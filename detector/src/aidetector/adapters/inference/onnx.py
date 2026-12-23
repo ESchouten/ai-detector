@@ -1,4 +1,4 @@
-"""Process-scoped inference setup and isolated third-party compatibility hooks."""
+"""Choose what ONNX Runtime runs models on, and make every session use it."""
 
 import faulthandler
 import hashlib
@@ -7,42 +7,27 @@ import logging
 import os
 import shutil
 import sys
-import tempfile
 from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass, replace
-from importlib import import_module, util
+from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
 from typing import Any
-from urllib.parse import urlsplit
 
-from aidetector.adapters.inference.compiled_models import (
-    Accelerator,
-    CompiledModels,
-    picture_heights,
-)
+from aidetector.adapters.inference.compiled_models import compiled, picture_heights
+from aidetector.adapters.inference.prepared_models import PreparedModels
 from aidetector.adapters.inference.provider_probe import probe_provider
 from aidetector.adapters.inference.windows_ml import WEBGPU_PROVIDER, prepare_windows_ml
-from aidetector.application.ports import ReportStatus, StatusEvent, ignore_status
-from aidetector.configuration import OnnxConfig
+from aidetector.application.ports import ReportStatus, StatusEvent
+from aidetector.configuration.settings import OnnxConfig
 
 logger = logging.getLogger(__name__)
 REGISTRATION_TRACE_DELAY = 150.0
 
 
 @dataclass(frozen=True)
-class InferenceOptions:
-    """Prepared inference options; Core ML applies only to .pt checkpoints."""
-
-    half: bool = False
-    rectangular: bool = True
-    core_ml: bool = False
-
-
-@dataclass(frozen=True)
 class ModelRequirements:
-    """Model format and dimensions needed to prepare execution providers."""
+    """A model that will run, for how large pictures and how many at a time."""
 
     path: str
     image_size: int
@@ -55,94 +40,25 @@ class ProviderSelection:
     devices: tuple[Any, ...] = ()
 
     @property
-    def inference_options(self) -> InferenceOptions:
-        first = self.names[0]
-        return InferenceOptions(
-            half=first
-            not in {
-                "CPUExecutionProvider",
-                "OpenVINOExecutionProvider",
-                "AzureExecutionProvider",
-            },
-        )
-
-
-def _set_environment(resources: ExitStack, name: str, value: str) -> None:
-    previous = os.environ.get(name)
-
-    def restore() -> None:
-        if previous is None:
-            os.environ.pop(name, None)
-        else:
-            os.environ[name] = previous
-
-    resources.callback(restore)
-    os.environ[name] = value
-
-
-def _cuda_libraries(resources: ExitStack) -> None:
-    if sys.platform != "win32":
-        return
-    directories: set[Path] = set()
-    for package in (
-        "nvidia.cuda_nvrtc",
-        "nvidia.cuda_runtime",
-        "nvidia.cufft",
-        "nvidia.curand",
-        "nvidia.cudnn",
-        "tensorrt",
-        "tensorrt_bindings",
-        "tensorrt_libs",
-        "tensorrt_cu12_bindings",
-        "tensorrt_cu12_libs",
-    ):
-        try:
-            spec = util.find_spec(package)
-        except ModuleNotFoundError:
-            continue
-        if spec is None or spec.submodule_search_locations is None:
-            continue
-        for location in spec.submodule_search_locations:
-            root = Path(location)
-            directories.update(path.parent for path in root.glob("**/*.dll"))
-    for directory in sorted(directories):
-        resources.enter_context(os.add_dll_directory(str(directory)))
-    if directories:
-        _set_environment(
-            resources,
-            "PATH",
-            os.pathsep.join(
-                [
-                    *(str(path) for path in sorted(directories)),
-                    os.environ.get("PATH", ""),
-                ]
-            ),
-        )
+    def half(self) -> bool:
+        """Whether models for it are in half precision."""
+        return self.names[0] not in {
+            "CPUExecutionProvider",
+            "OpenVINOExecutionProvider",
+            "AzureExecutionProvider",
+        }
 
 
 def _register_windows_ml(
     resources: ExitStack, ort: Any, requested: str | None, report_status: ReportStatus
 ) -> dict[str, str]:
-    registration_error = import_module(
-        "onnxruntime.capi.onnxruntime_pybind11_state"
-    ).Fail
     logger.info("Initializing Windows ML runtime")
-    report_status(
-        StatusEvent(
-            "preparing",
-            message="Checking hardware acceleration… First use may download additional components.",
-        )
-    )
+    report_status(StatusEvent("preparing", reason="checking_hardware"))
     libraries = prepare_windows_ml(requested)
     registered: dict[str, str] = {}
     failed = False
     for name, library_path in libraries.items():
-        report_status(
-            StatusEvent(
-                "preparing",
-                message="Loading hardware acceleration…",
-            )
-        )
+        report_status(StatusEvent("preparing", reason="loading_hardware"))
         with ExitStack() as provider_resources:
             # A native DLL load has no cancellation API. Preserve evidence if it stalls.
             faulthandler.dump_traceback_later(REGISTRATION_TRACE_DELAY)
@@ -161,7 +77,8 @@ def _register_windows_ml(
                     name,
                     perf_counter() - started,
                 )
-            except (OSError, RuntimeError, registration_error) as error:
+            except Exception as error:
+                # ONNX Runtime's own errors share no narrower base.
                 if requested is not None:
                     raise
                 logger.warning("Windows ML provider %s unavailable: %s", name, error)
@@ -236,95 +153,49 @@ def tensorrt_profiles(models: tuple[ModelRequirements, ...]) -> dict[str, str]:
     }
 
 
-def _model_suffix(model: str) -> str:
-    url = urlsplit(model)
-    path = url.path if url.scheme in {"http", "https"} else model
-    return Path(path).suffix
-
-
 @contextmanager
-def inference_runtime(
+def onnx_sessions(
     config: OnnxConfig,
-    models: tuple[ModelRequirements, ...],
+    required: tuple[ModelRequirements, ...],
     build_type: str,
-    report_status: ReportStatus = ignore_status,
-    cache: Path | None = None,
-) -> Generator[InferenceOptions]:
-    """Keep provider libraries, session hooks and environment in one cleanup scope.
+    models: PreparedModels,
+    report_status: ReportStatus,
+) -> Generator[bool]:
+    """Open every ONNX model on the best hardware until this closes. Gives
+    whether models for it are in half precision.
 
-    With a cache, a Windows ML accelerator that would compile at the first
-    inference waits for a compiled model while DirectML runs instead.
+    A Windows ML accelerator that would compile a model at its first pictures
+    waits for a compiled one, while DirectML runs instead.
     """
+    import onnxruntime as ort
+
     with ExitStack() as resources:
-        # Installed dependencies belong to the distribution, never to an
-        # inference library's opportunistic pip-install path.
-        _set_environment(resources, "ULTRALYTICS_SKIP_REQUIREMENTS_CHECKS", "1")
-        _set_environment(resources, "YOLO_AUTOINSTALL", "false")
-        uses_cuda = build_type == "cuda"
-        if uses_cuda:
-            _cuda_libraries(resources)
-        if not models:
-            yield InferenceOptions()
-            return
-        if uses_cuda and all(_model_suffix(model.path) != ".onnx" for model in models):
-            yield InferenceOptions(half=True)
-            return
-
-        # A Mac runs checkpoints through Core ML, on the processor and the
-        # Neural Engine, unless an ONNX provider is chosen for everything.
-        core_ml = sys.platform == "darwin" and config.provider is None
-        onnx_models = tuple(
-            model
-            for model in models
-            if not (core_ml and _model_suffix(model.path) == ".pt")
-        )
-        if not onnx_models:
-            yield InferenceOptions(core_ml=True)
-            return
-
-        import onnxruntime as ort
-
-        # The ONNX Runtime 1.20 of the nvidia-cuda12 runtime cannot preload; it
-        # finds the libraries _cuda_libraries put on the search path.
-        if uses_cuda and hasattr(ort, "preload_dlls"):
+        if build_type == "cuda":
             ort.preload_dlls(directory="")
-
-        providers, directml, libraries = _providers(
+        selection, directml, libraries = _providers(
             config, build_type, resources, ort, report_status
         )
-        profiles = tensorrt_profiles(onnx_models)
-        scratch = Path(
-            resources.enter_context(
-                tempfile.TemporaryDirectory(prefix="aidetector-ort-")
-            )
-        )
-        compiled = None
-        if directml is not None and cache is not None:
-            compiled = CompiledModels(
-                cache / "compiled",
-                tuple(
-                    Accelerator(
-                        device.ep_name,
-                        str(device.device.type),
-                        _device_options(profiles, device, scratch),
-                    )
-                    for device in providers.devices
-                ),
-                libraries,
-                ort.__version__,
-                tuple(sorted({model.image_size for model in onnx_models})),
-                max(model.batch_size for model in onnx_models),
-                report_status,
-            )
-            resources.callback(compiled.close)
+        options = {
+            device.ep_name: _device_options(device, required, models)
+            for device in selection.devices
+        }
+        compilation = {
+            "accelerators": [
+                [device.ep_name, str(device.device.type), options[device.ep_name]]
+                for device in selection.devices
+            ],
+            "libraries": libraries,
+            "image_sizes": sorted({model.image_size for model in required}),
+            "batch": max(model.batch_size for model in required),
+        }
         _install_sessions(
-            profiles, scratch, resources, ort, providers, directml, compiled, cache
+            selection, directml, options, compilation, resources, ort, models
         )
         logger.info(
             "ONNX execution providers: %s; CPU worker spinning disabled",
-            providers.names,
+            selection.names,
         )
-        yield replace(providers.inference_options, core_ml=core_ml)
+        yield selection.half
 
 
 def _providers(
@@ -332,7 +203,7 @@ def _providers(
     build_type: str,
     resources: ExitStack,
     ort: Any,
-    report_status: ReportStatus = ignore_status,
+    report_status: ReportStatus,
 ) -> tuple[ProviderSelection, ProviderSelection | None, dict[str, str]]:
     """The providers to use, DirectML to use until they have a compiled model, and the libraries."""
     registered: dict[str, str] = {}
@@ -349,7 +220,7 @@ def _providers(
             raise RuntimeError(message)
         available = [name for name in available if name != "DmlExecutionProvider"]
         logger.warning(message)
-        report_status(StatusEvent("notice", message=message))
+        report_status(StatusEvent("notice", reason="no_directml"))
     if build_type == "windowsml" and config.winml and config.provider not in available:
         try:
             registered = _register_windows_ml(
@@ -365,13 +236,19 @@ def _providers(
                 name not in {"CPUExecutionProvider", "AzureExecutionProvider"}
                 for name in available
             )
-            message = (
-                "Windows ML providers could not be prepared. Detection will use built-in hardware acceleration."
-                if built_in_acceleration
-                else "Hardware acceleration could not be prepared. Detection will use the CPU."
+            logger.warning(
+                "Windows ML providers could not be prepared; detection runs on %s",
+                "DirectML" if built_in_acceleration else "the CPU",
+                exc_info=True,
             )
-            logger.warning(message, exc_info=True)
-            report_status(StatusEvent("notice", message=message))
+            report_status(
+                StatusEvent(
+                    "notice",
+                    reason="no_downloaded_acceleration"
+                    if built_in_acceleration
+                    else "no_acceleration",
+                )
+            )
             if not built_in_acceleration:
                 return ProviderSelection(("CPUExecutionProvider",)), None, {}
     if build_type == "windowsml":
@@ -384,16 +261,9 @@ def _providers(
         if build_type == "windowsml"
         else set()
     )
-    # Only ONNX Runtime 1.22 and later list devices.
-    devices = (
-        [
-            device
-            for device in ort.get_ep_devices()
-            if device.ep_name in device_providers
-        ]
-        if device_providers
-        else []
-    )
+    devices = [
+        device for device in ort.get_ep_devices() if device.ep_name in device_providers
+    ]
     selection = select_providers(available, devices, config.provider)
     directml = None
     if config.provider is None and selection.names[0] in registered:
@@ -404,67 +274,66 @@ def _providers(
         )
         # Only a model prepared for both may start on one and move to the other.
         # DirectML also runs the FP32 model that OpenVINO needs.
-        if (
-            built_in.names[0] == "DmlExecutionProvider"
-            and built_in.inference_options.rectangular
-            == selection.inference_options.rectangular
-        ):
+        if built_in.names[0] == "DmlExecutionProvider":
             directml = built_in
     return selection, directml, registered
 
 
 def _install_sessions(
-    profiles: dict[str, str],
-    scratch: Path,
-    resources: ExitStack,
-    ort: Any,
     selection: ProviderSelection,
     directml: ProviderSelection | None,
-    compiled: CompiledModels | None,
-    cache: Path | None,
+    options: dict[str, dict[str, str]],
+    compilation: dict[str, Any],
+    resources: ExitStack,
+    ort: Any,
+    models: PreparedModels,
 ) -> None:
     # Ultralytics exposes neither session options nor Windows ML devices, so its
     # sessions are created through this factory until the runtime scope ends.
     original_session = ort.InferenceSession
-    errors = _session_errors() if compiled is not None else ()
 
     def session(path_or_bytes, sess_options=None, providers=None, **kwargs):
-        if compiled is None or directml is None or isinstance(path_or_bytes, bytes):
+        if directml is None or isinstance(path_or_bytes, bytes):
             return create(path_or_bytes, selection, sess_options, kwargs)
         source = Path(path_or_bytes)
-        model = compiled.model(source)
-        if model is None:
+        folder = compiled(source, compilation, ort.__version__, models)
+        if folder is None:
             return create(path_or_bytes, directml, sess_options, kwargs)
+        model = folder / source.name
         try:
-            return create(str(model), selection, sess_options, kwargs)
-        except errors as error:
-            logger.warning(
-                "Windows ML model could not be opened; using DirectML: %s", error
+            # An accelerator that compiles nothing was tested with the model itself.
+            return create(
+                str(model if model.is_file() else source),
+                selection,
+                sess_options,
+                kwargs,
             )
-            compiled.reject(source, str(error))
+        except Exception as error:
+            # ONNX Runtime's own errors share no narrower base.
+            models.reject(folder, str(error))
         # The supplied options already name the accelerator's devices.
         return create(path_or_bytes, directml, None, kwargs)
 
     def create(path_or_bytes, selection, sess_options, kwargs):
-        options = sess_options if sess_options is not None else ort.SessionOptions()
+        wanted = sess_options if sess_options is not None else ort.SessionOptions()
         # Camera capture and other detectors need the CPU while this session waits.
-        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-        options.add_session_config_entry("session.inter_op.allow_spinning", "0")
+        wanted.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        wanted.add_session_config_entry("session.inter_op.allow_spinning", "0")
         if "DmlExecutionProvider" in selection.names:
             # DirectML does not support memory patterns or parallel execution.
-            options.enable_mem_pattern = False
-            options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+            wanted.enable_mem_pattern = False
+            wanted.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         if selection.devices:
             for device in selection.devices:
-                options.add_provider_for_devices(
-                    [device], _device_options(profiles, device, scratch)
+                wanted.add_provider_for_devices(
+                    [device], options.get(device.ep_name, {})
                 )
-            return original_session(path_or_bytes, sess_options=options, **kwargs)
+            return original_session(path_or_bytes, sess_options=wanted, **kwargs)
         return original_session(
             path_or_bytes,
-            sess_options=options,
+            sess_options=wanted,
             providers=[
-                (name, _provider_options(name, path_or_bytes, cache, ort))
+                (name, _provider_options(name, path_or_bytes, models.folder, ort))
                 for name in selection.names
             ],
             **kwargs,
@@ -478,40 +347,23 @@ def _install_sessions(
     ort.InferenceSession = session
 
 
-def _session_errors() -> tuple[type[BaseException], ...]:
-    # ONNX Runtime's native errors share no base class narrower than Exception.
-    state = import_module("onnxruntime.capi.onnxruntime_pybind11_state")
-    return (
-        OSError,
-        RuntimeError,
-        state.Fail,
-        state.EPFail,
-        state.InvalidGraph,
-        state.InvalidProtobuf,
-        state.NoSuchFile,
-        state.RuntimeException,
-    )
-
-
 def _device_options(
-    profiles: dict[str, str], device: Any, scratch: Path
+    device: Any, required: tuple[ModelRequirements, ...], models: PreparedModels
 ) -> dict[str, str]:
     if device.ep_name == "NvTensorRTRTXExecutionProvider":
-        return profiles
+        return tensorrt_profiles(required)
     if device.ep_name == "OpenVINOExecutionProvider":
         kind = "GPU" if str(device.device.type).endswith("GPU") else "CPU"
-        path = scratch / f"openvino-{kind.lower()}.json"
+        models.folder.mkdir(parents=True, exist_ok=True)
+        path = models.folder / f"openvino-{kind.lower()}.json"
         path.write_text(
-            json.dumps({kind: {"INFERENCE_PRECISION_HINT": "f32"}}),
-            encoding="utf-8",
+            json.dumps({kind: {"INFERENCE_PRECISION_HINT": "f32"}}), encoding="utf-8"
         )
         return {"load_config": str(path)}
     return {}
 
 
-def _provider_options(
-    name: str, model: Any, cache: Path | None, ort: Any
-) -> dict[str, str]:
+def _provider_options(name: str, model: Any, cache: Path, ort: Any) -> dict[str, str]:
     if name != "CoreMLExecutionProvider":
         return {}
     options = {
@@ -520,7 +372,7 @@ def _provider_options(
         "EnableOnSubgraphs": "1",
         "AllowLowPrecisionAccumulationOnGPU": "1",
     }
-    if cache is not None and not isinstance(model, bytes):
+    if not isinstance(model, bytes):
         # Core ML compiles a model at every start, minutes for a large one,
         # unless it may keep what it compiled. Kept per model file and runtime:
         # Core ML would reuse it for another file at the same path.

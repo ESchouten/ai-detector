@@ -1,17 +1,10 @@
 import { createHash } from 'node:crypto';
-import path from 'node:path';
 import type { RequestHandler } from './$types';
-import { DATA_DIRECTORY } from '$lib/server/application-paths';
-import { managedDetector } from '$lib/server/detector-service';
-import { readLogTail } from '$lib/server/logs';
+import { detector } from '$lib/server/detector-service';
 import { webLog } from '$lib/server/web-log';
 
 export const GET: RequestHandler = async ({ request }) => {
-	const detector = managedDetector();
-	const detectorText = detector
-		? await detector.log.read()
-		: await readLogTail(path.join(DATA_DIRECTORY, 'logs', 'detector.log'));
-	const text = [detectorText, await webLog.read()]
+	const text = [await detector.log.read(), await webLog.read()]
 		.filter(Boolean)
 		.join('\n--- Web application ---\n');
 	const etag = `"${createHash('sha256').update(text).digest('hex')}"`;

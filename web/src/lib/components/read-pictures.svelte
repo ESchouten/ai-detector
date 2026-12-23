@@ -13,7 +13,7 @@
 <div class="flex gap-2">
 	<div class="relative size-28 shrink-0 overflow-hidden rounded-lg bg-media">
 		<img
-			src={resolve(`/identities/${sighting.id}/read-${read.reader}-picture.jpg`)}
+			src={resolve(`/identities/${sighting.kind}/${sighting.id}/read-${read.reader}-picture.jpg`)}
 			alt=""
 			decoding="async"
 			class="size-full object-contain"
@@ -51,7 +51,7 @@
 	</div>
 	<div class="size-28 shrink-0 overflow-hidden rounded-lg bg-media">
 		<img
-			src={resolve(`/identities/${sighting.id}/read-${read.reader}-found.jpg`)}
+			src={resolve(`/identities/${sighting.kind}/${sighting.id}/read-${read.reader}-found.jpg`)}
 			alt=""
 			decoding="async"
 			class="size-full object-contain"

@@ -8,10 +8,9 @@ import numpy as np
 import pytest
 
 from aidetector.adapters.individuals.maps import Maps
-from aidetector.adapters.individuals.views import FOCAL, HEIGHT, in_picture, on_floor
-from aidetector.application.ports import source_key
-from aidetector.configuration import CamerasConfig
+from aidetector.configuration.individuals import FloorConfig
 from aidetector.domain.models import BoundingBox, Observation
+from aidetector.individuals.views import FOCAL, HEIGHT, in_picture, on_floor
 from tests.support.barn import (
     FLOOR,
     LEVEL,
@@ -26,8 +25,8 @@ from tests.support.individuals import cow
 # Seconds after which a place where nobody is counts as empty.
 EMPTY = 300
 START = datetime(2026, 10, 1, 12)
-RULES = CamerasConfig(**cow()["cameras"])
-ONE, OTHER = "rtsp://one.invalid/stream", "rtsp://other.invalid/stream"
+RULES = FloorConfig(**cow()["floor"])
+ONE, OTHER = "one", "other"
 CAMERAS = {
     ONE: camera(tilt=35, height=3.5, x=-1, y=-1, turn=35),
     OTHER: camera(tilt=30, height=3, x=15, y=0, turn=145),
@@ -87,7 +86,7 @@ def looking(cameras=CAMERAS, kept=(), **shown):
 
 def on_map(drawn, source, place):
     """Where the map has a place on the floor, by where the camera shows that."""
-    view = np.array(list(drawn.cameras[source_key(source)].model_dump().values()))
+    view = np.array(list(drawn.cameras[source].model_dump().values()))
     view[[FOCAL, HEIGHT]] = np.log(view[[FOCAL, HEIGHT]])
     shown = in_picture(CAMERAS[source], np.array([place], float), 0.0)
     return on_floor(view, shown, 0.0)[0][0]
@@ -201,7 +200,7 @@ def test_the_map_of_a_camera_that_was_moved_is_made_anew():
     [(first, _)] = maps.draw(*said(CAMERAS))
     moved = CAMERAS | {OTHER: camera(tilt=30, height=3, x=14, y=10, turn=-140)}
 
-    maps.forget(source_key(ONE), source_key(OTHER))
+    maps.forget(ONE, OTHER)
     look(maps, moved)
     [(second, _)] = maps.draw(*said(moved))
 
@@ -237,7 +236,7 @@ def test_what_an_earlier_run_drew_stays_where_somebody_stands_now():
 
 def test_a_map_of_more_cameras_stays_until_the_others_are_heard_of():
     """After a start at night, two of three cameras may show enough first."""
-    third = "rtsp://third.invalid/stream"
+    third = "third"
     maps = looking(CAMERAS | {third: camera(tilt=30, x=7, y=11, turn=-90)})
     places, met = said(CAMERAS)
     cows = standing(300)
@@ -251,7 +250,7 @@ def test_a_map_of_more_cameras_stays_until_the_others_are_heard_of():
     assert list(again.draw(*said(CAMERAS))) == []
 
     # Until one of those two no longer sees that floor.
-    again.forget(source_key(ONE), source_key(third))
+    again.forget(ONE, third)
     look(again)
     [(drawn, _)] = again.draw(*said(CAMERAS))
-    assert drawn.cameras.keys() == {source_key(ONE), source_key(OTHER)}
+    assert drawn.cameras.keys() == {ONE, OTHER}

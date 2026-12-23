@@ -7,13 +7,17 @@ from dataclasses import replace
 
 import cv2
 import numpy as np
-from numpy.typing import NDArray
 
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.annotation import Tag, annotate
-from aidetector.domain.models import BoundingBox, Individual, Observation, place_at
+from aidetector.domain.models import (
+    BoundingBox,
+    Individual,
+    Observation,
+    Pixels,
+    place_at,
+)
 
-Image = NDArray[np.uint8]
 _ASPECT_RATIO = 16 / 9
 EVENT_FRAME_JPEG_QUALITY = 85
 
@@ -22,7 +26,7 @@ def even_width(value: int) -> int:
     return max(2, value // 2 * 2)
 
 
-def shrink_image(image: Image, width_max: int) -> Image:
+def shrink_image(image: Pixels, width_max: int) -> Pixels:
     height, width = image.shape[:2]
     width_max = even_width(width_max)
     if width <= width_max:
@@ -39,16 +43,16 @@ def shrink_image(image: Image, width_max: int) -> Image:
     return cv2.resize(image, size, interpolation=cv2.INTER_LINEAR)
 
 
-def encode_jpeg(image: Image, quality: int = 95) -> bytes:
+def encode_jpeg(image: Pixels, quality: int = 95) -> bytes:
     return _encoded(image, "JPEG", cv2.IMWRITE_JPEG_QUALITY, quality)
 
 
-def encode_webp(image: Image, quality: int = 80) -> bytes:
+def encode_webp(image: Pixels, quality: int = 80) -> bytes:
     """A picture that can be see-through in places, unlike a JPEG."""
     return _encoded(image, "WebP", cv2.IMWRITE_WEBP_QUALITY, quality)
 
 
-def _encoded(image: Image, kind: str, setting: int, quality: int) -> bytes:
+def _encoded(image: Pixels, kind: str, setting: int, quality: int) -> bytes:
     try:
         success, encoded = cv2.imencode(f".{kind.lower()}", image, (setting, quality))
     except cv2.error as error:
@@ -58,7 +62,7 @@ def _encoded(image: Image, kind: str, setting: int, quality: int) -> bytes:
     return encoded.tobytes()
 
 
-def decode_jpeg(data: bytes) -> Image:
+def decode_jpeg(data: bytes) -> Pixels:
     buffer = np.frombuffer(data, dtype=np.uint8)
     try:
         decoded = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
@@ -69,7 +73,7 @@ def decode_jpeg(data: bytes) -> Image:
     return decoded
 
 
-def observation_image(observation: Observation) -> Image:
+def observation_image(observation: Observation) -> Pixels:
     if observation.image is not None:
         return observation.image
     if observation.encoded_image is not None:
@@ -117,7 +121,7 @@ def draw_boxes(
     boxes: Sequence[BoundingBox] | None = None,
     individuals: Sequence[Individual] = (),
     region: Region | None = None,
-) -> Image:
+) -> Pixels:
     """The picture, or the part of it that `region` names, with the boxes and
     with each individual's name where it was then."""
     image = observation_image(observation)
@@ -155,7 +159,7 @@ def crop_observation(
     plot: bool = True,
     plot_boxes: Sequence[BoundingBox] | None = None,
     individuals: Sequence[Individual] = (),
-) -> Image | None:
+) -> Pixels | None:
     region = region or observation.enclosing_box
     if region is None:
         return None
@@ -182,7 +186,7 @@ def crop_observation(
     return draw_boxes(observation, plot_boxes, individuals, (x1, y1, x2, y2))
 
 
-def compress_jpeg(image: Image, max_bytes: int) -> bytes:
+def compress_jpeg(image: Pixels, max_bytes: int) -> bytes:
     for quality in range(90, 9, -10):
         encoded = encode_jpeg(image, quality)
         if len(encoded) <= max_bytes:

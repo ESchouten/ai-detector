@@ -1,20 +1,15 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as v from 'valibot';
-import { ConfigurationError, normalizeConfig } from '../../configuration.ts';
-import type { DetectorPreset, IdentityPreset, PresetInfo, TelegramSettings } from '../../schema.ts';
+import { ConfigurationError, normalizeConfig, normalizeDetector } from '../../configuration.ts';
+import type { DetectorPreset, IdentityPreset, PresetInfo } from '../../schema.ts';
 
 /** A file name as people read it: `cow-catcher` is Cow Catcher, `low-power` is Low Power. */
-function readableName(id: string): string {
+export function readableName(id: string): string {
 	return id
 		.split(/[-_.\s]+/)
 		.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
 		.join(' ');
-}
-
-/** The preset file a detector follows: its preset's, or that of one of the preset's modes. */
-export function presetFile(id: string, mode?: string): string {
-	return mode ? `${id}.${mode}` : id;
 }
 
 /** A file `<preset>.<mode>` beside its preset is one of that preset's modes. */
@@ -50,69 +45,61 @@ export async function readPresetChoices(read: () => Promise<DetectorPreset[]>): 
 	}
 }
 
-/** Each recipient's own; a preset sets the rest of its Telegram alerts. */
-const RECIPIENT = ['token', 'chat', 'quiet'];
+const presetShape = v.looseObject({
+	vlm: v.optional(v.union([v.array(v.looseObject({})), v.looseObject({})]), []),
+	exporters: v.optional(v.looseObject({ telegram: v.optional(v.looseObject({})) }), {})
+});
 
+/**
+ * A preset is a detector without what each installation chooses for itself: its name, its
+ * cameras, whom it alerts and which AI it asks.
+ */
 function presetSettings(input: unknown): Pick<DetectorPreset, 'detector' | 'telegram'> {
-	const parsed = v.safeParse(
-		v.looseObject({
-			detection: v.optional(v.looseObject({})),
-			exporters: v.optional(v.looseObject({ telegram: v.optional(v.looseObject({})) }))
-		}),
-		input
-	);
-	const raw = input as { detection?: unknown; exporters?: { telegram?: unknown } };
-	if (
-		!parsed.success ||
-		[input, raw.detection, raw.exporters, raw.exporters?.telegram].some(Array.isArray)
-	)
+	const parsed = v.safeParse(presetShape, input);
+	if (!parsed.success || Array.isArray(input))
 		throw new ConfigurationError('A preset must contain a detector configuration.');
-	const { telegram, ...exporters } = parsed.output.exporters ?? {};
-	if (telegram && RECIPIENT.some((key) => key in telegram))
-		throw new ConfigurationError(
-			'Telegram settings in a preset leave out token, chat and quiet: each recipient has its own.'
-		);
-	// Bind a source and a recipient only for canonical validation; choosing a camera supplies its
-	// real source, and each recipient its own bot and chat.
-	const detector = normalizeConfig({
-		detectors: [
-			{
-				...parsed.output,
-				detection: { ...parsed.output.detection, source: ['rtsp://preset.invalid/stream'] },
-				exporters: telegram
-					? { ...exporters, telegram: { ...telegram, token: 'preset', chat: 'preset' } }
-					: exporters
-			}
-		]
-	}).detectors[0];
-	detector.detection.source = [];
-	delete detector.exporters?.telegram;
-	return { detector, ...(telegram && { telegram: telegram as TelegramSettings }) };
+	const { vlm, exporters, ...settings } = parsed.output;
+	const { telegram, ...others } = exporters;
+	if (telegram && 'recipient' in telegram)
+		throw new ConfigurationError('Telegram settings in a preset leave out the recipient.');
+	// The camera and the recipient are only for this check of the settings.
+	const detector = normalizeDetector({
+		...settings,
+		cameras: { camera: {} },
+		// Up to version 1.0 a question without a connection said so with an empty key.
+		vlm: [vlm]
+			.flat()
+			.map(({ key, ...question }) => (key == null ? question : { key, ...question })),
+		exporters: telegram ? { ...others, telegram: { ...telegram, recipient: 'recipient' } } : others
+	});
+	detector.cameras = {};
+	detector.exporters.telegram = [];
+	return { detector, ...(telegram && { telegram }) };
 }
 
 /**
- * What an identity preset sets: under `individuals` that part of the detector's configuration,
- * without Agrigate, and under `detector` the detector that follows them, as a detector preset
- * holds one.
+ * What an identity preset sets: `individuals` of the settings for one kind, and under `detector`
+ * the detector that follows them, as a detector preset holds one.
  */
-function identitySettings(input: unknown): Pick<IdentityPreset, 'individuals' | 'detector'> {
+function identitySettings(input: unknown): Omit<IdentityPreset, 'id' | 'name'> {
 	const { individuals: settings, detector, ...other } = (input ?? {}) as Record<string, unknown>;
 	if (settings == null || Object.keys(other).length)
 		throw new ConfigurationError(
 			'An identity preset holds "individuals" and, when it brings one, "detector".'
 		);
-	const individuals = normalizeConfig({ detectors: [], individuals: settings }).individuals!;
-	if (individuals.providers?.agrigate)
-		throw new ConfigurationError(
-			'An identity preset leaves out Agrigate: its address, token and places are each installation’s own.'
-		);
-	if (detector === undefined) return { individuals };
+	const kinds = Object.entries(
+		normalizeConfig({ cameras: {}, detectors: {}, individuals: settings }).individuals
+	);
+	if (kinds.length !== 1)
+		throw new ConfigurationError('An identity preset is for one kind of individual.');
+	const [[kind, individuals]] = kinds;
+	if (detector === undefined) return { kind, individuals };
 	const brought = presetSettings(detector).detector;
 	if (!brought.yolo?.tracking || brought.yolo.task !== 'segment')
 		throw new ConfigurationError(
 			'The detector of an identity preset follows and outlines: "tracking": true and "task": "segment".'
 		);
-	return { individuals, detector: brought };
+	return { kind, individuals, detector: brought };
 }
 
 /** A preset named after its file, with what `settings` reads from the file. */

@@ -7,6 +7,7 @@ import {
 	type WatchStretch
 } from '../camera-history.ts';
 import { calendarDay } from '../format.ts';
+import { notedCamera } from './configuration/version-1-0.ts';
 import { isMissingFile } from './json-file.ts';
 
 const DAYS_KEPT = 30;
@@ -36,7 +37,9 @@ export class WatchHistory {
 			// A power cut can leave the last line cut short; the rest of the day still reads.
 			return text.split('\n').flatMap((line) => {
 				try {
-					return line ? [JSON.parse(line) as WatchChange] : [];
+					if (!line) return [];
+					const change = JSON.parse(line) as WatchChange;
+					return [{ ...change, camera: notedCamera(change.camera) }];
 				} catch {
 					return [];
 				}

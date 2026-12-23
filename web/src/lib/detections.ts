@@ -1,8 +1,8 @@
 import type { DinoReview, EventMetadata, ManualReview } from './generated/contract.js';
-import type { Configuration, Stage } from './schema.ts';
+import type { Config, Stage } from './schema.ts';
 import { STAGES } from './schema.ts';
 import * as v from 'valibot';
-import { individualNameInput } from './individuals.ts';
+import { individualNameInput, kindInput } from './individuals.ts';
 
 /** How each outcome reads to the people reviewing recordings. */
 export function stageLabel(stage: Stage): string {
@@ -38,6 +38,7 @@ export const recordingExportInput = v.pipe(
 		),
 		stage: v.optional(v.picklist(STAGES)),
 		individual: v.optional(individualNameInput),
+		kind: v.optional(kindInput),
 		from: v.optional(calendarDateInput),
 		to: v.optional(calendarDateInput),
 		/** Only the picture without boxes and the event's details, to share for training a model. */
@@ -63,14 +64,14 @@ export const reviewDetectionInput = v.object({
 });
 
 /** Color archived categories from their configured preset without storing extra metadata. */
-export function recordingPresets({ config, app }: Configuration): Record<string, string> {
+export function recordingPresets({ detectors }: Config): Record<string, string> {
 	const categories = new Map<string, Set<string>>();
-	for (const [index, detector] of config.detectors.entries()) {
-		for (const disk of detector.exporters?.disk ?? []) {
-			if (!disk.directory) continue;
-			const presets = categories.get(disk.directory) ?? new Set<string>();
-			presets.add(app.detectors[index].preset ?? disk.directory);
-			categories.set(disk.directory, presets);
+	for (const { exporters, preset } of Object.values(detectors)) {
+		for (const { directory } of exporters.disk) {
+			if (!directory) continue;
+			const presets = categories.get(directory) ?? new Set<string>();
+			presets.add(preset?.id ?? directory);
+			categories.set(directory, presets);
 		}
 	}
 	return Object.fromEntries(
@@ -100,6 +101,7 @@ export const detectionFilterInput = v.object({
 	type: v.optional(v.pipe(v.string(), v.check(isArchiveSegment))),
 	stage: v.optional(v.picklist(STAGES)),
 	individual: v.optional(individualNameInput),
+	kind: v.optional(kindInput),
 	offset: v.pipe(v.number(), v.integer(), v.minValue(0)),
 	limit: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100))
 });

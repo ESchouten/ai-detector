@@ -10,7 +10,7 @@
 		area: saved,
 		onDone
 	}: {
-		camera: { id: string; label: string };
+		camera: { id: string; name: string };
 		area: Area;
 		/** Called with the chosen area, empty for the whole picture. */
 		onDone: (area: Area) => void;
@@ -19,13 +19,13 @@
 </script>
 
 <Dialog.Header>
-	<Dialog.Title>Detection area · {camera.label}</Dialog.Title>
+	<Dialog.Title>Detection area · {camera.name}</Dialog.Title>
 	<Dialog.Description>
 		Tap the corners of the area to watch. A detection counts when the middle of its box is inside
 		it.
 	</Dialog.Description>
 </Dialog.Header>
-<CameraPicture id={camera.id} label={camera.label} ownShape>
+<CameraPicture id={camera.id} label={camera.name} ownShape>
 	{#snippet overlay(size)}
 		{#if area.length}<AreaOutline {area} {size} corners />{/if}
 		<button

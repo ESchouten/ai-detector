@@ -1,4 +1,4 @@
-import { readdir, readFile, lstat } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { arch, cpus, platform, release, totalmem } from 'node:os';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
@@ -26,7 +26,6 @@ function diagnosticRedactor(...documents: unknown[]) {
 		if (value && typeof value === 'object')
 			return Object.fromEntries(
 				Object.entries(value).map(([key, item]) => [
-					// A camera's address names its detection area and its places.
 					sanitizeTextForLogs(key),
 					settings(
 						item,
@@ -35,7 +34,7 @@ function diagnosticRedactor(...documents: unknown[]) {
 						sensitive ||
 							SECRET_FIELD.test(key) ||
 							((parent === 'health' || parent === 'webhook') && key === 'url') ||
-							(key === 'label' && item === (value as { chat?: unknown }).chat),
+							(key === 'name' && item === (value as { chat?: unknown }).chat),
 						key
 					)
 				])
@@ -62,8 +61,8 @@ function diagnosticRedactor(...documents: unknown[]) {
 
 type DiagnosticRedactor = ReturnType<typeof diagnosticRedactor>;
 
-const INDIVIDUAL_JSON_FILES = ['exits.json', 'places.json', 'floors.json', 'maps.json'] as const;
-const INDIVIDUAL_JSONL_FILES = ['agrigate.jsonl', 'agrigate.jsonl.1'] as const;
+/** What the detector notes of a kind of individual beside the sightings and their names. */
+const INDIVIDUAL_FILES = /^(?:exits|places|floors|maps)\.json$|^[a-z]+\.jsonl(?:\.1)?$/;
 
 function redactJsonl(content: string, redact: DiagnosticRedactor): string {
 	return content
@@ -83,32 +82,20 @@ async function* individualDiagnosticFiles(
 	directory: string,
 	redact: DiagnosticRedactor
 ): AsyncGenerator<ZipEntry> {
-	const individuals = path.join(directory, 'individuals');
-	for (const name of INDIVIDUAL_JSON_FILES) {
-		try {
-			const raw = await readFile(path.join(individuals, name), 'utf8');
-			yield {
-				name: `individuals/${name}`,
-				content: JSON.stringify(redact.value(JSON.parse(raw)), null, 2)
-			};
-		} catch (error) {
-			if (!isMissingFile(error))
-				yield {
-					name: `individuals/${name}`,
-					content: JSON.stringify({ unreadable: (error as Error).name }, null, 2)
-				};
-		}
-	}
-	for (const name of INDIVIDUAL_JSONL_FILES) {
-		try {
-			const content = await readFile(path.join(individuals, name), 'utf8');
-			yield { name: `individuals/${name}`, content: redactJsonl(content, redact) };
-		} catch (error) {
-			if (!isMissingFile(error))
-				yield {
-					name: `individuals/${name}`,
-					content: JSON.stringify({ unreadable: (error as Error).name })
-				};
+	for (const kind of await entries(path.join(directory, 'individuals'))) {
+		if (!kind.isDirectory()) continue;
+		for (const { name: file } of await entries(path.join(directory, 'individuals', kind.name))) {
+			if (!INDIVIDUAL_FILES.test(file)) continue;
+			const name = `individuals/${kind.name}/${file}`;
+			try {
+				const saved = await readFile(path.join(directory, name), 'utf8');
+				const content = file.endsWith('.json')
+					? JSON.stringify(redact.value(JSON.parse(saved)), null, 2)
+					: redactJsonl(saved, redact);
+				yield { name, content };
+			} catch (error) {
+				yield { name, content: JSON.stringify({ unreadable: (error as Error).name }) };
+			}
 		}
 	}
 }
@@ -142,7 +129,7 @@ export async function* diagnosticFiles(
 	yield {
 		name: 'README.txt',
 		content:
-			'AI Detector diagnostics\n\nIncludes available rotated logs, the latest TensorRT and Windows ML build logs, runtime details and redacted settings. No recordings are included. Review the files before sharing: logs may include local paths and camera addresses.\n'
+			'AI Detector diagnostics\n\nIncludes available rotated logs, runtime details and redacted settings. No recordings are included. Review the files before sharing: logs may include local paths and camera addresses.\n'
 	};
 	yield {
 		name: 'system.json',
@@ -174,27 +161,4 @@ export async function* diagnosticFiles(
 	}
 	// Individual exit-finding, shared-floor and provider diagnostics (never images or sightings).
 	yield* individualDiagnosticFiles(directory, redact);
-	// TensorRT engines and the models Windows ML compiled: the eight latest build logs of each.
-	for (const [folder, name] of [
-		['tensorrt', 'tensorrt'],
-		['compiled', 'windows-ml']
-	]) {
-		const prepared = path.join(directory, 'models', 'prepared', folder);
-		const builds: { file: string; name: string; modified: number }[] = [];
-		for (const entry of await entries(prepared)) {
-			if (!entry.isDirectory() || !/^[a-f0-9]{64}$/.test(entry.name)) continue;
-			const file = path.join(prepared, entry.name, 'build.log');
-			try {
-				const info = await lstat(file);
-				if (info.isFile()) builds.push({ file, name: entry.name, modified: info.mtimeMs });
-			} catch (error) {
-				if (!isMissingFile(error)) throw error;
-			}
-		}
-		for (const build of builds.sort((a, b) => b.modified - a.modified).slice(0, 8))
-			yield {
-				name: `${name}/${build.name}/build.log`,
-				content: redact.text(await readFile(build.file, 'utf8'))
-			};
-	}
 }

@@ -1,11 +1,13 @@
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import type { CameraDevice, StreamMeta } from '../../schema.ts';
+import type { Camera, CameraDevice } from '../../schema.ts';
 import { movedSource } from './connection.ts';
 import { localAddresses, neighbours, onvifCamera, open } from './discovery.ts';
 
 const execute = promisify(execFile);
+
+export type SavedCamera = Camera & { id: string };
 
 /** A MAC address written as aa:bb:cc:dd:ee:ff. macOS leaves out leading zeros, Windows uses dashes. */
 export function macAddress(value: string | undefined): string | undefined {
@@ -104,17 +106,18 @@ function login(source: URL) {
  * What tells a camera apart when its address changes: the MAC address the computer sees it at,
  * and the serial number it gives over ONVIF. Undefined when neither is known.
  */
-export async function learnDevice(camera: StreamMeta): Promise<CameraDevice | undefined> {
+export async function learnDevice({
+	source: stream,
+	onvif
+}: Camera): Promise<CameraDevice | undefined> {
 	let source: URL;
 	try {
-		source = new URL(camera.source);
+		source = new URL(stream);
 	} catch {
 		return undefined;
 	}
 	const { username, password } = login(source);
-	const given = camera.connection
-		? await onvifIdentity(camera.connection.address, username, password)
-		: {};
+	const given = onvif ? await onvifIdentity(onvif.address, username, password) : {};
 	let seen: string | undefined;
 	if (nearby(source.hostname)) {
 		await open(source.hostname, streamPort(source));
@@ -138,11 +141,11 @@ export interface CameraMove {
  * their MAC address or, failing that, by their ONVIF serial number. A camera found at two
  * addresses, or at none, stays where it is.
  */
-export async function locateCameras(lost: StreamMeta[]): Promise<CameraMove[]> {
+export async function locateCameras(lost: SavedCamera[]): Promise<CameraMove[]> {
 	const cameras = lost.flatMap((camera) => {
 		try {
-			return camera.id && camera.device
-				? [{ camera, id: camera.id, device: camera.device, source: new URL(camera.source) }]
+			return camera.device
+				? [{ camera, device: camera.device, source: new URL(camera.source) }]
 				: [];
 		} catch {
 			return [];
@@ -162,13 +165,13 @@ export async function locateCameras(lost: StreamMeta[]): Promise<CameraMove[]> {
 	);
 	const table = await readNeighbours();
 	const moves = await Promise.all(
-		cameras.map(async ({ camera, id, device, source }) => {
+		cameras.map(async ({ camera, device, source }) => {
 			let found = device.mac
 				? [...table].filter(([, mac]) => mac === device.mac).map(([host]) => host)
 				: [];
-			if (!found.length && device.serial && camera.connection) {
+			if (!found.length && device.serial && camera.onvif) {
 				const { username, password } = login(source);
-				const address = camera.connection.address;
+				const { address } = camera.onvif;
 				const candidates = [...answered].filter((host) => host !== source.hostname);
 				const serials = await Promise.all(
 					candidates.map(
@@ -180,7 +183,9 @@ export async function locateCameras(lost: StreamMeta[]): Promise<CameraMove[]> {
 			}
 			// The old address can keep the camera's entry for a while after it moved.
 			const elsewhere = found.filter((host) => host !== source.hostname);
-			return elsewhere.length === 1 ? { id, source: camera.source, host: elsewhere[0] } : undefined;
+			return elsewhere.length === 1
+				? { id: camera.id, source: camera.source, host: elsewhere[0] }
+				: undefined;
 		})
 	);
 	return moves.filter((move) => move !== undefined);

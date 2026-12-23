@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { LiveIdentity } from '$lib/generated/contract.js';
 	import type { Detection } from '$lib/detections';
-	import { identityLabel } from '$lib/live-preview';
+	import { identityLabel } from '$lib/live-boxes';
 	import { getSighting } from '$lib/remote/identities.remote';
 	import LiveNaming from './live-naming.svelte';
 	import SightingPicture from './sighting-picture.svelte';
@@ -9,7 +9,7 @@
 	// Who a recording shows, each with a picture and a tap to say who it is.
 	let { individuals }: { individuals: NonNullable<Detection['individuals']> } = $props();
 	const sightings = $derived(
-		await Promise.all(individuals.map((individual) => getSighting(individual.sighting)))
+		await Promise.all(individuals.map(({ kind, sighting }) => getSighting({ kind, id: sighting })))
 	);
 	// Unnamed sightings referenced by a saved recording stay kept until the recording is removed or
 	// the identity is deleted; once a folder is gone the recording only keeps metadata. A name given
@@ -19,6 +19,7 @@
 			const sighting = sightings[index];
 			if (!sighting) return [];
 			const identity: LiveIdentity = {
+				kind: sighting.kind,
 				sighting: sighting.id,
 				name: sighting.name ?? individual.name,
 				candidates: individual.candidates

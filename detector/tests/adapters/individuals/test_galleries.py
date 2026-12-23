@@ -5,9 +5,11 @@ from threading import Event
 import pytest
 
 from aidetector.adapters.individuals import galleries as galleries_module
-from aidetector.adapters.individuals.calibration import Answer, Calibration
+from aidetector.adapters.individuals.folder import Folder
 from aidetector.adapters.individuals.galleries import Galleries
-from aidetector.adapters.individuals.records import Names
+from aidetector.individuals.calibration import Answer, Calibration
+from aidetector.individuals.names import Names
+from aidetector.individuals.scoring import NOTHING
 from tests.adapters.individuals.helpers import (
     COATS,
     at,
@@ -58,7 +60,7 @@ def test_who_does_not_need_the_latest_gets_what_there_is(tmp_path):
     assert register.known().colour.gallery.names == tuple(sorted(COATS))
 
 
-def test_galleries_that_take_long_leave_time_for_other_work(monkeypatch):
+def test_galleries_that_take_long_leave_time_for_other_work(tmp_path, monkeypatch):
     clock = [0.0]
     monkeypatch.setattr(galleries_module, "monotonic", lambda: clock[0])
     monkeypatch.setattr(galleries_module, "RESTING", 10)
@@ -69,7 +71,7 @@ def test_galleries_that_take_long_leave_time_for_other_work(monkeypatch):
         made.append(names)
         return []
 
-    galleries = Galleries(named, 0.99, (None, None), lambda *_: None)
+    galleries = Galleries(named, Folder(tmp_path), "model", 0.99)
     first, second, third = Names(), Names(), Names()
     galleries.known(first, False)
     galleries.flush()
@@ -90,7 +92,7 @@ def test_galleries_that_take_long_leave_time_for_other_work(monkeypatch):
 
 
 def test_an_event_goes_by_what_there_is_when_galleries_take_too_long(
-    monkeypatch, caplog
+    tmp_path, monkeypatch, caplog
 ):
     monkeypatch.setattr(galleries_module, "PATIENCE", 0.01)
     ready = Event()
@@ -99,9 +101,9 @@ def test_an_event_goes_by_what_there_is_when_galleries_take_too_long(
         assert ready.wait(5)
         return []
 
-    galleries = Galleries(named, 0.99, (None, None), lambda *_: None)
+    galleries = Galleries(named, Folder(tmp_path), "model", 0.99)
     before = galleries.known(Names(), True)
-    assert before is galleries_module.NOTHING
+    assert before is NOTHING
     assert "the new ones take long" in caplog.text
     ready.set()
     galleries.close()

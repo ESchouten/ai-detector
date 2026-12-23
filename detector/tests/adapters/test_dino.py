@@ -8,12 +8,11 @@ import numpy as np
 import pytest
 
 from aidetector.adapters.dino import DinoValidator
-from aidetector.adapters.exporters.archive_metadata import event_metadata
+from aidetector.adapters.exporters.metadata import event_metadata
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.delivery import EventDelivery
 from aidetector.application.pipeline import VerificationPipeline
-from aidetector.application.ports import camera_id
-from aidetector.configuration import DetectorConfig, DinoConfig, DiskConfig
+from aidetector.configuration.detectors import DetectorConfig, DinoConfig, DiskConfig
 from aidetector.contract.recordings import EventMetadata
 from aidetector.domain.models import (
     BoundingBox,
@@ -78,7 +77,10 @@ def bank(root):
         folder.mkdir(parents=True)
         record = event(real)
         result = EventResult(
-            record, ValidationResult(ValidationStatus.UNVALIDATED), f"{i:032x}"
+            record,
+            ValidationResult(ValidationStatus.UNVALIDATED),
+            f"{i:032x}",
+            "detector-1",
         )
         data = event_metadata(result, str(i)).model_dump()
         data.update(
@@ -110,7 +112,10 @@ def test_dino_advice_preserves_delivery_and_archive(tmp_path):
     sample = event(False, False, False, False)
     result = (
         EventDelivery(
-            (), Cooldown(), VerificationPipeline(dino=validator(tmp_path, "observe"))
+            "detector-1",
+            (),
+            Cooldown(),
+            VerificationPipeline(dino=validator(tmp_path, "observe")),
         )
         .deliver(sample)
         .result
@@ -136,7 +141,9 @@ def test_dino_advice_preserves_delivery_and_archive(tmp_path):
 def test_filter_requires_agreement_and_does_not_consume_cooldown(tmp_path):
     bank(tmp_path)
     gate = validator(tmp_path)
-    delivery = EventDelivery((), Cooldown(100), VerificationPipeline(dino=gate))
+    delivery = EventDelivery(
+        "detector-1", (), Cooldown(100), VerificationPipeline(dino=gate)
+    )
     sample = event(False, False, False)
     first, mid, last = sample.observations
     sample = replace(
@@ -163,7 +170,7 @@ def test_filter_requires_agreement_and_does_not_consume_cooldown(tmp_path):
     "change",
     [
         {"review": None, "validated": False},
-        {"camera": camera_id("next door")},
+        {"camera": "next door"},
         {"end": NOW.isoformat()},
         {"event_id": f"{1:032x}"},
     ],
@@ -236,7 +243,7 @@ def test_a_trained_model_judges_events_without_any_review(tmp_path):
     assert (
         EventMetadata.model_validate_json(
             event_metadata(
-                EventResult(event(False), false, f"{1:032x}"), "t"
+                EventResult(event(False), false, f"{1:032x}", "detector-1"), "t"
             ).model_dump_json()
         ).dino
         == review
@@ -395,7 +402,7 @@ def test_missing_model_keeps_the_event_eligible(tmp_path):
 def test_live_comparison_uses_normalised_onnx_embeddings_and_skips_broken_refs(
     tmp_path,
 ):
-    from aidetector.adapters.individuals.embedding import EmbeddingModel, model_key
+    from aidetector.adapters.embedding import EmbeddingModel, model_key
 
     paths = bank(tmp_path)
     path = str(tmp_path / "encoder.onnx")
@@ -417,7 +424,7 @@ def test_live_comparison_uses_normalised_onnx_embeddings_and_skips_broken_refs(
 def test_dino_requires_detector_boxes():
     with pytest.raises(ValueError, match="YOLO detection boxes"):
         DetectorConfig.model_validate(
-            {"detection": {"source": "barn.mp4"}, "dino": {"model": "local.onnx"}}
+            {"cameras": {"barn": {}}, "dino": {"model": "local.onnx"}}
         )
 
 

@@ -1,38 +1,144 @@
 /** Generated from config/config.schema.json. Run pnpm schema:generate; do not edit. */
 
+/**
+ * All that a person sets. What only the web application uses, such as names
+ * and presets, is here too, so that nothing has to be kept in step.
+ */
 export interface Config {
 	$schema?: string | null;
 	/**
-	 * @minItems 1
+	 * Language of the web application, such as nl.
 	 */
-	detectors: [DetectorConfig, ...DetectorConfig[]];
+	language?: string | null;
+	/**
+	 * Every camera by its ID, whether or not a detector watches it.
+	 */
+	cameras: {
+		[k: string]: CameraConfig;
+	};
+	detectors: {
+		[k: string]: DetectorConfig;
+	};
+	/**
+	 * Who detectors can alert (`exporters.telegram`).
+	 */
+	recipients?: {
+		[k: string]: RecipientConfig;
+	};
+	alarm?: AlarmConfig | null;
+	/**
+	 * Whom detectors can ask about an event (`vlm`).
+	 */
+	ai_connections?: {
+		[k: string]: AiConnectionConfig;
+	};
+	providers?: ProvidersConfig;
+	/**
+	 * Per kind of individual, such as cow, how to follow those on the cameras of every detector that tracks and outlines them, and say who each is. A name belongs to a kind: cow 412 is not goat 412.
+	 */
+	individuals?: {
+		[k: string]: IndividualsConfig;
+	};
 	onnx?: OnnxConfig;
 	health?: HealthcheckConfig | null;
-	individuals?: IndividualsConfig | null;
+}
+/**
+ * A camera. Its recordings, the names given on it and whatever is found
+ * out about it are kept under its ID, so they stay with it when its address
+ * changes.
+ */
+export interface CameraConfig {
+	name?: string | null;
+	/**
+	 * Its stream address or the index of a camera on this computer, or an image or video file.
+	 */
+	source: string;
+	/**
+	 * Per identity provider, the places it knows that this camera sees individuals come out of, and where: a point as x, y fractions of the picture's width and height, or 'auto' to find that point by itself (`individuals.places.finding`). The individual first seen with its outline over that point gets the name that the provider gave it at the place.
+	 */
+	exits?: {
+		[k: string]: {
+			[k: string]: [number, number] | 'auto';
+		};
+	};
+	/**
+	 * The readers (`individuals.readers`) that read this camera's pictures. The models of one that reads no camera are not opened.
+	 */
+	readers?: string[];
+	onvif?: OnvifConfig | null;
+	device?: DeviceConfig | null;
+}
+/**
+ * Where a camera answers ONVIF, the language most cameras tell their
+ * stream addresses in.
+ */
+export interface OnvifConfig {
+	/**
+	 * Without login details.
+	 */
+	address: string;
+	/**
+	 * The token of the stream profile that was chosen.
+	 */
+	profile?: string | null;
+}
+/**
+ * What tells a camera apart from others when its address changes.
+ */
+export interface DeviceConfig {
+	mac?: string | null;
+	/**
+	 * The serial number it gives over ONVIF.
+	 */
+	serial?: string | null;
 }
 export interface DetectorConfig {
-	detection: SourceConfig;
+	name?: string | null;
+	preset?: PresetConfig | null;
+	/**
+	 * The cameras it watches, by their IDs.
+	 */
+	cameras: {
+		[k: string]: WatchedConfig;
+	};
+	detection?: DetectionConfig;
 	yolo?: YoloConfig | null;
 	dino?: DinoConfig | null;
 	vlm?: VLMConfig | VLMConfig[] | null;
 	exporters?: ExportersConfig | null;
 }
-export interface SourceConfig {
-	source: string | [string, ...string[]];
+/**
+ * The preset that settings come from. The web application gives them its
+ * newer settings, for as long as they are still the ones it gave.
+ */
+export interface PresetConfig {
+	id: string;
+	/**
+	 * The preset's mode, such as low-power.
+	 */
+	mode?: string | null;
+	/**
+	 * Names the settings that the preset gave.
+	 */
+	version: string;
+	/**
+	 * Take the preset's newer settings by itself.
+	 */
+	auto_update?: boolean;
+}
+/**
+ * How a detector watches one of its cameras.
+ */
+export interface WatchedConfig {
+	/**
+	 * The part of the picture that a detection's box centre must lie in to count.
+	 */
+	area?: [[number, number], [number, number], [number, number], ...[number, number][]] | null;
+}
+export interface DetectionConfig {
 	interval?: number;
 	frame_retention?: number;
 	frames_width?: number;
-	/**
-	 * Per source, the area a detection's box centre must lie in to count.
-	 */
-	areas?: {
-		/**
-		 * Polygon corners as x, y fractions of the picture's width and height.
-		 *
-		 * @minItems 3
-		 */
-		[k: string]: [[number, number], [number, number], [number, number], ...[number, number][]];
-	};
 }
 export interface YoloConfig {
 	model: string;
@@ -105,14 +211,16 @@ export interface DinoConfig {
 	similarity_min?: number;
 	margin_min?: number;
 }
+/**
+ * A question to an AI model about an event, whose answer decides whether
+ * the event counts.
+ */
 export interface VLMConfig {
+	/**
+	 * Whom to ask: one of `ai_connections`. Without one the question waits and nothing is asked.
+	 */
+	connection?: string | null;
 	prompt: string;
-	model?: string | string[];
-	key?: string | null;
-	url?: string | null;
-	headers?: {
-		[k: string]: string;
-	};
 	strategy?: 'IMAGE' | 'VIDEO';
 	crop_padding?: number;
 	timeout?: number;
@@ -121,6 +229,10 @@ export interface VLMConfig {
 export interface ExportersConfig {
 	disk?: DiskConfig | DiskConfig[] | null;
 	telegram?: TelegramConfig | TelegramConfig[] | null;
+	/**
+	 * Ring the phones that listen to the `alarm`.
+	 */
+	alarm?: boolean;
 	webhook?: WebhookConfig | WebhookConfig[] | null;
 }
 export interface DiskConfig {
@@ -153,21 +265,12 @@ export interface TelegramConfig {
 	include_video?: boolean;
 	video_width?: number | null;
 	video_crf?: number;
-	token: string;
-	chat: string;
-	alert_every?: number;
 	/**
-	 * Alerts in this period arrive without sound.
+	 * Whom to alert: one of `recipients`.
 	 */
-	quiet?: QuietHours | null;
+	recipient: string;
+	alert_every?: number;
 	timeout?: number;
-}
-/**
- * A daily period, in this computer's local time; it may run past midnight.
- */
-export interface QuietHours {
-	start: string;
-	end: string;
 }
 export interface WebhookConfig {
 	url: string;
@@ -198,25 +301,87 @@ export interface WebhookConfig {
 	data_type?: 'binary' | 'base64' | 'none' | 'file';
 	data_max?: number | null;
 }
-export interface OnnxConfig {
-	provider?: string | null;
-	winml?: boolean;
-	opset?: number;
+/**
+ * A person, group or channel on Telegram, and the bot that writes to it.
+ */
+export interface RecipientConfig {
+	name?: string | null;
+	/**
+	 * The bot's token.
+	 */
+	token: string;
+	chat: string;
+	/**
+	 * Alerts in this period arrive without sound.
+	 */
+	quiet?: QuietHours | null;
 }
-export interface HealthcheckConfig {
-	url: string;
-	method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD';
-	timeout?: number;
+/**
+ * A daily period, in this computer's local time; it may run past midnight.
+ */
+export interface QuietHours {
+	start: string;
+	end: string;
+}
+/**
+ * The alarm that a detector can ring on phones, through ntfy.
+ */
+export interface AlarmConfig {
+	/**
+	 * The ntfy topic the phones listen to. Whoever knows it can read and ring the alarm.
+	 */
+	topic: string;
+	/**
+	 * Also tell the phones, without ringing them, when a camera is no longer watched.
+	 */
+	outages?: boolean;
+}
+/**
+ * An AI model that can be asked about an event, and how to reach it.
+ */
+export interface AiConnectionConfig {
+	name?: string | null;
+	/**
+	 * The service and the name of the model there, such as "gemini/gemini-3.8-flash", or several to try in this order.
+	 */
+	model: string | [string, ...string[]];
+	/**
+	 * The provider's API key; none for a service that asks for none.
+	 */
+	key?: string | null;
+	/**
+	 * Where the service answers, for one that the model's name does not begin with: any that takes chat completions as OpenAI does.
+	 */
+	url?: string | null;
 	headers?: {
 		[k: string]: string;
-	} | null;
-	body?: string | null;
-	interval?: number;
+	};
+}
+/**
+ * What else knows the individuals, such as who is at the places marked on a camera (`exits`). It takes the web application.
+ */
+export interface ProvidersConfig {
+	agrigate?: AgrigateConfig | null;
+}
+/**
+ * Agrigate, which reads who is at a place from a farm's own systems, such
+ * as its milking robots, and knows the cows of its herd.
+ */
+export interface AgrigateConfig {
+	/**
+	 * Where it answers.
+	 */
+	url: string;
+	/**
+	 * Its token, when it asks for one.
+	 */
+	token?: string | null;
 }
 /**
  * Follow individuals of tracked classes and say who each is, in every detector.
  */
 export interface IndividualsConfig {
+	preset?: IdentityPresetConfig | null;
 	/**
 	 * ONNX embedding model that recognises individuals, as a path or an http(s) URL ending in .onnx. Without one, an individual has the name a person or a provider gave it for as long as it is tracked.
 	 */
@@ -229,111 +394,68 @@ export interface IndividualsConfig {
 	 * Share of names that must be right when the installation sets its naming threshold from its own named sightings.
 	 */
 	precision?: number;
-	providers?: ProvidersConfig;
 	/**
-	 * Go on with an individual from one camera of a detector to another where both see the same floor, which is found by itself.
+	 * Go on with an individual from one camera to another where both see the same floor, which is found by itself.
 	 */
-	cameras?: CamerasConfig | null;
-	pictures: PicturesConfig;
-}
-/**
- * What else says who an individual is: a place that knows who is there, or the name it carries on itself.
- */
-export interface ProvidersConfig {
+	floor?: FloorConfig | null;
 	/**
-	 * Name the individuals that leave a place where Agrigate's farm service says who is.
+	 * Name the individuals that come out of the places marked on a camera (`exits`), where an identity provider says who is. Without it nobody is named there.
 	 */
-	agrigate?: AgrigateConfig | null;
+	places?: PlacesConfig | null;
 	/**
-	 * Read the name each individual carries on itself, such as the number on its tag, and name it so; each reader by a name of its own, such as ear-tag, under which it names.
+	 * Read the name each individual carries on itself, such as the number on its tag, and name it so, on the cameras that ask for it (`readers`); each reader by a name of its own, such as ear-tag, under which it names.
 	 */
 	readers?: {
 		[k: string]: ReaderConfig;
 	};
+	pictures: PicturesConfig;
+}
+export interface IdentityPresetConfig {
+	id: string;
 	/**
-	 * When an individual has left a provider's place and gets the name the provider gave there. Required together with `finding` when naming individuals at places.
+	 * The preset's mode, such as low-power.
 	 */
-	departure?: DepartureConfig | null;
+	mode?: string | null;
 	/**
-	 * How the point where an individual comes out of a provider's place is found on a camera whose exit is set to 'auto'. Required together with `departure` when naming individuals at places.
+	 * Names the settings that the preset gave.
 	 */
-	finding?: FindingConfig | null;
+	version: string;
+	/**
+	 * Take the preset's newer settings by itself.
+	 */
+	auto_update?: boolean;
+	/**
+	 * The detector that the preset brought with it.
+	 */
+	detector?: string | null;
 }
 /**
- * Agrigate's farm service, which reads who is at a place from the farm's
- * own systems, such as its milking robots.
+ * When tracks on two cameras that both see the same floor show the same
+ * individual: they are at the same places there, and look alike. Where that
+ * floor lies in the two pictures is found from the tracks that look most
+ * alike.
  */
-export interface AgrigateConfig {
+export interface FloorConfig {
 	/**
-	 * Where the farm service answers.
+	 * How far from the one a track on the other camera may be to be at the same place, in sizes of its box: the square root of its area.
 	 */
-	url?: string;
+	near_max: number;
 	/**
-	 * The farm service's token, when it asks for one.
+	 * How sure it must be that two tracks are the same individual, and how much surer than of anyone else either may be. One place where they are together adds at most 2, and what they look like at most 6.
 	 */
-	token?: string | null;
+	sure_min: number;
 	/**
-	 * Per camera source, the places watched on that camera and where an individual comes out of each: a point as x, y fractions of the picture's width and height, or 'auto' to find that point by itself (`providers.finding`). Only places listed here are watched on a camera. The individual first seen with its outline over the exit point gets the place's name for it.
-	 */
-	exits?: {
-		[k: string]: {
-			[k: string]: [number, number] | 'auto';
-		};
-	};
-}
-/**
- * Read the name an individual carries on itself in characters, such as
- * the number on the tag it wears, which is then its name.
- */
-export interface ReaderConfig {
-	/**
-	 * Text detector of Ultralytics that finds the words in a camera's picture, such as yolo26m-text.pt, as a path or an http(s) URL ending in .pt.
-	 */
-	finder: string;
-	/**
-	 * Recognition model of PP-OCR that reads a word, such as PP-OCRv6_medium_rec.onnx, as a path or an http(s) URL ending in .onnx.
-	 */
-	reader: string;
-	/**
-	 * Pixels of its longer side at which a picture is shown to the finder.
+	 * How large an individual is on a camera's picture, in metres: the square root of the area of its box. The map of the floor is drawn to this scale.
 	 */
 	size: number;
-	/**
-	 * Regular expression that the whole of a read has to match to count; its first group, when it has one, is the name, so (\d{4})\d? takes four digits and leaves out a check digit after them. Every read counts unless given.
-	 */
-	pattern?: string | null;
-	/**
-	 * Seconds between two looks at a camera's picture.
-	 */
-	interval: number;
-	/**
-	 * Pixels high the characters of a word have to stand in the picture; smaller ones read as noise.
-	 */
-	height_min: number;
-	/**
-	 * How far outside an individual's outline a word may be and still hang on it, in heights of the word: a tag hangs from an ear, and an outline may leave it out. Every other individual's outline has to be more than this further from the word.
-	 */
-	reach: number;
-	/**
-	 * How sure the finder must be of a word.
-	 */
-	finder_confidence: number;
-	/**
-	 * How sure the reader must be of the character of a name it is least sure of, for the read to count.
-	 */
-	confidence: number;
-	/**
-	 * Pictures a name must be read on so, to be the individual's name.
-	 */
-	reads_min: number;
-	/**
-	 * The tallest words read on a track that are kept as pictures, to train a reader with.
-	 */
-	kept_max: number;
-	/**
-	 * The camera sources whose pictures this reader reads, of those a detector follows the individuals on; all of them unless given. With an empty list it reads none and its models are not opened.
-	 */
-	cameras?: string[] | null;
+}
+/**
+ * How an individual gets the name that an identity provider gave it at a
+ * place, such as a milking robot, as it comes out of there.
+ */
+export interface PlacesConfig {
+	departure: DepartureConfig;
+	finding: FindingConfig;
 }
 /**
  * When an individual has come out of a place where an identity provider
@@ -421,24 +543,54 @@ export interface FindingConfig {
 	moved_max: number;
 }
 /**
- * When tracks on two cameras of one detector that both see the same floor
- * show the same individual: they are at the same places there, and look
- * alike. Where that floor lies in the two pictures is found from the tracks
- * that look most alike.
+ * Read the name an individual carries on itself in characters, such as
+ * the number on the tag it wears, which is then its name.
  */
-export interface CamerasConfig {
+export interface ReaderConfig {
 	/**
-	 * How far from the one a track on the other camera may be to be at the same place, in sizes of its box: the square root of its area.
+	 * Text detector of Ultralytics that finds the words in a camera's picture, such as yolo26m-text.pt, as a path or an http(s) URL ending in .pt.
 	 */
-	near_max: number;
+	finder: string;
 	/**
-	 * How sure it must be that two tracks are the same individual, and how much surer than of anyone else either may be. One place where they are together adds at most 2, and what they look like at most 6.
+	 * Recognition model of PP-OCR that reads a word, such as PP-OCRv6_medium_rec.onnx, as a path or an http(s) URL ending in .onnx.
 	 */
-	sure_min: number;
+	reader: string;
 	/**
-	 * How large an individual is on a camera's picture, in metres: the square root of the area of its box. The map of the floor is drawn to this scale.
+	 * Pixels of its longer side at which a picture is shown to the finder.
 	 */
 	size: number;
+	/**
+	 * Regular expression that the whole of a read has to match to count; its first group, when it has one, is the name, so (\d{4})\d? takes four digits and leaves out a check digit after them. Every read counts unless given.
+	 */
+	pattern?: string | null;
+	/**
+	 * Seconds between two looks at a camera's picture.
+	 */
+	interval: number;
+	/**
+	 * Pixels high the characters of a word have to stand in the picture; smaller ones read as noise.
+	 */
+	height_min: number;
+	/**
+	 * How far outside an individual's outline a word may be and still hang on it, in heights of the word: a tag hangs from an ear, and an outline may leave it out. Every other individual's outline has to be more than this further from the word.
+	 */
+	reach: number;
+	/**
+	 * How sure the finder must be of a word.
+	 */
+	finder_confidence: number;
+	/**
+	 * How sure the reader must be of the character of a name it is least sure of, for the read to count.
+	 */
+	confidence: number;
+	/**
+	 * Pictures a name must be read on so, to be the individual's name.
+	 */
+	reads_min: number;
+	/**
+	 * The tallest words read on a track that are kept as pictures, to train a reader with.
+	 */
+	kept_max: number;
 }
 /**
  * Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are.
@@ -503,4 +655,19 @@ export interface VisitConfig {
 	 * Seconds out of sight after which the following ends.
 	 */
 	end_away: number;
+}
+export interface OnnxConfig {
+	provider?: string | null;
+	winml?: boolean;
+	opset?: number;
+}
+export interface HealthcheckConfig {
+	url: string;
+	method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD';
+	timeout?: number;
+	headers?: {
+		[k: string]: string;
+	} | null;
+	body?: string | null;
+	interval?: number;
 }

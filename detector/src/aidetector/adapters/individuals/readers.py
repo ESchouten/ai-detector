@@ -31,17 +31,17 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
-from aidetector.adapters.individuals.crops import SIDE_MAX, Image
-from aidetector.adapters.individuals.embedding import processor_session
-from aidetector.configuration import ReaderConfig
+from aidetector.adapters.embedding import processor_session
+from aidetector.adapters.individuals.crops import SIDE_MAX
+from aidetector.configuration.individuals import ReaderConfig
 from aidetector.contract.individuals import ReadCrop, ReadRecord
-from aidetector.domain.models import BoundingBox
+from aidetector.domain.models import BoundingBox, Pixels
 
 Box = tuple[int, int, int, int]
 # The corners of the words in a BGR picture, N×4×2, each word's in order around it.
-Finder = Callable[[Image], NDArray[np.float32]]
-# Who carries a name that was read, such as the animal of a herd whose ear tag
-# shows it; None when nobody does, so the read does not count.
+Finder = Callable[[Pixels], NDArray[np.float32]]
+# Whose name was read, such as that of the animal whose ear tag shows it; None
+# when it is nobody's, so the read does not count.
 Carrier = Callable[[str], str | None]
 # What the reader's model takes: a word this high and, with grey to its right,
 # at least this wide.
@@ -127,7 +127,7 @@ class Reading:
 
     box: Box
     height: float
-    crop: Image
+    crop: Pixels
     text: str
     sure: tuple[float, ...]
 
@@ -148,7 +148,7 @@ class _Text:
         # Nothing, the model's characters, then a space.
         self._characters = ["", *characters.split("\n"), " "]
 
-    def read(self, shown: Image) -> tuple[str, tuple[float, ...]]:
+    def read(self, shown: Pixels) -> tuple[str, tuple[float, ...]]:
         """The characters of a word cut out at the model's height, and how
         sure the model is of each."""
         width = shown.shape[1]
@@ -169,7 +169,8 @@ class TextReader:
 
     Create it outside the inference runtime's scope: the reader's model is
     small and its words vary in width. `rules` are its numbers, from the
-    configuration, and `carrier`, when given, says who carries a name read.
+    configuration, and `carrier` says whose name was read: unless given, what
+    was read is the name.
     """
 
     def __init__(
@@ -177,19 +178,19 @@ class TextReader:
         rules: ReaderConfig,
         finder: Finder,
         reader: str,
-        carrier: Carrier | None = None,
+        carrier: Carrier = str,
     ):
         self.rules = rules
         self._finder = finder
         self._text = _Text(reader)
         self._carrier = carrier
 
-    def found(self, image: Image) -> list[Word]:
+    def found(self, image: Pixels) -> list[Word]:
         """The words in a BGR picture whose characters stand high enough to read."""
         words = [word(corners) for corners in self._finder(image)]
         return [found for found in words if found.height >= self.rules.height_min]
 
-    def read(self, image: Image, found: Word) -> Reading:
+    def read(self, image: Pixels, found: Word) -> Reading:
         """What a word found in a BGR picture says."""
         shown = found.corners
         across, down = np.linalg.norm(shown[1:] - shown[0], axis=1)
@@ -224,12 +225,8 @@ class TextReader:
         sure = min(reading.sure[start:end], default=0.0)
         if not name or sure < rules.confidence:
             return None
-        if self._carrier is not None:
-            carried = self._carrier(name)
-            if carried is None:
-                return None
-            name = carried
-        return name, sure
+        carried = self._carrier(name)
+        return None if carried is None else (carried, sure)
 
 
 @dataclass(frozen=True)
@@ -238,7 +235,7 @@ class _Sure:
     many pictures the name was read."""
 
     reading: Reading
-    picture: Image
+    picture: Pixels
     score: float
     times: int = 1
 
@@ -257,7 +254,7 @@ class Readings:
     def add(
         self,
         readings: Sequence[Reading],
-        picture: Image,
+        picture: Pixels,
         reader: TextReader,
     ) -> None:
         """Count the names read on one picture of the track, each once and
@@ -289,7 +286,7 @@ class Readings:
         ]
         self.name = max(agreed, key=lambda name: self.sure[name].times, default=None)
 
-    def record(self, reader: str) -> tuple[ReadRecord, dict[str, Image]]:
+    def record(self, reader: str) -> tuple[ReadRecord, dict[str, Pixels]]:
         """What to keep in the sighting's folder: the record and its pictures."""
         pictures = {
             f"read-{reader}-{index}.jpg": reading.crop
@@ -334,8 +331,8 @@ def enlarged(box: BoundingBox, factor: float) -> BoundingBox:
 
 
 def shown_with(
-    image: Image, box: BoundingBox, readings: Sequence[Reading]
-) -> tuple[Image, list[Reading]]:
+    image: Pixels, box: BoundingBox, readings: Sequence[Reading]
+) -> tuple[Pixels, list[Reading]]:
     """An individual's picture, cut from a camera's so that it holds its box
     and what was read on it, and the readings with their place in it."""
     height, width = image.shape[:2]

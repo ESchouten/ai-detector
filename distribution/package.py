@@ -86,7 +86,6 @@ def copy_windows_launcher(launcher: Path, payload: Path) -> None:
 class PackageInputs:
     detector: Path
     web: Path
-    ffmpeg: Path
     output: Path
     platform: str
     version: str = "0.0.0"
@@ -140,13 +139,13 @@ def assemble_macos(inputs: PackageInputs, folder: Path) -> None:
         inputs.detector, payload.parent / "Helpers/Detector.app", symlinks=True
     )
     (payload / "detector").symlink_to("../Helpers/Detector.app/Contents/MacOS")
-    copy_payload_files(inputs, payload, "ai-detector-web", "ffmpeg")
+    copy_web(inputs, payload, "ai-detector-web")
 
 
 def assemble_windows(inputs: PackageInputs, folder: Path) -> None:
     shutil.copytree(inputs.detector, folder / "detector", symlinks=True)
     copy_windows_launcher(inputs.windows_launcher, folder)
-    copy_payload_files(inputs, folder, "ai-detector-web.exe", "ffmpeg.exe")
+    copy_web(inputs, folder, "ai-detector-web.exe")
     metadata = {}
     if inputs.update_feed:
         metadata["updateFeed"] = inputs.update_feed
@@ -160,17 +159,12 @@ def assemble_windows(inputs: PackageInputs, folder: Path) -> None:
 
 def assemble_linux(inputs: PackageInputs, folder: Path) -> None:
     shutil.copytree(inputs.detector, folder / "detector", symlinks=True)
-    copy_payload_files(inputs, folder, "AI Detector", "ffmpeg")
+    copy_web(inputs, folder, "AI Detector")
 
 
-def copy_payload_files(
-    inputs: PackageInputs, payload: Path, launch: str, encoder: str
-) -> None:
+def copy_web(inputs: PackageInputs, payload: Path, launch: str) -> None:
     shutil.copy2(inputs.web, payload / launch)
     (payload / launch).chmod(0o755)
-    (payload / "bin").mkdir()
-    shutil.copy2(inputs.ffmpeg, payload / "bin" / encoder)
-    (payload / "bin" / encoder).chmod(0o755)
 
 
 def assemble_package(inputs: PackageInputs) -> Path:
@@ -189,7 +183,7 @@ def assemble_package(inputs: PackageInputs) -> Path:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for argument in ("detector", "web", "ffmpeg", "output"):
+    for argument in ("detector", "web", "output"):
         parser.add_argument(f"--{argument}", type=Path, required=True)
     parser.add_argument(
         "--platform", choices=["windows-x64", "macos-arm64", "linux-x64"], required=True

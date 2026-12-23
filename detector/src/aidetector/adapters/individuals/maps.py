@@ -1,5 +1,5 @@
-"""Draw the floor that a detector's cameras share from above, as the cameras
-see it while nobody is there."""
+"""Draw the floor that cameras share from above, as they see it while nobody is
+there."""
 
 from __future__ import annotations
 
@@ -10,8 +10,12 @@ from datetime import datetime
 import cv2
 import numpy as np
 
-from aidetector.adapters.individuals.crops import Image, is_monochrome
-from aidetector.adapters.individuals.views import (
+from aidetector.adapters.individuals.crops import is_monochrome
+from aidetector.adapters.media.images import shrink_image
+from aidetector.configuration.individuals import FloorConfig
+from aidetector.contract.individuals import CameraView, FloorMap
+from aidetector.domain.models import Observation, Pixels
+from aidetector.individuals.views import (
     FOCAL,
     HEIGHT,
     MIDDLE,
@@ -25,11 +29,6 @@ from aidetector.adapters.individuals.views import (
     turned,
     views,
 )
-from aidetector.adapters.media.images import shrink_image
-from aidetector.application.ports import camera_id, source_key
-from aidetector.configuration import CamerasConfig
-from aidetector.contract.individuals import CameraView, FloorMap
-from aidetector.domain.models import Observation
 
 logger = logging.getLogger(__name__)
 # Seconds between two pictures from which the empty floor is kept, how wide,
@@ -74,7 +73,7 @@ class EmptyFloor:
 
     def __init__(self) -> None:
         # See-through where it was never free.
-        self.picture: Image | None = None
+        self.picture: Pixels | None = None
         self._free = np.zeros((0, 0), np.uint8)
         self._looked = datetime.min
 
@@ -112,14 +111,13 @@ class EmptyFloor:
 
 
 class Maps:
-    """The maps of the floors that a detector's cameras share, and the empty
-    floor that each sees. `kept` are the maps as they were drawn before, with
-    their pictures."""
+    """The maps of the floors that cameras share, and the empty floor that each
+    sees. `kept` are the maps as they were drawn before, with their pictures."""
 
     def __init__(
         self,
-        rules: CamerasConfig,
-        kept: Collection[tuple[FloorMap, Image | None]],
+        rules: FloorConfig,
+        kept: Collection[tuple[FloorMap, Pixels | None]],
     ):
         self._size = rules.size
         self._near_max = rules.near_max
@@ -130,20 +128,19 @@ class Maps:
         self._empty.setdefault(source, EmptyFloor()).look(observation)
 
     def forget(self, one: str, other: str) -> None:
-        """Two cameras, by their source keys, no longer share a floor: one was
-        moved, and sees another now."""
+        """Two cameras no longer share a floor: one was moved, and sees another
+        now."""
         self._kept = [
             kept for kept in self._kept if not {one, other} <= kept[0].cameras.keys()
         ]
-        for source in list(self._empty):
-            if source_key(source) in (one, other):
-                del self._empty[source]
+        for camera in (one, other):
+            self._empty.pop(camera, None)
 
     def draw(
         self,
         places: Mapping[str, Numbers],
         met: Mapping[tuple[str, str], Numbers],
-    ) -> Iterator[tuple[FloorMap, Image]]:
+    ) -> Iterator[tuple[FloorMap, Pixels]]:
         """The map of each group of cameras that share a floor, with its
         picture. From rows of where individuals were on each camera and how
         large, and of where two cameras showed the same one, as fractions of
@@ -171,7 +168,7 @@ class Maps:
                 for (one, other), rows in met.items()
                 if one in group
             }
-            names = set(map(source_key, group))
+            names = set(group)
             drawn, before = next(
                 (kept for kept in self._kept if names <= kept[0].cameras.keys()),
                 (None, None),
@@ -191,7 +188,7 @@ class Maps:
                 if not self._right(found, shared, MIDDLE * self._size):
                     logger.info(
                         "No map of cameras %s: none fits what they show",
-                        ", ".join(map(camera_id, group)),
+                        ", ".join(group),
                     )
                     continue
                 hung = {
@@ -241,7 +238,7 @@ def _halves(rows: Numbers, shape: Sequence[int]) -> Numbers:
     return np.stack([2 * x - 1, (2 * y - 1) * ratio, 2 * size * np.sqrt(ratio)], 1)
 
 
-def _straight(picture: Image) -> Numbers:
+def _straight(picture: Pixels) -> Numbers:
     """Rows of both ends of the longest straight things in a picture of the
     empty floor, measured from its middle in halves of its width."""
     grey = cv2.cvtColor(picture, cv2.COLOR_BGRA2GRAY)
@@ -264,7 +261,7 @@ def _straight(picture: Image) -> Numbers:
 
 
 def _views(drawn: FloorMap, sources: Iterable[str]) -> dict[str, Numbers]:
-    return {source: _numbers(drawn.cameras[source_key(source)]) for source in sources}
+    return {source: _numbers(drawn.cameras[source]) for source in sources}
 
 
 def _numbers(view: CameraView) -> Numbers:
@@ -306,9 +303,9 @@ def _laid(
     across, down = np.ptp(np.percentile(spots, [1, 99], axis=0), axis=0)
     turn = 0.0 if across >= down else np.pi / 2
     looked = [
-        view[TURN] - hung[key].turn
+        view[TURN] - hung[source].turn
         for source, view in found.items()
-        if (key := source_key(source)) in hung
+        if source in hung
     ]
     if len(looked) == len(found):
         quarters = np.arange(4) * np.pi / 2
@@ -320,7 +317,7 @@ def _laid(
     right_bottom = np.maximum(high + AROUND, hang.max(0) + AROUND / 2)
     cameras = {}
     for (source, view), at in zip(found.items(), hang - left_top, strict=True):
-        cameras[source_key(source)] = _kept_view(
+        cameras[source] = _kept_view(
             np.array([*view[: HEIGHT + 1], *at, view[TURN] + turn])
         )
     width, height = (right_bottom - left_top).tolist()
@@ -334,7 +331,7 @@ def _laid(
     )
 
 
-def _from_above(picture: Image, view: Numbers, spots: Numbers, level: float) -> Image:
+def _from_above(picture: Pixels, view: Numbers, spots: Numbers, level: float) -> Pixels:
     """What a camera shows at these spots, `level` metres above the floor;
     see-through where it shows nothing."""
     rows, columns = picture.shape[:2]
@@ -346,8 +343,8 @@ def _from_above(picture: Image, view: Numbers, spots: Numbers, level: float) -> 
 
 
 def _picture(
-    drawn: FloorMap, empty: Mapping[str, Image], before: Image | None
-) -> Image:
+    drawn: FloorMap, empty: Mapping[str, Pixels], before: Pixels | None
+) -> Pixels:
     """The empty floor from above: every spot by the camera that shows it best,
     and as it was `before` where none does now."""
     scale = min(SCALE, SIDE_MAX / max(drawn.width, drawn.height))
@@ -376,7 +373,7 @@ def _picture(
     return np.where(picture[..., 3:] < before[..., 3:], before, picture)
 
 
-def _clearer(picture: Image, tile: float) -> Image:
+def _clearer(picture: Pixels, tile: float) -> Pixels:
     """A picture in which what is light and dark in each tile stands out."""
     height, width = picture.shape[:2]
     tiles = max(1, round(width / tile)), max(1, round(height / tile))

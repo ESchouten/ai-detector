@@ -1,4 +1,3 @@
-import hashlib
 from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -15,17 +14,18 @@ from aidetector.domain.models import (
 )
 
 Frames = Mapping[str, tuple[Frame, ...]]
+"""Per camera, by its ID, the frames it gave."""
 Originals = Mapping[str, Pixels]
-"""Per source, its newest frame's picture as the camera gave it, before it
-was shrunk; only for the sources asked to keep it."""
+"""Per camera, its newest frame's picture as the camera gave it, before it was
+shrunk; only for the cameras asked to keep it."""
 
 PublishObservation = Callable[[str, Observation, Pixels | None], None]
-"""Told of a source's newest observation, with its picture as the camera gave
-it when the source kept that."""
+"""Told of a camera's newest observation, with its picture as the camera gave
+it when that was kept."""
 
 
 def ignore_observation(
-    source: str, observation: Observation, original: Pixels | None
+    camera: str, observation: Observation, original: Pixels | None
 ) -> None:
     pass
 
@@ -50,15 +50,43 @@ StatusKind = Literal[
 ]
 
 
+StatusReason = Literal[
+    # What is being prepared.
+    "checking_hardware",
+    "loading_hardware",
+    "downloading_model",
+    "converting_model",
+    "building_engine",
+    "opening_model",
+    # Why it could not be: the server has no such model or does not give it, it
+    # is not the server it says it is, it does not answer, there is no such file.
+    "model_refused",
+    "model_untrusted",
+    "model_unreachable",
+    "model_missing",
+    # What detection goes on without: DirectML, a downloaded provider, or any
+    # acceleration at all.
+    "no_directml",
+    "no_downloaded_acceleration",
+    "no_acceleration",
+    # Why a camera is offline.
+    "unreachable",
+    "disconnected",
+]
+
+
 @dataclass(frozen=True)
 class StatusEvent:
-    """An operational observation reported by an I/O boundary, apart from event rules."""
+    """How far something is or how it goes, apart from the rules for events.
+    What people read of it is up to whoever shows it, in their language."""
 
     kind: StatusKind
-    source: str | None = None
-    message: str | None = None
-    rule_id: str | None = None
-    destination_id: str | None = None
+    camera: str | None = None
+    reason: StatusReason | None = None
+    detector: str | None = None
+    destination: str | None = None
+    detail: str | None = None
+    """What has a name in every language: what runs a model, or an HTTP status."""
 
 
 ReportStatus = Callable[[StatusEvent], None]
@@ -68,28 +96,18 @@ def ignore_status(event: StatusEvent) -> None:
     """Ordinary CLI callers need no machine-readable status channel."""
 
 
-def source_key(source: str) -> str:
-    """Name a source in status records and live pictures, never by its address."""
-    return hashlib.sha256(source.encode()).hexdigest()
-
-
-def camera_id(source: str) -> str:
-    """The short source key that names a camera in logs and archives."""
-    return source_key(source)[:12]
-
-
 @dataclass(frozen=True)
 class SourceBatch:
-    """Frames, an optional event clock, and sources that reached EOF.
+    """Frames, an optional event clock, and cameras whose files reached EOF.
 
     Live inputs advance to their newest frame time, or wall time when idle.
     Finite inputs omit advance_to and progress only through media timestamps.
-    The pipeline processes frames before advancing the clock and finishing sources.
+    The pipeline processes frames before advancing the clock and finishing cameras.
     """
 
     frames: Frames
     advance_to: datetime | None = None
-    finished_sources: tuple[str, ...] = ()
+    finished: tuple[str, ...] = ()
     originals: Originals = field(default_factory=dict)
 
 
@@ -110,7 +128,7 @@ class IdentificationUnavailable(RuntimeError):
 
 
 class FrameSource(Protocol):
-    """Yield nonempty, time-ordered frame tuples for each source in a batch.
+    """Yield nonempty, time-ordered frame tuples for each camera in a batch.
 
     Images are borrowed read-only uint8 H×W×3 BGR arrays and remain valid after
     iteration advances.
@@ -129,9 +147,9 @@ class FrameSource(Protocol):
 
 
 class ObjectDetector(Protocol):
-    """Return nonempty, time-ordered observations for each input source.
+    """Return nonempty, time-ordered observations for each camera.
 
-    Keep source identities separate and preserve borrowed input images.
+    Keep cameras separate and preserve borrowed input images.
     Returned images and confidence mappings are read-only to their consumers.
     """
 
@@ -167,7 +185,7 @@ class TrackIdentities(Protocol):
     Answers quickly and never raises; None while the track is not known yet.
     """
 
-    def identity(self, source: str, track_id: int) -> Individual | None: ...
+    def identity(self, camera: str, track_id: int) -> Individual | None: ...
 
 
 class EventExporter(Protocol):

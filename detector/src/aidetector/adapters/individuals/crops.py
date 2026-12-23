@@ -6,19 +6,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import cached_property
-from pathlib import Path
 
 import cv2
 import numpy as np
 from numpy.typing import NDArray
 
 from aidetector.adapters.media.images import observation_image
-from aidetector.application.ports import IdentificationUnavailable
-from aidetector.configuration import VisitConfig
-from aidetector.contract.individuals import SightingFile
-from aidetector.domain.models import BoundingBox, Observation
+from aidetector.configuration.individuals import VisitConfig
+from aidetector.domain.models import BoundingBox, Observation, Pixels
 
-Image = NDArray[np.uint8]
 Outline = tuple[tuple[int, int], ...]
 
 # The least pixels of a picture's shorter side.
@@ -49,7 +45,7 @@ class Seen:
     """An individual cut out of one picture."""
 
     moment: datetime
-    picture: Image
+    picture: Pixels
     outline: Outline
     area: int
     # As the model that recognises sees it, once it has.
@@ -60,7 +56,7 @@ class Seen:
         return is_monochrome(self.picture)
 
 
-def is_monochrome(picture: Image) -> bool:
+def is_monochrome(picture: Pixels) -> bool:
     """Whether a BGR picture carries no colour, such as night infrared."""
     if picture.size == 0 or picture.ndim != 3:
         return True
@@ -71,13 +67,13 @@ def is_monochrome(picture: Image) -> bool:
     )
 
 
-def to_gray(picture: Image) -> Image:
+def to_gray(picture: Pixels) -> Pixels:
     """A BGR picture without its colour."""
     gray = cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
     return np.asarray(cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR), np.uint8)
 
 
-def ir_gain(picture: Image, mask: Image | None) -> Image:
+def ir_gain(picture: Pixels, mask: Pixels | None) -> Pixels:
     """Brighten a dark infrared picture by what is inside `mask`."""
     gray = cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
     pixels = gray if mask is None else gray[mask > 0]
@@ -91,11 +87,11 @@ def ir_gain(picture: Image, mask: Image | None) -> Image:
     return np.asarray(cv2.cvtColor(lifted, cv2.COLOR_GRAY2BGR), np.uint8)
 
 
-def masked(picture: Image, outline: Sequence[Sequence[int]]) -> Image:
+def masked(picture: Pixels, outline: Sequence[Sequence[int]]) -> Pixels:
     """What the model sees: everything outside the outline grey, so neighbours
     in the box do not count towards this individual, and one in infrared light
     not too dark."""
-    inside: Image | None = None
+    inside: Pixels | None = None
     if outline:
         inside = np.zeros(picture.shape[:2], np.uint8)
         cv2.drawContours(inside, [np.asarray(outline, np.int32)], -1, 255, cv2.FILLED)
@@ -108,7 +104,7 @@ def masked(picture: Image, outline: Sequence[Sequence[int]]) -> Image:
     return result
 
 
-def padded(picture: Image) -> Image:
+def padded(picture: Pixels) -> Pixels:
     """A picture in a grey square, so the likeness model, which takes square
     pictures, sees the individual in its own proportions."""
     height, width = picture.shape[:2]
@@ -211,25 +207,3 @@ def cut(observation: Observation, box: BoundingBox) -> Seen:
     simple = cv2.approxPolyDP(points, OUTLINE_TOLERANCE, closed=True).reshape(-1, 2)
     outline = tuple((int(x), int(y)) for x, y in simple)
     return Seen(observation.date, crop, outline, area(box))
-
-
-def kept_pictures(folder: Path, record: SightingFile) -> list[Image]:
-    """A saved sighting's pictures, whole."""
-    images: list[Image] = []
-    for index in range(1, record.crops + 1):
-        image = cv2.imread(str(folder / f"crop-{index}.jpg"))
-        if image is None:
-            raise IdentificationUnavailable(
-                f"Pictures of sighting {record.id} cannot be read"
-            )
-        images.append(np.asarray(image, np.uint8))
-    return images
-
-
-def shown(folder: Path, record: SightingFile) -> list[Image]:
-    """A saved sighting's pictures as the models see them."""
-    images = kept_pictures(folder, record)
-    outlines = record.outlines or [[]] * record.crops
-    return [
-        masked(image, outline) for image, outline in zip(images, outlines, strict=True)
-    ]

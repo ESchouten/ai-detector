@@ -7,7 +7,7 @@ import onvif from 'onvif';
 import * as v from 'valibot';
 import { PRIVATE_IP } from '../../../../desktop/network-addresses.ts';
 import type { CameraConnectionInput, CameraProfile, DiscoveredCamera } from '../../cameras.ts';
-import type { StreamMeta } from '../../schema.ts';
+import type { Camera } from '../../schema.ts';
 import {
 	cameraAddress,
 	cameraStream,
@@ -216,7 +216,7 @@ export function onvifCamera(address: URL, username: string, password: string) {
 
 export async function resolveCameraStream(
 	input: CameraConnectionInput
-): Promise<{ source: string; profiles: CameraProfile[]; connection?: StreamMeta['connection'] }> {
+): Promise<{ source: string; profiles: CameraProfile[]; onvif?: Camera['onvif'] }> {
 	if (input.streamUri)
 		return { source: cameraStream(input.streamUri, input.username, input.password), profiles: [] };
 	const address = cameraAddress(input.address);
@@ -262,7 +262,7 @@ export async function resolveCameraStream(
 		return {
 			source: cameraStream(stream.uri, input.username, input.password),
 			profiles,
-			connection: { address: `${address.origin}${address.pathname}`, profileToken: selected }
+			onvif: { address: `${address.origin}${address.pathname}`, profile: selected }
 		};
 	} catch (cause) {
 		logFailure(address.host, status(), cause);

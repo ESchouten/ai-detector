@@ -434,7 +434,8 @@ test('filtering by individual honors live name overrides, ignores candidates, pa
 		[sNamedLater]: 'Bella',
 		[sDeleted]: null
 	};
-	const nameOf = (id: string) => (Object.hasOwn(overrides, id) ? overrides[id] : undefined);
+	const nameOf = ({ sighting }: { sighting: string }) =>
+		Object.hasOwn(overrides, sighting) ? overrides[sighting] : undefined;
 	const first = await archive.page({ individual: 'Bella', offset: 0, limit: 1 }, nameOf);
 	const second = await archive.page(
 		{ individual: 'Bella', offset: first.nextOffset, limit: 2 },
@@ -450,6 +451,10 @@ test('filtering by individual honors live name overrides, ignores candidates, pa
 		(await archive.locations({ individual: 'Clara' }, nameOf)).map((item) => item.timestamp),
 		['2026-09-22T11-00-00.000000']
 	);
+	// A recording of when there was one kind is of cows, and a goat can have the same name.
+	const kinds = async (kind: string) =>
+		(await archive.locations({ individual: 'Bella', kind }, nameOf)).length;
+	assert.deepEqual([await kinds('cow'), await kinds('goat')], [2, 0]);
 	// Updating a review via saveReview must keep cached individuals intact.
 	assert.equal(await archive.reviewEvent(event_id, false, 'telegram'), true);
 	assert.deepEqual(

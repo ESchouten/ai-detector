@@ -96,8 +96,8 @@ export class BoundedLog {
 	}
 }
 
-/** Also supports the existing Python log for separately managed installations. */
-export async function readLogTail(file: string): Promise<string> {
+/** The end of a log that an earlier run of the application left. */
+async function readLogTail(file: string): Promise<string> {
 	let handle;
 	try {
 		handle = await open(file, 'r');

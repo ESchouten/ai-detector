@@ -142,6 +142,25 @@ def assert_core_dependencies(import_graph):
             "aidetector.domain",
             "aidetector.application",
         },
+        # It decides by numbers alone: no pictures, models, files or threads.
+        "individuals": {
+            "__future__",
+            "dataclasses",
+            "datetime",
+            "typing",
+            "collections",
+            "functools",
+            "itertools",
+            "operator",
+            "math",
+            "hashlib",
+            "logging",
+            "numpy",
+            "aidetector.domain",
+            "aidetector.contract",
+            "aidetector.configuration",
+            "aidetector.individuals",
+        },
     }
     for layer, roots in allowed.items():
         for module in import_graph.modules:
@@ -186,6 +205,7 @@ def test_internal_cycles_including_package_initializers(import_graph):
         ("aidetector.domain.models", "torch"),
         ("aidetector.application.ports", "socket"),
         ("aidetector.domain.policy", "numpy"),
+        ("aidetector.individuals.scene", "threading"),
     ],
 )
 def test_core_dependency_guard_rejects_external_frameworks_and_io(module, dependency):
@@ -224,6 +244,11 @@ def test_cycle_guard_also_rejects_a_package_importing_its_child_and_back():
         (
             "runtime.py",
             "from aidetector.adapters.sources import files\n",
+            "Dependencies point",
+        ),
+        (
+            "individuals/scene.py",
+            "from aidetector.adapters.individuals import crops\n",
             "Dependencies point",
         ),
         (
@@ -294,7 +319,7 @@ def test_cycle_guard_also_rejects_a_package_importing_its_child_and_back():
         ),
         (
             "adapters/individuals/register.py",
-            "from aidetector.adapters.exporters import archive_metadata\n",
+            "from aidetector.adapters.exporters import metadata\n",
             "Source, inference, individuals and exporter adapters",
         ),
     ],

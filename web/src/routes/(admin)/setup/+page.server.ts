@@ -5,9 +5,9 @@ import { setupStep } from '$lib/setup';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ url }) => {
-	const { app, config } = await configuration.read();
+	const { cameras, detectors } = await configuration.read();
 	const requested = url.searchParams.get('step');
-	const step = setupStep(requested, app.streams.length, config.detectors.length);
+	const step = setupStep(requested, Object.keys(cameras).length, Object.keys(detectors).length);
 	// Keep the step in the address: saving the first camera or detector must not change the page
 	// under someone who is still adding more.
 	if (requested !== step) redirect(302, resolve(`/setup?step=${step}`));

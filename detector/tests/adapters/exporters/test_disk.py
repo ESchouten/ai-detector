@@ -2,6 +2,7 @@ import errno
 import json
 import logging
 import shutil
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -9,12 +10,12 @@ import cv2
 import numpy as np
 import pytest
 
-from aidetector.adapters.exporters.archive_metadata import recorded_sightings
 from aidetector.adapters.exporters.disk import DiskExporter
+from aidetector.adapters.exporters.metadata import recorded_sightings
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.event_media import EventMedia
-from aidetector.application.ports import DeliveryError, camera_id
-from aidetector.configuration import DiskConfig
+from aidetector.application.ports import DeliveryError
+from aidetector.configuration.detectors import DiskConfig
 from aidetector.contract.recordings import EventMetadata
 from aidetector.domain.models import (
     Candidate,
@@ -36,6 +37,7 @@ def event_result(status=ValidationStatus.UNVALIDATED, error=None):
         DetectionEvent("camera", (observation,)),
         ValidationResult(status, error),
         id="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        detector="detector-1",
     )
 
 
@@ -78,7 +80,7 @@ def test_archive_publication_retries_a_concurrent_timestamp_collision(
     metadata = EventMetadata.model_validate_json(metadata_path.read_text())
     assert metadata.timestamp == metadata_path.parent.name
     assert metadata.event_id == result.id
-    assert metadata.camera == camera_id(result.event.source)
+    assert metadata.camera == result.event.camera
     assert metadata.timestamp == "2026-01-01T00-00-00.000001"
     assert len(list((tmp_path / "cow/unvalidated").iterdir())) == 2
     assert list((tmp_path / "cow/.pending").iterdir()) == []
@@ -128,14 +130,20 @@ def test_archive_preserves_public_stages_and_validation_metadata(
             Identification(
                 (
                     Individual(
-                        7, "cow", "b" * 32, (Candidate("412", 0.8),), recognised=True
+                        7,
+                        "cow",
+                        "cow",
+                        "b" * 32,
+                        (Candidate("412", 0.8),),
+                        recognised=True,
                     ),
-                    Individual(8, "cow", "c" * 32, (Candidate("233", 0.3),)),
+                    Individual(8, "cow", "cow", "c" * 32, (Candidate("233", 0.3),)),
                 )
             ),
             [
                 {
                     "track": 7,
+                    "kind": "cow",
                     "label": "cow",
                     "sighting": "b" * 32,
                     "name": "412",
@@ -143,6 +151,7 @@ def test_archive_preserves_public_stages_and_validation_metadata(
                 },
                 {
                     "track": 8,
+                    "kind": "cow",
                     "label": "cow",
                     "sighting": "c" * 32,
                     "name": None,
@@ -158,7 +167,7 @@ def test_archive_records_the_recognised_individuals(
 ):
     plain = event_result()
     DiskExporter(DiskConfig(), tmp_path, EventMedia()).export(
-        EventResult(plain.event, plain.validation, plain.id, identification)
+        replace(plain, identification=identification)
     )
     [metadata_path] = list(tmp_path.glob("cow/unvalidated/*/metadata.json"))
     metadata = json.loads(metadata_path.read_text())
@@ -191,6 +200,7 @@ def test_all_strategy_archives_every_frame_and_the_standard_event_files(tmp_path
         DetectionEvent("camera", observations),
         ValidationResult(ValidationStatus.APPROVED),
         id="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        detector="detector-1",
     )
 
     DiskExporter(DiskConfig(strategy="ALL"), tmp_path, EventMedia()).export(result)
@@ -345,6 +355,7 @@ def test_all_strategy_reuses_compressed_frames_without_reencoding(
         DetectionEvent("camera", observations),
         ValidationResult(ValidationStatus.APPROVED),
         id="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        detector="detector-1",
     )
 
     encoder = Mock(wraps=encode_jpeg)

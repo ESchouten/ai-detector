@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { errorMessage, refresh } from '$lib/remote-calls';
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '$lib/components/ui/button';
@@ -13,7 +13,8 @@
 	import ConfirmRemove from './confirm-remove.svelte';
 	import Pill from './pill.svelte';
 	import CameraConnectionFields from './camera-connection-fields.svelte';
-	import type { StreamMeta } from '$lib/schema';
+	import type { WithId } from '$lib/configuration';
+	import type { Camera } from '$lib/schema';
 	import { cameraUsername, checkCameraPicture } from '$lib/cameras';
 	import {
 		discoverCameras,
@@ -29,18 +30,18 @@
 		initial,
 		onDone
 	}: {
-		initial: StreamMeta & { id: string; label: string; monitored: boolean };
+		initial: WithId<Camera> & { detectors: unknown[] };
 		onDone: () => Promise<void>;
 	} = $props();
-	let label = $state(untrack(() => initial.label));
+	let name = $state(untrack(() => initial.name));
 	let source = $state(untrack(() => initial.source));
-	let address = $state(untrack(() => initial.connection?.address ?? ''));
+	let address = $state(untrack(() => initial.onvif?.address ?? ''));
 	let username = $state(untrack(() => cameraUsername(initial.source)));
 	let password = $state('');
 	let streamUri = $state(untrack(() => initial.source));
 	let profiles = $state<{ token: string; name: string }[]>([]);
-	let profileToken = $state(untrack(() => initial.connection?.profileToken ?? ''));
-	let verifiedConnection: StreamMeta['connection'];
+	let profileToken = $state(untrack(() => initial.onvif?.profile ?? ''));
+	let onvif: Camera['onvif'];
 	let manualAddress = $state(false);
 	let changingConnection = $state(false);
 	let candidates = $state<Awaited<ReturnType<typeof discoverCameras>>['cameras']>([]);
@@ -57,12 +58,7 @@
 	let checkController: AbortController | undefined;
 	onDestroy(() => checkController?.abort());
 	const connectionChanged = $derived(changingConnection && !check);
-	const canSave = $derived(Boolean(label.trim()) && !connectionChanged);
-
-	onMount(() => {
-		// Imported cameras have not shown a picture in this installation yet.
-		if (!initial.setup?.pictureVerifiedAt) void connect();
-	});
+	const canSave = $derived(Boolean(name.trim()) && !connectionChanged);
 
 	function invalidateCheck() {
 		check = undefined;
@@ -101,16 +97,14 @@
 		checking = true;
 		invalidateCheck();
 		try {
-			const connection = !changingConnection
-				? { source, profiles, connection: initial.connection }
-				: await getCameraConnection(
-						manualAddress
-							? { streamUri }
-							: { address, username, password, ...(profileToken ? { profileToken } : {}) }
-					);
+			const connection = await getCameraConnection(
+				manualAddress
+					? { streamUri }
+					: { address, username, password, ...(profileToken ? { profileToken } : {}) }
+			);
 			controller.signal.throwIfAborted();
 			profiles = connection.profiles;
-			verifiedConnection = connection.connection;
+			onvif = connection.onvif;
 			profileToken ||= profiles[0]?.token ?? '';
 			check = await checkCameraPicture(
 				connection.source,
@@ -136,11 +130,11 @@
 		error = '';
 		try {
 			await saveCamera({
-				label,
-				source,
 				id: initial.id,
+				name,
+				source,
 				checkId: check?.checkId,
-				...(changingConnection ? { connection: verifiedConnection ?? null } : {})
+				...(changingConnection && { onvif: onvif ?? null })
 			});
 			await refresh(getCameras(), getDetectors());
 			toast.success('Camera saved.');
@@ -171,13 +165,13 @@
 			<div class="relative aspect-video overflow-hidden rounded-xl bg-media">
 				<img
 					src={check.previewUrl}
-					alt={`${label || 'Camera'} connection preview`}
+					alt={`${name || 'Camera'} connection preview`}
 					class="size-full object-contain"
 				/>
 				<div class="absolute top-2.5 left-2.5"><Pill tone="ok" role="status">Connected</Pill></div>
 			</div>
 		{:else if !changingConnection}
-			<CameraPicture id={initial.id} {label} monitored={initial.monitored}>
+			<CameraPicture id={initial.id} label={name} monitored={initial.detectors.length > 0}>
 				{#snippet caption()}{/snippet}
 			</CameraPicture>
 		{:else}
@@ -194,7 +188,7 @@
 			<Field.Label for="camera-name">Camera name</Field.Label>
 			<Input
 				id="camera-name"
-				bind:value={label}
+				bind:value={name}
 				disabled={saving}
 				required
 				placeholder="Example: Calving pen"
@@ -251,7 +245,7 @@
 							{/each}
 						</NativeSelect.Root>
 					</Field.Field>
-				{:else if !manualAddress && initial.connection?.profileToken && profileToken}
+				{:else if !manualAddress && initial.onvif?.profile && profileToken}
 					<Button
 						variant="outline"
 						size="sm"
@@ -268,15 +262,6 @@
 				<Alert.Root variant="destructive">
 					<Alert.Title>Camera needs attention</Alert.Title>
 					<Alert.Description>{error}</Alert.Description>
-					{#if !connectionChanged}
-						<Button
-							variant="outline"
-							size="sm"
-							class="col-start-2 mt-2 justify-self-start"
-							disabled={checking || saving}
-							onclick={connect}>Reconnect camera</Button
-						>
-					{/if}
 				</Alert.Root>
 			</div>
 		{/if}
@@ -309,7 +294,7 @@
 						onclick={() => {
 							changingConnection = true;
 							invalidateCheck();
-							manualAddress = !initial.connection;
+							manualAddress = !initial.onvif;
 							if (!candidates.length) void find();
 						}}>Change connection</Button
 					>
@@ -320,7 +305,7 @@
 
 		<ConfirmRemove
 			trigger="Remove this camera…"
-			title={`Remove “${initial.label}”?`}
+			title={`Remove “${initial.name}”?`}
 			description="Monitoring and alerts for this camera will stop. Its existing recordings stay on this computer."
 			keep="Keep camera"
 			confirm="Remove camera"

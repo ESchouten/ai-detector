@@ -96,7 +96,7 @@
 			</p>
 		</div>
 		<form method="POST" action="?/cache" use:enhance>
-			<Button type="submit" variant="outline" disabled={!data.managed}>Clear model cache</Button>
+			<Button type="submit" variant="outline">Clear model cache</Button>
 		</form>
 	</section>
 

@@ -15,7 +15,6 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
 from heapq import nlargest
-from importlib import import_module
 from pathlib import Path
 from typing import Protocol
 
@@ -26,9 +25,8 @@ from pydantic import ValidationError
 
 from aidetector.adapters.exporters.disk import category
 from aidetector.adapters.media import MediaError
-from aidetector.adapters.media.images import Image, decode_jpeg, observation_image
-from aidetector.application.ports import camera_id
-from aidetector.configuration import DinoConfig, DiskConfig
+from aidetector.adapters.media.images import decode_jpeg, observation_image
+from aidetector.configuration.detectors import DinoConfig, DiskConfig
 from aidetector.contract.recordings import EventMetadata
 from aidetector.domain.models import (
     BoundingBox,
@@ -37,6 +35,7 @@ from aidetector.domain.models import (
     DinoRule,
     DinoSample,
     Observation,
+    Pixels,
     ValidationResult,
     ValidationStatus,
 )
@@ -56,10 +55,10 @@ class EventModel(Protocol):
     @property
     def margin(self) -> float: ...
 
-    def infer(self, images: Sequence[Image]) -> tuple[Vector, Vector | None]: ...
+    def infer(self, images: Sequence[Pixels]) -> tuple[Vector, Vector | None]: ...
 
 
-def _crop(image: Image, box: BoundingBox, margin: float) -> Image:
+def _crop(image: Pixels, box: BoundingBox, margin: float) -> Pixels:
     """The same unpainted region and context for archived and live pictures."""
     h, w = image.shape[:2]
     dx = round((box.x2 - box.x1) * margin)
@@ -184,7 +183,7 @@ class DinoValidator:
         positive: list[Vector] = []
         negative: list[Vector] = []
         seen: set[str] = set()
-        camera = camera_id(event.source)
+        camera = event.camera
         assert self.model is not None
         folders = {self.archive / category(disk, event) for disk in self.disks}
         for path, meta in _records(folders, event.start):
@@ -284,21 +283,11 @@ class DinoValidator:
         selected = samples(event)
         if self.model is None or not selected:
             return ValidationResult(ValidationStatus.UNVALIDATED, dino=advice)
-        ort = import_module("onnxruntime.capi.onnxruntime_pybind11_state")
         try:
             advice = self._review(
                 event, selected, replace(advice, decision="uncertain")
             )
-        except (
-            OSError,
-            RuntimeError,
-            ValueError,
-            cv2.error,
-            ort.Fail,
-            ort.InvalidArgument,
-            ort.RuntimeException,
-            ort.EPFail,
-        ) as error:
+        except (OSError, RuntimeError, ValueError, cv2.error) as error:
             logger.warning(
                 "DINO event comparison unavailable (%s)", type(error).__name__
             )

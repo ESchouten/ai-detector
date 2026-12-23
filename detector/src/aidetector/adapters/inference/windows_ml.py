@@ -1,14 +1,13 @@
-"""Discover Windows ML libraries without loading PyWinRT into the inference process."""
+"""Find the hardware acceleration that Windows ML offers on this computer."""
 
-import json
 import logging
-import subprocess
 import sys
 from importlib import import_module
-from io import TextIOWrapper
 from pathlib import Path
 from time import perf_counter
-from typing import Any, cast
+from typing import Any
+
+from aidetector.adapters.inference.helper import run_helper
 
 logger = logging.getLogger(__name__)
 PREPARATION_TIMEOUT = 120.0
@@ -17,51 +16,17 @@ WEBGPU_PROVIDER = "WebGpuExecutionProvider"
 
 
 def prepare_windows_ml(requested: str | None) -> dict[str, str]:
-    """Run the SDK in a short-lived child; return ready provider names and DLL paths.
+    """The providers that are ready, with the library of each.
 
-    PyWinRT conflicts with TensorRT RTX registration in the same process:
+    A helper prepares them, because PyWinRT conflicts with the registration of
+    TensorRT RTX in the same process:
     https://ryzenai.docs.amd.com/en/latest/winml/troubleshooting.html
     """
-    command = [sys.executable]
-    if not getattr(sys, "frozen", False):
-        command.extend(["-m", "aidetector"])
-    command.append("--prepare-windows-ml")
-    if requested is not None:
-        command.append(requested)
-    logger.info(
-        "Preparing Windows ML in a separate process (timeout %.0fs)", HELPER_TIMEOUT
-    )
-    try:
-        result = subprocess.run(
-            command,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=HELPER_TIMEOUT,
-            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
-        )
-    except subprocess.TimeoutExpired as error:
-        _log_helper_output(error.stderr)
-        raise TimeoutError(
-            f"Windows ML helper timed out after {HELPER_TIMEOUT:.0f}s"
-        ) from error
-    _log_helper_output(result.stderr)
-    if result.returncode:
-        raise RuntimeError(f"Windows ML helper exited with status {result.returncode}")
-    return json.loads(result.stdout)
+    return run_helper(discover_windows_ml, requested, timeout=HELPER_TIMEOUT)
 
 
-def _log_helper_output(output: str | bytes | None) -> None:
-    # TimeoutExpired keeps captured bytes even when run() uses text mode.
-    if isinstance(output, bytes):
-        output = output.decode("utf-8", errors="replace")
-    if output:
-        logger.info("Windows ML helper diagnostics:\n%s", output.rstrip())
-
-
-def _discover_windows_ml(requested: str | None) -> dict[str, str]:
-    """Prepare SDK providers in the helper process; never register ONNX libraries here."""
+def discover_windows_ml(requested: str | None) -> dict[str, str]:
+    """Runs in a helper, which must not load ONNX Runtime."""
     bootstrap = import_module(
         "winui3.microsoft.windows.applicationmodel.dynamicdependency.bootstrap"
     )
@@ -160,19 +125,3 @@ def _prepare_provider(provider: Any, winml: Any, foundation: Any) -> None:
         provider.name,
         perf_counter() - started,
     )
-
-
-def run_helper(requested: str | None) -> int:
-    """Internal, config-free CLI action. stdout is JSON; diagnostics go to stderr."""
-    cast(TextIOWrapper, sys.stdout).reconfigure(encoding="utf-8")
-    cast(TextIOWrapper, sys.stderr).reconfigure(encoding="utf-8")
-    logging.basicConfig(
-        level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
-    )
-    try:
-        libraries = _discover_windows_ml(requested)
-    except (OSError, RuntimeError):
-        logger.exception("Windows ML preparation failed")
-        return 1
-    print(json.dumps(libraries))
-    return 0

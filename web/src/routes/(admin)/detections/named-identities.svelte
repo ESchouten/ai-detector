@@ -5,15 +5,19 @@
 	import * as Empty from '$lib/components/ui/empty';
 	import SightingPicture from '$lib/components/sighting-picture.svelte';
 	import { plural } from '$lib/format';
-	import { getIdentityOverview } from '$lib/remote/identities.remote';
+	import { getIdentityOverview, getIndividualKinds } from '$lib/remote/identities.remote';
 
 	// What an export of the identities holds: the latest pictures of each named one.
-	const identities = $derived((await getIdentityOverview()).named);
+	const kinds = $derived(await getIndividualKinds());
+	const overviews = $derived(await Promise.all(kinds.map(({ id }) => getIdentityOverview(id))));
+	const identities = $derived(
+		overviews.flatMap(({ named }, index) => named.map((one) => ({ ...one, kind: kinds[index].id })))
+	);
 </script>
 
 {#if identities.length}
 	<div class="flex flex-col gap-9">
-		{#each identities as identity (identity.name)}
+		{#each identities as identity (identity.kind + identity.name)}
 			<section class="flex flex-col gap-3.5" aria-label={identity.name}>
 				<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
 					<h2 class="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">
@@ -25,7 +29,9 @@
 						</span>
 					</h2>
 					<a
-						href={resolve(`/detections?individual=${encodeURIComponent(identity.name)}`)}
+						href={resolve(
+							`/detections?individual=${encodeURIComponent(identity.name)}&kind=${identity.kind}`
+						)}
 						class="text-sm font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
 						>Recordings</a
 					>

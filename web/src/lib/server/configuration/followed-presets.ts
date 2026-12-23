@@ -4,21 +4,27 @@ import * as v from 'valibot';
 import {
 	ConfigurationError,
 	detectorSettings,
-	normalizeConfiguration,
-	uniqueLabel
+	newId,
+	normalizeConfig,
+	uniqueName
 } from '../../configuration.ts';
 import type {
-	AgrigateConfig,
-	Configuration,
+	Config,
 	DetectorConfig,
-	DetectorMeta,
 	DetectorPreset,
 	IdentityPreset,
 	IndividualsConfig,
-	TelegramSettings
+	Watched
 } from '../../schema.ts';
-import { presetFile } from './preset-files.ts';
-import { keepCameras, withoutCameras, type SavedReaders } from './readers.ts';
+
+/** A preset as settings name it, in one of its modes or none. */
+export interface PresetChoice {
+	id: string;
+	mode?: string | null;
+}
+
+/** The preset file that is chosen: the preset's own, or that of one of its modes. */
+export const presetFile = ({ id, mode }: PresetChoice): string => (mode ? `${id}.${mode}` : id);
 
 /** Object keys in order, so that two spellings of the same settings are one version. */
 function ordered(_key: string, value: unknown): unknown {
@@ -31,293 +37,218 @@ function ordered(_key: string, value: unknown): unknown {
 	);
 }
 
+const version = (settings: unknown): string =>
+	createHash('sha256').update(JSON.stringify(settings, ordered)).digest('hex');
+
 /**
  * Names the detection settings a preset gives. A detector keeps the version it was given, which
  * tells later whether it still has those settings and whether the preset has moved on.
  */
-export function presetVersion(detector: DetectorConfig): string {
-	return createHash('sha256')
-		.update(JSON.stringify(detectorSettings(detector), ordered))
-		.digest('hex');
+export const presetVersion = (detector: DetectorConfig): string =>
+	version(detectorSettings(detector));
+
+/** Names the settings an identity preset gives, with those of the detector it brings. */
+export const identityVersion = (individuals: IndividualsConfig, detector?: DetectorConfig) =>
+	version({ ...individuals, preset: undefined, detector: detector && detectorSettings(detector) });
+
+/** The ID of the detector that the preset brought which a kind of individual follows. */
+export function identityDetector(
+	{ individuals, detectors }: Config,
+	kind: string
+): string | undefined {
+	const id = individuals[kind]?.preset?.detector;
+	return id && Object.hasOwn(detectors, id) ? id : undefined;
 }
 
-/** A detector with settings of its own follows no preset. */
-export function forgetPreset(meta: DetectorMeta): void {
-	delete meta.preset;
-	delete meta.mode;
-	delete meta.presetVersion;
-}
-
-/**
- * Names the settings an identity preset gives, with those of the detector it brings. Agrigate is
- * left out: its address, token and places are the installation's own, as a detector's cameras are,
- * and so are the cameras a reader reads.
- */
-export function identityVersion(individuals: IndividualsConfig, detector?: DetectorConfig): string {
-	const providers = {
-		...individuals.providers,
-		agrigate: undefined,
-		readers: withoutCameras(individuals.providers?.readers)
-	};
-	const settings = {
-		...individuals,
-		providers,
-		detector: detector && detectorSettings(detector)
-	};
-	return createHash('sha256').update(JSON.stringify(settings, ordered)).digest('hex');
-}
-
-/** Where the detector is that the followed identity preset brought, or -1. */
-export function identityDetector({ app }: Configuration): number {
-	const label = app.identity?.detector;
-	return label === undefined ? -1 : app.detectors.findIndex((meta) => meta.label === label);
-}
+/** The kind of individual that a preset brought this detector for, if one did. */
+export const followedKind = (config: Config, detector: string): string | undefined =>
+	Object.keys(config.individuals).find((kind) => identityDetector(config, kind) === detector);
 
 /** Detectors and identities whose settings were changed outside this application follow no preset. */
-export function forgetChangedPresets<T extends Configuration>(document: T): T {
-	const { config, app } = document;
-	for (const [index, meta] of app.detectors.entries()) {
-		if (meta.preset && meta.presetVersion !== presetVersion(config.detectors[index]))
-			forgetPreset(meta);
+export function forgetChangedPresets(config: Config): Config {
+	for (const detector of Object.values(config.detectors))
+		if (detector.preset && detector.preset.version !== presetVersion(detector))
+			delete detector.preset;
+	for (const [kind, individuals] of Object.entries(config.individuals)) {
+		const following = identityDetector(config, kind);
+		const detector = following ? config.detectors[following] : undefined;
+		if (individuals.preset && individuals.preset.version !== identityVersion(individuals, detector))
+			delete individuals.preset;
 	}
-	const followed = config.detectors[identityDetector(document)];
-	if (
-		app.identity &&
-		(!config.individuals ||
-			app.identity.presetVersion !== identityVersion(config.individuals, followed))
-	)
-		delete app.identity;
-	return document;
+	return config;
 }
 
-type Detection = DetectorConfig['detection'];
-
-/** Takes away the detector the followed identity preset brought, and says what and where it was. */
-function takeIdentityDetector(document: Configuration): {
-	position: number;
-	detection?: Detection;
-} {
-	const { config, app } = document;
-	const index = identityDetector(document);
-	if (index < 0) return { position: config.detectors.length };
-	const [{ detection }] = config.detectors.splice(index, 1);
-	app.detectors.splice(index, 1);
-	return { position: index, detection };
-}
-
-/** The cameras a detector watches, with the area it watches in each. */
-export type Watched = Pick<Detection, 'source' | 'areas'>;
-
-/** A preset's detector on these cameras, with the areas drawn on them. */
-function watching(detector: DetectorConfig, watched?: Watched): DetectorConfig {
-	const source = watched?.source ?? [];
-	if (!source.length) throw new ConfigurationError('Choose at least one camera.');
-	const areas = Object.entries(watched?.areas ?? {}).filter(([camera]) => source.includes(camera));
-	return {
-		...detector,
-		detection: {
-			...detector.detection,
-			source,
-			...(areas.length && { areas: Object.fromEntries(areas) })
-		}
-	};
-}
-
-function individualsWithAgrigate(
-	individuals: IdentityPreset['individuals'],
-	agrigate: AgrigateConfig | undefined
-): { individuals: IdentityPreset['individuals']; parked?: AgrigateConfig } {
-	const providers = individuals.providers;
-	const supportsPlaces = Boolean(providers?.departure && providers.finding);
-	if (!providers) return { individuals: { ...individuals }, parked: agrigate };
-	return {
-		individuals: {
-			...individuals,
-			providers: { ...providers, ...(agrigate && supportsPlaces && { agrigate }) }
-		},
-		parked: supportsPlaces ? undefined : agrigate
-	};
+/** No longer follow a kind of individual, also not with the detector that a preset brought for it. */
+export function turnOffIdentity(config: Config, kind: string): void {
+	const following = identityDetector(config, kind);
+	if (following) delete config.detectors[following];
+	delete config.individuals[kind];
 }
 
 /**
- * Turn identities on as a preset sets them, or off with `null`. A preset that brings a detector
- * puts it on the cameras `watched`, or leaves it on the ones it has, and turning off or choosing
- * a preset without one removes it. Agrigate stays as the installation connected it,
- * also while identities are off or the chosen preset has no place rules, and a reader keeps
- * reading the cameras chosen for it. Without `autoUpdate` the identities keep these settings when
- * the preset gets newer ones; left out, that stays as it was.
+ * Follow the kind of individual a preset is for as it sets that. The detector it brings goes to
+ * the cameras `watched`, or stays on the ones it has. What belongs to the installation and not to
+ * the preset is set elsewhere and stays: the providers, and the places and readers of each camera.
  */
 export function applyIdentity(
-	document: Configuration,
-	preset: IdentityPreset | null,
-	watched?: Watched,
-	autoUpdate = document.app.identity?.autoUpdate !== false
+	config: Config,
+	{ name, kind, individuals, detector }: IdentityPreset,
+	followed: PresetChoice & { auto_update?: boolean },
+	watched?: Watched
 ): void {
-	const { config, app } = document;
-	const before = takeIdentityDetector(document);
-	const readers = config.individuals?.providers?.readers;
-	const agrigate = config.individuals?.providers?.agrigate ?? app.agrigate;
-	delete app.agrigate;
-	delete app.identity;
-	if (!preset) {
-		delete config.individuals;
-		if (agrigate) app.agrigate = agrigate;
-		return;
-	}
-	const applied = individualsWithAgrigate(preset.individuals, agrigate);
-	config.individuals = applied.individuals;
-	keepCameras(config.individuals, readers);
-	if (applied.parked) app.agrigate = applied.parked;
-	app.identity = {
-		preset: preset.id,
-		presetVersion: identityVersion(preset.individuals, preset.detector),
-		...(!autoUpdate && { autoUpdate: false as const })
+	const id = identityDetector(config, kind);
+	const cameras = watched ?? (id ? config.detectors[id].cameras : {});
+	if (id) delete config.detectors[id];
+	const following = detector ? (id ?? newId('detector', config.detectors)) : undefined;
+	config.individuals[kind] = {
+		...individuals,
+		preset: {
+			id: followed.id,
+			mode: followed.mode || null,
+			version: identityVersion(individuals, detector),
+			auto_update: followed.auto_update ?? true,
+			detector: following
+		}
 	};
-	if (!preset.detector) return;
-	const label = uniqueLabel(preset.name, new Set(app.detectors.map((meta) => meta.label)));
-	const detector = watching(preset.detector, watched ?? before.detection);
-	config.detectors.splice(before.position, 0, detector);
-	app.detectors.splice(before.position, 0, { label });
-	app.identity.detector = label;
+	if (!detector || !following) return;
+	if (!Object.keys(cameras).length) throw new ConfigurationError('Choose at least one camera.');
+	const taken = Object.values(config.detectors).map((other) => other.name);
+	config.detectors[following] = { ...detector, name: uniqueName(name, taken), cameras };
 }
 
+const savedPreset = v.object({
+	id: v.string(),
+	mode: v.nullish(v.string()),
+	auto_update: v.optional(v.boolean()),
+	detector: v.nullish(v.string())
+});
+
+const savedKinds = v.record(v.string(), v.looseObject({ preset: v.optional(v.unknown()) }));
+
 /**
- * Saved settings whose identities do not fit this version, with the identities as the preset they
- * follow sets them now: a newer version may ask for other identity settings than the one that
- * saved them. The cameras of the identities' detector, those its readers read and Agrigate with
- * its places stay. Nothing when the identities follow none of these presets, or the settings are
- * still not valid then.
+ * Settings that cannot be read, with each kind of individual as the preset it follows sets that
+ * now: a newer version may ask for other identity settings than the one that saved them. Nothing
+ * when none follows one of these presets, or the settings are still not valid then.
  */
-export function refitIdentity(
-	config: unknown,
-	app: unknown,
-	presets: IdentityPreset[]
-): Configuration | undefined {
-	const { individuals, ...rest } = { ...(config as { individuals?: Saved }) };
+export function refitIdentity(saved: unknown, presets: IdentityPreset[]): Config | undefined {
+	const { individuals, ...rest } = { ...(saved as { individuals?: unknown }) };
+	const kinds = v.safeParse(savedKinds, individuals);
+	if (!kinds.success) return undefined;
+	const refitted = Object.entries(kinds.output).flatMap(([kind, { preset }]) => {
+		const followed = v.safeParse(savedPreset, preset);
+		if (!followed.success) return [];
+		const own = presets.find(
+			(preset) => preset.kind === kind && preset.id === presetFile(followed.output)
+		);
+		return own ? [{ preset: own, followed: followed.output }] : [];
+	});
+	if (!refitted.length) return undefined;
 	try {
-		const document = normalizeConfiguration(rest, app);
-		const identity = document.app.identity;
-		const preset = presets.find(({ id }) => id === identity?.preset);
-		if (!identity || !preset) return undefined;
-		const agrigate = individuals?.providers?.agrigate;
-		if (agrigate) document.app.agrigate = agrigate;
-		applyIdentity(document, preset);
-		if (document.config.individuals)
-			keepCameras(document.config.individuals, individuals?.providers?.readers);
-		return normalizeConfiguration(document.config, document.app);
+		const config = normalizeConfig({
+			...rest,
+			individuals: {
+				...kinds.output,
+				...Object.fromEntries(
+					refitted.map(({ preset, followed }) => [
+						preset.kind,
+						{ ...preset.individuals, preset: { ...followed, version: 'unknown' } }
+					])
+				)
+			}
+		});
+		for (const { preset, followed } of refitted) applyIdentity(config, preset, followed);
+		return config;
 	} catch (error) {
-		if (error instanceof ConfigurationError || error instanceof v.ValiError) return undefined;
+		if (error instanceof ConfigurationError) return undefined;
 		throw error;
 	}
 }
 
-/** Identities as a version saved them that this one may not read. */
-type Saved = { providers?: { agrigate?: AgrigateConfig; readers?: SavedReaders } };
-
 /**
- * The preset the identities follow, when it has settings they lack, unless a person switched
- * taking those off.
+ * The presets that a kind of individual follows and that have settings it lacks, unless a person
+ * switched taking those off.
  */
-export function newerIdentity(
-	{ app }: Configuration,
+export function newerIdentities(
+	{ individuals }: Config,
 	presets: IdentityPreset[]
-): IdentityPreset | undefined {
-	return presets.find(
-		({ id, individuals, detector }) =>
-			id === app.identity?.preset &&
-			app.identity.autoUpdate !== false &&
-			app.identity.presetVersion !== identityVersion(individuals, detector)
-	);
+): IdentityPreset[] {
+	return presets.filter((preset) => {
+		const followed = individuals[preset.kind]?.preset;
+		return (
+			followed &&
+			followed.auto_update !== false &&
+			preset.id === presetFile(followed) &&
+			followed.version !== identityVersion(preset.individuals, preset.detector)
+		);
+	});
 }
 
 /**
  * The preset as identities that follow it have it now: what saving keeps when its newer settings
  * are not taken.
  */
-export function followedIdentity(document: Configuration, preset: IdentityPreset): IdentityPreset {
-	const { config, app } = document;
-	if (app.identity?.preset !== preset.id || !config.individuals) return preset;
-	const detector = config.detectors[identityDetector(document)];
-	return { ...preset, individuals: { ...config.individuals }, detector };
+export function presetAsFollowed(config: Config, preset: IdentityPreset): IdentityPreset {
+	const saved = config.individuals[preset.kind];
+	if (!saved?.preset || presetFile(saved.preset) !== preset.id) return preset;
+	const { preset: _, ...individuals } = saved;
+	const following = identityDetector(config, preset.kind);
+	return {
+		...preset,
+		individuals,
+		detector: following ? config.detectors[following] : undefined
+	};
 }
 
-function follows(meta: DetectorMeta, preset: DetectorPreset): boolean {
-	return meta.preset !== undefined && presetFile(meta.preset, meta.mode) === preset.id;
-}
-
-/** What the preset a detector follows sets for its Telegram alerts. */
-export function presetTelegram(
-	meta: DetectorMeta,
-	presets: DetectorPreset[]
-): TelegramSettings | undefined {
-	return presets.find((preset) => follows(meta, preset))?.telegram;
-}
+const followedPreset = ({ preset }: DetectorConfig, presets: DetectorPreset[]) =>
+	preset ? presets.find(({ id }) => id === presetFile(preset)) : undefined;
 
 /** The detector with what its preset sets for Telegram alerts in place of their defaults. */
 export function withPresetTelegram(
 	detector: DetectorConfig,
-	telegram?: TelegramSettings
-): DetectorConfig {
-	const recipients = detector.exporters?.telegram;
-	if (!telegram || !recipients) return detector;
-	return {
-		...detector,
-		exporters: {
-			...detector.exporters,
-			telegram: recipients.map((recipient) => ({ ...recipient, ...telegram }))
-		}
-	};
-}
-
-/** Whether the preset has detection or Telegram settings that the detector lacks. */
-function behind(meta: DetectorMeta, detector: DetectorConfig, preset: DetectorPreset): boolean {
-	return (
-		meta.presetVersion !== presetVersion(preset.detector) ||
-		!isDeepStrictEqual(withPresetTelegram(detector, preset.telegram), detector)
-	);
-}
-
-/** The presets that would change a detector that follows them. */
-export function newerPresets(
-	{ config, app }: Configuration,
 	presets: DetectorPreset[]
-): DetectorPreset[] {
-	return presets.filter((preset) =>
-		app.detectors.some(
-			(meta, index) =>
-				follows(meta, preset) &&
-				meta.autoUpdate !== false &&
-				behind(meta, config.detectors[index], preset)
-		)
-	);
+): DetectorConfig {
+	const { exporters } = detector;
+	const settings = followedPreset(detector, presets)?.telegram;
+	if (!settings) return detector;
+	const telegram = exporters.telegram.map((alert) => ({ ...alert, ...settings }));
+	return { ...detector, exporters: { ...exporters, telegram } };
 }
 
 /**
- * Give each detector that follows a preset the preset's current detection and Telegram settings,
- * unless the person switched that off for it. Its cameras, recipients, other delivery and
- * verification stay as saved. Returns the names of the detectors that changed.
+ * The detector with the current detection and Telegram settings of the preset it follows, unless
+ * a person switched that off for it. Its name, cameras, recipients, other delivery and AI check
+ * stay as saved. The same detector when it has these settings already.
  */
-export function followPresets({ config, app }: Configuration, presets: DetectorPreset[]): string[] {
-	const updated: string[] = [];
-	for (const [index, meta] of app.detectors.entries()) {
-		const preset = presets.find((item) => follows(meta, item));
-		const saved = config.detectors[index];
-		if (!preset || meta.autoUpdate === false || !behind(meta, saved, preset)) continue;
-		config.detectors[index] = withPresetTelegram(
-			{
-				...preset.detector,
-				detection: {
-					...preset.detector.detection,
-					source: saved.detection.source,
-					...(saved.detection.areas && { areas: saved.detection.areas })
-				},
-				vlm: saved.vlm,
-				exporters: saved.exporters
-			},
-			preset.telegram
-		);
-		meta.presetVersion = presetVersion(preset.detector);
-		updated.push(meta.label);
-	}
-	return updated;
+function updated(detector: DetectorConfig, presets: DetectorPreset[]): DetectorConfig {
+	const preset = followedPreset(detector, presets);
+	if (!detector.preset || !preset || detector.preset.auto_update === false) return detector;
+	const { name, cameras, vlm, exporters } = detector;
+	const next = withPresetTelegram(
+		{
+			...preset.detector,
+			name,
+			cameras,
+			vlm,
+			exporters,
+			preset: { ...detector.preset, version: presetVersion(preset.detector) }
+		},
+		presets
+	);
+	return isDeepStrictEqual(next, detector) ? detector : next;
+}
+
+/** The presets that would change a detector that follows them. */
+export function newerPresets({ detectors }: Config, presets: DetectorPreset[]): DetectorPreset[] {
+	return presets.filter((preset) =>
+		Object.values(detectors).some((detector) => updated(detector, [preset]) !== detector)
+	);
+}
+
+/** Bring each detector that follows a preset up to date with it; gives the names of the changed. */
+export function followPresets({ detectors }: Config, presets: DetectorPreset[]): string[] {
+	const changed = Object.entries(detectors).filter(([id, detector]) => {
+		detectors[id] = updated(detector, presets);
+		return detectors[id] !== detector;
+	});
+	return changed.map(([, { name }]) => name);
 }

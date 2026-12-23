@@ -1,42 +1,55 @@
-import Ajv, { type ErrorObject } from 'ajv';
+import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
 import * as v from 'valibot';
 import schema from '../../../config/config.schema.json' with { type: 'json' };
-import type { Config as SchemaConfig } from './generated/config.js';
-import { connectionMatches } from './llm.ts';
-import {
-	appSchema,
-	cameraConnectionMeta,
-	detectorMeta,
-	telegramMeta,
-	type Config,
-	type Configuration,
-	type DetectorConfig,
-	type TelegramConfig,
-	type TelegramMeta
-} from './schema.ts';
+import type * as Input from './generated/config.js';
+import { isLocale } from './locales.ts';
+import type { AiConnection, Config, DetectorConfig, Recipient } from './schema.ts';
 
 export class ConfigurationError extends Error {}
 
 const text = v.pipe(v.string(), v.trim(), v.minLength(1));
-export const detectorInput = v.object({
-	original: v.optional(v.string()),
-	detector: v.unknown(),
-	meta: detectorMeta
-});
-export const telegramInput = v.object({
-	...telegramMeta.entries,
-	token: text,
-	chat: text,
-	original: v.optional(v.string())
-});
-
 export const cameraInput = v.object({
-	label: text,
+	/** The camera to change; a new one without it. */
+	id: v.optional(text),
+	name: text,
 	source: text,
 	checkId: v.optional(text),
-	connection: v.optional(v.nullable(cameraConnectionMeta)),
-	id: v.optional(text)
+	/** Where it answers ONVIF; `null` for a camera whose stream address was typed. */
+	onvif: v.optional(
+		v.nullable(
+			v.object({
+				address: v.pipe(
+					text,
+					v.check(
+						(value) => {
+							const url = URL.parse(value);
+							return (
+								!!url &&
+								['http:', 'https:'].includes(url.protocol) &&
+								!(url.username || url.password || url.search || url.hash)
+							);
+						},
+						() => 'Camera connection details must not contain login details or access tokens.'
+					)
+				),
+				profile: v.nullish(text)
+			})
+		)
+	)
 });
+
+// The settings of these are checked with the schema of the file itself.
+export const detectorInput = v.object({ id: v.optional(text), detector: v.unknown() });
+export const connectionInput = v.object({ id: v.optional(text), connection: v.unknown() });
+export const recipientInput = v.object({
+	id: v.optional(text),
+	recipient: v.unknown(),
+	/** The detectors that alert this recipient, by ID; without it, those that do now. */
+	detectors: v.optional(v.array(text)),
+	/** Whether a person saw the test alert arrive. */
+	received: v.boolean()
+});
+export const alarmInput = v.object({ topic: text, detectors: v.array(text) });
 
 /** The part of `health` shown on the Monitoring page; other options stay as set in Advanced. */
 export const heartbeatInput = v.nullable(
@@ -55,146 +68,187 @@ export const heartbeatInput = v.nullable(
 	})
 );
 
-export const alertsInput = v.object({
-	...telegramInput.entries,
-	detectorLabels: v.array(text),
-	received: v.boolean()
+const ajv = new Ajv({ strict: false, allErrors: true });
+/** The schema that the detector gives, but an installation may still have no detector. */
+export const configurationSchema = {
+	...schema,
+	properties: {
+		...schema.properties,
+		detectors: { ...schema.properties.detectors, minProperties: 0 }
+	}
+};
+const validateConfig = ajv.compile<Input.Config>(configurationSchema);
+const definition = <T>(name: keyof typeof schema.$defs) =>
+	ajv.compile<T>({ $defs: schema.$defs, $ref: `#/$defs/${name}` });
+const validateDetector = definition<Input.DetectorConfig>('DetectorConfig');
+const validateRecipient = definition<Input.RecipientConfig>('RecipientConfig');
+const validateConnection = definition<Input.AiConnectionConfig>('AiConnectionConfig');
+
+/** Ajv's message for an issue, in English, with the property or the values that it leaves out. */
+function issueMessage({ instancePath, keyword, params, message }: ErrorObject): string {
+	const place = instancePath || '/';
+	if (keyword === 'additionalProperties')
+		return /* @wc-ignore */ `${place} has unsupported property ${JSON.stringify(params.additionalProperty)}`;
+	if (keyword === 'enum')
+		return /* @wc-ignore */ `${place} must be one of ${params.allowedValues.map((value: unknown) => JSON.stringify(value)).join(', ')}`;
+	return `${place} ${message}`;
+}
+
+function valid<T>(validate: ValidateFunction<T>, input: unknown): T {
+	if (validate(input)) return input;
+	throw new ConfigurationError(validate.errors!.map(issueMessage).join('\n'));
+}
+
+const listed = <T>(values: T | T[] | null | undefined): T[] =>
+	values == null ? [] : Array.isArray(values) ? values : [values];
+
+function completeDetector(
+	{ name, detection, exporters, vlm, ...detector }: Input.DetectorConfig,
+	unnamed: string
+): DetectorConfig {
+	return {
+		...detector,
+		name: name ?? unnamed,
+		detection: detection ?? {},
+		vlm: listed(vlm),
+		exporters: {
+			disk: listed(exporters?.disk),
+			telegram: listed(exporters?.telegram),
+			webhook: listed(exporters?.webhook),
+			alarm: exporters?.alarm ?? false
+		}
+	};
+}
+
+const named = <T extends { name?: string | null }>(entry: T, unnamed: string) => ({
+	...entry,
+	name: entry.name ?? unnamed
 });
 
-interface ConfigInput extends Omit<SchemaConfig, 'detectors'> {
-	detectors: SchemaConfig['detectors'][number][];
+export const normalizeDetector = (input: unknown): DetectorConfig =>
+	completeDetector(valid(validateDetector, input), 'Detector');
+export const normalizeRecipient = (input: unknown): Recipient =>
+	named(valid(validateRecipient, input), 'Telegram');
+export const normalizeConnection = (input: unknown): AiConnection =>
+	named(valid(validateConnection, input), 'AI connection');
+
+/** Each entry changed, and told its number for a name when it has none. */
+function mapEntries<T, U>(
+	entries: Record<string, T> | undefined,
+	change: (entry: T, number: number) => U
+): Record<string, U> {
+	return Object.fromEntries(
+		Object.entries(entries ?? {}).map(([id, entry], index) => [id, change(entry, index + 1)])
+	);
 }
 
-// The web app can save an empty setup or stop after deleting the last detector.
-// All detector fields still use the canonical schema generated by Python.
-export const ajv = new Ajv({ strict: false, allErrors: true });
-export const webConfigurationSchema = {
-	...schema,
-	properties: { ...schema.properties, detectors: { ...schema.properties.detectors, minItems: 0 } }
-};
-export const validateConfig = ajv.compile<ConfigInput>(webConfigurationSchema);
-
-/** Ajv's message for an issue, with the property or the allowed values that it leaves out. */
-export function issueMessage(issue: ErrorObject): string | undefined {
-	if (issue.keyword === 'additionalProperties')
-		return `has unsupported property ${JSON.stringify(issue.params.additionalProperty)}`;
-	if (issue.keyword === 'enum')
-		return `must be one of ${issue.params.allowedValues.map((value: unknown) => JSON.stringify(value)).join(', ')}`;
-	return issue.message;
-}
-
-export function normalizeConfig(input: unknown): Config {
-	if (!validateConfig(input)) {
-		const errors = validateConfig.errors?.map((issue) => ({
-			...issue,
-			message: issueMessage(issue)
-		}));
-		throw new ConfigurationError(`Invalid detector configuration: ${ajv.errorsText(errors)}`);
-	}
-	return {
-		...input,
-		detectors: input.detectors.map(({ detection, exporters, vlm, ...detector }) => {
-			const sources = (Array.isArray(detection.source) ? detection.source : [detection.source]).map(
-				(source) => source.trim()
+/** What an installation's settings refer to by an ID must be there. */
+function checkReferences({ cameras, detectors, recipients, ai_connections, alarm }: Config): void {
+	const sources = Object.values(cameras).map(({ source }) => source);
+	if (new Set(sources).size !== sources.length)
+		throw new ConfigurationError('Two cameras have the same address.');
+	for (const { name, cameras: watched, exporters, vlm } of Object.values(detectors)) {
+		const missing = [
+			...Object.keys(watched).filter((id) => !(id in cameras)),
+			...exporters.telegram.map(({ recipient }) => recipient).filter((id) => !(id in recipients)),
+			...vlm.flatMap(({ connection }) =>
+				connection && !(connection in ai_connections) ? [connection] : []
+			),
+			...(exporters.alarm && !alarm ? ['alarm'] : [])
+		];
+		if (missing.length)
+			throw new ConfigurationError(
+				`Detector “${name}” uses something that is not set up: ${missing.join(', ')}.`
 			);
-			if (new Set(sources).size !== sources.length)
-				throw new ConfigurationError('A detector cannot use the same source more than once.');
-			const normalized = Object.fromEntries(
-				Object.entries(exporters ?? {}).map(([name, values]) => [
-					name,
-					values == null ? [] : Array.isArray(values) ? values : [values]
-				])
-			) as NonNullable<DetectorConfig['exporters']>;
-			return {
-				...detector,
-				...(vlm == null ? {} : { vlm: Array.isArray(vlm) ? vlm : [vlm] }),
-				detection: {
-					...detection,
-					source: sources
-				},
-				exporters: normalized
-			};
-		})
-	};
+	}
 }
 
 /**
- * The camera addresses individuals are followed on: those of a detector that tracks with a
- * segmentation model, since they are recognised by their outlined pictures.
+ * The settings of config.json in the one form this application works with: a copy, as they are
+ * read back from the file.
  */
-export function followedSources({ detectors }: Config): string[] {
-	const following = detectors.filter(({ yolo }) => yolo?.tracking && yolo.task === 'segment');
-	return [...new Set(following.flatMap(({ detection }) => detection.source))];
+export function normalizeConfig(input: unknown): Config {
+	const { language, cameras, detectors, recipients, ai_connections, individuals, ...shared } =
+		valid(validateConfig, JSON.parse(JSON.stringify(input)));
+	const config: Config = {
+		...shared,
+		...(isLocale(language) && { language }),
+		cameras: mapEntries(cameras, (camera, number) => ({
+			...named(camera, `Camera ${number}`),
+			source: camera.source.trim()
+		})),
+		detectors: mapEntries(detectors, (detector, number) =>
+			completeDetector(detector, `Detector ${number}`)
+		),
+		recipients: mapEntries(recipients, (recipient, number) =>
+			named(recipient, `Telegram ${number}`)
+		),
+		ai_connections: mapEntries(ai_connections, (connection, number) =>
+			named(connection, `AI connection ${number}`)
+		),
+		individuals: individuals ?? {}
+	};
+	checkReferences(config);
+	return config;
 }
 
-export function uniqueLabel(label: string, used: Set<string>): string {
-	let candidate = label;
-	for (let suffix = 2; used.has(candidate); suffix++) candidate = `${label} (${suffix})`;
-	used.add(candidate);
+export type WithId<T> = T & { id: string };
+
+/** The entries of a part of the settings, each with its ID. */
+export function withIds<T extends object>(entries: Record<string, T>): WithId<T>[] {
+	return Object.entries(entries).map(([id, entry]) => ({ ...entry, id }));
+}
+
+/** The ID for something that is added: the first number that is free. */
+export function newId(kind: 'detector' | 'recipient' | 'connection', taken: object): string {
+	for (let number = 1; ; number++)
+		if (!Object.hasOwn(taken, `${kind}-${number}`)) return `${kind}-${number}`;
+}
+
+export function uniqueName(name: string, used: Iterable<string>): string {
+	const names = new Set(used);
+	let candidate = name;
+	for (let suffix = 2; names.has(candidate); suffix++) candidate = `${name} (${suffix})`;
 	return candidate;
 }
 
-export function sameTelegram(left: TelegramConfig, right: TelegramConfig): boolean {
-	return left.token === right.token && left.chat === right.chat;
+/**
+ * The IDs of the cameras a kind of individual is followed on: those of a detector that tracks with
+ * a segmentation model, since they are recognised by their outlined pictures, unless a preset
+ * brought that detector for another kind.
+ */
+export function followedCameras(
+	{ detectors, individuals }: Pick<Config, 'detectors' | 'individuals'>,
+	kind: string
+): Set<string> {
+	const others = Object.entries(individuals)
+		.filter(([id]) => id !== kind)
+		.map(([, { preset }]) => preset?.detector);
+	const following = Object.entries(detectors).filter(
+		([id, { yolo }]) => yolo?.tracking && yolo.task === 'segment' && !others.includes(id)
+	);
+	return new Set(following.flatMap(([, { cameras }]) => Object.keys(cameras)));
 }
 
-/** What a detector needs to alert a recipient; quiet hours belong to the recipient. */
-export function telegramExporter({ token, chat, quiet }: TelegramMeta): TelegramConfig {
-	return quiet ? { token, chat, quiet } : { token, chat };
+/** Whether this detector alerts the recipient with this ID. */
+export const alertsTo = ({ exporters }: DetectorConfig, recipient: string): boolean =>
+	exporters.telegram.some((alert) => alert.recipient === recipient);
+
+/** The names of those that at least one of these detectors alerts. */
+export function alerted(detectors: DetectorConfig[], recipients: WithId<Recipient>[]): string[] {
+	return recipients
+		.filter(({ id }) => detectors.some((detector) => alertsTo(detector, id)))
+		.map(({ name }) => name);
 }
 
-/** Preset identity follows detection settings, independently of connections and delivery. */
+/** What a preset gives a detector: neither its name nor its cameras, checks and delivery. */
 export function detectorSettings(detector: DetectorConfig) {
 	return {
 		...detector,
+		name: undefined,
+		preset: undefined,
+		cameras: undefined,
 		vlm: undefined,
-		exporters: undefined,
-		detection: { ...detector.detection, source: undefined, areas: undefined }
+		exporters: undefined
 	};
 }
-
-export function normalizeConfiguration(configInput: unknown, appInput: unknown): Configuration {
-	const config = normalizeConfig(configInput);
-	const app = v.parse(appSchema, appInput);
-	const labels = new Set<string>();
-	app.detectors = config.detectors.map((_, index) => ({
-		...app.detectors[index],
-		label: uniqueLabel(app.detectors[index]?.label ?? `Detector ${index + 1}`, labels)
-	}));
-	for (const [index, meta] of app.detectors.entries()) {
-		const connection = app.llms.find(({ label }) => label === meta.llmConnection);
-		const [settings] = config.detectors[index].vlm ?? [];
-		if (!connection || !settings || !connectionMatches(settings, connection))
-			delete meta.llmConnection;
-	}
-	// The released application named a camera after its address, login details included.
-	const streams = new Map(
-		app.streams.map((stream, index) => [
-			stream.source,
-			stream.label === stream.source ? { ...stream, label: `Camera ${index + 1}` } : stream
-		])
-	);
-	for (const source of config.detectors.flatMap((detector) => detector.detection.source)) {
-		if (!streams.has(source)) streams.set(source, { label: `Camera ${streams.size + 1}`, source });
-	}
-	app.streams = [...streams.values()];
-	app.telegrams = app.telegrams.filter(
-		(telegram, index, all) => all.findIndex((item) => sameTelegram(item, telegram)) === index
-	);
-	for (const telegram of config.detectors.flatMap(
-		(detector) => detector.exporters?.telegram ?? []
-	)) {
-		if (!app.telegrams.some((item) => sameTelegram(item, telegram))) {
-			const label = `Telegram ${app.telegrams.length + 1}`;
-			app.telegrams.push({ label, token: telegram.token, chat: telegram.chat });
-		}
-	}
-	labels.clear();
-	app.telegrams = app.telegrams.map((telegram) => ({
-		...telegram,
-		label: uniqueLabel(telegram.label, labels)
-	}));
-	return { config, app };
-}
-
-export { schema as configurationSchema };

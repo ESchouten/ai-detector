@@ -3,49 +3,30 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Field from '$lib/components/ui/field';
 	import * as NativeSelect from '$lib/components/ui/native-select';
-	import { clearVerificationKeys, connectionMatches } from '$lib/llm';
-	import type { DetectorConfig, LlmConnection } from '$lib/schema';
+	import { askThrough, withoutCheck } from '$lib/ai-check';
+	import type { WithId } from '$lib/configuration';
+	import type { AiConnection, DetectorConfig } from '$lib/schema';
 	let {
 		detector = $bindable(),
-		connectionLabel = $bindable(''),
 		connections,
 		disabled = false,
 		addConnection,
-		selectConnection,
 		onChoose
 	}: {
 		detector: DetectorConfig;
-		connectionLabel?: string;
-		connections: LlmConnection[];
+		connections: WithId<AiConnection>[];
 		disabled?: boolean;
 		addConnection: () => void;
-		selectConnection: (connection: LlmConnection) => Promise<void>;
 		onChoose: () => void;
 	} = $props();
-	const steps = $derived(detector.vlm ?? []);
-	const settings = $derived(steps[0]);
-	const selected = $derived(
-		connections.find(
-			(connection) =>
-				connection.label === connectionLabel && settings && connectionMatches(settings, connection)
-		)
-	);
-	const active = $derived(steps.some((step) => step.key != null));
-	function choose(value: string) {
+	const used = $derived(detector.vlm.find(({ connection }) => connection)?.connection);
+	function choose(connection: string) {
 		onChoose();
-		if (!value) {
-			detector = clearVerificationKeys(detector);
-			connectionLabel = '';
-		} else if (value !== 'custom') {
-			const connection = connections.find(
-				({ label }) => label === value.slice('connection:'.length)
-			)!;
-			void selectConnection(connection);
-		}
+		detector = connection ? askThrough(detector, connection) : withoutCheck(detector);
 	}
 </script>
 
-{#if settings?.prompt.trim()}
+{#if detector.vlm.length}
 	<Field.Set>
 		<Field.Legend>
 			AI check <span class="font-normal text-muted-foreground">(optional)</span>
@@ -54,24 +35,18 @@
 			Let AI look at each clip before an alert is sent, to filter out false alarms. The preset
 			supplies the question.
 		</Field.Description>
-		{#if connections.length || active}
+		{#if connections.length}
 			<Field.Field class="max-w-md">
 				<Field.Label for="detector-ai-connection">Check detections with</Field.Label>
 				<NativeSelect.Root
 					id="detector-ai-connection"
-					value={!active ? '' : selected ? `connection:${selected.label}` : 'custom'}
+					value={used ?? ''}
 					onchange={(event) => choose(event.currentTarget.value)}
 					{disabled}
 				>
 					<NativeSelect.Option value="">Off</NativeSelect.Option>
-					{#if active && !selected}
-						<NativeSelect.Option value="custom">Custom settings from JSON</NativeSelect.Option>
-					{/if}
-					{#each connections as connection (connection.label)}
-						<NativeSelect.Option
-							disabled={connection.key == null}
-							value={`connection:${connection.label}`}>{connection.label}</NativeSelect.Option
-						>
+					{#each connections as { id, name } (id)}
+						<NativeSelect.Option value={id}>{name}</NativeSelect.Option>
 					{/each}
 				</NativeSelect.Root>
 			</Field.Field>

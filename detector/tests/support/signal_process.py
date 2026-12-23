@@ -64,14 +64,17 @@ def run(
     data_directory,
     stop_requested=None,
     report_status=None,
-    live_preview=False,
+    view=None,
+    outside=None,
     prefer_tensorrt=False,
 ):
     worker = DetectorWorker(
         HoldingSource(),
-        DetectionPipeline(Detector(), EventPolicy(min_frames=1)),
+        DetectionPipeline(Detector(), lambda _: EventPolicy(min_frames=1)),
         EventDelivery(
-            (Destination("archive", Exporter(), ExportPolicy()),), Cooldown()
+            "detector-1",
+            (Destination("archive", Exporter(), ExportPolicy()),),
+            Cooldown(),
         ),
     )
     return run_detectors((worker,), Health(), stop_requested)

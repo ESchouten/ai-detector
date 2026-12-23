@@ -1,78 +1,74 @@
 import { chmod, copyFile } from 'node:fs/promises';
-import * as v from 'valibot';
-import { ConfigurationError, normalizeConfiguration } from '../../configuration.ts';
-import {
-	DEFAULT_SCHEMA_URL,
-	appSchema,
-	type Config,
-	type Configuration,
-	type LoadedConfiguration,
-	type PairedDevice
-} from '../../schema.ts';
+import { ConfigurationError, normalizeConfig } from '../../configuration.ts';
+import { DEFAULT_SCHEMA_URL, type Config } from '../../schema.ts';
+import { keepOnlyNotes } from '../installation-notes.ts';
 import { isMissingFile, readJson, writeJson } from '../json-file.ts';
-import { exclusiveWrite, installationNotes } from '../installation-notes.ts';
 import { webLog } from '../web-log.ts';
-import { settingsRevision } from './advanced.ts';
-import { identifyCameras } from './cameras.ts';
 import { forgetChangedPresets } from './followed-presets.ts';
+import { fromVersion10, isVersion10, type SavedFiles } from './version-1-0.ts';
 
 export interface SettingsPaths {
+	/** Everything a person sets, for the detector and for this application. */
 	config: string;
+	/** The notes about this installation; up to version 1.0 it held settings too. */
 	app: string;
 }
 
-const missingFile = Symbol('missing settings file');
-type RecoverySettings = { config: Config; app?: Configuration['app'] };
-
 /**
- * The settings as they are kept on disk: config.json for the detector, app.json for this
- * application, and the snapshot of the last valid pair.
+ * The settings as they are kept on disk: config.json, and the snapshot of the last valid ones.
  * The settings store decides what is saved and when, one operation at a time.
  */
 export class SettingsFiles {
 	private readonly paths: SettingsPaths;
 	private readonly snapshot: string;
-	private recoveryRevision = '';
+	private remembered = '';
 
 	constructor(paths: SettingsPaths) {
 		this.paths = paths;
 		this.snapshot = `${paths.config}.last-valid`;
 	}
 
-	/** Both files as one valid document, which becomes the snapshot to recover from. */
-	async load(): Promise<LoadedConfiguration> {
-		const [config, app] = await Promise.all([
-			this.saved(this.paths.config),
-			this.saved(this.paths.app)
-		]);
-		if (config === missingFile || app === missingFile) {
-			const saved = await readJson<RecoverySettings>(this.snapshot);
-			if (saved && (config === missingFile || saved.app !== undefined))
+	/**
+	 * The settings, checked, which become the snapshot to recover from. Those of version 1.0 are
+	 * saved in the present form, and the files as they were are kept beside them.
+	 */
+	async load(): Promise<Config> {
+		const { settings, old } = await this.saved();
+		if (settings === undefined) {
+			if (await readJson(this.snapshot))
 				throw new ConfigurationError(
-					'A settings file is missing. Restore the last valid settings to continue.'
+					'The settings file is missing. Restore the last valid settings to continue.'
 				);
+			return normalizeConfig({ $schema: DEFAULT_SCHEMA_URL, cameras: {}, detectors: {} });
 		}
+		let config: Config;
 		try {
-			const input =
-				config === missingFile ? { $schema: DEFAULT_SCHEMA_URL, detectors: [] } : config;
-			const document = forgetChangedPresets(
-				identifyCameras(normalizeConfiguration(input, app === missingFile ? {} : app))
-			);
-			if (config !== missingFile) await this.remember(document, app !== missingFile);
-			return document;
+			config = forgetChangedPresets(normalizeConfig(settings));
 		} catch (error) {
-			if (error instanceof ConfigurationError)
-				throw new ConfigurationError(`${this.paths.config}: ${error.message}`, { cause: error });
-			if (error instanceof v.ValiError)
-				throw new ConfigurationError(`${this.paths.app}: ${error.message}`, { cause: error });
-			throw error;
+			if (!(error instanceof ConfigurationError)) throw error;
+			throw new ConfigurationError(`${this.paths.config}: ${error.message}`, { cause: error });
 		}
+		if (old) await this.upgrade(config);
+		await this.remember(config);
+		return config;
 	}
 
-	/** A settings file as saved. One that is not JSON is reported by name, for whoever must act. */
-	private async saved(file: string): Promise<unknown> {
+	/**
+	 * The settings as saved and in the present form, before anything of them is checked, and
+	 * whether the files hold them as version 1.0 did. Without a file there are none.
+	 */
+	async saved(): Promise<{ settings: unknown; old: boolean }> {
+		const files = { config: await this.read(this.paths.config), app: undefined } as SavedFiles;
+		if (files.config === undefined || isVersion10(files))
+			files.app = await this.read(this.paths.app);
+		const old = isVersion10(files);
+		return { settings: old ? fromVersion10(files) : files.config, old };
+	}
+
+	/** A file that is not JSON is reported by name, for whoever must act. */
+	private async read(file: string): Promise<unknown> {
 		try {
-			return await readJson<unknown>(file, missingFile);
+			return (await readJson<unknown>(file)) ?? undefined;
 		} catch (cause) {
 			if (!(cause instanceof SyntaxError)) throw cause;
 			throw new ConfigurationError(`The settings file ${file} is damaged and cannot be read.`, {
@@ -81,31 +77,28 @@ export class SettingsFiles {
 		}
 	}
 
-	/**
-	 * Replace app.json, and config.json unless only metadata changed. The installation's notes are
-	 * not part of these documents; whatever app.json holds of them at this moment is kept.
-	 * config.json goes first: should app.json then fail, its detectors still load, as those of
-	 * a config.json without app.json do.
-	 */
-	write(document: Configuration, config = true): Promise<void> {
-		return exclusiveWrite(this.paths.app, async () => {
-			// Unreadable settings are being replaced, and the notes go with them.
-			const notes = await installationNotes(this.paths.app).catch(() => ({}));
-			if (config) await writeJson(this.paths.config, document.config);
-			await writeJson(this.paths.app, { ...document.app, ...notes });
-		});
+	private async upgrade(config: Config): Promise<void> {
+		try {
+			await this.setAside('version-1.0');
+			await this.write(config);
+			await keepOnlyNotes(this.paths.app);
+		} catch (error) {
+			// Read-only or full storage must not make valid settings unreadable.
+			webLog.error('Could not save the settings in their new form', error);
+		}
 	}
 
-	/** Keep a valid document as the snapshot to recover from, without its paired devices. */
-	async remember(document: Configuration, appPresent = true): Promise<void> {
-		const revision = `${appPresent}:${settingsRevision(document)}`;
-		if (revision === this.recoveryRevision) return;
+	write(config: Config): Promise<void> {
+		return writeJson(this.paths.config, config);
+	}
+
+	/** Keep valid settings as the snapshot to recover from. */
+	async remember(config: Config): Promise<void> {
+		const contents = JSON.stringify(config);
+		if (contents === this.remembered) return;
 		try {
-			await writeJson(this.snapshot, {
-				...document,
-				app: appPresent ? { ...document.app, devices: undefined } : undefined
-			});
-			this.recoveryRevision = revision;
+			await writeJson(this.snapshot, config);
+			this.remembered = contents;
 		} catch (error) {
 			// Read-only or full storage must not make valid settings unreadable.
 			webLog.error('Could not save the settings recovery snapshot', error);
@@ -113,66 +106,28 @@ export class SettingsFiles {
 	}
 
 	/** The snapshot of the last valid settings, if there is one. A damaged snapshot is an error. */
-	async lastValid(): Promise<Configuration | null> {
-		const saved = await readJson<RecoverySettings>(this.snapshot);
-		return saved
-			? normalizeConfiguration(saved.config, saved.app === undefined ? {} : saved.app)
-			: null;
+	async lastValid(): Promise<Config | null> {
+		const saved = await readJson<object>(this.snapshot);
+		if (!saved) return null;
+		// Up to version 1.0 it held the two files under their names.
+		const files = { app: undefined, ...saved } as SavedFiles;
+		return normalizeConfig('config' in saved ? fromVersion10(files) : saved);
 	}
 
-	/** Copy the present files aside before recovery replaces them. */
-	async setAside(): Promise<void> {
-		const stamp = new Date().toISOString().replaceAll(':', '-');
+	/** Copy the present files aside, with this ending, before they are replaced. */
+	async setAside(reason: string): Promise<void> {
 		for (const file of [this.paths.config, this.paths.app]) {
 			try {
-				const backup = `${file}.${stamp}.invalid`;
-				await copyFile(file, backup);
-				await chmod(backup, 0o600);
+				await copyFile(file, `${file}.${reason}`);
+				await chmod(`${file}.${reason}`, 0o600);
 			} catch (error) {
 				if (!isMissingFile(error)) throw error;
 			}
 		}
 	}
+}
 
-	/** config.json exactly as saved, or null without one. */
-	savedConfig(): Promise<unknown> {
-		return readJson<unknown>(this.paths.config);
-	}
-
-	/** app.json exactly as saved, or null without one. */
-	savedApp(): Promise<unknown> {
-		return readJson<unknown>(this.paths.app);
-	}
-
-	private async deviceSettings() {
-		// Access to diagnostics and recovery must not depend on valid detector settings.
-		return v.parse(
-			v.looseObject({ devices: appSchema.entries.devices }),
-			await readJson(this.paths.app, {})
-		);
-	}
-
-	/** The paired devices, read without looking at any other setting. */
-	async devices(): Promise<PairedDevice[] | undefined> {
-		return (await this.deviceSettings()).devices;
-	}
-
-	/** The paired devices for recovered settings; none, with a warning, when app.json is unreadable. */
-	async recoverableDevices(): Promise<PairedDevice[] | undefined> {
-		try {
-			return await this.devices();
-		} catch (error) {
-			if (!(error instanceof SyntaxError || error instanceof v.ValiError)) throw error;
-			webLog.warn('Connected devices could not be recovered; pair remote browsers again.', error);
-			return undefined;
-		}
-	}
-
-	updateDevices(change: (devices: PairedDevice[]) => PairedDevice[]): Promise<void> {
-		return exclusiveWrite(this.paths.app, async () => {
-			const app = await this.deviceSettings();
-			app.devices = change(app.devices ?? []);
-			await writeJson(this.paths.app, app);
-		});
-	}
+/** The ending of a copy that is made because the settings could not be read. */
+export function invalidCopy(): string {
+	return `${new Date().toISOString().replaceAll(':', '-')}.invalid`;
 }

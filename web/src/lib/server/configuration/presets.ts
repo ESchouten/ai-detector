@@ -6,7 +6,7 @@ import type { DetectorPreset, IdentityPreset } from '../../schema.ts';
 import { preview } from '../../version.ts';
 import { DATA_DIRECTORY } from '../application-paths.ts';
 import { webLog } from '../web-log.ts';
-import { newerIdentity, newerPresets } from './followed-presets.ts';
+import { newerIdentities, newerPresets } from './followed-presets.ts';
 import { configuration } from './index.ts';
 import { bundledPresets, identityFromFile, loadPresets } from './preset-files.ts';
 import {
@@ -96,11 +96,11 @@ async function updateFollowedPresets(): Promise<void> {
 		}
 		for (const label of await configuration.followPresets(ready))
 			webLog.info(`Detector "${label}" now has the current settings of its preset.`);
-		const identity = newerIdentity(await configuration.read(), await readIdentities());
-		if (identity && !(await identityAvailable(identity, signal, DATA_DIRECTORY)))
-			webLog.warn(`The models of identity preset "${identity.name}" cannot be downloaded now.`);
-		else if (identity && (await configuration.followIdentity(identity)))
-			webLog.info(`Identities now have the current settings of preset "${identity.name}".`);
+		for (const identity of newerIdentities(await configuration.read(), await readIdentities()))
+			if (!(await identityAvailable(identity, signal, DATA_DIRECTORY)))
+				webLog.warn(`The models of identity preset "${identity.name}" cannot be downloaded now.`);
+			else if (await configuration.followIdentity(identity))
+				webLog.info(`Identities now have the current settings of preset "${identity.name}".`);
 	} catch (error) {
 		webLog.warn(`Could not check for newer presets: ${(error as Error).message}`, error);
 	}

@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { LiveBox } from '../src/lib/generated/contract.js';
+import type { LiveBox, LiveFrame } from '../src/lib/generated/contract.js';
 import { Facings, onMap, whereabouts, type BarnMap, type Point } from '../src/lib/barn-map.ts';
-import type { CameraOverlayFrame } from '../src/lib/live-preview.ts';
 
 const degrees = (angle: number) => (angle * Math.PI) / 180;
 const image = { width: 1000, height: 600 };
@@ -18,6 +17,7 @@ const near = (actual: Point, expected: Point, off = 1e-3) =>
 
 /** Two cameras side by side, whose pictures overlap by half. */
 const map: BarnMap = {
+	kind: 'cow',
 	picture: 'map.webp',
 	drawn: 0,
 	width: 10,
@@ -25,13 +25,14 @@ const map: BarnMap = {
 	size: 1.6,
 	level: 0.8,
 	cameras: [
-		{ id: 'left', label: 'Left', view: { ...above, x: 4, y: 4 }, exits: [] },
-		{ id: 'right', label: 'Right', view: { ...above, x: 5.25, y: 4 }, exits: [] }
+		{ id: 'left', name: 'Left', view: { ...above, x: 4, y: 4 }, exits: [] },
+		{ id: 'right', name: 'Right', view: { ...above, x: 5.25, y: 4 }, exits: [] }
 	]
 };
 
-function box(trackId: number, x: number, y: number, name?: string | null): LiveBox {
-	const identity = name === undefined ? null : { sighting: 'a'.repeat(32), name, candidates: [] };
+function box(track_id: number, x: number, y: number, name?: string | null): LiveBox {
+	const identity =
+		name === undefined ? null : { kind: 'cow', sighting: 'a'.repeat(32), name, candidates: [] };
 	const outline: Point[] = [
 		[x - 50, y - 50],
 		[x + 50, y - 50],
@@ -39,12 +40,12 @@ function box(trackId: number, x: number, y: number, name?: string | null): LiveB
 	];
 	return {
 		...{ x1: x - 50, y1: y - 50, x2: x + 50, y2: y + 50 },
-		...{ label: 'cow', confidence: 0.9, trackId, outline, identity }
+		...{ label: 'cow', confidence: 0.9, track_id, outline, identity }
 	};
 }
 
-const frame = (cameraId: string, ...boxes: LiveBox[]) =>
-	({ cameraId, ruleId: 'cow', image, boxes }) as unknown as CameraOverlayFrame;
+const frame = (camera: string, ...boxes: LiveBox[]) =>
+	({ camera, detector: 'cow', image, boxes }) as unknown as LiveFrame;
 
 test('a place is on the map where the detector has it', () => {
 	// The same camera and points as in the detector's test_views.py.

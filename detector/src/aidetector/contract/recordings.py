@@ -1,10 +1,11 @@
-"""metadata.json in detections/<category>/<stage>/<time>/, beside the pictures of one event."""
+"""An event: metadata.json in detections/<category>/<stage>/<time>/, beside its pictures."""
 
 from typing import Literal
 
 from pydantic import AwareDatetime, ConfigDict, Field
 
-from aidetector.contract.shape import CameraId, Shape, SightingId
+from aidetector.configuration.common import Id
+from aidetector.contract.shape import Shape, SightingId
 from aidetector.domain.models import DinoReview
 
 
@@ -28,9 +29,14 @@ class IndividualMetadata(Shape):
     """A tracked object of the event and the named individuals it resembles most."""
 
     track: int
+    kind: Id = "cow"
+    """The kind of individual it is, by its ID in the settings. A recording of
+    when there was only one leaves it out."""
     label: str
+    """The class it was tracked as."""
     sighting: SightingId
-    """The one under individuals/sightings/ that holds this track's pictures."""
+    """The one under individuals/<kind>/sightings/ that holds this track's
+    pictures."""
     name: str | None
     """Set when the best candidate cleared the installation's naming threshold."""
     candidates: list[CandidateMetadata]
@@ -46,12 +52,15 @@ class ManualReview(Shape):
 
 
 class EventMetadata(Shape):
-    """metadata.json: an event as the detector recorded it, once."""
+    """An event as the detector tells it: metadata.json of its recording, and
+    what a webhook is sent."""
 
     timestamp: str
     event_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
-    camera: CameraId | None = None
-    """The camera's ID, as in the logs; never its address."""
+    detector: Id | None = None
+    """None in a recording of version 1.0 and before."""
+    camera: Id | None = None
+    """None in a recording of before version 1.0."""
     validated: bool | None
     confidence: float = Field(ge=0, le=1)
     confidences: dict[str, float]

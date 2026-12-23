@@ -5,14 +5,11 @@ export async function backupSettings(
 	configuration: ConfigurationStore,
 	request: Request
 ): Promise<Response> {
-	// Read both documents through the settings queue, so a save cannot split the snapshot.
-	const { config, app } = await configuration.read();
-	delete app.devices;
+	const config = await configuration.read();
 	return zipDownload(
 		`AI-Detector-settings-${new Date().toISOString().slice(0, 10)}.zip`,
 		[
 			{ name: 'config.json', content: JSON.stringify(config, null, 2) + '\n' },
-			{ name: 'app.json', content: JSON.stringify(app, null, 2) + '\n' },
 			{
 				name: 'README.txt',
 				content: `AI Detector settings backup

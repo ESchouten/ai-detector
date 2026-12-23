@@ -8,8 +8,8 @@
 	// A reader reads the name an individual carries on itself, such as the number on its ear tag,
 	// from the pictures of the cameras switched on here. The switches are saved together, since
 	// every save restarts the detector.
-	let { cameras }: { cameras: { id: string; label: string }[] } = $props();
-	const saved = $derived(await getReaderCameras());
+	let { kind, cameras }: { kind: string; cameras: { id: string; name: string }[] } = $props();
+	const saved = $derived(await getReaderCameras(kind));
 	// What the switches show while it differs from what is saved.
 	let chosen = $state<string[]>();
 	let pending = $state(false);
@@ -23,8 +23,8 @@
 		pending = true;
 		error = '';
 		try {
-			await saveReaderCameras(reading);
-			await refresh(getReaderCameras());
+			await saveReaderCameras({ kind, cameras: reading });
+			await refresh(getReaderCameras(kind));
 			chosen = undefined;
 		} catch (cause) {
 			error = errorMessage(cause, 'Could not save settings.');
@@ -55,7 +55,7 @@
 				{#each cameras as camera (camera.id)}
 					<Field.Field orientation="horizontal" data-disabled={pending}>
 						<Field.Content>
-							<Field.Label for={`reader-${camera.id}`}>{camera.label}</Field.Label>
+							<Field.Label for={`reader-${camera.id}`}>{camera.name}</Field.Label>
 						</Field.Content>
 						<Switch
 							id={`reader-${camera.id}`}

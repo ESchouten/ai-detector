@@ -129,20 +129,8 @@ test('camera check waits for a keyframe even when the stream starts with undecod
 	});
 	const cache = new CameraChecks(path.join(dir, 'checks'));
 	const result = await cache.check(address, ffmpeg);
-	const picture = await readFile(cache.file(result.checkId, 'picture.jpg')!);
+	const picture = await readFile(cache.picture(result.checkId)!);
 	assert.equal(picture.subarray(0, 2).toString('hex'), 'ffd8');
-	const { stdout } = await execute(ffmpeg, [
-		'-v',
-		'error',
-		'-i',
-		cache.file(result.checkId, 'recording.mp4')!,
-		'-map',
-		'0:v:0',
-		'-f',
-		'framemd5',
-		'-'
-	]);
-	assert.equal(stdout.split('\n').filter((line) => line && !line.startsWith('#')).length, 24);
 });
 
 test('discovery ignores malformed replies, decodes names, deduplicates devices and accepts scopes with XML attributes', () => {
@@ -200,7 +188,7 @@ test('real ONVIF SOAP exchange resolves the selected NVR channel through the SDK
 		profileToken: 'yard'
 	});
 	assert.equal(result.source, 'rtsp://farm:secret@camera/yard');
-	assert.deepEqual(result.connection, { address: `${address}/`, profileToken: 'yard' });
+	assert.deepEqual(result.onvif, { address: `${address}/`, profile: 'yard' });
 	assert.deepEqual(result.profiles, [
 		{ token: 'pen', name: 'Calving pen' },
 		{ token: 'yard', name: 'Yard' }
@@ -276,7 +264,7 @@ test(
 		const handshakeCount = requests.length;
 		const resolvedFirst = await resolveCameraStream({ ...input, streamUri: first.source });
 		await assert.rejects(cache.check(resolvedFirst.source, ffmpeg), CameraConnectionError);
-		assert.equal(requests.length, handshakeCount, 'recording uses the resolved stream directly');
+		assert.equal(requests.length, handshakeCount, 'the check uses the resolved stream directly');
 		assert.deepEqual(await readdir(path.join(dir, 'checks')), []);
 
 		const selected = await resolveCameraStream({ ...input, profileToken: first.profiles[1].token });
@@ -286,12 +274,12 @@ test(
 		const check = await cache.check(resolvedSelected.source, ffmpeg);
 		cache.assert(check.checkId, selected.source);
 		assert.equal(requests.length, selectedHandshakes);
-		assert.ok(cache.file(check.checkId, 'picture.jpg'));
+		assert.ok(cache.picture(check.checkId));
 	}
 );
 
 test(
-	'a real stream produces a playable setup recording and an opaque, expiring camera check',
+	'a real stream gives a picture and an opaque, expiring camera check',
 	{ timeout: 15000 },
 	async (t) => {
 		assert.ok(ffmpeg, 'ffmpeg-static must provide the release platform binary');
@@ -307,14 +295,12 @@ test(
 		cache.assert(result.checkId, result.source);
 		assert.throws(() => cache.assert(result.checkId, 'rtsp://changed'), /camera address changed/);
 		assert.ok(!result.previewUrl.includes(address));
-		const recording = cache.file(result.checkId, 'recording.mp4');
-		const picture = cache.file(result.checkId, 'picture.jpg');
-		assert.ok(recording && picture);
-		await execute(ffmpeg, ['-v', 'error', '-i', recording, '-f', 'null', '-']);
+		const picture = cache.picture(result.checkId);
+		assert.ok(picture);
 		assert.equal((await readFile(picture)).subarray(0, 2).toString('hex'), 'ffd8');
 		now += 15 * 60 * 1000;
 		assert.throws(() => cache.assert(result.checkId, result.source), /expired/);
-		assert.equal(cache.file(result.checkId, 'picture.jpg'), null);
+		assert.equal(cache.picture(result.checkId), null);
 		await cache.check(`${address}/camera`, ffmpeg);
 		assert.deepEqual(
 			(await readdir(path.join(dir, 'checks'))).filter((id) => id === result.checkId),
@@ -324,7 +310,7 @@ test(
 );
 
 test(
-	'failed or cancelled checks leave no partial recording and let the waiting check run',
+	'failed or cancelled checks leave nothing behind and let the waiting check run',
 	{ timeout: 10000 },
 	async (t) => {
 		assert.ok(ffmpeg);
@@ -588,7 +574,7 @@ const connection: CheckedConnection = {
 		{ token: 'first', name: 'Entrance' },
 		{ token: 'second', name: 'Yard' }
 	],
-	connection: { address: 'http://camera.test/onvif', profileToken: 'first' },
+	onvif: { address: 'http://camera.test/onvif', profile: 'first' },
 	check: {
 		source,
 		checkId: 'checked-camera',

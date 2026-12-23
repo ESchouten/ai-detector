@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from aidetector.adapters.individuals.views import in_picture, on_floor
+from aidetector.individuals.views import in_picture, on_floor
 
 # How large its cows are, in metres, and how high their middles.
 SIZE = 1.6

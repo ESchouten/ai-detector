@@ -3,7 +3,7 @@ from threading import Event
 
 from aidetector.adapters.http import send_request
 from aidetector.application.ports import DeliveryError
-from aidetector.configuration import HealthcheckConfig
+from aidetector.configuration.services import HealthcheckConfig
 
 logger = logging.getLogger(__name__)
 

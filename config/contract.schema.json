@@ -351,7 +351,7 @@
     },
     "EventMetadata": {
       "additionalProperties": false,
-      "description": "metadata.json: an event as the detector recorded it, once.",
+      "description": "An event as the detector tells it: metadata.json of its recording, and\nwhat a webhook is sent.",
       "properties": {
         "timestamp": {
           "title": "Timestamp",
@@ -370,10 +370,10 @@
           "default": null,
           "title": "Event Id"
         },
-        "camera": {
+        "detector": {
           "anyOf": [
             {
-              "pattern": "^[a-f0-9]{12}$",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
               "type": "string"
             },
             {
@@ -381,7 +381,21 @@
             }
           ],
           "default": null,
-          "description": "The camera's ID, as in the logs; never its address.",
+          "description": "None in a recording of version 1.0 and before.",
+          "title": "Detector"
+        },
+        "camera": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None in a recording of before version 1.0.",
           "title": "Camera"
         },
         "validated": {
@@ -516,7 +530,7 @@
     },
     "ExitsFile": {
       "additionalProperties": false,
-      "description": "exits.json: per camera address and place, how far finding its exit is.\nThe web application takes one out to have it found again.",
+      "description": "exits.json: per camera and place, how far finding its exit is.\nThe web application takes one out to have it found again.",
       "properties": {
         "version": {
           "const": 1,
@@ -525,13 +539,15 @@
           "type": "integer"
         },
         "exits": {
-          "additionalProperties": {
-            "additionalProperties": {
-              "$ref": "#/$defs/Finding"
-            },
-            "type": "object"
-          },
           "default": {},
+          "patternProperties": {
+            "^[a-z0-9][a-z0-9-]{0,31}$": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Finding"
+              },
+              "type": "object"
+            }
+          },
           "title": "Exits",
           "type": "object"
         }
@@ -620,11 +636,11 @@
     },
     "FloorMap": {
       "additionalProperties": false,
-      "description": "A floor that some cameras of one detector see, from above.",
+      "description": "A floor that some cameras see, from above.",
       "properties": {
         "cameras": {
           "patternProperties": {
-            "^[a-f0-9]{64}$": {
+            "^[a-z0-9][a-z0-9-]{0,31}$": {
               "$ref": "#/$defs/CameraView"
             }
           },
@@ -677,7 +693,7 @@
           "type": "string"
         },
         "by": {
-          "description": "Who gave it: a `person`, or an identity provider by its name, such as\n`agrigate`, or a reader by its name, such as `ear-tag`.",
+          "description": "Who gave it: a `person`, or an outside system by its name, such as\n`agrigate`, or a reader by its name, such as `ear-tag`.",
           "title": "By",
           "type": "string"
         },
@@ -715,6 +731,43 @@
       "title": "GraySeen",
       "type": "object"
     },
+    "Happened": {
+      "additionalProperties": false,
+      "description": "To the detector: what happened at the places of an outside system,\noldest first, also what did before the detector started.",
+      "properties": {
+        "type": {
+          "const": "happened",
+          "default": "happened",
+          "title": "Type",
+          "type": "string"
+        },
+        "provider": {
+          "const": "agrigate",
+          "title": "Provider",
+          "type": "string"
+        },
+        "kind": {
+          "description": "The kind of individual the names are for.",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+          "title": "Kind",
+          "type": "string"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/PlaceEvent"
+          },
+          "title": "Events",
+          "type": "array"
+        }
+      },
+      "required": [
+        "provider",
+        "kind",
+        "events"
+      ],
+      "title": "Happened",
+      "type": "object"
+    },
     "IndividualMetadata": {
       "additionalProperties": false,
       "description": "A tracked object of the event and the named individuals it resembles most.",
@@ -723,12 +776,20 @@
           "title": "Track",
           "type": "integer"
         },
+        "kind": {
+          "default": "cow",
+          "description": "The kind of individual it is, by its ID in the settings. A recording of\nwhen there was only one leaves it out.",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+          "title": "Kind",
+          "type": "string"
+        },
         "label": {
+          "description": "The class it was tracked as.",
           "title": "Label",
           "type": "string"
         },
         "sighting": {
-          "description": "The one under individuals/sightings/ that holds this track's pictures.",
+          "description": "The one under individuals/<kind>/sightings/ that holds this track's\npictures.",
           "pattern": "^[a-f0-9]{32}$",
           "title": "Sighting",
           "type": "string"
@@ -763,12 +824,82 @@
       "title": "IndividualMetadata",
       "type": "object"
     },
+    "Known": {
+      "additionalProperties": false,
+      "description": "To the detector: every individual of a kind that an outside system\nknows, instead of those it knew before. From then on a name that a reader\nreads counts only when one of them carries it.",
+      "properties": {
+        "type": {
+          "const": "known",
+          "default": "known",
+          "title": "Type",
+          "type": "string"
+        },
+        "provider": {
+          "const": "agrigate",
+          "title": "Provider",
+          "type": "string"
+        },
+        "kind": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+          "title": "Kind",
+          "type": "string"
+        },
+        "individuals": {
+          "items": {
+            "$ref": "#/$defs/KnownIndividual"
+          },
+          "title": "Individuals",
+          "type": "array"
+        }
+      },
+      "required": [
+        "provider",
+        "kind",
+        "individuals"
+      ],
+      "title": "Known",
+      "type": "object"
+    },
+    "KnownIndividual": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "numbers": {
+          "description": "Numbers it carries on itself, as they are read.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Numbers",
+          "type": "array"
+        },
+        "long_numbers": {
+          "description": "Numbers it carries of which only the end is large enough to read.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Long Numbers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "numbers",
+        "long_numbers"
+      ],
+      "title": "KnownIndividual",
+      "type": "object"
+    },
     "LastSeen": {
       "additionalProperties": false,
       "description": "Where and when someone was last seen under a name.",
       "properties": {
         "camera": {
-          "pattern": "^[a-f0-9]{12}$",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
           "title": "Camera",
           "type": "string"
         },
@@ -871,7 +1002,7 @@
           ],
           "title": "Confidence"
         },
-        "trackId": {
+        "track_id": {
           "anyOf": [
             {
               "type": "integer"
@@ -880,7 +1011,7 @@
               "type": "null"
             }
           ],
-          "title": "Trackid"
+          "title": "Track Id"
         },
         "outline": {
           "description": "Points around it, when the model segments and it is followed.",
@@ -918,11 +1049,36 @@
         "y2",
         "label",
         "confidence",
-        "trackId",
+        "track_id",
         "outline",
         "identity"
       ],
       "title": "LiveBox",
+      "type": "object"
+    },
+    "LiveCameras": {
+      "additionalProperties": false,
+      "description": "From the detector: the cameras it reads itself from now on, and so can\ngive pictures of. Some cameras allow no second connection.",
+      "properties": {
+        "type": {
+          "const": "cameras",
+          "default": "cameras",
+          "title": "Type",
+          "type": "string"
+        },
+        "cameras": {
+          "items": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+            "type": "string"
+          },
+          "title": "Cameras",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cameras"
+      ],
+      "title": "LiveCameras",
       "type": "object"
     },
     "LiveCandidate": {
@@ -946,31 +1102,28 @@
     },
     "LiveFrame": {
       "additionalProperties": false,
-      "description": "frames/<source key>.<detector>.json: what one detector found in one\npicture of a camera.",
+      "description": "From the detector: what one of its detectors found in the newest\npicture of a camera someone watches.",
       "properties": {
-        "version": {
-          "const": 1,
-          "default": 1,
-          "title": "Version",
-          "type": "integer"
-        },
-        "runId": {
-          "title": "Runid",
+        "type": {
+          "const": "frame",
+          "default": "frame",
+          "title": "Type",
           "type": "string"
         },
-        "sourceKey": {
-          "pattern": "^[a-f0-9]{64}$",
-          "title": "Sourcekey",
+        "camera": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+          "title": "Camera",
           "type": "string"
         },
-        "ruleId": {
-          "title": "Ruleid",
+        "detector": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+          "title": "Detector",
           "type": "string"
         },
-        "publishedAt": {
-          "format": "date-time",
-          "title": "Publishedat",
-          "type": "string"
+        "valid_for": {
+          "description": "For how many seconds this says what is there, when nothing newer comes.",
+          "title": "Valid For",
+          "type": "number"
         },
         "image": {
           "$ref": "#/$defs/LiveImage"
@@ -984,10 +1137,9 @@
         }
       },
       "required": [
-        "runId",
-        "sourceKey",
-        "ruleId",
-        "publishedAt",
+        "camera",
+        "detector",
+        "valid_for",
         "image",
         "boxes"
       ],
@@ -998,6 +1150,12 @@
       "additionalProperties": false,
       "description": "Who a tracked box is, once its pictures were saved as a sighting.",
       "properties": {
+        "kind": {
+          "description": "The kind of individual it is, by its ID in the settings.",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+          "title": "Kind",
+          "type": "string"
+        },
         "sighting": {
           "pattern": "^[a-f0-9]{32}$",
           "title": "Sighting",
@@ -1025,6 +1183,7 @@
         }
       },
       "required": [
+        "kind",
         "sighting",
         "name",
         "candidates"
@@ -1053,63 +1212,32 @@
       "title": "LiveImage",
       "type": "object"
     },
-    "LiveLease": {
+    "LivePicture": {
       "additionalProperties": false,
-      "description": "leases/<source key>.json: until when someone looks at a camera. Only the\nweb application writes it.",
+      "description": "From the detector: the newest picture of a camera someone watches.",
       "properties": {
-        "version": {
-          "const": 1,
-          "default": 1,
-          "title": "Version",
-          "type": "integer"
+        "type": {
+          "const": "picture",
+          "default": "picture",
+          "title": "Type",
+          "type": "string"
         },
-        "expiresAt": {
-          "description": "In seconds since 1970.",
-          "title": "Expiresat",
-          "type": "number"
+        "camera": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+          "title": "Camera",
+          "type": "string"
+        },
+        "jpeg": {
+          "description": "The JPEG file in Base64.",
+          "title": "Jpeg",
+          "type": "string"
         }
       },
       "required": [
-        "expiresAt"
+        "camera",
+        "jpeg"
       ],
-      "title": "LiveLease",
-      "type": "object"
-    },
-    "LiveSession": {
-      "additionalProperties": false,
-      "description": "session.json: the running detector, which writes it every second.",
-      "properties": {
-        "version": {
-          "const": 1,
-          "default": 1,
-          "title": "Version",
-          "type": "integer"
-        },
-        "runId": {
-          "title": "Runid",
-          "type": "string"
-        },
-        "updatedAt": {
-          "format": "date-time",
-          "title": "Updatedat",
-          "type": "string"
-        },
-        "pictures": {
-          "default": [],
-          "description": "The cameras whose pictures the detector shows: those it reads itself.",
-          "items": {
-            "pattern": "^[a-f0-9]{64}$",
-            "type": "string"
-          },
-          "title": "Pictures",
-          "type": "array"
-        }
-      },
-      "required": [
-        "runId",
-        "updatedAt"
-      ],
-      "title": "LiveSession",
+      "title": "LivePicture",
       "type": "object"
     },
     "ManualReview": {
@@ -1153,10 +1281,12 @@
           "type": "integer"
         },
         "maps": {
-          "additionalProperties": {
-            "$ref": "#/$defs/FloorMap"
-          },
           "default": {},
+          "patternProperties": {
+            "^[a-z0-9][a-z0-9-]{0,31}$": {
+              "$ref": "#/$defs/FloorMap"
+            }
+          },
           "title": "Maps",
           "type": "object"
         }
@@ -1220,9 +1350,57 @@
       "title": "NamesFile",
       "type": "object"
     },
+    "PlaceEvent": {
+      "additionalProperties": false,
+      "description": "What happened at a place where another system knows who is there, such\nas a milking robot. Whom it refused leaves it at once.",
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "place": {
+          "description": "Its name, as the `exits` of a camera have it.",
+          "title": "Place",
+          "type": "string"
+        },
+        "what": {
+          "enum": [
+            "identified",
+            "visit_started",
+            "visit_ended",
+            "refused"
+          ],
+          "title": "What",
+          "type": "string"
+        },
+        "individual": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The name the system has for it; None when it did not say.",
+          "title": "Individual"
+        }
+      },
+      "required": [
+        "at",
+        "place",
+        "what",
+        "individual"
+      ],
+      "title": "PlaceEvent",
+      "type": "object"
+    },
     "PlacesFile": {
       "additionalProperties": false,
-      "description": "places.json: per camera address and place, how its naming goes now.",
+      "description": "places.json: per camera and place, how its naming goes now.",
       "properties": {
         "version": {
           "const": 1,
@@ -1231,13 +1409,15 @@
           "type": "integer"
         },
         "places": {
-          "additionalProperties": {
-            "additionalProperties": {
-              "$ref": "#/$defs/Tally"
-            },
-            "type": "object"
-          },
           "default": {},
+          "patternProperties": {
+            "^[a-z0-9][a-z0-9-]{0,31}$": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Tally"
+              },
+              "type": "object"
+            }
+          },
           "title": "Places",
           "type": "object"
         }
@@ -1407,7 +1587,7 @@
         "cameras": {
           "default": {},
           "patternProperties": {
-            "^[a-f0-9]{12}$": {
+            "^[a-z0-9][a-z0-9-]{0,31}$": {
               "$ref": "#/$defs/CameraSeen"
             }
           },
@@ -1450,7 +1630,7 @@
           "type": "string"
         },
         "camera": {
-          "pattern": "^[a-f0-9]{12}$",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
           "title": "Camera",
           "type": "string"
         },
@@ -1524,13 +1704,13 @@
     },
     "StatusRecord": {
       "additionalProperties": false,
-      "description": "A line of the detector's output after `STATUS_PREFIX`.",
+      "description": "From the detector: how far it is, and what goes well or wrong. What\npeople read of it is up to the application.",
       "properties": {
-        "version": {
-          "const": 1,
-          "default": 1,
-          "title": "Version",
-          "type": "integer"
+        "type": {
+          "const": "status",
+          "default": "status",
+          "title": "Type",
+          "type": "string"
         },
         "event": {
           "enum": [
@@ -1559,10 +1739,10 @@
           "title": "At",
           "type": "string"
         },
-        "sourceKey": {
+        "camera": {
           "anyOf": [
             {
-              "pattern": "^[a-f0-9]{64}$",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
               "type": "string"
             },
             {
@@ -1570,11 +1750,28 @@
             }
           ],
           "default": null,
-          "title": "Sourcekey"
+          "title": "Camera"
         },
-        "message": {
+        "reason": {
           "anyOf": [
             {
+              "enum": [
+                "checking_hardware",
+                "loading_hardware",
+                "downloading_model",
+                "converting_model",
+                "building_engine",
+                "opening_model",
+                "model_refused",
+                "model_untrusted",
+                "model_unreachable",
+                "model_missing",
+                "no_directml",
+                "no_downloaded_acceleration",
+                "no_acceleration",
+                "unreachable",
+                "disconnected"
+              ],
               "type": "string"
             },
             {
@@ -1582,12 +1779,11 @@
             }
           ],
           "default": null,
-          "title": "Message"
+          "title": "Reason"
         },
-        "ruleId": {
+        "detail": {
           "anyOf": [
             {
-              "pattern": "^detector-[1-9]\\d*$",
               "type": "string"
             },
             {
@@ -1595,12 +1791,13 @@
             }
           ],
           "default": null,
-          "title": "Ruleid"
+          "description": "What has a name in every language: what runs a model, or an HTTP status.",
+          "title": "Detail"
         },
-        "destinationId": {
+        "detector": {
           "anyOf": [
             {
-              "pattern": "^(?:disk|telegram|webhook)-[1-9]\\d*$",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
               "type": "string"
             },
             {
@@ -1608,7 +1805,20 @@
             }
           ],
           "default": null,
-          "title": "Destinationid"
+          "title": "Detector"
+        },
+        "destination": {
+          "anyOf": [
+            {
+              "pattern": "^(?:alarm|(?:disk|telegram|webhook)-[1-9]\\d*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Destination"
         }
       },
       "required": [
@@ -1616,6 +1826,20 @@
         "at"
       ],
       "title": "StatusRecord",
+      "type": "object"
+    },
+    "Stop": {
+      "additionalProperties": false,
+      "description": "To the detector: finish what was seen, deliver it, and stop.",
+      "properties": {
+        "type": {
+          "const": "stop",
+          "default": "stop",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "Stop",
       "type": "object"
     },
     "SuspectSighting": {
@@ -1663,6 +1887,42 @@
       ],
       "title": "Tally",
       "type": "object"
+    },
+    "Watch": {
+      "additionalProperties": false,
+      "description": "To the detector: what someone looks at from now on, and nothing else.",
+      "properties": {
+        "type": {
+          "const": "watch",
+          "default": "watch",
+          "title": "Type",
+          "type": "string"
+        },
+        "pictures": {
+          "description": "The cameras whose pictures are shown.",
+          "items": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+            "type": "string"
+          },
+          "title": "Pictures",
+          "type": "array"
+        },
+        "frames": {
+          "description": "The cameras of which is shown what was found.",
+          "items": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+            "type": "string"
+          },
+          "title": "Frames",
+          "type": "array"
+        }
+      },
+      "required": [
+        "pictures",
+        "frames"
+      ],
+      "title": "Watch",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -1698,17 +1958,29 @@
     "reads": {
       "$ref": "#/$defs/ReadsFile"
     },
-    "session": {
-      "$ref": "#/$defs/LiveSession"
+    "status": {
+      "$ref": "#/$defs/StatusRecord"
+    },
+    "cameras": {
+      "$ref": "#/$defs/LiveCameras"
+    },
+    "picture": {
+      "$ref": "#/$defs/LivePicture"
     },
     "frame": {
       "$ref": "#/$defs/LiveFrame"
     },
-    "lease": {
-      "$ref": "#/$defs/LiveLease"
+    "stop": {
+      "$ref": "#/$defs/Stop"
     },
-    "status": {
-      "$ref": "#/$defs/StatusRecord"
+    "watch": {
+      "$ref": "#/$defs/Watch"
+    },
+    "happened": {
+      "$ref": "#/$defs/Happened"
+    },
+    "known": {
+      "$ref": "#/$defs/Known"
     }
   },
   "required": [
@@ -1722,10 +1994,14 @@
     "maps",
     "sighting",
     "reads",
-    "session",
+    "status",
+    "cameras",
+    "picture",
     "frame",
-    "lease",
-    "status"
+    "stop",
+    "watch",
+    "happened",
+    "known"
   ],
   "title": "Contract",
   "type": "object"

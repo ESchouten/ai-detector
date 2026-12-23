@@ -1,13 +1,18 @@
 <script lang="ts" module>
 	import { resolve } from '$app/paths';
-	import type { LiveBox } from '$lib/generated/contract.js';
-	import { CameraOverlays } from '$lib/camera-pictures';
-	/** The boxes the detector draws now, for every component that shows a camera. */
-	export const overlays = new CameraOverlays(() => resolve('/cameras/live'));
+	import type { LiveBox, LiveFrame } from '$lib/generated/contract.js';
+	import { LiveStream } from '$lib/live-stream';
+	/** What the cameras show now and what is found there, for every component that shows it. */
+	export const live = new LiveStream(async (query, signal) => {
+		const response = await fetch(`${resolve('/cameras/live')}?${query}`, { signal });
+		if (!response.ok || !response.body)
+			throw new Error(/* @wc-ignore */ 'The live view is unavailable.');
+		return response.body;
+	});
 </script>
 
 <script lang="ts">
-	import { detectionBoxLabel, type CameraOverlayFrame } from '$lib/live-preview';
+	import { detectionBoxLabel } from '$lib/live-boxes';
 	import DetectionBoxes from './detection-boxes.svelte';
 	import IdentityPills from './identity-pills.svelte';
 	let {
@@ -26,11 +31,11 @@
 		/** The sighting being named; its outline stands out. */
 		selected?: string;
 	} = $props();
-	let frames = $state<CameraOverlayFrame[]>([]);
+	let frames = $state.raw<LiveFrame[]>([]);
 	let width = $state(0);
 	let height = $state(0);
 	$effect(() =>
-		overlays.subscribe(id, (value) => {
+		live.onFrames(id, (value) => {
 			frames = value;
 		})
 	);
@@ -41,12 +46,12 @@
 	bind:clientWidth={width}
 	bind:clientHeight={height}
 >
-	{#each frames as frame (frame.ruleId)}
+	{#each frames as frame (frame.detector)}
 		{#if frame.boxes.length}
 			<div
 				class="absolute inset-0"
 				role={onselect ? 'group' : 'img'}
-				aria-label={`${label} · ${frame.ruleLabel}: ${frame.boxes.map(detectionBoxLabel).join('; ')}`}
+				aria-label={`${label}: ${frame.boxes.map(detectionBoxLabel).join('; ')}`}
 			>
 				<DetectionBoxes {frame} {width} {height} />
 				<IdentityPills

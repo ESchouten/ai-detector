@@ -6,7 +6,6 @@ import {
 	type TelegramPairingSession,
 	type TelegramPairingState
 } from '../src/lib/telegram-pairing.ts';
-import { recipientDetectorLabels } from '../src/lib/alert-recipients.ts';
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 const session = (id: string): TelegramPairingSession => ({
@@ -15,24 +14,6 @@ const session = (id: string): TelegramPairingSession => ({
 	url: 'https://t.me/farm_bot?start=fixture',
 	expiresAt: Date.now() + 300000,
 	qrDataUrl: 'data:image/png;base64,fixture'
-});
-
-test('recipient selections distinguish detectors that watch the same cameras', () => {
-	const recipient = { label: 'Phone', token: 'token', chat: 'chat' };
-	const detectors = [
-		{
-			meta: { label: 'Calving' },
-			detector: { detection: { source: ['barn', 'yard'] }, exporters: { telegram: [recipient] } }
-		},
-		{ meta: { label: 'Mounting' }, detector: { detection: { source: ['barn'] } } },
-		{
-			meta: { label: 'Gate' },
-			detector: { detection: { source: ['gate'] }, exporters: { telegram: [recipient] } }
-		}
-	];
-	const original = structuredClone(detectors);
-	assert.deepEqual(recipientDetectorLabels(detectors, recipient), ['Calving', 'Gate']);
-	assert.deepEqual(detectors, original);
 });
 
 test('abandoning a pending begin cancels its eventual server session without updating the screen', async (t) => {

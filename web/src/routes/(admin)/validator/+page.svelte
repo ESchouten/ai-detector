@@ -5,11 +5,9 @@
 	import * as Empty from '$lib/components/ui/empty';
 	import LinkRows from '$lib/components/link-rows.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
-	import { getLlmConnections } from '$lib/remote/llm.remote';
+	import { getConnections } from '$lib/remote/ai-connections.remote';
 	import { getDetectors } from '$lib/remote/detector.remote';
-	const [connections, detectors] = $derived(
-		await Promise.all([getLlmConnections(), getDetectors()])
-	);
+	const [connections, detectors] = $derived(await Promise.all([getConnections(), getDetectors()]));
 </script>
 
 <section class="page-narrow">
@@ -28,14 +26,16 @@
 	</PageHeader>
 	{#if connections.length}
 		<LinkRows
-			items={connections.map((connection) => {
-				const assigned = detectors.filter(({ meta }) => meta.llmConnection === connection.label);
+			items={connections.map(({ id, name }) => {
+				const assigned = detectors.filter(({ vlm }) =>
+					vlm.some(({ connection }) => connection === id)
+				);
 				return {
-					title: connection.label,
-					href: resolve(`/validator/add?label=${encodeURIComponent(connection.label)}`),
+					title: name,
+					href: resolve(`/validator/add?id=${id}`),
 					icon: Sparkles,
 					description: assigned.length
-						? `Checks ${assigned.map(({ meta }) => meta.label).join(', ')}`
+						? `Checks ${assigned.map(({ name }) => name).join(', ')}`
 						: 'Not used by a detector yet'
 				};
 			})}

@@ -10,7 +10,7 @@ At the default `INFO` level each detector logs a summary every thirty seconds: f
 
 Every thirty seconds each camera logs decoded frames per second, average read time and average resize and publication time. Read time includes waiting for the camera or network; it is not CPU decoding time. None of these lines measures how old an image was inside the camera's buffer, or delay in the browser.
 
-Detectors that share a source and a frame width share one resize per decoded frame, with identical pixels.
+Detectors that share a camera and a frame width share one resize per decoded frame, with identical pixels.
 
 To compare Windows ML with CUDA, use the same model, cameras, `detection.interval`, `imgsz` and open previews, and compare the detector process's steady-state CPU use and processed frames per second after preparation. The ONNX startup log lists the session's providers, the device that prepares image tensors and whether I/O binding is active. A CPU provider in that list does not prove the model runs on the CPU, and a GPU provider does not prove every operation runs on the GPU; use ONNX Runtime profiling for that.
 

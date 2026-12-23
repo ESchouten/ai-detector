@@ -1,5 +1,8 @@
-from dataclasses import dataclass, replace
-from typing import Literal, overload
+"""The pictures and videos of an event that its destinations and checks use."""
+
+from collections.abc import Callable, Hashable
+from dataclasses import dataclass
+from typing import Any
 from weakref import ReferenceType, ref
 
 from aidetector.adapters.media.images import (
@@ -10,29 +13,8 @@ from aidetector.adapters.media.images import (
     observation_image,
 )
 from aidetector.adapters.media.video import encode_video
-from aidetector.configuration import MediaConfig
-from aidetector.domain.models import DetectionEvent, Individual
-
-ImageKind = Literal["original", "annotated", "crop"]
-
-
-@dataclass(frozen=True)
-class _ImageKey:
-    kind: ImageKind
-    max_bytes: int | None
-    crop_padding: float | None
-    annotate_crop: bool | None
-    individuals: tuple[Individual, ...]
-
-
-@dataclass(frozen=True)
-class _VideoKey:
-    width: int | None
-    crf: int
-    padding: float
-    plot: bool
-    max_bytes: int | None
-    individuals: tuple[Individual, ...]
+from aidetector.configuration.detectors import MediaConfig
+from aidetector.domain.models import DetectionEvent, Individual, Pixels
 
 
 @dataclass(frozen=True)
@@ -43,86 +25,71 @@ class Attachment:
     content_type: str
 
 
+def _jpeg(image: Pixels, data_max: int | None) -> bytes:
+    return encode_jpeg(image) if data_max is None else compress_jpeg(image, data_max)
+
+
 class EventMedia:
-    """Cache requested encodings for one event in an ordered delivery worker."""
+    """Makes each of them once for the event that a delivery worker is busy
+    with. What is drawn on also shows the individuals, by name where they were."""
 
     def __init__(self):
         self._event: ReferenceType[DetectionEvent] | None = None
-        self._images: dict[_ImageKey, bytes | None] = {}
-        self._videos: dict[_VideoKey, bytes] = {}
+        self._made: dict[Hashable, Any] = {}
 
-    def _use(self, event: DetectionEvent) -> None:
+    def _of(self, event: DetectionEvent) -> dict[Hashable, Any]:
+        """What was made of the event, for as long as there is the event."""
         if self._event is None or self._event() is not event:
-            images, videos = self._images, self._videos
+            made: dict[Hashable, Any] = {}
+            self._event, self._made = ref(event, lambda _: made.clear()), made
+        return self._made
 
-            def clear_encodings(_: object = None) -> None:
-                images.clear()
-                videos.clear()
+    def _once[T](
+        self, event: DetectionEvent, key: Hashable, make: Callable[[], T]
+    ) -> T:
+        made = self._of(event)
+        if key not in made:
+            made[key] = make()
+        return made[key]
 
-            clear_encodings()
-            # Encodings live with the event; the cache never owns its raw frames.
-            self._event = ref(event, clear_encodings)
-
-    @overload
-    def image(
-        self,
-        event: DetectionEvent,
-        kind: Literal["original", "annotated"],
-        padding: float = 0.1,
-        data_max: int | None = None,
-        plot_crop: bool = True,
-        individuals: tuple[Individual, ...] = (),
-    ) -> bytes: ...
-
-    @overload
-    def image(
-        self,
-        event: DetectionEvent,
-        kind: Literal["crop"],
-        padding: float = 0.1,
-        data_max: int | None = None,
-        plot_crop: bool = True,
-        individuals: tuple[Individual, ...] = (),
-    ) -> bytes | None: ...
-
-    def image(
-        self,
-        event: DetectionEvent,
-        kind: ImageKind,
-        padding: float = 0.1,
-        data_max: int | None = None,
-        plot_crop: bool = True,
-        individuals: tuple[Individual, ...] = (),
-    ) -> bytes | None:
-        """An encoded picture of the event's best observation. One that is
-        drawn on also shows the individuals, each by name where it was."""
-        self._use(event)
-        key = _ImageKey(
-            kind,
-            data_max,
-            crop_padding=padding if kind == "crop" else None,
-            annotate_crop=plot_crop if kind == "crop" else None,
-            individuals=individuals
-            if kind == "annotated" or (kind == "crop" and plot_crop)
-            else (),
+    def original(self, event: DetectionEvent, data_max: int | None = None) -> bytes:
+        """The event's best picture, in at most `data_max` bytes."""
+        return self._once(
+            event,
+            ("original", data_max),
+            lambda: _jpeg(observation_image(event.best), data_max),
         )
-        if key not in self._images:
-            best = event.best
-            if kind == "original":
-                image = observation_image(best)
-            elif kind == "annotated":
-                image = draw_boxes(best, individuals=individuals)
-            else:
-                image = crop_observation(
-                    best, padding=padding, plot=plot_crop, individuals=individuals
-                )
-            if image is None:
-                self._images[key] = None
-            elif data_max is None:
-                self._images[key] = encode_jpeg(image)
-            else:
-                self._images[key] = compress_jpeg(image, data_max)
-        return self._images[key]
+
+    def annotated(
+        self,
+        event: DetectionEvent,
+        individuals: tuple[Individual, ...] = (),
+        data_max: int | None = None,
+    ) -> bytes:
+        """The best picture with its boxes."""
+        return self._once(
+            event,
+            ("annotated", individuals, data_max),
+            lambda: _jpeg(draw_boxes(event.best, individuals=individuals), data_max),
+        )
+
+    def crop(
+        self,
+        event: DetectionEvent,
+        padding: float,
+        individuals: tuple[Individual, ...] = (),
+        data_max: int | None = None,
+        plot: bool = True,
+    ) -> bytes | None:
+        """The part of the best picture around its boxes, if it has any."""
+
+        def make() -> bytes | None:
+            image = crop_observation(
+                event.best, padding=padding, plot=plot, individuals=individuals
+            )
+            return None if image is None else _jpeg(image, data_max)
+
+        return self._once(event, ("crop", padding, individuals, data_max, plot), make)
 
     def video(
         self,
@@ -130,84 +97,64 @@ class EventMedia:
         width: int | None,
         crf: int,
         padding: float,
+        individuals: tuple[Individual, ...] = (),
         data_max: int | None = None,
         plot: bool = True,
-        individuals: tuple[Individual, ...] = (),
     ) -> bytes:
-        """The event's video. One that is drawn on also shows the
-        individuals, each by name where it was."""
-        self._use(event)
-        key = _VideoKey(
-            width=width,
-            crf=crf,
-            padding=padding,
-            plot=plot,
-            max_bytes=data_max,
-            individuals=individuals if plot else (),
-        )
-        video = self._videos.get(key)
-        unrestricted = self._videos.get(replace(key, max_bytes=None))
-        if (
-            video is None
-            and data_max is not None
-            and unrestricted is not None
-            and len(unrestricted) <= data_max
-        ):
-            video = unrestricted
-            self._videos[key] = video
-        if video is None:
-            video = encode_video(
+        key = ("video", width, crf, padding, individuals, plot)
+        # The one without a limit does when it happens to be small enough.
+        whole = self._of(event).get((*key, None))
+        if whole is not None and (data_max is None or len(whole) <= data_max):
+            return whole
+        return self._once(
+            event,
+            (*key, data_max),
+            lambda: encode_video(
                 event.observations,
                 width=width,
                 crf=crf,
                 padding=padding,
                 data_max=data_max,
                 plot=plot,
-                individuals=key.individuals,
-            )
-            self._videos[key] = video
-        return video
+                individuals=individuals,
+            ),
+        )
 
     def attachments(
         self,
         event: DetectionEvent,
         config: MediaConfig,
+        individuals: tuple[Individual, ...],
         *,
         image_max: int | None = None,
         video_max: int | None = None,
-        individuals: tuple[Individual, ...] = (),
     ) -> list[Attachment]:
-        attachments: list[Attachment] = []
         timestamp = event.best.date.isoformat(timespec="milliseconds").replace(":", "-")
-        for kind, name, enabled in (
-            ("original", "image", config.include_image),
-            ("annotated", "photo", config.include_plot),
-            ("crop", "crop", config.include_crop),
-        ):
-            if enabled:
-                content = self.image(
-                    event,
-                    kind,
-                    config.crop_padding,
-                    image_max,
-                    individuals=individuals,
-                )
-                if content is not None:
-                    attachments.append(
-                        Attachment(
-                            name, f"{timestamp}_{name}.jpg", content, "image/jpeg"
-                        )
-                    )
+        padding = config.crop_padding
+        pictures = {
+            "image": self.original(event, image_max) if config.include_image else None,
+            "photo": self.annotated(event, individuals, image_max)
+            if config.include_plot
+            else None,
+            "crop": self.crop(event, padding, individuals, image_max)
+            if config.include_crop
+            else None,
+        }
+        attachments = [
+            Attachment(name, f"{timestamp}_{name}.jpg", content, "image/jpeg")
+            for name, content in pictures.items()
+            if content is not None
+        ]
         if config.include_video:
-            content = self.video(
+            video = self.video(
                 event,
-                width=config.video_width,
-                crf=config.video_crf,
-                padding=config.crop_padding,
-                data_max=video_max,
-                individuals=individuals,
+                config.video_width,
+                config.video_crf,
+                padding,
+                individuals,
+                video_max,
             )
             attachments.append(
-                Attachment("video", f"{timestamp}.mp4", content, "video/mp4")
+                Attachment("video", f"{timestamp}.mp4", video, "video/mp4")
             )
         return attachments

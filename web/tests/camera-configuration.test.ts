@@ -1,243 +1,110 @@
-import { addMonitoredCamera, settingsStore } from './support/configuration.ts';
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { readFile } from 'node:fs/promises';
+import { test, type TestContext } from 'node:test';
 import * as v from 'valibot';
+import { cameraInput } from '../src/lib/configuration.ts';
+import { setupStep } from '../src/lib/setup.ts';
+import { cameraId } from '../src/lib/server/configuration/cameras.ts';
 import { ConfigurationStore } from '../src/lib/server/configuration/store.ts';
-import { alertsInput } from '../src/lib/configuration.ts';
-import { writeJson } from '../src/lib/server/json-file.ts';
+import { addMonitoredCamera, detectorOn, settingsStore } from './support/configuration.ts';
 
-const first = 'rtsp://first.example.test/live';
-const second = 'rtsp://second.example.test/live';
+const source = 'rtsp://farmer:secret@camera.test/yard';
+const yard = {
+	name: 'Yard',
+	source,
+	onvif: { address: 'http://camera.test/onvif/device_service', profile: 'yard' }
+};
+const entrance = { name: 'Entrance', source: 'rtsp://camera.test/entrance' };
+const device = { mac: 'a4:14:37:0b:2c:9e' };
 
-test('legacy identities are stable across reads, persistence, rename and password change', async (t) => {
+async function fixture(t: TestContext) {
 	const { files, store } = await settingsStore(t);
-	await writeJson(files.config, { detectors: [{ detection: { source: first } }] });
-	const original = (await store.read()).app.streams[0].id;
-	assert.equal((await new ConfigurationStore(files).read()).app.streams[0].id, original);
-	await store.saveCamera({
-		id: original,
-		label: 'New name',
-		source: 'rtsp://user:changed@first.example.test/live'
-	});
-	const reopened = await new ConfigurationStore(files).read();
-	assert.equal(reopened.app.streams[0].id, original);
-	assert.deepEqual(reopened.config.detectors[0].detection.source, [
-		'rtsp://user:changed@first.example.test/live'
-	]);
-	assert.equal(JSON.parse(await readFile(files.app, 'utf8')).streams[0].id, original);
+	const { camera, detector } = await addMonitoredCamera(store, yard, 'general');
+	return { files, store, camera, detector };
+}
+
+test('setup resumes from saved settings and always connects cameras first', () => {
+	for (const requested of [null, 'cameras', 'detectors', 'finish', 'unknown'])
+		assert.equal(setupStep(requested, 0, 0), 'cameras');
+	assert.equal(setupStep(null, 2, 0), 'detectors');
+	assert.equal(setupStep(null, 2, 1), 'finish');
+	assert.equal(setupStep('cameras', 2, 1), 'cameras');
+	assert.equal(setupStep('detectors', 2, 1), 'detectors');
+	assert.equal(setupStep('finish', 2, 0), 'finish');
 });
 
-test('alerts belong to selected detectors without splitting cameras or changing other settings', async (t) => {
-	const { files, store } = await settingsStore(t);
-	await writeJson(files.config, {
-		detectors: [
-			{
-				detection: { source: [first, second], interval: 2 },
-				yolo: { model: 'calving.pt', confidence: 0.8 },
-				exporters: { disk: {}, webhook: { url: 'https://example.test/events' } }
-			},
-			{ detection: { source: [first] }, yolo: { model: 'mounting.pt' }, exporters: { disk: {} } }
-		]
+test('a camera keeps its ID, its detectors and its area at another address, not what was found there', async (t) => {
+	const { files, store, camera, detector } = await fixture(t);
+	assert.equal(camera, cameraId(source));
+	const area: [number, number][] = [
+		[0, 0],
+		[1, 0],
+		[1, 0.5]
+	];
+	const settings = (await store.read()).detectors[detector];
+	await store.saveDetector({
+		id: detector,
+		detector: { ...settings, cameras: { [camera]: { area } } }
 	});
-	await writeJson(files.app, { detectors: [{ label: 'Calving' }, { label: 'Mounting' }] });
+	await store.rememberCameraDevice(camera, source, device);
+	// What was learned at an address that is no longer the camera's says nothing.
+	await store.rememberCameraDevice(camera, 'rtsp://camera.test/old', { mac: 'other' });
+
+	await store.saveCamera({ id: camera, name: 'Main yard', source });
+	const reopened = new ConfigurationStore(files);
+	assert.deepEqual((await reopened.read()).cameras[camera], { ...yard, name: 'Main yard', device });
+
+	const moved = 'rtsp://farmer:new-password@camera.test/yard';
+	await store.saveCamera({ id: camera, name: 'Yard', source: moved, onvif: yard.onvif });
+	const after = await store.read();
+	assert.deepEqual(after.cameras, { [camera]: { ...yard, source: moved } });
+	assert.deepEqual(after.detectors[detector].cameras, { [camera]: { area } });
+	await store.saveCamera({ id: camera, name: 'Yard', source: moved, onvif: null });
+	assert.deepEqual((await store.read()).cameras[camera], { name: 'Yard', source: moved });
+
+	// Another camera at the address it left gets an ID of its own.
+	const added = await store.saveCamera({ name: 'New', source });
+	assert.notEqual(added, camera);
+	assert.match(added, /^[0-9a-f]{12}$/);
+	assert.equal(Object.keys((await store.read()).cameras).length, 2);
+});
+
+test('two cameras have neither the same address nor the same name', async (t) => {
+	const { store, camera } = await fixture(t);
+	const other = await store.saveCamera(entrance);
 	const before = await store.read();
-	await store.saveAlerts({
-		label: 'Phone',
-		token: 'token',
-		chat: 'chat',
-		detectorLabels: ['Calving'],
-		received: true
-	});
-	const saved = await store.read();
-	assert.equal(saved.config.detectors.length, 2);
-	assert.deepEqual(saved.app.detectors, before.app.detectors);
-	assert.deepEqual(saved.app.streams, before.app.streams);
-	assert.deepEqual(saved.config.detectors[0], {
-		...before.config.detectors[0],
-		exporters: {
-			...before.config.detectors[0].exporters,
-			telegram: [{ token: 'token', chat: 'chat' }]
-		}
-	});
-	assert.deepEqual(saved.config.detectors[1], before.config.detectors[1]);
+	for (const [input, message] of [
+		[{ name: 'Double', source }, /already saved/],
+		[{ id: other, name: 'Entrance', source }, /already saved/],
+		[{ id: other, ...entrance, name: 'Yard' }, /name already exists/],
+		[{ id: 'gone', name: 'Gone', source: '0' }, /no longer exists/]
+	] as const)
+		await assert.rejects(store.saveCamera(input), message);
+	assert.deepEqual(await store.read(), before);
+	assert.equal(camera in before.cameras, true);
 });
 
-test('recipient edits preserve per-detector delivery options and all camera assignments', async (t) => {
-	const { files, store } = await settingsStore(t);
-	const channel = { token: 'old', chat: 'old-chat', alert_every: 3, include_video: false };
-	const other = { token: 'other', chat: 'other-chat' };
-	await writeJson(files.config, {
-		detectors: [
-			{
-				detection: { source: [first, second] },
-				yolo: { model: 'calving.pt' },
-				exporters: { disk: {}, telegram: [channel, other] }
-			},
-			{
-				detection: { source: [first] },
-				yolo: { model: 'mounting.pt' },
-				exporters: { disk: {}, telegram: channel }
-			},
-			{ detection: { source: [second] }, exporters: { disk: {} } }
-		]
+test('removing a camera takes the detectors along that watched no other', async (t) => {
+	const { store, camera, detector } = await fixture(t);
+	const other = await store.saveCamera(entrance);
+	const both = await store.saveDetector({
+		detector: detectorOn([camera, other], { name: 'Both' })
 	});
-	await writeJson(files.app, {
-		detectors: [{ label: 'Calving' }, { label: 'Mounting' }, { label: 'Snapshots' }],
-		telegrams: [{ label: 'Phone', ...channel }]
-	});
-	const before = await store.read();
-	await store.saveAlerts({
-		original: 'Phone',
-		label: 'New phone',
-		token: 'new',
-		chat: 'new-chat',
-		detectorLabels: ['Calving', 'Snapshots'],
-		received: true
-	});
-	const saved = await store.read();
-	assert.deepEqual(saved.app.detectors, before.app.detectors);
-	assert.deepEqual(saved.app.streams, before.app.streams);
-	assert.deepEqual(
-		saved.config.detectors.map(({ detection, yolo, vlm }) => ({ detection, yolo, vlm })),
-		before.config.detectors.map(({ detection, yolo, vlm }) => ({ detection, yolo, vlm }))
-	);
-	assert.deepEqual(saved.config.detectors[0].exporters, {
-		...before.config.detectors[0].exporters,
-		telegram: [{ ...channel, token: 'new', chat: 'new-chat' }, other]
-	});
-	assert.deepEqual(saved.config.detectors[1].exporters, {
-		...before.config.detectors[1].exporters,
-		telegram: []
-	});
-	assert.deepEqual(saved.config.detectors[2].exporters, {
-		...before.config.detectors[2].exporters,
-		telegram: [{ token: 'new', chat: 'new-chat' }]
-	});
+	await store.removeCamera(camera);
+	const { cameras, detectors } = await store.read();
+	assert.deepEqual(Object.keys(cameras), [other]);
+	assert.equal(detector in detectors, false);
+	assert.deepEqual(detectors[both].cameras, { [other]: {} });
+	await assert.rejects(store.removeCamera(camera), /no longer exists/);
 });
 
-test('renaming an unchanged recipient leaves config.json byte-for-byte unchanged', async (t) => {
-	const { files, store } = await settingsStore(t);
-	await writeJson(files.config, {
-		detectors: [
-			{
-				detection: { source: [first, second] },
-				exporters: { telegram: { token: 'token', chat: 'chat', alert_every: 3 } }
-			},
-			{ detection: { source: first }, yolo: { model: 'other.pt' }, exporters: { disk: {} } }
-		]
-	});
-	await writeJson(files.app, {
-		detectors: [{ label: 'Calving' }, { label: 'Mounting' }],
-		telegrams: [{ label: 'Phone', token: 'token', chat: 'chat' }]
-	});
-	const configBefore = await readFile(files.config, 'utf8');
-	await store.saveAlerts({
-		original: 'Phone',
-		label: 'Farm phone',
-		token: 'token',
-		chat: 'chat',
-		detectorLabels: ['Calving'],
-		received: false
-	});
-	assert.equal(await readFile(files.config, 'utf8'), configBefore);
-	assert.equal((await store.read()).app.telegrams[0].label, 'Farm phone');
-});
-
-test('unconfirmed connections and missing detectors cannot change settings', async (t) => {
-	const { files, store } = await settingsStore(t);
-	await addMonitoredCamera(store, { label: 'Pen', source: first }, 'calving-catcher');
-	const channel = { label: 'Phone', token: 'token', chat: 'chat', detectorLabels: ['Pen'] };
-	const unconfirmed = v.parse(alertsInput, { ...channel, received: false });
-	await assert.rejects(store.saveAlerts(unconfirmed), /Confirm that you received/);
-	await store.saveAlerts({ ...channel, received: true });
-	const before = await Promise.all([readFile(files.config, 'utf8'), readFile(files.app, 'utf8')]);
-	for (const edit of [
-		{ ...channel, label: 'Other phone', token: 'other-token' },
-		{ ...channel, original: 'Phone', token: 'changed-token' },
-		{ ...channel, original: 'Phone', chat: 'changed-chat' }
+test('camera input holds no secrets beside the address, and nothing that is not asked', () => {
+	assert.equal(v.safeParse(cameraInput, yard).success, true);
+	for (const address of [
+		'http://farmer:secret@camera.test/onvif',
+		'http://camera.test?token=secret',
+		'http://camera.test/#secret',
+		'rtsp://camera.test/live'
 	])
-		await assert.rejects(
-			store.saveAlerts({ ...edit, received: false }),
-			/Confirm that you received/
-		);
-	await assert.rejects(
-		store.saveAlerts({
-			...channel,
-			original: 'Phone',
-			detectorLabels: ['missing'],
-			received: false
-		}),
-		/no longer exists/
-	);
-	assert.deepEqual(
-		await Promise.all([readFile(files.config, 'utf8'), readFile(files.app, 'utf8')]),
-		before
-	);
-	await store.saveAlerts({ ...channel, original: 'Phone', token: 'changed-token', received: true });
-	assert.equal(
-		(await store.read()).config.detectors[0].exporters?.telegram?.[0].token,
-		'changed-token'
-	);
-});
-
-test('quiet hours belong to a recipient and reach every detector that alerts it', async (t) => {
-	const { store } = await settingsStore(t);
-	await addMonitoredCamera(store, { label: 'Pen', source: first }, 'calving-catcher');
-	const channel = { label: 'Phone', token: 'token', chat: 'chat', detectorLabels: ['Pen'] };
-	const quiet = { start: '22:00', end: '06:00' };
-	await store.saveAlerts({ ...channel, quiet, received: true });
-	let saved = await store.read();
-	assert.deepEqual(saved.app.telegrams[0].quiet, quiet);
-	assert.deepEqual(saved.config.detectors[0].exporters?.telegram, [
-		{ token: 'token', chat: 'chat', quiet }
-	]);
-
-	// Clearing the times gives sound at any hour again.
-	await store.saveAlerts({ ...channel, original: 'Phone', received: false });
-	saved = await store.read();
-	assert.equal(saved.app.telegrams[0].quiet, undefined);
-	assert.deepEqual(saved.config.detectors[0].exporters?.telegram, [
-		{ token: 'token', chat: 'chat' }
-	]);
-	assert.throws(() =>
-		v.parse(alertsInput, { ...channel, quiet: { start: '25:00', end: '06:00' } })
-	);
-});
-
-test('removing a camera removes its rules but preserves other cameras', async (t) => {
-	const { store } = await settingsStore(t);
-	const one = await addMonitoredCamera(store, { label: 'One', source: first }, 'general');
-	await addMonitoredCamera(store, { label: 'Two', source: second }, 'general');
-	await store.removeCamera(one.id);
-	const saved = await store.read();
-	assert.deepEqual(
-		saved.config.detectors.map((detector) => detector.detection.source),
-		[[second]]
-	);
-	assert.equal(saved.app.streams.length, 1);
-});
-
-test('a recipient can be connected before detectors exist and later disconnected from alerts without deleting it', async (t) => {
-	const { store } = await settingsStore(t);
-	const recipient = { label: 'My phone', token: 'token', chat: 'chat' };
-	await store.saveAlerts({ ...recipient, detectorLabels: [], received: true });
-	assert.deepEqual((await store.read()).app.telegrams, [recipient]);
-	await addMonitoredCamera(store, { label: 'Pen', source: first }, 'calving-catcher');
-	await store.saveAlerts({
-		...recipient,
-		original: recipient.label,
-		detectorLabels: ['Pen'],
-		received: false
-	});
-	assert.equal((await store.read()).config.detectors[0].exporters?.telegram?.length, 1);
-	await store.saveAlerts({
-		...recipient,
-		original: recipient.label,
-		detectorLabels: [],
-		received: false
-	});
-	const saved = await store.read();
-	assert.deepEqual(saved.app.telegrams, [recipient]);
-	assert.deepEqual(saved.config.detectors[0].exporters?.telegram, []);
+		assert.equal(v.safeParse(cameraInput, { ...yard, onvif: { address } }).success, false);
+	assert.equal('device' in v.parse(cameraInput, { ...yard, device }), false);
 });

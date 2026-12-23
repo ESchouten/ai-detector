@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import { askThrough, checked, GEMINI_MODELS, withoutCheck } from '../src/lib/ai-check.ts';
+import { ConfigurationStore } from '../src/lib/server/configuration/store.ts';
+import type { DetectorConfig } from '../src/lib/schema.ts';
+import { addMonitoredCamera, detectorOn, settingsStore } from './support/configuration.ts';
+
+const connection = {
+	name: 'Shared AI',
+	model: 'openai/vision',
+	key: 'test-only',
+	url: 'https://example.test/v1',
+	headers: { 'X-Tenant': 'test' }
+};
+const camera = { name: 'Barn', source: 'rtsp://camera.test/live' };
+const asked = async (store: ConfigurationStore) =>
+	Object.values((await store.read()).detectors).map(({ vlm }) =>
+		vlm.map((question) => question.connection)
+	);
+
+test('a check is turned on and off without losing its questions', () => {
+	const detector = detectorOn(['barn'], {
+		vlm: [
+			{ prompt: 'Primary question', strategy: 'VIDEO' },
+			{ prompt: 'Backup question', connection: 'connection-2' }
+		]
+	});
+	assert.equal(checked(detector), true);
+	const off = withoutCheck(detector);
+	assert.equal(checked(off), false);
+	assert.deepEqual(
+		off.vlm.map(({ prompt }) => prompt),
+		['Primary question', 'Backup question']
+	);
+	const on = askThrough(off, 'connection-1');
+	assert.equal(checked(on), true);
+	assert.deepEqual(on.vlm, [{ ...off.vlm[0], connection: 'connection-1' }, off.vlm[1]]);
+	// Without a question there is nothing to ask.
+	const silent: DetectorConfig = detectorOn(['barn']);
+	assert.equal(askThrough(silent, 'connection-1'), silent);
+});
+
+test('the first connection starts asking the questions of presets; a later one leaves them', async (t) => {
+	const { store } = await settingsStore(t);
+	const { camera: barn } = await addMonitoredCamera(store, camera, 'cow-catcher');
+	await store.saveDetector({ detector: detectorOn([barn], { name: 'Without a question' }) });
+	assert.deepEqual(await asked(store), [[undefined], []]);
+	const [before] = Object.values((await store.read()).detectors);
+	const gemini = { name: 'Google Gemini', model: [...GEMINI_MODELS], key: 'test-key' };
+	assert.equal(await store.saveConnection({ connection: gemini }), 'connection-1');
+	const saved = await store.read();
+	assert.deepEqual(saved.ai_connections, { 'connection-1': gemini });
+	assert.deepEqual(saved.detectors['detector-1'], askThrough(before, 'connection-1'));
+
+	const off = withoutCheck(saved.detectors['detector-1']);
+	await store.saveDetector({ id: 'detector-1', detector: off });
+	assert.equal(await store.saveConnection({ connection }), 'connection-2');
+	assert.deepEqual(await asked(store), [[undefined], []]);
+});
+
+test('a connection is told once: changing it reaches all its detectors, and in use it stays', async (t) => {
+	const { files, store } = await settingsStore(t);
+	const barn = await store.saveCamera(camera);
+	const id = await store.saveConnection({ connection });
+	for (const name of ['First', 'Second'])
+		await store.saveDetector({
+			detector: detectorOn([barn], {
+				name,
+				vlm: [{ prompt: `Question for ${name}`, strategy: 'IMAGE', connection: id }]
+			})
+		});
+	const before = await store.read();
+	const changed = { ...connection, name: 'Renamed AI', model: 'openai/new', key: null };
+	await store.saveConnection({ id, connection: changed });
+	const after = await store.read();
+	assert.deepEqual(after.ai_connections, { [id]: changed });
+	assert.deepEqual(after.detectors, before.detectors);
+
+	const contents = await readFile(files.config, 'utf8');
+	for (const [change, message] of [
+		[() => store.deleteConnection(id), /in use/],
+		[() => store.deleteConnection('connection-9'), /no longer exists/],
+		[() => store.saveConnection({ id: 'connection-9', connection }), /no longer exists/],
+		[() => store.saveConnection({ connection: changed }), /already exists/]
+	] as const)
+		await assert.rejects(change(), message);
+	assert.equal(await readFile(files.config, 'utf8'), contents);
+
+	for (const [name, detector] of Object.entries(after.detectors))
+		await store.saveDetector({ id: name, detector: withoutCheck(detector) });
+	await store.deleteConnection(id);
+	assert.deepEqual((await store.read()).ai_connections, {});
+});
+
+test('a connection needs a model, or several to try in order', async (t) => {
+	const { store } = await settingsStore(t);
+	for (const model of ['', '   ', [], ['valid', '']])
+		await assert.rejects(store.saveConnection({ connection: { ...connection, model } }), /\/model/);
+	await store.saveConnection({ connection: { ...connection, model: GEMINI_MODELS } });
+});

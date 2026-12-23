@@ -11,10 +11,10 @@ if TYPE_CHECKING:
     import numpy as np
     from numpy.typing import NDArray
 
-type CompressImage = Callable[[NDArray[np.uint8]], bytes]
-
 type Pixels = NDArray[np.uint8]
 """A picture's borrowed read-only uint8 H×W×3 BGR pixels."""
+
+type CompressImage = Callable[[Pixels], bytes]
 
 
 @dataclass(frozen=True)
@@ -43,6 +43,8 @@ class BoundingBox:
             max(box.y2 for box in boxes),
         )
 
+
+Point = tuple[float, float]
 
 Area = Sequence[Sequence[float]]
 """Polygon corners as x, y fractions of a picture's width and height."""
@@ -91,7 +93,7 @@ class Frame:
     """Source timestamp and borrowed read-only uint8 H×W×3 BGR pixels."""
 
     date: datetime
-    image: NDArray[np.uint8]
+    image: Pixels
 
 
 @dataclass(frozen=True)
@@ -105,7 +107,7 @@ class Observation:
     """
 
     date: datetime
-    image: NDArray[np.uint8] | None
+    image: Pixels | None
     confidence: Mapping[str, float]
     boxes: tuple[BoundingBox, ...] = ()
     encoded_image: bytes | None = None
@@ -124,9 +126,9 @@ class Observation:
 
 @dataclass(frozen=True)
 class DetectionEvent:
-    """A completed, nonempty sequence from one source, ordered by source time."""
+    """A completed, nonempty sequence from one camera, ordered by source time."""
 
-    source: str
+    camera: str
     observations: tuple[Observation, ...]
 
     @property
@@ -234,7 +236,8 @@ class Candidate:
 
 @dataclass(frozen=True)
 class Individual:
-    """One tracked object of an event, compared with the named individuals.
+    """One tracked object of an event, compared with the named individuals of
+    its kind.
 
     Candidates are ordered best first and can be empty even with named
     sightings. An explicit name takes priority; automatic recognition
@@ -245,6 +248,7 @@ class Individual:
     """
 
     track_id: int
+    kind: str
     label: str
     sighting: str
     candidates: tuple[Candidate, ...] = ()
@@ -273,7 +277,8 @@ class Identification:
 
 @dataclass(frozen=True)
 class EventResult:
-    """An event and its verification outcome, independent of delivery.
+    """An event of a detector and its verification outcome, independent of
+    delivery.
 
     `identification` is None when no individuals were looked for.
     """
@@ -281,6 +286,7 @@ class EventResult:
     event: DetectionEvent
     validation: ValidationResult
     id: str
+    detector: str
     identification: Identification | None = None
 
     @property

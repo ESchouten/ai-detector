@@ -1,7 +1,8 @@
-"""The individuals folder.
+"""The individuals folder, which has one like this for each kind: what a name
+means, and what an individual looks like, belongs to its kind.
 
 ```text
-individuals/
+individuals/<kind>/
 ├── names.json                 written by people: sighting ID -> name, which were a Yes, and which to remove
 ├── provided.json              written by the detector: sighting ID -> the name its track had, and who gave it
 ├── places.json                written by the detector: per camera and place, how many left it and got a name
@@ -22,7 +23,8 @@ from typing import Literal
 
 from pydantic import ConfigDict, Field
 
-from aidetector.contract.shape import CameraId, Name, Shape, SightingId, SourceKey
+from aidetector.configuration.common import Id
+from aidetector.contract.shape import Name, Shape, SightingId
 
 
 class SightingFile(Shape):
@@ -35,7 +37,7 @@ class SightingFile(Shape):
 
     version: Literal[1] = 1
     id: SightingId
-    camera: CameraId
+    camera: Id
     label: str
     """The class it was tracked as, such as `cow`."""
     track: int
@@ -100,7 +102,7 @@ class Given(Shape):
 
     name: Name
     by: str
-    """Who gave it: a `person`, or an identity provider by its name, such as
+    """Who gave it: a `person`, or an outside system by its name, such as
     `agrigate`, or a reader by its name, such as `ear-tag`."""
     confirmed: bool = False
     """Whether a person only said Yes to the detector's own guess."""
@@ -125,10 +127,10 @@ class Tally(Shape):
 
 
 class PlacesFile(Shape):
-    """places.json: per camera address and place, how its naming goes now."""
+    """places.json: per camera and place, how its naming goes now."""
 
     version: Literal[1] = 1
-    places: dict[str, dict[str, Tally]] = {}
+    places: dict[Id, dict[str, Tally]] = {}
 
 
 class LetOut(Shape):
@@ -165,11 +167,11 @@ class Finding(Shape):
 
 
 class ExitsFile(Shape):
-    """exits.json: per camera address and place, how far finding its exit is.
+    """exits.json: per camera and place, how far finding its exit is.
     The web application takes one out to have it found again."""
 
     version: Literal[1] = 1
-    exits: dict[str, dict[str, Finding]] = {}
+    exits: dict[Id, dict[str, Finding]] = {}
 
 
 class CameraView(Shape):
@@ -193,9 +195,9 @@ class CameraView(Shape):
 
 
 class FloorMap(Shape):
-    """A floor that some cameras of one detector see, from above."""
+    """A floor that some cameras see, from above."""
 
-    cameras: dict[SourceKey, CameraView]
+    cameras: dict[Id, CameraView]
     width: float
     height: float
     size: float
@@ -211,7 +213,7 @@ class MapsFile(Shape):
     picture."""
 
     version: Literal[1] = 1
-    maps: dict[str, FloorMap] = {}
+    maps: dict[Id, FloorMap] = {}
 
 
 class CameraSeen(Shape):
@@ -225,7 +227,7 @@ class CameraSeen(Shape):
 class LastSeen(Shape):
     """Where and when someone was last seen under a name."""
 
-    camera: CameraId
+    camera: Id
     seen: str
 
 
@@ -252,7 +254,7 @@ class SeenFile(Shape):
     """From which likeness on a track is named by itself; None while names
     can only be suggested."""
     gray: GraySeen | None = None
-    cameras: dict[CameraId, CameraSeen] = {}
+    cameras: dict[Id, CameraSeen] = {}
     last: dict[str, LastSeen] = {}
     suspects: list[SuspectSighting] = []
     """First those nobody is compared with until a person looked at them."""

@@ -9,39 +9,36 @@ import { DetectionArchive } from '../src/lib/server/archive.ts';
 import { webLog } from '../src/lib/server/web-log.ts';
 import { temporaryDirectory } from './support/files.ts';
 
-test('support bundles include rotated, TensorRT and Windows ML logs while redacting saved credentials and excluding recordings', async (t) => {
+test('support bundles include rotated logs while redacting saved credentials and excluding recordings', async (t) => {
 	const directory = await temporaryDirectory(t, 'detector-diagnostics-');
 	await writeJson(path.join(directory, 'config.json'), {
-		detectors: [
-			{
-				source: 'rtsp://farmer:camera-secret@192.168.1.2/feed',
-				areas: { 'rtsp://farmer:camera-secret@192.168.1.2/feed': [[0, 0]] },
-				vlm: {
-					key: 'vision-secret',
-					url: 'https://vision.example/v1',
-					headers: { Authorization: 'Bearer header-secret' }
-				},
-				exporters: { webhook: [{ url: 'https://ntfy.sh/alarm-secret' }] }
+		cameras: { barn: { source: 'rtsp://farmer:camera-secret@192.168.1.2/feed' } },
+		// Someone without a name in Telegram is named by the chat.
+		recipients: {
+			'recipient-1': { name: '1234567890', token: 'telegram-secret', chat: '1234567890' }
+		},
+		ai_connections: {
+			'connection-1': {
+				name: 'Vision',
+				key: 'vision-secret',
+				url: 'https://vision.example/v1',
+				headers: { Authorization: 'Bearer header-secret' }
 			}
-		],
+		},
+		alarm: { topic: 'alarm-secret' },
+		detectors: {
+			'detector-1': { exporters: { webhook: [{ url: 'https://hooks.example/hook-secret' }] } }
+		},
 		health: { url: 'https://ping.example/health-secret' }
 	});
 	await writeJson(path.join(directory, 'app.json'), {
-		telegrams: [{ label: '1234567890', token: 'telegram-secret', chat: '1234567890' }],
-		devices: [{ name: 'Private phone', hash: 'device-access-hash' }],
-		phoneAlarm: { topic: 'alarm-secret' }
+		devices: [{ name: 'Private phone', hash: 'device-access-hash' }]
 	});
 	await mkdir(path.join(directory, 'logs'));
 	await writeFile(
 		path.join(directory, 'logs', 'detector.log.1'),
-		'vision-secret telegram-secret Bearer header-secret rtsp://farmer:camera-secret@192.168.1.2/feed chat 1234567890 https://ping.example/health-secret https://ntfy.sh/alarm-secret'
+		'vision-secret telegram-secret Bearer header-secret rtsp://farmer:camera-secret@192.168.1.2/feed chat 1234567890 https://ping.example/health-secret https://ntfy.sh/alarm-secret https://hooks.example/hook-secret'
 	);
-	const build = path.join(directory, 'models', 'prepared', 'tensorrt', 'a'.repeat(64));
-	await mkdir(build, { recursive: true });
-	await writeFile(path.join(build, 'build.log'), 'Exporting model\nCompilation timeout\n');
-	const compiled = path.join(directory, 'models', 'prepared', 'compiled', 'b'.repeat(64));
-	await mkdir(compiled, { recursive: true });
-	await writeFile(path.join(compiled, 'build.log'), 'Compiling for the NPU\n');
 	await writeFile(path.join(directory, 'logs', 'secret.json'), '{"private": true}');
 	const files = [];
 	for await (const file of diagnosticFiles(directory, {
@@ -50,22 +47,6 @@ test('support bundles include rotated, TensorRT and Windows ML logs while redact
 	}))
 		files.push(file);
 	assert.ok(files.some((file) => file.name === 'logs/detector.log.1'));
-	assert.ok(
-		files.some(
-			(file) =>
-				file.name.endsWith('/build.log') &&
-				'content' in file &&
-				file.content.includes('Compilation timeout')
-		)
-	);
-	assert.ok(
-		files.some(
-			(file) =>
-				file.name === `windows-ml/${'b'.repeat(64)}/build.log` &&
-				'content' in file &&
-				file.content.includes('Compiling for the NPU')
-		)
-	);
 	const text = JSON.stringify(files);
 	for (const secret of [
 		'vision-secret',
@@ -75,6 +56,7 @@ test('support bundles include rotated, TensorRT and Windows ML logs while redact
 		'1234567890',
 		'health-secret',
 		'alarm-secret',
+		'hook-secret',
 		'device-access-hash',
 		'Private phone',
 		'secret.json'
@@ -88,13 +70,13 @@ test('the system details stay valid JSON when a camera is named by its own addre
 	const directory = await temporaryDirectory(t, 'detector-diagnostics-');
 	const files = [];
 	for await (const file of diagnosticFiles(directory, {
-		cameras: [{ label: 'rtsp://farmer:camera-secret@192.168.1.2/stream_sub', state: 'online' }]
+		cameras: [{ name: 'rtsp://farmer:camera-secret@192.168.1.2/stream_sub', state: 'online' }]
 	}))
 		files.push(file);
 	const system = files.find((file) => file.name === 'system.json');
 	assert.ok(system && 'content' in system);
 	assert.deepEqual(JSON.parse(system.content).runtime.cameras, [
-		{ label: 'rtsp://***:***@192.168.1.2/stream_sub', state: 'online' }
+		{ name: 'rtsp://***:***@192.168.1.2/stream_sub', state: 'online' }
 	]);
 });
 
@@ -143,7 +125,7 @@ test('support bundles include individual exit, place and Agrigate diagnostics wh
 			}
 		}
 	});
-	const individuals = path.join(directory, 'individuals');
+	const individuals = path.join(directory, 'individuals', 'cow');
 	await mkdir(path.join(individuals, 'sightings', 'a'.repeat(32)), { recursive: true });
 	await writeJson(path.join(individuals, 'exits.json'), {
 		version: 1,
@@ -184,25 +166,25 @@ test('support bundles include individual exit, place and Agrigate diagnostics wh
 	for await (const file of diagnosticFiles(directory, {})) files.push(file);
 	const byName = new Map(files.map((file) => [file.name, 'content' in file ? file.content : '']));
 
-	assert.ok(byName.has('individuals/exits.json'));
-	assert.ok(byName.has('individuals/places.json'));
-	assert.ok(byName.has('individuals/agrigate.jsonl'));
-	assert.ok(byName.has('individuals/agrigate.jsonl.1'));
-	assert.ok(!byName.has('individuals/floors.json'));
-	assert.ok(!byName.has('individuals/names.json'));
+	assert.ok(byName.has('individuals/cow/exits.json'));
+	assert.ok(byName.has('individuals/cow/places.json'));
+	assert.ok(byName.has('individuals/cow/agrigate.jsonl'));
+	assert.ok(byName.has('individuals/cow/agrigate.jsonl.1'));
+	assert.ok(!byName.has('individuals/cow/floors.json'));
+	assert.ok(!byName.has('individuals/cow/names.json'));
 	assert.ok(!files.some((file) => file.name.includes('sightings') || file.name.includes('crop-1')));
 
 	// Redacted exits.json and places.json remain valid JSON with stripped camera credentials.
-	const exits = JSON.parse(byName.get('individuals/exits.json')!);
+	const exits = JSON.parse(byName.get('individuals/cow/exits.json')!);
 	assert.deepEqual(Object.keys(exits.exits), ['rtsp://***:***@192.168.1.2/feed']);
-	const places = JSON.parse(byName.get('individuals/places.json')!);
+	const places = JSON.parse(byName.get('individuals/cow/places.json')!);
 	assert.deepEqual(Object.keys(places.places), ['rtsp://***:***@192.168.1.2/feed']);
 
 	// Redacted agrigate.jsonl remains valid JSONL with secrets stripped.
-	const agLine = JSON.parse(byName.get('individuals/agrigate.jsonl')!.trim());
+	const agLine = JSON.parse(byName.get('individuals/cow/agrigate.jsonl')!.trim());
 	assert.equal(agLine.kind, 'visitEnded');
 	assert.equal(agLine.place.kind, 'selectionGate');
-	const agRot = JSON.parse(byName.get('individuals/agrigate.jsonl.1')!.trim());
+	const agRot = JSON.parse(byName.get('individuals/cow/agrigate.jsonl.1')!.trim());
 	assert.equal(agRot.note, '***');
 
 	const bundleText = JSON.stringify(files);
@@ -212,13 +194,13 @@ test('support bundles include individual exit, place and Agrigate diagnostics wh
 
 test('corrupt individual JSON files are reported without failing the diagnostics bundle', async (t) => {
 	const directory = await temporaryDirectory(t, 'detector-diagnostics-corrupt-');
-	const individuals = path.join(directory, 'individuals');
+	const individuals = path.join(directory, 'individuals', 'cow');
 	await mkdir(individuals, { recursive: true });
 	await writeFile(path.join(individuals, 'exits.json'), '{broken');
 
 	const files = [];
 	for await (const file of diagnosticFiles(directory, {})) files.push(file);
-	const exits = files.find((file) => file.name === 'individuals/exits.json');
+	const exits = files.find((file) => file.name === 'individuals/cow/exits.json');
 	assert.ok(exits && 'content' in exits);
 	assert.deepEqual(JSON.parse(exits.content), { unreadable: 'SyntaxError' });
 });

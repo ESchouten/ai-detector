@@ -13,11 +13,9 @@ from ultralytics import YOLO
 from ultralytics.engine.results import Results
 
 from aidetector.adapters.inference import yolo
-from aidetector.adapters.inference.onnx import (
-    InferenceOptions,
-    ModelRequirements,
-    inference_runtime,
-)
+from aidetector.adapters.inference.loading import TRACKER, LoadedModel
+from aidetector.adapters.inference.onnx import ModelRequirements
+from aidetector.adapters.inference.runtime import inference_runtime
 from aidetector.adapters.inference.yolo import (
     InMemoryStreamBatch,
     YoloDetector,
@@ -28,10 +26,12 @@ from aidetector.adapters.inference.yolo import (
 from aidetector.application.pipeline import DetectionPipeline
 from aidetector.application.ports import SourceBatch
 from aidetector.bootstrap import run_application
-from aidetector.configuration import Config, OnnxConfig, YoloConfig
+from aidetector.configuration.detectors import YoloConfig
+from aidetector.configuration.settings import Config, OnnxConfig
 from aidetector.domain.models import Frame
 from aidetector.domain.policy import EventPolicy
 from tests.support.onnx_model import write_detection_model
+from tests.support.settings import watching
 
 
 def result(boxes=(), *, tracking=False):
@@ -41,6 +41,11 @@ def result(boxes=(), *, tracking=False):
         names={0: "cow", 1: "horse"},
         boxes=np.asarray(boxes, dtype=np.float32).reshape(-1, 7 if tracking else 6),
     )
+
+
+def opened(detector):
+    [model] = detector.model.models.values()
+    return model
 
 
 def frame(second=0, color=0):
@@ -136,10 +141,9 @@ def test_detector_applies_each_sources_own_area():
     model = Model()
     nowhere = ((0, 0), (0.01, 0), (0, 0.01))
     detector = YoloDetector(
-        model,
+        LoadedModel(model),
         YoloConfig(model="model.onnx", tracking=True),
         ("one", "two"),
-        InferenceOptions(),
         {"one": nowhere},
     )
     observations = detector.detect({"one": (frame(0),), "two": (frame(0),)})
@@ -162,14 +166,13 @@ class Model:
         return [result([[1, 2, 3, 4, 0.9, 0]]) for _ in kwargs["source"].sources]
 
 
-def test_an_unknown_followed_class_fails_at_model_load():
+@pytest.mark.parametrize(
+    "settings", [{"tracking": {"calf": True}}, {"frames_min": {"calf": 2}}]
+)
+def test_a_setting_for_a_class_that_the_model_lacks_is_an_error(settings):
+    config = YoloConfig(model="barn.pt", **settings)
     with pytest.raises(ValueError, match="Unknown YOLO classes: calf"):
-        YoloDetector(
-            Model(),
-            YoloConfig(model="barn.pt", tracking={"calf": True}),
-            ("pen",),
-            InferenceOptions(),
-        )
+        YoloDetector(LoadedModel(Model()), config, ("pen",))
 
 
 def test_a_tracking_map_keeps_untracked_detections_on_the_first_frame_and_ages_empty_frames():
@@ -182,10 +185,9 @@ def test_a_tracking_map_keeps_untracked_detections_on_the_first_frame_and_ages_e
 
     model = MixedModel()
     detector = YoloDetector(
-        model,
+        LoadedModel(model),
         YoloConfig(model="barn.pt", tracking={"cow": True}),
         ("a", "b"),
-        InferenceOptions(),
     )
     initial = detector.detect({"a": (frame(),), "b": (frame(),)})
     assert len(model.calls) == 1
@@ -207,6 +209,7 @@ def test_a_tracking_map_keeps_untracked_detections_on_the_first_frame_and_ages_e
 
 def test_mixed_segmentation_keeps_masks_for_identity_and_only_details_in_events(
     tmp_path,
+    prepared,
 ):
     path = tmp_path / "mixed.onnx"
     write_detection_model(path, segment=True, detail=("waterbag", (32, 38, 48, 54)))
@@ -220,19 +223,16 @@ def test_mixed_segmentation_keeps_masks_for_identity_and_only_details_in_events(
     onnx = OnnxConfig(provider="CPUExecutionProvider")
     models = (ModelRequirements(str(path), image_size=64, batch_size=1),)
     live = []
-    with inference_runtime(onnx, models, "default") as options:
+    with inference_runtime(onnx, models, "default", prepared) as runtime:
         with open_detector(
             settings,
-            onnx,
             ("pen",),
-            "default",
-            options,
-            tmp_path,
+            runtime,
             outlined=frozenset({"cow"}),
         ) as detector:
             pipeline = DetectionPipeline(
                 detector,
-                EventPolicy(min_frames=1),
+                lambda _: EventPolicy(min_frames=1),
                 publish_observation=lambda source, obs, _: live.append(obs),
                 followed=settings.followed,
             )
@@ -257,10 +257,9 @@ def test_mixed_segmentation_keeps_masks_for_identity_and_only_details_in_events(
 def test_detector_batches_active_sources_without_tracking(confidence, classes, minimum):
     model = Model()
     detector = YoloDetector(
-        model,
+        LoadedModel(model),
         YoloConfig(model="model.onnx", confidence=confidence),
         ("one", "two"),
-        InferenceOptions(),
     )
     latest = frame(3)
     observations = detector.detect(
@@ -286,10 +285,9 @@ def test_detector_batches_active_sources_without_tracking(confidence, classes, m
 def test_tracking_runs_only_active_sources_when_a_camera_is_absent():
     model = Model()
     detector = YoloDetector(
-        model,
+        LoadedModel(model),
         YoloConfig(model="model.onnx", tracking=True),
         ("one", "two"),
-        InferenceOptions(),
     )
     first_frame, second_frame = frame(0, 10), frame(1, 20)
     first = detector.detect({"one": (first_frame,)})
@@ -298,8 +296,8 @@ def test_tracking_runs_only_active_sources_when_a_camera_is_absent():
     assert set(second) == {"two"}
     first_batch, second_batch = (call["source"] for call in model.calls)
     assert isinstance(first_batch, InMemoryStreamBatch)
-    assert first_batch.sources == ["source-0"]
-    assert second_batch.sources == ["source-1"]
+    assert first_batch.sources == ["one"]
+    assert second_batch.sources == ["two"]
     assert first_batch.images == [first_frame.image]
     assert second_batch.images == [second_frame.image]
     assert all(call["persist"] and call["batch"] == 1 for call in model.calls)
@@ -308,10 +306,9 @@ def test_tracking_runs_only_active_sources_when_a_camera_is_absent():
 def test_tracking_tells_the_tracker_how_fast_each_active_source_runs():
     model = Model()
     detector = YoloDetector(
-        model,
+        LoadedModel(model),
         YoloConfig(model="model.onnx", tracking=True),
         ("one", "two"),
-        InferenceOptions(),
     )
     detector.detect({"one": (frame(0),), "two": (frame(0),)})
     detector.detect({"one": (frame(0.1), frame(0.5))})
@@ -325,6 +322,7 @@ def test_tracking_tells_the_tracker_how_fast_each_active_source_runs():
 
 def test_real_onnx_tracking_keeps_independent_per_source_trackers_without_padding(
     tmp_path,
+    prepared,
 ):
     path = tmp_path / "detector.onnx"
     write_detection_model(path)
@@ -335,12 +333,10 @@ def test_real_onnx_tracking_keeps_independent_per_source_trackers_without_paddin
     models = (ModelRequirements(str(path), image_size=64, batch_size=2),)
     seen = {"cow": pytest.approx(0.9)}
     with (
-        inference_runtime(onnx, models, "default") as options,
-        open_detector(
-            settings, onnx, ("0", "1"), "default", options, tmp_path
-        ) as detector,
+        inference_runtime(onnx, models, "default", prepared) as runtime,
+        open_detector(settings, ("0", "1"), runtime) as detector,
     ):
-        session = detector.model.predictor.model.session
+        session = opened(detector).predictor.model.session
         batches: list[int] = []
         original_run = session.run
 
@@ -382,17 +378,13 @@ def test_sdk_result_count_mismatch_never_discards_sources(monkeypatch, result_co
     model = Model()
     monkeypatch.setattr(model, "predict", lambda **kwargs: [result()] * result_count)
     detector = YoloDetector(
-        model, YoloConfig(model="model.onnx"), ("one", "two"), InferenceOptions()
+        LoadedModel(model), YoloConfig(model="model.onnx"), ("one", "two")
     )
     with pytest.raises(ValueError, match="zip"):
         detector.detect({"one": (frame(0),), "two": (frame(1),)})
 
 
-@pytest.mark.parametrize(
-    "model_path, options",
-    [("model.pt", InferenceOptions(core_ml=True)), ("model.onnx", InferenceOptions())],
-)
-def test_detectors_run_independently_of_each_other(model_path, options):
+def test_detectors_run_independently_of_each_other():
     together = Barrier(2)
 
     class ConcurrentModel(Model):
@@ -402,10 +394,9 @@ def test_detectors_run_independently_of_each_other(model_path, options):
 
     detectors = [
         YoloDetector(
-            ConcurrentModel(),
-            YoloConfig(model=model_path),
+            LoadedModel(ConcurrentModel()),
+            YoloConfig(model="model.onnx"),
             ("camera",),
-            options,
         )
         for _ in range(2)
     ]
@@ -422,7 +413,7 @@ def test_inference_timing_is_summarised_instead_of_logged_per_batch(
     monkeypatch, caplog
 ):
     detector = YoloDetector(
-        Model(), YoloConfig(model="model.onnx"), ("one",), InferenceOptions()
+        LoadedModel(Model()), YoloConfig(model="model.onnx"), ("one",)
     )
     with caplog.at_level(logging.INFO, logger=yolo.__name__):
         detector.detect({"one": (frame(0),)})
@@ -435,16 +426,17 @@ def test_inference_timing_is_summarised_instead_of_logged_per_batch(
 
 @pytest.mark.parametrize("tracking", [False, True])
 def test_real_onnx_yolo_batching_tracking_and_session_lifetime(
-    tmp_path, monkeypatch, tracking, caplog
+    tmp_path, monkeypatch, tracking, caplog, prepared
 ):
-    caplog.set_level(logging.INFO, logger="aidetector.adapters.inference.yolo")
+    caplog.set_level(logging.INFO, logger="aidetector.adapters.inference.loading")
     path = tmp_path / "detector.onnx"
     write_detection_model(path)
     config = Config.model_validate(
         {
-            "detectors": [
-                {
-                    "detection": {"source": ["0", "1"]},
+            "cameras": {"barn": {"source": "0"}, "yard": {"source": "1"}},
+            "detectors": {
+                "detector-1": {
+                    "cameras": {"barn": {}, "yard": {}},
                     "yolo": {
                         "model": str(path),
                         "imgsz": 64,
@@ -452,7 +444,7 @@ def test_real_onnx_yolo_batching_tracking_and_session_lifetime(
                         "tracking": tracking,
                     },
                 }
-            ],
+            },
             "onnx": {"provider": "CPUExecutionProvider"},
         }
     )
@@ -468,12 +460,10 @@ def test_real_onnx_yolo_batching_tracking_and_session_lifetime(
     current = frame()
     image_ref = ref(current.image)
     later = Frame(current.date + timedelta(seconds=1), current.image)
-    settings = config.detectors[0].yolo
+    settings = config.detectors["detector-1"].yolo
     models = (ModelRequirements(str(path), image_size=64, batch_size=2),)
-    with inference_runtime(config.onnx, models, "default") as options:
-        with open_detector(
-            settings, config.onnx, ("0", "1"), "default", options, tmp_path
-        ) as detector:
+    with inference_runtime(config.onnx, models, "default", prepared) as runtime:
+        with open_detector(settings, ("0", "1"), runtime) as detector:
             first = detector.detect({"0": (current,), "1": (current,)})
             second = detector.detect({"1": (later,)})
             assert set(first) == {"0", "1"}
@@ -486,57 +476,53 @@ def test_real_onnx_yolo_batching_tracking_and_session_lifetime(
             assert second["1"][0].boxes[0].x1 == 10
             assert (second["1"][0].boxes[0].track_id is not None) is tracking
             # Naming the tracker builds no second backend.
-            assert detector.model.predictor.args.tracker == yolo.TRACKER
+            assert opened(detector).predictor.args.tracker == TRACKER
             assert len(sessions) == 1
             assert "ONNX model providers: ['CPUExecutionProvider']" in caplog.text
             assert "image tensor processing: cpu; I/O binding: False" in caplog.text
             del current, later, first, second
             gc.collect()
             assert image_ref() is not None
-        assert detector.model.predictor is None
+        assert opened(detector).predictor is None
         gc.collect()
         assert image_ref() is None
     assert ort.InferenceSession is count_sessions
 
 
-def test_core_ml_shape_specialization_drops_unused_square_and_supports_mixed_cameras():
-    class TrackedModel(Model):
-        def __init__(self, shape):
-            super().__init__()
-            self.shape = shape
-            self.predictor = object()
+def test_core_ml_looks_at_each_shape_of_picture_with_a_model_of_its_own():
+    class ShapedModel(Model):
+        predictor = object()
 
-    square = TrackedModel((640, 640))
-    created = {}
+    square, models = ShapedModel(), {}
 
-    def prepare_shape(shape):
-        model = TrackedModel(shape)
-        created[shape] = model
-        return model
+    def open_shape(shape):
+        return models.setdefault(shape, ShapedModel())
 
+    loaded = LoadedModel(square, 640, open_shape)
     detector = YoloDetector(
-        square,
-        YoloConfig(model="model.pt", imgsz=640),
-        ("wide", "tall"),
-        InferenceOptions(core_ml=True, rectangular=True),
-        prepare_shape=prepare_shape,
+        loaded, YoloConfig(model="model.pt", imgsz=640), ("wide", "tall", "beside")
     )
-    wide_frame = Frame(datetime(2026, 1, 1), np.zeros((720, 1280, 3), dtype=np.uint8))
-    tall_frame = Frame(datetime(2026, 1, 1), np.zeros((1280, 720, 3), dtype=np.uint8))
-    result_one = detector.detect({"wide": (wide_frame,)})
-    assert set(result_one) == {"wide"}
-    assert set(created) == {(384, 640)}
+
+    def pictures(*cameras):
+        shapes = {"wide": (720, 1280), "tall": (1280, 720), "beside": (1080, 1920)}
+        return {
+            camera: (Frame(frame().date, np.zeros((*shapes[camera], 3), np.uint8)),)
+            for camera in cameras
+        }
+
+    assert list(detector.detect(pictures("wide"))) == ["wide"]
+    # The one that was opened at the start is not needed.
     assert square.predictor is None
-    assert detector.model is created[(384, 640)]
+    assert list(loaded.models.values()) == [models[384, 640]]
 
-    result_both = detector.detect({"wide": (wide_frame,), "tall": (tall_frame,)})
-    assert set(result_both) == {"wide", "tall"}
-    assert set(created) == {(384, 640), (640, 384)}
-    assert len(created[(384, 640)].calls) == 2
-    assert len(created[(640, 384)].calls) == 1
+    found = detector.detect(pictures("wide", "tall", "beside"))
+    assert list(found) == ["wide", "tall", "beside"]
+    assert models.keys() == {(384, 640), (640, 384)}
+    assert [len(call["source"]) for call in models[384, 640].calls] == [1, 2]
+    assert [len(call["source"]) for call in models[640, 384].calls] == [1]
 
-    detector.close()
-    assert all(model.predictor is None for model in created.values())
+    loaded.close()
+    assert all(model.predictor is None for model in models.values())
 
 
 def test_failed_detector_startup_releases_the_loaded_predictor(tmp_path, monkeypatch):
@@ -552,19 +538,17 @@ def test_failed_detector_startup_releases_the_loaded_predictor(tmp_path, monkeyp
         models.append(model)
         return model
 
-    monkeypatch.setattr("aidetector.adapters.inference.yolo.YOLO", record_model)
+    monkeypatch.setattr("aidetector.adapters.inference.loading.YOLO", record_model)
     config = Config.model_validate(
         {
-            "detectors": [
-                {
-                    "detection": {"source": "input.png"},
-                    "yolo": {
-                        "model": str(model_path),
-                        "confidence": {"unknown": 0.5},
-                        "imgsz": 64,
-                    },
-                }
-            ],
+            **watching(
+                "input.png",
+                yolo={
+                    "model": str(model_path),
+                    "confidence": {"unknown": 0.5},
+                    "imgsz": 64,
+                },
+            ),
             "onnx": {"provider": "CPUExecutionProvider"},
         }
     )

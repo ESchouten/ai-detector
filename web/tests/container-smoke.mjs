@@ -2,20 +2,17 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { createRequire } from 'node:module';
 
 const deadline = setTimeout(() => {
 	console.error('Container startup or shutdown exceeded 30 seconds');
 	process.exit(1);
 }, 30000);
 
-const require = createRequire('/app/package.json');
-execFileSync(require('ffmpeg-static'), ['-version'], { stdio: 'inherit', timeout: 10000 });
-// The detector the web application starts and supervises in this image.
-execFileSync(process.env.AIDETECTOR_EXECUTABLE, ['--version'], {
-	stdio: 'inherit',
-	timeout: 60000
-});
+// The detector the web application starts and supervises in this image, and the FFmpeg with it.
+const detector = process.env.AIDETECTOR_EXECUTABLE;
+execFileSync(detector, ['--version'], { stdio: 'inherit', timeout: 60000 });
+const ffmpeg = JSON.parse(execFileSync(detector, ['--ffmpeg'], { timeout: 60000 }));
+execFileSync(ffmpeg, ['-version'], { stdio: 'inherit', timeout: 10000 });
 process.env.PORT = '0';
 await import('/app/node-server.mjs');
 const { server } = await import('/app/build/index.js');

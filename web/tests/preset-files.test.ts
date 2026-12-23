@@ -8,9 +8,9 @@ import {
 	bundledPresets,
 	identityFromFile,
 	loadPresets,
-	presetFile,
 	readPresetChoices
 } from '../src/lib/server/configuration/preset-files.ts';
+import { presetFile } from '../src/lib/server/configuration/followed-presets.ts';
 import type { DetectorConfig } from '../src/lib/schema.ts';
 import { cowIndividuals, readerRules, readTestPresets } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
@@ -61,8 +61,11 @@ test('a preset’s modes are chosen with it and named like presets, and a mode f
 			{ id: 'yard.low-power', name: 'Yard Low Power' }
 		]
 	});
-	assert.equal(presetFile('calving-catcher'), 'calving-catcher');
-	assert.equal(presetFile('calving-catcher', 'low-power'), 'calving-catcher.low-power');
+	assert.equal(presetFile({ id: 'calving-catcher' }), 'calving-catcher');
+	assert.equal(
+		presetFile({ id: 'calving-catcher', mode: 'low-power' }),
+		'calving-catcher.low-power'
+	);
 });
 
 test('bundled preset files preserve their models, options and recording destinations', async () => {
@@ -84,12 +87,12 @@ test('bundled preset files preserve their models, options and recording destinat
 		// No bundled preset checks events locally until a trained model is measured.
 		assert.equal(preset.detector.dino, undefined);
 		if (preset.id !== 'general') {
-			assert.ok(preset.detector.vlm?.[0]?.prompt);
-			assert.equal(preset.detector.vlm?.[0]?.key, null);
+			// Its question waits for an AI connection.
+			assert.deepEqual(preset.detector.vlm, [raw.vlm]);
 		}
-		assert.deepEqual(preset.detector.exporters?.disk, [raw.exporters.disk]);
+		assert.deepEqual(preset.detector.exporters.disk, [raw.exporters.disk]);
 		assert.deepEqual(preset.telegram, raw.exporters.telegram);
-		assert.deepEqual(preset.detector.detection, { ...raw.detection, source: [] });
+		assert.deepEqual(preset.detector.detection, raw.detection ?? {});
 	}
 	assert.equal(
 		presets.find(({ id }) => id === 'calving-catcher-tailup')!.detector.yolo?.model,
@@ -100,7 +103,9 @@ test('bundled preset files preserve their models, options and recording destinat
 test('the low-power mode differs from its preset only in how often it looks and how much it needs to see', async () => {
 	const presets = await readTestPresets();
 	const modes = presets.flatMap((preset) => {
-		const lowPower = presets.find(({ id }) => id === presetFile(preset.id, 'low-power'));
+		const lowPower = presets.find(
+			({ id }) => id === presetFile({ id: preset.id, mode: 'low-power' })
+		);
 		if (lowPower) assert.deepEqual(lowPower.telegram, preset.telegram);
 		return lowPower ? [[preset.detector, lowPower.detector]] : [];
 	});
@@ -131,11 +136,15 @@ test('a preset’s Telegram object sets part of its alerts, never the recipient'
 	await preset({ include_video: false, alert_every: 3 });
 	const [loaded] = await loadPresets(directory);
 	assert.deepEqual(loaded.telegram, { include_video: false, alert_every: 3 });
-	assert.deepEqual(loaded.detector.exporters, { disk: [{}] });
+	assert.deepEqual(loaded.detector.exporters, {
+		disk: [{}],
+		telegram: [],
+		webhook: [],
+		alarm: false
+	});
 	for (const telegram of [
+		{ recipient: 'recipient-1' },
 		{ token: 'fixture-token' },
-		{ chat: '123' },
-		{ quiet: { start: '22:00', end: '06:00' } },
 		{ alert_every: 0 },
 		{ unexpected: true },
 		[{ include_video: false }]
@@ -152,7 +161,7 @@ test('adding, editing and removing local files changes the choices on the next r
 	const directory = await fixture(t);
 	const file = path.join(directory, 'workshop-safety.json');
 	const detector = {
-		detection: { interval: 2, source: ['rtsp://template.test/replaced-by-camera'] },
+		detection: { interval: 2 },
 		yolo: { model: 'custom-safety.onnx', confidence: { helmet: 0.73 }, cooldown: { helmet: 60 } },
 		exporters: { disk: { directory: 'safety' }, webhook: { url: 'https://example.test/events' } }
 	};
@@ -160,8 +169,8 @@ test('adding, editing and removing local files changes the choices on the next r
 	const original = await loadPresets(directory);
 	assert.equal(original[0].name, 'Workshop Safety');
 	assert.deepEqual(original[0].detector.yolo, detector.yolo);
-	assert.deepEqual(original[0].detector.detection, { interval: 2, source: [] });
-	assert.deepEqual(original[0].detector.exporters?.webhook, [detector.exporters.webhook]);
+	assert.deepEqual(original[0].detector.detection, { interval: 2 });
+	assert.deepEqual(original[0].detector.exporters.webhook, [detector.exporters.webhook]);
 	await writeFile(file, JSON.stringify({ detection: { interval: 5 }, yolo: null }));
 	await writeFile(
 		path.join(directory, 'entry.json'),
@@ -221,41 +230,46 @@ test('the bundled identities bring a detector that follows and outlines cows, an
 		detector: { ...detector, yolo: { ...detector?.yolo, model: '' } }
 	});
 	for (const mode of presets) assert.deepEqual(settings(mode), settings(cow));
-	// Their reader reads no camera until a person switches one on.
-	assert.deepEqual(cow.individuals.providers?.readers?.['ear-tag'].cameras, []);
+	// Their reader reads the cameras that a person switches it on for.
+	assert.deepEqual(Object.keys(cow.individuals.readers ?? {}), ['ear-tag']);
 });
 
 test('an identity preset is named after its file and says what individuals are recognised with, without Agrigate', async (t) => {
 	const directory = await fixture(t);
 	const tag = { finder: 'words.pt', reader: 'reader.onnx', ...readerRules };
-	const cow = cowIndividuals({ model: 'herd.onnx', providers: { readers: { 'ear-tag': tag } } });
-	const file = { individuals: cow };
+	const cow = cowIndividuals({ model: 'herd.onnx', readers: { 'ear-tag': tag } });
+	const file = { individuals: { cow } };
 	await writeFile(path.join(directory, 'dairy-cow.json'), JSON.stringify(file));
-	const presets = [{ id: 'dairy-cow', name: 'Dairy Cow', individuals: cow }];
+	const presets = [{ id: 'dairy-cow', name: 'Dairy Cow', kind: 'cow', individuals: cow }];
 	assert.deepEqual(await loadPresets(directory, identityFromFile), presets);
 	assert.deepEqual(
 		bundledPresets({ 'config/identity/dairy-cow.json': file }, identityFromFile),
 		presets
 	);
 	// Without a model, individuals are followed and named, and not recognised.
-	const unrecognised = { individuals: cowIndividuals() };
+	const unrecognised = { individuals: { cow: cowIndividuals() } };
 	assert.deepEqual(identityFromFile('cow.json', unrecognised).individuals, cowIndividuals());
 	// One can bring the detector that follows them, as a detector preset holds one.
 	const follows = { yolo: { model: 'yolo26m-seg.pt', task: 'segment', tracking: true } };
 	const brought = identityFromFile('cow.json', { ...unrecognised, detector: follows });
 	assert.deepEqual(brought.individuals, cowIndividuals());
-	assert.deepEqual(brought.detector?.detection.source, []);
+	assert.deepEqual(brought.detector?.cameras, {});
 	assert.equal(brought.detector?.yolo?.model, 'yolo26m-seg.pt');
-	// Agrigate's address, token and places are each installation's own.
-	const agrigate = { url: 'http://farm.local:8099' };
 	for (const [invalid, message] of [
 		// It states its numbers itself: which pictures are kept, and when a place's name is taken.
-		[{ individuals: { labels: 'cow' } }, /Invalid preset "dairy-cow.json"/],
-		[{ individuals: { ...cow, pictures: undefined } }, /Invalid preset "dairy-cow.json"/],
+		[{ individuals: { cow: { labels: 'cow' } } }, /Invalid preset "dairy-cow.json"/],
+		[{ individuals: { cow: { ...cow, pictures: undefined } } }, /Invalid preset "dairy-cow.json"/],
 		// Its settings are under `individuals`, and nothing else is beside them and `detector`.
 		[cow, /holds "individuals"/],
 		[{ ...file, yolo: { model: 'custom.pt' } }, /holds "individuals"/],
-		[{ individuals: cowIndividuals({ providers: { agrigate } }) }, /leaves out Agrigate/],
+		// Agrigate's address and token are each installation's own.
+		[
+			{ individuals: { cow: { ...cow, providers: { agrigate: {} } } } },
+			/unsupported property "providers"/
+		],
+		// The kind it is for is its settings' name, and there is one.
+		[{ individuals: {} }, /for one kind/],
+		[{ individuals: { cow, goat: { ...cow, labels: ['goat'] } } }, /for one kind/],
 		[{ ...unrecognised, detector: { yolo: { model: 'yolo26m.pt' } } }, /follows and outlines/]
 	] as const)
 		assert.throws(() => identityFromFile('dairy-cow.json', invalid), message);

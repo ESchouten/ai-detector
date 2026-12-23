@@ -10,7 +10,7 @@ from aidetector.domain.models import (
     ValidationResult,
     ValidationStatus,
 )
-from aidetector.domain.policy import Cooldown, confidence_matches
+from aidetector.domain.policy import Cooldown, EventPolicy, confidence_matches
 
 START = datetime(2026, 1, 1)
 IMAGE = np.zeros((8, 8, 3), dtype=np.uint8)
@@ -21,7 +21,9 @@ def observation(second: float, **scores: float) -> Observation:
 
 
 def result(event: DetectionEvent, status: ValidationStatus) -> EventResult:
-    return EventResult(event, ValidationResult(status), id="a" * 32)
+    return EventResult(
+        event, ValidationResult(status), id="a" * 32, detector="detector-1"
+    )
 
 
 def test_default_cooldown_allows_an_immediate_repeat():
@@ -98,7 +100,9 @@ def test_unsuccessful_validation_preserves_the_previous_cooldown(status):
 def test_frames_inside_calf_cooldown_cannot_qualify_a_new_legs_event(
     legs_frames, allowed
 ):
-    cooldown = Cooldown({"calf": 43200, "legs": 1800}, min_frames=10)
+    cooldown = Cooldown(
+        {"calf": 43200, "legs": 1800}, lambda _: EventPolicy(min_frames=10)
+    )
     first = DetectionEvent(
         "camera", tuple(observation(i, calf=0.91, legs=0.7) for i in range(10))
     )
@@ -117,7 +121,7 @@ def test_frames_inside_calf_cooldown_cannot_qualify_a_new_legs_event(
 
 
 def test_minimum_counts_eligible_images_once_and_does_not_count_context():
-    cooldown = Cooldown(min_frames=2)
+    cooldown = Cooldown(policy=lambda _: EventPolicy(min_frames=2))
     too_short = DetectionEvent(
         "camera", (observation(0), observation(1, cow=0.9, horse=0.8), observation(2))
     )
@@ -130,7 +134,7 @@ def test_minimum_counts_eligible_images_once_and_does_not_count_context():
 
 
 def test_cooldown_expiring_during_an_event_counts_only_images_after_expiry():
-    cooldown = Cooldown(10, min_frames=2)
+    cooldown = Cooldown(10, lambda _: EventPolicy(min_frames=2))
     first = DetectionEvent("camera", (observation(0, cow=0.9), observation(1, cow=0.8)))
     cooldown.record(result(first, ValidationStatus.APPROVED))
     before_expiry = observation(9, cow=0.99)
@@ -150,7 +154,7 @@ def test_cooldown_expiring_during_an_event_counts_only_images_after_expiry():
 
 
 def test_new_class_can_qualify_outside_the_best_image_without_resetting_a_blocked_class():
-    cooldown = Cooldown({"calf": 10, "legs": 20}, min_frames=2)
+    cooldown = Cooldown({"calf": 10, "legs": 20}, lambda _: EventPolicy(min_frames=2))
     first = DetectionEvent(
         "camera", (observation(0, calf=0.9), observation(1, calf=0.8))
     )
@@ -178,7 +182,7 @@ def test_new_class_can_qualify_outside_the_best_image_without_resetting_a_blocke
 
 
 def test_unscored_snapshots_bypass_the_frame_minimum():
-    cooldown = Cooldown(3600, min_frames=10)
+    cooldown = Cooldown(3600, lambda _: EventPolicy(min_frames=10))
     snapshot = DetectionEvent("camera", (observation(0),))
     cooldown.record(result(snapshot, ValidationStatus.UNVALIDATED))
 
@@ -280,7 +284,9 @@ def test_dino_model_judges_every_box_and_clear_reviews_go_first(
 
 
 def test_an_event_needs_the_frames_its_classes_need():
-    cooldown = Cooldown(min_frames={"legs": 1, "tail_up": 3}.__getitem__)
+    cooldown = Cooldown(
+        policy=lambda label: EventPolicy({"legs": 1, "tail_up": 3}[label])
+    )
     assert cooldown.allows(DetectionEvent("one", (observation(0, legs=0.8),)))
     two = (observation(0, tail_up=0.8), observation(1, tail_up=0.8))
     assert not cooldown.allows(DetectionEvent("one", two))

@@ -88,7 +88,6 @@ jobs:
       UPDATE_FEED: ${{ needs.configuration.outputs.feed_url }}
       RELEASE_URL: ${{ needs.configuration.outputs.release_url }}
       SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
-      LITELLM_LOCAL_MODEL_COST_MAP: 'true'
       YOLO_AUTOINSTALL: 'false'
       ULTRALYTICS_SKIP_REQUIREMENTS_CHECKS: '1'
     steps: &native-steps
@@ -164,9 +163,7 @@ jobs:
           export COPYFILE_DISABLE=1
           # Git Bash tar needs a POSIX path, not RUNNER_TEMP's Windows drive path.
           runner_temp=$(cd "$RUNNER_TEMP" && pwd)
-          ffmpeg=$(cd web && node -p 'require("ffmpeg-static")')
-          cp "$ffmpeg" "ffmpeg${{ env.EXE_SUFFIX }}"
-          tar -cf native-build.tar 'detector/dist/${{ env.DETECTOR_FOLDER }}' "web/dist/ai-detector-web${{ env.EXE_SUFFIX }}" "ffmpeg${{ env.EXE_SUFFIX }}"
+          tar -cf native-build.tar 'detector/dist/${{ env.DETECTOR_FOLDER }}' "web/dist/ai-detector-web${{ env.EXE_SUFFIX }}"
           if [ '${{ runner.os }}' = macOS ]; then
             tar -rf native-build.tar -C "$runner_temp" mac-launcher sparkle/bin sparkle/Sparkle.framework sparkle/LICENSE
           fi

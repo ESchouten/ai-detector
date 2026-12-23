@@ -122,16 +122,18 @@ def test_annotations_clip_boxes_to_image_bounds(box, clipped):
 
 def named(track, name, place, *others, sure=False, date=datetime(2026, 1, 1)):
     candidates = tuple(Candidate(each, 0.4) for each in (name, *others))
-    return Individual(track, "cow", f"{track:032x}", candidates, sure, ((date, place),))
+    return Individual(
+        track, "cow", "cow", f"{track:032x}", candidates, sure, ((date, place),)
+    )
 
 
 def test_a_picture_names_each_individual_beside_a_dot_on_it():
     original = observation(BoundingBox(10, 10, 150, 90, "mounting", 0.9))
     plain = draw_boxes(original)
     unnamed = Individual(
-        1, "cow", "a" * 32, places=((original.date, (0.1, 0.2, 0.5, 0.8)),)
+        1, "cow", "cow", "a" * 32, places=((original.date, (0.1, 0.2, 0.5, 0.8)),)
     )
-    elsewhere = Individual(3, "cow", "c" * 32, (Candidate("233", 0.9),), True)
+    elsewhere = Individual(3, "cow", "cow", "c" * 32, (Candidate("233", 0.9),), True)
     # Nobody named yet, or not seen about then: nothing more is drawn.
     assert np.array_equal(draw_boxes(original, individuals=(unnamed, elsewhere)), plain)
 
@@ -181,6 +183,7 @@ def test_a_name_follows_its_individual_between_the_moments_it_was_seen():
     started = datetime(2026, 1, 1)
     seen = Individual(
         1,
+        "cow",
         "cow",
         "a" * 32,
         (Candidate("412", 0.9),),
@@ -460,7 +463,7 @@ def test_media_cache_does_not_keep_a_completed_event_or_its_pixels_alive():
     current = event()
     event_reference = ref(current)
     image_reference = ref(current.best.image)
-    assert media.image(current, "original").startswith(b"\xff\xd8")
+    assert media.original(current).startswith(b"\xff\xd8")
 
     del current
     gc.collect()
@@ -481,36 +484,12 @@ def test_encodings_are_shared_within_an_event_and_replaced_for_the_next_one(
     monkeypatch.setattr("aidetector.adapters.media.event_media.encode_jpeg", encode)
     media = EventMedia()
     first, second = event(10), event(20)
-    assert media.image(first, "original") == media.image(first, "original") == b"\x0a"
-    assert media.image(second, "original") == b"\x14"
+    assert media.original(first) == media.original(first) == b"\x0a"
+    assert media.original(second) == b"\x14"
     del first
     gc.collect()
-    assert media.image(second, "original") == b"\x14"
+    assert media.original(second) == b"\x14"
     assert encodings == [10, 20]
-
-
-@pytest.mark.parametrize("kind", ["original", "annotated"])
-@pytest.mark.parametrize("max_bytes", [None, 10_000])
-def test_uncropped_images_reuse_encoding_when_only_crop_options_change(
-    monkeypatch, cropped_event, kind, max_bytes
-):
-    encoder = Mock(wraps=encode_jpeg if max_bytes is None else compress_jpeg)
-    monkeypatch.setattr(
-        "aidetector.adapters.media.event_media."
-        + ("encode_jpeg" if max_bytes is None else "compress_jpeg"),
-        encoder,
-    )
-    media = EventMedia()
-    images = [
-        media.image(cropped_event, kind, padding=0.1, data_max=max_bytes),
-        media.image(cropped_event, kind, padding=0.3, data_max=max_bytes),
-        media.image(
-            cropped_event, kind, padding=0.3, data_max=max_bytes, plot_crop=False
-        ),
-    ]
-    assert images[0] == images[1] == images[2]
-    assert images[0].startswith(b"\xff\xd8")
-    assert encoder.call_count == 1
 
 
 def test_crops_keep_padding_and_annotation_variants_distinct(
@@ -521,14 +500,11 @@ def test_crops_keep_padding_and_annotation_variants_distinct(
     media = EventMedia()
     variants = [(0.1, True), (0.3, True), (0.3, False)]
     images = [
-        media.image(cropped_event, "crop", padding=padding, plot_crop=plot)
-        for padding, plot in variants
+        media.crop(cropped_event, padding, plot=plot) for padding, plot in variants
     ]
     assert len(set(images)) == 3
     for (padding, plot), image in zip(variants, images, strict=True):
-        assert (
-            media.image(cropped_event, "crop", padding=padding, plot_crop=plot) == image
-        )
+        assert media.crop(cropped_event, padding, plot=plot) == image
     assert encoder.call_count == 3
 
 
@@ -577,12 +553,12 @@ def test_compressed_observations_render_images_and_video(tmp_path):
     )
     mixed = DetectionEvent("camera", observations)
     media = EventMedia()
-    assert media.image(mixed, "original").startswith(b"\xff\xd8")
-    assert media.image(mixed, "annotated").startswith(b"\xff\xd8")
-    assert media.image(mixed, "crop") is not None
+    assert media.original(mixed).startswith(b"\xff\xd8")
+    assert media.annotated(mixed).startswith(b"\xff\xd8")
+    assert media.crop(mixed, 0.1) is not None
 
     encoded_only = DetectionEvent("camera", (observations[0],))
-    assert media.image(encoded_only, "original").startswith(b"\xff\xd8")
+    assert media.original(encoded_only).startswith(b"\xff\xd8")
 
     video_bytes = encode_video(observations, width=None, crf=28, padding=0.1)
     path = tmp_path / "mixed.mp4"

@@ -23,7 +23,6 @@ interface RuntimeMonitor {
 export const [useRuntimeStatus, provideRuntimeStatus] = createContext<RuntimeMonitor>();
 
 const UNAVAILABLE: RuntimeStatus = {
-	managed: false,
 	phase: 'stopped',
 	message: 'Status is unavailable.',
 	dataDirectory: '',

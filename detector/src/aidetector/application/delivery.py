@@ -39,16 +39,19 @@ class DeliveryReport:
 
 
 class EventDelivery:
-    """Validate, identify and deliver events in order through domain policies."""
+    """Validate, identify and deliver the events of a detector in order through
+    domain policies."""
 
     def __init__(
         self,
+        detector: str,
         destinations: tuple[Destination, ...],
         cooldown: Cooldown,
         verification: VerificationPipeline = _NO_VERIFICATION,
         report_status: ReportStatus = ignore_status,
         identifier: EventIdentifier | None = None,
     ):
+        self.detector = detector
         self.destinations = destinations
         self.cooldown = cooldown
         self.verification = verification
@@ -68,9 +71,12 @@ class EventDelivery:
 
         validation = self._validate(event)
         logger.info("Event validation: %s", validation.status.value)
-        event_id = uuid4().hex
         result = EventResult(
-            event, validation, event_id, self._identify(event, validation)
+            event,
+            validation,
+            id=uuid4().hex,
+            detector=self.detector,
+            identification=self._identify(event, validation),
         )
         self.cooldown.record(result)
         failures = 0
@@ -86,9 +92,7 @@ class EventDelivery:
                 logger.info("Exporting event to %s", destination.name)
                 destination.exporter.export(result)
                 self.report_status(
-                    StatusEvent(
-                        "delivery", event.source, destination_id=destination.name
-                    )
+                    StatusEvent("delivery", event.camera, destination=destination.name)
                 )
                 logger.info("Event delivered to %s", destination.name)
             except DeliveryError as error:
@@ -97,9 +101,8 @@ class EventDelivery:
                 self.report_status(
                     StatusEvent(
                         "delivery_failed",
-                        event.source,
-                        message="Delivery failed. Check the connection and see Logs for details.",
-                        destination_id=destination.name,
+                        event.camera,
+                        destination=destination.name,
                     )
                 )
             except Exception as error:
@@ -145,12 +148,6 @@ class EventDelivery:
         if failed:
             logger.error("Event validation unavailable: %s", validation.error)
         self.report_status(
-            StatusEvent(
-                "validation_failed" if failed else "validation",
-                event.source,
-                message="Validator unavailable. Check the connection in Validator and see Logs for details."
-                if failed
-                else None,
-            )
+            StatusEvent("validation_failed" if failed else "validation", event.camera)
         )
         return validation

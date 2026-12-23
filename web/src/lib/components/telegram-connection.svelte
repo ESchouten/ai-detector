@@ -8,7 +8,7 @@
 	import * as Field from '$lib/components/ui/field';
 	import * as NativeSelect from '$lib/components/ui/native-select';
 	import {
-		getTelegrams,
+		getRecipients,
 		beginTelegramPairing,
 		pollTelegramPairing,
 		cancelTelegramPairing,
@@ -22,7 +22,7 @@
 		type TelegramRecipient
 	} from '$lib/telegram-pairing';
 	import { errorMessage } from '$lib/remote-calls';
-	import type { TelegramMeta } from '$lib/schema';
+	import type { Recipient } from '$lib/schema';
 	import TelegramBotHelp from './telegram-bot-help.svelte';
 
 	let {
@@ -34,7 +34,7 @@
 		disabled = false,
 		onRecipient
 	}: {
-		initial?: TelegramMeta;
+		initial?: Recipient;
 		token?: string;
 		chat?: string;
 		received?: boolean;
@@ -42,7 +42,7 @@
 		disabled?: boolean;
 		onRecipient?: (name: string) => void;
 	} = $props();
-	const recipients = await getTelegrams();
+	const recipients = await getRecipients();
 	const bots = [...new Map(recipients.map((recipient) => [recipient.token, recipient])).values()];
 	let savedBot = $state(untrack(() => (!initial && bots.length ? 0 : -1)));
 	untrack(() => {
@@ -204,13 +204,13 @@
 						}}
 					>
 						{#each bots as bot, index (bot.token)}
-							<NativeSelect.Option value={String(index)}>{bot.label}</NativeSelect.Option>
+							<NativeSelect.Option value={String(index)}>{bot.name}</NativeSelect.Option>
 						{/each}
 					</NativeSelect.Root>
 				</Field.Field>
 			{:else}
 				<p class="text-sm text-muted-foreground">
-					Using the Telegram bot you set up for {bots[0].label}.
+					Using the Telegram bot you set up for {bots[0].name}.
 				</p>
 			{/if}
 		{:else}

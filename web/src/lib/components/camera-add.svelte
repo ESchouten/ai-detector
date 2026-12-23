@@ -17,7 +17,7 @@
 		type CheckedConnection
 	} from '$lib/camera-batch';
 	import { checkConnection, type DiscoveredCamera } from '$lib/cameras';
-	import { uniqueLabel } from '$lib/configuration';
+	import { uniqueName } from '$lib/configuration';
 	import { plural } from '$lib/format';
 	import { errorMessage, refresh } from '$lib/remote-calls';
 	import {
@@ -37,7 +37,7 @@
 	} = $props();
 
 	const existing = await getCameras();
-	const known = new Set(existing.map((camera) => camera.connection?.address).filter(Boolean));
+	const known = new Set(existing.map((camera) => camera.onvif?.address).filter(Boolean));
 	let candidates = $state<DiscoveredCamera[]>([]);
 	let discoveryMessage = $state('');
 	let finding = $state(false);
@@ -147,15 +147,12 @@
 				signal,
 				checks
 			);
-			const used = new Set([
-				...existing.map((camera) => camera.label),
-				...queue.map((camera) => camera.name)
-			]);
+			const used = [...existing, ...queue].map(({ name }) => name);
 			queue = [
 				...queue,
 				{
 					address: `manual:${++manualCount}`,
-					name: uniqueLabel('Camera', used),
+					name: uniqueName('Camera', used),
 					state: 'ready',
 					connection
 				}
@@ -215,10 +212,10 @@
 			const { connection } = camera;
 			try {
 				await saveCamera({
-					label: camera.name.trim(),
+					name: camera.name.trim(),
 					source: connection.source,
 					checkId: connection.check.checkId,
-					connection: connection.connection
+					onvif: connection.onvif
 				});
 				update({ ...camera, state: 'saved', error: undefined });
 			} catch (cause) {
@@ -337,9 +334,7 @@
 				<h2 id="camera-review-title" class="text-base font-semibold">
 					{pending.length === 1 ? 'Check the picture' : 'Check the pictures'}
 				</h2>
-				<p class="text-sm text-muted-foreground">
-					Give each camera a name you’ll recognize. A short test recording is checked for you.
-				</p>
+				<p class="text-sm text-muted-foreground">Give each camera a name you’ll recognize.</p>
 			</div>
 			<ul class="grid items-start gap-5 sm:grid-cols-2">
 				{#each queue as camera, index (camera.address)}
@@ -401,7 +396,7 @@
 								<Field.Label for={`camera-profile-${index}`}>Camera channel or stream</Field.Label>
 								<NativeSelect.Root
 									id={`camera-profile-${index}`}
-									value={camera.connection.connection?.profileToken ?? ''}
+									value={camera.connection.onvif?.profile ?? ''}
 									disabled={busy || camera.state === 'saved'}
 									onchange={(event) => showStream(camera, login, event.currentTarget.value)}
 								>

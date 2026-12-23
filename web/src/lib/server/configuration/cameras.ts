@@ -1,153 +1,87 @@
 import { createHash } from 'node:crypto';
 import type * as v from 'valibot';
 import { ConfigurationError, type cameraInput } from '../../configuration.ts';
-import type {
-	Camera,
-	CameraDevice,
-	Configuration,
-	DetectorConfig,
-	LoadedConfiguration,
-	StreamMeta
-} from '../../schema.ts';
+import type { Camera, CameraDevice, Config } from '../../schema.ts';
 import { movedSource } from '../cameras/connection.ts';
 import type { CameraMove } from '../cameras/identity.ts';
-import { keepCameraSetup } from './camera-setup.ts';
-import { applyIdentity, identityDetector } from './followed-presets.ts';
-import { moveReaderCamera } from './readers.ts';
-
-/** A camera's id comes from its first address and stays when the address changes. */
-function cameraId(source: string): string {
-	return createHash('sha256').update(source).digest('hex');
-}
-
-export function identifyCameras(document: Configuration): LoadedConfiguration {
-	for (const stream of document.app.streams) stream.id ??= cameraId(stream.source);
-	if (new Set(document.app.streams.map((stream) => stream.id)).size !== document.app.streams.length)
-		throw new ConfigurationError(
-			'Camera identities are duplicated. Restore your camera settings from a backup.'
-		);
-	return document as LoadedConfiguration;
-}
-
-/** What is kept per camera address follows the camera to its new address. */
-function moveKey(kept: Record<string, unknown> | undefined, from: string, to: string): void {
-	if (!kept || from === to || !(from in kept)) return;
-	kept[to] = kept[from];
-	delete kept[from];
-}
+import { followedKind, turnOffIdentity } from './followed-presets.ts';
 
 /**
- * The exits of an identity provider's places, as marked in each camera's picture, also as kept
- * while identities are off.
+ * The ID for a camera added at this address, which it keeps when its address changes. It is what
+ * recordings called a camera before cameras had an ID, unless one that moved away has it.
  */
-const exits = ({ config, app }: Configuration) =>
-	[config.individuals?.providers?.agrigate, app.agrigate].map((agrigate) => agrigate?.exits);
-
-/** The detector watches the camera at its new address, within the same area. */
-function moveSource(detector: DetectorConfig, from: string, to: string): void {
-	if (from === to || !detector.detection.source.includes(from)) return;
-	detector.detection.source = detector.detection.source.map((item) => (item === from ? to : item));
-	moveKey(detector.detection.areas, from, to);
-}
-
-/** Whatever is set for the camera's picture stays with it at its new address. */
-function moveCamera(document: Configuration, from: string, to: string): void {
-	for (const detector of document.config.detectors) moveSource(detector, from, to);
-	for (const marked of exits(document)) moveKey(marked, from, to);
-	moveReaderCamera(document, from, to);
-}
-
-function detachCamera(document: Configuration, source: string): void {
-	for (const marked of exits(document)) delete marked?.[source];
-	moveReaderCamera(document, source, null);
-	for (let index = document.config.detectors.length - 1; index >= 0; index--) {
-		const detector = document.config.detectors[index];
-		if (!detector.detection.source.includes(source)) continue;
-		detector.detection.source = detector.detection.source.filter((item) => item !== source);
-		delete detector.detection.areas?.[source];
-		if (!detector.detection.source.length) {
-			document.config.detectors.splice(index, 1);
-			document.app.detectors.splice(index, 1);
-		}
+export function cameraId(source: string, taken: object = {}): string {
+	for (let attempt = 0; ; attempt++) {
+		const name = attempt ? `${source}#${attempt}` : source;
+		const id = createHash('sha256').update(name).digest('hex').slice(0, 12);
+		if (!Object.hasOwn(taken, id)) return id;
 	}
 }
 
-function updateCameraMetadata(
-	camera: StreamMeta,
-	input: v.InferOutput<typeof cameraInput>,
-	pictureVerifiedAt?: string
-): void {
-	if (camera.source !== input.source) {
-		delete camera.setup;
-		delete camera.connection;
-		// Another address can be another camera.
-		delete camera.device;
-	}
-	if (input.connection === null) delete camera.connection;
-	else if (input.connection) camera.connection = input.connection;
-	if (pictureVerifiedAt) camera.setup = { ...camera.setup, pictureVerifiedAt };
-	Object.assign(camera, { label: input.label, source: input.source });
+export function savedCamera({ cameras }: Config, id: string): Camera {
+	if (!Object.hasOwn(cameras, id)) throw new ConfigurationError('This camera no longer exists.');
+	return cameras[id];
 }
 
 export function saveCamera(
-	document: LoadedConfiguration,
-	input: v.InferOutput<typeof cameraInput>,
-	pictureVerifiedAt?: string
-) {
-	const existing = input.id
-		? document.app.streams.find((stream) => stream.id === input.id)
-		: undefined;
-	if (input.id && !existing) throw new ConfigurationError('This camera no longer exists.');
-	if (document.app.streams.some((stream) => stream !== existing && stream.source === input.source))
+	config: Config,
+	{ id, name, source, onvif }: v.InferOutput<typeof cameraInput>
+): string {
+	const previous = id === undefined ? undefined : savedCamera(config, id);
+	const others = Object.values(config.cameras).filter((camera) => camera !== previous);
+	if (others.some((camera) => camera.source === source))
 		throw new ConfigurationError('This camera is already saved. Edit it from Cameras.');
-	if (document.app.streams.some((stream) => stream !== existing && stream.label === input.label))
+	if (others.some((camera) => camera.name === name))
 		throw new ConfigurationError('A camera with this name already exists. Choose another name.');
-	const camera: Camera = existing ?? { id: cameraId(input.source), source: input.source };
-	const previousSource = camera.source;
-	updateCameraMetadata(camera, input, pictureVerifiedAt);
-	if (!existing) document.app.streams.push(camera);
-	moveCamera(document, previousSource, input.source);
-	return { id: camera.id };
+	const camera: Camera = { ...previous, name, source };
+	// Another address can be another camera, so nothing found out at the old one still holds.
+	if (previous?.source !== source) {
+		delete camera.device;
+		delete camera.onvif;
+	}
+	if (onvif) camera.onvif = onvif;
+	else if (onvif === null) delete camera.onvif;
+	id ??= cameraId(source, config.cameras);
+	config.cameras[id] = camera;
+	return id;
 }
 
-export function removeCamera(document: Configuration, id: string): void {
-	const camera = document.app.streams.find((stream) => stream.id === id);
-	if (!camera) throw new ConfigurationError('This camera no longer exists.');
-	detachCamera(document, camera.source);
-	// Identities whose own detector watched only this camera are turned off with it.
-	if (document.app.identity?.detector && identityDetector(document) < 0)
-		applyIdentity(document, null);
-	document.app.streams = document.app.streams.filter((stream) => stream !== camera);
+/** Removes a camera, with the detectors that watched no other. */
+export function removeCamera(config: Config, id: string): void {
+	savedCamera(config, id);
+	delete config.cameras[id];
+	for (const [name, { cameras }] of Object.entries(config.detectors)) {
+		delete cameras[id];
+		if (Object.keys(cameras).length) continue;
+		const kind = followedKind(config, name);
+		if (kind) turnOffIdentity(config, kind);
+		else delete config.detectors[name];
+	}
 }
 
 /** Notes what tells a camera apart, unless its address was changed meanwhile. */
 export function rememberCameraDevice(
-	document: Configuration,
+	{ cameras }: Config,
 	id: string,
 	source: string,
 	device: CameraDevice
 ): void {
-	const camera = document.app.streams.find((stream) => stream.id === id);
-	if (camera?.source === source) camera.device = device;
+	if (cameras[id]?.source === source) cameras[id].device = device;
 }
 
 /**
- * Follows cameras to the addresses they were found at, keeping their setup. Gives back the moves
- * made: not those of a camera that was changed or removed meanwhile, or that would take the
- * address of another saved camera.
+ * Follows cameras to the addresses they were found at. Gives back the moves made: not those of a
+ * camera that was changed or removed meanwhile, or that would take the address of another saved
+ * camera.
  */
-export function relocateCameras(document: Configuration, moves: CameraMove[]): CameraMove[] {
-	return moves.filter((move) => {
-		const camera = document.app.streams.find((stream) => stream.id === move.id);
-		if (!camera || camera.source !== move.source) return false;
-		const source = movedSource(move.source, move.host);
-		if (document.app.streams.some((stream) => stream.source === source)) return false;
-		keepCameraSetup(document, move.id, () => {
-			camera.source = source;
-			if (camera.connection)
-				camera.connection.address = movedSource(camera.connection.address, move.host);
-			moveCamera(document, move.source, source);
-		});
+export function relocateCameras({ cameras }: Config, moves: CameraMove[]): CameraMove[] {
+	return moves.filter(({ id, source, host }) => {
+		const camera = cameras[id];
+		const moved = movedSource(source, host);
+		if (camera?.source !== source) return false;
+		if (Object.values(cameras).some((other) => other.source === moved)) return false;
+		camera.source = moved;
+		if (camera.onvif) camera.onvif.address = movedSource(camera.onvif.address, host);
 		return true;
 	});
 }

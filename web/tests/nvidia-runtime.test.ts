@@ -21,13 +21,15 @@ import {
 } from '../src/lib/server/nvidia-runtime.ts';
 import { readJson, writeJson } from '../src/lib/server/json-file.ts';
 import { ManagedDetector } from '../src/lib/server/managed-detector.ts';
-import { monitoringEnabled } from '../src/lib/server/installation-notes.ts';
+import { installationNotes } from '../src/lib/server/installation-notes.ts';
+import { settings } from './support/configuration.ts';
 import { waitFor } from './support/timers.ts';
 
 const execute = promisify(execFile);
-const config = {
-	detectors: [{ detection: { source: ['video.mp4'] }, yolo: { model: 'model.pt' } }]
-};
+const cameras = { barn: { source: 'video.mp4' } };
+const detecting = (changes: object) =>
+	settings({ cameras, detectors: { activity: { cameras: { barn: {} }, ...changes } } });
+const config = detecting({ yolo: { model: 'model.pt' } });
 const device = {
 	uuid: 'GPU-00000000-0000-0000-0000-000000000001',
 	name: 'NVIDIA RTX 5060',
@@ -44,9 +46,7 @@ test('Windows automatic model inference prepares a CUDA runtime', () => {
 	assert.ok(
 		!needsNvidiaRuntime({ ...config, onnx: { provider: 'CPUExecutionProvider' } }, 'win32')
 	);
-	assert.ok(
-		!needsNvidiaRuntime({ detectors: [{ detection: { source: ['video.mp4'] } }] }, 'win32')
-	);
+	assert.ok(!needsNvidiaRuntime(detecting({ yolo: null }), 'win32'));
 });
 
 test('device discovery skips unsupported GPUs and malformed driver output', () => {
@@ -85,13 +85,8 @@ async function fixture(t: TestContext) {
 	);
 	await writeJson(path.join(bundle, 'runtime.json'), { python: '3.12.14' });
 	await writeJson(path.join(bundle, 'fixture.json'), {});
-	for (const cuda of [12, 13]) {
-		await writeFile(path.join(bundle, `pylock.cuda${cuda}.toml`), `CUDA ${cuda} dependencies`);
-		await writeFile(
-			path.join(bundle, `pylock.tensorrt-cuda${cuda}.toml`),
-			`TensorRT for CUDA ${cuda}`
-		);
-	}
+	await writeFile(path.join(bundle, 'pylock.cuda.toml'), 'CUDA dependencies');
+	await writeFile(path.join(bundle, 'pylock.tensorrt.toml'), 'TensorRT dependencies');
 	const messages: string[] = [];
 	const options = {
 		bundleDirectory: bundle,
@@ -196,7 +191,7 @@ test(
 		assert.equal(detector.status().phase, 'failed');
 		assert.match(detector.status().message, /NVIDIA acceleration could not be prepared/);
 		assert.match(await detector.log.read(), /hash mismatch/);
-		assert.equal(await monitoringEnabled(path.join(data, 'app.json')), false);
+		assert.equal((await installationNotes(path.join(data, 'app.json'))).monitoring, undefined);
 		await writeJson(path.join(bundle, 'fixture.json'), {});
 		await detector.start();
 		await waitFor(async () => (await detector.log.read()).includes('Using NVIDIA runtime'));
@@ -218,7 +213,7 @@ test(
 		await starting;
 		assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
 		assert.equal(detector.status().phase, 'stopped');
-		assert.equal(await monitoringEnabled(path.join(data, 'app.json')), false);
+		assert.equal((await installationNotes(path.join(data, 'app.json'))).monitoring, undefined);
 		await assert.rejects(readFile(path.join(data, 'starts.txt')), { code: 'ENOENT' });
 	}
 );
@@ -257,7 +252,7 @@ test(
 			await readJson(path.join(path.dirname(path.dirname(first.file)), 'ready.json')),
 			{ python: '3.12.14' }
 		);
-		await writeFile(path.join(bundle, 'pylock.cuda13.toml'), 'new pinned dependencies');
+		await writeFile(path.join(bundle, 'pylock.cuda.toml'), 'new pinned dependencies');
 		const changed = await prepareNvidiaRuntime(options);
 		assert.notEqual(changed.file, first.file);
 		assert.equal((await readdir(path.join(data, 'runtimes/nvidia'))).length, 2);
@@ -303,7 +298,7 @@ test(
 );
 
 for (const [card, capability, driver] of [
-	['RTX 3060', 8.6, 559],
+	['RTX 3060', 8.6, 579],
 	['RTX 5060', 12, 579]
 ] as const) {
 	test(
@@ -320,26 +315,21 @@ for (const [card, capability, driver] of [
 	);
 }
 
-for (const [driver, cuda] of [
-	[580, 13],
-	[560, 12]
-] as const) {
-	test(`driver ${driver} installs CUDA ${cuda} and its TensorRT`, posixOnly, async (t) => {
-		const { bundle, options } = await fixture(t);
-		const command = await prepareNvidiaRuntime({
-			...options,
-			device: { ...device, name: 'RTX 3060', capability: 8.6, driver }
-		});
-		assert.ok(command.args.includes('--prefer-tensorrt'));
-		const [, sync, install] = (await readFile(path.join(bundle, 'commands.jsonl'), 'utf8'))
-			.trim()
-			.split('\n')
-			.map((line) => JSON.parse(line).args);
-		assert.equal(sync.at(-1), path.join(bundle, `pylock.cuda${cuda}.toml`));
-		assert.equal(install.at(-1), path.join(bundle, `pylock.tensorrt-cuda${cuda}.toml`));
-		assert.ok(install.includes(`tensorrt-cu${cuda}`));
+test('the oldest driver that runs CUDA 13 gets it with its TensorRT', posixOnly, async (t) => {
+	const { bundle, options } = await fixture(t);
+	const command = await prepareNvidiaRuntime({
+		...options,
+		device: { ...device, name: 'RTX 3060', capability: 8.6, driver: 580 }
 	});
-}
+	assert.ok(command.args.includes('--prefer-tensorrt'));
+	const [, sync, install] = (await readFile(path.join(bundle, 'commands.jsonl'), 'utf8'))
+		.trim()
+		.split('\n')
+		.map((line) => JSON.parse(line).args);
+	assert.equal(sync.at(-1), path.join(bundle, 'pylock.cuda.toml'));
+	assert.equal(install.at(-1), path.join(bundle, 'pylock.tensorrt.toml'));
+	assert.ok(install.includes('tensorrt-cu13'));
+});
 
 for (const failure of ['tensorRtInstallFailure', 'tensorRtCheckFailure']) {
 	test(`${failure} preserves CUDA and defers the optional optimization`, posixOnly, async (t) => {
@@ -377,10 +367,7 @@ for (const change of ['retry time', 'dependencies', 'driver']) {
 				retryAfter: 0
 			});
 		} else if (change === 'dependencies') {
-			await writeFile(
-				path.join(bundle, 'pylock.tensorrt-cuda13.toml'),
-				'updated optional dependencies'
-			);
+			await writeFile(path.join(bundle, 'pylock.tensorrt.toml'), 'updated optional dependencies');
 		} else {
 			options.device = { ...device, driverVersion: '581.04' };
 		}
@@ -408,7 +395,7 @@ test('older CUDA GPUs do not download TensorRT', posixOnly, async (t) => {
 
 test('missing optional payload does not disable working CUDA', posixOnly, async (t) => {
 	const { bundle, options, messages } = await fixture(t);
-	await rm(path.join(bundle, 'pylock.tensorrt-cuda13.toml'));
+	await rm(path.join(bundle, 'pylock.tensorrt.toml'));
 	const command = await prepareNvidiaRuntime(options);
 	assert.ok(!command.args.includes('--prefer-tensorrt'));
 	assert.match(messages.join('\n'), /TensorRT could not be prepared/);

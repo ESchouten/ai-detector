@@ -1,10 +1,8 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { RecordingExportFilter } from '../detections.ts';
-import { DinoEvaluation } from './dino-evaluation.ts';
 import {
 	archivePath,
-	exportedMetadata,
 	type ArchiveLocation,
 	type DetectionArchive,
 	type IndividualNameLookup
@@ -23,13 +21,11 @@ function includeFile(name: string, photosOnly: boolean): boolean {
 	return name === 'metadata.json' || path.extname(name).toLowerCase() in MEDIA_TYPES;
 }
 
-// The evaluation counts the metadata the ZIP holds, even if a review changed since the listing.
 async function* recording(
 	directory: string,
 	location: ArchiveLocation,
 	photosOnly: boolean,
-	collision: boolean,
-	evaluation: DinoEvaluation
+	collision: boolean
 ): AsyncGenerator<ZipEntry> {
 	const { type, stage, archiveStage, timestamp } = location;
 	const folder = await archivePath(directory, type, archiveStage, timestamp);
@@ -40,17 +36,13 @@ async function* recording(
 		stage,
 		collision ? `${timestamp}-${archiveStage}` : timestamp
 	);
-	let content: string | undefined;
 	for (const entry of await readdir(folder, { withFileTypes: true })) {
 		if (!entry.isFile() || !includeFile(entry.name, photosOnly)) continue;
-		const name = path.posix.join(target, entry.name);
-		const file = await archivePath(folder, entry.name);
-		if (entry.name === 'metadata.json' && location.dinoChecked) {
-			content = await readFile(file, 'utf8');
-			yield { name, content };
-		} else yield { name, file };
+		yield {
+			name: path.posix.join(target, entry.name),
+			file: await archivePath(folder, entry.name)
+		};
 	}
-	if (location.dinoChecked) evaluation.record(exportedMetadata(content));
 }
 
 async function* recordingFiles(
@@ -78,18 +70,12 @@ the original images or video frames before using them to train a model.
 This export does not include application settings or camera login details.
 `
 	};
-	const evaluation = new DinoEvaluation();
 	const key = ({ type, stage, timestamp }: ArchiveLocation) =>
 		path.posix.join(type, stage, timestamp);
 	const names = new Map<string, number>();
 	for (const item of locations) names.set(key(item), (names.get(key(item)) ?? 0) + 1);
-	for (const item of locations) {
-		yield* recording(directory, item, photosOnly, names.get(key(item))! > 1, evaluation);
-	}
-	const report = evaluation.report();
-	if (report.recordings) {
-		yield { name: 'dino-evaluation.json', content: JSON.stringify(report, null, 2) + '\n' };
-	}
+	for (const item of locations)
+		yield* recording(directory, item, photosOnly, names.get(key(item))! > 1);
 }
 
 export async function exportRecordings(

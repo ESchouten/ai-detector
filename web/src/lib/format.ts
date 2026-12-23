@@ -98,6 +98,12 @@ export function dataSize(bytes: number): string {
 	return small ? /* @wc-include */ `${amount} MB` : /* @wc-include */ `${amount} GB`;
 }
 
+/** 1,234, or 41 days with a unit that `Intl` knows. */
+export function amount(value: number, unit?: string): string {
+	const style = unit && { style: 'unit' as const, unit, unitDisplay: 'long' as const };
+	return new Intl.NumberFormat(language(), style || undefined).format(value);
+}
+
 /** 412, 233 or 87: alternatives, joined as the interface language does. */
 export function oneOf(items: string[]): string {
 	return new Intl.ListFormat(language(), { type: 'disjunction' }).format(items);

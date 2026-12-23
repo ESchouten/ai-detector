@@ -20,7 +20,7 @@ from aidetector.domain.models import (
     ValidationResult,
     ValidationStatus,
 )
-from aidetector.domain.policy import Cooldown, ExportPolicy
+from aidetector.domain.policy import Cooldown, EventPolicy, ExportPolicy
 
 
 def event(second=0):
@@ -58,6 +58,7 @@ class Validator:
 def test_event_identity_is_shared_across_destinations_and_unique_per_delivery():
     disk, telegram = RecordingExporter(), RecordingExporter()
     delivery = EventDelivery(
+        "detector-1",
         (
             Destination("disk", disk, ExportPolicy()),
             Destination("telegram", telegram, ExportPolicy()),
@@ -76,6 +77,7 @@ def test_connection_failures_and_recovery_report_status_without_exposing_credent
     validator = Validator(ValidationUnavailable("secret validation error"))
     statuses = []
     delivery = EventDelivery(
+        "detector-1",
         (
             Destination(
                 "telegram-1", exporter, ExportPolicy(archive_failed_validation=True)
@@ -90,7 +92,7 @@ def test_connection_failures_and_recovery_report_status_without_exposing_credent
         "validation_failed",
         "delivery_failed",
     ]
-    assert all("secret" not in (status.message or "") for status in statuses)
+    assert "secret" not in repr(statuses)
     statuses.clear()
     validator.result = ValidationStatus.APPROVED
     exporter.error = None
@@ -102,7 +104,7 @@ def test_optional_validation_exports_unvalidated_event(caplog):
     caplog.set_level("INFO")
     exporter = RecordingExporter()
     delivery = EventDelivery(
-        (Destination("disk", exporter, ExportPolicy()),), Cooldown()
+        "detector-1", (Destination("disk", exporter, ExportPolicy()),), Cooldown()
     )
     assert delivery.deliver(event()).failures == 0
     assert exporter.results[0].validation.status is ValidationStatus.UNVALIDATED
@@ -126,6 +128,7 @@ def test_export_filters_combine_confidence_and_rejection_policy(
 ):
     exporter = RecordingExporter()
     delivery = EventDelivery(
+        "detector-1",
         (Destination("disk", exporter, ExportPolicy(threshold, rejected)),),
         Cooldown(),
         VerificationPipeline(vlm=Validator(ValidationStatus.REJECTED)),
@@ -137,7 +140,9 @@ def test_export_filters_combine_confidence_and_rejection_policy(
 def test_cooldown_prevents_repeated_validation_calls(caplog):
     caplog.set_level("INFO")
     validator = Validator(ValidationStatus.APPROVED)
-    delivery = EventDelivery((), Cooldown(10), VerificationPipeline(vlm=validator))
+    delivery = EventDelivery(
+        "detector-1", (), Cooldown(10), VerificationPipeline(vlm=validator)
+    )
     assert delivery.deliver(event(0)).result is not None
     assert delivery.deliver(event(9)).result is None
     assert delivery.deliver(event(10)).result is not None
@@ -156,11 +161,12 @@ def test_a_single_new_class_does_not_notify_during_another_class_cooldown(
     disk, telegram = RecordingExporter(), RecordingExporter()
     validator = Validator(ValidationStatus.APPROVED) if verified else None
     delivery = EventDelivery(
+        "detector-1",
         (
             Destination("disk", disk, ExportPolicy()),
             Destination("telegram", telegram, ExportPolicy()),
         ),
-        Cooldown({"calf": 43200, "legs": 1800}, min_frames=10),
+        Cooldown({"calf": 43200, "legs": 1800}, lambda _: EventPolicy(min_frames=10)),
         VerificationPipeline(vlm=validator),
     )
 
@@ -198,7 +204,9 @@ def test_a_single_new_class_does_not_notify_during_another_class_cooldown(
 )
 def test_rejection_or_unavailable_validation_does_not_consume_cooldown(outcome):
     validator = Validator(outcome)
-    delivery = EventDelivery((), Cooldown(10), VerificationPipeline(vlm=validator))
+    delivery = EventDelivery(
+        "detector-1", (), Cooldown(10), VerificationPipeline(vlm=validator)
+    )
     delivery.deliver(event(0))
     delivery.deliver(event(1))
     assert validator.calls == 2
@@ -209,6 +217,7 @@ def test_delivery_failure_does_not_undo_acceptance_cooldown(verified):
     exporter = RecordingExporter(DeliveryError("HTTP status 503"))
     validator = Validator(ValidationStatus.APPROVED) if verified else None
     delivery = EventDelivery(
+        "detector-1",
         (Destination("webhook", exporter, ExportPolicy()),),
         Cooldown(10),
         VerificationPipeline(vlm=validator),
@@ -225,6 +234,7 @@ def test_delivery_failure_does_not_undo_acceptance_cooldown(verified):
 def test_failed_validation_is_archived_but_does_not_notify():
     archive, notification = RecordingExporter(), RecordingExporter()
     delivery = EventDelivery(
+        "detector-1",
         (
             Destination("disk", archive, ExportPolicy(archive_failed_validation=True)),
             Destination("webhook", notification, ExportPolicy(export_rejected=True)),
@@ -249,6 +259,7 @@ def test_failed_destination_does_not_prevent_independent_destination(caplog):
     broken = RecordingExporter(DeliveryError("HTTP status 503"))
     working = RecordingExporter()
     delivery = EventDelivery(
+        "detector-1",
         (
             Destination("webhook", broken, ExportPolicy()),
             Destination("disk", working, ExportPolicy()),
@@ -265,6 +276,7 @@ def test_failed_destination_does_not_prevent_independent_destination(caplog):
 def test_programming_error_surfaces_after_independent_destinations_are_attempted():
     working = RecordingExporter()
     delivery = EventDelivery(
+        "detector-1",
         (
             Destination("broken", RecordingExporter(TypeError("bug")), ExportPolicy()),
             Destination("disk", working, ExportPolicy()),
@@ -280,6 +292,7 @@ def test_all_unexpected_destination_failures_remain_observable(caplog):
     working = RecordingExporter()
     first_error = TypeError("first bug")
     delivery = EventDelivery(
+        "detector-1",
         (
             Destination("first", RecordingExporter(first_error), ExportPolicy()),
             Destination(
@@ -315,11 +328,16 @@ def test_results_carry_the_individuals_recognised_in_the_event(caplog):
     caplog.set_level("INFO")
     exporter = RecordingExporter()
     individuals = (
-        Individual(3, "cow", "a" * 32, (Candidate("412", 0.8),), recognised=True),
-        Individual(5, "cow", "b" * 32, (Candidate("233", 0.4), Candidate("87", 0.3))),
+        Individual(
+            3, "cow", "cow", "a" * 32, (Candidate("412", 0.8),), recognised=True
+        ),
+        Individual(
+            5, "cow", "cow", "b" * 32, (Candidate("233", 0.4), Candidate("87", 0.3))
+        ),
     )
     identifier = Identifier(individuals)
     delivery = EventDelivery(
+        "detector-1",
         (Destination("disk", exporter, ExportPolicy()),),
         Cooldown(),
         identifier=identifier,
@@ -337,6 +355,7 @@ def test_rejected_events_are_not_identified():
     exporter = RecordingExporter()
     identifier = Identifier()
     delivery = EventDelivery(
+        "detector-1",
         (Destination("disk", exporter, ExportPolicy(export_rejected=True)),),
         Cooldown(),
         VerificationPipeline(vlm=Validator(ValidationStatus.REJECTED)),
@@ -350,6 +369,7 @@ def test_rejected_events_are_not_identified():
 def test_unavailable_identification_is_recorded_and_the_event_still_delivered(caplog):
     exporter = RecordingExporter()
     delivery = EventDelivery(
+        "detector-1",
         (Destination("telegram", exporter, ExportPolicy()),),
         Cooldown(),
         identifier=Identifier(error=IdentificationUnavailable("disk full")),
@@ -362,6 +382,7 @@ def test_unavailable_identification_is_recorded_and_the_event_still_delivered(ca
 def test_a_fault_in_recognising_individuals_still_delivers_the_event(caplog):
     exporter = RecordingExporter()
     delivery = EventDelivery(
+        "detector-1",
         (Destination("telegram", exporter, ExportPolicy()),),
         Cooldown(),
         identifier=Identifier(error=ValueError("broken numbers")),

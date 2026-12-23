@@ -4,12 +4,12 @@ import tempfile
 from datetime import timedelta
 from pathlib import Path
 
-from aidetector.adapters.exporters.archive_metadata import event_metadata
+from aidetector.adapters.exporters.metadata import event_metadata
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import DeliveryError
-from aidetector.configuration import DiskConfig
+from aidetector.configuration.detectors import DiskConfig
 from aidetector.domain.models import DetectionEvent, EventResult, ValidationStatus
 
 
@@ -81,13 +81,10 @@ class DiskExporter:
                     if content is None:
                         raise MediaError("Observation has no image data")
                     (pending / f"{timestamp}_{index}.jpg").write_bytes(content)
-            for kind, filename in (
-                ("annotated", "best.jpg"),
-                ("original", "clean.jpg"),
-            ):
-                (pending / filename).write_bytes(
-                    self.media.image(event, kind, individuals=result.individuals)
-                )
+            (pending / "best.jpg").write_bytes(
+                self.media.annotated(event, result.individuals)
+            )
+            (pending / "clean.jpg").write_bytes(self.media.original(event))
             (pending / "video.mp4").write_bytes(
                 self.media.video(
                     event,

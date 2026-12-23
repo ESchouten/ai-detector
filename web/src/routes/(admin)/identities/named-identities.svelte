@@ -9,14 +9,17 @@
 	import { plural, recentMoment } from '$lib/format';
 	import type { NamedIndividual, SeenAcross } from '$lib/individuals';
 	import { nameSightings, removeIdentity, unnameSightings } from '$lib/remote/identities.remote';
+	import IdentityFacts from './identity-facts.svelte';
 	import RenameIdentityDialog from './rename-identity-dialog.svelte';
 
 	let {
+		kind,
 		named,
 		seen,
 		saving,
 		change
 	}: {
+		kind: string;
 		named: NamedIndividual[];
 		seen: SeenAcross;
 		saving: boolean;
@@ -27,6 +30,7 @@
 	const found = $derived(
 		named.filter(({ name }) => name.toLowerCase().includes(search.trim().toLowerCase()))
 	);
+	const open = $state<Record<string, boolean>>({});
 	let renaming = $state<NamedIndividual>();
 </script>
 
@@ -47,19 +51,19 @@
 					{@const here = seen.cameras.find(({ names }) => names.includes(identity.name))}
 					{@const last = seen.last[identity.name]}
 					<li>
-						<details class="group">
+						<details class="group" bind:open={open[identity.name]}>
 							<summary
 								class="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-3.5"
 							>
 								<span class="flex flex-wrap items-center gap-2 text-sm font-medium">
 									<span>{identity.name}</span>
 									{#if here}
-										<Pill tone="ok">On {here.label} now</Pill>
+										<Pill tone="ok">On {here.name} now</Pill>
 									{/if}
 								</span>
 								<span class="flex flex-wrap justify-end gap-x-1 text-sm text-muted-foreground">
 									{#if !here && last}
-										<span>{last.label}, {recentMoment(last.seen)}</span>
+										<span>{last.camera}, {recentMoment(last.seen)}</span>
 										<span>·</span>
 									{/if}
 									<span>{plural(identity.ids.length, ['# sighting', '# sightings'])}</span>
@@ -76,18 +80,22 @@
 											disabled={saving}
 											aria-label={`Not ${identity.name}: remove the name from this picture`}
 											class="absolute top-1 right-1 flex size-7 items-center justify-center rounded-full bg-black/65 text-white outline-none hover:bg-black/80 focus-visible:ring-[3px] focus-visible:ring-ring/60"
-											onclick={() => change(() => unnameSightings([sighting.id]))}
+											onclick={() =>
+												change(() => unnameSightings({ kind, sightings: [sighting.id] }))}
 										>
 											<X class="size-4" aria-hidden="true" />
 										</button>
 									</li>
 								{/each}
 							</ul>
+							{#if open[identity.name]}<IdentityFacts {kind} name={identity.name} />{/if}
 							<div class="flex flex-wrap gap-2 px-4 pb-4">
 								<Button
 									variant="outline"
 									size="sm"
-									href={resolve(`/detections?individual=${encodeURIComponent(identity.name)}`)}
+									href={resolve(
+										`/detections?individual=${encodeURIComponent(identity.name)}&kind=${kind}`
+									)}
 								>
 									Recordings
 								</Button>
@@ -108,7 +116,7 @@
 									keep="Keep"
 									confirm="Delete"
 									disabled={saving}
-									onConfirm={() => change(() => removeIdentity(identity.name))}
+									onConfirm={() => change(() => removeIdentity({ kind, name: identity.name }))}
 								/>
 							</div>
 						</details>
@@ -125,7 +133,7 @@
 			keep="Keep"
 			confirm="Delete all"
 			disabled={saving}
-			onConfirm={() => change(() => removeIdentity(null))}
+			onConfirm={() => change(() => removeIdentity({ kind, name: null }))}
 		/>
 	{:else}
 		<p class="text-sm text-muted-foreground">No identities named yet.</p>
@@ -137,5 +145,5 @@
 	names={named.map(({ name }) => name)}
 	{saving}
 	onRename={({ ids }, name) =>
-		change(() => nameSightings({ sightings: ids, name, confirmed: false }))}
+		change(() => nameSightings({ kind, sightings: ids, name, confirmed: false }))}
 />

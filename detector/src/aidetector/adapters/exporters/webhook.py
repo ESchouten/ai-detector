@@ -1,12 +1,33 @@
 import base64
+import json
 from typing import Any
+from urllib.parse import urlencode
 
+from aidetector.adapters.exporters.metadata import event_metadata
 from aidetector.adapters.http import send_request
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.event_media import Attachment, EventMedia
 from aidetector.application.ports import DeliveryError
-from aidetector.configuration import WebhookConfig
+from aidetector.configuration.detectors import WebhookConfig
 from aidetector.domain.models import EventResult
+
+
+def phone_alarm(topic: str, detector: str) -> WebhookConfig:
+    """Rings the phones that listen to this ntfy topic, at the highest priority,
+    which a phone may let through Do Not Disturb, with a picture of the event.
+    The detector's name goes in the address, where ntfy reads any language."""
+    return WebhookConfig(
+        url=f"https://ntfy.sh/{topic}?{urlencode({'message': detector})}",
+        headers={
+            "Title": "AI Detector",
+            "Priority": "urgent",
+            "Tags": "rotating_light",
+            "Filename": "detection.jpg",
+        },
+        data_type="file",
+        include_plot=True,
+        include_crop=False,
+    )
 
 
 class WebhookExporter:
@@ -44,13 +65,11 @@ class WebhookExporter:
             }
         if self.config.body is not None or self.config.data_type == "none":
             return {"data": self.config.body}
-        event = result.event
-        payload: dict[str, object] = {
-            "confidence": event.best.score,
-            "timestamp": event.best.date.isoformat(),
-            "duration": event.duration,
-            "validated": result.validation.validated,
-        }
+        payload = event_metadata(result, result.event.best.date.isoformat()).model_dump(
+            mode="json",
+            # The picture of that part goes by the same name.
+            exclude={"crop"},
+        )
         attachments = self._attachments(result)
         if self.config.data_type == "base64":
             payload.update(
@@ -59,7 +78,11 @@ class WebhookExporter:
             )
             return {"json_body": payload}
         return {
-            "data": payload,
+            # A form holds only text, so what has parts goes as JSON.
+            "data": {
+                key: json.dumps(value) if isinstance(value, dict | list) else value
+                for key, value in payload.items()
+            },
             "files": {
                 item.name: (item.filename, item.content, item.content_type)
                 for item in attachments
@@ -71,9 +94,9 @@ class WebhookExporter:
             return self.media.attachments(
                 result.event,
                 self.config,
+                result.individuals,
                 image_max=self.config.data_max,
                 video_max=self.config.data_max,
-                individuals=result.individuals,
             )
         except MediaError as error:
             raise DeliveryError(str(error)) from error

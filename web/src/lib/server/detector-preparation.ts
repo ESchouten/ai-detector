@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import type { Config, LlmConnection } from '../schema.ts';
+import type { AiConnection, Config } from '../schema.ts';
 import { writeJson } from './json-file.ts';
 import { type DetectorLog, sanitizeTextForLogs as redact } from './logs.ts';
 import {
@@ -30,7 +30,7 @@ export class DetectorPreparation {
 		this.log = log;
 		this.report = report;
 	}
-	async validate(config: unknown, signal?: AbortSignal): Promise<void> {
+	async validate(config: Config, signal?: AbortSignal): Promise<void> {
 		const file = path.join(this.options.dataDirectory, `check-${randomUUID()}.json`);
 		try {
 			await writeJson(file, config);
@@ -45,18 +45,10 @@ export class DetectorPreparation {
 		}
 	}
 
-	async testLlm(connection: LlmConnection, signal?: AbortSignal): Promise<void> {
+	async testConnection(connection: AiConnection, signal?: AbortSignal): Promise<void> {
 		const file = path.join(this.options.dataDirectory, `vlm-check-${randomUUID()}.json`);
-		const { model, key, url, headers } = connection;
 		try {
-			await writeJson(file, {
-				model,
-				key,
-				url,
-				headers,
-				prompt: /* @wc-ignore */ 'Connection test',
-				strategy: 'IMAGE'
-			});
+			await writeJson(file, connection);
 			await this.runCheck(this.options.executable, ['--test-vlm', file], 45000, signal);
 		} finally {
 			await rm(file, { force: true });
@@ -102,9 +94,7 @@ export class DetectorPreparation {
 				path.join(this.options.dataDirectory, 'config.json'),
 				'--data-dir',
 				this.options.dataDirectory,
-				'--control-stdin',
-				'--status-json',
-				'--live-preview'
+				'--managed'
 			]
 		};
 	}

@@ -13,7 +13,12 @@
 	import { getExportCount } from '$lib/remote/detections.remote';
 	import type { Stage } from '$lib/schema';
 
-	let { type, stage, individual }: { type?: string; stage?: Stage; individual?: string } = $props();
+	let {
+		type,
+		stage,
+		individual,
+		kind
+	}: { type?: string; stage?: Stage; individual?: string; kind?: string } = $props();
 	let open = $state(false);
 	let from = $state('');
 	let to = $state('');
@@ -23,6 +28,7 @@
 			type,
 			stage,
 			individual,
+			kind,
 			from: from || undefined,
 			to: to || undefined
 		})
@@ -31,7 +37,15 @@
 	const search = $derived.by(() => {
 		const params = new SvelteURLSearchParams();
 		const content = photosOnly ? 'photos' : '';
-		for (const [key, value] of Object.entries({ type, stage, individual, from, to, content })) {
+		for (const [key, value] of Object.entries({
+			type,
+			stage,
+			individual,
+			kind,
+			from,
+			to,
+			content
+		})) {
 			if (value) params.set(key, value);
 		}
 		return params.toString();

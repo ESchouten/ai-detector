@@ -9,6 +9,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from tests.support.settings import watching
+
 SOURCE = Path(__file__).resolve().parents[2] / "src"
 
 
@@ -16,9 +18,7 @@ def test_packaged_startup_reuses_the_font_cache_in_the_data_directory(tmp_path):
     image = tmp_path / "input.png"
     assert cv2.imwrite(str(image), np.zeros((24, 32, 3), dtype=np.uint8))
     config = tmp_path / "config.json"
-    config.write_text(
-        json.dumps({"detectors": [{"detection": {"source": str(image)}}]})
-    )
+    config.write_text(json.dumps(watching(str(image))))
     output = tmp_path / "data"
     script = (
         "import sys; sys.frozen = True; "

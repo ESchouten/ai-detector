@@ -10,7 +10,7 @@
 		getRecordingPresets,
 		getDetectionReviews
 	} from '$lib/remote/detections.remote';
-	import { getIdentitySettings } from '$lib/remote/identities.remote';
+	import { getIndividualKinds } from '$lib/remote/identities.remote';
 	import { individualNameInput } from '$lib/individuals';
 	import { STAGES } from '$lib/schema';
 	import {
@@ -52,14 +52,17 @@
 		const parsed = v.safeParse(individualNameInput, page.url.searchParams.get('individual') ?? '');
 		return parsed.success ? parsed.output : undefined;
 	});
+	/** The kind of individual that is, since two kinds can share a name. */
+	const kind = $derived((individual && page.url.searchParams.get('kind')) || undefined);
 	const filtered = $derived(Boolean(type || stage || individual));
 	// The named identities are listed beside the categories: `show=identities`. A category is a
 	// folder's name, which holds no slash.
 	const IDENTITIES = '/identities';
 	const identities = $derived(page.url.searchParams.get('show') === 'identities');
-	const [types, recordingPresets, { followed }] = $derived(
-		await Promise.all([getTypes(), getRecordingPresets(), getIdentitySettings()])
+	const [types, recordingPresets, kinds] = $derived(
+		await Promise.all([getTypes(), getRecordingPresets(), getIndividualKinds()])
 	);
+	const followed = $derived(kinds.some(({ followed }) => followed));
 
 	let entries = $state<Detection[]>([]);
 	let isLoading = $state(true);
@@ -112,7 +115,7 @@
 		nextOffset -= 1;
 	}
 
-	async function loadNextPage(reset = false, filters = { type, stage, individual }) {
+	async function loadNextPage(reset = false, filters = { type, stage, individual, kind }) {
 		if (!reset && (isLoading || !hasMore)) {
 			return;
 		}
@@ -175,7 +178,14 @@
 				await query.refresh();
 				reviews.push(...(await query));
 			}
-			const query = getDetectionPage({ type, stage, individual, offset: 0, limit: PAGE_SIZE });
+			const query = getDetectionPage({
+				type,
+				stage,
+				individual,
+				kind,
+				offset: 0,
+				limit: PAGE_SIZE
+			});
 			await query.refresh();
 			const result = await query;
 			if (version !== requestVersion || reviewsVersion !== reviewVersion) return;
@@ -222,7 +232,8 @@
 		individual?: string
 	) {
 		const searchParams = new SvelteURLSearchParams(page.url.searchParams);
-		for (const [name, value] of Object.entries({ type, stage, show, individual })) {
+		const filters = { type, stage, show, individual, kind: individual && kind };
+		for (const [name, value] of Object.entries(filters)) {
 			if (value) searchParams.set(name, value);
 			else searchParams.delete(name);
 		}
@@ -255,7 +266,7 @@
 	};
 
 	$effect(() => {
-		const filters = { type, stage, individual };
+		const filters = { type, stage, individual, kind };
 		if (identities) {
 			untrack(() => {
 				entries = [];
@@ -277,6 +288,7 @@
 					{type}
 					{stage}
 					{individual}
+					{kind}
 				/>{/if}
 		{/snippet}
 	</PageHeader>

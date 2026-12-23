@@ -31,8 +31,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-    env:
-      LITELLM_LOCAL_MODEL_COST_MAP: "true"
+        # GitHub often has no Mac free. Until that is better, these run on a Mac by hand.
+        exclude: [{ os: macos-latest }]
     defaults:
       run:
         working-directory: detector

@@ -6,7 +6,8 @@ from aidetector.adapters.http import Files, send_request
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.application.ports import DeliveryError
-from aidetector.configuration import QuietHours, TelegramConfig
+from aidetector.configuration.detectors import TelegramConfig
+from aidetector.configuration.services import QuietHours, RecipientConfig
 from aidetector.domain.models import EventResult
 
 
@@ -61,10 +62,12 @@ class TelegramExporter:
     def __init__(
         self,
         config: TelegramConfig,
+        recipient: RecipientConfig,
         media: EventMedia,
         now: Callable[[], datetime] = datetime.now,
     ):
         self.config = config
+        self.recipient = recipient
         self.media = media
         self._now = now
         self._attempted_alerts = 0
@@ -74,19 +77,19 @@ class TelegramExporter:
             attachments = self.media.attachments(
                 result.event,
                 self.config,
+                result.individuals,
                 image_max=10_000_000,
                 video_max=12_000_000,
-                individuals=result.individuals,
             )
         except MediaError as error:
             raise DeliveryError(str(error)) from error
         self._attempted_alerts += 1
         silent = (
-            _is_quiet(self.config.quiet, self._now().time())
+            _is_quiet(self.recipient.quiet, self._now().time())
             or self._attempted_alerts % self.config.alert_every != 0
         )
         fields: dict[str, object] = {
-            "chat_id": self.config.chat,
+            "chat_id": self.recipient.chat,
             "disable_notification": "true" if silent else "false",
         }
         caption = _caption(result)
@@ -133,7 +136,7 @@ class TelegramExporter:
             self._send(
                 "sendMessage",
                 {
-                    "chat_id": self.config.chat,
+                    "chat_id": self.recipient.chat,
                     "text": "Is this detection correct?",
                     "disable_notification": "true",
                     "reply_parameters": json.dumps({"message_id": message_id}),
@@ -145,7 +148,7 @@ class TelegramExporter:
     def _send(self, method: str, fields: dict[str, object], files: Files):
         response = send_request(
             "POST",
-            f"https://api.telegram.org/bot{self.config.token}/{method}",
+            f"https://api.telegram.org/bot{self.recipient.token}/{method}",
             timeout=self.config.timeout,
             data=fields,
             files=files,

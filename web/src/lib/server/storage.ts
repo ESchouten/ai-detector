@@ -94,10 +94,10 @@ export async function removeRecordings(
 export async function clearModelCache(directory: string, config: Config): Promise<void> {
 	const models = path.join(directory, 'models');
 	const referenced = [
-		...config.detectors
+		...Object.values(config.detectors)
 			.flatMap((detector) => [detector.yolo?.model, detector.dino?.model])
 			.filter((model): model is string => typeof model === 'string' && model.length > 0),
-		...identityModels(config.individuals)
+		...Object.values(config.individuals).flatMap(identityModels)
 	];
 	const retained = new Set(
 		referenced.flatMap((model) => {

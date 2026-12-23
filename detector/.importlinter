@@ -12,6 +12,7 @@ layers =
     bootstrap
     following
     runtime | adapters
+    individuals
     contract
     application
     domain | configuration | version

@@ -1,6 +1,7 @@
 import path from 'node:path';
-import { DATA_DIRECTORY } from '../application-paths';
-import { getFfmpegPathWithFallback } from '../ffmpeg.ts';
+import { DATA_DIRECTORY, DETECTOR_EXECUTABLE } from '../application-paths';
+import { detectorFfmpeg } from '../ffmpeg.ts';
+import { webLog } from '../web-log.ts';
 import { CameraChecks } from './checks.ts';
 import { cameraSoftwareMissing, cameraStream } from './connection.ts';
 
@@ -9,14 +10,21 @@ export { CameraConnectionError } from './connection.ts';
 
 export const cameraChecks = new CameraChecks(path.join(DATA_DIRECTORY, '.camera-checks'));
 
-/** FFmpeg, which reads the cameras and plays their test recordings. */
+let software: Promise<string> | undefined;
+
+/** The FFmpeg that reads cameras for the application, looked up once. */
 export async function cameraSoftware(): Promise<string> {
-	const executable = await getFfmpegPathWithFallback();
-	if (!executable) throw cameraSoftwareMissing();
-	return executable;
+	software ??= detectorFfmpeg(DETECTOR_EXECUTABLE);
+	try {
+		return await software;
+	} catch (cause) {
+		software = undefined;
+		webLog.error('Could not find FFmpeg', cause);
+		throw cameraSoftwareMissing();
+	}
 }
 
+/** Takes a picture of the camera at this address, to see and then save it. */
 export async function connectCamera(source: string, signal?: AbortSignal) {
-	const executable = await cameraSoftware();
-	return cameraChecks.check(cameraStream(source), executable, signal);
+	return cameraChecks.check(cameraStream(source), await cameraSoftware(), signal);
 }

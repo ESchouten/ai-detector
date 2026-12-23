@@ -40,6 +40,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
+        # GitHub often has no Mac free. Until that is better, these run on a Mac by hand.
+        exclude: [{ os: macos-latest }]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:

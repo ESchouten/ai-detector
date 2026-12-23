@@ -111,7 +111,10 @@ def build_detector(args) -> Path:
             # Prepared Core ML models are named after the converter's version.
             "--copy-metadata=coremltools",
         ]
-    metadata = f"TYPE = {target.extra!r}\nREF_NAME = {args.ref!r}\n"
+    metadata = (
+        f"TYPE = {target.extra!r}\nREF_NAME = {args.ref!r}\n"
+        f"PREVIEW = {args.channel == 'preview'!r}\n"
+    )
     with build_metadata(ROOT / "detector/src/aidetector/version.py", metadata):
         run(
             "uv",

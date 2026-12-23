@@ -103,7 +103,8 @@ class Hooks:
             ]
             | None
         ) = None
-        """Makes the command ready, such as by preparing NVIDIA's runtime."""
+        """Makes the command ready, such as by preparing NVIDIA's runtime; it
+        reports each step by a code."""
 
 
 class Supervisor:
@@ -130,6 +131,7 @@ class Supervisor:
         self._restart_at: datetime | None = None
         self.progress = Progress()
         self._tell: Tell | None = None
+        self._getting_ready: str | None = None
 
     # ---- what is seen --------------------------------------------------------------------
 
@@ -172,6 +174,7 @@ class Supervisor:
             restart_at=self._restart_at,
             cameras=cameras,
             preparation=self.progress.preparation if readiness == "preparing" else None,
+            getting_ready=self._getting_ready if self._phase == "checking" else None,
             notice=self.progress.notice.reason if self.progress.notice else None,
             issues=self.progress.issues(),
             engines=self.progress.engine_list(),
@@ -264,9 +267,7 @@ class Supervisor:
             self.progress = Progress(settings)
             command = self.command
             if self.hooks.prepare:
-                command = await self.hooks.prepare(
-                    settings, command, self.transcript.note
-                )
+                command = await self.hooks.prepare(settings, command, self._report)
             self._enabled = True
             self.notes.set_monitoring(True)
             await self._launch(settings, command)
@@ -279,6 +280,10 @@ class Supervisor:
                 logger.exception("The detector could not start")
             if self._enabled:
                 self._schedule_restart()
+
+    def _report(self, step: str) -> None:
+        self._getting_ready = step
+        self.transcript.note(f"Getting ready: {step}")
 
     async def _launch(self, settings: Json, command: DetectorCommand) -> None:
         started = time.monotonic()

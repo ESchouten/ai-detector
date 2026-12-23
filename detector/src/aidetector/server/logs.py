@@ -62,6 +62,9 @@ def server_logging(directory: Path, level: int = logging.INFO) -> None:
     ]
     root = logging.getLogger()
     root.setLevel(level)
+    # The ONVIF library sets up logging of its own as it is imported.
+    for handler in list(root.handlers):
+        root.removeHandler(handler)
     for handler in handlers:
         handler.setFormatter(formatter)
         root.addHandler(handler)

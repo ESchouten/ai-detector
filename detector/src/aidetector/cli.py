@@ -85,10 +85,17 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     action.add_argument("--ffmpeg", action="store_true", help=argparse.SUPPRESS)
     action.add_argument("--helper", help=argparse.SUPPRESS)
     action.add_argument(
+        "--serve",
+        action="store_true",
+        help="Serve the app, which starts and watches the detector (--data-dir, --host, --port)",
+    )
+    action.add_argument(
         "--test-vlm",
         type=Path,
         help="Test a VLM connection JSON file with synthetic media",
     )
+    parser.add_argument("--host", default="0.0.0.0", help=argparse.SUPPRESS)
+    parser.add_argument("--port", type=int, help=argparse.SUPPRESS)
     return parser.parse_args(argv)
 
 
@@ -117,6 +124,11 @@ def _tool(args: argparse.Namespace) -> int | None:
 
         print(json.dumps(get_ffmpeg_exe()))
         return 0
+    if args.serve:
+        from aidetector.server.main import serve
+
+        data = args.data_dir.expanduser().resolve() if args.data_dir else None
+        return serve(data, args.host, args.port)
     if args.test_vlm is not None:
         from aidetector.adapters.vlm import run_check
 

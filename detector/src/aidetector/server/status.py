@@ -78,6 +78,9 @@ class RuntimeStatus(Model):
     restart_at: datetime | None = None
     cameras: list[CameraStatus] = []
     preparation: Preparation | None = None
+    getting_ready: str | None = None
+    """What the server does before the detector can start, such as
+    `nvidia_download`."""
     notice: StatusReason | None = None
     issues: list[Issue] = []
     engines: list[Engine] = []

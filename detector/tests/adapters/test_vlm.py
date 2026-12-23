@@ -170,11 +170,11 @@ def test_a_connection_is_checked_with_a_made_up_picture(
     assert asked[0][1]["headers"] == authorization | {"X-Tenant": "private"}
     assert asked[0][1]["timeout"] == 20
     assert content(asked)[1]["type"] == "image_url"
-    assert capsys.readouterr().out == "AI connection check passed.\n"
+    assert capsys.readouterr().out == "passed\n"
 
 
 @pytest.mark.parametrize("failure", Failure)
-def test_a_check_says_what_to_do_about_every_failure(
+def test_a_check_names_every_failure(
     tmp_path, monkeypatch, capsys, failure
 ):
     def unavailable(*_):
@@ -182,9 +182,7 @@ def test_a_check_says_what_to_do_about_every_failure(
 
     monkeypatch.setattr(VlmValidator, "validate", unavailable)
     assert run_check(connection(tmp_path, model="openai/vision")) == 1
-    reason, _, guidance = capsys.readouterr().out.partition(". ")
-    assert reason.lower() == failure
-    assert guidance
+    assert capsys.readouterr().out == f"{failure.name.lower()}\n"
 
 
 def test_a_check_never_repeats_the_key(tmp_path, monkeypatch, capsys):
@@ -192,9 +190,7 @@ def test_a_check_never_repeats_the_key(tmp_path, monkeypatch, capsys):
     file = connection(tmp_path, model="openai/vision", key="secret-token")
     assert run_check(file) == 1
     output = capsys.readouterr()
-    assert output.out == (
-        "The key was refused. Check the API key and authentication headers.\n"
-    )
+    assert output.out == "key\n"
     assert "secret-token" not in output.err
 
 
@@ -202,7 +198,7 @@ def test_what_is_no_connection_is_not_asked(tmp_path, monkeypatch, capsys):
     asked = replying(monkeypatch, YES)
     for settings in ({}, {"model": []}, {"key": "test-key"}):
         assert run_check(connection(tmp_path, **settings)) == 2
-        assert "connection settings" in capsys.readouterr().out
+        assert capsys.readouterr().out == "invalid\n"
     assert not asked
 
 

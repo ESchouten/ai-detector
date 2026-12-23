@@ -24,8 +24,11 @@ dependencies = [
     "httpx>=0.29",
     "python-multipart>=0.0.37",
     "zeroconf>=0.154.1",
+    "ifaddr>=0.2",
     "onvif-zeep-async>=4.3",
     "wsdiscovery>=2.1.2",
+    # Dates in the words of each language, in notices the server sends.
+    "babel>=2.19",
 ]
 
 [project.optional-dependencies]

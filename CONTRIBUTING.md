@@ -93,6 +93,7 @@ Major versions are not proposed. List them with `pnpm --dir web outdated` and `u
 | TensorRT on Windows with NVIDIA | The version pinned in `detector/pyproject.toml` | Someone checks a newer one on an NVIDIA computer |
 | NumPy | 2.3, the last that coremltools 9 converts models with on a Mac; other platforms keep the same version | coremltools converts with NumPy 2.4 |
 | Ultralytics | 8.4.243, the last with the tracker names were measured with | A newer tracker keeps cows apart as well in a full barn |
+| OpenCV | 5.0, which enlarges pictures more exactly than 5.1 on ARM processors | Names on a recorded barn are as good with a newer one |
 | `typescript` | 6 | `typescript-eslint` accepts 7 |
 | `@types/node`, `@types/bun` | Node 26 and the Bun version in `distribution/toolchain.json` | Those runtimes move |
 | Container base images in the `Dockerfile` | Their pinned digests | Someone qualifies a newer one, as the comments there say |

@@ -609,9 +609,8 @@ msgstr "Seçilen bir dedektör artık mevcut değil."
 msgid "No previous valid settings are available."
 msgstr "Daha önceye ait geçerli ayar yok."
 
-#: src/lib/server/configuration/store.ts
-msgid "This application already has a setup. Import into a new installation to avoid replacing your settings."
-msgstr "Bu uygulama zaten kurulmuş. Ayarlarınızın üzerine yazılmaması için yeni bir kuruluma içe aktarın."
+#~ msgid "This application already has a setup. Import into a new installation to avoid replacing your settings."
+#~ msgstr "Bu uygulama zaten kurulmuş. Ayarlarınızın üzerine yazılmaması için yeni bir kuruluma içe aktarın."
 
 #: src/lib/server/configuration/store.ts
 msgid "Settings changed since you opened the editor. Reload the saved settings before applying your changes."
@@ -766,9 +765,8 @@ msgstr "Ayarları kurtar · AI Detector"
 msgid "Recover settings"
 msgstr "Ayarları kurtar"
 
-#: src/routes/recovery/+page.svelte
-msgid "Restore the last settings AI Detector could read. The current files are kept as copies for troubleshooting. Recordings are kept."
-msgstr "AI Detector’ın okuyabildiği son ayarları geri yükleyin. Mevcut dosyalar sorun giderme için kopya olarak saklanır. Kayıtlar korunur."
+#~ msgid "Restore the last settings AI Detector could read. The current files are kept as copies for troubleshooting. Recordings are kept."
+#~ msgstr "AI Detector’ın okuyabildiği son ayarları geri yükleyin. Mevcut dosyalar sorun giderme için kopya olarak saklanır. Kayıtlar korunur."
 
 #: src/routes/recovery/+page.svelte
 msgid "Recovery did not finish"
@@ -1702,7 +1700,6 @@ msgid "Show {0}"
 msgstr "Göster: {0}"
 
 #: src/routes/(admin)/settings/+page.svelte
-#: src/routes/(admin)/settings/+page.svelte
 msgid "Back up settings"
 msgstr "Ayarları yedekle"
 
@@ -1718,9 +1715,8 @@ msgstr "<0/>Yedeği indir"
 msgid "Includes saved passwords and tokens. Keep this backup private."
 msgstr "Kayıtlı parolaları ve token’ları içerir. Bu yedeği kimseyle paylaşmayın."
 
-#: src/routes/(admin)/settings/+page.svelte
-msgid "Recordings and model files are not included. To restore, extract the ZIP and choose Use existing setup in a new installation."
-msgstr "Kayıtlar ve model dosyaları dahil değildir. Geri yüklemek için ZIP dosyasını çıkarın ve yeni bir kurulumda “Mevcut kurulumu kullan” seçeneğini seçin."
+#~ msgid "Recordings and model files are not included. To restore, extract the ZIP and choose Use existing setup in a new installation."
+#~ msgstr "Kayıtlar ve model dosyaları dahil değildir. Geri yüklemek için ZIP dosyasını çıkarın ve yeni bir kurulumda “Mevcut kurulumu kullan” seçeneğini seçin."
 
 #: src/routes/(admin)/settings/+page.svelte
 msgid "<0/>Back up"
@@ -2317,9 +2313,8 @@ msgstr "Bir hazır ayar ve izleyeceği kameraları seçin. Daha sonra başka ded
 msgid "Set up · AI Detector"
 msgstr "Kurulum · AI Detector"
 
-#: src/routes/(admin)/setup/+page.svelte
-msgid "Your existing setup is here to review. Previous recordings are in Recordings. Monitoring is stopped until you start it in the last step."
-msgstr "Mevcut kurulumunuz burada incelemenize hazır. Önceki kayıtlar Kayıtlar bölümünde. İzleme, son adımda başlatana kadar durdurulmuş durumda."
+#~ msgid "Your existing setup is here to review. Previous recordings are in Recordings. Monitoring is stopped until you start it in the last step."
+#~ msgstr "Mevcut kurulumunuz burada incelemenize hazır. Önceki kayıtlar Kayıtlar bölümünde. İzleme, son adımda başlatana kadar durdurulmuş durumda."
 
 #: src/routes/(admin)/setup/+page.svelte
 #: src/routes/(admin)/setup/+page.svelte
@@ -3225,39 +3220,38 @@ msgstr "Bu hazır ayar için daha yeni bir model yayımlandığında dedektör o
 msgid "A recording could not be saved. Check free disk space and the storage folder."
 msgstr "Bir kayıt kaydedilemedi. Boş disk alanını ve depolama klasörünü kontrol edin."
 
-#: src/lib/server/settings-backup.ts
-msgid ""
-"AI Detector settings backup\n"
-"\n"
-"Includes cameras, detectors and alert settings, including saved passwords and\n"
-"tokens. Keep this ZIP private.\n"
-"\n"
-"To restore into a new installation, extract the ZIP, open Settings, choose\n"
-"Use existing setup and select the extracted folder. Review the imported setup\n"
-"before starting monitoring. Existing setups are never overwritten by import.\n"
-"\n"
-"Recordings, downloaded models, local video sources, custom preset files,\n"
-"computer startup preferences and connected-device access are not included.\n"
-"Keep any local model or video files referenced by config.json alongside this\n"
-"backup, at their original relative paths, or update those paths before\n"
-"importing on another computer.\n"
-""
-msgstr ""
-"AI Detector ayar yedeği\n"
-"\n"
-"Kayıtlı parolalar ve token’lar dahil kameraları, dedektörleri ve bildirim\n"
-"ayarlarını içerir. Bu ZIP dosyasını kimseyle paylaşmayın.\n"
-"\n"
-"Yeni bir kuruluma geri yüklemek için ZIP dosyasını çıkarın, Ayarlar’ı açın,\n"
-"“Mevcut kurulumu kullan”ı seçin ve çıkarılan klasörü seçin. İzlemeyi başlatmadan\n"
-"önce içe aktarılan kurulumu gözden geçirin. İçe aktarma mevcut kurulumların üzerine asla yazmaz.\n"
-"\n"
-"Kayıtlar, indirilen modeller, yerel video kaynakları, özel hazır ayar dosyaları,\n"
-"bilgisayarın başlangıç tercihleri ve bağlı cihaz erişimi dahil değildir.\n"
-"config.json’un başvurduğu yerel model veya video dosyalarını bu yedekle birlikte\n"
-"orijinal göreli yollarında saklayın ya da başka bir bilgisayarda içe aktarmadan\n"
-"önce bu yolları güncelleyin.\n"
-""
+#~ msgid ""
+#~ "AI Detector settings backup\n"
+#~ "\n"
+#~ "Includes cameras, detectors and alert settings, including saved passwords and\n"
+#~ "tokens. Keep this ZIP private.\n"
+#~ "\n"
+#~ "To restore into a new installation, extract the ZIP, open Settings, choose\n"
+#~ "Use existing setup and select the extracted folder. Review the imported setup\n"
+#~ "before starting monitoring. Existing setups are never overwritten by import.\n"
+#~ "\n"
+#~ "Recordings, downloaded models, local video sources, custom preset files,\n"
+#~ "computer startup preferences and connected-device access are not included.\n"
+#~ "Keep any local model or video files referenced by config.json alongside this\n"
+#~ "backup, at their original relative paths, or update those paths before\n"
+#~ "importing on another computer.\n"
+#~ ""
+#~ msgstr ""
+#~ "AI Detector ayar yedeği\n"
+#~ "\n"
+#~ "Kayıtlı parolalar ve token’lar dahil kameraları, dedektörleri ve bildirim\n"
+#~ "ayarlarını içerir. Bu ZIP dosyasını kimseyle paylaşmayın.\n"
+#~ "\n"
+#~ "Yeni bir kuruluma geri yüklemek için ZIP dosyasını çıkarın, Ayarlar’ı açın,\n"
+#~ "“Mevcut kurulumu kullan”ı seçin ve çıkarılan klasörü seçin. İzlemeyi başlatmadan\n"
+#~ "önce içe aktarılan kurulumu gözden geçirin. İçe aktarma mevcut kurulumların üzerine asla yazmaz.\n"
+#~ "\n"
+#~ "Kayıtlar, indirilen modeller, yerel video kaynakları, özel hazır ayar dosyaları,\n"
+#~ "bilgisayarın başlangıç tercihleri ve bağlı cihaz erişimi dahil değildir.\n"
+#~ "config.json’un başvurduğu yerel model veya video dosyalarını bu yedekle birlikte\n"
+#~ "orijinal göreli yollarında saklayın ya da başka bir bilgisayarda içe aktarmadan\n"
+#~ "önce bu yolları güncelleyin.\n"
+#~ ""
 
 #. 0: amount
 #: src/lib/format.ts
@@ -3443,9 +3437,7 @@ msgstr "En çok benzediği"
 msgid "Name or number"
 msgstr "Ad veya numara"
 
-#: src/lib/navigation.ts
-#: src/routes/(admin)/detections/+page.svelte
-#: src/routes/(admin)/detections/named-identities.svelte
+#: src/lib/kinds/index.ts
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -3453,14 +3445,13 @@ msgstr "Ad veya numara"
 msgid "Identities"
 msgstr "Kimlikler"
 
+#: src/lib/kinds/index.ts
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
-#: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/named-identities.svelte
 msgid "No identities named yet."
 msgstr "Henüz adlandırılmış kimlik yok."
 
-#: src/routes/(admin)/identities/named-identities.svelte
+#: src/lib/kinds/index.ts
 msgid "Named identities"
 msgstr "Adlandırılmış kimlikler"
 
@@ -3493,8 +3484,7 @@ msgstr "En çok şuna benziyor: {0}, ama emin olmak için yeterli değil."
 msgid "Give it a name or number; the camera then recognises it."
 msgstr "Bir ad veya numara verin; kamera onu daha sonra tanır."
 
-#: src/lib/components/live-naming.svelte
-#: src/lib/components/recording-individuals.svelte
+#: src/lib/kinds/index.ts
 msgid "Who is this?"
 msgstr "Bu kim?"
 
@@ -3502,7 +3492,7 @@ msgstr "Bu kim?"
 msgid "Its pictures were removed. Wait for the box to show it again."
 msgstr "Fotoğrafları kaldırıldı. Çerçeve onu yeniden gösterene kadar bekleyin."
 
-#: src/routes/(admin)/identities/kind-identities.svelte
+#: src/lib/kinds/index.ts
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "Kim olduğunu belirtmek için görüntüde birine dokunun. Göründükten birkaç saniye sonra adlandırılabilir."
 
@@ -3807,8 +3797,8 @@ msgid_plural "# days"
 msgstr[0] "# gün"
 msgstr[1] "# gün"
 
-#. 0: guess
-#: src/lib/components/live-naming.svelte
+#. 0: name
+#: src/lib/kinds/index.ts
 msgid "Is this {0}?"
 msgstr "Bu {0} mi?"
 
@@ -3923,9 +3913,8 @@ msgstr "Bir kimlik hazır ayarının dedektörü izler ve çevresini çizer: \"t
 msgid "No camera follows them yet."
 msgstr "Henüz hiçbir kamera onları izlemiyor."
 
-#: src/routes/(admin)/identities/kind-identities.svelte
-msgid "Nobody has a name yet. Connect an identity provider below, or tap one in the live picture."
-msgstr "Henüz kimsenin adı yok. Aşağıdan bir kimlik sağlayıcısı bağlayın veya canlı görüntüde birine dokunun."
+#~ msgid "Nobody has a name yet. Connect an identity provider below, or tap one in the live picture."
+#~ msgstr "Henüz kimsenin adı yok. Aşağıdan bir kimlik sağlayıcısı bağlayın veya canlı görüntüde birine dokunun."
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "The identity provider does not answer, so its places name nobody."
@@ -3981,9 +3970,8 @@ msgstr "Açık. Bu hazır ayarın yeni ayarları kendiliğinden alınır."
 msgid "<0/> Follows individuals for identities"
 msgstr "<0/> Kimlikler için bireyleri izler"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it."
-msgstr "Bir kameranın izlediği birey, sizden veya bir kimlik sağlayıcısından bir ad ya da numara alır ve görüntüleri bu adla saklanır."
+#~ msgid "An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it."
+#~ msgstr "Bir kameranın izlediği birey, sizden veya bir kimlik sağlayıcısından bir ad ya da numara alır ve görüntüleri bu adla saklanır."
 
 #: src/lib/server/configuration/detectors.ts
 msgid "Identities follow individuals with this detector. Change it under Identities."
@@ -3997,8 +3985,7 @@ msgstr "<0/>Değiştir"
 msgid "Identities are off"
 msgstr "Kimlikler kapalı"
 
-#: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/kinds/index.ts
 msgid "Turn on identities"
 msgstr "Kimlikleri aç"
 
@@ -4172,9 +4159,8 @@ msgstr "Yeniden bul"
 msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
 msgstr "Üç günden az günde adlandırılmış bir kimlik daha seyrek tanınır ve kendisine benzeyen birinin adını alabilir. Canlı görüntüde veya bir kayıtta ona dokunun."
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise."
-msgstr "Canlı görüntüden, bir kayıttan veya bir kimlik sağlayıcıdan bireye bir ad ya da numara verin; uyarılar daha sonra tanıdığı kimliklerin adını gösterir."
+#~ msgid "Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise."
+#~ msgstr "Canlı görüntüden, bir kayıttan veya bir kimlik sağlayıcıdan bireye bir ad ya da numara verin; uyarılar daha sonra tanıdığı kimliklerin adını gösterir."
 
 #: src/routes/(admin)/identities/named-identities.svelte
 msgid "Rename…"
@@ -4240,9 +4226,8 @@ msgstr "Adlandırılan gözlemler, siz onları <0>Kimlikler</0> sayfasından sil
 msgid "Checking identity storage…"
 msgstr "Kimlik depolama alanı kontrol ediliyor…"
 
-#: src/routes/(admin)/identities/kind-identities.svelte
-msgid "Nobody has a name yet. Tap one in the live picture."
-msgstr "Henüz kimsenin adı yok. Canlı görüntüde birine dokunun."
+#~ msgid "Nobody has a name yet. Tap one in the live picture."
+#~ msgstr "Henüz kimsenin adı yok. Canlı görüntüde birine dokunun."
 
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
@@ -4381,9 +4366,8 @@ msgstr "Her kameraya tanıyacağınız bir ad verin."
 msgid "Rings the phone alarm"
 msgstr "Telefon alarmını çaldırır"
 
-#: src/routes/recovery/+page.svelte
-msgid "No valid recovery snapshot is available. Restore config.json from your settings backup, or ask for help using the diagnostics download."
-msgstr "Geçerli bir kurtarma kopyası yok. config.json dosyasını ayar yedeğinizden geri yükleyin veya tanılama verilerini indirip yardım isteyin."
+#~ msgid "No valid recovery snapshot is available. Restore config.json from your settings backup, or ask for help using the diagnostics download."
+#~ msgstr "Geçerli bir kurtarma kopyası yok. config.json dosyasını ayar yedeğinizden geri yükleyin veya tanılama verilerini indirip yardım isteyin."
 
 #. 0: check.name
 #: src/routes/(admin)/detectors/+page.svelte
@@ -4538,3 +4522,123 @@ msgstr "Kameraya ulaşılamıyor. Yeniden bağlanılıyor…"
 #: src/lib/server/status-words.ts
 msgid "The connection with the camera was lost. Reconnecting…"
 msgstr "Kamerayla bağlantı kesildi. Yeniden bağlanılıyor…"
+
+#: src/routes/(admin)/settings/+page.svelte
+msgid "Backup"
+msgstr ""
+
+#: src/routes/(admin)/settings/+page.svelte
+msgid "Recordings and model files are not included."
+msgstr ""
+
+#: src/routes/recovery/+page.svelte
+msgid "Go back to the last settings AI Detector could read, or restore a backup. The current files are kept as copies for troubleshooting. Recordings are kept."
+msgstr ""
+
+#: src/routes/recovery/+page.svelte
+msgid "There are no earlier settings here to go back to. Restore a backup, or ask for help with the diagnostics."
+msgstr ""
+
+#: src/routes/(admin)/setup/+page.svelte
+msgid "Setting up again? A backup of your settings brings everything back."
+msgstr ""
+
+#: src/lib/server/settings-backup.ts
+msgid ""
+"AI Detector settings backup\n"
+"\n"
+"Includes cameras, detectors and alert settings, including saved passwords and\n"
+"tokens. Keep this ZIP private.\n"
+"\n"
+"To restore it, choose Restore a backup in Settings, or in the first step of\n"
+"setting up a new installation.\n"
+"\n"
+"Recordings, models, own presets and connected devices are not included.\n"
+""
+msgstr ""
+
+#: src/lib/server/settings-backup.ts
+msgid "This file is not a settings backup of AI Detector."
+msgstr ""
+
+#: src/lib/kinds/index.ts
+msgid "Give an individual a name or number in the live picture or on a recording. Alerts and recordings then say who it is."
+msgstr ""
+
+#: src/lib/server/message-words.ts
+msgid "Is this detection correct?"
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "Cows"
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "Give a cow a name or number in the live picture or on a recording. Alerts and recordings then say which cow it is."
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "Recognise cows"
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "Tap a cow in the picture to say which one it is. It can be named a few seconds after it appears."
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "Named cows"
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "No cow has a name yet."
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "Which cow is this?"
+msgstr ""
+
+#. 0: name
+#: src/lib/kinds/cow.ts
+msgid "Is this cow {0}?"
+msgstr ""
+
+#. 0: name
+#: src/lib/kinds/cow.ts
+msgid "Cow {0}"
+msgstr ""
+
+#: src/routes/(admin)/identities/kind-identities.svelte
+msgid "Connect an identity provider below, or give one a name in the live picture."
+msgstr ""
+
+#: src/routes/(admin)/identities/kind-identities.svelte
+msgid "Give one a name in the live picture."
+msgstr ""
+
+#: src/lib/components/restore-backup.svelte
+msgid "The backup could not be restored. Try again."
+msgstr ""
+
+#: src/lib/components/restore-backup.svelte
+msgid "Restore a backup"
+msgstr ""
+
+#: src/lib/components/restore-backup.svelte
+msgid "The cameras, detectors and alert settings in the backup replace those here. Recordings stay."
+msgstr ""
+
+#: src/lib/components/restore-backup.svelte
+msgid "Backup file"
+msgstr ""
+
+#: src/lib/components/restore-backup.svelte
+msgid "Restoring…"
+msgstr ""
+
+#: src/lib/components/restore-backup.svelte
+msgid "Restore"
+msgstr ""
+
+#: src/lib/components/restore-backup.svelte
+msgid "<0/>Restore a backup"
+msgstr ""

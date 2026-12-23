@@ -9,13 +9,7 @@ import * as v from 'valibot';
 import { recordingExportInput } from '../src/lib/detections.ts';
 import { DetectionArchive } from '../src/lib/server/archive.ts';
 import { exportRecordings } from '../src/lib/server/recording-export.ts';
-import { backupSettings } from '../src/lib/server/settings-backup.ts';
 import { zipDownload } from '../src/lib/server/zip-download.ts';
-import { ConfigurationStore } from '../src/lib/server/configuration/store.ts';
-import { InstallationImport } from '../src/lib/server/installation-import/service.ts';
-import { updateDevices } from '../src/lib/server/installation-notes.ts';
-import { writeJson } from '../src/lib/server/json-file.ts';
-import { settingsStore } from './support/configuration.ts';
 import { recordingMetadata, temporaryDirectory } from './support/files.ts';
 import { waitFor } from './support/timers.ts';
 
@@ -283,49 +277,6 @@ test('file errors reject the download instead of completing an incomplete ZIP', 
 		new Request('http://localhost/export')
 	);
 	await assert.rejects(response.arrayBuffer(), { code: 'ENOENT' });
-});
-
-test('settings backup preserves cameras, detector options and alerts, and imports into a new setup', async (t) => {
-	const { directory, files, store } = await settingsStore(t);
-	const source = 'rtsp://farmer:private-password@camera.example.test/live';
-	await writeJson(files.config, {
-		cameras: { barn: { name: 'Barn', source } },
-		recipients: { phone: { name: 'Phone', token: 'private-token', chat: '1234' } },
-		detectors: {
-			activity: {
-				name: 'Activity',
-				cameras: { barn: {} },
-				detection: { interval: 3 },
-				yolo: { model: 'yolo11n.pt' },
-				exporters: { disk: { directory: 'activity' }, telegram: { recipient: 'phone' } }
-			}
-		}
-	});
-	await updateDevices(files.app, () => [
-		{ id: 'local-device', name: 'Phone', hash: 'device-hash', created: 1, expires: 9999999999999 }
-	]);
-	const before = await readFile(files.config);
-	const expected = await store.read();
-	const zipped = await unzip(await backupSettings(store, new Request('http://localhost/backup')));
-	assert.deepEqual(Object.keys(zipped).sort(), ['README.txt', 'config.json']);
-	assert.deepEqual(JSON.parse(Buffer.from(zipped['config.json']).toString()), expected);
-	assert.match(Buffer.from(zipped['README.txt']).toString(), /Keep this ZIP private/);
-	assert.deepEqual(await readFile(files.config), before);
-	const extracted = path.join(directory, 'extracted');
-	const destination = path.join(directory, 'restored');
-	await mkdir(extracted);
-	await mkdir(destination);
-	for (const [name, data] of Object.entries(zipped))
-		await writeFile(path.join(extracted, name), data);
-	const restored = new ConfigurationStore({
-		config: path.join(destination, 'config.json'),
-		app: path.join(destination, 'app.json')
-	});
-	const importer = new InstallationImport(destination, restored);
-	const summary = await importer.inspect(extracted);
-	await importer.start(summary.id, false);
-	await waitFor(async () => (await importer.getStatus()).phase === 'complete');
-	assert.deepEqual(await restored.read(), expected);
 });
 
 test('a recording with damaged details is exported with what there is of it', async (t) => {

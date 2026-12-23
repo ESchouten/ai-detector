@@ -5,6 +5,8 @@ import { heartbeatInput } from '#lib/configuration.ts';
 import { LOCALES } from '#lib/locales.ts';
 import { configuration } from '#lib/server/configuration/index.ts';
 import { configurationAction } from '#lib/server/configuration/request.ts';
+import { detector } from '#lib/server/detector-service.ts';
+import { settingsInBackup } from '#lib/server/settings-backup.ts';
 
 /** All settings, as the text to edit. */
 export const getSettings = query(async () => JSON.stringify(await configuration.read(), null, 2));
@@ -22,6 +24,12 @@ export const saveSettings = command(
 		await configurationAction(() => configuration.replace(settings, JSON.parse(opened)));
 	}
 );
+
+/** Replaces all settings by those of a backup, the file as it was downloaded. */
+export const restoreBackup = command(v.instance(Uint8Array), async (backup) => {
+	await configurationAction(() => configuration.restore(settingsInBackup(backup)));
+	await detector.initialize();
+});
 
 export const getHeartbeat = query(async () => {
 	const { health } = await configuration.read();

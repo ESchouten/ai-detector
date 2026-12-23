@@ -6,6 +6,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import BrandMark from '#lib/components/brand-mark.svelte';
+	import RestoreBackup from '#lib/components/restore-backup.svelte';
 	let { data, form } = $props();
 </script>
 
@@ -15,8 +16,8 @@
 	<div class="flex flex-col gap-2">
 		<h1 class="text-2xl font-semibold tracking-tight">Recover settings</h1>
 		<p class="leading-relaxed text-muted-foreground">
-			Restore the last settings AI Detector could read. The current files are kept as copies for
-			troubleshooting. Recordings are kept.
+			Go back to the last settings AI Detector could read, or restore a backup. The current files
+			are kept as copies for troubleshooting. Recordings are kept.
 		</p>
 	</div>
 	{#if form?.message}
@@ -31,11 +32,12 @@
 		</form>
 	{:else}
 		<p class="rounded-xl border bg-card px-4 py-3 text-sm leading-relaxed">
-			No valid recovery snapshot is available. Restore config.json from your settings backup, or ask
-			for help using the diagnostics download.
+			There are no earlier settings here to go back to. Restore a backup, or ask for help with the
+			diagnostics.
 		</p>
 	{/if}
 	<div class="flex flex-wrap gap-3">
+		<RestoreBackup next={resolve('')} />
 		<Button href={resolve('logs/diagnostics')} variant="outline" download>
 			<Download data-icon="inline-start" aria-hidden="true" />Download diagnostics
 		</Button>

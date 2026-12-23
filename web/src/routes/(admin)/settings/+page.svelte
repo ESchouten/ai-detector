@@ -10,6 +10,7 @@
 	import LanguageMenu from '#lib/components/language-menu.svelte';
 	import LinkRows from '#lib/components/link-rows.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
+	import RestoreBackup from '#lib/components/restore-backup.svelte';
 	import SegmentedControl from '#lib/components/segmented-control.svelte';
 	import { deviceHoldsOnlyShortcut, deviceLacksHomeScreenIcon } from '#lib/home-screen.ts';
 	import { logsNavigation, settingsNavigation, REPOSITORY_URL } from '#lib/navigation.ts';
@@ -87,35 +88,37 @@
 						<Archive class="size-[1.125rem]" aria-hidden="true" />
 					</span>
 					<div class="flex min-w-0 flex-col">
-						<p class="text-sm font-medium">Back up settings</p>
+						<p class="text-sm font-medium">Backup</p>
 						<p class="text-sm text-muted-foreground">
 							Download cameras, detectors and alert settings to keep them safe.
 						</p>
 					</div>
 				</div>
-				<Dialog.Root>
-					<Dialog.Trigger class={buttonVariants({ variant: 'outline', size: 'sm' })}>
-						<Download data-icon="inline-start" aria-hidden="true" />Back up
-					</Dialog.Trigger>
-					<Dialog.Content>
-						<Dialog.Header>
-							<Dialog.Title>Back up settings</Dialog.Title>
-							<Dialog.Description>
-								Save your cameras, detectors and alert settings in one ZIP.
-							</Dialog.Description>
-						</Dialog.Header>
-						<p class="text-sm">Includes saved passwords and tokens. Keep this backup private.</p>
-						<p class="text-sm text-muted-foreground">
-							Recordings and model files are not included. To restore, extract the ZIP and choose
-							Use existing setup in a new installation.
-						</p>
-						<Dialog.Footer>
-							<Button href={resolve('settings/backup')} download data-sveltekit-reload>
-								<Download data-icon="inline-start" aria-hidden="true" />Download backup
-							</Button>
-						</Dialog.Footer>
-					</Dialog.Content>
-				</Dialog.Root>
+				<div class="flex flex-wrap gap-2">
+					<RestoreBackup next={resolve('')} size="sm" />
+					<Dialog.Root>
+						<Dialog.Trigger class={buttonVariants({ variant: 'outline', size: 'sm' })}>
+							<Download data-icon="inline-start" aria-hidden="true" />Back up
+						</Dialog.Trigger>
+						<Dialog.Content>
+							<Dialog.Header>
+								<Dialog.Title>Back up settings</Dialog.Title>
+								<Dialog.Description>
+									Save your cameras, detectors and alert settings in one ZIP.
+								</Dialog.Description>
+							</Dialog.Header>
+							<p class="text-sm">Includes saved passwords and tokens. Keep this backup private.</p>
+							<p class="text-sm text-muted-foreground">
+								Recordings and model files are not included.
+							</p>
+							<Dialog.Footer>
+								<Button href={resolve('settings/backup')} download data-sveltekit-reload>
+									<Download data-icon="inline-start" aria-hidden="true" />Download backup
+								</Button>
+							</Dialog.Footer>
+						</Dialog.Content>
+					</Dialog.Root>
+				</div>
 			</div>
 		</div>
 	</section>

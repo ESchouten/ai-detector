@@ -9,13 +9,12 @@
 	import CameraPicture from '#lib/components/camera-picture.svelte';
 	import CategoryDot from '#lib/components/category-dot.svelte';
 	import DetectorEditor from '#lib/components/detector-editor.svelte';
-	import ImportInstallation from '#lib/components/import-installation.svelte';
+	import RestoreBackup from '#lib/components/restore-backup.svelte';
 	import SetupFinish from '#lib/components/setup-finish.svelte';
 	import SetupSteps from '#lib/components/setup-steps.svelte';
 	import { getCameras } from '#lib/remote/camera.remote.ts';
 	import { getDetectors } from '#lib/remote/detector.remote.ts';
 	import { setupStep } from '#lib/setup.ts';
-	import { refresh } from '#lib/remote-calls.ts';
 	import { cameraSummary } from '#lib/cameras.ts';
 
 	const [cameras, detectors] = $derived(await Promise.all([getCameras(), getDetectors()]));
@@ -26,7 +25,6 @@
 	let addingCamera = $state(untrack(() => cameras.length === 0));
 	let addingDetector = $state(untrack(() => detectors.length === 0));
 	let editingDetector = $state<string>();
-	let importing = $state(false);
 	let savingDetector = $state(false);
 	const edited = $derived(detectors.find((item) => item.id === editingDetector));
 
@@ -60,53 +58,34 @@
 		addingDetector = false;
 		editingDetector = undefined;
 	}
-	async function imported() {
-		await refresh(getCameras(), getDetectors());
-		await goto(resolve('setup?step=cameras&imported=1'));
-		importing = false;
-		addingCamera = false;
-		addingDetector = false;
-	}
 </script>
 
 <svelte:head><title>Set up · AI Detector</title></svelte:head>
 
 <section class="mx-auto flex w-full max-w-3xl flex-col gap-8">
-	<SetupSteps
-		current={step}
-		hasCameras={cameras.length > 0}
-		disabled={importing || savingDetector}
-	/>
+	<SetupSteps current={step} hasCameras={cameras.length > 0} disabled={savingDetector} />
 
-	{#if !importing}
-		<header class="flex flex-col gap-2">
-			<h1 class="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
-				{headings[step].title}
-			</h1>
-			<p class="max-w-prose leading-relaxed text-pretty text-muted-foreground">
-				{headings[step].description}
-			</p>
-		</header>
-	{/if}
-
-	{#if page.url.searchParams.has('imported')}
-		<p role="status" class="rounded-xl border bg-card px-4 py-3 text-sm">
-			Your existing setup is here to review. Previous recordings are in Recordings. Monitoring is
-			stopped until you start it in the last step.
+	<header class="flex flex-col gap-2">
+		<h1 class="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+			{headings[step].title}
+		</h1>
+		<p class="max-w-prose leading-relaxed text-pretty text-muted-foreground">
+			{headings[step].description}
 		</p>
-	{/if}
+	</header>
 
 	{#if step === 'cameras'}
 		{#if addingCamera}
-			{#if !importing}
-				<CameraAdd
-					onDone={camerasAdded}
-					onCancel={cameras.length ? () => void (addingCamera = false) : undefined}
-				/>
-			{/if}
+			<CameraAdd
+				onDone={camerasAdded}
+				onCancel={cameras.length ? () => void (addingCamera = false) : undefined}
+			/>
 			{#if !cameras.length}
-				<div class={importing ? '' : 'border-t pt-6'}>
-					<ImportInstallation bind:opened={importing} onComplete={imported} />
+				<div class="flex flex-wrap items-center justify-between gap-3 border-t pt-6">
+					<p class="text-sm text-muted-foreground">
+						Setting up again? A backup of your settings brings everything back.
+					</p>
+					<RestoreBackup next={resolve('setup')} />
 				</div>
 			{/if}
 		{:else}

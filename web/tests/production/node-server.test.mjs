@@ -13,14 +13,7 @@ import { unzipSync } from 'fflate';
 import { manifest } from '../../.svelte-kit/output/server/manifest.js';
 import { cameraSource, startServer } from './server.mjs';
 
-const names = [
-	'startDetector',
-	'saveCamera',
-	'saveDetector',
-	'inspectInstallation',
-	'importInstallation',
-	'setLanguage'
-];
+const names = ['startDetector', 'saveCamera', 'saveDetector', 'restoreBackup', 'setLanguage'];
 const commands = {};
 for (const [id, load] of Object.entries(manifest.remotes)) {
 	const { default: remote } = await load();
@@ -294,64 +287,33 @@ test('remembered devices skip the pairing page and revoked devices stay blocked'
 	assert.equal(revoked.headers.get('set-cookie'), null);
 });
 
-test(
-	'production import seeds setup, preserves originals and stays stopped',
-	{ skip: process.platform === 'win32', timeout: 20000 },
-	async (t) => {
-		const { directory, base, logs } = await startServer(t);
-		const previous = await mkdtemp(path.join(tmpdir(), 'previous-detector-'));
-		t.after(() => rm(previous, { recursive: true, force: true }));
-		const original = JSON.stringify({
-			detectors: [
-				{
-					detection: { source: 'rtsp://camera.example.test/live' },
-					yolo: { model: 'yolo11n.pt', strategy: 'LATEST' },
-					exporters: { disk: { directory: 'activity' } }
-				}
-			]
-		});
-		await writeFile(path.join(previous, 'config.json'), original);
-		await writeFile(
-			path.join(previous, 'app.json'),
-			JSON.stringify({
-				streams: [{ source: 'rtsp://camera.example.test/live', label: 'Imported barn' }],
-				detectors: [{ label: 'Existing detector' }]
-			})
-		);
-		const blocked = await command(base, 'inspectInstallation', previous, {
-			Origin: 'https://other.example.test'
-		});
-		assert.equal(blocked.status, 403);
-		const remoteHost = await command(base, 'inspectInstallation', previous, {
-			Host: 'farm.example.test',
-			Origin: 'http://farm.example.test',
-			Cookie: await connectBrowser(base, 'http://farm.example.test', pairingCode(logs))
-		});
-		const remoteError = await remoteHost.json();
-		assert.equal(remoteError.type, 'error');
-		assert.equal(remoteError.error.status, 403);
-		const inspected = await command(base, 'inspectInstallation', previous);
-		assert.equal(inspected.status, 200, await inspected.clone().text());
-		const summary = returned(await inspected.json());
-		assert.equal(summary.cameras, 1);
-		assert.equal(summary.detectors, 1);
-		const started = await command(base, 'importInstallation', {
-			id: summary.id,
-			keepRecordings: false
-		});
-		assert.equal(started.status, 200, await started.clone().text());
-		await fileWritten(path.join(directory, 'config.json'));
-		const { cameras, detectors } = await readSettings(directory);
-		const [id] = Object.keys(cameras);
-		assert.equal(cameras[id].source, 'rtsp://camera.example.test/live');
-		assert.deepEqual(detectors['detector-1'].cameras, { [id]: {} });
-		assert.deepEqual(detectors['detector-1'].yolo, { model: 'yolo11n.pt' });
-		assert.match(await (await send(base + '/setup?step=cameras')).text(), /Imported barn/);
-		assert.match(await (await send(base + '/setup?step=detectors')).text(), /Existing detector/);
-		assert.equal(await readFile(path.join(previous, 'config.json'), 'utf8'), original);
-		await assert.rejects(readFile(path.join(directory, 'starts.txt')), { code: 'ENOENT' });
-	}
-);
+test('a downloaded backup sets up a new installation, which stays stopped', async (t) => {
+	const previous = await startServer(t);
+	await writeFile(
+		path.join(previous.directory, 'config.json'),
+		oneCamera('Old barn', 'rtsp://camera.example.test/live', {
+			name: 'Old detector',
+			yolo: { model: 'yolo11n.pt' }
+		})
+	);
+	const download = await send(`${previous.base}/settings/backup`);
+	const backup = new Uint8Array(await download.arrayBuffer());
+
+	const { directory, base } = await startServer(t);
+	const blocked = await command(base, 'restoreBackup', backup, {
+		Origin: 'https://other.example.test'
+	});
+	assert.equal(blocked.status, 403);
+	const wrong = await (await command(base, 'restoreBackup', new Uint8Array(4))).json();
+	assert.equal(wrong.error.status, 400);
+	const restored = await command(base, 'restoreBackup', backup);
+	assert.equal(restored.status, 200, await restored.clone().text());
+	const { cameras, detectors } = await readSettings(directory);
+	assert.equal(cameras.barn.name, 'Old barn');
+	assert.deepEqual(detectors['detector-1'].yolo, { model: 'yolo11n.pt' });
+	assert.match(await (await send(base + '/setup?step=cameras')).text(), /Old barn/);
+	await assert.rejects(readFile(path.join(directory, 'starts.txt')), { code: 'ENOENT' });
+});
 
 test(
 	'production detector setup discovers the bundled preset files',

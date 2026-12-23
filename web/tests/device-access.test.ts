@@ -85,7 +85,7 @@ test('recovering settings leaves access as it is now, without reviving a revoked
 	await access.revoke((await access.identify(oldToken))!.id);
 	const currentToken = await access.pair(access.createPairing().code, 'New phone');
 	await writeFile(files.config, '{broken');
-	await store.restore();
+	await store.recover();
 	assert.equal(await access.identify(oldToken), undefined);
 	assert.ok(await access.identify(currentToken));
 	// A damaged file knows nobody, and the settings do not depend on it.

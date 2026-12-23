@@ -16,8 +16,6 @@ Releases are not notarized by Apple or signed with a Windows publisher certifica
 
 Settings, models and recordings live in the [data folder](../README.md#good-to-know), outside the installed program, and updates and uninstallers leave them alone. On Linux that folder follows `$XDG_DATA_HOME`, and `AIDETECTOR_DATA_DIR` selects another folder on every system.
 
-The released detector and web executables kept `config.json`, `app.json` and `detections/` beside the program; the [import guide](../web/README.md#bring-an-existing-installation-into-setup) moves such a folder into the application.
-
 ## Updates
 
 [Sparkle](https://sparkle-project.org/documentation/) updates the Mac application and [Velopack](https://docs.velopack.io/integrating/overview) installs and updates the Windows one. Their versions are pinned in `macos/build-launcher.sh`, `windows/dotnet-tools.json`, `windows/Directory.Packages.props` and the lockfiles.

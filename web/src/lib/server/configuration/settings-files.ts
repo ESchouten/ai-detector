@@ -127,7 +127,7 @@ export class SettingsFiles {
 	}
 }
 
-/** The ending of a copy that is made because the settings could not be read. */
-export function invalidCopy(): string {
-	return `${new Date().toISOString().replaceAll(':', '-')}.invalid`;
+/** The ending of a copy that is made for this reason, which can happen more than once. */
+export function dated(reason: string): string {
+	return `${new Date().toISOString().replaceAll(':', '-')}.${reason}`;
 }

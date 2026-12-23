@@ -77,18 +77,10 @@ Android makes a web page an app only over HTTPS. Over plain HTTP nothing is offe
 
 Plain HTTP is not encrypted: use a trusted network, or an HTTPS reverse proxy with `ORIGIN` set.
 
-### Bring an existing installation into setup
-
-Before adding a camera, choose **Use existing setup**, close the old application, select its folder containing `config.json`, review the counts and import. Importing starts nothing and sends nothing, never replaces an existing setup, and resumes if it is interrupted. It works only on the computer the application runs on.
-
-Settings of version 1.0 and earlier are converted, and names they lack are filled in. Paired devices are not imported. Settings that cannot be read are reported with their file and field.
-
-The import copies settings, `detections/`, local `presets/` and referenced local model and video files, and leaves the old files as they were. **Keep recordings in their current folder** links to the old archive instead: keep that drive available, because new recordings, reviews and deletions then happen there.
-
 ### Backup, recovery and storage
 
-- **Settings → Back up** downloads `config.json`. It contains camera passwords and alert tokens, and no recordings, models, own presets or paired devices. Restore it with **Use existing setup** in a new installation.
-- When the settings cannot be read, every page says why and offers **Recover settings**: the last valid settings are restored and the damaged file is kept beside them with an `.invalid` suffix.
+- **Settings → Back up** downloads the settings as a ZIP. It contains camera passwords and alert tokens, and no recordings, models, own presets or paired devices. **Restore a backup**, beside it and in the first step of setup, puts those settings in the place of the present ones, also from a backup of version 1.0.
+- When the settings cannot be read, every page says why and offers **Recover settings**, which goes back to the last valid settings or restores a backup. The damaged file is kept beside them with an `.invalid` or `.replaced` suffix.
 - **Logs → Download diagnostics** bundles logs, system details and redacted settings, also when settings cannot be read. Review paths and camera addresses before sharing it.
 - **Settings → Storage** shows free space and removes recordings older than a date you choose. Nothing deletes recordings automatically.
 

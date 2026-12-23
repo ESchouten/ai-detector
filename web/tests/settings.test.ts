@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { test } from 'node:test';
-import { unzipSync } from 'fflate';
+import { unzipSync, zipSync } from 'fflate';
 import * as v from 'valibot';
 import { heartbeatInput } from '../src/lib/configuration.ts';
 import {
@@ -11,7 +12,7 @@ import {
 	updateDevices
 } from '../src/lib/server/installation-notes.ts';
 import { writeJson } from '../src/lib/server/json-file.ts';
-import { backupSettings } from '../src/lib/server/settings-backup.ts';
+import { backupSettings, settingsInBackup } from '../src/lib/server/settings-backup.ts';
 import {
 	addMonitoredCamera,
 	detectorOn,
@@ -50,6 +51,62 @@ test('all settings can be edited at once, unless they changed since they were op
 	await assert.rejects(store.replace({ ...saved, unknown: 1 }, saved), /unsupported property/);
 	await assert.rejects(store.replace({ ...saved, cameras: {} }, saved), /not set up/);
 	assert.equal(await readFile(files.config, 'utf8'), before);
+});
+
+test('a backup brings all settings back, here or in a new installation', async (t) => {
+	const first = await settingsStore(t);
+	await addMonitoredCamera(first.store, barn, 'calving-catcher');
+	await first.store.saveRecipient({
+		recipient: { name: 'Phone', token: 'private-token', chat: '1234' },
+		received: true
+	});
+	const settings = await first.store.read();
+	const response = await backupSettings(first.store, new Request('http://localhost/backup'));
+	const backup = new Uint8Array(await response.arrayBuffer());
+
+	const { calls, runtime } = fakeRuntime();
+	const second = await settingsStore(t, runtime);
+	await second.store.restore(settingsInBackup(backup));
+	assert.deepEqual(calls, ['validate', 'apply']);
+	assert.deepEqual(await second.store.read(), settings);
+
+	// Also over settings that cannot be read, which are kept beside the restored ones.
+	await writeFile(second.files.config, '{broken');
+	await second.store.restore(settingsInBackup(unzipSync(backup)['config.json']));
+	assert.deepEqual(await second.store.read(), settings);
+	const [replaced] = (await readdir(second.directory)).filter((name) =>
+		/^config\.json\..+\.replaced$/.test(name)
+	);
+	assert.equal(await readFile(path.join(second.directory, replaced), 'utf8'), '{broken');
+});
+
+test('a backup of version 1.0 is restored in the present form', async (t) => {
+	const [config, app] = await Promise.all(
+		['config', 'app'].map((name) =>
+			readFile(new URL(`fixtures/version-1-0/${name}.json`, import.meta.url))
+		)
+	);
+	const { store } = await settingsStore(t);
+	await store.restore(settingsInBackup(zipSync({ 'config.json': config, 'app.json': app })));
+	const { cameras, language } = await store.read();
+	assert.deepEqual(
+		Object.values(cameras).map(({ name }) => name),
+		['Barn', 'Yard', 'Office']
+	);
+	assert.equal(language, 'nl');
+});
+
+test('a file that is no backup, or holds what this version does not know, changes nothing', async (t) => {
+	const { calls, runtime } = fakeRuntime();
+	const { files, store } = await settingsStore(t, runtime);
+	await store.saveCamera(barn);
+	const before = await readFile(files.config, 'utf8');
+	for (const other of [Buffer.from('%PDF-1.7'), zipSync({ 'video.mp4': Buffer.from('') })])
+		assert.throws(() => settingsInBackup(other), /not a settings backup/);
+	const newer = { ...(await store.read()), later: true };
+	await assert.rejects(store.restore(newer), /unsupported property/);
+	assert.equal(await readFile(files.config, 'utf8'), before);
+	assert.deepEqual(calls, []);
 });
 
 test('what this computer notes is no part of the settings, their backup or their recovery', async (t) => {

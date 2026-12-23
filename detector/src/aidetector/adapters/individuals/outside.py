@@ -158,6 +158,18 @@ class OutsideSystems:
                 (provider, kind), Places(provider, self._directory / kind)
             )
 
+    def facts(self, kind: str, name: str) -> dict[str, str]:
+        """What messages can tell of the individual with this name."""
+        with self._lock:
+            systems = list(self._known.get(kind, {}).values())
+        return {
+            fact: text
+            for individuals in systems
+            for one in individuals
+            if one.name == name
+            for fact, text in one.facts.items()
+        }
+
     def carrying(self, kind: str, read: str) -> str | None:
         """Whose name was read: of the one individual that carries it, as a
         number or as the end of a longer one. Nobody's when no individual

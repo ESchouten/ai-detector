@@ -141,8 +141,13 @@ def known(*individuals, kind="cow"):
         provider="agrigate",
         kind=kind,
         individuals=[
-            {"name": name, "numbers": numbers, "long_numbers": long}
-            for name, numbers, long in individuals
+            {
+                "name": name,
+                "numbers": numbers,
+                "long_numbers": long,
+                "facts": dict(facts),
+            }
+            for name, numbers, long, *facts in individuals
         ],
     )
 
@@ -176,3 +181,15 @@ def test_a_read_is_whoever_carries_it_once_a_system_says_who_there_are(outside):
     outside.know(known(("90", ["9031"], [])))
     assert outside.carrying("cow", "9031") == "90"
     assert outside.carrying("cow", "12246") is None
+
+
+def test_facts_are_the_newest_of_whoever_has_the_name(outside):
+    assert outside.facts("cow", "412") == {}
+    calved = ("calved", "Calved 83 days ago")
+    outside.know(known(("412", [], [], calved), ("87", [], [])))
+    assert outside.facts("cow", "412") == {"calved": "Calved 83 days ago"}
+    assert outside.facts("cow", "87") == {}
+    assert outside.facts("goat", "412") == {}
+
+    outside.know(known(("412", [], [], ("calved", "Calved 84 days ago"))))
+    assert outside.facts("cow", "412") == {"calved": "Calved 84 days ago"}

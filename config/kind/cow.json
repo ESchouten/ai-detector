@@ -1,5 +1,9 @@
 {
-    "presets": ["cow-catcher", "calving-catcher", "calving-catcher-tailup"],
+    "presets": {
+        "cow-catcher": ["fertility", "inseminated", "calved"],
+        "calving-catcher": ["expected_calving", "lactation"],
+        "calving-catcher-tailup": ["expected_calving", "lactation"]
+    },
     "words": {
         "en": { "one": "cow", "many": "cows", "tasks": { "cow-catcher": "Heat", "calving-catcher": "Calving" } },
         "nl": { "one": "koe", "many": "koeien", "tasks": { "cow-catcher": "Tochtigheid", "calving-catcher": "Afkalven" } },

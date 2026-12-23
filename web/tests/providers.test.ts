@@ -77,12 +77,35 @@ const farm = {
 	}),
 	'/api/animals': () => ({
 		animals: [
-			{ number: '45', lifeNumber: 'NL 673122467 5', workNumber: null },
-			{ number: '87', lifeNumber: null, workNumber: '7' },
+			{
+				number: '45',
+				lifeNumber: 'NL 673122467 5',
+				workNumber: null,
+				lactation: 3,
+				daysInMilk: 62,
+				reproduction: 'inseminated',
+				daysSinceInsemination: 21
+			},
+			{ number: '87', lifeNumber: null, workNumber: '7', reproduction: 'pregnant' },
 			{ number: null, lifeNumber: 'NL 673125555 5', workNumber: null }
 		]
 	})
 };
+/** Its animals as a detector is told of them. */
+const herd = [
+	{
+		name: '45',
+		numbers: [],
+		long_numbers: ['NL673122467'],
+		facts: {
+			inseminated: 'Inseminated 21 days ago',
+			calved: 'Calved 62 days ago',
+			lactation: 'Lactation 3'
+		}
+	},
+	{ name: '87', numbers: ['7'], long_numbers: [], facts: { fertility: 'Pregnant' } }
+];
+
 test('Agrigate tells of its places, what happens there, and its herd', async (t) => {
 	const { url, asked } = await agrigate(t, farm);
 	const signal = new AbortController().signal;
@@ -102,10 +125,7 @@ test('Agrigate tells of its places, what happens there, and its herd', async (t)
 		{ at, place: 'Robot 2', what: 'visit_ended', individual: null },
 		{ at, place: 'Robot 2', what: 'refused', individual: 'JANNA' }
 	]);
-	assert.deepEqual(await provider.individuals(signal), [
-		{ name: '45', numbers: [], long_numbers: ['NL673122467'] },
-		{ name: '87', numbers: ['7'], long_numbers: [] }
-	]);
+	assert.deepEqual(await provider.individuals(signal), herd);
 
 	// It goes on after what it heard.
 	asked.length = 0;
@@ -175,6 +195,7 @@ test('a detector is told whom a connected system knows and what happens there, u
 	const told: Contract['happened' | 'known'][] = [];
 	const log: string[] = [];
 	const stopped = new AbortController();
+	t.after(() => stopped.abort());
 	followProviders(
 		{ providers: { agrigate: { url, token } } },
 		told.push.bind(told),
@@ -192,10 +213,7 @@ test('a detector is told whom a connected system knows and what happens there, u
 		type: 'known',
 		provider: 'agrigate',
 		kind: 'cow',
-		individuals: [
-			{ name: '45', numbers: [], long_numbers: ['NL673122467'] },
-			{ name: '87', numbers: ['7'], long_numbers: [] }
-		]
+		individuals: herd
 	});
 	assert.equal(happened?.type === 'happened' && happened.events.length, 3);
 	assert.deepEqual(log.toSorted(), [

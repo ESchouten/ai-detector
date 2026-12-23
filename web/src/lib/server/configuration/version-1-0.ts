@@ -3,7 +3,7 @@ import * as v from 'valibot';
 import { phoneAlarmUrl } from '../../phone-alarm.ts';
 import { DEFAULT_SCHEMA_URL } from '../../schema.ts';
 import { UserError } from '../../user-error.ts';
-import { kindOfPreset } from '../kinds.ts';
+import { aboutPreset } from '../kinds.ts';
 import { cameraId } from './cameras.ts';
 
 // The settings as versions up to 1.0 saved them: config.json for the detector and app.json for
@@ -206,7 +206,7 @@ export function fromVersion10(saved: SavedFiles): unknown {
 		return {
 			name: label,
 			preset: basis && { ...basis, mode },
-			kind: about.preset && kindOfPreset(about.preset),
+			kind: about.preset && aboutPreset(about.preset)?.kind,
 			cameras: Object.fromEntries(
 				source.map((address) => [cameraId(address), { area: areas?.[address] }])
 			),

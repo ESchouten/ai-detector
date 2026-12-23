@@ -1,5 +1,5 @@
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, time
 
@@ -12,12 +12,17 @@ from aidetector.configuration.services import QuietHours, RecipientConfig
 from aidetector.contract.messages import Words
 from aidetector.domain.models import EventResult, Individual
 
+# Telegram refuses a message whose caption is longer.
+CAPTION_MAX = 1024
+
 
 @dataclass
 class Wording:
     """What messages say, which the application can change at any time."""
 
     words: Words = field(default_factory=Words)
+    facts: Callable[[str, str], Mapping[str, str]] = lambda kind, name: {}
+    """What other systems tell of the individual of a kind with a name, by ID."""
 
     def called(self, individual: Individual) -> str:
         """Its name, or the names it resembles as a question."""
@@ -25,15 +30,21 @@ class Wording:
         full = self.words.individuals.get(individual.kind, "{name}")
         return full.replace("{name}", names)
 
-    def caption(self, result: EventResult) -> str:
+    def introduced(self, individual: Individual, facts: tuple[str, ...]) -> str:
+        """Its name, with these facts when it is known who it is."""
+        known = self.facts(individual.kind, individual.name) if individual.name else {}
+        told = (known[fact] for fact in facts if fact in known)
+        return " · ".join((self.called(individual), *told))
+
+    def caption(self, result: EventResult, facts: tuple[str, ...]) -> str:
         validated = result.validation.validated
         status = " ✅" if validated is True else " ❌" if validated is False else ""
         lines = [
             f"{result.event.best.score:.0%}{status}",
             f"{round(result.event.duration)} s",
-            " · ".join(self.called(one) for one in result.individuals if one.names),
+            *(self.introduced(one, facts) for one in result.individuals if one.names),
         ]
-        return "\n".join(line for line in lines if line)
+        return "\n".join(lines)[:CAPTION_MAX]
 
 
 def _review_buttons(result: EventResult) -> str:
@@ -71,12 +82,14 @@ class TelegramExporter:
         recipient: RecipientConfig,
         media: EventMedia,
         wording: Wording,
+        facts: tuple[str, ...] = (),
         now: Callable[[], datetime] = datetime.now,
     ):
         self.config = config
         self.recipient = recipient
         self.media = media
         self.wording = wording
+        self.facts = facts
         self._now = now
         self._attempted_alerts = 0
 
@@ -100,7 +113,7 @@ class TelegramExporter:
             "chat_id": self.recipient.chat,
             "disable_notification": "true" if silent else "false",
         }
-        caption = self.wording.caption(result)
+        caption = self.wording.caption(result, self.facts)
         files = {}
         if not attachments:
             method = "sendMessage"

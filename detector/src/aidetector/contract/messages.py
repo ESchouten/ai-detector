@@ -150,6 +150,9 @@ class KnownIndividual(Shape):
     """Numbers it carries on itself, as they are read."""
     long_numbers: list[str]
     """Numbers it carries of which only the end is large enough to read."""
+    facts: dict[str, str] = {}
+    """What messages can tell of it, by the ID that the `facts` of a detector
+    have, in the language of the application."""
 
 
 class Known(Shape):

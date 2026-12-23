@@ -4300,3 +4300,23 @@ msgstr "还没有名称。 <0/>"
 #: src/lib/server/nvidia-runtime.ts
 msgid "Removing NVIDIA packages of an earlier version…"
 msgstr "正在移除旧版本的 NVIDIA 软件包…"
+
+#. 0: daysAgo(daysSinceInsemination)
+#: src/lib/server/providers/agrigate.ts
+msgid "Inseminated {0}"
+msgstr "{0}配种"
+
+#. 0: daysAgo(daysInMilk)
+#: src/lib/server/providers/agrigate.ts
+msgid "Calved {0}"
+msgstr "{0}产犊"
+
+#. 0: calendarDate(expectedCalving)
+#: src/lib/server/providers/agrigate.ts
+msgid "Expected to calve on {0}"
+msgstr "预计{0}产犊"
+
+#. 0: amount(lactation)
+#: src/lib/server/providers/agrigate.ts
+msgid "Lactation {0}"
+msgstr "第 {0} 胎次"

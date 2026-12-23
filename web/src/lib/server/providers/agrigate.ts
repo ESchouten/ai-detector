@@ -1,6 +1,7 @@
 import * as v from 'valibot';
 import type { KnownIndividual, PlaceEvent } from '../../generated/contract.ts';
 import type { Fact } from '../../facts.ts';
+import { amount, calendarDate, daysAgo } from '../../format.ts';
 import type { FoundProvider } from '../../individuals.ts';
 import { localAddresses, neighbours, open } from '../cameras/discovery.ts';
 import { Unanswered, type KnownPlace, type Provider } from './provider.ts';
@@ -40,9 +41,6 @@ const Machines = v.object({
 		})
 	)
 });
-const Animals = v.object({
-	animals: v.array(v.object({ number: text, workNumber: text, lifeNumber: text }))
-});
 
 const words = v.fallback(text, '');
 const count = v.fallback(v.nullish(v.number()), null);
@@ -60,8 +58,10 @@ const Animal = v.object({
 	expectedCalving: words,
 	dryOffDate: words,
 	birthDate: words,
+	workNumber: words,
 	lifeNumber: words
 });
+const Animals = v.object({ animals: v.array(Animal) });
 
 function fertility(reproduction: string): string {
 	switch (reproduction) {
@@ -76,6 +76,21 @@ function fertility(reproduction: string): string {
 		default:
 			return '';
 	}
+}
+
+/** What an alert can tell of a cow, by the IDs that the `facts` of a detector have. */
+function told(cow: v.InferOutput<typeof Animal>): Record<string, string> {
+	const { reproduction, daysSinceInsemination, daysInMilk, expectedCalving, lactation } = cow;
+	const inseminated =
+		daysSinceInsemination == null ? '' : `Inseminated ${daysAgo(daysSinceInsemination)}`;
+	const facts = {
+		fertility: reproduction === 'inseminated' && inseminated ? '' : fertility(reproduction),
+		inseminated,
+		calved: daysInMilk == null ? '' : `Calved ${daysAgo(daysInMilk)}`,
+		expected_calving: expectedCalving && `Expected to calve on ${calendarDate(expectedCalving)}`,
+		lactation: lactation == null ? '' : `Lactation ${amount(lactation)}`
+	};
+	return Object.fromEntries(Object.entries(facts).filter(([, fact]) => fact));
 }
 
 /** What people call a machine of this kind; nothing for one there is no word for. */
@@ -171,10 +186,13 @@ export class Agrigate implements Provider {
 		);
 		return animals
 			.filter(({ number }) => number)
-			.map(({ number, workNumber, lifeNumber }) => ({
-				name: number,
-				numbers: workNumber ? [workNumber] : [],
-				long_numbers: lifeNumber ? [lifeNumber.replace(/[^\p{L}\p{N}]/gu, '').slice(0, -1)] : []
+			.map((cow) => ({
+				name: cow.number,
+				numbers: cow.workNumber ? [cow.workNumber] : [],
+				long_numbers: cow.lifeNumber
+					? [cow.lifeNumber.replace(/[^\p{L}\p{N}]/gu, '').slice(0, -1)]
+					: [],
+				facts: told(cow)
 			}));
 	}
 

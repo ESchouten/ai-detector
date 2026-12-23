@@ -94,6 +94,10 @@ class Pictures:
         kept.sort(key=lambda seen: seen.area, reverse=True)
         del kept[room:]
 
+    def keep(self, seen: Seen) -> None:
+        """Take a whole picture that was cut out already."""
+        self._whole.append(seen)
+
     @property
     def whole(self) -> bool:
         return bool(self._whole)
@@ -132,10 +136,8 @@ class Track:
         # that recognises sees them, which are all of colour or all infrared.
         self.looked = seen
         self.looks: list[Vectors] = []
-        # The looks since it is where a neighbour was lost, until it is clear
-        # which of the two they show, and when those were lost for which it is.
-        self.doubtful: list[Vectors] = []
-        self.settled: dict[Track, datetime] = {}
+        # Its last looks, when those in a row showed a neighbour instead.
+        self.strange: list[Seen] = []
         self.infrared: bool | None = None
         self.evidence: Evidence | None = None
         self.visit: Visit | None = None

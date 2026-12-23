@@ -281,16 +281,42 @@ def test_a_track_is_recognised_by_every_side_it_shows(tmp_path):
     assert called(identifier, 1) == "412"
 
 
-def test_a_number_that_jumps_to_a_neighbour_teaches_nothing_wrong(tmp_path):
+def test_a_number_that_moves_to_a_lost_neighbour_takes_her_name(tmp_path):
     register = register_of(tmp_path)
     herd(register)
     identifier = TrackIdentifier(register)
     watch(identifier, 8, [(1, "412", PLACES[0]), (2, "233", PLACES[1])])
-    before = who(identifier, 1)
-    assert before is not None and before.name == "412"
-    # The tracker's number 1 moves to the cow that was beside it.
-    watch(identifier, range(8, 30), [(1, "233", PLACES[1])])
+    assert [called(identifier, 1), called(identifier, 2)] == ["412", "233"]
+
+    # The tracker loses her neighbour, and goes on with that one under number 1.
+    watch(identifier, range(8, 11), [(1, "233", PLACES[1])])
+    assert called(identifier, 1) == "412"
+    watch(identifier, range(11, 20), [(1, "233", PLACES[1])])
     assert called(identifier, 1) == "233"
+
+    # An event from before that shows who had the number then.
+    [before] = identifier.identify(event(range(6), [(1, "412", PLACES[0])]))
+    [after] = identifier.identify(event(range(15, 20), [(1, "233", PLACES[1])]))
+    assert [before.name, after.name] == ["412", "233"]
+
+
+def test_two_numbers_that_change_places_change_names(tmp_path):
+    register = register_of(tmp_path)
+    herd(register)
+    identifier = TrackIdentifier(register)
+    watch(identifier, 8, [(1, "412", PLACES[0]), (2, "233", PLACES[1])])
+    watch(identifier, range(8, 20), [(1, "233", PLACES[1]), (2, "412", PLACES[0])])
+    assert [called(identifier, 1), called(identifier, 2)] == ["233", "412"]
+
+
+def test_a_neighbour_that_is_still_there_keeps_her_name_to_herself(tmp_path):
+    register = register_of(tmp_path)
+    herd(register)
+    identifier = TrackIdentifier(register)
+    watch(identifier, 8, [(1, "412", PLACES[0]), (2, "233", PLACES[1])])
+    # Lying side by side, the box of one shows mostly the other.
+    watch(identifier, range(8, 30), [(1, "233", PLACES[0]), (2, "233", PLACES[1])])
+    assert [called(identifier, 1), called(identifier, 2)] == ["412", "233"]
 
 
 def test_looks_at_a_track_stay_spread_over_all_its_time(tmp_path, monkeypatch):

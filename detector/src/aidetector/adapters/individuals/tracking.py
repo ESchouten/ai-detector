@@ -97,11 +97,9 @@ FORGOTTEN = 600.0
 # spread over a long track and do not become ever more.
 LOOKING = 2.0
 LOOKS = 32
-# A tracker's number may be on a neighbour once it is where that was lost: at
-# least so much of either place is inside the other. After so many looks it is
-# whom it looks like most.
-SPOT = 0.5
-DOUBTS = 3
+# After so many looks in a row that show a neighbour which is not in the picture
+# itself, a tracker's number is on that one.
+MOVED = 3
 # What the readers read on a track is written at most every so many seconds.
 KEEPING = 30.0
 # Seconds of source time between two times it is written who is on a camera,
@@ -139,8 +137,6 @@ class _Camera:
     changes: int = 0
     decided: tuple[Known, int, dict[Track, Individual]] | None = None
     shown: datetime = datetime.min
-    # Its picture's width and height as fractions of the diagonal.
-    size: tuple[float, float] = (0.0, 0.0)
 
 
 class TrackIdentifier:
@@ -258,7 +254,6 @@ class TrackIdentifier:
         [place] = _places(observation, [box])
         height, width = observation_image(observation).shape[:2]
         diagonal = hypot(width, height)
-        camera.size = width / diagonal, height / diagonal
         middle = (
             None
             if edges(observation, box)
@@ -320,8 +315,8 @@ class TrackIdentifier:
             return
         else:
             every = max(LOOKING, (now - track.first).total_seconds() / LOOKS)
-        if track.doubtful:
-            every = min(every, LOOKING)
+        if track.strange:
+            every = LOOKING
         waited = (now - track.looked).total_seconds() >= every
         if not waited or not self.register.worker.free:
             return
@@ -350,7 +345,7 @@ class TrackIdentifier:
 
     def _look(self, track: Track, visit: Visit | None, seen: Seen, whole: bool) -> None:
         """See another side of a track, unless it looks more like another
-        individual that was seen beside it: a tracker's number can jump to a
+        individual that was seen beside it: a tracker's number can move to a
         neighbour, whose pictures must not count for this one. Its own other
         sides do count, however little they look like its first."""
         look = usable(self.register.same([masked(seen.picture, seen.outline)]))
@@ -359,8 +354,8 @@ class TrackIdentifier:
         with self._lock:
             if track.infrared not in (None, seen.infrared):
                 return
-            others = [
-                other.sighting.vectors
+            others = {
+                other: nearest([other.sighting.vectors], look)
                 for other in track.beside
                 if other.sighting is not None
                 and other.sighting.whole
@@ -369,11 +364,14 @@ class TrackIdentifier:
                     other.someone.name is None
                     or other.someone.name != track.someone.name
                 )
-            ]
-            if self._doubt(track, look, seen, whole):
-                return
-            if track.looks and nearest(others, look) > nearest(track.looks, look):
-                return
+            }
+            if track.looks and others:
+                likest = max(others, key=others.__getitem__)
+                if others[likest] > nearest(track.looks, look):
+                    if whole:
+                        self._doubt(track, likest, seen)
+                    return
+            track.strange.clear()
             track.infrared = seen.infrared
             if whole:
                 track.looks.append(look)
@@ -382,89 +380,42 @@ class TrackIdentifier:
         if visit is not None:
             visit.take(seen, look, self.register)
 
-    def _doubt(self, track: Track, look: Vectors, seen: Seen, whole: bool) -> bool:
-        """Take in a look at a track that is where a neighbour was lost, and
-        say whether it is one: the tracker's number may be on that neighbour
-        now. After a few of them it is on the one they look like most."""
-        lost = [
-            other
-            for other in track.beside
-            if other.looks
-            and other.infrared == seen.infrared
-            and not any(
-                one.camera == track.camera and one.last >= seen.moment
-                for one in other.someone.tracks
-            )
-            and track.settled.get(other) != other.last
-            and _at_the_spot(track, other)
-        ]
-        if not lost or not track.looks:
-            # It came back by itself, so this is still who it was.
-            track.looks += track.doubtful
-            track.doubtful.clear()
-            return False
-        if whole:
-            track.doubtful.append(look)
-        if len(track.doubtful) < DOUBTS:
-            return True
-        likeness = {
-            one: sum(nearest(one.looks, doubtful) for doubtful in track.doubtful)
-            for one in (track, *lost)
-        }
-        likest = max(likeness, key=likeness.__getitem__)
-        track.settled |= {other: other.last for other in lost}
-        looks, track.doubtful = track.doubtful, []
-        if likest is not track:
-            self._change_places(track, likest, seen.moment)
-        likest.looks += looks
-        self._changed(likest.someone)
-        return True
-
-    def _change_places(self, track: Track, other: Track, now: datetime) -> None:
-        """Take a track's number to be on another since that was lost, and that
-        one's number to be the track's if it is seen again."""
-        camera, lost = self._cameras[track.camera], other.last
-        if camera.numbered.get(track.number) is not track:
+    def _doubt(self, track: Track, other: Track, seen: Seen) -> None:
+        """Take in that a track looks like a neighbour. That says little while
+        the neighbour is in the picture and looks like itself: the two may lie
+        side by side. Otherwise the tracker's number is on the neighbour now,
+        and the neighbour's, when it is still seen, on this one."""
+        numbered = self._cameras[track.camera].numbered
+        if any(
+            one.camera == track.camera and one.last >= seen.moment and not one.strange
+            for one in other.someone.tracks
+        ):
+            track.strange.clear()
+        track.strange.append(seen)
+        if len(track.strange) < MOVED or numbered.get(track.number) is not track:
             return
         logger.info(
-            "Number %d on camera %s went to the individual of number %d",
+            "Track %d on camera %s went on with the individual of track %d",
             track.number,
             camera_id(track.camera),
             other.number,
         )
-        track.number, other.number = other.number, track.number
-        camera.numbered |= {track.number: track, other.number: other}
-        other.where = track.where
-        while track.places and track.places[-1][0] > lost:
-            other.places.append(track.places.pop())
-        moved = sorted(other.places, key=lambda place: place[0])
-        other.places.clear()
-        other.places.extend(moved)
-        if track.places:
-            x1, y1, x2, y2 = track.places[-1][1]
-            across, down = camera.size
-            track.where = (x1 + x2) / 2 * across, (y1 + y2) / 2 * down
-        # Who came beside the number since was beside the other.
-        for new in [one for one in track.beside if one.first > lost]:
-            track.beside.discard(new)
-            new.beside.discard(track)
-            if new is not other:
-                self._see_beside(other, [new])
-                new.beside.add(other)
-        track.last, other.last = lost, now
-        track.settled[other] = other.settled[track] = lost
-        self._changed(track.someone)
-        self._changed(other.someone)
-        rules = self.register.rules.visit
-        for new in camera.tracks:
-            if (
-                new.first > lost
-                and new.looks
-                and goes_on_with(new, camera.tracks, rules) is track
-                and join(track, new)
-            ):
-                new.born = None
-                self._changed(new.someone)
+        self._move(track, other)
+        if numbered.get(other.number) is other and other.last >= seen.moment:
+            self._move(other, track)
+
+    def _move(self, track: Track, other: Track) -> None:
+        """Follow a track's number as a new track of another's individual,
+        with the looks that showed it as its first pictures."""
+        camera = self._cameras[track.camera]
+        new = Track(track.camera, track.number, track.label, track.strange[0].moment)
+        new.last, new.where, new.visit = track.last, track.where, other.visit
+        for seen in track.strange:
+            new.pictures.keep(seen)
+        camera.numbered[track.number] = new
+        camera.tracks.append(new)
+        join(other, new)
+        self._keep(new)
 
     def _go_on(self, source: str) -> None:
         """Join the new tracks on a camera with those that were lost where
@@ -1052,23 +1003,6 @@ def _places(observation: Observation, boxes: Iterable[BoundingBox]) -> list[Plac
         (box.x1 / width, box.y1 / height, box.x2 / width, box.y2 / height)
         for box in boxes
     ]
-
-
-def _at_the_spot(track: Track, other: Track) -> bool:
-    """Whether a track was where another was lost, soon after that."""
-    if not other.places:
-        return False
-    spot = other.places[-1][1]
-    for date, place in reversed(track.places):
-        if date <= other.last:
-            return False
-        if (
-            (date - other.last).total_seconds() < GONE
-            and _share(place, spot) >= SPOT
-            and _share(spot, place) >= SPOT
-        ):
-            return True
-    return False
 
 
 def _share(place: Place, box: Place) -> float:

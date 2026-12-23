@@ -26,6 +26,7 @@ from aidetector.server.cameras.network import (
 )
 from aidetector.server.settings.edits import moved_source
 from aidetector.server.status import CameraState
+from aidetector.server.texts import text
 
 logger = logging.getLogger(__name__)
 
@@ -127,8 +128,13 @@ class Relocation:
         relocate: Callable[[list[Move]], Awaitable[list[Move]]],
         moved: Callable[[list[Move]], Awaitable[None]],
         clock: Callable[[], float],
+        learn: Callable[[dict[str, Any]], Awaitable[dict[str, str] | None]] = learn,
+        locate: Callable[[dict[str, dict[str, Any]]], Awaitable[list[Move]]] = locate,
     ):
-        """`states` is None while monitoring is switched off."""
+        """`states` is None while monitoring is switched off; `learn` and
+        `locate` ask the network."""
+        self.learn = learn
+        self.locate = locate
         self.settings = settings
         self.states = states
         self.remember = remember
@@ -163,12 +169,12 @@ class Relocation:
                 self._lost.pop(id, None)
         for id, camera in unknown.items():
             self._asked[id] = now
-            if device := await learn(camera):
+            if device := await self.learn(camera):
                 await self.remember(id, camera["source"], device)
         if not lost or now - self._searched < SEARCH_EVERY:
             return
         self._searched = now
-        if found := await locate(lost):
+        if found := await self.locate(lost):
             made = await self.relocate(found)
             for move in made:
                 self._lost.pop(move.id, None)
@@ -188,3 +194,25 @@ class Relocation:
             except Exception:
                 logger.exception("Looking for cameras that moved failed")
             await asyncio.sleep(10)
+
+
+def notice(settings: dict[str, Any], moves: list[Move]) -> str | None:
+    """What the phone alarm tells of cameras that moved, for those who asked
+    for outage notices."""
+    alarm = settings.get("alarm") or {}
+    language = settings.get("language")
+    cameras = settings.get("cameras", {})
+    lines = [
+        "📍 "
+        + text(
+            language,
+            "relocation.moved",
+            camera=cameras[move.id].get("name", move.id),
+            host=move.host,
+        )
+        for move in moves
+        if move.id in cameras
+    ]
+    if not (alarm.get("topic") and alarm.get("outages") and lines):
+        return None
+    return "\n".join([*lines, text(language, "relocation.tip")])

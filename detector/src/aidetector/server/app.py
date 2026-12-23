@@ -32,7 +32,7 @@ from aidetector.server.api import ROUTERS
 from aidetector.server.api.common import device_of, requested_language
 from aidetector.server.cameras.checks import CameraChecks
 from aidetector.server.cameras.onvif import Search
-from aidetector.server.cameras.relocation import Move, Relocation
+from aidetector.server.cameras.relocation import Move, Relocation, notice
 from aidetector.server.history import WatchHistory, watch_state
 from aidetector.server.individuals import Individuals
 from aidetector.server.live import LiveHub
@@ -185,28 +185,9 @@ class Server:
 
     async def _moved(self, moves: list[Move]) -> None:
         settings = self.known()
-        topic = OutageWatch.topic(settings)
-        language = settings.get("language")
-        cameras = settings.get("cameras", {})
-        lines = [
-            "📍 "
-            + text(
-                language,
-                "relocation.moved",
-                camera=cameras[m.id].get("name", m.id),
-                host=m.host,
-            )
-            for m in moves
-            if m.id in cameras
-        ]
-        if topic and lines:
+        if told := notice(settings, moves):
             with contextlib.suppress(Problem):
-                await publish(
-                    self.client,
-                    topic,
-                    "\n".join([*lines, text(language, "relocation.tip")]),
-                    "default",
-                )
+                await publish(self.client, settings["alarm"]["topic"], told, "default")
 
     async def _relocate(self, moves: list[Move]) -> list[Move]:
         made = await self.update(

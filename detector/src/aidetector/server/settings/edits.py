@@ -46,6 +46,11 @@ def moved_source(value: str, host: str) -> str:
     return urlunsplit(parts._replace(netloc=netloc))
 
 
+def _without_login(source: str) -> str:
+    parts = urlsplit(source)
+    return urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+
+
 def save_camera(
     settings: Json,
     id: str | None,
@@ -108,7 +113,10 @@ def relocate_cameras(
         moved = moved_source(source, host)
         if not camera or camera["source"] != source:
             continue
-        if any(other["source"] == moved for other in settings["cameras"].values()):
+        if any(
+            _without_login(other["source"]) == _without_login(moved)
+            for other in settings["cameras"].values()
+        ):
             continue
         camera["source"] = moved
         if camera.get("onvif"):

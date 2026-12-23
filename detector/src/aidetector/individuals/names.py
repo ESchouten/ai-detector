@@ -57,7 +57,7 @@ class Names:
             frozenset(own),
             frozenset(called.keys() & (yes | set(file.confirmed))),
             frozenset(file.unnamed),
-            frozenset(file.discarded) - called.keys(),
+            frozenset(file.discarded).difference(called),
             said,
         )
 

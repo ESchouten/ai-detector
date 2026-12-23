@@ -10,13 +10,15 @@ MASKS = 32
 PROTOTYPES = 16
 
 
-def write_detection_model(path, box=(10, 10, 40, 50), segment=False, *, detail=None):
+def write_detection_model(
+    path, box=(10, 10, 40, 50), segment=False, *, score=0.9, detail=None
+):
     """A real, tiny ONNX graph with Ultralytics' exported detection contract.
 
     Segmenting, the box's mask fills the box.
     """
     coefficients = [1.0] * MASKS if segment else []
-    rows = [[*box, 0.9, 0, *coefficients]]
+    rows = [[*box, score, 0, *coefficients]]
     names = {0: "cow"}
     if detail is not None:
         names[1], detail_box = detail

@@ -15,7 +15,7 @@ dependencies = [
     "pillow>=12",
     "pydantic>=2.12.5",
     "requests>=2.32",
-    "ultralytics>=8.4.239,<9",
+    "ultralytics>=8.4.254,<9",
     "lap>=0.5.12",
 ]
 
@@ -47,7 +47,7 @@ windowsml = [
 ]
 
 [tool.uv]
-required-version = "==0.12.19"
+required-version = "==0.14.0"
 conflicts = [
     [
         { extra = "default" },

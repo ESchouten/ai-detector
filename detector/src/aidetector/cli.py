@@ -215,10 +215,6 @@ def _run(
             len(config.detectors),
         )
         logger.info("Configuration: %s; data directory: %s", config_path, directory)
-        if getattr(sys, "frozen", False):
-            # PyInstaller selects a fresh temporary font cache on every launch.
-            # Matplotlib stores bundled font paths relatively, so reuse is safe.
-            os.environ["MPLCONFIGDIR"] = str(directory / "cache" / "matplotlib")
         log_environment()
         logger.info(
             "Execution settings: provider=%s; windows_ml=%s; opset=%d; managed=%s; health=%s",

@@ -218,7 +218,6 @@ def test_packaged_startup_downloads_over_https_with_bundled_or_custom_certificat
         monkeypatch.delenv("SSL_CERT_FILE", raising=False)
         monkeypatch.setattr(certifi, "where", lambda: certificate)
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / "matplotlib"))
     model = tmp_path / "fixture.onnx"
     write_detection_model(model)
     assets["/model.onnx"] = Asset(model.read_bytes())

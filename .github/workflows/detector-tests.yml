@@ -37,7 +37,7 @@ jobs:
       run:
         working-directory: detector
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-detector
 
@@ -45,7 +45,6 @@ jobs:
         shell: bash
         run: |
           echo "YOLO_CONFIG_DIR=$RUNNER_TEMP/yolo" >> "$GITHUB_ENV"
-          echo "MPLCONFIGDIR=$RUNNER_TEMP/matplotlib" >> "$GITHUB_ENV"
 
       - name: Ruff
         if: matrix.os == 'ubuntu-latest'

@@ -456,14 +456,12 @@ def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
     [individual] = metadata["individuals"]
     assert (individual["name"], individual["candidates"]) == (None, [])
     sighting = tmp_path / "individuals" / "cow" / "sightings" / individual["sighting"]
-    # ByteTrack activates on the first frame of the two-frame clip. The
-    # standard tracker waits for the second before publishing the track.
-    expected_crops = 2 if mixed else 1
     record = json.loads((sighting / "sighting.json").read_text())
     assert record["label"] == "cow"
-    assert record["crops"] == len(record["outlines"]) == expected_crops
+    assert record["crops"] == len(record["outlines"]) == 2
     assert sorted(path.name for path in sighting.iterdir()) == [
-        *(f"crop-{i + 1}.jpg" for i in range(expected_crops)),
+        "crop-1.jpg",
+        "crop-2.jpg",
         "sighting.json",
     ]
 

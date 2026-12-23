@@ -48,7 +48,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-distribution
       - name: Compile desktop web executable
         run: python distribution/build.py web --skip-dependencies

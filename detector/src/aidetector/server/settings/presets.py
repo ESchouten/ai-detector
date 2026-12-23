@@ -148,6 +148,8 @@ def detector_preset(file: str, value: Any) -> DetectorPreset:
 
 
 def identity_preset(file: str, value: Any) -> IdentityPreset:
+    """Its individuals are checked beside the detector it brings, or one that
+    follows them as the installation must have."""
     id = PurePosixPath(file).name.removesuffix(".json")
     if (
         not isinstance(value, dict)
@@ -157,25 +159,34 @@ def identity_preset(file: str, value: Any) -> IdentityPreset:
         raise _invalid(
             file, 'an identity preset holds "individuals" and perhaps "detector"'
         )
+    brought = None
+    if value.get("detector") is not None:
+        brought, _ = _preset_settings(file, value["detector"])
+        yolo = brought.get("yolo") or {}
+        if not yolo.get("tracking") or yolo.get("task") != "segment":
+            raise _invalid(
+                file,
+                'its detector follows and outlines: "tracking": true and "task": "segment"',
+            )
+    follows = {"yolo": {"model": "model.pt", "task": "segment", "tracking": True}}
     try:
         kinds = normalized(
-            {"cameras": {}, "detectors": {}, "individuals": value["individuals"]}
+            {
+                "cameras": {"camera": {"source": "camera.mp4"}},
+                "detectors": {
+                    "detector": {**(brought or follows), "cameras": {"camera": {}}}
+                },
+                "individuals": value["individuals"],
+            }
         )["individuals"]
     except Problem as problem:
         raise _invalid(file, str(problem.params.get("detail", ""))) from None
     if len(kinds) != 1:
         raise _invalid(file, "an identity preset is for one kind of individual")
     [(kind, individuals)] = kinds.items()
-    if value.get("detector") is None:
-        return IdentityPreset(id, kind, individuals)
-    brought, _ = _preset_settings(file, value["detector"])
-    yolo = brought.get("yolo") or {}
-    if not yolo.get("tracking") or yolo.get("task") != "segment":
-        raise _invalid(
-            file,
-            'its detector follows and outlines: "tracking": true and "task": "segment"',
-        )
-    return IdentityPreset(id, kind, individuals, {**brought, "kind": kind})
+    return IdentityPreset(
+        id, kind, individuals, brought and {**brought, "kind": kind}
+    )
 
 
 def _read_folder(directory: Path, read) -> list:

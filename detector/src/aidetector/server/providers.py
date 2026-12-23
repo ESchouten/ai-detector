@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any, Literal, Protocol
 from urllib.parse import quote
@@ -232,8 +232,12 @@ class Agrigate:
         return found
 
 
-async def find_agrigate(client: httpx.AsyncClient) -> list[FoundSystem]:
-    """Agrigate on this computer and the others of its network, on its default ports."""
+async def find_agrigate(
+    client: httpx.AsyncClient,
+    knock: Callable[[str, int], Awaitable[bool]] = is_open,
+) -> list[FoundSystem]:
+    """Agrigate on this computer and the others of its network, on its default
+    ports; `knock` tells whether something listens there."""
     own = [address for _, address in local_addresses()]
     hosts = [
         "localhost",
@@ -241,7 +245,7 @@ async def find_agrigate(client: httpx.AsyncClient) -> list[FoundSystem]:
     ]
 
     async def at(host: str, port: int) -> FoundSystem | None:
-        if not await is_open(host, port):
+        if not await knock(host, port):
             return None
         url = f"http://{host}:{port}"
         try:
@@ -281,6 +285,7 @@ async def follow(
     client: httpx.AsyncClient,
     settings: dict[str, Any],
     tell: Callable[[Happened | Known], None],
+    pause: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
     """Follows the connected systems while the detector runs, until cancelled."""
 
@@ -296,7 +301,7 @@ async def follow(
             if message != said:
                 logger.info(message)
                 said = message
-            await asyncio.sleep(wait)
+            await pause(wait)
 
     async with asyncio.TaskGroup() as group:
         for id, provider in connected(client, settings).items():

@@ -60,10 +60,10 @@ def chosen_card(output: str) -> Card | None:
     return None
 
 
-def needed(settings: dict[str, Any]) -> bool:
+def needed(settings: dict[str, Any], platform: str = sys.platform) -> bool:
     """Automatic inference on Windows prefers native CUDA; a chosen provider wins."""
     return (
-        sys.platform == "win32"
+        platform == "win32"
         and not (settings.get("onnx") or {}).get("provider")
         and any(
             detector.get("yolo") for detector in settings.get("detectors", {}).values()
@@ -118,8 +118,15 @@ async def card() -> Card | None:
 
 
 class NvidiaRuntime:
-    def __init__(self, bundle: Path, data: Path, note: Callable[[str], None]):
+    def __init__(
+        self,
+        bundle: Path,
+        data: Path,
+        note: Callable[[str], None],
+        platform: str = sys.platform,
+    ):
         """`bundle` is nvidia-runtime/ beside the program."""
+        self.platform = platform
         self.bundle = bundle
         self.data = data
         self.note = note
@@ -130,7 +137,7 @@ class NvidiaRuntime:
         command: DetectorCommand,
         report: Callable[[str], None],
     ) -> DetectorCommand:
-        if not needed(settings) or not self.bundle.is_dir():
+        if not needed(settings, self.platform) or not self.bundle.is_dir():
             return command
         found = await card()
         if found is None:

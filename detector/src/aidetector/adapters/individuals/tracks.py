@@ -32,6 +32,10 @@ Point = tuple[float, float]
 # times at most, for the events of detectors that follow nobody themselves.
 PLACED = 0.5
 PLACES_MAX = 1200
+# Two tracks are different individuals once they were seen in one picture for so
+# many seconds of source time in all. A tracker often gives one individual two
+# numbers for a moment: the old one is still there when the new one comes.
+TOGETHER = 10.0
 # How much more alike a new track must be to the lost one it goes on with than
 # to any other, and than any other new track is.
 LEAD = 0.1
@@ -106,6 +110,15 @@ class Pictures:
         return chosen + self._other[: QUERY_PICTURES - len(chosen)]
 
 
+@dataclass
+class Met:
+    """Since when a track was seen in one picture with another, and for how
+    many seconds in all."""
+
+    since: datetime
+    seconds: float = 0.0
+
+
 class Track:
     """What one camera's tracker follows, under one number at a time."""
 
@@ -122,9 +135,8 @@ class Track:
         # once it is known which lost track it goes on with.
         self.born: Point | None = None
         self.where: Point | None = None
-        # The tracks seen in one picture with it, and since when: other
-        # individuals.
-        self.beside: dict[Track, datetime] = {}
+        # The tracks that were seen in one picture with it.
+        self.met: dict[Track, Met] = {}
         self.someone = Someone(self)
         # Its pictures until they are saved as its sighting, and that.
         self.pictures = Pictures()
@@ -149,6 +161,11 @@ class Track:
     @property
     def number(self) -> int:
         return self.numbers[-1][1]
+
+    @property
+    def beside(self) -> list[Track]:
+        """The tracks that show other individuals."""
+        return [other for other, met in self.met.items() if met.seconds >= TOGETHER]
 
     def went_by(self, number: int, start: datetime, end: datetime) -> bool:
         """Whether it was there under a number between two moments."""

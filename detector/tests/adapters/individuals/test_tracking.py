@@ -89,6 +89,17 @@ def test_tracks_seen_together_are_never_recognised_as_the_same_individual(tmp_pa
     assert individuals[1].candidates == who(identifier, 4).candidates
 
 
+def test_a_cow_with_two_numbers_for_a_moment_stays_one(tmp_path):
+    register = register_of(tmp_path)
+    herd(register)
+    identifier = TrackIdentifier(register)
+    watch(identifier, 6, [(1, "412", PLACES[0])])
+    # The tracker gives her a new number while the old one is still there.
+    watch(identifier, range(6, 8), [(1, "412", PLACES[0]), (2, "412", PLACES[0])])
+    watch(identifier, range(8, 16), [(2, "412", PLACES[0])])
+    assert called(identifier, 2) == "412"
+
+
 def test_only_tracked_boxes_of_the_configured_classes_large_enough_count(tmp_path):
     register = register_of(tmp_path)
     identifier = TrackIdentifier(register)
@@ -519,7 +530,7 @@ def test_one_that_comes_back_beside_the_one_taken_for_it_is_another(tmp_path):
     assert [called(identifier, 1), called(identifier, 2)] == ["412", "412"]
     # The tracker finds the first again, beside the other.
     both = [(1, "412", PLACES[1]), (2, "412", PLACES[0])]
-    watch(identifier, range(14, 16), both)
+    watch(identifier, range(14, 25), both)
     assert [called(identifier, 1), called(identifier, 2)] == ["412", None]
     say(register, {first.sighting: "412", second.sighting: "87"})
     assert [called(identifier, 1), called(identifier, 2)] == ["412", "87"]
@@ -532,7 +543,7 @@ def test_what_was_said_of_the_other_goes_with_it_when_the_first_comes_back(tmp_p
     say(register, {second.sighting: "87"})
     assert [called(identifier, 1), called(identifier, 2)] == ["87", "87"]
     both = [(1, "412", PLACES[1]), (2, "412", PLACES[0])]
-    watch(identifier, range(14, 16), both)
+    watch(identifier, range(14, 25), both)
     assert [called(identifier, 1), called(identifier, 2)] == [None, "87"]
 
 

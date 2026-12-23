@@ -1,7 +1,8 @@
 """Say who the individuals are that one camera sees, all of them together.
 
-Those seen in one picture are different individuals: a name that one of them
-has is out of the running for the others. That only ever takes a name away. The
+Those in one picture, and those seen beside each other for a while before, are
+different individuals: a name that one of them has is out of the running for
+the others. That only ever takes a name away. The
 other scores stay as they were against everyone, so standing beside a known
 individual never makes a stranger likelier.
 """

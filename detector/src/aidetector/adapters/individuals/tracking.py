@@ -24,6 +24,7 @@ from concurrent.futures import Future, wait
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import partial
+from itertools import combinations
 from math import hypot
 from threading import Lock
 from time import perf_counter
@@ -63,7 +64,9 @@ from aidetector.adapters.individuals.register import PERSON, Register
 from aidetector.adapters.individuals.scoring import Vectors, usable
 from aidetector.adapters.individuals.tracks import (
     PLACED,
+    TOGETHER,
     Evidence,
+    Met,
     Sighting,
     Someone,
     Track,
@@ -137,6 +140,8 @@ class _Camera:
     changes: int = 0
     decided: tuple[Known, int, dict[Track, Individual]] | None = None
     shown: datetime = datetime.min
+    # When its last picture was taken.
+    observed: datetime | None = None
 
 
 class TrackIdentifier:
@@ -188,8 +193,10 @@ class TrackIdentifier:
                 and box.label is not None
                 and box.label in self.register.labels
             }
-            for track in seen:
-                self._see_beside(track, seen.keys() - track.beside.keys() - {track})
+            since = (now - camera.observed).total_seconds() if camera.observed else 0
+            camera.observed = now
+            for one, other in combinations(seen, 2):
+                self._see_together(one, other, now, since)
             self._leave(camera, now)
             self._come_out(camera, observation, seen)
             self._walk(camera, observation, seen)
@@ -201,15 +208,22 @@ class TrackIdentifier:
                 camera.shown = now
                 self.register.worker.submit(partial(self._show, camera, now))
 
-    def _see_beside(self, track: Track, others: Collection[Track]) -> None:
-        """Take in that a track was seen in one picture with others: they are
-        different individuals, also when it was taken for one of them that had
-        gone and is back."""
-        for other in others:
-            track.beside[other] = track.last
-            self._changed(track.someone)
-            if other.someone is track.someone:
-                self._part(max(track, other, key=lambda one: one.first))
+    def _see_together(
+        self, one: Track, other: Track, now: datetime, seconds: float
+    ) -> None:
+        """Take in that two tracks are in one picture, `seconds` after the one
+        before. After a time they are different individuals, also when one was
+        taken for the other that had gone and is back."""
+        met = one.met.get(other)
+        if met is None:
+            one.met[other] = other.met[one] = Met(now)
+            return
+        before, met.seconds = met.seconds, met.seconds + seconds
+        if before < TOGETHER <= met.seconds:
+            self._changed(one.someone)
+            self._changed(other.someone)
+            if one.someone is other.someone:
+                self._part(max(one, other, key=lambda track: track.first))
 
     def _part(self, track: Track) -> Someone:
         """Take a track to show another individual than those it was joined
@@ -291,8 +305,8 @@ class TrackIdentifier:
         camera.tracks.remove(track)
         if camera.numbered.get(track.number) is track:
             del camera.numbered[track.number]
-        for other in track.beside:
-            other.beside.pop(track, None)
+        for other in track.met:
+            del other.met[track]
         track.someone.tracks.remove(track)
         camera.changes += 1
 
@@ -356,7 +370,7 @@ class TrackIdentifier:
                 return
             others = {
                 other: nearest([other.sighting.vectors], look)
-                for other in track.beside
+                for other in track.met
                 if other.sighting is not None
                 and other.sighting.whole
                 and other.infrared == seen.infrared
@@ -402,11 +416,10 @@ class TrackIdentifier:
         )
         since, mine, theirs = track.strange[0], track.number, other.number
         for one, number in (track, theirs), (other, mine):
-            # Who it was seen beside since then was beside the other.
-            for near, met in list(one.beside.items()) if one.strange else ():
-                if met > one.sure and near not in (track, other):
-                    del one.beside[near]
-                    near.beside.pop(one, None)
+            # Whom it met since then was met by the other.
+            for near, met in list(one.met.items()) if one.strange else ():
+                if met.since > one.sure and near not in (track, other):
+                    del one.met[near], near.met[one]
             one.numbers.append((since, number))
             numbered[number] = one
             one.strange.clear()
@@ -809,8 +822,9 @@ class TrackIdentifier:
             for track in tracks:
                 asked[track.someone].beside |= {
                     asked[other.someone]
-                    for other in track.beside
+                    for other, met in track.met.items()
                     if other.someone in asked
+                    and (met.seconds >= TOGETHER or other.last == track.last)
                 }
             decide(asked.values())
             for someone, one in asked.items():

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,6 +53,7 @@ import com.eschouten.aidetector.ui.Group
 import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.Line
 import com.eschouten.aidetector.ui.LivePicture
+import com.eschouten.aidetector.ui.LocalRoom
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.MainButton
 import com.eschouten.aidetector.ui.Note
@@ -157,23 +159,30 @@ private fun TasksStep() {
   ) {
     snapshot.trouble?.let { Note(words(it), Tone.Warning) }
     ProblemNote(work.problem)
-    snapshot.cameras.forEach { camera ->
-      Card {
-        LivePicture(camera, Modifier.fillMaxWidth())
-        Block {
-          Text(camera.name, style = MaterialTheme.typography.titleMedium)
-          Chips {
-            snapshot.tasks.forEachIndexed { index, task ->
-              val on = camera.id in chosen[index]
-              FilterChip(
-                on,
-                { chosen = chosen.mapIndexed { at, cameras -> if (at != index) cameras else if (on) cameras - camera.id else cameras + camera.id } },
-                { Text(snapshot.called(task)) },
-                leadingIcon = if (on) ({ Icon(Icons.Check, null) }) else null,
-              )
+    // Two beside each other, where there is room.
+    val beside = if (LocalRoom.current.phone || snapshot.cameras.size == 1) 1 else 2
+    snapshot.cameras.chunked(beside).forEach { cameras ->
+      Row(horizontalArrangement = Arrangement.spacedBy(Space.l)) {
+        cameras.forEach { camera ->
+          Card(Modifier.weight(1f)) {
+            LivePicture(camera, Modifier.fillMaxWidth())
+            Block {
+              Text(camera.name, style = MaterialTheme.typography.titleMedium)
+              Chips {
+                snapshot.tasks.forEachIndexed { index, task ->
+                  val on = camera.id in chosen[index]
+                  FilterChip(
+                    on,
+                    { chosen = chosen.mapIndexed { at, cameras -> if (at != index) cameras else if (on) cameras - camera.id else cameras + camera.id } },
+                    { Text(snapshot.called(task)) },
+                    leadingIcon = if (on) ({ Icon(Icons.Check, null) }) else null,
+                  )
+                }
+              }
             }
           }
         }
+        repeat(beside - cameras.size) { Spacer(Modifier.weight(1f)) }
       }
     }
     Quiet(t("There is more to choose from in the settings, such as a part of the picture, or the load on the computer."))

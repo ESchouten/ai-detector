@@ -146,7 +146,7 @@
 			onConfirm={() => change(() => removeIdentity({ kind, name: null }))}
 		/>
 	{:else}
-		<p class="text-sm text-muted-foreground">{wordsFor(page.data.kinds, kind).noneNamed}</p>
+		<p class="text-sm text-muted-foreground">No names yet.</p>
 	{/if}
 </section>
 

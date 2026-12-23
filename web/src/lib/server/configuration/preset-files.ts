@@ -2,7 +2,6 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as v from 'valibot';
 import { normalizeConfig, normalizeDetector } from '../../configuration.ts';
-import { isLocale, type Locale } from '../../locales.ts';
 import type { DetectorPreset, IdentityPreset, PresetInfo } from '../../schema.ts';
 import { UserError } from '../../user-error.ts';
 import { kindOfPreset, type KindPreset } from '../kinds.ts';
@@ -104,40 +103,14 @@ function identitySettings(input: unknown): Omit<IdentityPreset, 'id' | 'name'> {
 	return { kind, individuals, detector: { ...brought, kind } };
 }
 
-const texts = v.record(v.string(), v.string());
-/** A text with a place for the name of one. */
-const naming = v.pipe(v.string(), v.includes('{name}'));
-const fact = { id: v.string(), name: v.string() };
+const words = v.object({
+	one: v.string(),
+	many: v.string(),
+	tasks: v.record(v.string(), v.string())
+});
 const kindShape = v.object({
 	presets: v.array(v.string()),
-	words: v.object({
-		title: v.string(),
-		about: v.string(),
-		turnOn: v.string(),
-		tap: v.string(),
-		named: v.string(),
-		noneNamed: v.string(),
-		who: v.string(),
-		isIt: naming,
-		called: naming
-	}),
-	tasks: v.array(
-		v.object({
-			name: v.string(),
-			about: v.string(),
-			preset: v.string(),
-			identity: v.optional(v.boolean())
-		})
-	),
-	facts: v.array(
-		v.variant('type', [
-			v.object({ ...fact, type: v.literal('number'), unit: v.optional(v.literal('day')) }),
-			v.object({ ...fact, type: v.literal('date') }),
-			v.object({ ...fact, type: v.literal('text') }),
-			v.object({ ...fact, type: v.literal('choice'), choices: texts })
-		])
-	),
-	translations: v.optional(v.record(v.custom<Locale>(isLocale), texts), {})
+	words: v.objectWithRest({ en: words }, words)
 });
 
 function kindSettings(input: unknown): Omit<KindPreset, 'id' | 'name'> {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { wordsFor, wordsForAll } from '../src/lib/kinds.ts';
-import { LOCALES } from '../src/lib/locales.ts';
+import { LOCALES, type Locale } from '../src/lib/locales.ts';
 import { kindFromFile } from '../src/lib/server/configuration/preset-files.ts';
 import { kindOfPreset, knownKinds, knownTasks, rememberKinds } from '../src/lib/server/kinds.ts';
 import { messageWords } from '../src/lib/server/message-words.ts';
@@ -18,53 +18,44 @@ test('a preset is about the kind that names it, in each of its modes', () => {
 	assert.equal(kindOfPreset('general'), undefined);
 });
 
-test('one of a kind the application knows is called what it is, any other by its name', () => {
+test('sentences take in the word of a kind, and do without one that is not known', () => {
 	const known = knownKinds();
-	assert.equal(wordsFor(known, 'cow').called('412'), 'Cow 412');
-	assert.equal(wordsFor(known, 'goat').called('412'), '412');
+	const { title, turnOn, named, called, isIt } = wordsFor(known, 'cow');
+	assert.deepEqual([title, turnOn, named], ['Cows', 'Recognise cows', 'Cows with a name']);
+	assert.deepEqual([called('412'), isIt('$& bella')], ['Cow 412', 'Is this cow $& bella?']);
+
+	const other = wordsFor(known, 'goat');
+	assert.deepEqual([other.title, other.called('bella')], ['Identities', 'bella']);
 	assert.equal(wordsForAll(known, [{ id: 'cow' }]).title, 'Cows');
 	assert.equal(wordsForAll(known, [{ id: 'cow' }, { id: 'goat' }]).title, 'Identities');
 });
 
-test('a kind speaks the language of who asks, and English where it is not translated', (t) => {
-	const inDutch = <T>(read: () => T) => runInLanguage({ language: 'nl' }, read);
-	assert.equal(wordsFor(inDutch(knownKinds), 'cow').isIt('$& 412'), 'Is dit koe $& 412?');
-	assert.equal(inDutch(knownTasks)[0].name, 'Tochtigheid');
-	const fertility = inDutch(knownKinds).cow!.facts.find(({ id }) => id === 'reproduction')!;
-	assert.equal(fertility.type === 'choice' && fertility.choices.pregnant, 'Drachtig');
+test('a kind has its words in the language of who asks, and in English without them', (t) => {
+	const heat = (language: Locale) =>
+		runInLanguage({ language }, () => [knownKinds().cow!.many, knownTasks()[0].name]);
+	assert.deepEqual(heat('nl'), ['koeien', 'Tochtigheid']);
 
 	t.after(() => rememberKinds(kinds));
-	rememberKinds([{ ...cow, translations: { nl: { Cows: 'Koeien' } } }]);
-	const { title, named } = wordsFor(inDutch(knownKinds), 'cow');
-	assert.deepEqual([title, named], ['Koeien', 'Named cows']);
+	const { en, nl } = cow.words;
+	rememberKinds([{ ...cow, words: { en, nl: { ...nl, tasks: {} } } }]);
+	assert.deepEqual(heat('nl'), ['koeien', 'Heat']);
+	assert.deepEqual(heat('de'), ['cows', 'Heat']);
 });
 
-test('the kinds that come with the application are translated into every language', () => {
-	for (const kind of kinds) {
-		const texts = [
-			...Object.values(kind.words),
-			...kind.tasks.flatMap(({ name, about }) => [name, about]),
-			...kind.facts.flatMap((fact) => [
-				fact.name,
-				...(fact.type === 'choice' ? Object.values(fact.choices) : [])
-			])
-		];
-		for (const language of LOCALES.slice(1)) {
-			const translated = kind.translations[language] ?? {};
-			assert.deepEqual(Object.keys(translated).sort(), [...new Set(texts)].sort(), language);
-			for (const [text, translation] of Object.entries(translated))
-				assert.equal(translation.includes('{name}'), text.includes('{name}'), translation);
-		}
+test('the kinds that come with the application have words in every language', () => {
+	for (const { words } of kinds) {
+		assert.deepEqual(Object.keys(words).sort(), [...LOCALES].sort());
+		for (const { tasks } of Object.values(words))
+			assert.deepEqual(Object.keys(tasks), Object.keys(words.en.tasks));
 	}
 });
 
 test('a file of a kind says what is wrong with it', () => {
-	const { id: _, name: __, ...file } = cow;
-	assert.equal(kindFromFile('dairy-cow.json', file).name, 'Dairy Cow');
-	assert.throws(
-		() => kindFromFile('goat.json', { ...file, words: { ...file.words, called: 'Goat' } }),
-		{ message: 'Invalid preset "goat.json": words.called is missing or invalid.' }
-	);
+	const { presets, words } = cow;
+	assert.equal(kindFromFile('dairy-cow.json', { presets, words }).name, 'Dairy Cow');
+	assert.throws(() => kindFromFile('goat.json', { presets, words: { en: { one: 'goat' } } }), {
+		message: 'Invalid preset "goat.json": words.en.many, words.en.tasks is missing or invalid.'
+	});
 });
 
 test('messages of the detector call the kinds that are followed what they are', () => {

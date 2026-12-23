@@ -56,7 +56,7 @@
 	<Empty.Root class="border border-dashed">
 		<Empty.Header>
 			<Empty.Media variant="icon"><ScanFace aria-hidden="true" /></Empty.Media>
-			<Empty.Title>{wordsForAll(page.data.kinds, kinds).noneNamed}</Empty.Title>
+			<Empty.Title>No names yet.</Empty.Title>
 		</Empty.Header>
 		<Empty.Content>
 			<Button variant="outline" href={resolve('identities')}>

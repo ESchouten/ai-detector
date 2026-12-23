@@ -3082,7 +3082,6 @@ msgstr "Najbardziej przypomina"
 msgid "Name or number"
 msgstr "Nazwa lub numer"
 
-#: src/lib/kinds.ts
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -3090,15 +3089,10 @@ msgstr "Nazwa lub numer"
 msgid "Identities"
 msgstr "Osobniki"
 
-#: src/lib/kinds.ts
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "No identities named yet."
 msgstr "Żaden osobnik nie ma jeszcze nazwy."
-
-#: src/lib/kinds.ts
-msgid "Named identities"
-msgstr "Nazwane osobniki"
 
 #. 0: detectionBoxLabel(box)
 #. 0: detectionBoxLabel(box)
@@ -3129,7 +3123,8 @@ msgstr "Najbardziej przypomina {0}, ale nie na tyle, by mieć pewność."
 msgid "Give it a name or number; the camera then recognises it."
 msgstr "Nadaj mu nazwę lub numer; potem kamera go rozpozna."
 
-#: src/lib/kinds.ts
+#: src/lib/components/live-naming.svelte
+#: src/lib/components/recording-individuals.svelte
 msgid "Who is this?"
 msgstr "Kto to jest?"
 
@@ -3137,7 +3132,7 @@ msgstr "Kto to jest?"
 msgid "Its pictures were removed. Wait for the box to show it again."
 msgstr "Jego zdjęcia zostały usunięte. Poczekaj, aż ramka znów go pokaże."
 
-#: src/lib/kinds.ts
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "Dotknij osobnika na obrazie, aby powiedzieć, kto to jest. Nazwę można nadać kilka sekund po jego pojawieniu się."
 
@@ -3450,7 +3445,7 @@ msgstr[1] "# dni"
 msgstr[2] "# dni"
 msgstr[3] "# dnia"
 
-#. 0: name
+#. 0: called(one, name)
 #: src/lib/kinds.ts
 msgid "Is this {0}?"
 msgstr "Czy to {0}?"
@@ -3633,10 +3628,6 @@ msgstr "<0/>Zmień"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities are off"
 msgstr "Osobniki są wyłączone"
-
-#: src/lib/kinds.ts
-msgid "Turn on identities"
-msgstr "Włącz osobniki"
 
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Change identities"
@@ -4145,10 +4136,6 @@ msgstr ""
 msgid "This file is not a settings backup of AI Detector."
 msgstr "Ten plik nie jest kopią zapasową ustawień AI Detector."
 
-#: src/lib/kinds.ts
-msgid "Give an individual a name or number in the live picture or on a recording. Alerts and recordings then say who it is."
-msgstr "Nadaj osobnikowi nazwę lub numer na obrazie na żywo albo przy nagraniu. Powiadomienia i nagrania powiedzą wtedy, kto to jest."
-
 #: src/lib/server/message-words.ts
 msgid "Is this detection correct?"
 msgstr "Czy to wykrycie jest poprawne?"
@@ -4269,3 +4256,99 @@ msgstr "Usunięto przygotowane modele i nieużywane pobrane modele. Bieżące mo
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Choose a date to see how many recordings would be removed. Export the ones you want to keep first from <0>Recordings</0>."
 msgstr "Wybierz datę, aby zobaczyć, ile nagrań zostałoby usuniętych. Najpierw wyeksportuj te, które chcesz zachować, w sekcji <0>Nagrania</0>."
+
+#: src/lib/kinds.ts
+msgid "identities"
+msgstr "osobniki"
+
+#. 0: called(one, '412')
+#: src/lib/kinds.ts
+msgid "Give a name or number in the live picture or on a recording. Alerts and recordings then say who it is, such as {0}."
+msgstr "Nadaj nazwę lub numer na obrazie na żywo albo przy nagraniu. Powiadomienia i nagrania powiedzą wtedy, kto to jest, na przykład {0}."
+
+#. 0: many
+#: src/lib/kinds.ts
+msgid "Recognise {0}"
+msgstr "Rozpoznawaj {0}"
+
+#. 0: many
+#: src/lib/kinds.ts
+msgid "{0} with a name"
+msgstr "{0} z nazwą"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Not pregnant"
+msgstr "Niecielna"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Inseminated"
+msgstr "Inseminowana"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Pregnant"
+msgstr "Cielna"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Do not inseminate"
+msgstr "Nie inseminować"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Name"
+msgstr "Imię"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Group"
+msgstr "Grupa"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Lactation number"
+msgstr "Numer laktacji"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Last calving"
+msgstr "Ostatnie wycielenie"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Since calving"
+msgstr "Od wycielenia"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Fertility"
+msgstr "Rozród"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Since last heat"
+msgstr "Od ostatniej rui"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Since last insemination"
+msgstr "Od ostatniej inseminacji"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Inseminations this lactation"
+msgstr "Inseminacje w tej laktacji"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Expected to calve"
+msgstr "Przewidywane wycielenie"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Dry off"
+msgstr "Zasuszenie"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Born"
+msgstr "Urodzenie"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Life number"
+msgstr "Numer identyfikacyjny"
+
+#: src/routes/(admin)/detections/named-identities.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
+msgid "No names yet."
+msgstr "Nie ma jeszcze nazw."
+
+#: src/routes/(admin)/identities/kind-identities.svelte
+msgid "No names yet. <0/>"
+msgstr "Nie ma jeszcze nazw. <0/>"

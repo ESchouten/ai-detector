@@ -3082,7 +3082,6 @@ msgstr "Найбільше схоже на"
 msgid "Name or number"
 msgstr "Ім’я або номер"
 
-#: src/lib/kinds.ts
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -3090,15 +3089,10 @@ msgstr "Ім’я або номер"
 msgid "Identities"
 msgstr "Особини"
 
-#: src/lib/kinds.ts
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "No identities named yet."
 msgstr "Поки немає особин з іменами."
-
-#: src/lib/kinds.ts
-msgid "Named identities"
-msgstr "Особини з іменами"
 
 #. 0: detectionBoxLabel(box)
 #. 0: detectionBoxLabel(box)
@@ -3129,7 +3123,8 @@ msgstr "Найбільше схоже на {0}, але недостатньо д
 msgid "Give it a name or number; the camera then recognises it."
 msgstr "Дайте ім’я або номер; після цього камера впізнаватиме цю особину."
 
-#: src/lib/kinds.ts
+#: src/lib/components/live-naming.svelte
+#: src/lib/components/recording-individuals.svelte
 msgid "Who is this?"
 msgstr "Хто це?"
 
@@ -3137,7 +3132,7 @@ msgstr "Хто це?"
 msgid "Its pictures were removed. Wait for the box to show it again."
 msgstr "Фото цієї особини видалено. Зачекайте, доки рамка знову її покаже."
 
-#: src/lib/kinds.ts
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "Торкніться особини на зображенні, щоб указати, хто це. Назвати її можна за кілька секунд після появи."
 
@@ -3450,7 +3445,7 @@ msgstr[1] "# дні"
 msgstr[2] "# днів"
 msgstr[3] "# дня"
 
-#. 0: name
+#. 0: called(one, name)
 #: src/lib/kinds.ts
 msgid "Is this {0}?"
 msgstr "Це {0}?"
@@ -3633,10 +3628,6 @@ msgstr "<0/>Змінити"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities are off"
 msgstr "Особини вимкнено"
-
-#: src/lib/kinds.ts
-msgid "Turn on identities"
-msgstr "Увімкнути особин"
 
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Change identities"
@@ -4145,10 +4136,6 @@ msgstr ""
 msgid "This file is not a settings backup of AI Detector."
 msgstr "Цей файл не є резервною копією налаштувань AI Detector."
 
-#: src/lib/kinds.ts
-msgid "Give an individual a name or number in the live picture or on a recording. Alerts and recordings then say who it is."
-msgstr "Дайте особині ім’я або номер на зображенні в реальному часі чи в записі. Після цього сповіщення та записи повідомляють, хто це."
-
 #: src/lib/server/message-words.ts
 msgid "Is this detection correct?"
 msgstr "Це виявлення правильне?"
@@ -4269,3 +4256,99 @@ msgstr "Підготовлені моделі та невикористані з
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Choose a date to see how many recordings would be removed. Export the ones you want to keep first from <0>Recordings</0>."
 msgstr "Виберіть дату, щоб побачити, скільки записів буде видалено. Спершу експортуйте потрібні записи в розділі <0>Записи</0>."
+
+#: src/lib/kinds.ts
+msgid "identities"
+msgstr "особини"
+
+#. 0: called(one, '412')
+#: src/lib/kinds.ts
+msgid "Give a name or number in the live picture or on a recording. Alerts and recordings then say who it is, such as {0}."
+msgstr "Дайте ім’я або номер на зображенні в реальному часі чи в записі. Після цього сповіщення та записи повідомляють, хто це, наприклад {0}."
+
+#. 0: many
+#: src/lib/kinds.ts
+msgid "Recognise {0}"
+msgstr "Розпізнавання: {0}"
+
+#. 0: many
+#: src/lib/kinds.ts
+msgid "{0} with a name"
+msgstr "{0} з іменами"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Not pregnant"
+msgstr "Не тільна"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Inseminated"
+msgstr "Осіменена"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Pregnant"
+msgstr "Тільна"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Do not inseminate"
+msgstr "Не осіменяти"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Name"
+msgstr "Кличка"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Group"
+msgstr "Група"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Lactation number"
+msgstr "Номер лактації"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Last calving"
+msgstr "Останній отел"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Since calving"
+msgstr "Від отелу"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Fertility"
+msgstr "Відтворення"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Since last heat"
+msgstr "Від останньої охоти"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Since last insemination"
+msgstr "Від останнього осіменіння"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Inseminations this lactation"
+msgstr "Осіменінь за цю лактацію"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Expected to calve"
+msgstr "Очікуваний отел"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Dry off"
+msgstr "Запуск"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Born"
+msgstr "Дата народження"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Life number"
+msgstr "Ідентифікаційний номер"
+
+#: src/routes/(admin)/detections/named-identities.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
+msgid "No names yet."
+msgstr "Імен поки немає."
+
+#: src/routes/(admin)/identities/kind-identities.svelte
+msgid "No names yet. <0/>"
+msgstr "Імен поки немає. <0/>"

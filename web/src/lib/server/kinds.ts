@@ -1,26 +1,19 @@
-import type { Kind, Kinds } from '../kinds.ts';
-import type { Locale } from '../locales.ts';
+import type { Kinds, KindWords } from '../kinds.ts';
 import { currentLanguage } from './request-language.ts';
 
-/** Something the setup offers to do on a camera, as a preset sets it. */
-export interface Task {
-	name: string;
-	/** What it looks for, in one line. */
-	about: string;
-	/** The ID of a detector preset, or of an identity preset when it is to recognise them. */
-	preset: string;
-	identity?: boolean;
+interface Words extends KindWords {
+	/** The detector presets that setup offers, by ID, each with what it is to detect. */
+	tasks: Record<string, string>;
 }
 
-/** A kind as its file in `config/kind/` holds it, in English. */
-export interface KindPreset extends Kind {
+/** A kind as its file in `config/kind/` holds it. */
+export interface KindPreset {
 	id: string;
 	name: string;
 	/** The detector presets that are about them, by ID. */
 	presets: string[];
-	tasks: Task[];
-	/** Its texts in other languages, by the English one. */
-	translations: Partial<Record<Locale, Record<string, string>>>;
+	/** Per language; one that is not here gets the English ones. */
+	words: { en: Words; [language: string]: Words };
 }
 
 let presets: KindPreset[] = [];
@@ -30,37 +23,24 @@ export function rememberKinds(kinds: KindPreset[]): void {
 	presets = kinds;
 }
 
-/** A text of a kind in the language to write in now, or in English while it has no translation. */
-const say = ({ translations }: KindPreset, text: string): string =>
-	translations[currentLanguage()]?.[text] ?? text;
+const wordsNow = ({ words }: KindPreset): Words => words[currentLanguage()] ?? words.en;
 
-const sayAll = <T extends object>(kind: KindPreset, texts: T): T =>
-	Object.fromEntries(Object.entries(texts).map(([key, text]) => [key, say(kind, text)])) as T;
-
-/** What the application knows of the kinds of individuals, by their IDs. */
+/** What the kinds are called, by their IDs, in the language to write in now. */
 export function knownKinds(): Kinds {
 	return Object.fromEntries(
-		presets.map((kind) => [
-			kind.id,
-			{
-				words: sayAll(kind, kind.words),
-				facts: kind.facts.map((fact) => ({
-					...fact,
-					name: say(kind, fact.name),
-					...(fact.type === 'choice' && { choices: sayAll(kind, fact.choices) })
-				}))
-			}
-		])
+		presets.map((kind) => {
+			const { one, many } = wordsNow(kind);
+			return [kind.id, { one, many }];
+		})
 	);
 }
 
-/** What the setup offers for the kinds together. */
-export function knownTasks(): Task[] {
+/** The detector presets that setup offers for the kinds together, each with what it detects. */
+export function knownTasks(): { preset: string; name: string }[] {
 	return presets.flatMap((kind) =>
-		kind.tasks.map((task) => ({
-			...task,
-			name: say(kind, task.name),
-			about: say(kind, task.about)
+		Object.entries({ ...kind.words.en.tasks, ...wordsNow(kind).tasks }).map(([preset, name]) => ({
+			preset,
+			name
 		}))
 	);
 }

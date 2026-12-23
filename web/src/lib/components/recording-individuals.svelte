@@ -45,9 +45,7 @@
 					<span class="relative size-12 overflow-hidden rounded-md bg-media">
 						<SightingPicture {sighting} loading="lazy" />
 					</span>
-					{label
-						? wordsFor(page.data.kinds, identity.kind).called(label)
-						: wordsFor(page.data.kinds, identity.kind).who}
+					{label ? wordsFor(page.data.kinds, identity.kind).called(label) : 'Who is this?'}
 				</button>
 			</li>
 		{/each}

@@ -3049,7 +3049,6 @@ msgstr "最像"
 msgid "Name or number"
 msgstr "名称或编号"
 
-#: src/lib/kinds.ts
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -3057,15 +3056,10 @@ msgstr "名称或编号"
 msgid "Identities"
 msgstr "身份"
 
-#: src/lib/kinds.ts
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "No identities named yet."
 msgstr "尚未命名任何身份。"
-
-#: src/lib/kinds.ts
-msgid "Named identities"
-msgstr "已命名的身份"
 
 #. 0: detectionBoxLabel(box)
 #. 0: detectionBoxLabel(box)
@@ -3096,7 +3090,8 @@ msgstr "最像 {0}，但还不足以确定。"
 msgid "Give it a name or number; the camera then recognises it."
 msgstr "为它命名或编号；之后摄像头就能识别它。"
 
-#: src/lib/kinds.ts
+#: src/lib/components/live-naming.svelte
+#: src/lib/components/recording-individuals.svelte
 msgid "Who is this?"
 msgstr "这是谁？"
 
@@ -3104,7 +3099,7 @@ msgstr "这是谁？"
 msgid "Its pictures were removed. Wait for the box to show it again."
 msgstr "它的图片已被删除。请等待方框再次显示它。"
 
-#: src/lib/kinds.ts
+#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "点按画面中的一个个体，说明它是谁。它出现几秒后即可命名。"
 
@@ -3411,7 +3406,7 @@ msgid "# day"
 msgid_plural "# days"
 msgstr[0] "# 天"
 
-#. 0: name
+#. 0: called(one, name)
 #: src/lib/kinds.ts
 msgid "Is this {0}?"
 msgstr "这是 {0} 吗？"
@@ -3591,10 +3586,6 @@ msgstr "<0/>更改"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities are off"
 msgstr "身份功能已关闭"
-
-#: src/lib/kinds.ts
-msgid "Turn on identities"
-msgstr "开启身份功能"
 
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Change identities"
@@ -4092,10 +4083,6 @@ msgstr ""
 msgid "This file is not a settings backup of AI Detector."
 msgstr "此文件不是 AI Detector 的设置备份。"
 
-#: src/lib/kinds.ts
-msgid "Give an individual a name or number in the live picture or on a recording. Alerts and recordings then say who it is."
-msgstr "在实时画面或录像中为个体指定名称或编号。之后通知和录像会说明它是谁。"
-
 #: src/lib/server/message-words.ts
 msgid "Is this detection correct?"
 msgstr "此检测正确吗？"
@@ -4213,3 +4200,99 @@ msgstr "已移除准备好的模型和未使用的模型下载。当前的源模
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Choose a date to see how many recordings would be removed. Export the ones you want to keep first from <0>Recordings</0>."
 msgstr "选择一个日期，查看将移除多少录像。请先在<0>录像</0>中导出你想保留的录像。"
+
+#: src/lib/kinds.ts
+msgid "identities"
+msgstr "身份"
+
+#. 0: called(one, '412')
+#: src/lib/kinds.ts
+msgid "Give a name or number in the live picture or on a recording. Alerts and recordings then say who it is, such as {0}."
+msgstr "在实时画面或录像中指定名称或编号。之后通知和录像会说明它是谁，例如：{0}。"
+
+#. 0: many
+#: src/lib/kinds.ts
+msgid "Recognise {0}"
+msgstr "识别{0}"
+
+#. 0: many
+#: src/lib/kinds.ts
+msgid "{0} with a name"
+msgstr "已命名的{0}"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Not pregnant"
+msgstr "未怀孕"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Inseminated"
+msgstr "已配种"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Pregnant"
+msgstr "已怀孕"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Do not inseminate"
+msgstr "不再配种"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Name"
+msgstr "名字"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Group"
+msgstr "牛群分组"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Lactation number"
+msgstr "胎次"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Last calving"
+msgstr "上次产犊"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Since calving"
+msgstr "产犊至今"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Fertility"
+msgstr "繁殖"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Since last heat"
+msgstr "上次发情至今"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Since last insemination"
+msgstr "上次配种至今"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Inseminations this lactation"
+msgstr "本胎配种次数"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Expected to calve"
+msgstr "预产期"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Dry off"
+msgstr "干奶"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Born"
+msgstr "出生日期"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Life number"
+msgstr "终身编号"
+
+#: src/routes/(admin)/detections/named-identities.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
+msgid "No names yet."
+msgstr "还没有名称。"
+
+#: src/routes/(admin)/identities/kind-identities.svelte
+msgid "No names yet. <0/>"
+msgstr "还没有名称。 <0/>"

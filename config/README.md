@@ -119,12 +119,9 @@ An installation's own files go in `presets/identity/` in the data folder and rep
 
 ## Kinds
 
-Each JSON file in [kind/](kind/) tells the application about one kind of individual. Its name is the ID that `individuals` and a detector's `kind` use, such as `cow`. A kind without a file works too, in words that fit any. The file holds:
+Each JSON file in [kind/](kind/) tells the application about one kind of individual. Its name is the ID that `individuals` and a detector's `kind` use, such as `cow`. A kind without a file works too, without a word of its own. The file holds:
 
 - `presets`: the detector presets that are about this kind, by ID. A detector made from one of them, or from one of its modes, gets the kind.
-- `words`: how the application speaks of them. `isIt` and `called` have the place of the name as `{name}`, so that recordings and messages say Cow 412.
-- `tasks`: what setup offers to do on each camera, each with the preset that does it: a detector preset, or an identity preset with `"identity": true`. One whose preset is not there is not offered.
-- `facts`: what can be known of one, in the order it is shown. A connected system such as Agrigate gives the values by `id`. The `type` is `text`, `number` (with `"unit": "day"` for a number of days), `date`, or `choice` with the words of each value under `choices`.
-- `translations`: per language, each English text of the file with its translation. A text without one stays English.
+- `words`: per language, English at least, what `one` and what `many` of them are called, as a dictionary has it and as it stands within a sentence. The application's own sentences take these in: cow 412, Recognise cows. `tasks` has the detector presets that setup offers to tick per camera, each with what it detects. Setup offers the identity preset of a kind by itself.
 
 A new kind, such as goats, is therefore a file here, with its detector preset in `detector/` or its identity preset in `identity/`. An installation's own files go in `presets/kind/` in the data folder, replace the others, and are read when the application starts.

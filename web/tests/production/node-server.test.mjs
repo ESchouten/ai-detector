@@ -10,7 +10,6 @@ import { parse, stringify } from 'devalue';
 import { unzipSync } from 'fflate';
 // The adapter bundles the manifest into a chunk with a hashed name; this is the one it bundled.
 import { manifest } from '../../.svelte-kit/output/server/manifest.js';
-import cow from '../../../config/kind/cow.json' with { type: 'json' };
 import { cameraSource, startServer } from './server.mjs';
 
 const names = ['startDetector', 'saveCamera', 'saveDetector', 'restoreBackup', 'setLanguage'];
@@ -699,9 +698,8 @@ test(
 			const answer = {
 				'/config/kind': listing('goat.json'),
 				'/goat.json': {
-					...cow,
 					presets: ['workshop'],
-					tasks: [{ name: 'Goats', about: 'Workshop sees a goat.', preset: 'workshop' }]
+					words: { en: { one: 'goat', many: 'goats', tasks: { workshop: 'A goat escapes' } } }
 				},
 				'/config/detector': listing('workshop.json'),
 				'/workshop.json': { detection: { interval: 2 }, yolo: { model: `${origin}/v2.pt` } },
@@ -750,7 +748,7 @@ test(
 		});
 		assert.equal(await model(later), `${published}/v2.pt`);
 		const setup = await (await send(`${later.base}/setup?step=detectors`)).text();
-		assert.match(setup, /Workshop sees a goat\./);
+		assert.match(setup, /A goat escapes/);
 		assert.match(
 			await (await send(`${later.base}/logs/output`)).text(),
 			/Detector "Workshop rule" now has the current settings/

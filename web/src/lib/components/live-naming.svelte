@@ -66,9 +66,7 @@
 			{const { kind } = $derived(identity)}
 			<Dialog.Header>
 				<Dialog.Title>
-					{guess
-						? wordsFor(page.data.kinds, kind).isIt(guess)
-						: wordsFor(page.data.kinds, kind).who}
+					{guess ? wordsFor(page.data.kinds, kind).isIt(guess) : 'Who is this?'}
 				</Dialog.Title>
 				<Dialog.Description>
 					{#if identity.name !== null}

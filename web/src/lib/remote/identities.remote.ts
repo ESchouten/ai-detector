@@ -1,6 +1,6 @@
 import { command, query } from '$app/server';
 import type { BarnMap } from '#lib/barn-map.ts';
-import type { Known } from '#lib/facts.ts';
+import type { Fact } from '#lib/facts.ts';
 import type { CameraSeen } from '#lib/generated/contract.ts';
 import {
 	identityInput,
@@ -18,6 +18,7 @@ import {
 	type SeenAcross
 } from '#lib/individuals.ts';
 import { followedCameras, withIds } from '#lib/configuration.ts';
+import { wordsFor } from '#lib/kinds.ts';
 import { configuration } from '#lib/server/configuration/index.ts';
 import { identityDetector, presetFile } from '#lib/server/configuration/followed-presets.ts';
 import { presetChoices, readableName } from '#lib/server/configuration/preset-files.ts';
@@ -44,7 +45,7 @@ export const getIndividualKinds = query(async (): Promise<IndividualKind[]> => {
 		const settings = config.individuals[id];
 		return {
 			id,
-			name: known[id]?.words.title ?? readableName(id),
+			name: known[id] ? wordsFor(known, id).title : readableName(id),
 			followed: !!settings,
 			recognised: !!settings?.model,
 			places: !!settings?.places && Agrigate.kind === id
@@ -199,8 +200,8 @@ export const removeIdentity = command(removeIdentityInput, ({ kind, name }) =>
 	individuals.of(kind).remove(name)
 );
 
-/** What the connected systems know of an individual, by the ID of each fact. */
-export const getFacts = query(individualInput, async ({ kind, name }): Promise<Known> => {
+/** What the connected systems know of an individual. */
+export const getFacts = query(individualInput, async ({ kind, name }): Promise<Fact[]> => {
 	const systems = connected(await configuration.read()).filter(
 		([, system]) => system.kind === kind
 	);
@@ -208,12 +209,12 @@ export const getFacts = query(individualInput, async ({ kind, name }): Promise<K
 		systems.map(([, system]) =>
 			system.facts(name).catch((failure) => {
 				// It does not know this one, or does not answer, which its places show.
-				if (failure instanceof Unanswered) return {};
+				if (failure instanceof Unanswered) return [];
 				throw failure;
 			})
 		)
 	);
-	return Object.assign({}, ...known);
+	return known.flat();
 });
 
 /** The identity provider as it is set, with its places and how each goes on the cameras. */

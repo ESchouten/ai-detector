@@ -36,7 +36,7 @@ import com.eschouten.aidetector.Editable
 import com.eschouten.aidetector.LocalPages
 import com.eschouten.aidetector.Route
 import com.eschouten.aidetector.SetupStep
-import com.eschouten.aidetector.api.Kind
+import com.eschouten.aidetector.api.Snapshot
 import com.eschouten.aidetector.api.Status
 import com.eschouten.aidetector.api.Task
 import com.eschouten.aidetector.api.TaskChoice
@@ -129,12 +129,8 @@ private fun CamerasStep() {
   }
 }
 
-/** What a task is called: as its preset, or recognising the kind. */
-@Composable
-private fun Task.title(): String {
-  val snapshot = LocalSession.current.snapshot
-  return if (recognises) t("Recognise {many}", "many" to snapshot.kind(kind)?.many.orEmpty()) else snapshot.preset(preset)?.name ?: preset
-}
+/** What a task is called, which is what its detector is called then. */
+private fun Snapshot.called(task: Task): String = if (task.recognises) recognising(task.kind) else preset(task.preset)?.name ?: task.preset
 
 @Composable
 private fun TasksStep() {
@@ -173,7 +169,7 @@ private fun TasksStep() {
               FilterChip(
                 on,
                 { chosen = chosen.mapIndexed { at, cameras -> if (at != index) cameras else if (on) cameras - camera.id else cameras + camera.id } },
-                { Text(task.title()) },
+                { Text(snapshot.called(task)) },
                 leadingIcon = if (on) ({ Icon(Icons.Check, null) }) else null,
               )
             }
@@ -192,7 +188,6 @@ private fun AlertsStep() {
   val pages = LocalPages.current
   val work = rememberWork()
   var connecting by remember { mutableStateOf<Editable?>(null) }
-  var naming by remember { mutableStateOf<Kind?>(null) }
   val telling = snapshot.telling.map { it.id }
   val status = session.status
   val looks = snapshot.detectors.isNotEmpty()
@@ -237,19 +232,10 @@ private fun AlertsStep() {
         ) { Glyph(Icons.Add) }
       }
     }
-    // It saves giving each of them a name by hand.
-    val named = snapshot.kinds.filter { it.agrigate && it.recognition != null }
-    if (named.isNotEmpty()) Group {
-      named.forEach { kind ->
-        Line(if (snapshot.agrigate == null) t("Connect Agrigate") else "Agrigate", aboutAgrigate(kind), Icons.Agrigate, onClick = { naming = kind }) {
-          if (snapshot.agrigate == null) Glyph(Icons.Add) else Glyph(Icons.Check, Tone.Good)
-        }
-      }
-    }
+    snapshot.kinds.find { it.agrigate && it.recognition != null }?.let { IdentityProviders(it) }
     ProblemNote(work.problem)
     if (status.on) session.health.let { Note(it.detail, it.tone, title = it.title) }
   }
-  naming?.let { kind -> Over(t("Recognise {many}", "many" to kind.many), { naming = null }, width = 760.dp) { AgrigateParts(kind) } }
   val close = { connecting = null }
   when (connecting) {
     Editable.Chat -> Over(t("Connect Telegram"), close) { NewChat(alertedBy = telling) { close() } }

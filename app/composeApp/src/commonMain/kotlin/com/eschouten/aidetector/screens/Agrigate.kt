@@ -5,7 +5,6 @@ package com.eschouten.aidetector.screens
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +28,7 @@ import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.ui.AskedButton
 import com.eschouten.aidetector.ui.Block
 import com.eschouten.aidetector.ui.Buttons
+import com.eschouten.aidetector.ui.ChoiceLine
 import com.eschouten.aidetector.ui.Dot
 import com.eschouten.aidetector.ui.Field
 import com.eschouten.aidetector.ui.Glyph
@@ -36,9 +36,9 @@ import com.eschouten.aidetector.ui.Group
 import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.Line
 import com.eschouten.aidetector.ui.LivePicture
+import com.eschouten.aidetector.ui.Loaded
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.MainButton
-import com.eschouten.aidetector.ui.Note
 import com.eschouten.aidetector.ui.Over
 import com.eschouten.aidetector.ui.ProblemNote
 import com.eschouten.aidetector.ui.Quiet
@@ -48,36 +48,69 @@ import com.eschouten.aidetector.ui.SwitchLine
 import com.eschouten.aidetector.ui.Tone
 import com.eschouten.aidetector.ui.loaded
 import com.eschouten.aidetector.ui.rememberWork
+import kotlin.time.Duration.Companion.seconds
 
+/** Who knows where individuals are, so that nobody has to name them by hand. Agrigate is the one
+ *  there is, and is looked for on the network as long as none is connected. */
 @Composable
-fun AgrigateParts(kind: Kind) {
+fun IdentityProviders(kind: Kind) {
   val session = LocalSession.current
   val agrigate = session.snapshot.agrigate
   var editing by remember { mutableStateOf(false) }
-  if (agrigate == null || editing) Connect(kind, agrigate) { editing = false } else Places(kind, agrigate) { editing = true }
+  Group(
+    t("Identity providers"),
+    if (agrigate == null) t("Agrigate knows who is at a milking robot or a feeding station, so {many} get their name automatically.", "many" to kind.many)
+    else t("Show on which cameras they can be seen leaving a place. They get their name there."),
+  ) {
+    when {
+      editing -> Connection(kind, agrigate) { editing = false }
+      agrigate == null -> NotConnected { editing = true }
+      else -> Places(kind, agrigate) { editing = true }
+    }
+  }
 }
-
-/** Why one would connect it. */
-@Composable
-fun aboutAgrigate(kind: Kind) =
-  t("It knows who is at a milking robot or a feeding station, so {many} get their name automatically.", "many" to kind.many)
 
 // ---- where it is ------------------------------------------------------------------------
 
 @Composable
-private fun Connect(kind: Kind, agrigate: AgrigateAt?, onDone: () -> Unit) {
+private fun search(): Loaded<List<FoundAgrigate>> {
   val session = LocalSession.current
-  var address by remember { mutableStateOf(agrigate?.url.orEmpty()) }
-  var token by remember { mutableStateOf(agrigate?.token.orEmpty()) }
-  var found by remember { mutableStateOf<List<FoundAgrigate>?>(null) }
-  val searching = rememberWork()
-  val search = {
-    searching.start {
-      found = session.api.searchAgrigate()
-      if (address.isBlank()) address = found?.singleOrNull()?.url.orEmpty()
+  return loaded("agrigate/search", once = true) { session.api.searchAgrigate() }
+}
+
+@Composable
+private fun NotConnected(onEdit: () -> Unit) {
+  val session = LocalSession.current
+  val search = search()
+  val found = search.value.orEmpty()
+  // The only one there is, is the one that is meant.
+  val only = found.singleOrNull()?.takeIf { !it.token }
+  val work = rememberWork()
+  Line(
+    "Agrigate",
+    when {
+      found.isNotEmpty() -> t("Found at {address}", "address" to found.joinToString { hostOf(it.url) })
+      search.busy -> t("Looking for it on the network…")
+      else -> t("It was not found on this network.")
+    },
+    Icons.Agrigate,
+  ) {
+    val connect = {
+      if (only == null || work.problem != null) onEdit()
+      else work.start { session.take(session.api.save(AgrigateAt(only.url))) }
     }
+    SideButton(t("Connect"), connect, busy = work.busy || (search.busy && found.isEmpty()))
   }
-  LaunchedEffect(Unit) { if (agrigate == null) search() }
+  if (work.problem != null) Block { ProblemNote(work.problem) }
+}
+
+@Composable
+private fun Connection(kind: Kind, agrigate: AgrigateAt?, onDone: () -> Unit) {
+  val session = LocalSession.current
+  val search = search()
+  val found = search.value.orEmpty()
+  var address by remember { mutableStateOf(agrigate?.url ?: found.singleOrNull()?.url.orEmpty()) }
+  var token by remember { mutableStateOf(agrigate?.token.orEmpty()) }
   val work = rememberWork()
   val save = {
     work.start {
@@ -85,18 +118,23 @@ private fun Connect(kind: Kind, agrigate: AgrigateAt?, onDone: () -> Unit) {
       onDone()
     }
   }
-  Group("Agrigate", aboutAgrigate(kind)) {
-    found?.forEach { each -> Line(each.url, if (each.token) t("Asks for a token") else null, Icons.Agrigate, chosen = each.url == address, onClick = { address = each.url }) }
-    Block {
-      if (found?.isEmpty() == true) Quiet(t("It was not found on this network. Fill in its address."))
-      ProblemNote(searching.problem)
-      SideButton(t("Look for it on the network"), search, icon = Icons.Search, busy = searching.busy)
-      Field(t("Address"), address, { address = it }, example = "http://192.168.1.10:8080", keyboard = KeyboardType.Uri)
-      Field(t("Token"), token, { token = it }, secret = true, help = t("Only when Agrigate asks for one."), onDone = { if (address.isNotBlank()) save() })
-      ProblemNote(work.problem)
-      Buttons {
-        MainButton(t("Connect"), save, busy = work.busy, enabled = address.isNotBlank())
-        if (agrigate != null) QuietButton(t("Cancel"), onDone)
+  found.forEach { each -> ChoiceLine(each.url, each.url == address, { address = each.url }, if (each.token) t("Asks for a token") else null) }
+  Block {
+    if (found.isEmpty() && !search.busy) Quiet(t("It was not found on this network. Fill in its address."))
+    ProblemNote(search.problem)
+    SideButton(t("Look for it on the network"), search::reload, icon = Icons.Search, busy = search.busy)
+    Field(t("Address"), address, { address = it }, example = "http://192.168.1.10:8080", keyboard = KeyboardType.Uri)
+    Field(t("Token"), token, { token = it }, secret = true, help = t("Only when Agrigate asks for one."), onDone = { if (address.isNotBlank()) save() })
+    ProblemNote(work.problem)
+    Buttons {
+      MainButton(t("Connect"), save, busy = work.busy, enabled = address.isNotBlank())
+      QuietButton(t("Cancel"), onDone, enabled = !work.busy)
+      if (agrigate != null) AskedButton(
+        t("Disconnect Agrigate"), t("Disconnect Agrigate?"),
+        t("{many} no longer get their name from it. The names they have are kept.", "many" to kind.many), t("Disconnect"), work,
+      ) {
+        session.take(session.api.removeAgrigate())
+        onDone()
       }
     }
   }
@@ -118,46 +156,31 @@ private fun words(exit: Exit): String {
 @Composable
 private fun Places(kind: Kind, agrigate: AgrigateAt, onEdit: () -> Unit) {
   val session = LocalSession.current
-  val state = loaded("agrigate", session.snapshot) { session.api.agrigate() }
+  // Who was somewhere last changes all day.
+  val state = loaded("agrigate", session.snapshot, every = 5.seconds) { session.api.agrigate() }.value
   var open by remember { mutableStateOf<String?>(null) }
-  val work = rememberWork()
-  Group("Agrigate", t("Show on which cameras they can be seen leaving a place. They get their name there."), action = {
-    QuietButton(t("Change"), onEdit)
-  }) {
-    val value = state.value
-    if (value?.trouble != null) Block {
-      Note(
-        when (value.trouble) {
-          AgrigateTrouble.Unreachable -> t("Agrigate does not answer at {address}.", "address" to hostOf(agrigate.url))
-          AgrigateTrouble.Token -> t("Agrigate refuses this token.")
-        },
-        Tone.Warning,
-      ) { QuietButton(t("Try again"), state::reload, icon = Icons.Refresh) }
+  val trouble = when (state?.trouble) {
+    AgrigateTrouble.Unreachable -> t("Agrigate does not answer at {address}.", "address" to hostOf(agrigate.url))
+    AgrigateTrouble.Token -> t("Agrigate refuses this token.")
+    null -> null
+  }
+  Line("Agrigate", trouble ?: hostOf(agrigate.url), Icons.Agrigate, tone = trouble?.let { Tone.Bad }) { QuietButton(t("Change"), onEdit) }
+  if (state != null && trouble == null && state.places.isEmpty()) Block { Quiet(t("Agrigate has no place yet where it knows who is there.")) }
+  state?.places.orEmpty().forEach { place ->
+    val about = buildList {
+      val what = listOfNotNull(kind(place), place.through)
+      if (what.isNotEmpty()) add(what.joinToString(", "))
+      if (place.connected == null && trouble == null) add(t("Agrigate has no place of this name any more."))
+      place.last?.let { add(t("Last: {name}, {time}", "name" to kind.called(it.name), "time" to ago(it.at))) }
+      if (place.cameras.isEmpty()) add(t("No camera chosen"))
+      place.cameras.forEach { (camera, exit) -> add("${session.snapshot.cameraName(camera) ?: camera}: ${words(exit)}") }
     }
-    state.problem?.let { Block { ProblemNote(it) } }
-    if (value != null && value.trouble == null && value.places.isEmpty()) Block { Quiet(t("Agrigate has no place yet where it knows who is there.")) }
-    value?.places.orEmpty().forEach { place ->
-      val about = buildList {
-        val what = listOfNotNull(kind(place), place.through)
-        if (what.isNotEmpty()) add(what.joinToString(", "))
-        if (place.connected == null && value?.trouble == null) add(t("Agrigate has no place of this name any more."))
-        place.last?.let { add(t("Last: {name}, {time}", "name" to kind.called(it.name), "time" to ago(it.at))) }
-        place.cameras.forEach { (camera, exit) -> add("${session.snapshot.cameraName(camera) ?: camera}: ${words(exit)}") }
-      }
-      Line(place.name, about.joinToString("\n").ifEmpty { null }, Icons.Agrigate, onClick = { open = place.name }) {
-        place.connected?.let { Dot(if (it) Tone.Good else Tone.Bad) }
-        Glyph(Icons.Next)
-      }
-    }
-    Block {
-      ProblemNote(work.problem)
-      AskedButton(
-        t("Disconnect Agrigate"), t("Disconnect Agrigate?"),
-        t("{many} no longer get their name from it. The names they have are kept.", "many" to kind.many), t("Disconnect"), work, aside = false,
-      ) { session.take(session.api.removeAgrigate()) }
+    Line(place.name, about.joinToString("\n"), Icons.Exit, onClick = { open = place.name }) {
+      place.connected?.let { Dot(if (it) Tone.Good else Tone.Bad) }
+      Glyph(Icons.Next)
     }
   }
-  state.value?.places?.find { it.name == open }?.let { PlaceSheet(it, kind) { open = null } }
+  state?.places?.find { it.name == open }?.let { PlaceSheet(it, kind) { open = null } }
 }
 
 /** On which cameras they come out of a place, and where in the picture. */

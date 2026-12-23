@@ -10,11 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -22,6 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.eschouten.aidetector.Editable
@@ -35,8 +38,7 @@ import com.eschouten.aidetector.api.CameraChange
 import com.eschouten.aidetector.api.CameraLogin
 import com.eschouten.aidetector.api.CameraStream
 import com.eschouten.aidetector.api.FoundCamera
-import com.eschouten.aidetector.api.FoundCameras
-import com.eschouten.aidetector.app.Session
+import com.eschouten.aidetector.api.Problem
 import com.eschouten.aidetector.texts.counted
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.ui.AskedButton
@@ -65,7 +67,9 @@ import com.eschouten.aidetector.ui.Section
 import com.eschouten.aidetector.ui.SideButton
 import com.eschouten.aidetector.ui.Space
 import com.eschouten.aidetector.ui.Work
+import com.eschouten.aidetector.ui.loaded
 import com.eschouten.aidetector.ui.rememberWork
+import io.ktor.http.decodeURLPart
 import kotlinx.coroutines.CoroutineScope
 
 @Composable
@@ -100,17 +104,24 @@ fun CameraEditor(id: String?) {
 
 // ---- the address of a camera ------------------------------------------------------------
 
+/** What a camera may ask for before it shows anything. */
+internal data class Login(val user: String = "", val password: String = "")
+
 /** What stands before the host in `rtsp://user:password@192.168.1.20/stream`. */
-private fun loginOf(source: String): Pair<String, String> {
-  val login = source.substringAfter("://", "").substringBefore('/').substringBeforeLast('@', "")
-  return login.substringBefore(':') to login.substringAfter(':', "")
+internal fun loginOf(address: String): Login {
+  val login = address.substringAfter("://").substringBefore('/').substringBeforeLast('@', "")
+
+  // A sign that means something in an address is written as %40 there.
+  fun plain(part: String) = runCatching { part.decodeURLPart() }.getOrDefault(part)
+  return Login(plain(login.substringBefore(':')), plain(login.substringAfter(':', "")))
 }
 
 /** The address as it can be shown to anybody. */
-internal fun withoutLogin(source: String): String {
-  val (scheme, rest) = source.substringBefore("://") to source.substringAfter("://")
+internal fun withoutLogin(address: String): String {
+  val scheme = if ("://" in address) address.substringBefore("://") + "://" else ""
+  val rest = address.removePrefix(scheme)
   val host = rest.substringBefore('/')
-  return if ("://" in source) "$scheme://${host.substringAfterLast('@')}${rest.removePrefix(host)}" else source
+  return scheme + host.substringAfterLast('@') + rest.removePrefix(host)
 }
 
 internal fun hostOf(address: String): String =
@@ -120,23 +131,29 @@ internal fun hostOf(address: String): String =
 
 /** Where a camera is, and what it shows there. Only what showed a picture can be saved. */
 @Stable
-private class Candidate(private val api: Api, scope: CoroutineScope, address: String, login: Pair<String, String>, val otherwise: String = "") {
-  var address by mutableStateOf(address)
+private class Candidate(private val api: Api, scope: CoroutineScope, address: String, val otherwise: String) {
+  var address by mutableStateOf(withoutLogin(address))
+  var login by mutableStateOf(loginOf(address))
 
   /** What a person calls it; [otherwise] when they do not call it anything. */
   var name by mutableStateOf("")
-  var user by mutableStateOf(login.first)
-  var password by mutableStateOf(login.second)
   val work = Work(scope)
   var stream by mutableStateOf<CameraStream?>(null)
     private set
   var check by mutableStateOf<String?>(null)
     private set
 
+  /** It wants a login first. That is a question to a person, and nothing that went wrong. */
+  val asks get() = work.problem?.code == Problem.CAMERA_LOGIN_REFUSED
+
   /** Asks it for a picture: of one channel, or of the first. */
   fun look(channel: String? = null) = work.start {
     check = null
-    val found = api.connect(CameraLogin(address, user.trim(), password, channel))
+    if (withoutLogin(address) != address) {
+      login = loginOf(address)
+      address = withoutLogin(address)
+    }
+    val found = api.connect(CameraLogin(address, login.user.trim(), login.password, channel))
     stream = found
     check = api.check(found.source).id
   }
@@ -167,9 +184,9 @@ private fun Channels(candidate: Candidate) {
 }
 
 @Composable
-private fun Login(user: String, onUser: (String) -> Unit, password: String, onPassword: (String) -> Unit, onDone: () -> Unit) {
-  Field(t("User name"), user, onUser, keyboard = KeyboardType.Ascii)
-  Field(t("Password"), password, onPassword, secret = true, onDone = onDone)
+private fun LoginFields(login: Login, onChange: (Login) -> Unit, onDone: () -> Unit) {
+  Field(t("User name"), login.user, { onChange(login.copy(user = it)) }, keyboard = KeyboardType.Ascii)
+  Field(t("Password"), login.password, { onChange(login.copy(password = it)) }, secret = true, onDone = onDone)
 }
 
 // ---- adding -----------------------------------------------------------------------------
@@ -181,80 +198,68 @@ fun NewCameras(onAdded: () -> Unit) {
   val scope = LocalScope.current
   val candidates = remember { mutableStateListOf<Candidate>() }
   Unsaved(candidates.isNotEmpty())
-  if (candidates.isEmpty()) Choosing { chosen, login ->
-    val taken = session.snapshot.cameras.mapTo(mutableSetOf()) { it.name }
-    chosen.forEachIndexed { index, camera ->
-      val name = camera.name.ifBlank { t("Camera {number}", "number" to session.snapshot.cameras.size + index + 1) }
-      val free = generateSequence(2) { it + 1 }.map { "$name $it" }.let { sequenceOf(name) + it }.first(taken::add)
-      candidates += Candidate(session.api, scope, camera.address, login, free).also { it.look() }
+  if (candidates.isEmpty()) Choosing { chosen ->
+    val names = session.snapshot.cameras.mapTo(mutableListOf()) { it.name }
+    chosen.forEach { camera ->
+      names += free(camera.name.ifBlank { t("Camera {number}", "number" to names.size + 1) }, names)
+      candidates += Candidate(session.api, scope, camera.address, names.last()).also { it.look() }
     }
   } else Looking(candidates, onAdded)
 }
 
 @Composable
-private fun Choosing(onConnect: (List<FoundCamera>, Pair<String, String>) -> Unit) {
+private fun Choosing(onConnect: (List<FoundCamera>) -> Unit) {
   val session = LocalSession.current
-  var found by remember { mutableStateOf<FoundCameras?>(null) }
+  val found = loaded("cameras/search") { session.api.searchCameras() }
   val typed = remember { mutableStateListOf<FoundCamera>() }
-  val chosen = remember { mutableStateListOf<FoundCamera>() }
   var address by remember { mutableStateOf("") }
-  var user by remember { mutableStateOf("") }
-  var password by remember { mutableStateOf("") }
-  val searching = rememberWork()
-  val search = { searching.start { found = session.api.searchCameras() } }
-  LaunchedEffect(Unit) { search() }
-  val listed = found?.cameras.orEmpty() + typed
-  val connect = { if (chosen.isNotEmpty()) onConnect(chosen, user to password) }
-  val add = {
-    if (address.isNotBlank()) {
-      val camera = FoundCamera(withoutLogin(address.trim()), "")
-      loginOf(address.trim()).takeIf { it.first.isNotEmpty() }?.let { (name, secret) ->
-        user = name
-        password = secret
-      }
-      typed += camera
-      chosen += camera
-      address = ""
-    }
+  fun added(camera: FoundCamera) = session.snapshot.cameras.filter { hostOf(it.source) == hostOf(camera.address) }
+
+  // What a person ticked or not. Without that, it is every camera that is not there yet.
+  val ticked = remember { mutableStateMapOf<FoundCamera, Boolean>() }
+  val listed = found.value?.cameras.orEmpty() + typed
+  val chosen = buildList {
+    listed.filterTo(this) { ticked[it] ?: added(it).isEmpty() }
+    if (address.isNotBlank()) add(FoundCamera(address.trim(), ""))
   }
+  val connect = { if (chosen.isNotEmpty()) onConnect(chosen) }
 
   Group(t("On the network"), action = {
-    if (!searching.busy) QuietButton(t("Search again"), search, icon = Icons.Refresh)
+    if (!found.busy) QuietButton(t("Search again"), found::reload, icon = Icons.Refresh)
   }) {
     listed.forEach { camera ->
-      val host = hostOf(camera.address)
-      val added = session.snapshot.cameras.filter { hostOf(it.source) == host }
+      val (host, there) = hostOf(camera.address) to added(camera)
       CheckLine(
-        camera.name.ifEmpty { if (camera.address.startsWith("rtsp")) camera.address else host },
+        camera.name.ifEmpty { if (camera.address.startsWith("rtsp")) withoutLogin(camera.address) else host },
         camera in chosen,
-        { on -> if (on) chosen += camera else chosen -= camera },
+        { ticked[camera] = it },
         detail = when {
-          added.isNotEmpty() -> t("{address}, added as {names}", "address" to host, "names" to added.joinToString { it.name })
+          there.isNotEmpty() -> t("{address}, added as {names}", "address" to host, "names" to there.joinToString { it.name })
           else -> host.takeIf { camera.name.isNotEmpty() }
         },
       )
     }
-    if (searching.busy) Block {
+    if (found.busy) Block {
       Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         Quiet(t("Looking for cameras…"))
       }
     } else if (listed.isEmpty()) Block {
       Quiet(t("No cameras were found. Are they on, and on the same network as the computer of AI Detector? You can also fill in an address."))
-    } else if (found?.complete == false) Block {
+    } else if (found.value?.complete == false) Block {
       Quiet(t("There may be more: part of the network could not be searched."))
     }
   }
-  ProblemNote(searching.problem)
+  ProblemNote(found.problem)
   Section(t("Not in the list?")) {
     Field(
-      t("Address"), address, { address = it }, example = "192.168.1.20", keyboard = KeyboardType.Uri, onDone = add,
+      t("Address"), address, { address = it }, example = "192.168.1.20", keyboard = KeyboardType.Uri, onDone = connect,
       help = t("Of the camera, or of its stream, which begins with rtsp://"),
     )
-    SideButton(t("Add to the list"), add, icon = Icons.Add, enabled = address.isNotBlank())
-  }
-  if (chosen.isNotEmpty()) Section(t("Login"), t("The login of the camera itself, as in its own app. Leave this empty when it asks for none.")) {
-    Login(user, { user = it }, password, { password = it }, connect)
+    SideButton(t("Add another address"), {
+      typed += FoundCamera(address.trim(), "").also { ticked[it] = true }
+      address = ""
+    }, icon = Icons.Add, enabled = address.isNotBlank())
   }
   Buttons {
     MainButton(
@@ -264,27 +269,56 @@ private fun Choosing(onConnect: (List<FoundCamera>, Pair<String, String>) -> Uni
   }
 }
 
+/** Asks once for the login of all that want one, as cameras often share it. One that has another
+ *  asks again. */
+@Composable
+private fun LoginQuestion(asking: List<Candidate>, onLeave: () -> Unit) = Card {
+  var login by remember { mutableStateOf(Login()) }
+  val connect = {
+    asking.forEach {
+      it.login = login
+      it.look()
+    }
+  }
+  Block {
+    Text(
+      if (asking.size == 1) t("What is the login of this camera?") else t("What is the login of these cameras?"),
+      Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+    )
+    Quiet(asking.joinToString("\n") { "${it.otherwise} (${hostOf(it.address)})" })
+    if (asking.any { it.login != Login() }) ProblemNote(asking.first().work.problem)
+    else Quiet(t("It is the login of the camera itself, as in its own app."))
+    LoginFields(login, { login = it }, connect)
+    Buttons {
+      SideButton(t("Connect"), connect, enabled = login.user.isNotBlank())
+      QuietButton(t("Do not add"), onLeave)
+    }
+  }
+}
+
 /** Is this what it should show, and what is it called? */
 @Composable
 private fun Looking(candidates: MutableList<Candidate>, onAdded: () -> Unit) {
   val session = LocalSession.current
   val saving = rememberWork()
-  val ready = candidates.filter { it.check != null }
-  Quiet(t("Give each camera a name that tells you where it is."))
-  candidates.forEach { candidate ->
+  val (asking, others) = candidates.partition { it.asks }
+  val ready = others.filter { it.check != null }
+  if (asking.isNotEmpty()) LoginQuestion(asking) { candidates -= asking.toSet() }
+  if (others.isNotEmpty()) Quiet(t("Give each camera a name that tells you where it is."))
+  others.forEach { candidate ->
     Card {
       Shown(candidate)
       Block {
-        if (candidate.work.problem != null) {
-          ProblemNote(candidate.work.problem)
-          Field(t("Address"), candidate.address, { candidate.address = it }, keyboard = KeyboardType.Uri)
-          Login(candidate.user, { candidate.user = it }, candidate.password, { candidate.password = it }) { candidate.look() }
+        val problem = candidate.work.problem
+        if (problem != null) {
+          ProblemNote(problem)
+          Field(t("Address"), candidate.address, { candidate.address = it }, keyboard = KeyboardType.Uri, onDone = { candidate.look() })
         } else {
           Field(t("Name"), candidate.name, { candidate.name = it.take(80) }, example = candidate.otherwise)
           Channels(candidate)
         }
         Buttons {
-          if (candidate.work.problem != null) SideButton(t("Try again"), { candidate.look() }, icon = Icons.Refresh)
+          if (problem != null) SideButton(t("Try again"), { candidate.look() }, icon = Icons.Refresh)
           QuietButton(t("Do not add"), { candidates -= candidate }, enabled = !saving.busy)
         }
       }
@@ -330,12 +364,11 @@ private fun OneCamera(camera: Camera) {
       val candidate = other
       if (candidate == null) Line(withoutLogin(camera.source), icon = Icons.Link) {
         QuietButton(t("Change"), {
-          val address = withoutLogin(camera.onvif?.address ?: camera.source)
-          other = Candidate(session.api, scope, address, loginOf(camera.source), camera.name)
+          other = Candidate(session.api, scope, camera.onvif?.address ?: camera.source, camera.name).also { it.login = loginOf(camera.source) }
         })
       } else Block {
         Field(t("Address"), candidate.address, { candidate.address = it }, keyboard = KeyboardType.Uri)
-        Login(candidate.user, { candidate.user = it }, candidate.password, { candidate.password = it }) { candidate.look() }
+        LoginFields(candidate.login, { candidate.login = it }) { candidate.look() }
         Channels(candidate)
         ProblemNote(candidate.work.problem)
         Buttons {

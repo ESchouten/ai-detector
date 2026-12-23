@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -61,7 +60,6 @@ import com.eschouten.aidetector.ui.Tone
 import com.eschouten.aidetector.ui.even
 import com.eschouten.aidetector.ui.loaded
 import com.eschouten.aidetector.ui.shade
-import kotlinx.coroutines.delay
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
@@ -70,7 +68,6 @@ import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 private const val HOUR = 1
@@ -83,14 +80,7 @@ private fun periods() = listOf(HOUR to t("1 hour"), DAY to t("24 hours"), WEEK t
 @Composable
 private fun history(hours: Int): Loaded<History> {
   val session = LocalSession.current
-  val history = loaded("history/$hours", session.revisions?.recordings) { session.api.history(hours) }
-  LaunchedEffect(history) {
-    while (true) {
-      delay(60.seconds)
-      history.reload()
-    }
-  }
-  return history
+  return loaded("history/$hours", session.revisions?.recordings, every = 1.minutes) { session.api.history(hours) }
 }
 
 @Composable

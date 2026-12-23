@@ -180,13 +180,13 @@ class Snapshot(BaseModel):
 
 
 def _detector(settings: Settings, id: str) -> Detector:
-    detector = settings.detectors[id]
+    detector, brought = settings.detectors[id], brought_for(settings, id)
     return Detector(
         id=id,
         name=called(detector),
-        kind=detector.kind,
+        kind=brought or detector.kind,
         preset=PresetChoice.of(detector.preset),
-        brought=brought_for(settings, id) is not None,
+        brought=brought is not None,
         cameras=dict(detector.cameras),
         recipients=[alert.recipient for alert in detector.exporters.telegram],
         alarm=detector.exporters.alarm,

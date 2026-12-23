@@ -16,7 +16,9 @@ import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.texts.words
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Duration
 
 val LocalSession = staticCompositionLocalOf<Session> { error("No installation is open") }
 
@@ -77,10 +79,13 @@ class Loaded<T : Any>(private val scope: CoroutineScope, private val load: suspe
   var value by mutableStateOf<T?>(null)
   var problem by mutableStateOf<Problem?>(null)
     private set
+  var busy by mutableStateOf(false)
+    private set
   private var loading: Job? = null
 
   fun reload() {
     loading?.cancel()
+    busy = true
     loading = scope.launch {
       try {
         value = load()
@@ -88,18 +93,26 @@ class Loaded<T : Any>(private val scope: CoroutineScope, private val load: suspe
       } catch (failed: Problem) {
         problem = failed
       }
+      // One that is loaded again before this was done is busy with that.
+      busy = false
     }
   }
 }
 
-/** Loads something for a page: another when [name] is, and again when [again] changes, or [once]
- *  for something that may not change under a person's eyes. */
+/** Loads something for a page: another when [name] is, and again when [again] changes or [every]
+ *  so often, or only [once] for something that may not change under a person's eyes. */
 @Composable
-fun <T : Any> loaded(name: String, again: Any? = null, once: Boolean = false, load: suspend () -> T): Loaded<T> {
+fun <T : Any> loaded(name: String, again: Any? = null, every: Duration? = null, once: Boolean = false, load: suspend () -> T): Loaded<T> {
   val session = LocalSession.current
   val scope = LocalScope.current
   val loaded = remember(session, name) { session.keep(name) { Loaded(scope, load) } }
   LaunchedEffect(loaded, again) { if (!once || loaded.value == null) loaded.reload() }
+  if (every != null) LaunchedEffect(loaded, every) {
+    while (true) {
+      delay(every)
+      if (!loaded.busy) loaded.reload()
+    }
+  }
   return loaded
 }
 

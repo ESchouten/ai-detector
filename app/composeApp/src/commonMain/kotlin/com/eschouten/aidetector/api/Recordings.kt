@@ -80,8 +80,8 @@ data class Page(
 @Serializable
 data class Category(
   val id: String,
-  /** What its detectors look for, when that is one thing. */
-  val preset: String?,
+  /** Those that record in it now. */
+  val detectors: List<String>,
 )
 
 /** Which recordings to show; every one of them when nothing is chosen. */

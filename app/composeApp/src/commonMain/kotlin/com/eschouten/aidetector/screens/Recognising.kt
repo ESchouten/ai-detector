@@ -61,7 +61,7 @@ private fun RecognitionOf(kind: Kind) {
   else RecognitionForm(kind)
   if (recognition != null) {
     recognition.reading?.let { ReadingChoice(kind, recognition, it) }
-    if (kind.agrigate) AgrigateParts(kind)
+    if (kind.agrigate) IdentityProviders(kind)
     val work = rememberWork()
     ProblemNote(work.problem)
     AskedButton(
@@ -84,7 +84,7 @@ private fun RecognitionForm(kind: Kind) {
   val snapshot = session.snapshot
   val work = rememberWork()
   val presets = snapshot.identityPresets.filter { it.kind == kind.id }
-  val brought = snapshot.detectors.find { it.brought && it.kind in setOf(null, kind.id) }
+  val brought = snapshot.detectors.find { it.brought && it.kind == kind.id }
   val opened = RecognitionChange(
     kind.recognition?.preset ?: PresetChoice(presets.firstOrNull()?.id ?: return),
     brought?.cameras ?: snapshot.cameras.associate { it.id to Watched() },

@@ -13,22 +13,28 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import com.eschouten.aidetector.api.AgrigateAt
+import com.eschouten.aidetector.api.AgrigateState
 import com.eschouten.aidetector.api.Camera
 import com.eschouten.aidetector.api.CameraChange
+import com.eschouten.aidetector.api.CameraLogin
 import com.eschouten.aidetector.api.CameraStream
 import com.eschouten.aidetector.api.Candidate
+import com.eschouten.aidetector.api.Category
 import com.eschouten.aidetector.api.Changed
 import com.eschouten.aidetector.api.Check
 import com.eschouten.aidetector.api.Detector
 import com.eschouten.aidetector.api.DetectorPreset
 import com.eschouten.aidetector.api.Filter
 import com.eschouten.aidetector.api.FoundAgrigate
+import com.eschouten.aidetector.api.FoundCamera
+import com.eschouten.aidetector.api.FoundCameras
 import com.eschouten.aidetector.api.Kind
 import com.eschouten.aidetector.api.LiveBox
 import com.eschouten.aidetector.api.LiveFrame
@@ -36,11 +42,18 @@ import com.eschouten.aidetector.api.LiveIdentity
 import com.eschouten.aidetector.api.LiveImage
 import com.eschouten.aidetector.api.Named
 import com.eschouten.aidetector.api.Naming
+import com.eschouten.aidetector.api.NewRecipient
 import com.eschouten.aidetector.api.Page
 import com.eschouten.aidetector.api.Paired
+import com.eschouten.aidetector.api.PairedChat
+import com.eschouten.aidetector.api.PairingLink
 import com.eschouten.aidetector.api.PairingRequest
+import com.eschouten.aidetector.api.PairingState
+import com.eschouten.aidetector.api.Place
 import com.eschouten.aidetector.api.PresetChoice
 import com.eschouten.aidetector.api.Problem
+import com.eschouten.aidetector.api.Recipient
+import com.eschouten.aidetector.api.RecipientChange
 import com.eschouten.aidetector.api.Recognition
 import com.eschouten.aidetector.api.Recording
 import com.eschouten.aidetector.api.Recovery
@@ -164,8 +177,9 @@ class AppTest {
   fun whoChecksRecordingsGoesFromOneToTheNext() {
     server.watches()
     var recordings = (1..3).map {
-      Recording("heat/unvalidated/$it", "heat", Stage.Unchecked, LocalDateTime(2026, 12, 23, 14, it), 5.0, 0.8, camera = "barn", media = emptyList())
+      Recording("mounts/unvalidated/$it", "mounts", Stage.Unchecked, LocalDateTime(2026, 12, 23, 14, it), 5.0, 0.8, camera = "barn", media = emptyList())
     }.reversed()
+    server.answer("GET recordings/categories") { listOf(Category("mounts", listOf("heat"))) }
     server.answer("GET recordings") { Page(recordings, recordings.size, null, 0) }
     recordings.forEach { recording ->
       server.answer("GET recordings/${recording.id}") { recordings.first { it.id == recording.id } }
@@ -177,10 +191,12 @@ class AppTest {
     shown(app = { App(device, Server(server.address), pages) }) {
       see("Barn")
       pages.start(Route.Recordings(Filter(stage = Stage.Unchecked)))
-      pages.go(Route.OneRecording("heat/unvalidated/3"))
+      pages.go(Route.OneRecording("mounts/unvalidated/3"))
+      // It is called as the detector that records there, and not as the folder.
+      see("Heat")
       press("Correct")
-      assertEquals("""{"right":true}""", sent<JsonObject>("PUT recordings/heat/unvalidated/3/review").toString())
-      waitUntil("the next one", 20_000) { pages.current == Route.OneRecording("heat/unvalidated/2") }
+      assertEquals("""{"right":true}""", sent<JsonObject>("PUT recordings/mounts/unvalidated/3/review").toString())
+      waitUntil("the next one", 20_000) { pages.current == Route.OneRecording("mounts/unvalidated/2") }
     }
   }
 
@@ -227,13 +243,48 @@ class AppTest {
   }
 
   @Test
+  fun theFirstPhoneGetsEveryAlertAndTheNextIsAsked() {
+    server.watches()
+    val chats = ArrayDeque(listOf(PairedChat("1", "Kim"), PairedChat("2", "Sam")))
+    server.answer("POST telegram/pairings") { PairingLink("pairing", "alerts_bot", "https://t.me/alerts_bot?start=1", 0.0) }
+    server.answer("POST telegram/pairings/pairing/poll") { PairingState(PairingState.Step.Connected, chats.removeFirst()) }
+    server.answer("POST recipients") {
+      val new = json.decodeFromString<RecipientChange>(it.body)
+      val id = "${server.snapshot.recipients.size + 1}"
+      server.snapshot = server.snapshot.copy(recipients = server.snapshot.recipients + Recipient(id, new.recipient.name, new.recipient.token, new.recipient.chat, new.recipient.quiet))
+      Changed(id, server.snapshot)
+    }
+    fun saved() = server.asked.filter { it.call == "POST recipients" }.map { json.decodeFromString<RecipientChange>(it.body) }
+    val pages = Pages(mutableStateListOf(Route.Live))
+    shown(app = { App(device, Server(server.address), pages) }) {
+      see("Barn")
+      pages.start(Route.Settings)
+      pages.go(Route.Setting(SettingsPage.Alerts))
+      press("Connect a phone, group or channel")
+      type("Token", "123:abc")
+      press("Connect")
+      waitUntil("the list again", 20_000) { pages.current == Route.Setting(SettingsPage.Alerts) }
+      assertEquals(listOf(RecipientChange(NewRecipient("Kim", "123:abc", "1"), listOf("heat"), received = true)), saved())
+
+      press("Connect a phone, group or channel")
+      press("Connect")
+      see("Alerts about")
+      find(hasText("Heat") and isToggleable()).performClick()
+      press("Save")
+      waitUntil("the list again", 20_000) { pages.current == Route.Setting(SettingsPage.Alerts) }
+      assertEquals(RecipientChange(NewRecipient("Sam", "123:abc", "2"), emptyList(), received = true), saved().last())
+    }
+  }
+
+  @Test
   fun theFirstTimeEndsWithADetectorThatWatches() {
     server.snapshot = server.snapshot.copy(
       detectorPresets = listOf(DetectorPreset("cow-catcher", "Heat", emptyList(), "cow", asks = false)),
       kinds = listOf(cow.copy(recognition = null)),
       tasks = listOf(Task("cow", "cow-catcher", recognises = false, emptyList()), Task("cow", "cow", recognises = true, emptyList())),
     )
-    server.answer("POST cameras/connect") { CameraStream("rtsp://192.168.1.20/stream", emptyList(), null) }
+    server.answer("POST cameras/search") { FoundCameras(listOf(FoundCamera("http://192.168.1.20/onvif/device_service", "Bullet")), complete = true) }
+    server.refuse("POST cameras/connect", Problem.CAMERA_LOGIN_REFUSED)
     server.answer("POST cameras/checks") { Check("1") }
     server.answer("POST cameras") {
       server.snapshot = server.snapshot.copy(cameras = listOf(barn.copy(detectors = emptyList())))
@@ -248,13 +299,20 @@ class AppTest {
       server.snapshot = server.snapshot.copy(agrigate = AgrigateAt("http://192.168.1.30:8080"))
       Changed(null, server.snapshot)
     }
+    server.answer("GET agrigate") { AgrigateState(null, listOf(Place("Robot 1", "Milking robot", null, connected = true, last = null, cameras = emptyMap()))) }
     server.answer("POST monitoring/start") { Status(Status.State.Watching, on = true) }
     shown {
       see("Welcome. Which cameras are there?")
-      type("Address", "192.168.1.20")
-      press("Add to the list")
+      // Every camera that is found is meant, and only one that wants a login is asked for it.
       press("Connect 1 camera")
+      see("What is the login of this camera?")
+      server.answer("POST cameras/connect") { CameraStream("rtsp://192.168.1.20/stream", emptyList(), null) }
+      type("User name", "admin")
+      type("Password", "p@ss")
+      press("Connect")
       type("Name", "Barn")
+      val asked = server.asked.filter { it.call == "POST cameras/connect" }.map { json.decodeFromString<CameraLogin>(it.body) }
+      assertEquals(listOf("" to "", "admin" to "p@ss"), asked.map { it.username to it.password })
       press("Add 1 camera")
       assertEquals(CameraChange("Barn", "rtsp://192.168.1.20/stream", check = "1"), sent("POST cameras"))
       press("Next")
@@ -263,10 +321,12 @@ class AppTest {
       press("Recognise cows")
       press("Next")
       assertEquals(listOf(TaskChoice("cow-catcher", false, listOf("barn")), TaskChoice("cow", true, listOf("barn"))), sent("PUT tasks"))
-      press("Connect Agrigate")
-      see("http://192.168.1.30:8080")
+      see("Identity providers")
+      see("Found at 192.168.1.30")
       press("Connect")
       assertEquals(AgrigateAt("http://192.168.1.30:8080"), sent("PUT agrigate"))
+      press("Robot 1")
+      see("On which cameras can they be seen coming out of here?")
       press("Close")
       press("Start watching")
       see("Latest recordings")

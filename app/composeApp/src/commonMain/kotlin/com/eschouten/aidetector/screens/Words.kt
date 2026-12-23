@@ -21,6 +21,10 @@ import kotlin.time.Duration.Companion.seconds
 /** Cow 412, or only the name where nobody says what it is. */
 fun Kind?.called(name: String): String = capital(listOfNotNull(this?.one?.ifEmpty { null }, name).joinToString(" "))
 
+/** A name that none of the others has: Barn 2 beside Barn. */
+fun free(name: String, taken: Collection<String>): String =
+  if (name !in taken) name else generateSequence(2) { it + 1 }.map { "$name $it" }.first { it !in taken }
+
 val Kind.title: String get() = capital(many)
 
 /** The kinds that are told apart, or of which there still are names. */
@@ -34,14 +38,24 @@ fun Snapshot.detectorsOf(camera: Camera): List<Detector> = camera.detectors.mapN
 /** The kinds that are told apart on a camera. */
 fun Snapshot.kindsOn(camera: Camera): List<Kind> = kinds.filter { camera.id in it.recognition?.cameras.orEmpty() }
 
+/** What it is called to tell a kind apart, also as something that a camera is used for. */
+fun Snapshot.recognising(kind: String?): String = t("Recognise {many}", "many" to kind(kind)?.many.orEmpty())
+
+/** What a detector is called: by the person who chose it, or by the kind that it came for. */
+fun Snapshot.called(detector: Detector): String = if (detector.brought) recognising(detector.kind) else detector.name
+
 fun Snapshot.cameraName(id: String?): String? = id?.let { camera(it)?.name }
 
-/** What recordings are called, by the folder they are in. */
+/** What recordings are called, by the folder they are in: as the detector that records there, or as
+ *  the folder when that is not one. */
 @Composable
 fun categoryNames(): Map<String, String> {
   val session = LocalSession.current
   val categories = loaded("categories", session.revisions?.recordings) { session.api.categories() }.value.orEmpty()
-  return categories.associate { it.id to (session.snapshot.preset(it.preset)?.name ?: capital(it.id)) }
+  return categories.associate { category ->
+    val names = category.detectors.mapNotNull(session.snapshot::detector).map { session.snapshot.called(it) }
+    category.id to (names.distinct().singleOrNull() ?: capital(category.id))
+  }
 }
 
 fun Map<String, String>.of(recording: Recording): String = this[recording.category] ?: capital(recording.category)

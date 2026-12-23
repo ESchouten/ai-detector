@@ -91,7 +91,8 @@ fun NewChat(alertedBy: List<String>?, onSaved: (String) -> Unit) {
       val known = session.snapshot.recipients.find { it.token == chat.token && it.chat == chat.id }
       if (known != null) onSaved(known.id)
       else {
-        val changed = session.api.save(RecipientChange(NewRecipient(chat.name, chat.token, chat.id), alertedBy, received = true), null)
+        val name = free(chat.name.ifBlank { chat.id }, session.snapshot.recipients.map { it.name })
+        val changed = session.api.save(RecipientChange(NewRecipient(name, chat.token, chat.id), alertedBy, received = true), null)
         session.take(changed)
         onSaved(changed.id!!)
       }
@@ -101,8 +102,17 @@ fun NewChat(alertedBy: List<String>?, onSaved: (String) -> Unit) {
 
 @Composable
 fun ChatEditor(id: String?) {
-  val recipient = LocalSession.current.snapshot.recipients.find { it.id == id }
-  if (id != null && recipient == null) GonePage(t("This chat no longer exists.")) else ChatForm(recipient)
+  val snapshot = LocalSession.current.snapshot
+  val pages = LocalPages.current
+  val recipient = snapshot.recipients.find { it.id == id }
+  val first = remember { snapshot.recipients.isEmpty() }
+  when {
+    recipient != null -> ChatForm(recipient)
+    id != null -> GonePage(t("This chat no longer exists."))
+    // It gets every alert at any hour, as there is nothing to divide yet.
+    first -> Page(t("Connect Telegram")) { NewChat(snapshot.telling.map { it.id }) { pages.done() } }
+    else -> ChatForm(null)
+  }
 }
 
 @Composable

@@ -85,7 +85,7 @@ fun health(status: Status, snapshot: Snapshot): Health {
 data class Concern(val text: String, val solve: Route, val camera: String? = null)
 
 fun concerns(status: Status, snapshot: Snapshot): List<Concern> = buildList {
-  fun name(detector: String) = snapshot.detector(detector)?.name ?: detector
+  fun name(detector: String) = snapshot.detector(detector)?.let(snapshot::called) ?: detector
   status.cameras.forEach { camera ->
     val name = snapshot.camera(camera.id)?.name ?: return@forEach
     if (camera.state == CameraStatus.State.Offline) add(Concern("$name: ${offline(camera.offline)}", Route.OneCamera(camera.id), camera.id))
@@ -185,7 +185,7 @@ fun MonitoringSheet(onClose: () -> Unit) {
       }
     }
     if (status.engines.isNotEmpty()) Group(t("What it runs on"), status.notice?.let(::notice)) {
-      status.engines.forEach { (detector, engine) -> Line(snapshot.detector(detector)?.name ?: detector, engine, Icons.Detector) }
+      status.engines.forEach { (detector, engine) -> Line(snapshot.detector(detector)?.let(snapshot::called) ?: detector, engine, Icons.Detector) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
       Quiet(t("Watching continues when you close the app, and after the computer restarts."))

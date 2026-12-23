@@ -13,8 +13,6 @@ import pytest
 from aidetector.server.main import CANNOT_LISTEN, PORTS, listen
 from tests.server.fakes import program
 
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="POSIX programs")
-
 
 @pytest.fixture
 def serve(tmp_path):

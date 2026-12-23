@@ -18,12 +18,7 @@ from aidetector.server.notes import Notes
 from aidetector.server.problems import Problem
 from aidetector.server.settings.model import read
 
-pytestmark = [
-    pytest.mark.anyio,
-    pytest.mark.skipif(
-        sys.platform == "win32", reason="the fake detector is a POSIX program"
-    ),
-]
+pytestmark = pytest.mark.anyio
 PROGRAM = Path(__file__).parent / "programs" / "detector.py"
 BARN = {
     "cameras": {"barn": {"name": "Barn", "source": "rtsp://camera.local/live"}},

@@ -1,3 +1,4 @@
+#!python
 """The prepared environment's Python: its checks pass unless fixture.json says otherwise."""
 
 import json

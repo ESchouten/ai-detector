@@ -2,8 +2,8 @@
 
 import json
 import os
-import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -11,7 +11,7 @@ from aidetector.server.monitoring.nvidia import NvidiaRuntime, usable_card, want
 from aidetector.server.monitoring.supervisor import DetectorCommand
 from aidetector.server.problems import Problem
 from aidetector.server.settings.model import read
-from tests.server.fakes import PROGRAMS, program
+from tests.server.fakes import program
 
 UUID = "GPU-00000000-0000-0000-0000-000000000001"
 SETTINGS = {
@@ -53,30 +53,23 @@ def test_the_first_card_from_turing_on_is_chosen_and_what_is_not_understood_is_n
 
 @pytest.fixture
 def computer(tmp_path, monkeypatch):
-    """A Windows computer with an NVIDIA card, as nvidia-smi tells it, played
-    by POSIX programs."""
-    if sys.platform == "win32":
-        pytest.skip("POSIX programs")
+    """A Windows computer with an NVIDIA card, as nvidia-smi tells it."""
     bundle = tmp_path / "nvidia-runtime"
     bundle.mkdir()
     (bundle / "runtime.json").write_text(json.dumps({"python": "3.12.14"}))
     (bundle / "pylock.cuda.toml").write_text("CUDA dependencies")
     (bundle / "pylock.tensorrt.toml").write_text("TensorRT dependencies")
     (bundle / "fixture.json").write_text("{}")
-    program(bundle, "uv").rename(bundle / "uv.exe")
-    (bundle / "python.exe.in").write_text(
-        f"#!{sys.executable}\n" + (PROGRAMS / "python.py").read_text()
-    )
+    program(bundle, "uv").replace(bundle / "uv.exe")
+    program(bundle, "python").replace(bundle / "python.exe.in")
     tools = tmp_path / "tools"
     tools.mkdir()
+    program(tools, "nvidia-smi")
     monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
 
     def card(capability="12.0", driver="580.88"):
-        smi = tools / "nvidia-smi"
-        smi.write_text(
-            f'#!/bin/sh\necho "{UUID}, NVIDIA RTX 5060, {capability}, {driver}"\n'
-        )
-        smi.chmod(0o755)
+        told = f"{UUID}, NVIDIA RTX 5060, {capability}, {driver}"
+        (tools / "card.txt").write_text(told)
 
     def fixture(**chosen):
         (bundle / "fixture.json").write_text(json.dumps(chosen))
@@ -104,7 +97,7 @@ async def test_cuda_is_installed_once_checked_at_every_start_and_tensorrt_comes_
     nvidia, notes = runtime(bundle, tmp_path / "data")
     command, steps = await prepared(nvidia)
     assert steps == ["nvidia_download", "nvidia_check", "tensorrt_download"]
-    assert command.program.endswith("Scripts/python.exe")
+    assert Path(command.program).parts[-2:] == ("Scripts", "python.exe")
     assert command.arguments == (
         "-I",
         "-u",

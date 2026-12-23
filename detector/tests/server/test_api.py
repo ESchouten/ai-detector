@@ -3,7 +3,6 @@
 import contextlib
 import io
 import json
-import sys
 import time
 import zipfile
 from concurrent.futures import CancelledError
@@ -18,8 +17,6 @@ from tests.server.test_individuals import id as sighting_id
 from tests.server.test_individuals import sighting
 from tests.server.test_providers import FARM, TOKEN
 from tests.server.test_recordings import record
-
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="POSIX programs")
 
 SOURCE = "rtsp://farmer:secret@192.168.1.20/live"
 

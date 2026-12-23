@@ -127,6 +127,7 @@ windowsml = [
 [package.dev-dependencies]
 dev = [
     { name = "coverage" },
+    { name = "distlib" },
     { name = "grimp" },
     { name = "import-linter" },
     { name = "jsonschema" },
@@ -190,6 +191,7 @@ provides-extras = ["server", "default", "nvidia", "windowsml"]
 [package.metadata.requires-dev]
 dev = [
     { name = "coverage", extras = ["toml"], specifier = ">=7.10.6,<8" },
+    { name = "distlib", specifier = ">=0.4" },
     { name = "grimp", specifier = ">=3.17,<4" },
     { name = "import-linter", specifier = ">=2.15,<3" },
     { name = "jsonschema", specifier = ">=4.23" },
@@ -1025,6 +1027,15 @@ nvrtc = [
 ]
 nvtx = [
     { name = "nvidia-nvtx", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra != 'extra-10-aidetector-default' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-10-aidetector-nvidia' or extra == 'extra-10-aidetector-default' and (extra == 'extra-10-aidetector-nvidia' or extra == 'extra-10-aidetector-windowsml') or extra == 'extra-10-aidetector-nvidia' and extra == 'extra-10-aidetector-windowsml'" },
+]
+
+[[package]]
+name = "distlib"
+version = "0.4.5"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/45/30/f92307340139a1313826cf048b116353d3d188b2df690f4c67cfbcfd23e2/distlib-0.4.5.tar.gz", hash = "sha256:0e40821787eb8831fad1a5a240bc1492f4b206dac47b2f6307576109a6539020", size = 630436, upload-time = "2026-12-10T09:04:48.215Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1d/d5/c1a09b870fda9602ec8fd697dbf9db64c326221326739df18e40dc3c8e25/distlib-0.4.5-py2.py3-none-any.whl", hash = "sha256:5ecb9de421959c555a9c322614685c4584c5875030047663ae54042ffca80a61", size = 474094, upload-time = "2026-12-10T09:04:46.775Z" },
 ]
 
 [[package]]

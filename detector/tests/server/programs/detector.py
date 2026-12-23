@@ -1,3 +1,4 @@
+#!python
 """A detector in place of the real one: what it does is set in
 fixture-options.json beside its settings, and it leaves traces there."""
 

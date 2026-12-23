@@ -129,6 +129,7 @@ dev = [
     "pyinstaller>=6.18.0",
     "pytest>=9.1.1",
     "trustme>=1.2.1",
+    "distlib>=0.4",
     "opencv-stubs>=0.1.1",
     "jsonschema>=4.23",
     "coverage[toml]>=7.10.6,<8",

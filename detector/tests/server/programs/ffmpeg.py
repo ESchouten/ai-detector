@@ -1,3 +1,4 @@
+#!python
 """FFmpeg in place of the real one: a camera's address says how it answers."""
 
 import sys

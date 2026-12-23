@@ -1,20 +1,19 @@
 """What stands in for the programs and services outside the server."""
 
-import stat
-import sys
 from pathlib import Path
 
 import httpx
+from distlib.scripts import ScriptMaker
 
 PROGRAMS = Path(__file__).parent / "programs"
 
 
 def program(directory: Path, name: str) -> Path:
-    """One of the programs in place of the real ones, runnable as itself."""
-    path = directory / name
-    path.write_text(f"#!{sys.executable}\n" + (PROGRAMS / f"{name}.py").read_text())
-    path.chmod(path.stat().st_mode | stat.S_IEXEC)
-    return path
+    """One of the programs in place of the real ones, as this system runs one:
+    `name`, or `name.exe` on Windows."""
+    [made] = ScriptMaker(str(PROGRAMS), str(directory)).make(f"{name}.py")
+    path = Path(made)
+    return path if path.suffix == ".exe" else path.rename(directory / name)
 
 
 class Outside:

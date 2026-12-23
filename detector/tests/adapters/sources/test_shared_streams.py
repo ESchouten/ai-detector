@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from queue import Queue
-from threading import Event
+from threading import Event, Semaphore
 
 import cv2
 import numpy as np
@@ -554,6 +554,12 @@ def test_application_shares_capture_across_detectors_and_archives_for_both(
         delivered[exporter.config.directory].set()
 
     monkeypatch.setattr(DiskExporter, "export", record_export)
+    inferred = Semaphore(0)
+
+    def report(event):
+        if event.kind == "inference":
+            inferred.release()
+
     model = tmp_path / "model.onnx"
     if use_yolo:
         write_detection_model(model)
@@ -580,11 +586,16 @@ def test_application_shares_capture_across_detectors_and_archives_for_both(
         }
     )
     with ThreadPoolExecutor(max_workers=1) as workers:
-        task = workers.submit(run_application, config, tmp_path, tmp_path, stop)
+        task = workers.submit(run_application, config, tmp_path, tmp_path, stop, report)
         try:
             # Both real models and first-use SDK imports finish before capture starts.
             assert cameras["0"].opened.wait(30)
             cameras["0"].send(50)
+            if use_yolo:
+                # The tracker shows an object from its second picture, so both
+                # detectors take the first before the second comes.
+                assert all(inferred.acquire(timeout=30) for _ in delivered)
+                cameras["0"].send(50)
             assert all(event.wait(3) for event in delivered.values())
         finally:
             stop.set()

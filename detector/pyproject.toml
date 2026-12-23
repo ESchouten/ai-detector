@@ -10,12 +10,16 @@ dependencies = [
     # coremltools, which converts models on a Mac, fails on NumPy 2.4. Every
     # platform keeps the same version.
     "numpy>=1.26,<2.4",
-    "opencv-python>=5",
+    # 5.1 enlarges pictures less exactly on ARM processors, which moves every
+    # box a little and gave more wrong names in a full barn.
+    "opencv-python>=5,<5.1",
     # Draws the labels on pictures, with the letters of every script.
     "pillow>=12",
     "pydantic>=2.12.5",
     "requests>=2.32",
-    "ultralytics>=8.4.254,<9",
+    # The tracker as rewritten in 8.4.244 loses who is who in a full barn: a
+    # number goes over to another cow almost three times as often.
+    "ultralytics>=8.4.243,<8.4.244",
     "lap>=0.5.12",
 ]
 

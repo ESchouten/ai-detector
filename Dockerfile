@@ -1,6 +1,6 @@
 ARG TARGETARCH
 # Update these digests deliberately after qualifying the upstream runtime.
-ARG ULTRALYTICS_TAG_AMD64=8.4.254@sha256:e3c1677dca09e3c13a046e4cad7905e8a95f4139d9e0ce6134b155501c9aaf4b
+ARG ULTRALYTICS_TAG_AMD64=8.4.243@sha256:09bcbac01b9ca0a9d91c22dab76c8fd6b1d60fbe2b877a31343c967d15d023ef
 
 # The app for the browser, which the server serves. It is the same on every platform, so it is
 # built once, on the building machine's own.

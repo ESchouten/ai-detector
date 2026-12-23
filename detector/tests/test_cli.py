@@ -456,12 +456,12 @@ def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
     [individual] = metadata["individuals"]
     assert (individual["name"], individual["candidates"]) == (None, [])
     sighting = tmp_path / "individuals" / "cow" / "sightings" / individual["sighting"]
+    # The tracker gives the cow her number from the second frame of the clip.
     record = json.loads((sighting / "sighting.json").read_text())
     assert record["label"] == "cow"
-    assert record["crops"] == len(record["outlines"]) == 2
+    assert record["crops"] == len(record["outlines"]) == 1
     assert sorted(path.name for path in sighting.iterdir()) == [
         "crop-1.jpg",
-        "crop-2.jpg",
         "sighting.json",
     ]
 

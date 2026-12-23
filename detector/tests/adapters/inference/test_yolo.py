@@ -193,18 +193,22 @@ def test_a_tracking_map_keeps_untracked_detections_on_the_first_frame_and_forget
     assert len(model.calls) == 1
     assert model.calls[0]["batch"] == 2
     assert model.calls[0]["classes"] == [0, 1]
-    assert initial["a"][0].boxes[0].track_id is None
-    first = initial["a"][0].boxes[1].track_id
-    other = initial["b"][0].boxes[1].track_id
+    # The tracker gives a cow its number from the second time it sees her.
+    assert [box.track_id for box in initial["a"][0].boxes] == [None, None]
+    seen = detector.detect({"a": (frame(1),), "b": (frame(1),)})
+    assert seen["a"][0].boxes[0].track_id is None
+    first = seen["a"][0].boxes[1].track_id
+    other = seen["b"][0].boxes[1].track_id
     assert first is not None and other is not None
     model.boxes = [[2, 2, 51, 51, 0.9, 0]]
     [back] = detector.detect({"b": (frame(5),)})["b"][0].boxes
     assert back.track_id == other
     model.boxes = []
-    for i in range(1, 13):
+    for i in range(2, 14):
         assert detector.detect({"a": (frame(i),)})["a"][0].boxes == ()
     model.boxes = [[2, 2, 51, 51, 0.9, 0]]
-    [new] = detector.detect({"a": (frame(13),)})["a"][0].boxes
+    detector.detect({"a": (frame(14),)})
+    [new] = detector.detect({"a": (frame(15),)})["a"][0].boxes
     assert new.track_id not in {None, first}
 
 
@@ -237,9 +241,10 @@ def test_mixed_segmentation_keeps_masks_for_identity_and_only_details_in_events(
                 publish_observation=lambda source, obs, _: live.append(obs),
                 followed=settings.followed,
             )
-            pipeline.process(SourceBatch({"pen": (frame(), frame(1))}))
+            pipeline.process(SourceBatch({"pen": (frame(),)}))
+            pipeline.process(SourceBatch({"pen": (frame(1),)}))
             [event] = pipeline.finish()
-    [latest] = live
+    latest = live[-1]
     (cow,) = [b for b in latest.boxes if b.label == "cow"]
     assert cow.track_id is not None
     assert cow.outline and min(x for x, _ in cow.outline) < 20
@@ -326,14 +331,13 @@ def test_real_onnx_tracking_keeps_independent_per_source_trackers_without_paddin
     prepared,
 ):
     path = tmp_path / "detector.onnx"
-    # Unsure enough for the tracker to wait for a second look.
-    write_detection_model(path, score=0.8)
+    write_detection_model(path)
     settings = YoloConfig(
         model=str(path), imgsz=64, confidence={"cow": 0.5}, tracking=True
     )
     onnx = OnnxConfig(provider="CPUExecutionProvider")
     models = (ModelRequirements(str(path), image_size=64, batch_size=2),)
-    seen = {"cow": pytest.approx(0.8)}
+    seen = {"cow": pytest.approx(0.9)}
     with (
         inference_runtime(onnx, models, "default", prepared) as runtime,
         open_detector(settings, ("0", "1"), runtime) as detector,
@@ -470,8 +474,9 @@ def test_real_onnx_yolo_batching_tracking_and_session_lifetime(
             second = detector.detect({"1": (later,)})
             assert set(first) == {"0", "1"}
             assert set(second) == {"1"}
+            # The tracker shows an object from the second frame it is seen in.
             seen = {"cow": pytest.approx(0.9)}
-            assert first["0"][0].confidence == seen
+            assert first["0"][0].confidence == ({} if tracking else seen)
             assert second["1"][0].confidence == seen
             assert second["1"][0].date == later.date
             assert second["1"][0].boxes[0].x1 == 10

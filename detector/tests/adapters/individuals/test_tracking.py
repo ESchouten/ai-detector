@@ -310,6 +310,17 @@ def test_a_lost_neighbours_number_that_comes_back_is_on_the_first(tmp_path):
     assert [called(identifier, 1), called(identifier, 2)] == ["233", "412"]
 
 
+def test_the_first_is_known_again_beside_the_number_that_moved(tmp_path):
+    register = register_of(tmp_path)
+    herd(register)
+    identifier = TrackIdentifier(register)
+    watch(identifier, 8, [(1, "412", PLACES[0]), (2, "233", PLACES[1])])
+    # She goes on under a new number, beside the one that was hers.
+    after = [(1, "233", PLACES[1]), (3, "412", PLACES[0])]
+    watch(identifier, range(8, 20), after)
+    assert [called(identifier, 1), called(identifier, 3)] == ["233", "412"]
+
+
 def test_a_number_can_move_again(tmp_path):
     register = register_of(tmp_path)
     herd(register)

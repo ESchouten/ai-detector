@@ -4,9 +4,9 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import { wordsFor } from '#lib/kinds/index.ts';
 	import { identityGuess } from '#lib/live-boxes.ts';
-	import { errorMessage } from '#lib/remote-calls.ts';
 	import {
 		getIdentityNames,
 		getIndividualKinds,
@@ -25,8 +25,7 @@
 	} = $props();
 	const listId = $props.id();
 	let name = $state('');
-	let saving = $state(false);
-	let message = $state('');
+	const saving = new Attempt();
 	// Asked whether it is the one it looks most like, until a person says no.
 	let declined = $state(false);
 	const asked = $derived(identity?.name === null ? identityGuess(identity) : undefined);
@@ -38,26 +37,20 @@
 	$effect(() => {
 		void identity;
 		name = '';
-		message = '';
+		saving.error = '';
 		declined = false;
 	});
 
 	/** Gives the individual a name, or takes it off with `null`. */
 	async function save(given: string | null, confirmed = false) {
 		if (!identity) return;
-		saving = true;
-		message = '';
 		const which = { kind: identity.kind, sightings: [identity.sighting] };
-		try {
+		await saving.run(async () => {
 			if (given === null) await unnameSightings(which);
 			else await nameSightings({ ...which, name: given, confirmed });
 			identity = null;
 			await refreshAll();
-		} catch (cause) {
-			message = errorMessage(cause, 'Could not save the name. Try again.');
-		} finally {
-			saving = false;
-		}
+		}, 'Could not save the name. Try again.');
 	}
 </script>
 
@@ -90,14 +83,16 @@
 				{#if guess}
 					<div class="flex flex-col gap-2">
 						<div class="flex gap-2">
-							<Button disabled={saving} onclick={() => save(guess, true)}>
-								{saving ? 'Saving…' : 'Yes'}
+							<Button disabled={saving.pending} onclick={() => save(guess, true)}>
+								{saving.pending ? 'Saving…' : 'Yes'}
 							</Button>
-							<Button variant="outline" disabled={saving} onclick={() => (declined = true)}>
+							<Button variant="outline" disabled={saving.pending} onclick={() => (declined = true)}>
 								No
 							</Button>
 						</div>
-						{#if message}<p role="alert" class="text-sm text-danger-foreground">{message}</p>{/if}
+						{#if saving.error}
+							<p role="alert" class="text-sm text-danger-foreground">{saving.error}</p>
+						{/if}
 					</div>
 				{:else}
 					<datalist id={listId}>
@@ -123,9 +118,16 @@
 								required
 								class="max-w-48"
 							/>
-							<Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+							<Button type="submit" disabled={saving.pending}>
+								{saving.pending ? 'Saving…' : 'Save'}
+							</Button>
 							{#if canRemove}
-								<Button type="button" variant="ghost" disabled={saving} onclick={() => save(null)}>
+								<Button
+									type="button"
+									variant="ghost"
+									disabled={saving.pending}
+									onclick={() => save(null)}
+								>
 									Remove name
 								</Button>
 							{/if}
@@ -145,7 +147,9 @@
 								{/each}
 							</div>
 						{/if}
-						{#if message}<p role="alert" class="text-sm text-danger-foreground">{message}</p>{/if}
+						{#if saving.error}
+							<p role="alert" class="text-sm text-danger-foreground">{saving.error}</p>
+						{/if}
 					</form>
 				{/if}
 			{/snippet}

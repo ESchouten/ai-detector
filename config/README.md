@@ -29,7 +29,7 @@ Everything is told once, under an ID, and used by that ID:
 | `recipients` | A bot and chat on Telegram, with its quiet hours | `exporters.telegram[].recipient` |
 | `ai_connections` | An AI model and how to reach it | `vlm[].connection`; a question without one waits |
 | `alarm` | The phone alarm's ntfy topic | `exporters.alarm: true` |
-| `detectors` | What each detector watches, looks for, asks and sends | |
+| `detectors` | What each detector watches, looks for, asks and sends, and the `kind` of individual its detections are about, such as `cow` | |
 | `individuals` | How the individuals of each kind are told apart, under the kind's ID, such as `cow` | |
 | `providers` | The systems that know individuals, such as Agrigate | |
 

@@ -1,14 +1,13 @@
 <script lang="ts">
 	import { HeartPulse } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
-	import * as v from 'valibot';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import SecretInput from './secret-input.svelte';
-	import { heartbeatInput } from '#lib/configuration.ts';
-	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
+	import { refresh } from '#lib/remote-calls.ts';
 	import { getHeartbeat, saveHeartbeat } from '#lib/remote/settings.remote.ts';
 
 	// An outside service notices when this computer stops: the detector calls it while it runs.
@@ -16,8 +15,7 @@
 	let editing = $state(false);
 	let url = $state('');
 	let interval = $state(60);
-	let pending = $state(false);
-	let error = $state('');
+	const saving = new Attempt();
 	const host = $derived.by(() => {
 		try {
 			return saved ? new URL(saved.url).host : '';
@@ -29,29 +27,16 @@
 	function edit() {
 		url = saved?.url ?? '';
 		interval = saved?.interval ?? 60;
-		error = '';
+		saving.error = '';
 		editing = true;
 	}
-	async function save(next: { url: string; interval: number } | null) {
-		// Check here as well: the server only answers a rejected request with "Bad Request".
-		const checked = v.safeParse(heartbeatInput, next);
-		if (!checked.success) {
-			error = checked.issues[0].message;
-			return;
-		}
-		pending = true;
-		error = '';
-		try {
-			await saveHeartbeat(checked.output);
+	const save = (next: { url: string; interval: number } | null) =>
+		saving.run(async () => {
+			await saveHeartbeat(next);
 			await refresh(getHeartbeat());
 			toast.success(next ? 'Heartbeat saved.' : 'Heartbeat turned off.');
 			editing = false;
-		} catch (cause) {
-			error = errorMessage(cause, 'The heartbeat could not be saved. Your changes are still here.');
-		} finally {
-			pending = false;
-		}
-	}
+		}, 'The heartbeat could not be saved. Your changes are still here.');
 </script>
 
 <section class="flex flex-col gap-3" aria-labelledby="heartbeat-title">
@@ -78,7 +63,7 @@
 						id="heartbeat-url"
 						name="address"
 						bind:value={url}
-						disabled={pending}
+						disabled={saving.pending}
 						required
 						placeholder="https://hc-ping.com/your-check-id"
 						aria-describedby="heartbeat-url-help"
@@ -96,24 +81,24 @@
 						max="86400"
 						step="1"
 						bind:value={interval}
-						disabled={pending}
+						disabled={saving.pending}
 						required
 					/>
 				</Field.Field>
-				{#if error}
+				{#if saving.error}
 					<Alert.Root variant="destructive">
 						<Alert.Title>Heartbeat needs attention</Alert.Title>
-						<Alert.Description>{error}</Alert.Description>
+						<Alert.Description>{saving.error}</Alert.Description>
 					</Alert.Root>
 				{/if}
 				<p class="text-sm text-muted-foreground">
 					Saving restarts monitoring for a moment so the detector picks up the change.
 				</p>
 				<div class="flex flex-wrap gap-3">
-					<Button type="submit" disabled={pending || !url.trim()}>
-						{pending ? 'Saving…' : 'Save heartbeat'}
+					<Button type="submit" disabled={saving.pending || !url.trim()}>
+						{saving.pending ? 'Saving…' : 'Save heartbeat'}
 					</Button>
-					<Button variant="outline" disabled={pending} onclick={() => (editing = false)}>
+					<Button variant="outline" disabled={saving.pending} onclick={() => (editing = false)}>
 						Cancel
 					</Button>
 				</div>
@@ -139,18 +124,18 @@
 					{/if}
 				</div>
 				<div class="flex flex-wrap gap-2">
-					<Button variant="outline" size="sm" disabled={pending} onclick={edit}>
+					<Button variant="outline" size="sm" disabled={saving.pending} onclick={edit}>
 						{saved ? 'Change' : 'Set up'}
 					</Button>
 					{#if saved}
-						<Button variant="ghost" size="sm" disabled={pending} onclick={() => save(null)}>
+						<Button variant="ghost" size="sm" disabled={saving.pending} onclick={() => save(null)}>
 							Turn off
 						</Button>
 					{/if}
 				</div>
 			</div>
-			{#if error}
-				<p role="alert" class="text-sm text-danger-foreground">{error}</p>
+			{#if saving.error}
+				<p role="alert" class="text-sm text-danger-foreground">{saving.error}</p>
 			{/if}
 		{/if}
 	</div>

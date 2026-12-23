@@ -66,6 +66,7 @@ def run(
     report_status=None,
     view=None,
     outside=None,
+    wording=None,
     prefer_tensorrt=False,
 ):
     worker = DetectorWorker(

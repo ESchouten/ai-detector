@@ -1,7 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { Check, LoaderCircle, Plug, Plus, Search } from '@lucide/svelte';
-	import * as v from 'valibot';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -9,13 +7,10 @@
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
 	import SecretInput from '#lib/components/secret-input.svelte';
 	import { plural, recentMoment } from '#lib/format.ts';
-	import {
-		AGRIGATE_ADDRESS,
-		providerInput,
-		type FoundProvider,
-		type ProviderPlace
-	} from '#lib/individuals.ts';
-	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { AGRIGATE_ADDRESS, type FoundProvider, type ProviderPlace } from '#lib/individuals.ts';
+	import { keepFresh } from '#lib/hooks/keep-fresh.ts';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
+	import { refresh } from '#lib/remote-calls.ts';
 	import {
 		findIdentityProviders,
 		getIdentityProvider,
@@ -33,8 +28,7 @@
 	let editing = $state(false);
 	let url = $state('');
 	let token = $state('');
-	let pending = $state(false);
-	let error = $state('');
+	const saving = new Attempt();
 	let marking = $state<{ place: ProviderPlace; camera: Camera }>();
 	// Agrigate on this computer or its network; undefined while it is looked for.
 	let found = $state<FoundProvider[]>();
@@ -47,21 +41,12 @@
 	});
 
 	// Who a place identified last changes all the time, so it is asked again while the page shows.
-	const REFRESH = 5000;
-	onMount(() => {
-		const timer = setInterval(() => {
-			if (editing || marking || pending || document.hidden) return;
-			void getIdentityProvider()
-				.refresh()
-				.catch(() => undefined);
-		}, REFRESH);
-		return () => clearInterval(timer);
-	});
+	keepFresh(5, () => (editing || marking || saving.pending ? [] : [getIdentityProvider()]));
 
 	function edit() {
 		url = saved?.url ?? AGRIGATE_ADDRESS;
 		token = saved?.token ?? '';
-		error = '';
+		saving.error = '';
 		editing = true;
 		void search();
 	}
@@ -76,24 +61,12 @@
 		if (!saved && url === AGRIGATE_ADDRESS && found.length === 1) url = found[0].url;
 	}
 	async function change(save: () => Promise<unknown>) {
-		pending = true;
-		error = '';
-		try {
+		await saving.run(async () => {
 			await save();
 			await refresh(getIdentityProvider());
 			editing = false;
-		} catch (cause) {
-			error = errorMessage(cause, 'Could not save settings.');
-		} finally {
-			pending = false;
-			marking = undefined;
-		}
-	}
-	function connect() {
-		// Check here as well: the server only answers a rejected request with "Bad Request".
-		const checked = v.safeParse(providerInput, { url, token });
-		if (checked.success) void change(() => saveIdentityProvider(checked.output));
-		else error = checked.issues[0].message;
+		}, 'Could not save settings.');
+		marking = undefined;
 	}
 </script>
 
@@ -113,13 +86,18 @@
 				class="flex flex-col gap-4"
 				onsubmit={(event) => {
 					event.preventDefault();
-					connect();
+					void change(() => saveIdentityProvider({ url, token }));
 				}}
 			>
 				<div class="flex flex-col gap-3">
 					<div class="flex flex-wrap items-center justify-between gap-3">
 						<h3 id="agrigate-found" class="text-sm font-medium">Agrigate on your network</h3>
-						<Button variant="outline" size="sm" disabled={!found || pending} onclick={search}>
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={!found || saving.pending}
+							onclick={search}
+						>
 							{#if !found}
 								<LoaderCircle data-icon="inline-start" class="animate-spin" aria-hidden="true" />
 							{:else}
@@ -133,7 +111,7 @@
 							value={url}
 							aria-labelledby="agrigate-found"
 							class="-mx-2 gap-0"
-							disabled={pending}
+							disabled={saving.pending}
 							onValueChange={(value) => (url = value)}
 						>
 							{#each found as service, index (service.url)}
@@ -162,21 +140,26 @@
 				</div>
 				<Field.Field>
 					<Field.Label for="agrigate-url">Agrigate address</Field.Label>
-					<Input id="agrigate-url" type="url" bind:value={url} disabled={pending} required />
+					<Input id="agrigate-url" type="url" bind:value={url} disabled={saving.pending} required />
 					<Field.Description>
 						Agrigate has to run on this computer or on one in the same network.
 					</Field.Description>
 				</Field.Field>
 				<Field.Field>
 					<Field.Label for="agrigate-token">Agrigate token</Field.Label>
-					<SecretInput id="agrigate-token" name="token" bind:value={token} disabled={pending} />
+					<SecretInput
+						id="agrigate-token"
+						name="token"
+						bind:value={token}
+						disabled={saving.pending}
+					/>
 					<Field.Description>Leave empty when Agrigate runs on this computer.</Field.Description>
 				</Field.Field>
 				<div class="flex flex-wrap gap-3">
-					<Button type="submit" disabled={pending || !url.trim()}>
-						{pending ? 'Saving…' : 'Save'}
+					<Button type="submit" disabled={saving.pending || !url.trim()}>
+						{saving.pending ? 'Saving…' : 'Save'}
 					</Button>
-					<Button variant="outline" disabled={pending} onclick={() => (editing = false)}>
+					<Button variant="outline" disabled={saving.pending} onclick={() => (editing = false)}>
 						Cancel
 					</Button>
 				</div>
@@ -206,14 +189,14 @@
 					{/if}
 				</div>
 				<div class="flex flex-wrap gap-2">
-					<Button variant="outline" size="sm" disabled={pending} onclick={edit}>
+					<Button variant="outline" size="sm" disabled={saving.pending} onclick={edit}>
 						{saved ? 'Change' : 'Set up'}
 					</Button>
 					{#if saved}
 						<Button
 							variant="ghost"
 							size="sm"
-							disabled={pending}
+							disabled={saving.pending}
 							onclick={() => change(() => saveIdentityProvider(null))}
 						>
 							Turn off
@@ -286,7 +269,7 @@
 									<Button
 										variant={enabled ? 'secondary' : 'outline'}
 										size="sm"
-										disabled={pending}
+										disabled={saving.pending}
 										onclick={() => (marking = { place, camera })}
 									>
 										{#if enabled}
@@ -305,8 +288,8 @@
 				<p class="text-sm text-muted-foreground">Agrigate knows no place yet.</p>
 			{/if}
 		{/if}
-		{#if error}
-			<p role="alert" class="text-sm text-danger-foreground">{error}</p>
+		{#if saving.error}
+			<p role="alert" class="text-sm text-danger-foreground">{saving.error}</p>
 		{/if}
 	</div>
 </section>
@@ -323,7 +306,7 @@
 			<PlaceExit
 				{camera}
 				{place}
-				saving={pending}
+				saving={saving.pending}
 				onDone={(exit) => change(() => savePlace({ camera: camera.id, place: place.name, exit }))}
 			/>
 		{/if}

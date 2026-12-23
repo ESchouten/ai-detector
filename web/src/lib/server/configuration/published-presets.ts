@@ -2,13 +2,13 @@ import { createHash } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import * as v from 'valibot';
-import { ConfigurationError } from '../../configuration.ts';
 import type {
 	DetectorConfig,
 	DetectorPreset,
 	IdentityPreset,
 	IndividualsConfig
 } from '../../schema.ts';
+import { UserError } from '../../user-error.ts';
 import { webLog } from '../web-log.ts';
 import { presetFromFile } from './preset-files.ts';
 
@@ -44,7 +44,7 @@ export async function publishedPresets(
 			try {
 				return [presetFromFile(name, await fetchJson(download_url, signal))];
 			} catch (error) {
-				if (!(error instanceof ConfigurationError)) throw error;
+				if (!(error instanceof UserError)) throw error;
 				webLog.warn(`Skipped a published preset this version cannot use. ${error.message}`);
 				return [];
 			}

@@ -1,8 +1,8 @@
 import { Api, GrammyError, HttpError } from 'grammy/web';
 import type { ChatAdministratorRights, InlineKeyboardMarkup } from 'grammy/types';
 import * as v from 'valibot';
-import { ConfigurationError } from '../configuration.ts';
 import type { TelegramDestination, TelegramRecipient } from '../telegram-pairing.ts';
+import { UserError } from '../user-error.ts';
 
 const chatSchema = v.object({
 	id: v.number(),
@@ -51,7 +51,7 @@ const updatesSchema = v.array(
 function result<T extends v.GenericSchema>(schema: T, value: unknown): v.InferOutput<T> {
 	const parsed = v.safeParse(schema, value);
 	if (!parsed.success)
-		throw new ConfigurationError('Telegram returned an unexpected reply. Please try again later.');
+		throw new UserError('Telegram returned an unexpected reply. Please try again later.');
 	return parsed.output;
 }
 
@@ -73,10 +73,8 @@ async function request<T>(operation: Promise<T>, signal?: AbortSignal): Promise<
 		if (cause instanceof GrammyError) throw apiError(cause);
 		if (cause instanceof HttpError) {
 			if (cause.error instanceof SyntaxError)
-				throw new ConfigurationError(
-					'Telegram returned an unexpected reply. Please try again later.'
-				);
-			throw new ConfigurationError(
+				throw new UserError('Telegram returned an unexpected reply. Please try again later.');
+			throw new UserError(
 				'Telegram could not be reached. Check this computer’s internet connection, then try again. Local monitoring can continue without alerts.'
 			);
 		}
@@ -84,16 +82,14 @@ async function request<T>(operation: Promise<T>, signal?: AbortSignal): Promise<
 	}
 }
 
-function apiError(error: GrammyError): ConfigurationError {
+function apiError(error: GrammyError): UserError {
 	if (error.error_code === 401 || (error.method === 'getMe' && error.error_code === 404))
-		return new ConfigurationError(
-			'This bot token is not valid. Copy the current token from BotFather.'
-		);
+		return new UserError('This bot token is not valid. Copy the current token from BotFather.');
 	if (error.error_code === 409)
-		return new ConfigurationError(
+		return new UserError(
 			'This bot is receiving messages in another application or has a webhook. Use a dedicated bot for AI Detector, or enter its chat ID manually.'
 		);
-	return new ConfigurationError(
+	return new UserError(
 		error.description ??
 			'Telegram could not complete this request. Check your bot token and try again.'
 	);
@@ -117,7 +113,7 @@ export async function assertTelegramPollingAvailable(token: string, signal?: Abo
 		await request(api(token, signal).getWebhookInfo(), signal)
 	);
 	if (webhook.url)
-		throw new ConfigurationError(
+		throw new UserError(
 			'This bot is connected to another application through a webhook. Its connection has not been changed. Use a dedicated bot for AI Detector, or enter its chat ID manually.'
 		);
 }

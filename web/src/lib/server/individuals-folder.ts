@@ -16,9 +16,11 @@ import {
 	type Sighting,
 	type SightingRead
 } from '../individuals.ts';
+import { UserError } from '../user-error.ts';
 import { checked, ContractError, readShared } from './contract.ts';
 import type { IndividualNameLookup } from './archive.ts';
 import { isMissingFile, writeJson } from './json-file.ts';
+import { serialQueue } from './serial.ts';
 
 /** How many pictures each named individual lists at first, and how many doubted names are asked about. */
 const PICTURES_SHOWN = 12;
@@ -49,8 +51,6 @@ export interface NamedSighting extends SightingFile {
 	confirmed: boolean;
 }
 
-export class SightingMissingError extends Error {}
-
 const compareNames = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 const days = (sightings: { seen: string }[]) =>
 	new Set(sightings.map(({ seen }) => seen.slice(0, 10))).size;
@@ -64,7 +64,7 @@ const days = (sightings: { seen: string }[]) =>
 export class IndividualsFolder {
 	readonly kind: string;
 	readonly directory: string;
-	#changes: Promise<unknown> = Promise.resolve();
+	readonly #enqueue = serialQueue();
 	/** What is listed of every sighting: a sighting never changes, and there can be thousands. */
 	#summaries = new Map<string, Pick<SightingFile, 'seen' | 'monochrome'>>();
 
@@ -293,7 +293,7 @@ export class IndividualsFolder {
 	}
 
 	#change<T>(update: (names: Names, ids: Set<string>) => T): Promise<T> {
-		const change = this.#changes.then(async () => {
+		return this.#enqueue(async () => {
 			const [names, ids] = await Promise.all([this.#names(), this.#sightingIds()]);
 			const result = update(names, ids);
 			const { own, provided, confirmed, unnamed, discarded } = names;
@@ -310,8 +310,6 @@ export class IndividualsFolder {
 			} satisfies NamesFile);
 			return result;
 		});
-		this.#changes = change.catch(() => undefined);
-		return change;
 	}
 
 	/**
@@ -321,7 +319,7 @@ export class IndividualsFolder {
 	name(sightings: string[], name: string, confirmed = false): Promise<string> {
 		return this.#change((names, ids) => {
 			if (!sightings.every((id) => ids.has(id)))
-				throw new SightingMissingError('A picture to name no longer exists. Reload the page.');
+				throw new UserError('A picture to name no longer exists. Reload the page.');
 			const others = [...names.given].filter(([id]) => !sightings.includes(id));
 			const spelled = others.map(([, given]) => given.name);
 			const chosen = canonicalName(name, spelled);

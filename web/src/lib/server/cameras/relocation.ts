@@ -61,13 +61,9 @@ export class CameraRelocation {
 	sample(now = Date.now()): Promise<void> {
 		if (this.busy) return Promise.resolve();
 		this.busy = true;
-		return this.look(now)
-			.catch((error) =>
-				this.watch.warn(/* @wc-ignore */ 'Could not follow cameras to a new address', error)
-			)
-			.finally(() => {
-				this.busy = false;
-			});
+		return this.look(now).finally(() => {
+			this.busy = false;
+		});
 	}
 
 	private async look(now: number): Promise<void> {

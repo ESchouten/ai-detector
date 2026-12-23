@@ -19,7 +19,7 @@
 		type TelegramDestination,
 		type TelegramPairingState
 	} from '#lib/telegram-pairing.ts';
-	import { errorMessage } from '#lib/remote-calls.ts';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import type { Recipient } from '#lib/schema.ts';
 	import TelegramBotHelp from './telegram-bot-help.svelte';
 
@@ -51,9 +51,8 @@
 	let manual = $state(false);
 	let pairingState = $state<TelegramPairingState>({ state: 'idle' });
 	let switching = $state(false);
-	let testing = $state(false);
+	const testing = new Attempt();
 	let testSent = $state(false);
-	let error = $state('');
 	const pairing = new TelegramPairing(
 		{
 			begin: beginTelegramPairing,
@@ -71,14 +70,14 @@
 		}
 	);
 	$effect(() => {
-		busy = disabled || testing || switching || pairingState.state === 'starting';
+		busy = disabled || testing.pending || switching || pairingState.state === 'starting';
 	});
 	onDestroy(() => void pairing.cancel());
 
 	function clearTest() {
 		received = false;
 		testSent = false;
-		error = '';
+		testing.error = '';
 	}
 	function tokenChanged() {
 		void pairing.cancel();
@@ -102,17 +101,12 @@
 		clearTest();
 		void pairing.start(token, destination);
 	}
-	async function sendTest() {
-		testing = true;
+	function sendTest() {
 		clearTest();
-		try {
+		return testing.run(async () => {
 			await testTelegram({ token, chat });
 			testSent = true;
-		} catch (cause) {
-			error = errorMessage(cause, 'The test could not be sent. Check your bot and recipient.');
-		} finally {
-			testing = false;
-		}
+		}, 'The test could not be sent. Check your bot and recipient.');
 	}
 </script>
 
@@ -289,7 +283,7 @@
 			disabled={busy}
 			onclick={sendTest}
 		>
-			{testing ? 'Sending test…' : 'Send test alert'}
+			{testing.pending ? 'Sending test…' : 'Send test alert'}
 		</Button>
 	{/if}
 	{#if testSent && !received}
@@ -305,10 +299,10 @@
 			Send test again
 		</Button>
 	{/if}
-	{#if error}
+	{#if testing.error}
 		<Alert.Root variant="destructive">
 			<Alert.Title>Alerts need attention</Alert.Title>
-			<Alert.Description>{error}</Alert.Description>
+			<Alert.Description>{testing.error}</Alert.Description>
 		</Alert.Root>
 	{/if}
 </div>

@@ -1,11 +1,7 @@
 import type * as v from 'valibot';
-import {
-	ConfigurationError,
-	newId,
-	normalizeDetector,
-	type detectorInput
-} from '../../configuration.ts';
+import { newId, normalizeDetector, type detectorInput } from '../../configuration.ts';
 import type { Config, DetectorPreset } from '../../schema.ts';
+import { UserError } from '../../user-error.ts';
 import { followedKind, withPresetTelegram } from './followed-presets.ts';
 
 /** `presets` give the Telegram settings of a detector that follows one. */
@@ -22,7 +18,7 @@ export function saveDetector(
 			([other, { name }]) => other !== id && name === detector.name
 		)
 	)
-		throw new ConfigurationError('A detector with this name already exists.');
+		throw new UserError('A detector with this name already exists.');
 	config.detectors[id] = withPresetTelegram(detector, presets);
 	return id;
 }
@@ -34,10 +30,9 @@ export function deleteDetector(config: Config, id: string): void {
 
 /** Refuses a detector that is gone, or that is not changed as the others are. */
 function savedDetector(config: Config, id: string): void {
-	if (!Object.hasOwn(config.detectors, id))
-		throw new ConfigurationError('This detector no longer exists.');
+	if (!Object.hasOwn(config.detectors, id)) throw new UserError('This detector no longer exists.');
 	if (followedKind(config, id))
-		throw new ConfigurationError(
+		throw new UserError(
 			'Identities follow individuals with this detector. Change it under Identities.'
 		);
 }

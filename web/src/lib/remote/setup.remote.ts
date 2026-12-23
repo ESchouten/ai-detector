@@ -1,6 +1,5 @@
 import { command, query } from '$app/server';
 import * as v from 'valibot';
-import { ConfigurationError } from '#lib/configuration.ts';
 import { KINDS } from '#lib/kinds/index.ts';
 import { configuration } from '#lib/server/configuration/index.ts';
 import {
@@ -9,8 +8,8 @@ import {
 	requireModels,
 	validPresets
 } from '#lib/server/configuration/presets.ts';
-import { configurationAction } from '#lib/server/configuration/request.ts';
 import { camerasDetecting, camerasRecognising } from '#lib/server/configuration/tasks.ts';
+import { UserError } from '#lib/user-error.ts';
 
 /** The preset of a task, unless this installation has none of that name. */
 async function presetOf({ preset, identity }: { preset: string; identity?: boolean }) {
@@ -46,21 +45,18 @@ export const saveTasks = command(
 			cameras: v.array(v.string())
 		})
 	),
-	(tasks) =>
-		configurationAction(async () => {
-			const config = await configuration.read();
-			const chosen = await Promise.all(
-				tasks.map(async ({ cameras, ...task }) => {
-					const preset = await presetOf(task);
-					if (!preset)
-						throw new ConfigurationError(
-							'This preset is no longer available. Choose another preset.'
-						);
-					if ('kind' in preset && cameras.length && !camerasRecognising(config, preset.kind).length)
-						await requireModels(preset);
-					return { preset, cameras };
-				})
-			);
-			await configuration.saveTasks(chosen);
-		})
+	async (tasks) => {
+		const config = await configuration.read();
+		const chosen = await Promise.all(
+			tasks.map(async ({ cameras, ...task }) => {
+				const preset = await presetOf(task);
+				if (!preset)
+					throw new UserError('This preset is no longer available. Choose another preset.');
+				if ('kind' in preset && cameras.length && !camerasRecognising(config, preset.kind).length)
+					await requireModels(preset);
+				return { preset, cameras };
+			})
+		);
+		await configuration.saveTasks(chosen);
+	}
 );

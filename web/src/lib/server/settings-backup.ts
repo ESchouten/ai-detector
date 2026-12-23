@@ -1,5 +1,5 @@
 import { strFromU8, unzipSync } from 'fflate';
-import { ConfigurationError } from '../configuration.ts';
+import { UserError } from '../user-error.ts';
 import type { ConfigurationStore } from './configuration/store.ts';
 import { fromVersion10, isVersion10 } from './configuration/version-1-0.ts';
 import { zipDownload } from './zip-download.ts';
@@ -43,7 +43,7 @@ export function settingsInBackup(backup: Uint8Array): unknown {
 		config = JSON.parse(strFromU8(files['config.json']));
 		if ('app.json' in files) app = JSON.parse(strFromU8(files['app.json']));
 	} catch (cause) {
-		throw new ConfigurationError('This file is not a settings backup of AI Detector.', { cause });
+		throw new UserError('This file is not a settings backup of AI Detector.', { cause });
 	}
 	return isVersion10({ config, app }) ? fromVersion10({ config, app }) : config;
 }

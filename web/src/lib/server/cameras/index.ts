@@ -6,7 +6,6 @@ import { CameraChecks } from './checks.ts';
 import { cameraSoftwareMissing, cameraStream } from './connection.ts';
 
 export { discoverCameras, resolveCameraStream } from './discovery.ts';
-export { CameraConnectionError } from './connection.ts';
 
 export const cameraChecks = new CameraChecks(path.join(DATA_DIRECTORY, '.camera-checks'));
 

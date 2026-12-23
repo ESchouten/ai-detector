@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { badgeHue } from '#lib/badge-colors.ts';
 	import { axisTicks, watchedTime, type WatchState } from '#lib/camera-history.ts';
 	import FilterChips from '#lib/components/filter-chips.svelte';
 	import { categoryName, detectionKey, type Detection } from '#lib/detections.ts';
 	import { percent, timeOfDay, weekday } from '#lib/format.ts';
+	import { keepFresh } from '#lib/hooks/keep-fresh.ts';
 	import { getCameraHistory } from '#lib/remote/camera.remote.ts';
 	import { getRecordingPresets } from '#lib/remote/detections.remote.ts';
 	import RecordingViewer from '#lib/components/recording-viewer.svelte';
@@ -14,10 +14,7 @@
 	let hours = $state<1 | 24 | 168>(24);
 	const colorSeeds = await getRecordingPresets();
 	const history = $derived(await getCameraHistory(hours));
-	onMount(() => {
-		const timer = setInterval(() => void getCameraHistory(hours).refresh(), 60000);
-		return () => clearInterval(timer);
-	});
+	keepFresh(60, () => [getCameraHistory(hours)]);
 
 	const from = $derived(Date.parse(history.from));
 	const span = $derived(Date.parse(history.to) - from);

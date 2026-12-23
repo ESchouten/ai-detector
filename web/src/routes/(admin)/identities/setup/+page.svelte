@@ -13,8 +13,8 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import { wordsFor } from '#lib/kinds/index.ts';
-	import { errorMessage } from '#lib/remote-calls.ts';
 	import type { Watched } from '#lib/schema.ts';
 	import {
 		getIdentityPresets,
@@ -51,8 +51,7 @@
 		const own = presets.find((preset) => preset.kind === kind?.id && preset.followed);
 		choose((own ?? (presets.length === 1 ? presets[0] : undefined))?.id ?? '');
 	});
-	let pending = $state(false);
-	let error = $state('');
+	const saving = new Attempt();
 	const chosen = $derived(choice.presets.find(({ id }) => id === preset));
 	const modeChoices = $derived([
 		{ value: '', label: 'Default' },
@@ -63,19 +62,12 @@
 		label: kind?.followed ? kind.name : 'Identities'
 	});
 
-	async function save(change: () => Promise<unknown>) {
-		pending = true;
-		error = '';
-		try {
+	const save = (change: () => Promise<unknown>) =>
+		saving.run(async () => {
 			await change();
 			await refreshAll();
 			await goto(back.href);
-		} catch (cause) {
-			error = errorMessage(cause, 'Could not save settings.');
-		} finally {
-			pending = false;
-		}
-	}
+		}, 'Could not save settings.');
 </script>
 
 <section class="page-narrow">
@@ -110,7 +102,7 @@
 				<RadioGroup.Root
 					value={preset}
 					onValueChange={choose}
-					disabled={pending}
+					disabled={saving.pending}
 					aria-label="Preset"
 					class="grid gap-3 sm:grid-cols-2"
 				>
@@ -137,7 +129,7 @@
 								options={modeChoices}
 								value={mode}
 								onChange={(value) => (mode = value)}
-								disabled={pending}
+								disabled={saving.pending}
 							/>
 						</div>
 					{/if}
@@ -151,14 +143,14 @@
 								themselves, at start and once a day.
 							</p>
 						</div>
-						<Switch id="identity-auto-update" bind:checked={autoUpdate} disabled={pending} />
+						<Switch id="identity-auto-update" bind:checked={autoUpdate} disabled={saving.pending} />
 					</div>
 				</div>
 			{/if}
 		</Field.Set>
 		{#if chosen?.cameras}
 			{#if choice.cameras.length}
-				<CameraSelection cameras={choice.cameras} bind:watched disabled={pending} />
+				<CameraSelection cameras={choice.cameras} bind:watched disabled={saving.pending} />
 			{:else}
 				<Alert.Root>
 					<Alert.Title>Add a camera first</Alert.Title>
@@ -172,18 +164,18 @@
 				</Alert.Root>
 			{/if}
 		{/if}
-		{#if error}
-			<p role="alert" class="text-sm text-danger-foreground">{error}</p>
+		{#if saving.error}
+			<p role="alert" class="text-sm text-danger-foreground">{saving.error}</p>
 		{/if}
 		<div class="flex flex-wrap gap-3">
 			<Button
 				type="submit"
-				disabled={pending || !chosen || (chosen.cameras && !Object.keys(watched).length)}
+				disabled={saving.pending || !chosen || (chosen.cameras && !Object.keys(watched).length)}
 			>
-				{pending ? 'Saving…' : 'Save'}
+				{saving.pending ? 'Saving…' : 'Save'}
 			</Button>
 
-			<Button variant="outline" href={back.href} disabled={pending}>Cancel</Button>
+			<Button variant="outline" href={back.href} disabled={saving.pending}>Cancel</Button>
 		</div>
 		{#if kind?.followed}
 			<ConfirmRemove
@@ -192,7 +184,7 @@
 				description="Individuals are no longer followed or named. The names and pictures you have, and the connection to an identity provider, are kept."
 				keep="Keep identities on"
 				confirm="Turn off"
-				disabled={pending}
+				disabled={saving.pending}
 				onConfirm={() => save(() => turnOffIdentity(kind.id))}
 			/>
 		{/if}

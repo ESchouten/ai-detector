@@ -1,12 +1,12 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import QRCode from 'qrcode';
-import { ConfigurationError } from '../configuration.ts';
 import type {
 	TelegramDestination,
 	TelegramPairingPoll,
 	TelegramPairingSession,
 	TelegramRecipient
 } from '../telegram-pairing.ts';
+import { UserError } from '../user-error.ts';
 import {
 	assertTelegramPollingAvailable,
 	getTelegramBot,
@@ -122,7 +122,7 @@ export class TelegramPairings {
 
 	async poll(id: string): Promise<TelegramPairingPoll> {
 		const session = this.sessions.get(id);
-		if (!session) throw new ConfigurationError(expired());
+		if (!session) throw new UserError(expired());
 		this.assertActive(session);
 		if (session.confirmed) return this.state(session);
 		session.polling ??= this.receive(session).finally(() => {
@@ -215,7 +215,7 @@ export class TelegramPairings {
 
 	private assertAvailable(token: string): void {
 		if (this.busy(token))
-			throw new ConfigurationError(
+			throw new UserError(
 				'This bot already has a connection in progress. Finish or cancel it before starting another.'
 			);
 	}
@@ -240,7 +240,7 @@ export class TelegramPairings {
 
 	private end(session: Session, message: string): void {
 		clearTimeout(session.timer);
-		session.controller.abort(new ConfigurationError(message));
+		session.controller.abort(new UserError(message));
 		// An aborted request still owns the token until it has actually settled.
 		if (!session.starting && !session.polling) this.sessions.delete(session.id);
 	}

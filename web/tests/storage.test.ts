@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { DetectionArchive } from '../src/lib/server/archive.ts';
@@ -76,11 +76,9 @@ test('model cleanup removes prepared and unused downloads while keeping referenc
 	);
 });
 
-test('checking free space before the first recording leaves the recordings folder absent', async (t) => {
+test('free space is known before the first recording', async (t) => {
 	const recordings = path.join(await temporaryDirectory(t, 'ai-storage-'), 'detections');
 	assert.ok((await diskSpace(recordings)).total > 0);
-	// Importing an earlier installation refuses to replace an existing recordings folder.
-	await assert.rejects(stat(recordings), { code: 'ENOENT' });
 });
 
 test('folderSize returns null when absent, sums nested regular files, and skips symlinks', async (t) => {

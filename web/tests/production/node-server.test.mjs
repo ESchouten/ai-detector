@@ -315,7 +315,7 @@ test('a downloaded backup sets up a new installation, which stays stopped', asyn
 });
 
 test(
-	'production detector setup discovers the bundled preset files',
+	'the detector editor offers the bundled presets, and setup what they are for',
 	{ timeout: 20000 },
 	async (t) => {
 		const { directory, base } = await startServer(t);
@@ -323,12 +323,17 @@ test(
 			path.join(directory, 'config.json'),
 			oneCamera('Barn', 'rtsp://camera.example.test/live')
 		);
-		const response = await send(`${base}/setup?step=detectors`);
-		assert.equal(response.status, 200);
-		const html = await response.text();
-		for (const name of ['Calving Catcher', 'Cow Catcher', 'General'])
-			assert.ok(html.includes(name), `Bundled preset ${name} should be available`);
-		assert.ok(html.includes('Choose a preset'));
+		const shown = async (page) => {
+			const response = await send(base + page);
+			assert.equal(response.status, 200);
+			return response.text();
+		};
+		const editor = await shown('/detectors/add');
+		for (const text of ['Choose a preset', 'Calving Catcher', 'Cow Catcher', 'General'])
+			assert.ok(editor.includes(text), `The editor should offer ${text}`);
+		const setup = await shown('/setup?step=detectors');
+		for (const text of ['Heat', 'Calving', 'Recognise cows', 'Detect something else'])
+			assert.ok(setup.includes(text), `Setup should offer ${text}`);
 	}
 );
 
@@ -461,7 +466,7 @@ for (const deployment of ['local HTTP', 'LAN HTTP', 'HTTPS proxy']) {
 			const saved = await command(base, 'saveCamera', { ...cameraInput, checkId }, headers);
 			assert.equal(saved.status, 200, await saved.clone().text());
 			const camera = returned(await saved.json());
-			const detectorPage = await send(`${base}/setup?step=detectors`, {
+			const detectorPage = await send(`${base}/detectors/add`, {
 				headers: browserHeaders
 			});
 			assert.equal(detectorPage.status, 200);

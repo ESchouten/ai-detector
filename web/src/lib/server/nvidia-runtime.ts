@@ -5,8 +5,8 @@ import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { Config } from '../schema.ts';
+import { UserError } from '../user-error.ts';
 import { readJson, writeJson } from './json-file.ts';
-import { SetupError } from './setup-error.ts';
 
 const execute = promisify(execFile);
 /** The first driver branch that runs CUDA 13. */
@@ -88,14 +88,14 @@ export async function discoverNvidia(signal: AbortSignal): Promise<NvidiaDevice 
 export async function prepareNvidiaRuntime(options: Preparation): Promise<DetectorCommand> {
 	const { bundleDirectory, dataDirectory, device, signal, run, report } = options;
 	if (device.driver < OLDEST_DRIVER) {
-		throw new SetupError(
+		throw new UserError(
 			'Update the NVIDIA graphics driver, then try again to enable GPU acceleration.',
-			NVIDIA_DRIVER_HELP
+			{ helpUrl: NVIDIA_DRIVER_HELP }
 		);
 	}
 	const manifest = await readJson<{ python: string }>(path.join(bundleDirectory, 'runtime.json'));
 	if (!manifest)
-		throw new SetupError('The NVIDIA runtime files are missing. Reinstall AI Detector.');
+		throw new UserError('The NVIDIA runtime files are missing. Reinstall AI Detector.');
 	const lock = path.join(bundleDirectory, 'pylock.cuda.toml');
 	const identity = createHash('sha256')
 		.update(manifest.python)

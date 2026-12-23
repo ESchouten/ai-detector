@@ -1,9 +1,9 @@
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { dev } from '$app/env';
-import { ConfigurationError } from '../../configuration.ts';
 import type { DetectorPreset, IdentityPreset } from '../../schema.ts';
 import { preview } from '../../version.ts';
+import { UserError } from '../../user-error.ts';
 import { DATA_DIRECTORY } from '../application-paths.ts';
 import { webLog } from '../web-log.ts';
 import { newerIdentities, newerPresets } from './followed-presets.ts';
@@ -63,7 +63,7 @@ export async function validPresets<T>(read: () => Promise<T[]>): Promise<T[]> {
 	try {
 		return await read();
 	} catch (cause) {
-		if (!(cause instanceof ConfigurationError)) throw cause;
+		if (!(cause instanceof UserError)) throw cause;
 		return [];
 	}
 }
@@ -112,9 +112,7 @@ export async function requireModels(
 	preset: Pick<IdentityPreset, 'individuals' | 'detector'>
 ): Promise<void> {
 	if (!(await identityAvailable(preset, AbortSignal.timeout(10_000), DATA_DIRECTORY)))
-		throw new ConfigurationError(
-			'The models of this preset cannot be downloaded now. Try again later.'
-		);
+		throw new UserError('The models of this preset cannot be downloaded now. Try again later.');
 }
 
 /** Before monitoring starts, and once a day while the application runs. */

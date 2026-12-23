@@ -1,5 +1,5 @@
-import { ConfigurationError } from '../configuration.ts';
 import { phoneAlarmUrl } from '../phone-alarm.ts';
+import { UserError } from '../user-error.ts';
 
 async function publish(topic: string, text: string, priority: 'urgent' | 'default') {
 	const tags = priority === 'urgent' ? 'rotating_light' : 'video_camera';
@@ -12,14 +12,10 @@ async function publish(topic: string, text: string, priority: 'urgent' | 'defaul
 			signal: AbortSignal.timeout(15_000)
 		});
 	} catch {
-		throw new ConfigurationError(
-			'Could not reach ntfy. Check the internet connection of this computer.'
-		);
+		throw new UserError('Could not reach ntfy. Check the internet connection of this computer.');
 	}
 	if (!response.ok)
-		throw new ConfigurationError(
-			`The ntfy server did not accept the message (status ${response.status}).`
-		);
+		throw new UserError(`The ntfy server did not accept the message (status ${response.status}).`);
 }
 
 /** Rings the phone like a detection does, so the person can hear whether it wakes them. */

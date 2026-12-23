@@ -4,7 +4,7 @@ The interface of AI Detector: setup, cameras, detectors, recordings and settings
 
 ## Using the application
 
-There are three main pages, **Recordings**, **Cameras** and **Detectors**; everything else is under **Settings**. The monitoring state is always visible and opens a status page.
+There are four main pages, **Recordings**, **Cameras**, **Detectors** and **Identities**; everything else is under **Settings**. The monitoring state is always visible and opens a status page.
 
 ### Monitoring
 
@@ -46,7 +46,7 @@ A detector watches the whole picture of each of its cameras. **Whole picture** o
 
 ### Telegram alerts
 
-**Connect Telegram** opens inside the detector editor. Paste a BotFather token once, choose **My phone**, **A group** or **A channel**, and confirm the test alert in that chat. Recipients belong to detectors, so one bot can send different detectors' alerts to different chats.
+**Connect Telegram** is in setup, in the detector editor and under **Settings → Alerts**. Paste a BotFather token once, choose **My phone**, **A group** or **A channel**, and confirm the test alert in that chat. Recipients belong to detectors, so one bot can send different detectors' alerts to different chats.
 
 - Alerts carry 👍 and 👎 buttons that save a review; the thumb you press stays coloured on that alert. The application must be running for this, and the bot must be used by this installation only.
 - **Quiet hours** on a recipient make alerts between two times of day arrive without sound, for example at night. They still arrive.
@@ -54,7 +54,7 @@ A detector watches the whole picture of each of its cameras. **Whole picture** o
 
 ### Phone alarm
 
-**Connect ntfy** under **Settings → Alerts**, or in the detector editor, makes a detection ring your phone loudly, also at night, with a picture of what the detector saw. It uses the free ntfy app and needs no account: install ntfy, subscribe to the name the application shows, confirm the test alarm and choose the detectors that ring it. It works beside Telegram alerts or without them.
+**Connect ntfy**, in the same places, makes a detection ring your phone loudly, also at night, with a picture of what the detector saw. It uses the free ntfy app and needs no account: install ntfy, subscribe to the name the application shows, confirm the test alarm and choose the detectors that ring it. It works beside Telegram alerts or without them.
 
 - There is one alarm per installation. Every phone subscribed to its name rings, so keep the name to yourself.
 - On Android the alarm can ring through Do Not Disturb and keep ringing until you look; the steps are shown while connecting. An iPhone shows the alarm but stays silent in silent mode.

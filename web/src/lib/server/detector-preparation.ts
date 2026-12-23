@@ -5,6 +5,7 @@ import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import type { AiConnection, Config } from '../schema.ts';
+import { UserError } from '../user-error.ts';
 import { writeJson } from './json-file.ts';
 import { type DetectorLog, sanitizeTextForLogs as redact } from './logs.ts';
 import {
@@ -13,7 +14,6 @@ import {
 	prepareNvidiaRuntime,
 	type DetectorCommand
 } from './nvidia-runtime.ts';
-import { SetupError } from './setup-error.ts';
 
 export interface DetectorOptions {
 	executable: string;
@@ -78,9 +78,9 @@ export class DetectorPreparation {
 					});
 				} catch (error) {
 					signal.throwIfAborted();
-					if (error instanceof SetupError && error.helpUrl) throw error;
+					if (error instanceof UserError && error.helpUrl) throw error;
 					this.log.append(`\nNVIDIA preparation failed: ${String(error)}\n`);
-					throw new SetupError(
+					throw new UserError(
 						'NVIDIA acceleration could not be prepared. Check your internet connection and graphics driver, then try again. Details are available below.'
 					);
 				}
@@ -133,14 +133,14 @@ export class DetectorPreparation {
 				if (signal?.aborted) reject(signal.reason);
 				else if (startError)
 					reject(
-						new SetupError(
+						new UserError(
 							'Could not open the detector. Extract the complete download and keep its files together.'
 						)
 					);
 				else if (code === 0) resolve(output);
 				else
 					reject(
-						new SetupError(
+						new UserError(
 							redact(output.trim()) || 'The detector check did not finish. Please try again.'
 						)
 					);

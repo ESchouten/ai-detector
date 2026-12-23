@@ -11,6 +11,7 @@
 	import SetupDetection from '#lib/components/setup-detection.svelte';
 	import SetupFinish from '#lib/components/setup-finish.svelte';
 	import SetupSteps from '#lib/components/setup-steps.svelte';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import { getCameras } from '#lib/remote/camera.remote.ts';
 	import { getDetectors } from '#lib/remote/detector.remote.ts';
 	import { setupStep } from '#lib/setup.ts';
@@ -21,7 +22,7 @@
 	);
 	// Without a camera its form opens directly; later visits show the saved ones.
 	let addingCamera = $state(untrack(() => cameras.length === 0));
-	let saving = $state(false);
+	const saving = new Attempt();
 
 	const headings = {
 		cameras: {
@@ -54,7 +55,7 @@
 <svelte:head><title>Set up · AI Detector</title></svelte:head>
 
 <section class="mx-auto flex w-full max-w-3xl flex-col gap-8">
-	<SetupSteps current={step} hasCameras={cameras.length > 0} disabled={saving} />
+	<SetupSteps current={step} hasCameras={cameras.length > 0} disabled={saving.pending} />
 
 	<header class="flex flex-col gap-2">
 		<h1 class="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
@@ -102,7 +103,7 @@
 			</div>
 		{/if}
 	{:else if step === 'detectors'}
-		<SetupDetection bind:pending={saving} onDone={() => show('finish')} />
+		<SetupDetection {saving} onDone={() => show('finish')} />
 	{:else}
 		<SetupFinish />
 	{/if}

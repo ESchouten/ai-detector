@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { ConfigurationError } from '../src/lib/configuration.ts';
 import type { TelegramDestination } from '../src/lib/telegram-pairing.ts';
 import { TelegramPairings } from '../src/lib/server/telegram-pairing.ts';
 import { confirmation, start, telegramApi } from './support/telegram.ts';
+import { UserError } from '../src/lib/user-error.ts';
 
 function fixture(t: TestContext) {
 	const api = telegramApi(t);
@@ -305,7 +305,7 @@ test('malformed Telegram method results produce plain retry feedback, not schema
 	const f = fixture(t);
 	const valid = f.replies.getMe;
 	f.replies.getMe = () => ({ is_bot: true, first_name: 'Farm', username: '../bad?token=secret' });
-	await assert.rejects(f.begin(), ConfigurationError);
+	await assert.rejects(f.begin(), UserError);
 	f.replies.getMe = valid;
 	const pairing = await f.begin();
 	for (const invalid of [

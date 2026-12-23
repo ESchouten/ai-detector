@@ -19,9 +19,9 @@ import { cameraUsername, checkCameraPicture, checkConnection } from '../src/lib/
 import {
 	cameraAddress,
 	cameraStream,
-	CameraConnectionError,
 	connectionFailure
 } from '../src/lib/server/cameras/connection.ts';
+import { UserError } from '../src/lib/user-error.ts';
 import {
 	camerasAt,
 	discoveredCameras,
@@ -263,7 +263,7 @@ test(
 		]);
 		const handshakeCount = requests.length;
 		const resolvedFirst = await resolveCameraStream({ ...input, streamUri: first.source });
-		await assert.rejects(cache.check(resolvedFirst.source, ffmpeg), CameraConnectionError);
+		await assert.rejects(cache.check(resolvedFirst.source, ffmpeg), UserError);
 		assert.equal(requests.length, handshakeCount, 'the check uses the resolved stream directly');
 		assert.deepEqual(await readdir(path.join(dir, 'checks')), []);
 

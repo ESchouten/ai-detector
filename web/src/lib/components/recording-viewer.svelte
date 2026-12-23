@@ -34,11 +34,10 @@
 		colorSeeds,
 		onReview,
 		onRemove
-
-		/** Key of the open recording, or null when closed. */
 	}: {
 		showRejectionSource?: boolean;
 		entries: Detection[];
+		/** Key of the open recording, or null when closed. */
 		selected: string | null;
 		colorSeeds: Record<string, string>;
 		onReview: (entry: Detection) => void;

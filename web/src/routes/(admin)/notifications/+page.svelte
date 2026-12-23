@@ -7,8 +7,9 @@
 	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import LinkRows from '#lib/components/link-rows.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import { getAlarm, getRecipients, saveAlarmOutages } from '#lib/remote/alerts.remote.ts';
-	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { refresh } from '#lib/remote-calls.ts';
 	import { getDetectors } from '#lib/remote/detector.remote.ts';
 	import { alertsTo } from '#lib/configuration.ts';
 	const [detectors, recipients, alarm] = $derived(
@@ -16,23 +17,17 @@
 	);
 	const names = (detectors: { name: string }[]) => detectors.map(({ name }) => name).join(', ');
 	const ringing = $derived(names(detectors.filter(({ exporters }) => exporters.alarm)));
-	let savingAlarmOutages = $state<boolean | null>(null);
-	let notificationError = $state('');
+	const saving = new Attempt();
+	/** What the switch shows until that is saved. */
+	let chosen = $state<boolean>();
 
-	async function setAlarmOutages(enabled: boolean) {
-		savingAlarmOutages = enabled;
-		notificationError = '';
-		try {
+	async function setOutages(enabled: boolean) {
+		chosen = enabled;
+		await saving.run(async () => {
 			await saveAlarmOutages(enabled);
 			await refresh(getAlarm());
-		} catch (cause) {
-			notificationError = errorMessage(
-				cause,
-				'Camera notifications could not be saved. Try again.'
-			);
-		} finally {
-			savingAlarmOutages = null;
-		}
+		}, 'Camera notifications could not be saved. Try again.');
+		chosen = undefined;
 	}
 </script>
 
@@ -117,7 +112,7 @@
 	{/if}
 	{#if alarm.saved}
 		<Field.Group class="panel gap-4 p-4">
-			<Field.Field orientation="horizontal" data-disabled={savingAlarmOutages !== null}>
+			<Field.Field orientation="horizontal" data-disabled={saving.pending}>
 				<Field.Content>
 					<Field.Label for="camera-offline-alarm">Camera offline</Field.Label>
 					<Field.Description id="camera-offline-alarm-help">
@@ -127,14 +122,14 @@
 				</Field.Content>
 				<Switch
 					id="camera-offline-alarm"
-					checked={savingAlarmOutages ?? alarm.outages}
-					onCheckedChange={setAlarmOutages}
-					disabled={savingAlarmOutages !== null}
+					checked={chosen ?? alarm.outages}
+					onCheckedChange={setOutages}
+					disabled={saving.pending}
 					aria-describedby="camera-offline-alarm-help"
 				/>
 			</Field.Field>
-			{#if notificationError}
-				<p role="alert" class="text-sm text-danger-foreground">{notificationError}</p>
+			{#if saving.error}
+				<p role="alert" class="text-sm text-danger-foreground">{saving.error}</p>
 			{/if}
 		</Field.Group>
 	{/if}

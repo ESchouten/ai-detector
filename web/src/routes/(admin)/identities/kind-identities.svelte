@@ -4,6 +4,7 @@
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import CameraPicture from '#lib/components/camera-picture.svelte';
 	import FilterChips from '#lib/components/filter-chips.svelte';
+	import IdentityProvider from '#lib/components/identity-provider.svelte';
 	import LiveNaming from '#lib/components/live-naming.svelte';
 	import { plural } from '#lib/format.ts';
 	import { keepFresh } from '#lib/hooks/keep-fresh.ts';
@@ -16,7 +17,6 @@
 		getIdentityProvider,
 		getSeenAcross
 	} from '#lib/remote/identities.remote.ts';
-	import IdentityProvider from './identity-provider.svelte';
 	import NameReaders from './name-readers.svelte';
 	import NamedIdentities from './named-identities.svelte';
 	import SuspectNames from './suspect-names.svelte';

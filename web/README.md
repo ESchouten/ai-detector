@@ -49,6 +49,7 @@ A detector watches the whole picture of each of its cameras. **Whole picture** o
 **Connect Telegram** is in setup, in the detector editor and under **Settings → Alerts**. Paste a BotFather token once, choose **My phone**, **A group** or **A channel**, and confirm the test alert in that chat. Recipients belong to detectors, so one bot can send different detectors' alerts to different chats.
 
 - Alerts carry 👍 and 👎 buttons that save a review; the thumb you press stays coloured on that alert. The application must be running for this, and the bot must be used by this installation only.
+- The first recipient gets the alerts of every detector. Which detectors alert a recipient can be changed under **Settings → Alerts**, and is asked when you connect another one.
 - **Quiet hours** on a recipient make alerts between two times of day arrive without sound, for example at night. They still arrive.
 - **Enter chat ID manually** is for a bot that another application also reads. Setup never removes another application's webhook.
 

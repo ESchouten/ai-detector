@@ -20,7 +20,13 @@
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import Pill from '#lib/components/pill.svelte';
-	import { categoryName, detectionKey, recordingVerdict, type Detection } from '#lib/detections.ts';
+	import {
+		categoryOf,
+		detectionKey,
+		recordingVerdict,
+		type Categories,
+		type Detection
+	} from '#lib/detections.ts';
 	import { clipLength, dayHeading, percent, timeOfDay } from '#lib/format.ts';
 	import { removeDetection } from '#lib/remote/detections.remote.ts';
 	import RecordingIndividuals from './recording-individuals.svelte';
@@ -31,7 +37,7 @@
 		showRejectionSource = false,
 		entries,
 		selected = $bindable(),
-		colorSeeds,
+		categories,
 		onReview,
 		onRemove
 	}: {
@@ -39,7 +45,7 @@
 		entries: Detection[];
 		/** Key of the open recording, or null when closed. */
 		selected: string | null;
-		colorSeeds: Record<string, string>;
+		categories: Categories;
 		onReview: (entry: Detection) => void;
 		onRemove: (entry: Detection) => void;
 	} = $props();
@@ -102,9 +108,8 @@
 					<span class="tabular-nums">
 						{dayHeading(entry.timestamp.slice(0, 10))}, {timeOfDay(entry.start)}
 					</span>
-					<Pill tone="category" seed={colorSeeds[entry.type] ?? entry.type}>
-						{categoryName(entry.type)}
-					</Pill>
+					{const category = $derived(categoryOf(categories, entry.type))}
+					<Pill tone="category" seed={category.seed}>{category.name}</Pill>
 					{#if verdict?.failure}<Pill tone="warn">AI check failed</Pill>{/if}
 				</Dialog.Title>
 				<Dialog.Description>

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { recordingPresets, recordingVerdict } from '../src/lib/detections.ts';
+import { categoryOf, recordingCategories, recordingVerdict } from '../src/lib/detections.ts';
 import { settings } from './support/configuration.ts';
 
-test('recordings use their preset color without guessing when different presets share a folder', () => {
+test('a category is called as its detector, in the colour of its preset, unless others share it', () => {
 	const cameras = { gate: { source: 'camera-1' } };
-	const detector = (id: string, directories: (string | undefined)[]) => ({
-		name: id,
+	const detector = (id: string, name: string, directories: (string | undefined)[]) => ({
+		name,
 		cameras: { gate: {} },
 		preset: { id, version: 'version' },
 		exporters: { disk: directories.map((directory) => ({ directory })) }
@@ -14,15 +14,19 @@ test('recordings use their preset color without guessing when different presets 
 	const config = settings({
 		cameras,
 		detectors: {
-			'detector-1': detector('people', ['visitors', 'shared']),
-			'detector-2': detector('vehicles', ['deliveries', 'shared', undefined])
+			'detector-1': detector('people', 'Bezoek', ['visitors', 'shared']),
+			'detector-2': detector('vehicles', 'Trucks', ['deliveries', 'shared', undefined]),
+			'detector-3': detector('vehicles', 'Vans', ['deliveries'])
 		}
 	});
-	assert.deepEqual(recordingPresets(config), {
-		visitors: 'people',
-		deliveries: 'vehicles',
-		shared: 'shared'
+	const categories = recordingCategories(config);
+	assert.deepEqual(categories, {
+		visitors: { name: 'Bezoek', seed: 'people' },
+		deliveries: { name: 'Deliveries', seed: 'vehicles' },
+		shared: { name: 'Shared', seed: 'shared' }
 	});
+	// Recordings of a detector that is gone.
+	assert.deepEqual(categoryOf(categories, 'dry cows'), { name: 'Dry cows', seed: 'dry cows' });
 });
 
 test('a recording shows who decided its outcome, and a failed AI check is not a verdict', () => {

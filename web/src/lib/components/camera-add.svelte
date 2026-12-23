@@ -55,6 +55,10 @@
 	const pending = $derived(queue.filter((camera) => camera.state !== 'saved'));
 	const ready = $derived(queue.filter((camera) => camera.state === 'ready'));
 	const failed = $derived(queue.some((camera) => camera.state === 'failed'));
+	/** The chosen cameras that still have to connect. */
+	const missing = $derived(
+		selected.filter((address) => !ready.some((camera) => camera.address === address))
+	);
 	const saved = (address: string) =>
 		queue.some((camera) => camera.address === address && camera.state === 'saved');
 	const labels = {
@@ -104,7 +108,9 @@
 		);
 		if (signal.aborted) return;
 		connecting = false;
-		if (!askLogin && queue.some((camera) => camera.state === 'failed')) {
+		if (!askLogin && failed) {
+			// Nobody gave a login yet, so these are asked for theirs and not shown as refused.
+			queue = queue.filter((camera) => camera.state !== 'failed');
 			askLogin = true;
 			choosing = true;
 		}
@@ -218,7 +224,12 @@
 			/>
 			{#if candidates.length}
 				{#if selected.length && askLogin}
-					<div class="border-t pt-5">
+					<div class="flex flex-col gap-4 border-t pt-5">
+						<h3 class="text-sm font-semibold">
+							{missing.length === 1
+								? 'What is the login of this camera?'
+								: 'What is the login of these cameras?'}
+						</h3>
 						<CameraConnectionFields manual={false} bind:username bind:password disabled={busy}>
 							{#if selected.length > 1}Select cameras that share this login.{/if}
 						</CameraConnectionFields>
@@ -228,7 +239,7 @@
 					<Button disabled={busy || !selected.length} onclick={connect}>
 						{failed
 							? 'Try again'
-							: plural(selected.length || 1, ['Connect # camera', 'Connect # cameras'])}
+							: plural(missing.length || 1, ['Connect # camera', 'Connect # cameras'])}
 						<ArrowRight data-icon="inline-end" aria-hidden="true" />
 					</Button>
 					{#if !manual}

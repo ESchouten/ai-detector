@@ -15,13 +15,11 @@
 	import { plural } from '#lib/format.ts';
 	import { cameraStatusBadge } from '#lib/monitoring.ts';
 	import { getCameras } from '#lib/remote/camera.remote.ts';
-	import { getDetectorPresets } from '#lib/remote/detector.remote.ts';
 	import { getBarnMaps, getIndividualKinds, getSeenAcross } from '#lib/remote/identities.remote.ts';
 	import { keepFresh } from '#lib/hooks/keep-fresh.ts';
 	import { useRuntimeStatus } from '#lib/hooks/runtime-status.svelte.ts';
 	import CameraHistory from './camera-history.svelte';
 	const cameras = $derived(await getCameras());
-	const { presets } = await getDetectorPresets();
 	const kinds = $derived((await getIndividualKinds()).filter(({ followed }) => followed));
 	const seen = $derived(await Promise.all(kinds.map(({ id }) => getSeenAcross(id))));
 	const maps = $derived(await getBarnMaps());
@@ -104,9 +102,7 @@
 									</div>
 									<div class="flex flex-wrap justify-end gap-1.5">
 										{#each camera.detectors as { id, name, preset } (id)}
-											<Pill tone="category" seed={preset?.id ?? name}>
-												{presets.find((item) => item.id === preset?.id)?.name ?? name}
-											</Pill>
+											<Pill tone="category" seed={preset?.id ?? name}>{name}</Pill>
 										{/each}
 									</div>
 								</div>

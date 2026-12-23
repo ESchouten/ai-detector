@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { Play } from '@lucide/svelte';
 	import Pill from '#lib/components/pill.svelte';
-	import { categoryName, recordingVerdict, type Detection } from '#lib/detections.ts';
+	import { recordingVerdict, type Category, type Detection } from '#lib/detections.ts';
 	import { clipLength, percent, timeOfDay } from '#lib/format.ts';
 	import { wordsFor } from '#lib/kinds.ts';
 	import { identityLabel } from '#lib/live-boxes.ts';
@@ -12,13 +12,13 @@
 	let {
 		showRejectionSource = false,
 		entry,
-		colorSeed,
+		category,
 		onOpen,
 		onReview
 	}: {
 		showRejectionSource?: boolean;
 		entry: Detection;
-		colorSeed?: string;
+		category: Category;
 		onOpen: () => void;
 		onReview: (entry: Detection) => void;
 	} = $props();
@@ -37,7 +37,7 @@
 	<button
 		type="button"
 		onclick={onOpen}
-		aria-label={`Play ${categoryName(entry.type)} recording from ${time}`}
+		aria-label={`Play ${category.name} recording from ${time}`}
 		class="group relative aspect-video overflow-hidden rounded-xl bg-media outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60"
 	>
 		<img
@@ -70,7 +70,7 @@
 		<div class="flex min-w-0 flex-col gap-1">
 			<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
 				<time datetime={entry.start} class="text-sm font-semibold tabular-nums">{time}</time>
-				<Pill tone="category" seed={colorSeed ?? entry.type}>{categoryName(entry.type)}</Pill>
+				<Pill tone="category" seed={category.seed}>{category.name}</Pill>
 				{#if verdict?.failure}
 					<Pill tone="warn" title={verdict.failure}>AI check failed</Pill>
 				{/if}

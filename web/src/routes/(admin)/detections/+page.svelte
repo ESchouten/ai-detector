@@ -7,7 +7,7 @@
 	import {
 		getDetectionPage,
 		getTypes,
-		getRecordingPresets,
+		getCategories,
 		getDetectionReviews
 	} from '#lib/remote/detections.remote.ts';
 	import { getIndividualKinds } from '#lib/remote/identities.remote.ts';
@@ -15,7 +15,7 @@
 	import { wordsFor, wordsForAll } from '#lib/kinds.ts';
 	import { STAGES } from '#lib/schema.ts';
 	import {
-		categoryName,
+		categoryOf,
 		detectionKey,
 		mergeDetections,
 		reviewedStage,
@@ -61,8 +61,8 @@
 	// folder's name, which holds no slash.
 	const IDENTITIES = '/identities';
 	const identities = $derived(page.url.searchParams.get('show') === 'identities');
-	const [types, recordingPresets, kinds] = $derived(
-		await Promise.all([getTypes(), getRecordingPresets(), getIndividualKinds()])
+	const [types, categories, kinds] = $derived(
+		await Promise.all([getTypes(), getCategories(), getIndividualKinds()])
 	);
 	const followed = $derived(kinds.filter(({ followed }) => followed));
 
@@ -286,7 +286,13 @@
 			{#if identities}
 				<ExportIdentities />
 			{:else}
-				<ExportRecordings {type} {stage} {individual} {kind} />
+				<ExportRecordings
+					{type}
+					category={type && categoryOf(categories, type).name}
+					{stage}
+					{individual}
+					{kind}
+				/>
 			{/if}
 		{/snippet}
 	</PageHeader>
@@ -313,7 +319,7 @@
 						label="Category"
 						value={identities ? IDENTITIES : type}
 						options={[
-							...types.map((value) => ({ value, label: categoryName(value) })),
+							...types.map((value) => ({ value, label: categoryOf(categories, value).name })),
 							...(followed.length
 								? [{ value: IDENTITIES, label: wordsForAll(page.data.kinds, followed).title }]
 								: [])
@@ -406,7 +412,7 @@
 							<RecordingCard
 								showRejectionSource={stage === 'rejected'}
 								{entry}
-								colorSeed={recordingPresets[entry.type]}
+								category={categoryOf(categories, entry.type)}
 								onOpen={() => (viewing = detectionKey(entry))}
 								onReview={reviewed}
 							/>
@@ -441,7 +447,7 @@
 	showRejectionSource={stage === 'rejected'}
 	{entries}
 	bind:selected={viewing}
-	colorSeeds={recordingPresets}
+	{categories}
 	onReview={reviewed}
 	onRemove={removed}
 />

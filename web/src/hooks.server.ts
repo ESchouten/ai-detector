@@ -1,5 +1,6 @@
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit';
 import { building } from '$app/environment';
+import { cameraSoftware } from '$lib/server/cameras';
 import { initializeDetector } from '$lib/server/detector-service';
 import { startTelegramReviews } from '$lib/server/telegram-service';
 import { configuration } from '$lib/server/configuration';
@@ -40,6 +41,8 @@ export const init: ServerInit = async () => {
 			relocate: (moves) => configuration.relocateCameras(moves)
 		});
 		startTelegramReviews();
+		// Looked up already, so that the first picture does not wait for it.
+		void cameraSoftware().catch(() => {});
 		process.once('sveltekit:shutdown', () => previews.close());
 		process.once('sveltekit:shutdown', () => webLog.flush());
 	}

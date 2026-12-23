@@ -90,7 +90,6 @@ Major versions are not proposed. List them with `pnpm --dir web outdated` and `u
 
 | Package | Stays at | Until |
 | --- | --- | --- |
-| ONNX Runtime GPU in the `nvidia-cuda12` extra | 1.20, the last release that runs on CUDA 12.6 | PyTorch stops building for CUDA 12.6 and that extra goes |
 | TensorRT on Windows with NVIDIA | The version pinned in `detector/pyproject.toml` | Someone checks a newer one on an NVIDIA computer |
 | NumPy | 2.3, the last that coremltools 9 converts models with on a Mac; other platforms keep the same version | coremltools converts with NumPy 2.4 |
 | `@sveltejs/kit`, `@sveltejs/adapter-node`, `devalue` | SvelteKit 2 | `@jesterkit/exe-sveltekit`, which builds the desktop executable, supports SvelteKit 3 |

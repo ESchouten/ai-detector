@@ -48,7 +48,7 @@ def test_no_detector_has_nothing_to_emit_on_idle_or_source_completion():
 
 def test_idle_live_batch_closes_an_event_without_running_empty_inference():
     detector = ScoringDetector()
-    pipeline = DetectionPipeline(detector, EventPolicy(min_frames=1))
+    pipeline = DetectionPipeline(detector, lambda _: EventPolicy(min_frames=1))
     frame = Frame(datetime(2026, 1, 1), np.zeros((8, 8, 3), dtype=np.uint8))
     assert pipeline.process(SourceBatch({"camera": (frame,)})) == []
     assert pipeline.process(SourceBatch({}, frame.date + timedelta(seconds=4))) == []
@@ -63,7 +63,7 @@ def test_idle_live_batch_closes_an_event_without_running_empty_inference():
 
 def test_source_completion_flushes_only_that_source_and_shutdown_flushes_the_rest():
     detector = ScoringDetector()
-    pipeline = DetectionPipeline(detector, EventPolicy(min_frames=1))
+    pipeline = DetectionPipeline(detector, lambda _: EventPolicy(min_frames=1))
     frame = Frame(datetime(2026, 1, 1), np.zeros((8, 8, 3), dtype=np.uint8))
     assert pipeline.process(SourceBatch({"one": (frame,), "two": (frame,)})) == []
 
@@ -80,7 +80,7 @@ def test_observation_callback_receives_the_analyzed_frame_before_event_completio
     published = []
     pipeline = DetectionPipeline(
         ScoringDetector(),
-        EventPolicy(min_frames=3),
+        lambda _: EventPolicy(min_frames=3),
         publish_observation=lambda source, result, _: published.append(
             (source, result)
         ),
@@ -119,7 +119,7 @@ def test_followed_classes_stay_live_without_opening_an_event():
     live = []
     pipeline = DetectionPipeline(
         ScoringDetector(),
-        EventPolicy(min_frames=1),
+        lambda _: EventPolicy(min_frames=1),
         publish_observation=lambda source, observation, _: live.append(observation),
         followed=frozenset({"cow"}),
     )
@@ -148,7 +148,7 @@ def test_pipeline_without_event_assembly_publishes_observations_without_retainin
     published = []
     pipeline = DetectionPipeline(
         ScoringDetector(),
-        EventPolicy(min_frames=1),
+        lambda _: EventPolicy(min_frames=1),
         publish_observation=lambda source, result, _: published.append(
             (source, result)
         ),
@@ -201,7 +201,7 @@ def test_classes_with_their_own_policy_make_events_of_their_own():
     )
     pipeline = DetectionPipeline(
         detector,
-        class_policy=lambda name: slow if name == "tail_up" else fast,
+        policy=lambda name: slow if name == "tail_up" else fast,
     )
     start = datetime(2026, 1, 1)
     image = np.zeros((8, 8, 3), dtype=np.uint8)

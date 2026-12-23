@@ -13,9 +13,8 @@ from numpy.typing import NDArray
 
 from aidetector.adapters.media.images import observation_image
 from aidetector.configuration.individuals import VisitConfig
-from aidetector.domain.models import BoundingBox, Observation
+from aidetector.domain.models import BoundingBox, Observation, Pixels
 
-Image = NDArray[np.uint8]
 Outline = tuple[tuple[int, int], ...]
 
 # The least pixels of a picture's shorter side.
@@ -46,7 +45,7 @@ class Seen:
     """An individual cut out of one picture."""
 
     moment: datetime
-    picture: Image
+    picture: Pixels
     outline: Outline
     area: int
     # As the model that recognises sees it, once it has.
@@ -57,7 +56,7 @@ class Seen:
         return is_monochrome(self.picture)
 
 
-def is_monochrome(picture: Image) -> bool:
+def is_monochrome(picture: Pixels) -> bool:
     """Whether a BGR picture carries no colour, such as night infrared."""
     if picture.size == 0 or picture.ndim != 3:
         return True
@@ -68,13 +67,13 @@ def is_monochrome(picture: Image) -> bool:
     )
 
 
-def to_gray(picture: Image) -> Image:
+def to_gray(picture: Pixels) -> Pixels:
     """A BGR picture without its colour."""
     gray = cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
     return np.asarray(cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR), np.uint8)
 
 
-def ir_gain(picture: Image, mask: Image | None) -> Image:
+def ir_gain(picture: Pixels, mask: Pixels | None) -> Pixels:
     """Brighten a dark infrared picture by what is inside `mask`."""
     gray = cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
     pixels = gray if mask is None else gray[mask > 0]
@@ -88,11 +87,11 @@ def ir_gain(picture: Image, mask: Image | None) -> Image:
     return np.asarray(cv2.cvtColor(lifted, cv2.COLOR_GRAY2BGR), np.uint8)
 
 
-def masked(picture: Image, outline: Sequence[Sequence[int]]) -> Image:
+def masked(picture: Pixels, outline: Sequence[Sequence[int]]) -> Pixels:
     """What the model sees: everything outside the outline grey, so neighbours
     in the box do not count towards this individual, and one in infrared light
     not too dark."""
-    inside: Image | None = None
+    inside: Pixels | None = None
     if outline:
         inside = np.zeros(picture.shape[:2], np.uint8)
         cv2.drawContours(inside, [np.asarray(outline, np.int32)], -1, 255, cv2.FILLED)
@@ -105,7 +104,7 @@ def masked(picture: Image, outline: Sequence[Sequence[int]]) -> Image:
     return result
 
 
-def padded(picture: Image) -> Image:
+def padded(picture: Pixels) -> Pixels:
     """A picture in a grey square, so the likeness model, which takes square
     pictures, sees the individual in its own proportions."""
     height, width = picture.shape[:2]

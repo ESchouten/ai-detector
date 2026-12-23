@@ -8,7 +8,7 @@ from time import monotonic
 import cv2
 import numpy as np
 
-from aidetector.adapters.media.images import Image, encode_jpeg
+from aidetector.adapters.media.images import encode_jpeg
 from aidetector.adapters.sources.streams import CapturedFrame, next_moment
 from aidetector.application.ports import TrackIdentities
 from aidetector.contract.messages import (
@@ -21,7 +21,7 @@ from aidetector.contract.messages import (
     LivePicture,
 )
 from aidetector.contract.shape import Shape
-from aidetector.domain.models import Individual, Observation
+from aidetector.domain.models import Individual, Observation, Pixels
 
 # A watched camera's pictures, as the application shows them from its own
 # connection to a camera: about eight a second, 960 pixels wide.
@@ -34,7 +34,7 @@ OUTLINE_TOLERANCE = 2.0
 SendNewest = Callable[[Hashable, Callable[[], Shape]], None]
 
 
-def _picture(camera: str, image: Image) -> LivePicture:
+def _picture(camera: str, image: Pixels) -> LivePicture:
     jpeg = encode_jpeg(image, quality=PICTURE_QUALITY)
     return LivePicture(camera=camera, jpeg=base64.b64encode(jpeg).decode())
 

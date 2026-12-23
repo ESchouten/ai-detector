@@ -22,13 +22,14 @@ import hashlib
 import json
 import logging
 from collections.abc import Sequence
-from importlib import import_module
 from pathlib import Path
 from typing import Any
 
 import cv2
 import numpy as np
 from numpy.typing import NDArray
+
+from aidetector.domain.models import Pixels
 
 logger = logging.getLogger(__name__)
 
@@ -96,23 +97,6 @@ def _names(metadata: dict[str, str]) -> tuple[str, ...]:
     return tuple(names)
 
 
-def _accelerator_errors() -> tuple[type[BaseException], ...]:
-    # ONNX Runtime's native errors do not inherit from RuntimeError. Leave
-    # NoSuchFile and InvalidProtobuf out so missing or corrupt model files fail
-    # immediately instead of retrying on the processor.
-    try:
-        state = import_module("onnxruntime.capi.onnxruntime_pybind11_state")
-    except ImportError:
-        return (RuntimeError,)
-    return (
-        RuntimeError,
-        state.Fail,
-        state.EPFail,
-        state.InvalidGraph,
-        state.RuntimeException,
-    )
-
-
 def processor_session(path: str) -> Any:
     """An ONNX Runtime session on the processor, bypassing any active
     accelerator wrapper installed on `ort.InferenceSession`."""
@@ -123,7 +107,11 @@ def processor_session(path: str) -> Any:
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")
     options.add_session_config_entry("session.inter_op.allow_spinning", "0")
     factory = getattr(ort.InferenceSession, "__wrapped__", ort.InferenceSession)
-    return factory(path, sess_options=options, providers=["CPUExecutionProvider"])
+    try:
+        return factory(path, sess_options=options, providers=["CPUExecutionProvider"])
+    except Exception as error:
+        # ONNX Runtime's own errors share no narrower base.
+        raise RuntimeError(f"Could not open {Path(path).name}: {error}") from error
 
 
 class EmbeddingModel:
@@ -155,7 +143,8 @@ class EmbeddingModel:
                 options.add_free_dimension_override_by_name(open_batch, 1)
             try:
                 self._session = ort.InferenceSession(path, sess_options=options)
-            except _accelerator_errors() as error:
+            except Exception as error:
+                # ONNX Runtime's own errors share no narrower base.
                 logger.warning(
                     "Could not open embedding model %s on the accelerator (%s); "
                     "falling back to the processor",
@@ -205,7 +194,7 @@ class EmbeddingModel:
             # Find a model that breaks its contract now, not at the first event.
             self.infer([np.full((*self._size[::-1], 3), 114, np.uint8)])
 
-    def _pixels(self, image: NDArray[np.uint8]) -> NDArray[np.float32]:
+    def _pixels(self, image: Pixels) -> NDArray[np.float32]:
         height, width = image.shape[:2]
         size = self._size
         if self._letterbox is not None:
@@ -226,18 +215,23 @@ class EmbeddingModel:
         return ((rgb - self._mean) / self._std).transpose(2, 0, 1)
 
     def infer(
-        self, images: Sequence[NDArray[np.uint8]]
+        self, images: Sequence[Pixels]
     ) -> tuple[NDArray[np.float32], NDArray[np.float32] | None]:
         """L2-normalised embeddings of BGR pictures, one row each, and the
-        probability of each of the model's names, for a model that has them."""
+        probability of each of the model's names, for a model that has them.
+        Raises a RuntimeError when the model fails."""
         pixels = np.stack([self._pixels(image) for image in images])
         size = self._batch or len(pixels)
-        runs = [
-            self._session.run(
-                self._outputs, {self._input: pixels[start : start + size]}
-            )
-            for start in range(0, len(pixels), size)
-        ]
+        try:
+            runs = [
+                self._session.run(
+                    self._outputs, {self._input: pixels[start : start + size]}
+                )
+                for start in range(0, len(pixels), size)
+            ]
+        except Exception as error:
+            # ONNX Runtime's own errors share no narrower base.
+            raise RuntimeError(f"Model {self.key} failed: {error}") from error
         vectors = np.concatenate([run[0] for run in runs]).astype(np.float32)
         if vectors.ndim == 3:
             vectors = vectors[:, 0]
@@ -266,6 +260,6 @@ class EmbeddingModel:
             )
         return vectors / norms, scores
 
-    def embed(self, images: Sequence[NDArray[np.uint8]]) -> NDArray[np.float32]:
+    def embed(self, images: Sequence[Pixels]) -> NDArray[np.float32]:
         """L2-normalised embeddings of BGR pictures, one row each."""
         return self.infer(images)[0]

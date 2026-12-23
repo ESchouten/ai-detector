@@ -154,6 +154,23 @@ test('settings of the first versions are read without names, lists or the second
 	);
 });
 
+test('an AI model is asked where version 1.0 asked it', () => {
+	const asked = (model: string | string[], url?: string) => {
+		const config = convert({ detectors: [] }, { llms: [{ label: 'AI', model, url, key: 'key' }] });
+		const { model: models, url: address } = config.ai_connections['connection-1'];
+		return [models, address];
+	};
+	const gemini = ['gemini/gemini-3.8-flash', 'gemini/gemini-3.7-flash'];
+	assert.deepEqual(asked(gemini), [gemini, null]);
+	assert.deepEqual(asked('gpt-5-mini'), [['openai/gpt-5-mini'], null]);
+	assert.deepEqual(asked('openai/vision', 'http://nas:8000/v1'), [
+		['openai/vision'],
+		'http://nas:8000/v1'
+	]);
+	for (const url of ['http://nas:11434', 'http://nas:11434/', 'http://nas:11434/v1'])
+		assert.deepEqual(asked('ollama_chat/llava', url), [['ollama/llava'], 'http://nas:11434/v1']);
+});
+
 test('a camera that was named after its address gets a name without the login in it', () => {
 	const address = 'rtsp://farmer:secret@192.168.1.20:554/stream';
 	const { cameras } = convert(

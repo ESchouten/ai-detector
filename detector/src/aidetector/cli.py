@@ -10,6 +10,7 @@ from pathlib import Path
 from threading import Event, Thread
 
 from aidetector.adapters.diagnostics import diagnostic_logging, log_environment
+from aidetector.application.ports import StatusEvent
 from aidetector.configuration.settings import Config, ConfigurationError, load_config
 from aidetector.contract.messages import Command, Happened, Known, Stop, Watch
 from aidetector.runtime import RunStats
@@ -81,11 +82,8 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
         action="store_true",
         help="Create an offline example configuration without overwriting a file",
     )
-    action.add_argument(
-        "--prepare-windows-ml", nargs="?", const="", help=argparse.SUPPRESS
-    )
-    action.add_argument("--probe-onnx-provider", help=argparse.SUPPRESS)
-    action.add_argument("--compile-onnx-model", type=Path, help=argparse.SUPPRESS)
+    action.add_argument("--ffmpeg", action="store_true", help=argparse.SUPPRESS)
+    action.add_argument("--helper", help=argparse.SUPPRESS)
     action.add_argument(
         "--test-vlm",
         type=Path,
@@ -107,37 +105,45 @@ def _init_config(config_path: Path) -> int:
     return 0
 
 
+def _tool(args: argparse.Namespace) -> int | None:
+    """What is asked besides detecting, which needs no configuration."""
+    if args.helper is not None:
+        from aidetector.adapters.inference.helper import main as run_task
+
+        return run_task(args.helper)
+    if args.ffmpeg:
+        # The application uses the one that comes with the detector too.
+        from imageio_ffmpeg import get_ffmpeg_exe
+
+        print(json.dumps(get_ffmpeg_exe()))
+        return 0
+    if args.test_vlm is not None:
+        from aidetector.adapters.vlm import run_check
+
+        return run_check(args.test_vlm)
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _arguments(argv)
     if getattr(sys, "frozen", False):
         import certifi
 
-        # Connection checks and monitoring use the same bundled HTTPS roots.
+        # A packaged Python does not find the certificates of the system.
         os.environ.setdefault("SSL_CERT_FILE", certifi.where())
-    # LiteLLM downloads its price list when imported unless told to use the copy
-    # it ships with; the AI check never prices a call, and farms may be offline.
-    os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "true")
+    if certificates := os.environ.get("SSL_CERT_FILE"):
+        # Requests has a variable of its own for the same.
+        os.environ.setdefault("REQUESTS_CA_BUNDLE", certificates)
     # NumPy's matrix library otherwise starts a thread per processor core: on a
     # large computer the identities' threshold calculation then takes them all
     # and the cameras wait. Two make it about 15% slower than four on four cores.
     for variable in ("OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
         os.environ.setdefault(variable, "2")
-    if args.prepare_windows_ml is not None:
-        from aidetector.adapters.inference.windows_ml import run_helper
-
-        return run_helper(args.prepare_windows_ml or None)
-    if args.probe_onnx_provider is not None:
-        from aidetector.adapters.inference.provider_probe import run_probe
-
-        return run_probe(args.probe_onnx_provider)
-    if args.compile_onnx_model is not None:
-        from aidetector.adapters.inference.compiled_models import run_helper
-
-        return run_helper(args.compile_onnx_model)
-    if args.test_vlm is not None:
-        from aidetector.adapters.vlm import run_check
-
-        return run_check(args.test_vlm)
+    # Ultralytics would otherwise install packages that it misses.
+    os.environ["ULTRALYTICS_SKIP_REQUIREMENTS_CHECKS"] = "1"
+    os.environ["YOLO_AUTOINSTALL"] = "false"
+    if (status := _tool(args)) is not None:
+        return status
     config_path = args.config.expanduser().resolve()
     if args.init_config:
         return _init_config(config_path)
@@ -162,6 +168,7 @@ def _managed(
 ) -> tuple[RunStats, ...]:
     """Run under the application that started this process."""
     from aidetector.adapters.individuals.outside import OutsideSystems
+    from aidetector.adapters.inference.model_assets import ModelUnavailable
     from aidetector.adapters.live_view import LiveView
     from aidetector.adapters.pipe import Pipe, follow, own_output
 
@@ -185,7 +192,15 @@ def _managed(
         target=follow, args=(sys.stdin, obey), name="application", daemon=True
     ).start()
     with pipe.open():
-        return run(stop_requested, pipe.report, view, outside)
+        try:
+            return run(stop_requested, pipe.report, view, outside)
+        except ModelUnavailable as error:
+            pipe.report(
+                StatusEvent(
+                    "preparation_failed", reason=error.reason, detail=error.detail
+                )
+            )
+            raise
 
 
 def _run(

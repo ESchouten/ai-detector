@@ -1,4 +1,4 @@
-import { readdir, readFile, lstat } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { arch, cpus, platform, release, totalmem } from 'node:os';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
@@ -129,7 +129,7 @@ export async function* diagnosticFiles(
 	yield {
 		name: 'README.txt',
 		content:
-			'AI Detector diagnostics\n\nIncludes available rotated logs, the latest TensorRT and Windows ML build logs, runtime details and redacted settings. No recordings are included. Review the files before sharing: logs may include local paths and camera addresses.\n'
+			'AI Detector diagnostics\n\nIncludes available rotated logs, runtime details and redacted settings. No recordings are included. Review the files before sharing: logs may include local paths and camera addresses.\n'
 	};
 	yield {
 		name: 'system.json',
@@ -161,27 +161,4 @@ export async function* diagnosticFiles(
 	}
 	// Individual exit-finding, shared-floor and provider diagnostics (never images or sightings).
 	yield* individualDiagnosticFiles(directory, redact);
-	// TensorRT engines and the models Windows ML compiled: the eight latest build logs of each.
-	for (const [folder, name] of [
-		['tensorrt', 'tensorrt'],
-		['compiled', 'windows-ml']
-	]) {
-		const prepared = path.join(directory, 'models', 'prepared', folder);
-		const builds: { file: string; name: string; modified: number }[] = [];
-		for (const entry of await entries(prepared)) {
-			if (!entry.isDirectory() || !/^[a-f0-9]{64}$/.test(entry.name)) continue;
-			const file = path.join(prepared, entry.name, 'build.log');
-			try {
-				const info = await lstat(file);
-				if (info.isFile()) builds.push({ file, name: entry.name, modified: info.mtimeMs });
-			} catch (error) {
-				if (!isMissingFile(error)) throw error;
-			}
-		}
-		for (const build of builds.sort((a, b) => b.modified - a.modified).slice(0, 8))
-			yield {
-				name: `${name}/${build.name}/build.log`,
-				content: redact.text(await readFile(build.file, 'utf8'))
-			};
-	}
 }

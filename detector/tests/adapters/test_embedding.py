@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from aidetector.adapters.individuals.embedding import EmbeddingModel
+from aidetector.adapters.embedding import EmbeddingModel
 from tests.support.onnx_model import write_embedding_model, write_event_model
 
 # BGR pictures of one colour each, of different sizes.
@@ -84,12 +84,9 @@ def test_accelerator_failure_falls_back_to_unwrapped_processor_session(
     ]
     assert "falling back to the processor" in caplog.text
 
-    # A missing model fails immediately without logging a fallback warning.
-    caplog.clear()
     monkeypatch.setattr(ort, "InferenceSession", original)
-    with pytest.raises(Exception, match="NoSuchFile|doesn't exist|does not exist"):
+    with pytest.raises(RuntimeError, match="Could not open missing.onnx"):
         EmbeddingModel(str(tmp_path / "missing.onnx"), "missing")
-    assert "falling back" not in caplog.text
 
 
 def test_a_model_with_an_open_batch_runs_on_core_ml_one_picture_at_a_time(

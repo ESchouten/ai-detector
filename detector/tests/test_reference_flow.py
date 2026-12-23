@@ -6,7 +6,6 @@ import cv2
 import pytest
 
 from aidetector.adapters.exporters.disk import DiskExporter
-from aidetector.adapters.inference.onnx import InferenceOptions
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.sources.files import FileSource
 from aidetector.application.delivery import Destination, EventDelivery
@@ -27,6 +26,8 @@ from tests.support.settings import watching
 
 
 class ScheduledDetector:
+    labels = frozenset({"cow"})
+
     def __init__(self):
         self.frame_index = 0
 
@@ -55,6 +56,8 @@ def test_configured_minimum_blocks_a_single_new_class_during_cooldown(
     tmp_path, monkeypatch, caplog
 ):
     class CalvingDetector:
+        labels = frozenset({"calf", "legs"})
+
         def __init__(self):
             self.index = 0
 
@@ -69,10 +72,6 @@ def test_configured_minimum_blocks_a_single_new_class_during_cooldown(
                 self.index += 1
             return outputs
 
-    monkeypatch.setattr(
-        "aidetector.bootstrap.inference_runtime",
-        lambda *args: nullcontext(InferenceOptions()),
-    )
     monkeypatch.setattr(
         "aidetector.adapters.inference.yolo.open_detector",
         lambda *args, **kwargs: nullcontext(CalvingDetector()),
@@ -116,7 +115,7 @@ def test_video_to_validated_archive_uses_real_media_and_flushes_at_eof(
     )
     pipeline = DetectionPipeline(
         ScheduledDetector(),
-        EventPolicy(min_frames=3, inactivity_timeout=2, trailing_time=0.2),
+        lambda _: EventPolicy(min_frames=3, inactivity_timeout=2, trailing_time=0.2),
     )
     root = tmp_path / "detections"
     exporter = DiskExporter(DiskConfig(directory=category), root, EventMedia())
@@ -201,7 +200,9 @@ def test_each_file_flushes_before_the_next_file_is_read(tmp_path):
     source = FileSource(
         {"barn": str(first), "yard": str(second)}, width=1280, interval=0
     )
-    pipeline = DetectionPipeline(ScheduledDetector(), EventPolicy(min_frames=3))
+    pipeline = DetectionPipeline(
+        ScheduledDetector(), lambda _: EventPolicy(min_frames=3)
+    )
     ended = []
     for batch in source.batches():
         if "yard" in batch.frames:
@@ -222,10 +223,6 @@ def test_run_application_compresses_non_best_window_frames_end_to_end(
             super().export(result)
 
     monkeypatch.setattr("aidetector.bootstrap.DiskExporter", InspectingExporter)
-    monkeypatch.setattr(
-        "aidetector.bootstrap.inference_runtime",
-        lambda *args: nullcontext(InferenceOptions()),
-    )
     monkeypatch.setattr(
         "aidetector.adapters.inference.yolo.open_detector",
         lambda *args, **kwargs: nullcontext(ScheduledDetector()),

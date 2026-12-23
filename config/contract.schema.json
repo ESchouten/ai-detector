@@ -1704,7 +1704,7 @@
     },
     "StatusRecord": {
       "additionalProperties": false,
-      "description": "From the detector: how far it is, and what goes well or wrong.",
+      "description": "From the detector: how far it is, and what goes well or wrong. What\npeople read of it is up to the application.",
       "properties": {
         "type": {
           "const": "status",
@@ -1752,7 +1752,36 @@
           "default": null,
           "title": "Camera"
         },
-        "message": {
+        "reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "checking_hardware",
+                "loading_hardware",
+                "downloading_model",
+                "converting_model",
+                "building_engine",
+                "opening_model",
+                "model_refused",
+                "model_untrusted",
+                "model_unreachable",
+                "model_missing",
+                "no_directml",
+                "no_downloaded_acceleration",
+                "no_acceleration",
+                "unreachable",
+                "disconnected"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "detail": {
           "anyOf": [
             {
               "type": "string"
@@ -1762,7 +1791,8 @@
             }
           ],
           "default": null,
-          "title": "Message"
+          "description": "What has a name in every language: what runs a model, or an HTTP status.",
+          "title": "Detail"
         },
         "detector": {
           "anyOf": [

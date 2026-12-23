@@ -20,7 +20,7 @@ from aidetector.domain.models import (
     ValidationResult,
     ValidationStatus,
 )
-from aidetector.domain.policy import Cooldown, ExportPolicy
+from aidetector.domain.policy import Cooldown, EventPolicy, ExportPolicy
 
 
 def event(second=0):
@@ -92,7 +92,7 @@ def test_connection_failures_and_recovery_report_status_without_exposing_credent
         "validation_failed",
         "delivery_failed",
     ]
-    assert all("secret" not in (status.message or "") for status in statuses)
+    assert "secret" not in repr(statuses)
     statuses.clear()
     validator.result = ValidationStatus.APPROVED
     exporter.error = None
@@ -166,7 +166,7 @@ def test_a_single_new_class_does_not_notify_during_another_class_cooldown(
             Destination("disk", disk, ExportPolicy()),
             Destination("telegram", telegram, ExportPolicy()),
         ),
-        Cooldown({"calf": 43200, "legs": 1800}, min_frames=10),
+        Cooldown({"calf": 43200, "legs": 1800}, lambda _: EventPolicy(min_frames=10)),
         VerificationPipeline(vlm=validator),
     )
 

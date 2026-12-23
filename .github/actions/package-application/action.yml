@@ -30,7 +30,6 @@ runs:
       shell: bash
       run: |
         mkdir -p .reports
-        ffmpeg="native-build/ffmpeg${{ env.EXE_SUFFIX }}"
         launcher=()
         if [ '${{ runner.os }}' = macOS ]; then launcher=(--mac-launcher "native-build/mac-launcher" --sparkle "native-build/sparkle"); fi
         if [ '${{ runner.os }}' = Windows ]; then launcher=(--windows-launcher "native-build/windows-launcher"); fi
@@ -38,7 +37,7 @@ runs:
           launcher+=(--update-feed "$CHANNELS_URL" --update-channel "$UPDATE_CHANNEL" --build-version "$APP_BUILD_VERSION")
           launcher+=(--sparkle-public-key "$SPARKLE_PUBLIC_KEY")
         fi
-        python distribution/package.py --detector 'native-build/detector/dist/${{ env.DETECTOR_FOLDER }}' --web "native-build/web/dist/ai-detector-web${{ env.EXE_SUFFIX }}" --ffmpeg "$ffmpeg" --output application-dist --platform '${{ env.PLATFORM }}' --version "$APP_VERSION" "${launcher[@]}" 2>&1 | tee .reports/assemble.log
+        python distribution/package.py --detector 'native-build/detector/dist/${{ env.DETECTOR_FOLDER }}' --web "native-build/web/dist/ai-detector-web${{ env.EXE_SUFFIX }}" --output application-dist --platform '${{ env.PLATFORM }}' --version "$APP_VERSION" "${launcher[@]}" 2>&1 | tee .reports/assemble.log
     - name: Ad-hoc sign macOS application
       if: runner.os == 'macOS'
       shell: bash

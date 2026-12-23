@@ -345,14 +345,6 @@ msgid "Webhook"
 msgstr "Webhook"
 
 #: src/lib/server/runtime-status.ts
-msgid "Model preparation failed. Check the details and try again."
-msgstr "模型准备失败。请查看详细信息后重试。"
-
-#: src/lib/server/runtime-status.ts
-msgid "Connection failed."
-msgstr "连接失败。"
-
-#: src/lib/server/runtime-status.ts
 msgid "No recent camera frames. Waiting for the connection to recover."
 msgstr "最近没有摄像头画面。正在等待连接恢复。"
 
@@ -3775,12 +3767,12 @@ msgstr "附带画面的消息、手机上的响亮警报，或两者都要。"
 msgid ""
 "AI Detector diagnostics\n"
 "\n"
-"Includes available rotated logs, the latest TensorRT and Windows ML build logs, runtime details and redacted settings. No recordings are included. Review the files before sharing: logs may include local paths and camera addresses.\n"
+"Includes available rotated logs, runtime details and redacted settings. No recordings are included. Review the files before sharing: logs may include local paths and camera addresses.\n"
 ""
 msgstr ""
 "AI Detector 诊断信息\n"
 "\n"
-"包含可用的轮转日志、最新的 TensorRT 和 Windows ML 构建日志、运行时详情以及已隐去敏感信息的设置。不包含任何录像。分享前请检查这些文件：日志中可能包含本地路径和摄像头地址。\n"
+"包含可用的轮转日志、运行时详情以及已隐去敏感信息的设置。不包含任何录像。分享前请检查这些文件：日志中可能包含本地路径和摄像头地址。\n"
 ""
 
 #: src/routes/(admin)/identities/kind-identities.svelte
@@ -4456,3 +4448,72 @@ msgstr "出生日期"
 #: src/lib/kinds/cow.ts
 msgid "Life number"
 msgstr "终身编号"
+
+#: src/lib/server/runtime-status.ts
+msgid "No AI model answered. Check the connection. The log says more."
+msgstr "没有 AI 模型作出回答。请检查连接。日志中有更多信息。"
+
+#: src/lib/server/runtime-status.ts
+msgid "An event could not be delivered. Check the connection. The log says more."
+msgstr "有一个事件未能送达。请检查连接。日志中有更多信息。"
+
+#: src/lib/server/status-words.ts
+msgid "Looking for hardware acceleration. The first time, parts may be downloaded…"
+msgstr "正在查找硬件加速。首次使用时可能会下载一些组件…"
+
+#: src/lib/server/status-words.ts
+msgid "Loading hardware acceleration…"
+msgstr "正在加载硬件加速…"
+
+#: src/lib/server/status-words.ts
+msgid "Downloading the detection model. This may take a few minutes…"
+msgstr "正在下载检测模型。这可能需要几分钟…"
+
+#: src/lib/server/status-words.ts
+msgid "Preparing the model for this computer. This is only needed once…"
+msgstr "正在为这台电脑准备模型。只需进行一次…"
+
+#: src/lib/server/status-words.ts
+msgid "Making the model faster for this graphics card. This takes several minutes, only once…"
+msgstr "正在为这块显卡加速模型。需要几分钟，只需进行一次…"
+
+#: src/lib/server/status-words.ts
+msgid "Loading the detection model…"
+msgstr "正在加载检测模型…"
+
+#. 0: detail
+#: src/lib/server/status-words.ts
+msgid "The model could not be downloaded: its server answered {0}. Try again later. Your camera settings are saved."
+msgstr "无法下载模型：服务器返回 {0}。请稍后重试。你的摄像头设置已保存。"
+
+#: src/lib/server/status-words.ts
+msgid "The model could not be downloaded over a secure connection. Check the date and time of this computer. Your camera settings are saved."
+msgstr "无法通过安全连接下载模型。请检查这台电脑的日期和时间。你的摄像头设置已保存。"
+
+#: src/lib/server/status-words.ts
+msgid "The model could not be downloaded. Check the internet connection of this computer. Your camera settings are saved."
+msgstr "无法下载模型。请检查这台电脑的网络连接。你的摄像头设置已保存。"
+
+#: src/lib/server/status-words.ts
+msgid "A model that the settings name is not on this computer. Check its path in Settings → Advanced."
+msgstr "设置中指定的一个模型不在这台电脑上。请在“设置 → 高级”中检查它的路径。"
+
+#: src/lib/server/status-words.ts
+msgid "DirectML does not work on this computer. Detection goes on without it."
+msgstr "DirectML 无法在这台电脑上运行。检测将在没有它的情况下继续。"
+
+#: src/lib/server/status-words.ts
+msgid "Not all hardware acceleration could be prepared. Detection uses what Windows itself has."
+msgstr "部分硬件加速未能准备好。检测将使用 Windows 自带的加速。"
+
+#: src/lib/server/status-words.ts
+msgid "Hardware acceleration could not be prepared. Detection runs on the processor."
+msgstr "硬件加速未能准备好。检测将使用处理器运行。"
+
+#: src/lib/server/status-words.ts
+msgid "The camera could not be reached. Reconnecting…"
+msgstr "无法连接到摄像头。正在重新连接…"
+
+#: src/lib/server/status-words.ts
+msgid "The connection with the camera was lost. Reconnecting…"
+msgstr "与摄像头的连接已断开。正在重新连接…"

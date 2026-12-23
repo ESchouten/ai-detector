@@ -16,6 +16,11 @@ if (process.argv.includes('--test-vlm')) {
 	console.log('{"ok": true}');
 	process.exit(0);
 }
+if (process.argv.includes('--ffmpeg')) {
+	const { default: ffmpeg } = await import('ffmpeg-static');
+	console.log(JSON.stringify(ffmpeg));
+	process.exit(0);
+}
 const configPath = process.argv[process.argv.indexOf('--config') + 1];
 const config = JSON.parse(readFileSync(configPath, 'utf8'));
 // Test controls are separate from the application's schema-validated settings.

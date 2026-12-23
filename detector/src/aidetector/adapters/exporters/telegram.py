@@ -77,9 +77,9 @@ class TelegramExporter:
             attachments = self.media.attachments(
                 result.event,
                 self.config,
+                result.individuals,
                 image_max=10_000_000,
                 video_max=12_000_000,
-                individuals=result.individuals,
             )
         except MediaError as error:
             raise DeliveryError(str(error)) from error

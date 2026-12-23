@@ -81,13 +81,10 @@ class DiskExporter:
                     if content is None:
                         raise MediaError("Observation has no image data")
                     (pending / f"{timestamp}_{index}.jpg").write_bytes(content)
-            for kind, filename in (
-                ("annotated", "best.jpg"),
-                ("original", "clean.jpg"),
-            ):
-                (pending / filename).write_bytes(
-                    self.media.image(event, kind, individuals=result.individuals)
-                )
+            (pending / "best.jpg").write_bytes(
+                self.media.annotated(event, result.individuals)
+            )
+            (pending / "clean.jpg").write_bytes(self.media.original(event))
             (pending / "video.mp4").write_bytes(
                 self.media.video(
                     event,

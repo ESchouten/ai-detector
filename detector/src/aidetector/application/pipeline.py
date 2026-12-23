@@ -1,4 +1,3 @@
-from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from aidetector.application.ports import (
@@ -20,9 +19,7 @@ from aidetector.domain.models import (
     ValidationResult,
     ValidationStatus,
 )
-from aidetector.domain.policy import EventPolicy
-
-_DEFAULT_POLICY = EventPolicy()
+from aidetector.domain.policy import EventPolicy, PolicyOf, default_policy
 
 
 class DetectionPipeline:
@@ -31,19 +28,15 @@ class DetectionPipeline:
     def __init__(
         self,
         detector: ObjectDetector | None = None,
-        policy: EventPolicy = _DEFAULT_POLICY,
+        policy: PolicyOf = default_policy,
         report_status: ReportStatus = ignore_status,
         publish_observation: PublishObservation = ignore_observation,
         assemble_events: bool = True,
         compress_image: CompressImage | None = None,
         followed: frozenset[str] = frozenset(),
-        class_policy: Callable[[str], EventPolicy] | None = None,
     ):
-        """With `class_policy`, the classes it gives different policies make
-        events of their own, each by its own policy."""
         self.detector = detector
         self.policy = policy
-        self.class_policy = class_policy
         self.compress_image = compress_image
         self._assemblers: dict[EventPolicy, EventAssembler] = {}
         self.report_status = report_status
@@ -79,14 +72,11 @@ class DetectionPipeline:
     def _observe(
         self, camera: str, observations: tuple[Observation, ...]
     ) -> list[DetectionEvent]:
-        class_policy = self.class_policy
-        if class_policy is None:
-            return self._assembler(self.policy).observe(camera, observations)
         policies = dict.fromkeys(
             [
                 *self._assemblers,
                 *(
-                    class_policy(name)
+                    self.policy(name)
                     for observation in observations
                     for name in observation.confidence
                 ),
@@ -104,14 +94,14 @@ class DetectionPipeline:
                             confidence={
                                 name: score
                                 for name, score in obs.confidence.items()
-                                if class_policy(name) == policy
+                                if self.policy(name) == policy
                             },
                             boxes=tuple(
                                 box
                                 for box in obs.boxes
                                 if box.label is None
                                 or box.label not in obs.confidence
-                                or class_policy(box.label) == policy
+                                or self.policy(box.label) == policy
                             ),
                         )
                         for obs in observations

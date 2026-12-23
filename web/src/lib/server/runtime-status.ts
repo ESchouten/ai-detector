@@ -1,6 +1,7 @@
 import type { StatusRecord } from '../generated/contract.js';
 import type { Config, DetectorConfig } from '../schema.ts';
 import type { CameraRuntimeStatus, RuntimeReadiness } from '../runtime.ts';
+import { statusWords } from './status-words.ts';
 
 interface DetectorProgress {
 	name: string;
@@ -89,23 +90,22 @@ export class RuntimeProgress {
 
 	take(event: StatusRecord): void {
 		this.lastRecordAt = Date.parse(event.at);
-		const message = event.message ?? undefined;
+		const words = statusWords(event);
 		switch (event.event) {
 			case 'preparing': {
 				const detector = this.detector(event.detector);
-				this.preparation = detector && message ? `${detector.name}: ${message}` : message;
+				this.preparation = detector && words ? `${detector.name}: ${words}` : words;
 				return;
 			}
 			case 'preparation_failed':
-				this.preparationFailure =
-					message ?? 'Model preparation failed. Check the details and try again.';
+				this.preparationFailure = words;
 				return;
 			case 'ready':
 				this.prepared = true;
 				this.preparation = undefined;
 				return;
 			case 'notice':
-				this.notice = message;
+				this.notice = words;
 				return;
 			case 'waiting_delivery':
 			case 'processing_resumed':
@@ -135,14 +135,20 @@ export class RuntimeProgress {
 	private observeConnection(event: StatusRecord): void {
 		if (!event.detector) return;
 		if (event.event === 'backend') {
-			if (event.message) this.engines.set(event.detector, event.message);
+			if (event.detail) this.engines.set(event.detector, event.detail);
 			return;
 		}
-		const destination = event.event.startsWith('validation') ? 'AI check' : event.destination;
+		const validation = event.event.startsWith('validation');
+		const destination = validation ? 'AI check' : event.destination;
 		if (!destination) return;
 		const key = `${event.detector}/${destination}`;
 		if (event.event.endsWith('_failed'))
-			this.failures.set(key, event.message ?? 'Connection failed.');
+			this.failures.set(
+				key,
+				validation
+					? 'No AI model answered. Check the connection. The log says more.'
+					: 'An event could not be delivered. Check the connection. The log says more.'
+			);
 		else this.failures.delete(key);
 	}
 
@@ -158,7 +164,7 @@ export class RuntimeProgress {
 			status.state = 'receiving';
 		} else if (event.event === 'offline') {
 			status.state = 'offline';
-			status.error = event.message ?? undefined;
+			status.error = statusWords(event);
 		} else {
 			const detector = camera.detectors.get(event.detector ?? '');
 			if (detector) this.observeDetector(status, detector, event);

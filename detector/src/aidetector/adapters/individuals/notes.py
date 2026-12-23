@@ -8,7 +8,6 @@ from collections.abc import Mapping, Sequence
 
 import cv2
 
-from aidetector.adapters.individuals.crops import Image
 from aidetector.adapters.individuals.folder import Folder
 from aidetector.adapters.individuals.records import Floor, FloorsFile
 from aidetector.adapters.media.images import encode_webp
@@ -25,6 +24,7 @@ from aidetector.contract.individuals import (
     SuspectSighting,
     Tally,
 )
+from aidetector.domain.models import Pixels
 from aidetector.individuals.names import Names
 from aidetector.individuals.scoring import Known
 
@@ -109,7 +109,7 @@ class Notes:
             }
             self._folder.write("maps.json", MapsFile(maps=maps))
 
-    def maps(self) -> list[tuple[FloorMap, Image | None]]:
+    def maps(self) -> list[tuple[FloorMap, Pixels | None]]:
         """The maps of the floors that cameras share, with their pictures."""
         return [
             (
@@ -121,7 +121,7 @@ class Notes:
             for name, drawn in self._maps().items()
         ]
 
-    def keep_map(self, drawn: FloorMap, picture: Image) -> None:
+    def keep_map(self, drawn: FloorMap, picture: Pixels) -> None:
         """Keep a map for the web application to show, instead of any other
         with one of its cameras."""
         name = min(drawn.cameras)

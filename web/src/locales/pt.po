@@ -345,14 +345,6 @@ msgid "Webhook"
 msgstr "Webhook"
 
 #: src/lib/server/runtime-status.ts
-msgid "Model preparation failed. Check the details and try again."
-msgstr "A preparação do modelo falhou. Veja os detalhes e tente novamente."
-
-#: src/lib/server/runtime-status.ts
-msgid "Connection failed."
-msgstr "Falha na conexão."
-
-#: src/lib/server/runtime-status.ts
 msgid "No recent camera frames. Waiting for the connection to recover."
 msgstr "Nenhuma imagem recente da câmera. Aguardando a conexão voltar."
 
@@ -3804,12 +3796,12 @@ msgstr "Uma mensagem com as imagens, um alarme alto no celular ou os dois."
 msgid ""
 "AI Detector diagnostics\n"
 "\n"
-"Includes available rotated logs, the latest TensorRT and Windows ML build logs, runtime details and redacted settings. No recordings are included. Review the files before sharing: logs may include local paths and camera addresses.\n"
+"Includes available rotated logs, runtime details and redacted settings. No recordings are included. Review the files before sharing: logs may include local paths and camera addresses.\n"
 ""
 msgstr ""
 "Dados de diagnóstico do AI Detector\n"
 "\n"
-"Inclui os registros rotacionados disponíveis, os registros de compilação mais recentes do TensorRT e do Windows ML, detalhes do ambiente de execução e configurações com dados sensíveis ocultos. Nenhuma gravação está incluída. Revise os arquivos antes de compartilhar: os registros podem conter caminhos locais e endereços de câmeras.\n"
+"Inclui os registros rotacionados disponíveis, detalhes do ambiente de execução e configurações com dados sensíveis ocultos. Nenhuma gravação está incluída. Revise os arquivos antes de compartilhar: os registros podem conter caminhos locais e endereços de câmeras.\n"
 ""
 
 #: src/routes/(admin)/identities/kind-identities.svelte
@@ -4497,3 +4489,72 @@ msgstr "Nascimento"
 #: src/lib/kinds/cow.ts
 msgid "Life number"
 msgstr "Número de identificação"
+
+#: src/lib/server/runtime-status.ts
+msgid "No AI model answered. Check the connection. The log says more."
+msgstr "Nenhum modelo de IA respondeu. Verifique a conexão. O registro traz mais detalhes."
+
+#: src/lib/server/runtime-status.ts
+msgid "An event could not be delivered. Check the connection. The log says more."
+msgstr "Não foi possível entregar um evento. Verifique a conexão. O registro traz mais detalhes."
+
+#: src/lib/server/status-words.ts
+msgid "Looking for hardware acceleration. The first time, parts may be downloaded…"
+msgstr "Procurando aceleração de hardware. Na primeira vez, alguns componentes podem ser baixados…"
+
+#: src/lib/server/status-words.ts
+msgid "Loading hardware acceleration…"
+msgstr "Carregando a aceleração de hardware…"
+
+#: src/lib/server/status-words.ts
+msgid "Downloading the detection model. This may take a few minutes…"
+msgstr "Baixando o modelo de detecção. Isso pode levar alguns minutos…"
+
+#: src/lib/server/status-words.ts
+msgid "Preparing the model for this computer. This is only needed once…"
+msgstr "Preparando o modelo para este computador. Só é necessário uma vez…"
+
+#: src/lib/server/status-words.ts
+msgid "Making the model faster for this graphics card. This takes several minutes, only once…"
+msgstr "Acelerando o modelo para esta placa de vídeo. Isso leva vários minutos, uma única vez…"
+
+#: src/lib/server/status-words.ts
+msgid "Loading the detection model…"
+msgstr "Carregando o modelo de detecção…"
+
+#. 0: detail
+#: src/lib/server/status-words.ts
+msgid "The model could not be downloaded: its server answered {0}. Try again later. Your camera settings are saved."
+msgstr "Não foi possível baixar o modelo: o servidor respondeu {0}. Tente novamente mais tarde. As configurações das suas câmeras estão salvas."
+
+#: src/lib/server/status-words.ts
+msgid "The model could not be downloaded over a secure connection. Check the date and time of this computer. Your camera settings are saved."
+msgstr "Não foi possível baixar o modelo por uma conexão segura. Verifique a data e a hora deste computador. As configurações das suas câmeras estão salvas."
+
+#: src/lib/server/status-words.ts
+msgid "The model could not be downloaded. Check the internet connection of this computer. Your camera settings are saved."
+msgstr "Não foi possível baixar o modelo. Verifique a conexão com a internet deste computador. As configurações das suas câmeras estão salvas."
+
+#: src/lib/server/status-words.ts
+msgid "A model that the settings name is not on this computer. Check its path in Settings → Advanced."
+msgstr "Um modelo indicado nas configurações não está neste computador. Verifique o caminho em Configurações → Avançado."
+
+#: src/lib/server/status-words.ts
+msgid "DirectML does not work on this computer. Detection goes on without it."
+msgstr "O DirectML não funciona neste computador. A detecção continua sem ele."
+
+#: src/lib/server/status-words.ts
+msgid "Not all hardware acceleration could be prepared. Detection uses what Windows itself has."
+msgstr "Não foi possível preparar toda a aceleração de hardware. A detecção usa a que já vem no Windows."
+
+#: src/lib/server/status-words.ts
+msgid "Hardware acceleration could not be prepared. Detection runs on the processor."
+msgstr "Não foi possível preparar a aceleração de hardware. A detecção usa o processador."
+
+#: src/lib/server/status-words.ts
+msgid "The camera could not be reached. Reconnecting…"
+msgstr "Não foi possível acessar a câmera. Reconectando…"
+
+#: src/lib/server/status-words.ts
+msgid "The connection with the camera was lost. Reconnecting…"
+msgstr "A conexão com a câmera foi perdida. Reconectando…"

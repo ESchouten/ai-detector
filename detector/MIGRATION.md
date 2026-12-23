@@ -15,6 +15,7 @@ A detector that runs without the application refuses the old form. Start from wh
 | `detection.areas.<source>` | `area` with that camera, in the detector's `cameras` |
 | `exporters.telegram` with `token`, `chat`, `quiet` | An entry of `recipients`, named in `exporters.telegram[].recipient` |
 | `vlm` with `model`, `key`, `url`, `headers` | An entry of `ai_connections`, named in `vlm[].connection`; an entry whose `key` was null gets none and is not asked |
+| An Ollama `url` without `/v1`, a model that begins with `ollama_chat/` | The `url` with `/v1` at its end, `ollama/` |
 | A webhook to ntfy made by **Connect ntfy** | `alarm.topic`, and `exporters.alarm: true` |
 
 So this file of version 1.0:
@@ -49,6 +50,14 @@ becomes:
 ```
 
 A camera's ID is what its recordings are kept under. Those of version 1.0 carry the first 12 characters of the SHA-256 of its address, as in `metadata.json`: use them as the ID to keep the recordings with the camera.
+
+## AI services
+
+An AI model is asked directly instead of through LiteLLM. Google's Gemini and every service that takes chat completions as OpenAI does go on working; the [detector guide](README.md#verification) names them. One that LiteLLM translated for, such as `anthropic/`, `azure/`, `bedrock/` or `vertex_ai/`, does not: use its model through OpenRouter, or give the `url` at which the service takes chat completions.
+
+## NVIDIA cards on Windows
+
+The NVIDIA driver has to be of branch 580 or newer. With an older one monitoring does not start and the application asks to update the driver.
 
 ## Files and messages other software reads
 

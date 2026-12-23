@@ -31,9 +31,9 @@ def run_executable(
         cwd=root,
         env={
             **os.environ,
-            "LITELLM_LOCAL_MODEL_COST_MAP": "true",
             "YOLO_CONFIG_DIR": str(root / "yolo"),
             "SSL_CERT_FILE": str(root / "server-ca.pem"),
+            # Whatever this computer itself trusts.
             "REQUESTS_CA_BUNDLE": str(root / "server-ca.pem"),
         },
         timeout=timeout,
@@ -78,6 +78,12 @@ def verify_prepared_cache(executable: Path, config: Path, root: Path) -> None:
     assert hashlib.sha256(prepared.read_bytes()).hexdigest() == digest
 
 
+def verify_ffmpeg(executable: Path) -> None:
+    """The application reads cameras with the one that comes with the detector."""
+    found = subprocess.check_output([str(executable), "--ffmpeg"], timeout=120)
+    subprocess.run([json.loads(found), "-version"], check=True, timeout=30)
+
+
 def assert_verification_schema(request: dict) -> None:
     response_format = request["response_format"]
     assert response_format["type"] == "json_schema"
@@ -118,6 +124,7 @@ def verify_requests(requests: list[tuple[str, dict]], expected_events: int) -> N
 def verify(
     executable: Path, model_format: str = "onnx", windows_ml: bool = False
 ) -> None:
+    verify_ffmpeg(executable)
     requests: list[tuple[str, dict]] = []
 
     class LocalService(BaseHTTPRequestHandler):
@@ -200,13 +207,6 @@ def verify(
             "cameras": {"one": {"source": "one.avi"}, "two": {"source": "two.avi"}},
             "detectors": {
                 "cows": {
-                    "ai_connections": {
-                        "local": {
-                            "model": "openai/local-test",
-                            "url": base_url + "/v1",
-                            "key": "local-test-key",
-                        }
-                    },
                     "cameras": {"one": {}, "two": {}},
                     "yolo": {
                         "model": f"{base_url}/{model.name}",

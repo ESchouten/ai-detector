@@ -55,7 +55,8 @@ class AiConnectionConfig(ConfigModel):
 
     name: NonEmptyString | None = None
     model: Annotated[tuple[NonEmptyString, ...], Field(min_length=1)] = Field(
-        description="A LiteLLM model name, or several to try in this order."
+        description="The service and the name of the model there, such as "
+        '"gemini/gemini-3.8-flash", or several to try in this order.'
     )
     key: str | None = Field(
         default=None,
@@ -65,7 +66,8 @@ class AiConnectionConfig(ConfigModel):
     url: str | None = Field(
         default=None,
         repr=False,
-        description="Where the service answers, unless the model's name says so.",
+        description="Where the service answers, for one that the model's name does "
+        "not begin with: any that takes chat completions as OpenAI does.",
     )
     headers: dict[str, str] = Field(default_factory=dict, repr=False)
 

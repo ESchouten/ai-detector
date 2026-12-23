@@ -33,9 +33,6 @@ TARGETS = {
     "windows-x64": Target("windows-x64-baseline", "windowsml", ".exe"),
     "linux-x64": Target("linux-x64-baseline", "default"),
 }
-# Dynamic model/provider loading requires full collection. ImageIO's FFmpeg
-# binary and ONNX Runtime's provider DLLs are handled by upstream hooks.
-COLLECT = ("ultralytics", "litellm")
 # The hook here keeps aidetector/version.py outside the frozen archive.
 HOOKS = ROOT / "distribution/pyinstaller-hooks"
 
@@ -77,9 +74,14 @@ def build_detector(args) -> Path:
             target.extra,
             cwd=ROOT / "detector",
         )
-    flags = ["--onedir", "--additional-hooks-dir", HOOKS]
-    for module in COLLECT:
-        flags += ["--collect-all", module]
+    # Ultralytics loads models and trackers by name. ImageIO's FFmpeg binary and
+    # ONNX Runtime's provider DLLs are handled by upstream hooks.
+    flags = [
+        "--onedir",
+        "--additional-hooks-dir",
+        HOOKS,
+        "--collect-all=ultralytics",
+    ]
     # Our exports use FP32/FP16. Exclude the unused reference evaluator and
     # INT8 tools that import it during PyInstaller's Windows DLL scan.
     flags += [
@@ -87,12 +89,6 @@ def build_detector(args) -> Path:
         "--copy-metadata=onnx",
         "--exclude-module=onnx.reference",
         "--exclude-module=onnxruntime.quantization",
-    ]
-    # LiteLLM installs the AWS SDK for a provider this application does not offer.
-    flags += [
-        "--exclude-module=boto3",
-        "--exclude-module=botocore",
-        "--exclude-module=s3transfer",
     ]
     # torchvision 0.29 loads its operators from _C_stable by file path, and the
     # upstream hook still names the former _C.
@@ -126,8 +122,6 @@ def build_detector(args) -> Path:
             "--name",
             "aidetector",
             *flags,
-            "--hidden-import=tiktoken_ext.openai_public",
-            "--hidden-import=tiktoken_ext",
             "--paths",
             "src",
             "--specpath",
@@ -207,17 +201,6 @@ def build_web(args) -> Path:
     return ROOT / "web/dist" / f"ai-detector-web{target.suffix}"
 
 
-def ffmpeg_path() -> Path:
-    result = subprocess.run(
-        ["node", "-p", 'require("ffmpeg-static")'],
-        cwd=ROOT / "web",
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return Path(result.stdout.strip())
-
-
 def build_launcher(platform: str, output: Path, version: str) -> dict:
     output.mkdir(parents=True, exist_ok=True)
     if platform == "macos-arm64":
@@ -258,7 +241,6 @@ def build_application(args) -> None:
         PackageInputs(
             detector,
             web,
-            ffmpeg_path(),
             args.output,
             args.platform,
             version=args.version,

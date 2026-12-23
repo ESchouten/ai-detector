@@ -11,10 +11,10 @@ if TYPE_CHECKING:
     import numpy as np
     from numpy.typing import NDArray
 
-type CompressImage = Callable[[NDArray[np.uint8]], bytes]
-
 type Pixels = NDArray[np.uint8]
 """A picture's borrowed read-only uint8 H×W×3 BGR pixels."""
+
+type CompressImage = Callable[[Pixels], bytes]
 
 
 @dataclass(frozen=True)
@@ -93,7 +93,7 @@ class Frame:
     """Source timestamp and borrowed read-only uint8 H×W×3 BGR pixels."""
 
     date: datetime
-    image: NDArray[np.uint8]
+    image: Pixels
 
 
 @dataclass(frozen=True)
@@ -107,7 +107,7 @@ class Observation:
     """
 
     date: datetime
-    image: NDArray[np.uint8] | None
+    image: Pixels | None
     confidence: Mapping[str, float]
     boxes: tuple[BoundingBox, ...] = ()
     encoded_image: bytes | None = None

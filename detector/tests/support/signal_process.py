@@ -70,7 +70,7 @@ def run(
 ):
     worker = DetectorWorker(
         HoldingSource(),
-        DetectionPipeline(Detector(), EventPolicy(min_frames=1)),
+        DetectionPipeline(Detector(), lambda _: EventPolicy(min_frames=1)),
         EventDelivery(
             "detector-1",
             (Destination("archive", Exporter(), ExportPolicy()),),

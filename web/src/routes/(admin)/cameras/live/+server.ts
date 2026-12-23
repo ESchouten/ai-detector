@@ -1,9 +1,8 @@
 import { error, type RequestHandler } from '@sveltejs/kit';
 import { withIds } from '$lib/configuration';
 import { configuration } from '$lib/server/configuration';
-import { cameraSoftwareMissing } from '$lib/server/cameras/connection';
+import { cameraSoftware } from '$lib/server/cameras';
 import { detector } from '$lib/server/detector-service';
-import { getFfmpegPathWithFallback } from '$lib/server/ffmpeg';
 import { createLiveStream } from '$lib/server/live-view';
 import { previews } from '$lib/server/preview-pool';
 
@@ -16,8 +15,7 @@ export const GET: RequestHandler = async ({ url, request }) => {
 	const pictures = asked('picture');
 	const frames = asked('frames').map(({ id }) => id);
 	if (!pictures.length && !frames.length) error(404, 'Camera not found.');
-	const executable = await getFfmpegPathWithFallback();
-	if (!executable) error(503, cameraSoftwareMissing().message);
+	const executable = await cameraSoftware().catch(({ message }) => error(503, message));
 	return new Response(
 		createLiveStream(
 			detector.live,

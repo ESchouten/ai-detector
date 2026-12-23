@@ -21,7 +21,6 @@ Install exactly one runtime extra per environment. They share the `onnxruntime` 
 | --- | --- |
 | `default` | Core ML on macOS for `.pt` models; CPU Torch on Linux; standard ONNX Runtime |
 | `nvidia` | PyTorch with CUDA 13 and ONNX Runtime GPU; needs NVIDIA driver branch 580 or newer |
-| `nvidia-cuda12` | Windows only: PyTorch with CUDA 12.6 and ONNX Runtime GPU 1.20, for an older driver |
 | `windowsml` | Windows ML runtime and Windows App SDK bindings |
 
 | Flag | Effect |
@@ -137,7 +136,9 @@ In `metadata.json`, `dino.source` says whether the `model` or the camera's `revi
 | `crop_padding` | `0.1` | Extra crop margin |
 | `timeout`, `attempts` | `30`, `3` | Request timeout in seconds, and attempts per model for transient failures |
 
-An entry of `ai_connections` has a `model`, which is a LiteLLM model name or an ordered list, the provider's `key`, left out for a service that asks for none, and optionally its `url` and extra request `headers`. Keys in the environment are never used.
+An entry of `ai_connections` has a `model`, or an ordered list of them, the service's `key`, left out for one that asks for none, and optionally its `url` and extra request `headers`. Keys in the environment are never used.
+
+A model's name begins with its service: `gemini/`, or one that takes chat completions as OpenAI does: `openai/`, `openrouter/`, `mistral/`, `groq/`, `xai/`, `ollama/`, `lm_studio/` or `hosted_vllm/`. Any other service that does needs a `url`, up to and without `/chat/completions`. Only Gemini, OpenRouter and vLLM are known to take a video; ask the others with `strategy` `"IMAGE"`.
 
 The answer must be exactly one Boolean field, `detected`; a valid negative answer is final. Transient failures retry, invalid answers and permanent errors move to the next model, and a media encoding failure moves to the next entry. Media sent for verification has no overlays.
 
@@ -171,7 +172,7 @@ Every exporter accepts `confidence`, `crop_padding` (`0.1`) and `export_rejected
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `labels` | required | Detection classes whose tracked objects are individuals |
-| `model` | none | ONNX embedding model that recognises them, as a path or link; see [its contract](src/aidetector/adapters/individuals/embedding.py). Without one an individual only has the name someone gives it |
+| `model` | none | ONNX embedding model that recognises them, as a path or link; see [its contract](src/aidetector/adapters/embedding.py). Without one an individual only has the name someone gives it |
 | `precision` | `0.99` | Share of recognised names that must be right when the installation sets its threshold |
 | `pictures` | required | Which pictures are kept of an individual that came by a name, the model that says how alike two are, and when a new track goes on where another was lost |
 | `floor` | none | How the floor that two cameras share is found, so that a name goes along from one to the other |

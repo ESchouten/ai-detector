@@ -487,7 +487,8 @@ export interface ReadCrop {
 	confidence: number;
 }
 /**
- * From the detector: how far it is, and what goes well or wrong.
+ * From the detector: how far it is, and what goes well or wrong. What
+ * people read of it is up to the application.
  */
 export interface StatusRecord {
 	type: 'status';
@@ -510,7 +511,29 @@ export interface StatusRecord {
 		| 'processing_resumed';
 	at: string;
 	camera: string | null;
-	message: string | null;
+	reason:
+		| (
+				| 'checking_hardware'
+				| 'loading_hardware'
+				| 'downloading_model'
+				| 'converting_model'
+				| 'building_engine'
+				| 'opening_model'
+				| 'model_refused'
+				| 'model_untrusted'
+				| 'model_unreachable'
+				| 'model_missing'
+				| 'no_directml'
+				| 'no_downloaded_acceleration'
+				| 'no_acceleration'
+				| 'unreachable'
+				| 'disconnected'
+		  )
+		| null;
+	/**
+	 * What has a name in every language: what runs a model, or an HTTP status.
+	 */
+	detail: string | null;
 	detector: string | null;
 	destination: string | null;
 }

@@ -342,7 +342,7 @@ export interface AlarmConfig {
 export interface AiConnectionConfig {
 	name?: string | null;
 	/**
-	 * A LiteLLM model name, or several to try in this order.
+	 * The service and the name of the model there, such as "gemini/gemini-3.8-flash", or several to try in this order.
 	 */
 	model: string | [string, ...string[]];
 	/**
@@ -350,7 +350,7 @@ export interface AiConnectionConfig {
 	 */
 	key?: string | null;
 	/**
-	 * Where the service answers, unless the model's name says so.
+	 * Where the service answers, for one that the model's name does not begin with: any that takes chat completions as OpenAI does.
 	 */
 	url?: string | null;
 	headers?: {

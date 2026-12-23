@@ -345,14 +345,6 @@ msgid "Webhook"
 msgstr "Webhook"
 
 #: src/lib/server/runtime-status.ts
-msgid "Model preparation failed. Check the details and try again."
-msgstr "Het model voorbereiden is mislukt. Bekijk de details en probeer het opnieuw."
-
-#: src/lib/server/runtime-status.ts
-msgid "Connection failed."
-msgstr "Verbinding mislukt."
-
-#: src/lib/server/runtime-status.ts
 msgid "No recent camera frames. Waiting for the connection to recover."
 msgstr "Geen recente camerabeelden. Wachten tot de verbinding terugkomt."
 
@@ -3790,12 +3782,12 @@ msgstr "Een bericht met de beelden, een hard alarm op je telefoon, of allebei."
 msgid ""
 "AI Detector diagnostics\n"
 "\n"
-"Includes available rotated logs, the latest TensorRT and Windows ML build logs, runtime details and redacted settings. No recordings are included. Review the files before sharing: logs may include local paths and camera addresses.\n"
+"Includes available rotated logs, runtime details and redacted settings. No recordings are included. Review the files before sharing: logs may include local paths and camera addresses.\n"
 ""
 msgstr ""
 "Diagnosegegevens van AI Detector\n"
 "\n"
-"Bevat de beschikbare logbestanden, de nieuwste buildlogs van TensorRT en Windows ML, gegevens over de uitvoering en instellingen zonder wachtwoorden. Er zitten geen opnamen in. Bekijk de bestanden voordat je ze deelt: logs kunnen lokale paden en camera-adressen bevatten.\n"
+"Bevat de beschikbare logbestanden, gegevens over de uitvoering en instellingen zonder wachtwoorden. Er zitten geen opnamen in. Bekijk de bestanden voordat je ze deelt: logs kunnen lokale paden en camera-adressen bevatten.\n"
 ""
 
 #: src/routes/(admin)/identities/kind-identities.svelte
@@ -4477,3 +4469,72 @@ msgstr "Geboren"
 #: src/lib/kinds/cow.ts
 msgid "Life number"
 msgstr "Levensnummer"
+
+#: src/lib/server/runtime-status.ts
+msgid "No AI model answered. Check the connection. The log says more."
+msgstr "Geen AI-model gaf antwoord. Controleer de verbinding. In het logboek staat meer."
+
+#: src/lib/server/runtime-status.ts
+msgid "An event could not be delivered. Check the connection. The log says more."
+msgstr "Een gebeurtenis kon niet worden bezorgd. Controleer de verbinding. In het logboek staat meer."
+
+#: src/lib/server/status-words.ts
+msgid "Looking for hardware acceleration. The first time, parts may be downloaded…"
+msgstr "Hardwareversnelling zoeken. De eerste keer worden er soms onderdelen gedownload…"
+
+#: src/lib/server/status-words.ts
+msgid "Loading hardware acceleration…"
+msgstr "Hardwareversnelling laden…"
+
+#: src/lib/server/status-words.ts
+msgid "Downloading the detection model. This may take a few minutes…"
+msgstr "Het detectiemodel downloaden. Dit kan een paar minuten duren…"
+
+#: src/lib/server/status-words.ts
+msgid "Preparing the model for this computer. This is only needed once…"
+msgstr "Het model voorbereiden voor deze computer. Dit is maar één keer nodig…"
+
+#: src/lib/server/status-words.ts
+msgid "Making the model faster for this graphics card. This takes several minutes, only once…"
+msgstr "Het model sneller maken voor deze videokaart. Dit duurt enkele minuten, maar één keer…"
+
+#: src/lib/server/status-words.ts
+msgid "Loading the detection model…"
+msgstr "Het detectiemodel laden…"
+
+#. 0: detail
+#: src/lib/server/status-words.ts
+msgid "The model could not be downloaded: its server answered {0}. Try again later. Your camera settings are saved."
+msgstr "Het model kon niet worden gedownload: de server antwoordde {0}. Probeer het later opnieuw. Je camera-instellingen zijn bewaard."
+
+#: src/lib/server/status-words.ts
+msgid "The model could not be downloaded over a secure connection. Check the date and time of this computer. Your camera settings are saved."
+msgstr "Het model kon niet via een beveiligde verbinding worden gedownload. Controleer de datum en tijd van deze computer. Je camera-instellingen zijn bewaard."
+
+#: src/lib/server/status-words.ts
+msgid "The model could not be downloaded. Check the internet connection of this computer. Your camera settings are saved."
+msgstr "Het model kon niet worden gedownload. Controleer de internetverbinding van deze computer. Je camera-instellingen zijn bewaard."
+
+#: src/lib/server/status-words.ts
+msgid "A model that the settings name is not on this computer. Check its path in Settings → Advanced."
+msgstr "Een model uit de instellingen staat niet op deze computer. Controleer het pad in Instellingen → Geavanceerd."
+
+#: src/lib/server/status-words.ts
+msgid "DirectML does not work on this computer. Detection goes on without it."
+msgstr "DirectML werkt niet op deze computer. De detectie gaat zonder verder."
+
+#: src/lib/server/status-words.ts
+msgid "Not all hardware acceleration could be prepared. Detection uses what Windows itself has."
+msgstr "Niet alle hardwareversnelling kon worden voorbereid. De detectie gebruikt wat Windows zelf heeft."
+
+#: src/lib/server/status-words.ts
+msgid "Hardware acceleration could not be prepared. Detection runs on the processor."
+msgstr "De hardwareversnelling kon niet worden voorbereid. De detectie draait op de processor."
+
+#: src/lib/server/status-words.ts
+msgid "The camera could not be reached. Reconnecting…"
+msgstr "De camera is niet bereikbaar. Opnieuw verbinden…"
+
+#: src/lib/server/status-words.ts
+msgid "The connection with the camera was lost. Reconnecting…"
+msgstr "De verbinding met de camera is weggevallen. Opnieuw verbinden…"

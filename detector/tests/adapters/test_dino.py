@@ -402,7 +402,7 @@ def test_missing_model_keeps_the_event_eligible(tmp_path):
 def test_live_comparison_uses_normalised_onnx_embeddings_and_skips_broken_refs(
     tmp_path,
 ):
-    from aidetector.adapters.individuals.embedding import EmbeddingModel, model_key
+    from aidetector.adapters.embedding import EmbeddingModel, model_key
 
     paths = bank(tmp_path)
     path = str(tmp_path / "encoder.onnx")

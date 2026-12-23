@@ -10,11 +10,11 @@ from datetime import datetime
 import cv2
 import numpy as np
 
-from aidetector.adapters.individuals.crops import Image, is_monochrome
+from aidetector.adapters.individuals.crops import is_monochrome
 from aidetector.adapters.media.images import shrink_image
 from aidetector.configuration.individuals import FloorConfig
 from aidetector.contract.individuals import CameraView, FloorMap
-from aidetector.domain.models import Observation
+from aidetector.domain.models import Observation, Pixels
 from aidetector.individuals.views import (
     FOCAL,
     HEIGHT,
@@ -73,7 +73,7 @@ class EmptyFloor:
 
     def __init__(self) -> None:
         # See-through where it was never free.
-        self.picture: Image | None = None
+        self.picture: Pixels | None = None
         self._free = np.zeros((0, 0), np.uint8)
         self._looked = datetime.min
 
@@ -117,7 +117,7 @@ class Maps:
     def __init__(
         self,
         rules: FloorConfig,
-        kept: Collection[tuple[FloorMap, Image | None]],
+        kept: Collection[tuple[FloorMap, Pixels | None]],
     ):
         self._size = rules.size
         self._near_max = rules.near_max
@@ -140,7 +140,7 @@ class Maps:
         self,
         places: Mapping[str, Numbers],
         met: Mapping[tuple[str, str], Numbers],
-    ) -> Iterator[tuple[FloorMap, Image]]:
+    ) -> Iterator[tuple[FloorMap, Pixels]]:
         """The map of each group of cameras that share a floor, with its
         picture. From rows of where individuals were on each camera and how
         large, and of where two cameras showed the same one, as fractions of
@@ -238,7 +238,7 @@ def _halves(rows: Numbers, shape: Sequence[int]) -> Numbers:
     return np.stack([2 * x - 1, (2 * y - 1) * ratio, 2 * size * np.sqrt(ratio)], 1)
 
 
-def _straight(picture: Image) -> Numbers:
+def _straight(picture: Pixels) -> Numbers:
     """Rows of both ends of the longest straight things in a picture of the
     empty floor, measured from its middle in halves of its width."""
     grey = cv2.cvtColor(picture, cv2.COLOR_BGRA2GRAY)
@@ -331,7 +331,7 @@ def _laid(
     )
 
 
-def _from_above(picture: Image, view: Numbers, spots: Numbers, level: float) -> Image:
+def _from_above(picture: Pixels, view: Numbers, spots: Numbers, level: float) -> Pixels:
     """What a camera shows at these spots, `level` metres above the floor;
     see-through where it shows nothing."""
     rows, columns = picture.shape[:2]
@@ -343,8 +343,8 @@ def _from_above(picture: Image, view: Numbers, spots: Numbers, level: float) -> 
 
 
 def _picture(
-    drawn: FloorMap, empty: Mapping[str, Image], before: Image | None
-) -> Image:
+    drawn: FloorMap, empty: Mapping[str, Pixels], before: Pixels | None
+) -> Pixels:
     """The empty floor from above: every spot by the camera that shows it best,
     and as it was `before` where none does now."""
     scale = min(SCALE, SIDE_MAX / max(drawn.width, drawn.height))
@@ -373,7 +373,7 @@ def _picture(
     return np.where(picture[..., 3:] < before[..., 3:], before, picture)
 
 
-def _clearer(picture: Image, tile: float) -> Image:
+def _clearer(picture: Pixels, tile: float) -> Pixels:
     """A picture in which what is light and dark in each tile stands out."""
     height, width = picture.shape[:2]
     tiles = max(1, round(width / tile)), max(1, round(height / tile))

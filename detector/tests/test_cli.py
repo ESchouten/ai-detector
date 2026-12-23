@@ -59,13 +59,6 @@ def test_init_is_offline_and_does_not_overwrite_existing_config(tmp_path):
     assert path.read_bytes() == original
 
 
-def test_the_ai_check_uses_the_price_list_litellm_ships_with(tmp_path, monkeypatch):
-    # Otherwise importing LiteLLM downloads it, and waits for it on an offline farm.
-    monkeypatch.delenv("LITELLM_LOCAL_MODEL_COST_MAP")
-    assert main(["--config", str(tmp_path / "config.json"), "--init-config"]) == 0
-    assert os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] == "true"
-
-
 def test_invalid_and_missing_config_have_actionable_exit_status(tmp_path):
     assert run_cli(tmp_path).returncode == 2
     path = tmp_path / "config.json"
@@ -100,11 +93,10 @@ def test_startup_failure_persists_runtime_and_safe_configuration_before_hardware
     config = tmp_path / "config.json"
     document = json.dumps(
         {
-            "onnx": {"provider": "UnavailableTestProvider"},
             **watching(
                 "rtsp://user:camera-secret@192.0.2.10/private?token=camera-token",
                 yolo={
-                    "model": "https://example.test/private-model.pt?token=model-token",
+                    "model": "https://127.0.0.1:9/private-model.pt?token=model-token",
                     "imgsz": 320,
                 },
             ),
@@ -115,14 +107,14 @@ def test_startup_failure_persists_runtime_and_safe_configuration_before_hardware
     process = run_cli(tmp_path, "--config", config, "--data-dir", output)
     assert process.returncode == 1
     saved = (output / "logs/detector.log").read_text()
-    assert "Configured ONNX provider is unavailable: UnavailableTestProvider" in saved
+    assert "The model could not be downloaded" in saved
     assert saved.index("detector-1 configuration:") < saved.index(
         "Detector stopped after an application error"
     )
     assert "Runtime: Python" in saved and "HTTPS trust:" in saved
     assert '"imgsz": 320' in saved
     assert "Traceback (most recent call last)" in saved
-    for secret in ("camera-secret", "camera-token", "model-token", "private-model"):
+    for secret in ("camera-secret", "camera-token", "model-token"):
         assert secret not in saved and secret not in process.stderr
     assert config.read_text() == document
     assert not (tmp_path / "logs").exists()
@@ -183,16 +175,25 @@ def test_cli_runs_no_model_detection_relative_to_config_with_separate_output(
     assert metadata["validated"] is None
     assert metadata["detections"] == 1
     assert "Starting AI Detector" in process.stderr
-    assert "Preparing detector-1: 1 camera(s)" in process.stderr
-    assert (
-        "detector-1 ready: validation disabled; destinations: disk-1" in process.stderr
-    )
+    assert "validation disabled; destinations: disk-1" in process.stderr
     assert "Reading file source 1/1" in process.stderr
     assert "Event validation: unvalidated" in process.stderr
     assert "Event delivered to disk-1" in process.stderr
     assert "Processing finished: 1 event(s)" in process.stderr
     assert not (tmp_path / "detections").exists()
     assert not (configured / "detections").exists()
+
+
+def test_the_application_hears_why_a_model_is_not_there(tmp_path):
+    (tmp_path / "config.json").write_text(
+        json.dumps(watching("input.png", yolo={"model": "weights/barn.pt"}))
+    )
+    process = run_as_the_application(tmp_path)
+    assert process.returncode == 1
+    [record] = messages(process.stdout)
+    assert record["event"] == "preparation_failed"
+    assert record["reason"] == "model_missing"
+    assert "There is no model at" in process.stderr
 
 
 @pytest.mark.parametrize("blocked_archive", [False, True])
@@ -209,11 +210,10 @@ def test_the_application_hears_of_real_capture_processing_and_archive_outcome(
     process = run_as_the_application(tmp_path)
     records = messages(process.stdout)
     events = [record["event"] for record in records]
-    assert events[:2] == ["preparing", "ready"]
-    assert events[2:4] == ["frame", "processed"]
+    assert events[:3] == ["ready", "frame", "processed"]
     assert "inference" not in events
     assert events[-1] == ("delivery_failed" if blocked_archive else "delivery")
-    assert records[3]["detector"] == "detector-1"
+    assert records[2]["detector"] == "detector-1"
     assert records[-1]["detector"] == "detector-1"
     assert records[-1]["destination"] == "disk-1"
     # It shows a failed delivery itself; the detector did its work.

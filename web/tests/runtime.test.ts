@@ -52,12 +52,17 @@ test(
 	async (t) => {
 		const { detector, directory } = await managedDetector(t);
 		mockTimeouts(t);
-		const message =
-			'The detection model could not be downloaded. Check the internet connection and try again.';
+		const message = 'The model could not be downloaded. Check the internet connection';
 		await writeJson(path.join(directory, 'config.json'), config);
 		await writeJson(path.join(directory, 'fixture-options.json'), {
 			crash: true,
-			statusEvents: [{ event: 'preparation_failed', at: new Date().toISOString(), message }]
+			statusEvents: [
+				{
+					event: 'preparation_failed',
+					at: new Date().toISOString(),
+					reason: 'model_unreachable'
+				}
+			]
 		});
 		await detector.start();
 		await waitFor(() => detector.status().message.includes('Restarting monitoring'));
@@ -67,7 +72,6 @@ test(
 		t.mock.timers.tick(2000);
 		await waitFor(() => detector.status().phase === 'running');
 		assert.ok(!detector.status().message.includes(message));
-		assert.ok((await detector.log.read()).includes(message));
 		assert.equal(detector.status().readiness, 'preparing');
 	}
 );

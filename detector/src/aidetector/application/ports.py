@@ -50,15 +50,43 @@ StatusKind = Literal[
 ]
 
 
+StatusReason = Literal[
+    # What is being prepared.
+    "checking_hardware",
+    "loading_hardware",
+    "downloading_model",
+    "converting_model",
+    "building_engine",
+    "opening_model",
+    # Why it could not be: the server has no such model or does not give it, it
+    # is not the server it says it is, it does not answer, there is no such file.
+    "model_refused",
+    "model_untrusted",
+    "model_unreachable",
+    "model_missing",
+    # What detection goes on without: DirectML, a downloaded provider, or any
+    # acceleration at all.
+    "no_directml",
+    "no_downloaded_acceleration",
+    "no_acceleration",
+    # Why a camera is offline.
+    "unreachable",
+    "disconnected",
+]
+
+
 @dataclass(frozen=True)
 class StatusEvent:
-    """An operational observation reported by an I/O boundary, apart from event rules."""
+    """How far something is or how it goes, apart from the rules for events.
+    What people read of it is up to whoever shows it, in their language."""
 
     kind: StatusKind
     camera: str | None = None
-    message: str | None = None
+    reason: StatusReason | None = None
     detector: str | None = None
     destination: str | None = None
+    detail: str | None = None
+    """What has a name in every language: what runs a model, or an HTTP status."""
 
 
 ReportStatus = Callable[[StatusEvent], None]

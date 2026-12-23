@@ -53,15 +53,12 @@ class PackageTest(unittest.TestCase):
             b"framework"
         )
         (self.sparkle / "LICENSE").write_text("Sparkle license")
-        self.ffmpeg = self.root / "ffmpeg"
-        self.ffmpeg.write_bytes(b"ffmpeg")
-        self.ffmpeg.chmod(0o755)
 
     def test_complete_portable_package(self):
-        for platform, launcher, encoder in (
-            ("windows-x64", "ai-detector-web.exe", "ffmpeg.exe"),
-            ("macos-arm64", "ai-detector-web", "ffmpeg"),
-            ("linux-x64", "AI Detector", "ffmpeg"),
+        for platform, launcher in (
+            ("windows-x64", "ai-detector-web.exe"),
+            ("macos-arm64", "ai-detector-web"),
+            ("linux-x64", "AI Detector"),
         ):
             if platform == "macos-arm64" and os.name == "nt":
                 continue  # Unprivileged Windows runners cannot create bundle symlinks.
@@ -72,7 +69,6 @@ class PackageTest(unittest.TestCase):
                         if platform == "macos-arm64"
                         else self.detector,
                         self.web,
-                        self.ffmpeg,
                         self.root / "out",
                         platform,
                         version="1.2.3",
@@ -126,13 +122,8 @@ class PackageTest(unittest.TestCase):
                     self.assertEqual(
                         json.loads((payload / "application.json").read_text()), {}
                     )
-                self.assertEqual((payload / "bin" / encoder).read_bytes(), b"ffmpeg")
                 if os.name != "nt":
-                    for executable in (
-                        launcher,
-                        "detector/aidetector",
-                        "bin/" + encoder,
-                    ):
+                    for executable in (launcher, "detector/aidetector"):
                         self.assertTrue((payload / executable).stat().st_mode & 0o111)
                 if platform == "macos-arm64":
                     info = plistlib.loads(
@@ -150,9 +141,7 @@ class PackageTest(unittest.TestCase):
         output = self.root / "out"
         with self.assertRaisesRegex(ValueError, "compiled native launcher"):
             assemble_package(
-                PackageInputs(
-                    self.detector, self.web, self.ffmpeg, output, "windows-x64"
-                )
+                PackageInputs(self.detector, self.web, output, "windows-x64")
             )
         self.assertFalse(output.exists())
 
@@ -170,7 +159,6 @@ class PackageTest(unittest.TestCase):
                         if platform == "macos-arm64"
                         else self.detector,
                         self.web,
-                        self.ffmpeg,
                         self.root / "preview",
                         platform,
                         version=release["version"],
@@ -214,7 +202,6 @@ class PackageTest(unittest.TestCase):
                 PackageInputs(
                     self.detector,
                     self.web,
-                    self.ffmpeg,
                     output,
                     "macos-arm64",
                     mac_launcher=self.launcher,
@@ -227,7 +214,6 @@ class PackageTest(unittest.TestCase):
         arguments = (
             self.detector,
             self.web,
-            self.ffmpeg,
             self.root / "out",
             "linux-x64",
         )

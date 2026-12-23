@@ -14,13 +14,10 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from numpy.typing import NDArray
-from PIL import Image as Picture
-from PIL import ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from aidetector.domain.models import BoundingBox
+from aidetector.domain.models import BoundingBox, Pixels
 
-Image = NDArray[np.uint8]
 Colour = tuple[int, int, int]
 _FONT = Path(__file__).with_name("Inter-SemiBold.ttf")
 # Text is drawn this many times too large and shrunk, for smooth edges.
@@ -55,25 +52,25 @@ def _font(size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(str(_FONT), size)
 
 
-def _sprite(layer: Picture.Image, shadow: float = 0) -> NDArray[np.uint8]:
+def _sprite(layer: Image.Image, shadow: float = 0) -> Pixels:
     """The drawing at its real size, as RGBA, over a soft shadow if any."""
     if shadow:
         blurred = layer.getchannel("A").filter(
             ImageFilter.GaussianBlur(shadow * _SMOOTH)
         )
-        under = Picture.new("RGBA", layer.size)
+        under = Image.new("RGBA", layer.size)
         under.paste(
             (0, 0, 0),
             (0, round(shadow * _SMOOTH * 0.6)),
             blurred.point(lambda value: round(value * 0.45)),
         )
-        layer = Picture.alpha_composite(under, layer)
+        layer = Image.alpha_composite(under, layer)
     size = (layer.width // _SMOOTH, layer.height // _SMOOTH)
-    return np.asarray(layer.resize(size, Picture.Resampling.LANCZOS))
+    return np.asarray(layer.resize(size, Image.Resampling.LANCZOS))
 
 
 @lru_cache(maxsize=256)
-def _pill(text: str, sure: bool, height: int) -> tuple[NDArray[np.uint8], int]:
+def _pill(text: str, sure: bool, height: int) -> tuple[Pixels, int]:
     """A white pill with the text, ending in a blue tick or an amber question
     mark, and the room around it that holds its shadow."""
     scale = height * _SMOOTH
@@ -81,11 +78,11 @@ def _pill(text: str, sure: bool, height: int) -> tuple[NDArray[np.uint8], int]:
     pad, room = round(scale * 0.36), round(height * 0.25) * _SMOOTH
     mark = scale
     width = pad + round(font.getlength(text)) + round(pad * 0.8) + mark
-    layer = Picture.new("RGBA", (width + 2 * room, scale + 2 * room))
+    layer = Image.new("RGBA", (width + 2 * room, scale + 2 * room))
     shape = (room, room, room + width, room + scale)
     draw = ImageDraw.Draw(layer)
     draw.rounded_rectangle(shape, scale // 2, fill=WHITE)
-    end = Picture.new("RGBA", layer.size)
+    end = Image.new("RGBA", layer.size)
     ImageDraw.Draw(end).rounded_rectangle(
         shape, scale // 2, fill=SURE if sure else GUESS
     )
@@ -113,21 +110,21 @@ def _pill(text: str, sure: bool, height: int) -> tuple[NDArray[np.uint8], int]:
 
 
 @lru_cache(maxsize=256)
-def _chip(text: str, height: int) -> NDArray[np.uint8]:
+def _chip(text: str, height: int) -> Pixels:
     """What a box holds and how sure the detector is, in white on the box's
     colour and within the same thin dark line."""
     scale = height * _SMOOTH
     font = _font(round(height * 0.6) * _SMOOTH)
     pad = round(scale * 0.3)
     width = pad + round(font.getlength(text)) + pad
-    layer = Picture.new("RGBA", (width, scale))
+    layer = Image.new("RGBA", (width, scale))
     draw = ImageDraw.Draw(layer)
     draw.rectangle((0, 0, width - 1, scale - 1), BOX, INK, _SMOOTH)
     draw.text((pad, scale / 2), text, font=font, fill=WHITE, anchor="lm")
     return _sprite(layer)
 
 
-def _paste(image: Image, sprite: NDArray[np.uint8], x: int, y: int) -> None:
+def _paste(image: Pixels, sprite: Pixels, x: int, y: int) -> None:
     """Lay an RGBA sprite over a BGR picture; what falls outside is left out."""
     height, width = sprite.shape[:2]
     left, top = max(x, 0), max(y, 0)
@@ -140,12 +137,12 @@ def _paste(image: Image, sprite: NDArray[np.uint8], x: int, y: int) -> None:
     under[:] = np.rint(part[..., 2::-1] * cover + under * (1 - cover))
 
 
-def _fill(image: Image, corners: tuple[int, int, int, int], colour: Colour) -> None:
+def _fill(image: Pixels, corners: tuple[int, int, int, int], colour: Colour) -> None:
     x1, y1, x2, y2 = corners
     cv2.rectangle(image, (x1, y1), (x2, y2), colour[::-1], -1)
 
 
-def _frame(image: Image, box: BoundingBox, reach: int, colour: Colour) -> None:
+def _frame(image: Pixels, box: BoundingBox, reach: int, colour: Colour) -> None:
     """The four sides of a box, reaching this far on either side of each."""
     left, top = box.x1 - reach, box.y1 - reach
     right, bottom = box.x2 + reach, box.y2 + reach
@@ -155,7 +152,7 @@ def _frame(image: Image, box: BoundingBox, reach: int, colour: Colour) -> None:
     _fill(image, (left, box.y2 - reach, right, bottom), colour)
 
 
-def draw_box(image: Image, box: BoundingBox) -> None:
+def draw_box(image: Pixels, box: BoundingBox) -> None:
     """A box in one colour within a thin dark line and, joined to it underneath,
     what it holds and how sure the detector is. That stands above a box at the
     bottom of the picture."""
@@ -171,7 +168,7 @@ def draw_box(image: Image, box: BoundingBox) -> None:
     _frame(image, box, reach, BOX)
 
 
-def draw_tag(image: Image, tag: Tag) -> None:
+def draw_tag(image: Pixels, tag: Tag) -> None:
     """A dot on the animal and a line to its name beside it: on the left, or
     on the right where the left has no room and the right has."""
     height, reach = sizes(image.shape[1])
@@ -194,7 +191,7 @@ def draw_tag(image: Image, tag: Tag) -> None:
     _paste(image, pill, left - room, y - high // 2 - room)
 
 
-def annotate(image: Image, boxes: Sequence[BoundingBox], tags: Sequence[Tag]) -> None:
+def annotate(image: Pixels, boxes: Sequence[BoundingBox], tags: Sequence[Tag]) -> None:
     """Draw on the picture itself: the boxes, then the names over them, the
     nearest animal's, which is lowest in the picture, on top."""
     for box in boxes:

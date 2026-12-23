@@ -1,30 +1,32 @@
+"""Put a run together out of its settings, and own what its detectors share."""
+
 import logging
-from collections.abc import Callable
+from collections.abc import Mapping
 from contextlib import AbstractContextManager, ExitStack
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from functools import cache, partial
-from importlib import import_module
 from pathlib import Path
 from threading import Event
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from aidetector.adapters.diagnostics import log_detector_configuration
 from aidetector.adapters.dino import DinoValidator
+from aidetector.adapters.embedding import EmbeddingModel, model_key
 from aidetector.adapters.exporters.disk import DiskExporter
 from aidetector.adapters.exporters.telegram import TelegramExporter
 from aidetector.adapters.exporters.webhook import WebhookExporter, phone_alarm
 from aidetector.adapters.health import Healthcheck
-from aidetector.adapters.individuals.embedding import EmbeddingModel, model_key
 from aidetector.adapters.individuals.outside import OutsideSystems
 from aidetector.adapters.individuals.readers import Finder
 from aidetector.adapters.inference.model_assets import resolve_model_path
-from aidetector.adapters.inference.onnx import ModelRequirements, inference_runtime
+from aidetector.adapters.inference.onnx import ModelRequirements
+from aidetector.adapters.inference.prepared_models import PreparedModels
+from aidetector.adapters.inference.runtime import Runtime, inference_runtime
 from aidetector.adapters.live_view import LiveView
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.media.images import (
     EVENT_FRAME_JPEG_QUALITY,
-    Image,
     encode_jpeg,
 )
 from aidetector.adapters.sources.files import FileSource
@@ -40,9 +42,15 @@ from aidetector.application.ports import (
     ignore_status,
 )
 from aidetector.configuration.detectors import DetectorConfig, YoloConfig
-from aidetector.configuration.settings import CameraConfig, Config, OnnxConfig
-from aidetector.domain.models import Observation
-from aidetector.domain.policy import Cooldown, EventPolicy, ExportPolicy
+from aidetector.configuration.settings import CameraConfig, Config
+from aidetector.domain.models import Observation, Pixels
+from aidetector.domain.policy import (
+    Cooldown,
+    EventPolicy,
+    ExportPolicy,
+    PolicyOf,
+    default_policy,
+)
 from aidetector.following import (
     Embeddings,
     Following,
@@ -55,23 +63,13 @@ from aidetector.runtime import DetectorWorker, RunStats, run_detectors
 from aidetector.version import TYPE
 
 if TYPE_CHECKING:
-    from aidetector.adapters.inference.yolo import YoloDetector
+    pass
 
 logger = logging.getLogger(__name__)
 
 
 def _reporter(report_status: ReportStatus, detector: str) -> ReportStatus:
-    def report(event: StatusEvent) -> None:
-        if event.kind in {"preparing", "preparation_failed"}:
-            logger.log(
-                logging.ERROR if event.kind == "preparation_failed" else logging.INFO,
-                "%s: %s",
-                detector,
-                event.message,
-            )
-        report_status(replace(event, detector=detector))
-
-    return report
+    return lambda event: report_status(replace(event, detector=detector))
 
 
 def _addresses(
@@ -171,33 +169,13 @@ def _publisher(
     if following is None and show is None:
         return ignore_observation
 
-    def publish(camera: str, observation: Observation, original: Image | None) -> None:
+    def publish(camera: str, observation: Observation, original: Pixels | None) -> None:
         if following is not None:
             following.observe(camera, observation, original)
         if show is not None:
             show(camera, observation)
 
     return publish
-
-
-def _build_type(
-    onnx: OnnxConfig, models: tuple[ModelRequirements, ...]
-) -> tuple[str, OnnxConfig]:
-    if TYPE != "cuda" or not models:
-        return TYPE, onnx
-    from aidetector.adapters.inference.prepared_engines import gpu_available
-
-    if gpu_available():
-        return TYPE, onnx
-    # A container started without a GPU detects as the CPU builds do: through
-    # ONNX Runtime, which is faster on the processor than PyTorch.
-    logger.warning(
-        "No NVIDIA GPU is available to this process; detection runs on the CPU "
-        "through ONNX Runtime"
-    )
-    if onnx.provider is None:
-        onnx = onnx.model_copy(update={"provider": "CPUExecutionProvider"})
-    return "default", onnx
 
 
 def _open_dino_models(
@@ -207,34 +185,22 @@ def _open_dino_models(
     embeddings: Embeddings,
     report_status: ReportStatus,
 ) -> None:
-    for rule in config.detectors.values():
-        if rule.dino is None:
+    """Add the models of the local checks. A detector goes on without one that
+    does not open."""
+    for settings in config.detectors.values():
+        if settings.dino is None:
             continue
-        key = (rule.dino.model, rule.dino.size)
+        key = (settings.dino.model, settings.dino.size)
         if key in embeddings:
             continue
-        ort = import_module("onnxruntime.capi.onnxruntime_pybind11_state")
-
         try:
             path = resolve_model_path(
-                rule.dino.model, config_directory, model_cache, report_status
+                settings.dino.model, config_directory, model_cache, report_status
             )
             embeddings[key] = EmbeddingModel(
-                path, model_key(path), rule.dino.size, processor=True
+                path, model_key(path), settings.dino.size, processor=True
             )
-        except (
-            OSError,
-            ValueError,
-            RuntimeError,
-            ort.Fail,
-            ort.InvalidArgument,
-            ort.InvalidGraph,
-            ort.InvalidProtobuf,
-            ort.RuntimeException,
-            ort.NoSuchFile,
-            ort.NotImplemented,
-            ort.EPFail,
-        ) as error:
+        except (OSError, ValueError, RuntimeError) as error:
             logger.warning(
                 "DINO could not start (%s: %s). Continuing with the configured detection rules.",
                 type(error).__name__,
@@ -243,21 +209,17 @@ def _open_dino_models(
             embeddings[key] = None
 
 
-def _per_class[T](value: T | dict[str, T], label: str | None, default: T) -> T:
+def _per_class[T](value: T | dict[str, T], label: str, default: T) -> T:
     """A setting's value for a class; a class a map leaves out has the default."""
-    if not isinstance(value, dict):
-        return value
-    return default if label is None else value.get(label, default)
+    return value.get(label, default) if isinstance(value, dict) else value
 
 
-def _event_policies(
-    settings: YoloConfig, detector: "YoloDetector"
-) -> tuple[EventPolicy, Callable[[str], EventPolicy] | None]:
-    """The detector's event policy and, when a setting is given per class, the
-    policy of each class."""
+def _event_policy(settings: YoloConfig) -> PolicyOf:
+    """When a class makes an event, by settings that can be given per class."""
     base = EventPolicy(trailing_time=settings.include_trailing_time)
 
-    def policy(label: str | None) -> EventPolicy:
+    @cache
+    def policy(label: str) -> EventPolicy:
         return replace(
             base,
             min_frames=_per_class(settings.frames_min, label, base.min_frames),
@@ -267,23 +229,10 @@ def _event_policies(
             ),
         )
 
-    maps = [
-        value
-        for value in (settings.frames_min, settings.time_max, settings.timeout)
-        if isinstance(value, dict)
-    ]
-    if not maps:
-        return policy(None), None
-    classes = {name for name, _ in detector.classes.values()}
-    if unknown := {label for value in maps for label in value} - classes:
-        raise ValueError(
-            f"Unknown YOLO classes: {', '.join(sorted(unknown))}. "
-            f"Available classes: {', '.join(sorted(classes))}"
-        )
-    return policy(None), cache(policy)
+    return policy
 
 
-def _finder_opener(**runtime: Any) -> OpenFinder:
+def _finder_opener(runtime: Runtime, report_status: ReportStatus) -> OpenFinder:
     """Opens the finder of a reader; only that takes PyTorch."""
 
     def opened(
@@ -291,17 +240,9 @@ def _finder_opener(**runtime: Any) -> OpenFinder:
     ) -> AbstractContextManager[Finder]:
         from aidetector.adapters.inference.text import open_finder
 
-        return open_finder(file, size, confidence, **runtime)
+        return open_finder(file, size, confidence, runtime, report_status)
 
     return opened
-
-
-def _event_labels(settings: DetectorConfig, detector: "YoloDetector") -> frozenset[str]:
-    """The classes a detector raises events for, which its local check judges."""
-    if settings.dino is None or settings.yolo is None:
-        return frozenset()
-    names = frozenset(name for name, _ in detector.classes.values())
-    return names - settings.yolo.followed
 
 
 def _verification(
@@ -329,6 +270,99 @@ def _verification(
     return VerificationPipeline(dino=dino, vlm=vlm)
 
 
+@dataclass(frozen=True)
+class _Run:
+    """What the detectors of a run share."""
+
+    config: Config
+    config_directory: Path
+    data_directory: Path
+    report_status: ReportStatus
+    view: LiveView | None
+    # Per detector that finds objects, its settings with its model as a file here.
+    yolo: Mapping[str, YoloConfig]
+    embeddings: Embeddings
+    runtime: Runtime
+    following: Mapping[str, Following]
+    streams: StreamPool
+    resources: ExitStack
+
+
+def _open_worker(run: _Run, name: str) -> DetectorWorker:
+    config, settings, yolo = run.config, run.config.detectors[name], run.yolo.get(name)
+    report_status = _reporter(run.report_status, name)
+    source = build_source(
+        config, name, run.config_directory, run.streams, report_status
+    )
+    run.resources.callback(source.close)
+    detector: ObjectDetector | None = None
+    labels: frozenset[str] = frozenset()
+    followed: frozenset[str] = frozenset()
+    policy = default_policy
+    if yolo is not None:
+        from aidetector.adapters.inference.yolo import open_detector
+
+        opened = run.resources.enter_context(
+            open_detector(
+                yolo,
+                tuple(settings.cameras),
+                run.runtime,
+                report_status,
+                areas={
+                    camera: watched.area
+                    for camera, watched in settings.cameras.items()
+                    if watched.area is not None
+                },
+                outlined=frozenset().union(
+                    *(rules.labels for rules in config.individuals.values())
+                ),
+            )
+        )
+        detector = opened
+        labels, followed = opened.labels, yolo.followed
+        policy = _event_policy(yolo)
+    media = EventMedia()
+    verification = _verification(
+        config, settings, media, run.embeddings, run.data_directory, labels - followed
+    )
+    destinations = build_destinations(config, name, run.data_directory, media)
+    following = run.following.get(name)
+    pipeline = DetectionPipeline(
+        detector,
+        policy,
+        report_status,
+        _publisher(run.view, name, settings.detection.interval, following),
+        # A live detector that delivers nothing, as one that only follows
+        # individuals, keeps no pictures for events.
+        assemble_events=bool(
+            destinations or verification.enabled or isinstance(source, FileSource)
+        ),
+        compress_image=partial(encode_jpeg, quality=EVENT_FRAME_JPEG_QUALITY),
+        followed=followed,
+    )
+    delivery = EventDelivery(
+        name,
+        destinations,
+        Cooldown(0 if yolo is None else yolo.cooldown, policy),
+        verification,
+        report_status,
+        following,
+    )
+    logger.info(
+        "%s ready: %d camera(s), %.2fs sampling interval, object detection %s, "
+        "validation %s; destinations: %s",
+        name,
+        len(settings.cameras),
+        settings.detection.interval,
+        "disabled" if yolo is None else "enabled",
+        "enabled" if verification.enabled else "disabled",
+        ", ".join(destination.name for destination in destinations) or "none",
+    )
+    return DetectorWorker(
+        source, pipeline, delivery, name=name, report_status=report_status
+    )
+
+
 def run_application(
     config: Config,
     config_directory: Path,
@@ -339,15 +373,28 @@ def run_application(
     outside: OutsideSystems | None = None,
     prefer_tensorrt: bool = False,
 ) -> tuple[RunStats, ...]:
-    """Construct workers and own their shared captures, models and providers.
-    `view` shows live pictures and `outside` holds what other systems say:
-    both need the application that started this detector."""
+    """Run every detector until it ends. `view` shows live pictures and
+    `outside` holds what other systems say: both need the application that
+    started this detector."""
     for name, settings in config.detectors.items():
         log_detector_configuration(
             config, name, _addresses(config, settings, config_directory)
         )
     model_cache = data_directory / "models"
-    prepared = model_cache / "prepared"
+    yolo = {
+        name: settings.yolo.model_copy(
+            update={
+                "model": resolve_model_path(
+                    settings.yolo.model,
+                    config_directory,
+                    model_cache,
+                    _reporter(report_status, name),
+                )
+            }
+        )
+        for name, settings in config.detectors.items()
+        if settings.yolo is not None
+    }
     embeddings: Embeddings = {}
     individuals = {
         kind: IdentityModels.resolve(
@@ -356,175 +403,53 @@ def run_application(
         for kind, rules in config.individuals.items()
     }
     _open_dino_models(config, config_directory, model_cache, embeddings, report_status)
-    models = (
+    required = (
         *(
-            ModelRequirements(rule.yolo.model, rule.yolo.imgsz, len(rule.cameras))
-            for rule in config.detectors.values()
-            if rule.yolo is not None
+            ModelRequirements(one.model, one.imgsz, len(config.detectors[name].cameras))
+            for name, one in yolo.items()
         ),
         *(needed for one in individuals.values() for needed in one.requirements()),
     )
-    build_type, onnx = _build_type(config.onnx, models)
+    if individuals and outside is None:
+        logger.info("Without the web application no other system names individuals")
     with ExitStack() as resources:
-        report_status(
-            StatusEvent("preparing", message="Preparing detection on this computer…")
-        )
-        options = resources.enter_context(
+        models = PreparedModels(model_cache / "prepared", report_status, stop_requested)
+        resources.callback(models.close)
+        runtime = resources.enter_context(
             inference_runtime(
-                onnx,
-                models,
-                build_type,
-                report_status,
-                prepared,
+                config.onnx, required, TYPE, models, report_status, prefer_tensorrt
             )
-        )
-        engines = None
-        if prefer_tensorrt and build_type == "cuda":
-            from aidetector.adapters.inference.prepared_engines import (
-                EnginePreparation,
-            )
-
-            engines = EnginePreparation(
-                prepared,
-                stop_requested,
-                report_status,
-            )
-        if individuals and outside is None:
-            logger.info("Without the web application no other system names individuals")
-        find = _finder_opener(
-            onnx=onnx,
-            build_type=build_type,
-            options=options,
-            cache_directory=prepared,
-            report_status=report_status,
-            engines=engines,
         )
         following = open_following(
-            individuals, config, data_directory, find, outside, resources
+            individuals,
+            config,
+            data_directory,
+            _finder_opener(runtime, report_status),
+            outside,
+            resources,
         )
         streams = StreamPool(report_status, view)
-        workers: list[DetectorWorker] = []
-        for name, settings in config.detectors.items():
-            logger.info(
-                "Preparing %s: %d camera(s), %.2fs sampling interval, object detection %s",
-                name,
-                len(settings.cameras),
-                settings.detection.interval,
-                "enabled" if settings.yolo is not None else "disabled",
-            )
-            detector_status = _reporter(report_status, name)
-            source = build_source(
-                config, name, config_directory, streams, report_status
-            )
-            resources.callback(source.close)
-            detector: ObjectDetector | None = None
-            event_labels: frozenset[str] = frozenset()
-            event_policy, class_policy = EventPolicy(), None
-            if settings.yolo is not None:
-                from aidetector.adapters.inference.yolo import open_detector
-
-                report_status(
-                    StatusEvent(
-                        "preparing",
-                        message=f"Opening {name}…",
-                    )
-                )
-                model_settings = settings.yolo.model_copy(
-                    update={
-                        "model": resolve_model_path(
-                            settings.yolo.model,
-                            config_directory,
-                            model_cache,
-                            detector_status,
-                        )
-                    }
-                )
-                detector = resources.enter_context(
-                    open_detector(
-                        model_settings,
-                        onnx,
-                        tuple(settings.cameras),
-                        build_type,
-                        options,
-                        cache_directory=prepared,
-                        report_status=detector_status,
-                        engines=engines,
-                        outlined=frozenset().union(
-                            *(rules.labels for rules in config.individuals.values())
-                        ),
-                        areas={
-                            camera: watched.area
-                            for camera, watched in settings.cameras.items()
-                            if watched.area is not None
-                        },
-                    )
-                )
-                event_labels = _event_labels(settings, detector)
-                event_policy, class_policy = _event_policies(settings.yolo, detector)
-            media = EventMedia()
-            verification = _verification(
-                config, settings, media, embeddings, data_directory, event_labels
-            )
-            destinations = build_destinations(config, name, data_directory, media)
-            # A live detector without destinations or validation (such as the
-            # identities follower) has nothing to deliver, so do not retain full
-            # frames in event windows for `yolo.time_max`.
-            pipeline = DetectionPipeline(
-                detector,
-                event_policy,
-                detector_status,
-                _publisher(
-                    view,
-                    name,
-                    settings.detection.interval,
-                    following.get(name),
-                ),
-                assemble_events=bool(
-                    destinations
-                    or verification.enabled
-                    or isinstance(source, FileSource)
-                ),
-                compress_image=partial(encode_jpeg, quality=EVENT_FRAME_JPEG_QUALITY),
-                followed=settings.yolo.followed if settings.yolo else frozenset(),
-                class_policy=class_policy,
-            )
-            delivery = EventDelivery(
-                name,
-                destinations,
-                Cooldown(
-                    settings.yolo.cooldown if settings.yolo is not None else 0,
-                    min_frames=event_policy.min_frames
-                    if class_policy is None
-                    else lambda name, policy=class_policy: policy(name).min_frames,
-                ),
-                verification,
-                detector_status,
-                following.get(name),
-            )
-            logger.info(
-                "%s ready: validation %s; destinations: %s",
-                name,
-                "enabled" if verification.enabled else "disabled",
-                ", ".join(destination.name for destination in delivery.destinations)
-                or "none",
-            )
-            workers.append(
-                DetectorWorker(
-                    source,
-                    pipeline,
-                    delivery,
-                    name=name,
-                    report_status=detector_status,
-                )
-            )
+        run = _Run(
+            config,
+            config_directory,
+            data_directory,
+            report_status,
+            view,
+            yolo,
+            embeddings,
+            runtime,
+            following,
+            streams,
+            resources,
+        )
+        workers = tuple(_open_worker(run, name) for name in config.detectors)
         if view is not None:
             view.give(streams.cameras)
         resources.enter_context(streams.open())
         report_status(StatusEvent("ready"))
-        if engines is not None:
-            resources.enter_context(engines.running())
+        models.start()
         return run_detectors(
-            tuple(workers),
+            workers,
             None if config.health is None else Healthcheck(config.health),
             stop_requested,
         )

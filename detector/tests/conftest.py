@@ -3,8 +3,9 @@ import socket
 
 import pytest
 
-# Configure SDK imports without reading credentials or fetching provider metadata.
-os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] = "true"
+from aidetector.adapters.inference.prepared_models import PreparedModels
+
+# The SDK installs nothing by itself.
 os.environ["ULTRALYTICS_SKIP_REQUIREMENTS_CHECKS"] = "1"
 os.environ["YOLO_AUTOINSTALL"] = "false"
 
@@ -16,3 +17,11 @@ def no_external_network(monkeypatch):
 
     monkeypatch.setattr(socket.socket, "connect", blocked)
     monkeypatch.setattr(socket.socket, "connect_ex", blocked)
+
+
+@pytest.fixture
+def prepared(tmp_path):
+    """The models made for this computer, of which there are none yet."""
+    models = PreparedModels(tmp_path / "prepared")
+    yield models
+    models.close()

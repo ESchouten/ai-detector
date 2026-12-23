@@ -102,7 +102,6 @@ class EventDelivery:
                     StatusEvent(
                         "delivery_failed",
                         event.camera,
-                        message="Delivery failed. Check the connection and see Logs for details.",
                         destination=destination.name,
                     )
                 )
@@ -149,12 +148,6 @@ class EventDelivery:
         if failed:
             logger.error("Event validation unavailable: %s", validation.error)
         self.report_status(
-            StatusEvent(
-                "validation_failed" if failed else "validation",
-                event.camera,
-                message="Validator unavailable. Check the connection in Validator and see Logs for details."
-                if failed
-                else None,
-            )
+            StatusEvent("validation_failed" if failed else "validation", event.camera)
         )
         return validation

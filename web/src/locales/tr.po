@@ -345,14 +345,6 @@ msgid "Webhook"
 msgstr "Webhook"
 
 #: src/lib/server/runtime-status.ts
-msgid "Model preparation failed. Check the details and try again."
-msgstr "Model hazırlanamadı. Ayrıntıları kontrol edip tekrar deneyin."
-
-#: src/lib/server/runtime-status.ts
-msgid "Connection failed."
-msgstr "Bağlantı başarısız."
-
-#: src/lib/server/runtime-status.ts
 msgid "No recent camera frames. Waiting for the connection to recover."
 msgstr "Yakın zamanda kamera görüntüsü gelmedi. Bağlantının düzelmesi bekleniyor."
 
@@ -3790,12 +3782,12 @@ msgstr "Görüntülerle birlikte bir mesaj, telefonunuzda yüksek sesli bir alar
 msgid ""
 "AI Detector diagnostics\n"
 "\n"
-"Includes available rotated logs, the latest TensorRT and Windows ML build logs, runtime details and redacted settings. No recordings are included. Review the files before sharing: logs may include local paths and camera addresses.\n"
+"Includes available rotated logs, runtime details and redacted settings. No recordings are included. Review the files before sharing: logs may include local paths and camera addresses.\n"
 ""
 msgstr ""
 "AI Detector tanılama verileri\n"
 "\n"
-"Mevcut döndürülmüş günlükleri, en son TensorRT ve Windows ML derleme günlüklerini, çalışma zamanı ayrıntılarını ve parolaları gizlenmiş ayarları içerir. Kayıt içermez. Paylaşmadan önce dosyaları gözden geçirin: günlükler yerel yolları ve kamera adreslerini içerebilir.\n"
+"Mevcut döndürülmüş günlükleri, çalışma zamanı ayrıntılarını ve parolaları gizlenmiş ayarları içerir. Kayıt içermez. Paylaşmadan önce dosyaları gözden geçirin: günlükler yerel yolları ve kamera adreslerini içerebilir.\n"
 ""
 
 #: src/routes/(admin)/identities/kind-identities.svelte
@@ -4477,3 +4469,72 @@ msgstr "Doğum"
 #: src/lib/kinds/cow.ts
 msgid "Life number"
 msgstr "Küpe numarası"
+
+#: src/lib/server/runtime-status.ts
+msgid "No AI model answered. Check the connection. The log says more."
+msgstr "Hiçbir yapay zekâ modeli yanıt vermedi. Bağlantıyı kontrol edin. Ayrıntılar günlükte yazıyor."
+
+#: src/lib/server/runtime-status.ts
+msgid "An event could not be delivered. Check the connection. The log says more."
+msgstr "Bir olay iletilemedi. Bağlantıyı kontrol edin. Ayrıntılar günlükte yazıyor."
+
+#: src/lib/server/status-words.ts
+msgid "Looking for hardware acceleration. The first time, parts may be downloaded…"
+msgstr "Donanım hızlandırma aranıyor. İlk seferde bazı parçalar indirilebilir…"
+
+#: src/lib/server/status-words.ts
+msgid "Loading hardware acceleration…"
+msgstr "Donanım hızlandırma yükleniyor…"
+
+#: src/lib/server/status-words.ts
+msgid "Downloading the detection model. This may take a few minutes…"
+msgstr "Algılama modeli indiriliyor. Bu birkaç dakika sürebilir…"
+
+#: src/lib/server/status-words.ts
+msgid "Preparing the model for this computer. This is only needed once…"
+msgstr "Model bu bilgisayar için hazırlanıyor. Bu yalnızca bir kez gerekir…"
+
+#: src/lib/server/status-words.ts
+msgid "Making the model faster for this graphics card. This takes several minutes, only once…"
+msgstr "Model bu ekran kartı için hızlandırılıyor. Bu birkaç dakika sürer, yalnızca bir kez…"
+
+#: src/lib/server/status-words.ts
+msgid "Loading the detection model…"
+msgstr "Algılama modeli yükleniyor…"
+
+#. 0: detail
+#: src/lib/server/status-words.ts
+msgid "The model could not be downloaded: its server answered {0}. Try again later. Your camera settings are saved."
+msgstr "Model indirilemedi: sunucunun yanıtı {0}. Daha sonra tekrar deneyin. Kamera ayarlarınız kayıtlı."
+
+#: src/lib/server/status-words.ts
+msgid "The model could not be downloaded over a secure connection. Check the date and time of this computer. Your camera settings are saved."
+msgstr "Model güvenli bir bağlantıyla indirilemedi. Bu bilgisayarın tarihini ve saatini kontrol edin. Kamera ayarlarınız kayıtlı."
+
+#: src/lib/server/status-words.ts
+msgid "The model could not be downloaded. Check the internet connection of this computer. Your camera settings are saved."
+msgstr "Model indirilemedi. Bu bilgisayarın internet bağlantısını kontrol edin. Kamera ayarlarınız kayıtlı."
+
+#: src/lib/server/status-words.ts
+msgid "A model that the settings name is not on this computer. Check its path in Settings → Advanced."
+msgstr "Ayarlarda belirtilen bir model bu bilgisayarda yok. Yolunu Ayarlar → Gelişmiş bölümünde kontrol edin."
+
+#: src/lib/server/status-words.ts
+msgid "DirectML does not work on this computer. Detection goes on without it."
+msgstr "DirectML bu bilgisayarda çalışmıyor. Algılama onsuz devam ediyor."
+
+#: src/lib/server/status-words.ts
+msgid "Not all hardware acceleration could be prepared. Detection uses what Windows itself has."
+msgstr "Donanım hızlandırmanın tamamı hazırlanamadı. Algılama, Windows’un kendi sunduğunu kullanıyor."
+
+#: src/lib/server/status-words.ts
+msgid "Hardware acceleration could not be prepared. Detection runs on the processor."
+msgstr "Donanım hızlandırma hazırlanamadı. Algılama işlemcide çalışıyor."
+
+#: src/lib/server/status-words.ts
+msgid "The camera could not be reached. Reconnecting…"
+msgstr "Kameraya ulaşılamıyor. Yeniden bağlanılıyor…"
+
+#: src/lib/server/status-words.ts
+msgid "The connection with the camera was lost. Reconnecting…"
+msgstr "Kamerayla bağlantı kesildi. Yeniden bağlanılıyor…"

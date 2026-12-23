@@ -25,9 +25,9 @@ function progress(
 function record(
 	state: RuntimeProgress,
 	event: StatusRecord['event'],
-	message?: string,
+	reason?: StatusRecord['reason'],
 	at = now,
-	about: { detector?: string; destination?: string } = {}
+	about: { detector?: string; destination?: string; detail?: string } = {}
 ) {
 	state.take(
 		checked('status', {
@@ -35,7 +35,7 @@ function record(
 			event,
 			camera: 'barn',
 			at: new Date(at).toISOString(),
-			message,
+			reason,
 			detector: 'detector-1',
 			destination: 'disk-1',
 			...about
@@ -56,11 +56,7 @@ test('camera readiness requires actual frames and processing; recordings remain 
 	assert.equal(ready.cameras[0].id, 'barn');
 	assert.equal(ready.cameras[0].name, 'Barn');
 	assert.ok(!JSON.stringify(ready).includes('secret'));
-	record(
-		state,
-		'delivery_failed',
-		'Delivery failed. Check the connection and see Logs for details.'
-	);
+	record(state, 'delivery_failed');
 	assert.equal(state.snapshot(now).readiness, 'degraded');
 	assert.equal(state.snapshot(now).cameras[0].state, 'monitoring');
 	assert.match(state.snapshot(now).cameras[0].recordingError!, /Check free disk space/);
@@ -72,9 +68,9 @@ test('camera readiness requires actual frames and processing; recordings remain 
 
 test('a failed preparation fails the run and keeps its advice', () => {
 	const state = progress();
-	record(state, 'preparing', 'Downloading the detection model…');
+	record(state, 'preparing', 'downloading_model');
 	assert.match(state.preparation!, /Detector 1: Downloading/);
-	record(state, 'preparation_failed', 'Check the internet connection and try again.');
+	record(state, 'preparation_failed', 'model_unreachable');
 	assert.equal(state.snapshot(now).readiness, 'failed');
 	assert.match(state.preparationFailure!, /internet connection/);
 });
@@ -83,7 +79,7 @@ test('offline cameras need a new frame; completion of an old batch does not clai
 	const state = progress();
 	record(state, 'frame');
 	record(state, 'inference');
-	record(state, 'offline', 'Camera disconnected');
+	record(state, 'offline', 'disconnected');
 	record(state, 'inference');
 	assert.equal(state.snapshot(now).cameras[0].state, 'offline');
 	record(state, 'frame');
@@ -126,12 +122,12 @@ test('stall recovery waits for readiness and fresh frames, and does not restart 
 
 test('a ready detector that reports nothing for a minute counts as frozen; an unreachable camera still reports', () => {
 	const state = progress();
-	record(state, 'preparing', 'Downloading the detection model…');
+	record(state, 'preparing', 'downloading_model');
 	assert.equal(state.silentDetector(now + 600000), false, 'Model preparation may be slow');
 	record(state, 'ready');
 	assert.equal(state.silentDetector(now + 60000), false);
 	assert.equal(state.silentDetector(now + 61000), true);
-	record(state, 'offline', 'Camera could not be reached. Reconnecting…', now + 55000);
+	record(state, 'offline', 'unreachable', now + 55000);
 	assert.equal(state.silentDetector(now + 115000), false);
 	assert.equal(state.silentDetector(now + 116000), true);
 });
@@ -140,14 +136,16 @@ test('validator and delivery failures remain visible until that connection succe
 	const state = progress();
 	record(state, 'frame');
 	record(state, 'inference');
-	record(state, 'backend', 'ENGINE on cuda:0');
-	record(state, 'validation_failed', 'Validator unavailable');
-	record(state, 'delivery_failed', 'Delivery unavailable', now, { destination: 'telegram-1' });
+	record(state, 'backend', undefined, now, { detail: 'ENGINE on cuda:0' });
+	record(state, 'validation_failed');
+	record(state, 'delivery_failed', undefined, now, { destination: 'telegram-1' });
 	assert.equal(state.snapshot(now).readiness, 'degraded');
 	assert.equal(state.issues.length, 2);
 	assert.deepEqual(state.backends, [{ detector: 'Detector 1', engine: 'ENGINE on cuda:0' }]);
 	record(state, 'validation');
-	assert.deepEqual(state.issues, ['Detector 1 · Telegram alert: Delivery unavailable']);
+	assert.deepEqual(state.issues, [
+		'Detector 1 · Telegram alert: An event could not be delivered. Check the connection. The log says more.'
+	]);
 	record(state, 'delivery', undefined, now, { destination: 'telegram-1' });
 	assert.equal(state.snapshot(now).readiness, 'monitoring');
 });

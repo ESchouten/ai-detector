@@ -17,13 +17,12 @@ from imageio_ffmpeg import get_ffmpeg_exe
 
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.images import (
-    Image,
     crop_observation,
     draw_boxes,
     even_width,
     observation_image,
 )
-from aidetector.domain.models import BoundingBox, Individual, Observation
+from aidetector.domain.models import BoundingBox, Individual, Observation, Pixels
 
 ENCODING_TIMEOUT = 120.0
 
@@ -80,7 +79,7 @@ def _video_frames(
     plot: bool,
     padding: float,
     individuals: Sequence[Individual],
-) -> Iterator[Image]:
+) -> Iterator[Pixels]:
     boxes = [box for observation in observations for box in observation.boxes]
     region = BoundingBox.enclosing(boxes)
     if region is None:
@@ -113,7 +112,7 @@ def _video_frames(
 
 def _encode(
     executable: str,
-    frames: Iterator[Image],
+    frames: Iterator[Pixels],
     size: tuple[int, int],
     fps: float,
     output: Path,
@@ -191,7 +190,7 @@ def _encode(
     return output.read_bytes()
 
 
-def _feed(stdin: IO[bytes], frames: Iterator[Image], size: tuple[int, int]) -> None:
+def _feed(stdin: IO[bytes], frames: Iterator[Pixels], size: tuple[int, int]) -> None:
     try:
         with stdin:
             for frame in frames:

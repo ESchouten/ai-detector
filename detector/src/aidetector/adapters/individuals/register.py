@@ -12,8 +12,7 @@ from time import monotonic
 
 from pydantic import ValidationError
 
-from aidetector.adapters.individuals.crops import Image
-from aidetector.adapters.individuals.embedding import EmbeddingModel
+from aidetector.adapters.embedding import EmbeddingModel
 from aidetector.adapters.individuals.folder import Folder
 from aidetector.adapters.individuals.galleries import Galleries
 from aidetector.adapters.individuals.notes import Notes
@@ -26,6 +25,7 @@ from aidetector.contract.individuals import (
     ProvidedFile,
     SightingFile,
 )
+from aidetector.domain.models import Pixels
 from aidetector.individuals.names import Names
 from aidetector.individuals.scoring import NOTHING, Known, Vectors
 
@@ -185,7 +185,7 @@ class Register:
     def save(
         self,
         record: SightingFile,
-        pictures: Sequence[Image],
+        pictures: Sequence[Pixels],
         vectors: Vectors | None,
         given: Given | None = None,
     ) -> None:

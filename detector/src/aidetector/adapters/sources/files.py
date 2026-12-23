@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 import cv2
 
 from aidetector.adapters.diagnostics import resource_label
-from aidetector.adapters.media.images import Image, shrink_image
+from aidetector.adapters.media.images import shrink_image
 from aidetector.application.ports import (
     ReportStatus,
     SourceBatch,
@@ -17,7 +17,7 @@ from aidetector.application.ports import (
     ignore_status,
 )
 from aidetector.configuration.common import source_kind
-from aidetector.domain.models import Frame
+from aidetector.domain.models import Frame, Pixels
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +65,7 @@ class FileSource:
             logger.info("Finished file source %d/%d", index + 1, len(self.cameras))
             yield SourceBatch({}, finished=(camera,))
 
-    def _batch(self, camera: str, date: datetime, image: Image) -> SourceBatch:
+    def _batch(self, camera: str, date: datetime, image: Pixels) -> SourceBatch:
         frame = Frame(date, shrink_image(image, self.width))
         return SourceBatch(
             {camera: (frame,)},

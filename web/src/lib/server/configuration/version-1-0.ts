@@ -144,6 +144,18 @@ const basedOn = ({ preset, presetVersion, autoUpdate }: OldApp['detectors'][numb
 		? { id: preset, version: presetVersion, auto_update: autoUpdate !== false }
 		: undefined;
 
+/** Version 1.0 asked through LiteLLM, which had ways of its own for OpenAI and Ollama. */
+function modelsAt(names: string[], url: string | null | undefined) {
+	const model = names.map((name) => name.replace(/^ollama_chat\//, 'ollama/'));
+	if (!url)
+		return {
+			model: model.map((name) => (name.includes('/') ? name : `openai/${name}`)),
+			url: null
+		};
+	const ollama = model.some((name) => name.startsWith('ollama/'));
+	return { model, url: ollama ? url.replace(/(\/v1)?\/*$/, '/v1') : url };
+}
+
 /** The settings of version 1.0 as the one file of the present form, still to be checked. */
 export function fromVersion10(saved: SavedFiles): unknown {
 	const old = read('config.json', oldConfig, saved.config ?? { detectors: [] });
@@ -163,9 +175,8 @@ export function fromVersion10(saved: SavedFiles): unknown {
 		name?: string
 	): string {
 		const settings = {
-			model: [model ?? []].flat(),
+			...modelsAt([model ?? []].flat(), url),
 			key: key ?? null,
-			url: url || null,
 			headers: headers ?? {}
 		};
 		return connections.id(

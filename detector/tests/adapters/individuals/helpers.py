@@ -8,8 +8,8 @@ from itertools import count
 import cv2
 import numpy as np
 
+from aidetector.adapters.embedding import EmbeddingModel, model_key
 from aidetector.adapters.individuals.crops import to_gray
-from aidetector.adapters.individuals.embedding import EmbeddingModel, model_key
 from aidetector.adapters.individuals.follower import Follower, Watched
 from aidetector.adapters.individuals.readers import TextReader
 from aidetector.adapters.individuals.register import Register

@@ -16,20 +16,20 @@ import cv2
 import numpy as np
 from pydantic import ValidationError
 
+from aidetector.adapters.embedding import EmbeddingModel
 from aidetector.adapters.files import replace_file
 from aidetector.adapters.individuals.crops import (
-    Image,
     is_monochrome,
     masked,
     padded,
     to_gray,
 )
-from aidetector.adapters.individuals.embedding import EmbeddingModel
 from aidetector.adapters.individuals.readers import Readings
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import IdentificationUnavailable
 from aidetector.contract.individuals import ReadsFile, SightingFile
+from aidetector.domain.models import Pixels
 from aidetector.individuals.names import Names
 from aidetector.individuals.scoring import NamedSighting, Vectors, usable
 
@@ -62,11 +62,11 @@ class Sightings:
 
     # How pictures are seen, grey outside their outline
 
-    def alike(self, pictures: Sequence[Image]) -> Vectors:
+    def alike(self, pictures: Sequence[Pixels]) -> Vectors:
         """By the likeness model."""
         return _seen(self.likeness, [padded(picture) for picture in pictures])
 
-    def same(self, pictures: Sequence[Image]) -> Vectors:
+    def same(self, pictures: Sequence[Pixels]) -> Vectors:
         """By the model that says whether two show one individual: the one that
         recognises, and without it the likeness model."""
         return (
@@ -76,7 +76,7 @@ class Sightings:
     # Saving
 
     def save(
-        self, record: SightingFile, pictures: Sequence[Image], vectors: Vectors | None
+        self, record: SightingFile, pictures: Sequence[Pixels], vectors: Vectors | None
     ) -> None:
         """Publish a sighting's folder whole, so readers never see it half
         written. Without a model there are no embeddings to keep."""
@@ -219,9 +219,9 @@ class Sightings:
             return record.monochrome
         return all(map(is_monochrome, self._pictures(record)))
 
-    def _pictures(self, record: SightingFile) -> list[Image]:
+    def _pictures(self, record: SightingFile) -> list[Pixels]:
         """A saved sighting's pictures, whole."""
-        pictures: list[Image] = []
+        pictures: list[Pixels] = []
         for index in range(1, record.crops + 1):
             file = self.directory / record.id / f"crop-{index}.jpg"
             picture = cv2.imread(str(file))
@@ -258,7 +258,7 @@ class Sightings:
         return usable(vectors)
 
 
-def _seen(model: EmbeddingModel, pictures: Sequence[Image]) -> Vectors:
+def _seen(model: EmbeddingModel, pictures: Sequence[Pixels]) -> Vectors:
     return np.concatenate(
         [
             model.embed(pictures[start : start + BATCH])

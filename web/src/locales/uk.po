@@ -345,14 +345,6 @@ msgid "Webhook"
 msgstr "Webhook"
 
 #: src/lib/server/runtime-status.ts
-msgid "Model preparation failed. Check the details and try again."
-msgstr "Не вдалося підготувати модель. Перегляньте подробиці й спробуйте ще раз."
-
-#: src/lib/server/runtime-status.ts
-msgid "Connection failed."
-msgstr "Помилка підключення."
-
-#: src/lib/server/runtime-status.ts
 msgid "No recent camera frames. Waiting for the connection to recover."
 msgstr "Немає нових кадрів з камери. Очікування відновлення з’єднання."
 
@@ -3818,12 +3810,12 @@ msgstr "Повідомлення з відео, гучна тривога на �
 msgid ""
 "AI Detector diagnostics\n"
 "\n"
-"Includes available rotated logs, the latest TensorRT and Windows ML build logs, runtime details and redacted settings. No recordings are included. Review the files before sharing: logs may include local paths and camera addresses.\n"
+"Includes available rotated logs, runtime details and redacted settings. No recordings are included. Review the files before sharing: logs may include local paths and camera addresses.\n"
 ""
 msgstr ""
 "Діагностичні дані AI Detector\n"
 "\n"
-"Містять доступні архівні журнали, останні журнали збирання TensorRT і Windows ML, відомості про середовище виконання й налаштування з прихованими секретами. Записів не включено. Перегляньте файли перед надсиланням: журнали можуть містити локальні шляхи й адреси камер.\n"
+"Містять доступні архівні журнали, відомості про середовище виконання й налаштування з прихованими секретами. Записів не включено. Перегляньте файли перед надсиланням: журнали можуть містити локальні шляхи й адреси камер.\n"
 ""
 
 #: src/routes/(admin)/identities/kind-identities.svelte
@@ -4517,3 +4509,72 @@ msgstr "Дата народження"
 #: src/lib/kinds/cow.ts
 msgid "Life number"
 msgstr "Ідентифікаційний номер"
+
+#: src/lib/server/runtime-status.ts
+msgid "No AI model answered. Check the connection. The log says more."
+msgstr "Жодна модель ШІ не відповіла. Перевірте підключення. Подробиці є в журналі."
+
+#: src/lib/server/runtime-status.ts
+msgid "An event could not be delivered. Check the connection. The log says more."
+msgstr "Не вдалося доставити подію. Перевірте підключення. Подробиці є в журналі."
+
+#: src/lib/server/status-words.ts
+msgid "Looking for hardware acceleration. The first time, parts may be downloaded…"
+msgstr "Пошук апаратного прискорення. Уперше можуть завантажуватися додаткові компоненти…"
+
+#: src/lib/server/status-words.ts
+msgid "Loading hardware acceleration…"
+msgstr "Завантаження апаратного прискорення…"
+
+#: src/lib/server/status-words.ts
+msgid "Downloading the detection model. This may take a few minutes…"
+msgstr "Завантаження моделі виявлення. Це може тривати кілька хвилин…"
+
+#: src/lib/server/status-words.ts
+msgid "Preparing the model for this computer. This is only needed once…"
+msgstr "Підготовка моделі для цього комп’ютера. Це потрібно лише один раз…"
+
+#: src/lib/server/status-words.ts
+msgid "Making the model faster for this graphics card. This takes several minutes, only once…"
+msgstr "Прискорення моделі для цієї відеокарти. Це триває кілька хвилин, лише один раз…"
+
+#: src/lib/server/status-words.ts
+msgid "Loading the detection model…"
+msgstr "Запуск моделі виявлення…"
+
+#. 0: detail
+#: src/lib/server/status-words.ts
+msgid "The model could not be downloaded: its server answered {0}. Try again later. Your camera settings are saved."
+msgstr "Не вдалося завантажити модель: сервер відповів {0}. Спробуйте ще раз пізніше. Налаштування камер збережено."
+
+#: src/lib/server/status-words.ts
+msgid "The model could not be downloaded over a secure connection. Check the date and time of this computer. Your camera settings are saved."
+msgstr "Не вдалося завантажити модель через захищене з’єднання. Перевірте дату й час на цьому комп’ютері. Налаштування камер збережено."
+
+#: src/lib/server/status-words.ts
+msgid "The model could not be downloaded. Check the internet connection of this computer. Your camera settings are saved."
+msgstr "Не вдалося завантажити модель. Перевірте підключення цього комп’ютера до інтернету. Налаштування камер збережено."
+
+#: src/lib/server/status-words.ts
+msgid "A model that the settings name is not on this computer. Check its path in Settings → Advanced."
+msgstr "Моделі, указаної в налаштуваннях, немає на цьому комп’ютері. Перевірте шлях до неї в розділі Налаштування → Додатково."
+
+#: src/lib/server/status-words.ts
+msgid "DirectML does not work on this computer. Detection goes on without it."
+msgstr "DirectML не працює на цьому комп’ютері. Виявлення триває без нього."
+
+#: src/lib/server/status-words.ts
+msgid "Not all hardware acceleration could be prepared. Detection uses what Windows itself has."
+msgstr "Не вдалося підготувати все апаратне прискорення. Виявлення використовує те, що є в самій Windows."
+
+#: src/lib/server/status-words.ts
+msgid "Hardware acceleration could not be prepared. Detection runs on the processor."
+msgstr "Не вдалося підготувати апаратне прискорення. Виявлення працює на процесорі."
+
+#: src/lib/server/status-words.ts
+msgid "The camera could not be reached. Reconnecting…"
+msgstr "Камера недоступна. Повторне підключення…"
+
+#: src/lib/server/status-words.ts
+msgid "The connection with the camera was lost. Reconnecting…"
+msgstr "З’єднання з камерою втрачено. Повторне підключення…"

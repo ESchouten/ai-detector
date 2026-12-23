@@ -64,7 +64,8 @@ class Pipe:
                 event=event.kind,
                 at=datetime.now(UTC),
                 camera=event.camera,
-                message=event.message,
+                reason=event.reason,
+                detail=event.detail,
                 detector=event.detector,
                 destination=event.destination,
             )

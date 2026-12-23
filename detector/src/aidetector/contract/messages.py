@@ -11,20 +11,23 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, Field, TypeAdapter
 
-from aidetector.application.ports import StatusKind
+from aidetector.application.ports import StatusKind, StatusReason
 from aidetector.configuration.common import Id
 from aidetector.configuration.services import Provider
 from aidetector.contract.shape import Name, Shape, SightingId
 
 
 class StatusRecord(Shape):
-    """From the detector: how far it is, and what goes well or wrong."""
+    """From the detector: how far it is, and what goes well or wrong. What
+    people read of it is up to the application."""
 
     type: Literal["status"] = "status"
     event: StatusKind
     at: AwareDatetime
     camera: Id | None = None
-    message: str | None = None
+    reason: StatusReason | None = None
+    detail: str | None = None
+    """What has a name in every language: what runs a model, or an HTTP status."""
     detector: Id | None = None
     destination: str | None = Field(
         default=None, pattern=r"^(?:alarm|(?:disk|telegram|webhook)-[1-9]\d*)$"

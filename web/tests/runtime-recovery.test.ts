@@ -240,11 +240,11 @@ test('a restart for new settings after a good run is not a stop in a row', posix
 test('a stop that explains itself is shown with its own explanation', posixOnly, async (t) => {
 	const running = await fixture(t);
 	const { detector, directory, starts } = running;
-	const message =
-		'The detection model could not be downloaded. Check the internet connection and try again.';
 	await writeJson(path.join(directory, 'fixture-options.json'), {
 		crash: true,
-		statusEvents: [{ event: 'preparation_failed', at: new Date().toISOString(), message }]
+		statusEvents: [
+			{ event: 'preparation_failed', at: new Date().toISOString(), reason: 'model_unreachable' }
+		]
 	});
 	process.kill(await running.pid(), 'SIGUSR2');
 	const waits = [2000, 4000, 8000, 16000];
@@ -257,7 +257,7 @@ test('a stop that explains itself is shown with its own explanation', posixOnly,
 		await waitFor(async () => (await starts()) === index + 2);
 	}
 	await waitFor(() => detector.status().message.includes('Restarting monitoring in 30 seconds'));
-	assert.equal(detector.status().failing, message);
+	assert.match(detector.status().failing!, /could not be downloaded.*internet connection/);
 });
 
 for (const disable of [true, false]) {

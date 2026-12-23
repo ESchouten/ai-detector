@@ -8,7 +8,6 @@ from datetime import datetime
 from functools import partial
 from weakref import WeakKeyDictionary
 
-from aidetector.adapters.individuals.crops import Image
 from aidetector.adapters.individuals.readers import (
     Reading,
     Readings,
@@ -21,7 +20,7 @@ from aidetector.adapters.individuals.sightings import Sightings
 from aidetector.adapters.individuals.work import Worker
 from aidetector.adapters.media.images import observation_image
 from aidetector.contract.individuals import Given
-from aidetector.domain.models import BoundingBox, Observation
+from aidetector.domain.models import BoundingBox, Observation, Pixels
 from aidetector.individuals.names import Word
 from aidetector.individuals.tracks import Track
 
@@ -55,7 +54,7 @@ class Readers:
         camera: str,
         observation: Observation,
         seen: Mapping[Track, BoundingBox],
-        original: Image | None,
+        original: Pixels | None,
     ) -> None:
         """Let each reader whose time it is read the picture when there is time
         and it shows a saved track: the `original` the camera gave, since what
@@ -86,7 +85,7 @@ class Readers:
         self,
         name: str,
         reader: TextReader,
-        image: Image,
+        image: Pixels,
         now: datetime,
         seen: Mapping[Track, BoundingBox],
     ) -> None:
@@ -117,7 +116,7 @@ class Readers:
         name: str,
         reader: TextReader,
         now: datetime,
-        read: tuple[Image, Sequence[Reading]],
+        read: tuple[Pixels, Sequence[Reading]],
     ) -> None:
         """Take in what a reader read on one picture of a track: the name it
         is sure of is the track's name, as a provider's is, and that of the

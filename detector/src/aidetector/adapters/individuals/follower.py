@@ -26,7 +26,6 @@ import numpy as np
 
 from aidetector.adapters.individuals.collecting import Collected, Visit
 from aidetector.adapters.individuals.crops import (
-    Image,
     Seen,
     cut,
     edges,
@@ -46,6 +45,7 @@ from aidetector.domain.models import (
     DetectionEvent,
     Individual,
     Observation,
+    Pixels,
     Place,
 )
 from aidetector.individuals.floors import Floors, Found
@@ -136,7 +136,7 @@ class Follower:
     # Watching
 
     def observe(
-        self, camera: str, observation: Observation, original: Image | None = None
+        self, camera: str, observation: Observation, original: Pixels | None = None
     ) -> None:
         """Watch an observation's tracks; cheap enough to call for every one.
         `original` is its picture as the camera gave it, when that was kept."""

@@ -9,7 +9,7 @@ import { DetectionArchive } from '../src/lib/server/archive.ts';
 import { webLog } from '../src/lib/server/web-log.ts';
 import { temporaryDirectory } from './support/files.ts';
 
-test('support bundles include rotated, TensorRT and Windows ML logs while redacting saved credentials and excluding recordings', async (t) => {
+test('support bundles include rotated logs while redacting saved credentials and excluding recordings', async (t) => {
 	const directory = await temporaryDirectory(t, 'detector-diagnostics-');
 	await writeJson(path.join(directory, 'config.json'), {
 		cameras: { barn: { source: 'rtsp://farmer:camera-secret@192.168.1.2/feed' } },
@@ -39,12 +39,6 @@ test('support bundles include rotated, TensorRT and Windows ML logs while redact
 		path.join(directory, 'logs', 'detector.log.1'),
 		'vision-secret telegram-secret Bearer header-secret rtsp://farmer:camera-secret@192.168.1.2/feed chat 1234567890 https://ping.example/health-secret https://ntfy.sh/alarm-secret https://hooks.example/hook-secret'
 	);
-	const build = path.join(directory, 'models', 'prepared', 'tensorrt', 'a'.repeat(64));
-	await mkdir(build, { recursive: true });
-	await writeFile(path.join(build, 'build.log'), 'Exporting model\nCompilation timeout\n');
-	const compiled = path.join(directory, 'models', 'prepared', 'compiled', 'b'.repeat(64));
-	await mkdir(compiled, { recursive: true });
-	await writeFile(path.join(compiled, 'build.log'), 'Compiling for the NPU\n');
 	await writeFile(path.join(directory, 'logs', 'secret.json'), '{"private": true}');
 	const files = [];
 	for await (const file of diagnosticFiles(directory, {
@@ -53,22 +47,6 @@ test('support bundles include rotated, TensorRT and Windows ML logs while redact
 	}))
 		files.push(file);
 	assert.ok(files.some((file) => file.name === 'logs/detector.log.1'));
-	assert.ok(
-		files.some(
-			(file) =>
-				file.name.endsWith('/build.log') &&
-				'content' in file &&
-				file.content.includes('Compilation timeout')
-		)
-	);
-	assert.ok(
-		files.some(
-			(file) =>
-				file.name === `windows-ml/${'b'.repeat(64)}/build.log` &&
-				'content' in file &&
-				file.content.includes('Compiling for the NPU')
-		)
-	);
 	const text = JSON.stringify(files);
 	for (const secret of [
 		'vision-secret',

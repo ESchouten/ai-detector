@@ -31,8 +31,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-    env:
-      LITELLM_LOCAL_MODEL_COST_MAP: "true"
     defaults:
       run:
         working-directory: detector

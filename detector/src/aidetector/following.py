@@ -11,13 +11,12 @@ from functools import partial
 from itertools import chain
 from pathlib import Path
 
-from aidetector.adapters.exporters.metadata import recorded_sightings
-from aidetector.adapters.individuals.crops import Image
-from aidetector.adapters.individuals.embedding import (
+from aidetector.adapters.embedding import (
     EmbeddingModel,
     input_size,
     model_key,
 )
+from aidetector.adapters.exporters.metadata import recorded_sightings
 from aidetector.adapters.individuals.follower import Follower, Watched
 from aidetector.adapters.individuals.maps import Maps
 from aidetector.adapters.individuals.notes import Notes
@@ -26,10 +25,10 @@ from aidetector.adapters.individuals.readers import Carrier, Finder, TextReader
 from aidetector.adapters.individuals.register import Register
 from aidetector.adapters.inference.model_assets import resolve_model_path
 from aidetector.adapters.inference.onnx import ModelRequirements
-from aidetector.application.ports import ReportStatus, StatusEvent
+from aidetector.application.ports import ReportStatus
 from aidetector.configuration.individuals import IndividualsConfig
 from aidetector.configuration.settings import Config
-from aidetector.domain.models import DetectionEvent, Individual, Observation
+from aidetector.domain.models import DetectionEvent, Individual, Observation, Pixels
 from aidetector.individuals.exits import ExitFinder
 from aidetector.individuals.floors import Floors
 from aidetector.individuals.places import ProviderPlace
@@ -66,14 +65,7 @@ class IdentityModels:
         embeddings: Embeddings,
     ) -> IdentityModels:
         def file(model: str) -> str:
-            path = resolve_model_path(model, directory, cache, report_status)
-            if not Path(path).is_file():
-                message = (
-                    "A model for recognising individuals was not found. Check its path."
-                )
-                report_status(StatusEvent("preparation_failed", message=message))
-                raise RuntimeError(message)
-            return path
+            return resolve_model_path(model, directory, cache, report_status)
 
         # Opened before the inference runtime: it runs on the processor.
         pictures = rules.pictures
@@ -178,7 +170,7 @@ class Following:
     cameras: Collection[str]
 
     def observe(
-        self, camera: str, observation: Observation, original: Image | None
+        self, camera: str, observation: Observation, original: Pixels | None
     ) -> None:
         if camera in self.cameras:
             for kind in self.kinds:

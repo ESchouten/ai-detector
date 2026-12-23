@@ -39,6 +39,14 @@ class EventPolicy:
     trailing_time: float = 1
 
 
+type PolicyOf = Callable[[str], EventPolicy]
+"""The policy of a class. Classes with different ones make events of their own."""
+
+
+def default_policy(label: str) -> EventPolicy:
+    return EventPolicy()
+
+
 def score_dino(
     review: DinoReview, rule: DinoRule, samples: tuple[DinoSample, ...]
 ) -> DinoReview:
@@ -118,25 +126,11 @@ class Cooldown:
     def __init__(
         self,
         seconds: float | dict[str, float] = 0,
-        *,
-        min_frames: int | Callable[[str], int] = 1,
+        policy: PolicyOf = lambda label: EventPolicy(min_frames=1),
     ):
         self.seconds = seconds
-        self.min_frames = min_frames
+        self.policy = policy
         self._last_accepted: dict[tuple[str, str], datetime] = {}
-
-    def _min_frames(self, event: DetectionEvent) -> int:
-        """An event's classes share their minimum, when it is set per class."""
-        if isinstance(self.min_frames, int):
-            return self.min_frames
-        return min(
-            (
-                self.min_frames(name)
-                for observation in event.observations
-                for name in observation.confidence
-            ),
-            default=1,
-        )
 
     def _outside(self, camera: str, name: str, date: datetime) -> bool:
         previous = self._last_accepted.get((camera, name))
@@ -148,7 +142,12 @@ class Cooldown:
         return previous is None or (date - previous).total_seconds() >= duration
 
     def allows(self, event: DetectionEvent) -> bool:
-        if not any(observation.confidence for observation in event.observations):
+        labels = {
+            name
+            for observation in event.observations
+            for name in observation.confidence
+        }
+        if not labels:
             return True
         return sum(
             any(
@@ -156,7 +155,7 @@ class Cooldown:
                 for name in observation.confidence
             )
             for observation in event.observations
-        ) >= self._min_frames(event)
+        ) >= min(self.policy(name).min_frames for name in labels)
 
     def record(self, result: EventResult) -> None:
         """Only approved or deliberately unvalidated outcomes consume cooldown."""

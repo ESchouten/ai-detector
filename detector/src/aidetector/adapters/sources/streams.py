@@ -9,8 +9,6 @@ from time import monotonic
 from typing import Protocol
 
 import cv2
-import numpy as np
-from numpy.typing import NDArray
 
 from aidetector.adapters.diagnostics import resource_label
 from aidetector.adapters.media.images import even_width, shrink_image
@@ -21,7 +19,7 @@ from aidetector.application.ports import (
     StatusEvent,
     ignore_status,
 )
-from aidetector.domain.models import Frame
+from aidetector.domain.models import Frame, Pixels
 
 logger = logging.getLogger(__name__)
 _CAPTURE_TIMEOUT_MS = 10000
@@ -96,7 +94,7 @@ class StreamSource:
         self.whole = frozenset(whole)
         self._condition = Condition()
         self._frames: dict[str, deque[Frame]] = {}
-        self._originals: dict[str, NDArray[np.uint8]] = {}
+        self._originals: dict[str, Pixels] = {}
         self._between: dict[str, deque[Frame]] = {}
         self._next_keep = dict.fromkeys(cameras, 0.0)
         self._next_sample = dict.fromkeys(cameras, 0.0)
@@ -141,37 +139,35 @@ class StreamSource:
 
     def batches(self) -> Generator[SourceBatch, None, None]:
         try:
-            while True:
-                with self._condition:
-                    self._condition.wait_for(
-                        lambda: (
-                            bool(self._frames)
-                            or self._closed
-                            or self._error is not None
-                        ),
-                        timeout=0.5,
-                    )
-                    if self._error is not None:
-                        raise self._error
-                    if self._closed:
-                        return
-                    self._gather()
-                    if self._error is not None:
-                        raise self._error
-                    if self._closed:
-                        return
-                    snapshot = {
-                        camera: tuple(frames) for camera, frames in self._frames.items()
-                    }
-                    self._frames.clear()
-                    originals, self._originals = self._originals, {}
-                advance_to = max(
-                    (frames[-1].date for frames in snapshot.values()),
-                    default=datetime.now(),
-                )
-                yield SourceBatch(snapshot, advance_to, originals=originals)
+            while (batch := self._next_batch()) is not None:
+                yield batch
         finally:
             self.close()
+
+    def _next_batch(self) -> SourceBatch | None:
+        """What came since the one before, which can be nothing; None at the end."""
+        with self._condition:
+            self._condition.wait_for(
+                lambda: bool(self._frames) or self._ended, timeout=0.5
+            )
+            self._gather()
+            if self._error is not None:
+                raise self._error
+            if self._closed:
+                return None
+            snapshot = {
+                camera: tuple(frames) for camera, frames in self._frames.items()
+            }
+            self._frames.clear()
+            originals, self._originals = self._originals, {}
+        advance_to = max(
+            (frames[-1].date for frames in snapshot.values()), default=datetime.now()
+        )
+        return SourceBatch(snapshot, advance_to, originals=originals)
+
+    @property
+    def _ended(self) -> bool:
+        return self._closed or self._error is not None
 
     def _awaited(self) -> list[str]:
         """Cameras whose sample for the moment the delivered ones were taken
@@ -192,7 +188,7 @@ class StreamSource:
         if self.interval <= 0 or len(self.cameras) < 2 or not self._frames:
             return
         self._condition.wait_for(
-            lambda: self._closed or self._error is not None or not self._awaited(),
+            lambda: self._ended or not self._awaited(),
             timeout=min(GATHER_SECONDS, self.interval / 2),
         )
 
@@ -299,13 +295,7 @@ class StreamPool:
                     )
                 )
                 if not capture.isOpened():
-                    self.report_status(
-                        StatusEvent(
-                            "offline",
-                            camera,
-                            "Camera could not be reached. Reconnecting…",
-                        )
-                    )
+                    self.report_status(StatusEvent("offline", camera, "unreachable"))
                     logger.warning(
                         "Stream %d [%s] could not be opened after %.2fs; reconnecting",
                         index + 1,
@@ -315,11 +305,7 @@ class StreamPool:
                 else:
                     self._read(index, camera, capture, started)
             except cv2.error as error:
-                self.report_status(
-                    StatusEvent(
-                        "offline", camera, "Camera could not be read. Reconnecting…"
-                    )
-                )
+                self.report_status(StatusEvent("offline", camera, "disconnected"))
                 logger.warning(
                     "Stream %d [%s] capture failed: OpenCV code=%s, function=%s, reason=%s; reconnecting",
                     index + 1,
@@ -367,11 +353,7 @@ class StreamPool:
             ):
                 available, image = capture.retrieve()
             if not available:
-                self.report_status(
-                    StatusEvent(
-                        "offline", camera, "Camera connection was lost. Reconnecting…"
-                    )
-                )
+                self.report_status(StatusEvent("offline", camera, "disconnected"))
                 logger.warning(
                     "Stream %d [%s] disconnected after %.2fs; reconnecting",
                     index + 1,

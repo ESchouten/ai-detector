@@ -698,6 +698,7 @@ msgstr "无法连接"
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
+#: src/lib/components/identity-provider.svelte
 #: src/routes/pair/+page.svelte
 msgid "Connecting…"
 msgstr "正在连接…"
@@ -779,12 +780,13 @@ msgid "Could not add this camera. Try again."
 msgstr "无法添加此摄像头。请重试。"
 
 #: src/lib/components/camera-discovery.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Searching…"
 msgstr "正在搜索…"
 
 #: src/lib/components/camera-discovery.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Search again"
 msgstr "重新搜索"
 
@@ -905,12 +907,12 @@ msgstr "完成"
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/detector-editor.svelte
 #: src/lib/components/heartbeat-settings.svelte
+#: src/lib/components/identity-provider.svelte
 #: src/lib/components/monitoring-control.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/lib/components/recording-viewer.svelte
 #: src/lib/components/setup-finish.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Cancel"
 msgstr "取消"
@@ -1000,14 +1002,14 @@ msgstr "保留当前连接"
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/detector-editor.svelte
 #: src/lib/components/heartbeat-settings.svelte
+#: src/lib/components/identity-provider.svelte
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
+#: src/lib/components/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 #: src/lib/components/setup-detection.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/rename-identity-dialog.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Saving…"
@@ -1260,17 +1262,17 @@ msgid "Nothing is called."
 msgstr "不调用任何地址。"
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Change"
 msgstr "更改"
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Set up"
 msgstr "设置"
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Turn off"
 msgstr "关闭"
@@ -1334,6 +1336,7 @@ msgid "Connection needs attention"
 msgstr "连接需要处理"
 
 #: src/lib/components/ai-connection-editor.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Connect"
 msgstr "连接"
 
@@ -1708,9 +1711,9 @@ msgstr "无法加载设置。"
 msgid "Settings saved."
 msgstr "设置已保存。"
 
+#: src/lib/components/identity-provider.svelte
 #: src/lib/components/setup-detection.svelte
 #: src/routes/(admin)/advanced/+page.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/name-readers.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Could not save settings."
@@ -1732,12 +1735,12 @@ msgstr "设置需要处理"
 msgid "Please wait…"
 msgstr "请稍候…"
 
+#: src/lib/components/identity-provider.svelte
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/phone-alarm-editor.svelte
+#: src/lib/components/place-exit.svelte
 #: src/routes/(admin)/advanced/+page.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/name-readers.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Save"
 msgstr "保存"
@@ -1888,7 +1891,7 @@ msgstr "正在加载更多…"
 msgid "That’s everything."
 msgstr "已全部显示。"
 
-#. 0: categoryName(entry.type); 1: time
+#. 0: category.name; 1: time
 #: src/routes/(admin)/detections/recording-card.svelte
 msgid "Play {0} recording from {1}"
 msgstr "播放录像（{0}，{1}）"
@@ -3419,36 +3422,36 @@ msgstr "是"
 msgid "No"
 msgstr "否"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate address"
 msgstr "Agrigate 地址"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate has to run on this computer or on one in the same network."
 msgstr "Agrigate 必须运行在这台电脑上，或同一网络中的另一台电脑上。"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate token"
 msgstr "Agrigate 令牌"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Leave empty when Agrigate runs on this computer."
 msgstr "如果 Agrigate 运行在这台电脑上，请留空。"
 
 #. 0: host
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate at {0}"
 msgstr "位于 {0} 的 Agrigate"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate does not accept the token."
 msgstr "Agrigate 不接受这个令牌。"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate does not answer. Check that it is running and that the address is right."
 msgstr "Agrigate 没有响应。请检查它是否在运行，地址是否正确。"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate answers."
 msgstr "Agrigate 有响应。"
 
@@ -3461,15 +3464,15 @@ msgid "# picture selected."
 msgid_plural "# pictures selected."
 msgstr[0] "已选择 # 张照片。"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Identity providers"
 msgstr "身份提供方"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate"
 msgstr "Agrigate"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Not connected."
 msgstr "未连接。"
 
@@ -3485,11 +3488,11 @@ msgstr "饲喂站"
 msgid "Gate"
 msgstr "通道门"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate no longer knows this place."
 msgstr "Agrigate 已不再识别这个地点。"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate knows no place yet."
 msgstr "Agrigate 还没有发现任何地点。"
 
@@ -3529,16 +3532,16 @@ msgstr "身份提供方没有响应，因此它的地点不会为任何个体命
 msgid "Still to do"
 msgstr "待完成"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate does not hear from it now."
 msgstr "Agrigate 目前收不到它的消息。"
 
 #. 0: place.last.name; 1: recentMoment(place.last.at)
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Last identified {0}, {1}"
 msgstr "最近识别：{0}，{1}"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Has identified nobody yet."
 msgstr "尚未识别任何个体。"
 
@@ -3632,21 +3635,21 @@ msgid "This name was read from this picture."
 msgstr "此名称是从这张图片中读取的。"
 
 #. 0: place.program
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Read from {0}."
 msgstr "从 {0} 读取。"
 
 #. 0: camera.name; 1: tally.named; 2: tally.left
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Named on {0}: {1} of the last {2} that left."
 msgstr "在 {0} 上已命名：最近离开的 {2} 个中的 {1} 个。"
 
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 msgid "Mark this point"
 msgstr "标记这个点"
 
-#: src/routes/(admin)/identities/place-exit.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 msgid "Find automatically"
 msgstr "自动查找"
 
@@ -3694,8 +3697,8 @@ msgid "# unnamed"
 msgid_plural "# unnamed"
 msgstr[0] "# 个未命名"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/identity-provider.svelte
+#: src/lib/components/place-exit.svelte
 msgid "# let-out"
 msgid_plural "# let-outs"
 msgstr[0] "# 次放出"
@@ -3743,11 +3746,11 @@ msgid "No matching identities."
 msgstr "没有匹配的个体。"
 
 #. 0: camera.name
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Few names on {0}. The camera or exit point may have moved."
 msgstr "摄像头 {0} 标注较少，摄像头或出口位置可能已移动。"
 
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 msgid "Find again"
 msgstr "重新查找"
 
@@ -3822,40 +3825,40 @@ msgstr "正在检查身份存储空间…"
 msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
 msgstr "将每个已命名身份的照片以及包含其名称的清单下载为一个 ZIP 文件。"
 
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 msgid "Not on this camera"
 msgstr "不在此摄像头上"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one, then choose which camera sees each place and mark its exit or let it be found automatically. An individual that leaves the place then gets the name it gave, and pictures of it are saved under that name."
 msgstr "身份提供方知道谁在某个地点，例如挤奶机器人或饲喂站。连接一个身份提供方，然后选择哪个摄像头能看到每个地点，并标出其出口或让系统在该摄像头上自动找到。离开该地点的个体会得到该地点给它的名字，它的照片也会保存在这个名字下。"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Not used yet. Choose the camera that sees individuals come out of it."
 msgstr "尚未使用。请选择能看到个体从这里出来的摄像头。"
 
 #. 0: camera.name
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "{0}: marked by you"
 msgstr "{0}：已由您标出"
 
 #. 0: camera.name
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "{0}: found automatically"
 msgstr "{0}：已自动找到"
 
 #. 0: camera.name; 1: plural(counted, ['# let-out', '# let-outs'])
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "{0}: looking, {1} so far"
 msgstr "{0}：正在查找，目前已计 {1}"
 
 #. 0: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 msgid "{0} is not used on this camera yet. Tap where an individual comes out of it, just outside its gate, or let it be found automatically on this camera."
 msgstr "{0} 尚未在此摄像头上使用。点按个体从这里出来的位置（就在门外），或让系统在此摄像头上自动找到。"
 
 #. 0: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 msgid "This point was found automatically, from where the individuals {0} let out were first seen."
 msgstr "此点是根据首次看到由 {0} 放出的个体的位置自动找到的。"
 
@@ -3868,12 +3871,12 @@ msgid "By day, alerts only suggest names for now. Naming some in daylight helps.
 msgstr "白天警报目前仅提供名称建议，在日光下命名一些个体会有所帮助。"
 
 #. 0: place.name; 1: plural(used.counted, ['# let-out', '# let-outs'])
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 msgid "Looking for where individuals come out of {0} on this camera: {1} so far. Tap where one comes out to mark it yourself."
 msgstr "正在此摄像头上查找个体从 {0} 出来的位置：目前已计 {1}。点按个体出来的位置可自行标出。"
 
 #. 0: place.name; 1: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "点按个体从 {0} 出来的位置，就在门外。摄像头在那里首次看到的个体会得到 {1} 给出的名字。<0/>"
 
@@ -3885,19 +3888,19 @@ msgstr "已被 DINOv2 拒绝"
 msgid "Rejected by VLM"
 msgstr "已被 VLM 拒绝"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate on your network"
 msgstr "网络中的 Agrigate"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "This computer"
 msgstr "本机"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Asks for its token."
 msgstr "需要它的令牌。"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "No Agrigate found on this computer or its network. Enter its address below."
 msgstr "在本机或其网络中未找到 Agrigate。请在下方输入其地址。"
 
@@ -4320,3 +4323,16 @@ msgstr "预计{0}产犊"
 #: src/lib/server/providers/agrigate.ts
 msgid "Lactation {0}"
 msgstr "第 {0} 胎次"
+
+#: src/lib/components/camera-add.svelte
+msgid "What is the login of this camera?"
+msgstr "这个摄像头的登录信息是什么？"
+
+#: src/lib/components/camera-add.svelte
+msgid "What is the login of these cameras?"
+msgstr "这些摄像头的登录信息是什么？"
+
+#. 0: host
+#: src/lib/components/identity-provider.svelte
+msgid "Found at {0}."
+msgstr "已在 {0} 找到。"

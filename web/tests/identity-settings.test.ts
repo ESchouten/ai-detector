@@ -21,6 +21,7 @@ import {
 	readerRules,
 	settingsStore
 } from './support/configuration.ts';
+import './support/kinds.ts';
 
 const connection = { url: 'http://192.168.1.20:8080', token: '' };
 const exit: [number, number] = [0.45, 0.4];
@@ -169,7 +170,7 @@ test('an identity that brings its detector is turned on for the cameras a person
 	await assert.rejects(turnOn(store, cow()), /Choose at least one camera/);
 	await assert.rejects(turnOn(store, cow(), { unknown: {} }), /no longer exists/);
 	await turnOn(store, cow(), { [barn]: {} });
-	assert.deepEqual(await detectors(), [['Cow', 'yolo26m-seg.pt', { [barn]: {} }]]);
+	assert.deepEqual(await detectors(), [['Recognise cows', 'yolo26m-seg.pt', { [barn]: {} }]]);
 
 	// Another camera, and then another preset with a lighter model: the detector stays where it is.
 	const both = { [barn]: {}, [yard]: {} };
@@ -180,7 +181,7 @@ test('an identity that brings its detector is turned on for the cameras a person
 	});
 	assert.equal(light.name, 'Cow Low Power');
 	await turnOn(store, light);
-	assert.deepEqual(await detectors(), [['Cow Low Power', 'yolo26s-seg.pt', both]]);
+	assert.deepEqual(await detectors(), [['Recognise cows', 'yolo26s-seg.pt', both]]);
 	const { individuals } = await store.read();
 	assert.equal(presetFile(individuals.cow.preset!), 'cow.low-power');
 
@@ -206,7 +207,7 @@ test('an identity that brings its detector is turned on for the cameras a person
 	];
 	const part = { [barn]: { area } } as Watched;
 	await turnOn(store, cow(), part);
-	assert.deepEqual(await detectors(), [['Cow', 'yolo26m-seg.pt', part]]);
+	assert.deepEqual(await detectors(), [['Recognise cows', 'yolo26m-seg.pt', part]]);
 
 	// Another kind is followed beside it, each with a detector, settings and a preset of its own.
 	const goat = identityFromFile('goat.json', {
@@ -215,7 +216,7 @@ test('an identity that brings its detector is turned on for the cameras a person
 	});
 	await turnOn(store, goat, { [yard]: {} });
 	const goats = ['Goat', 'goats-seg.pt', { [yard]: {} }];
-	assert.deepEqual(await detectors(), [['Cow', 'yolo26m-seg.pt', part], goats]);
+	assert.deepEqual(await detectors(), [['Recognise cows', 'yolo26m-seg.pt', part], goats]);
 	saved = await store.read();
 	assert.deepEqual(
 		Object.values(saved.individuals).map(({ labels, preset }) => [labels, preset?.id]),

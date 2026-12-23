@@ -10,10 +10,18 @@ export function stageLabel(stage: Stage): string {
 	return stage === 'rejected' ? 'False alarm' : 'Unreviewed';
 }
 
-/** A recording category as people read it: its folder name, capitalised. */
-export function categoryName(type: string): string {
-	return type.charAt(0).toUpperCase() + type.slice(1);
+/** What a recording category is called, and what its colour comes from. */
+export interface Category {
+	name: string;
+	seed: string;
 }
+
+/** The categories that detectors record in, by the names of their folders. */
+export type Categories = Record<string, Category | undefined>;
+
+/** A category as people read it. One that nothing records in now has its folder's name. */
+export const categoryOf = (categories: Categories, type: string): Category =>
+	categories[type] ?? { name: type.charAt(0).toUpperCase() + type.slice(1), seed: type };
 
 export function isArchiveSegment(value: string): boolean {
 	return value.length > 0 && value !== '.' && value !== '..' && !/[/\\\0]/.test(value);
@@ -63,22 +71,33 @@ export const reviewDetectionInput = v.object({
 	validated: v.nullable(v.boolean())
 });
 
-/** Color archived categories from their configured preset without storing extra metadata. */
-export function recordingPresets({ detectors }: Config): Record<string, string> {
-	const categories = new Map<string, Set<string>>();
-	for (const { exporters, preset } of Object.values(detectors)) {
+/**
+ * A category is called as the detector that records in it and has the colour of its preset, as long
+ * as no other name or preset shares the folder.
+ */
+export function recordingCategories({ detectors }: Config): Categories {
+	const recording = new Map<string, { names: Set<string>; seeds: Set<string> }>();
+	for (const { name, exporters, preset } of Object.values(detectors)) {
 		for (const { directory } of exporters.disk) {
 			if (!directory) continue;
-			const presets = categories.get(directory) ?? new Set<string>();
-			presets.add(preset?.id ?? directory);
-			categories.set(directory, presets);
+			const { names, seeds } = recording.get(directory) ?? { names: new Set(), seeds: new Set() };
+			recording.set(directory, {
+				names: names.add(name || directory),
+				seeds: seeds.add(preset?.id ?? directory)
+			});
 		}
 	}
 	return Object.fromEntries(
-		Array.from(categories, ([directory, presets]) => [
-			directory,
-			presets.size === 1 ? [...presets][0] : directory
-		])
+		Array.from(recording, ([directory, { names, seeds }]) => {
+			const folder = categoryOf({}, directory);
+			return [
+				directory,
+				{
+					name: names.size === 1 ? [...names][0] : folder.name,
+					seed: seeds.size === 1 ? [...seeds][0] : folder.seed
+				}
+			];
+		})
 	);
 }
 

@@ -31,6 +31,8 @@
 	// One that only follows individuals has nothing to alert about.
 	const detectors = (await getDetectors()).filter(({ identity }) => !identity);
 	const recipients = await getRecipients();
+	// The first gets every alert at any hour; there is nothing to divide yet.
+	const first = !untrack(() => initial) && !recipients.length;
 	let name = $state(untrack(() => initial?.name ?? 'My phone'));
 	let token = $state(untrack(() => initial?.token ?? ''));
 	let chat = $state(untrack(() => initial?.chat ?? ''));
@@ -123,7 +125,7 @@
 				/>
 			</Field.Field>
 		{/if}
-		{#if !inline}
+		{#if !inline && !first}
 			<Field.Set>
 				<Field.Legend>Which detectors alert this recipient?</Field.Legend>
 				<Field.Description>Each detector alerts for all of its cameras.</Field.Description>

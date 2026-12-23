@@ -5,6 +5,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import IdentityProvider from '#lib/components/identity-provider.svelte';
 	import NotificationEditor from '#lib/components/notification-editor.svelte';
 	import PhoneAlarmEditor from '#lib/components/phone-alarm-editor.svelte';
 	import { alerted } from '#lib/configuration.ts';
@@ -13,6 +14,7 @@
 	import { getAlarm, getRecipients } from '#lib/remote/alerts.remote.ts';
 	import { getCameras } from '#lib/remote/camera.remote.ts';
 	import { getDetectors } from '#lib/remote/detector.remote.ts';
+	import { getIndividualKinds, getSeenAcross } from '#lib/remote/identities.remote.ts';
 	import { startDetector, stopDetector } from '#lib/remote/runtime.remote.ts';
 
 	// The last step: who gets the alerts, and start. It makes way once the cameras are watched.
@@ -20,6 +22,10 @@
 	const runtime = $derived(monitor.runtime);
 	const [cameras, detectors, recipients, alarm] = $derived(
 		await Promise.all([getCameras(), getDetectors(), getRecipients(), getAlarm()])
+	);
+	/** Those that a machine on the farm can name, such as a milking robot. */
+	const named = $derived(
+		(await getIndividualKinds()).find(({ followed, places }) => followed && places)
 	);
 	const people = $derived(alerted(detectors, recipients));
 	const rings = $derived(detectors.some(({ exporters }) => exporters.alarm));
@@ -74,6 +80,10 @@
 			</li>
 		{/each}
 	</ul>
+
+	{#if named}
+		<IdentityProvider cameras={(await getSeenAcross(named.id)).cameras} searching />
+	{/if}
 
 	{#if detectors.some(({ identity }) => !identity)}
 		<section class="flex flex-col gap-3" aria-labelledby="setup-alerts">

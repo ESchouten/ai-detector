@@ -5,7 +5,7 @@ import { configuration } from '#lib/server/configuration/index.ts';
 import { individuals } from '#lib/server/individuals.ts';
 import {
 	detectionFilterInput,
-	recordingPresets,
+	recordingCategories,
 	recordingExportInput,
 	reviewDetectionInput
 } from '#lib/detections.ts';
@@ -27,7 +27,7 @@ export const getDetectionReviews = query(
 );
 
 export const getTypes = query(() => archive.types());
-export const getRecordingPresets = query(async () => recordingPresets(await configuration.read()));
+export const getCategories = query(async () => recordingCategories(await configuration.read()));
 export const getExportCount = query(
 	recordingExportInput,
 	async (filter) =>

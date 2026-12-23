@@ -87,7 +87,7 @@ test(
 			await page.locator('#alert-received').click();
 			await page.locator('#notification-name').fill('Barn group');
 			// The only detector is already ticked for a new recipient.
-			await page.getByRole('checkbox', { name: 'Cow Catcher' }).check();
+			await page.getByRole('checkbox', { name: 'Heat' }).check();
 			await page.locator('#quiet-start').fill(clock(-60));
 			await page.locator('#quiet-end').fill(clock(60));
 			await page.getByRole('button', { name: 'Save recipient' }).click();
@@ -121,7 +121,7 @@ test(
 		});
 		assert.ok(recipients[group].quiet);
 		const [{ name, preset, exporters }] = Object.values(detectors);
-		assert.equal(name, 'Cow Catcher');
+		assert.equal(name, 'Heat');
 		assert.equal(preset.id, 'cow-catcher');
 		// Cow Catcher sets nothing for Telegram.
 		assert.deepEqual(exporters.telegram, [{ recipient: phone }, { recipient: group }]);

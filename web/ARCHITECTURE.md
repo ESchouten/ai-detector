@@ -2,7 +2,7 @@
 
 A page calls a remote handler; the handler validates the request and calls a concrete server service; the service owns files or a process. Components do not know where files live or how a process is started.
 
-The three pages people use every day are `routes/(admin)/detections` (Recordings), `streams` (Cameras) and `detectors`. `/setup` is first-run guidance only, in three steps: connect the cameras with the same `camera-add.svelte`, tick per camera what to watch for, and choose who gets the alerts and start.
+The three pages people use every day are `routes/(admin)/detections` (Recordings), `streams` (Cameras) and `detectors`. `/setup` is first-run guidance only, in three steps: connect the cameras with the same `camera-add.svelte`, tick per camera what to watch for, and connect the systems that know the individuals, choose who gets the alerts and start. A detector made there is called what was ticked, as the [kind's file](../config/README.md#kinds) words it.
 
 ```mermaid
 flowchart LR

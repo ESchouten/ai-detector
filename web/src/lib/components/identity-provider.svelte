@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { Check, LoaderCircle, Plug, Plus, Search } from '@lucide/svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -23,7 +24,14 @@
 	// is one, and a place marked in a camera's picture ties what it says to the individual the
 	// camera sees leave.
 	type Camera = { id: string; name: string };
-	let { cameras }: { cameras: Camera[] } = $props();
+	let {
+		cameras,
+		searching = false
+	}: {
+		cameras: Camera[];
+		/** Look for one right away when none is connected, as setup does. */
+		searching?: boolean;
+	} = $props();
 	const saved = $derived(await getIdentityProvider());
 	let editing = $state(false);
 	let url = $state('');
@@ -32,9 +40,11 @@
 	let marking = $state<{ place: ProviderPlace; camera: Camera }>();
 	// Agrigate on this computer or its network; undefined while it is looked for.
 	let found = $state<FoundProvider[]>();
+	/** The only one there is: that is the one meant. */
+	const only = $derived(!saved && found?.length === 1 ? found[0] : undefined);
 	const host = $derived.by(() => {
 		try {
-			return new URL(saved?.url ?? '').host;
+			return new URL((saved ?? only)?.url ?? '').host;
 		} catch {
 			return '';
 		}
@@ -42,6 +52,10 @@
 
 	// Who a place identified last changes all the time, so it is asked again while the page shows.
 	keepFresh(5, () => (editing || marking || saving.pending ? [] : [getIdentityProvider()]));
+
+	onMount(() => {
+		if (searching && !saved) void search();
+	});
 
 	function edit() {
 		url = saved?.url ?? AGRIGATE_ADDRESS;
@@ -174,7 +188,15 @@
 				<div class="flex min-w-0 flex-1 basis-48 flex-col">
 					{#if !saved}
 						<p class="text-sm font-medium">Agrigate</p>
-						<p class="text-sm text-muted-foreground">Not connected.</p>
+						<p role="status" class="text-sm text-muted-foreground">
+							{#if only}
+								Found at {host}.
+							{:else if searching && !found}
+								Searching…
+							{:else}
+								Not connected.
+							{/if}
+						</p>
 					{:else}
 						<p class="text-sm font-medium break-words">Agrigate at {host}</p>
 						{#if saved.problem === 'token'}
@@ -189,9 +211,19 @@
 					{/if}
 				</div>
 				<div class="flex flex-wrap gap-2">
-					<Button variant="outline" size="sm" disabled={saving.pending} onclick={edit}>
-						{saved ? 'Change' : 'Set up'}
-					</Button>
+					{#if only && !only.token}
+						<Button
+							size="sm"
+							disabled={saving.pending}
+							onclick={() => change(() => saveIdentityProvider({ url: only.url, token: '' }))}
+						>
+							{saving.pending ? 'Connecting…' : 'Connect'}
+						</Button>
+					{:else}
+						<Button variant="outline" size="sm" disabled={saving.pending} onclick={edit}>
+							{saved ? 'Change' : 'Set up'}
+						</Button>
+					{/if}
 					{#if saved}
 						<Button
 							variant="ghost"

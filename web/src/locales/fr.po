@@ -698,6 +698,7 @@ msgstr "Connexion impossible"
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
+#: src/lib/components/identity-provider.svelte
 #: src/routes/pair/+page.svelte
 msgid "Connecting…"
 msgstr "Connexion…"
@@ -779,12 +780,13 @@ msgid "Could not add this camera. Try again."
 msgstr "Impossible d’ajouter cette caméra. Réessayez."
 
 #: src/lib/components/camera-discovery.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Searching…"
 msgstr "Recherche…"
 
 #: src/lib/components/camera-discovery.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Search again"
 msgstr "Rechercher à nouveau"
 
@@ -905,12 +907,12 @@ msgstr "Terminé"
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/detector-editor.svelte
 #: src/lib/components/heartbeat-settings.svelte
+#: src/lib/components/identity-provider.svelte
 #: src/lib/components/monitoring-control.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
 #: src/lib/components/recording-viewer.svelte
 #: src/lib/components/setup-finish.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Cancel"
 msgstr "Annuler"
@@ -1000,14 +1002,14 @@ msgstr "Conserver la connexion actuelle"
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/detector-editor.svelte
 #: src/lib/components/heartbeat-settings.svelte
+#: src/lib/components/identity-provider.svelte
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
+#: src/lib/components/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 #: src/lib/components/setup-detection.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/rename-identity-dialog.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Saving…"
@@ -1260,17 +1262,17 @@ msgid "Nothing is called."
 msgstr "Aucune adresse n’est appelée."
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Change"
 msgstr "Modifier"
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Set up"
 msgstr "Configurer"
 
 #: src/lib/components/heartbeat-settings.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Turn off"
 msgstr "Désactiver"
@@ -1334,6 +1336,7 @@ msgid "Connection needs attention"
 msgstr "La connexion requiert votre attention"
 
 #: src/lib/components/ai-connection-editor.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Connect"
 msgstr "Connecter"
 
@@ -1708,9 +1711,9 @@ msgstr "Impossible de charger les paramètres."
 msgid "Settings saved."
 msgstr "Paramètres enregistrés."
 
+#: src/lib/components/identity-provider.svelte
 #: src/lib/components/setup-detection.svelte
 #: src/routes/(admin)/advanced/+page.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/name-readers.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Could not save settings."
@@ -1732,12 +1735,12 @@ msgstr "Les paramètres requièrent votre attention"
 msgid "Please wait…"
 msgstr "Veuillez patienter…"
 
+#: src/lib/components/identity-provider.svelte
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/phone-alarm-editor.svelte
+#: src/lib/components/place-exit.svelte
 #: src/routes/(admin)/advanced/+page.svelte
-#: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/name-readers.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Save"
 msgstr "Enregistrer"
@@ -1888,7 +1891,7 @@ msgstr "Chargement de la suite…"
 msgid "That’s everything."
 msgstr "C’est tout."
 
-#. 0: categoryName(entry.type); 1: time
+#. 0: category.name; 1: time
 #: src/routes/(admin)/detections/recording-card.svelte
 msgid "Play {0} recording from {1}"
 msgstr "Lire l’enregistrement {0} de {1}"
@@ -3445,36 +3448,36 @@ msgstr "Oui"
 msgid "No"
 msgstr "Non"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate address"
 msgstr "Adresse d’Agrigate"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate has to run on this computer or on one in the same network."
 msgstr "Agrigate doit fonctionner sur cet ordinateur ou sur un ordinateur du même réseau."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate token"
 msgstr "Jeton d’Agrigate"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Leave empty when Agrigate runs on this computer."
 msgstr "Laissez vide si Agrigate fonctionne sur cet ordinateur."
 
 #. 0: host
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate at {0}"
 msgstr "Agrigate sur {0}"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate does not accept the token."
 msgstr "Agrigate n’accepte pas le jeton."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate does not answer. Check that it is running and that the address is right."
 msgstr "Agrigate ne répond pas. Vérifiez qu’il fonctionne et que l’adresse est correcte."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate answers."
 msgstr "Agrigate répond."
 
@@ -3489,15 +3492,15 @@ msgstr[0] "# photo sélectionnée."
 msgstr[1] "# photos sélectionnées."
 msgstr[2] "# photos sélectionnées."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Identity providers"
 msgstr "Fournisseurs d’identité"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate"
 msgstr "Agrigate"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Not connected."
 msgstr "Non connecté."
 
@@ -3513,11 +3516,11 @@ msgstr "Station d’alimentation"
 msgid "Gate"
 msgstr "Porte"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate no longer knows this place."
 msgstr "Agrigate ne connaît plus cet endroit."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate knows no place yet."
 msgstr "Agrigate ne connaît encore aucun endroit."
 
@@ -3557,16 +3560,16 @@ msgstr "Le fournisseur d’identité ne répond pas, ses endroits ne nomment don
 msgid "Still to do"
 msgstr "Reste à faire"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate does not hear from it now."
 msgstr "Agrigate n’en reçoit rien pour le moment."
 
 #. 0: place.last.name; 1: recentMoment(place.last.at)
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Last identified {0}, {1}"
 msgstr "Dernier identifié : {0}, {1}"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Has identified nobody yet."
 msgstr "N’a encore identifié personne."
 
@@ -3660,21 +3663,21 @@ msgid "This name was read from this picture."
 msgstr "Ce nom a été lu sur cette image."
 
 #. 0: place.program
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Read from {0}."
 msgstr "Lu dans {0}."
 
 #. 0: camera.name; 1: tally.named; 2: tally.left
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Named on {0}: {1} of the last {2} that left."
 msgstr "Nommés sur {0} : {1} des {2} derniers sortis."
 
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 msgid "Mark this point"
 msgstr "Marquer ce point"
 
-#: src/routes/(admin)/identities/place-exit.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 msgid "Find automatically"
 msgstr "Le trouver automatiquement"
 
@@ -3724,8 +3727,8 @@ msgstr[0] "# sans nom"
 msgstr[1] "# sans nom"
 msgstr[2] "# sans nom"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/identity-provider.svelte
+#: src/lib/components/place-exit.svelte
 msgid "# let-out"
 msgid_plural "# let-outs"
 msgstr[0] "# sortie"
@@ -3775,11 +3778,11 @@ msgid "No matching identities."
 msgstr "Aucune identité correspondante."
 
 #. 0: camera.name
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Few names on {0}. The camera or exit point may have moved."
 msgstr "Peu de noms sur {0}. La caméra ou le point de sortie a peut-être bougé."
 
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 msgid "Find again"
 msgstr "Rechercher à nouveau"
 
@@ -3856,40 +3859,40 @@ msgstr "Vérification du stockage des identités…"
 msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
 msgstr "Téléchargez les photos de chaque identité nommée et un manifeste contenant leurs noms dans un seul ZIP."
 
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 msgid "Not on this camera"
 msgstr "Pas sur cette caméra"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one, then choose which camera sees each place and mark its exit or let it be found automatically. An individual that leaves the place then gets the name it gave, and pictures of it are saved under that name."
 msgstr "Un fournisseur d’identité sait qui se trouve à un endroit, comme un robot de traite ou une station d’alimentation. Connectez-en un, choisissez quelle caméra voit chaque endroit et indiquez sa sortie ou laissez-la se trouver automatiquement sur cette caméra. Un individu qui quitte l’endroit reçoit alors le nom qu’il lui a donné, et ses photos sont enregistrées sous ce nom."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Not used yet. Choose the camera that sees individuals come out of it."
 msgstr "Pas encore utilisé. Choisissez la caméra qui voit les individus en sortir."
 
 #. 0: camera.name
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "{0}: marked by you"
 msgstr "{0} : indiqué par vous"
 
 #. 0: camera.name
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "{0}: found automatically"
 msgstr "{0} : trouvé automatiquement"
 
 #. 0: camera.name; 1: plural(counted, ['# let-out', '# let-outs'])
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "{0}: looking, {1} so far"
 msgstr "{0} : recherche, {1} jusqu’ici"
 
 #. 0: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 msgid "{0} is not used on this camera yet. Tap where an individual comes out of it, just outside its gate, or let it be found automatically on this camera."
 msgstr "{0} n’est pas encore utilisé sur cette caméra. Touchez l’endroit où un individu en sort, juste devant sa porte, ou laissez-le être trouvé automatiquement sur cette caméra."
 
 #. 0: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 msgid "This point was found automatically, from where the individuals {0} let out were first seen."
 msgstr "Ce point a été trouvé automatiquement à partir de l’endroit où les individus sortis de {0} ont été vus pour la première fois."
 
@@ -3902,12 +3905,12 @@ msgid "By day, alerts only suggest names for now. Naming some in daylight helps.
 msgstr "Le jour, les alertes proposent seulement des noms pour l’instant. En nommer quelques-unes en plein jour aide."
 
 #. 0: place.name; 1: plural(used.counted, ['# let-out', '# let-outs'])
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 msgid "Looking for where individuals come out of {0} on this camera: {1} so far. Tap where one comes out to mark it yourself."
 msgstr "Recherche de l’endroit où les individus sortent de {0} sur cette caméra : {1} jusqu’ici. Touchez l’endroit où l’un d’eux sort pour l’indiquer vous-même."
 
 #. 0: place.name; 1: place.name
-#: src/routes/(admin)/identities/place-exit.svelte
+#: src/lib/components/place-exit.svelte
 msgid "Tap where an individual comes out of {0}, just outside its gate. The one the camera first sees there gets the name {1} gave. <0/>"
 msgstr "Touchez l’endroit où un individu sort de {0}, juste devant sa porte. L’individu que la caméra voit d’abord à cet endroit reçoit le nom donné par {1}. <0/>"
 
@@ -3919,19 +3922,19 @@ msgstr "Rejeté par DINOv2"
 msgid "Rejected by VLM"
 msgstr "Rejeté par le VLM"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Agrigate on your network"
 msgstr "Agrigate sur votre réseau"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "This computer"
 msgstr "Cet ordinateur"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "Asks for its token."
 msgstr "Demande son jeton."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/components/identity-provider.svelte
 msgid "No Agrigate found on this computer or its network. Enter its address below."
 msgstr "Aucun Agrigate trouvé sur cet ordinateur ou son réseau. Saisissez son adresse ci-dessous."
 
@@ -4359,3 +4362,16 @@ msgstr "Vêlage prévu le {0}"
 #: src/lib/server/providers/agrigate.ts
 msgid "Lactation {0}"
 msgstr "Lactation {0}"
+
+#: src/lib/components/camera-add.svelte
+msgid "What is the login of this camera?"
+msgstr "Quels sont les identifiants de cette caméra ?"
+
+#: src/lib/components/camera-add.svelte
+msgid "What is the login of these cameras?"
+msgstr "Quels sont les identifiants de ces caméras ?"
+
+#. 0: host
+#: src/lib/components/identity-provider.svelte
+msgid "Found at {0}."
+msgstr "Trouvé à l’adresse {0}."

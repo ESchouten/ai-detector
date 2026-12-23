@@ -10,7 +10,9 @@ import type {
 	IndividualsConfig,
 	Watched
 } from '../../schema.ts';
+import { wordsFor } from '../../kinds.ts';
 import { UserError } from '../../user-error.ts';
+import { knownKinds } from '../kinds.ts';
 
 /** A preset as settings name it, in one of its modes or none. */
 export interface PresetChoice {
@@ -117,7 +119,10 @@ export function applyIdentity(
 	if (!detector || !following) return;
 	if (!Object.keys(cameras).length) throw new UserError('Choose at least one camera.');
 	const taken = Object.values(config.detectors).map((other) => other.name);
-	config.detectors[following] = { ...detector, name: uniqueName(name, taken), cameras };
+	// It is called what a person chose, such as Recognise cows, if the kind has words for that.
+	const kinds = knownKinds();
+	const chosen = kinds[kind] ? wordsFor(kinds, kind).turnOn : name;
+	config.detectors[following] = { ...detector, name: uniqueName(chosen, taken), cameras };
 }
 
 const savedPreset = v.object({

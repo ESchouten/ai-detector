@@ -8,17 +8,25 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
-	import { categoryName, recordingExportInput, stageLabel } from '#lib/detections.ts';
+	import { recordingExportInput, stageLabel } from '#lib/detections.ts';
 	import { plural } from '#lib/format.ts';
 	import { getExportCount } from '#lib/remote/detections.remote.ts';
 	import type { Stage } from '#lib/schema.ts';
 
 	let {
 		type,
+		category,
 		stage,
 		individual,
 		kind
-	}: { type?: string; stage?: Stage; individual?: string; kind?: string } = $props();
+	}: {
+		type?: string;
+		/** What people read for `type`. */
+		category?: string;
+		stage?: Stage;
+		individual?: string;
+		kind?: string;
+	} = $props();
 	let open = $state(false);
 	let from = $state('');
 	let to = $state('');
@@ -64,7 +72,7 @@
 			</Dialog.Description>
 		</Dialog.Header>
 		<p class="text-sm">
-			{type ? categoryName(type) : 'All categories'} · {stage ? stageLabel(stage) : 'All results'}
+			{category ?? 'All categories'} · {stage ? stageLabel(stage) : 'All results'}
 			{#if individual}
 				<span aria-hidden="true">·</span> {individual}
 			{/if}

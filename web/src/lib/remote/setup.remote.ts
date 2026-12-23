@@ -49,6 +49,7 @@ export const saveTasks = command(
 	),
 	async (tasks) => {
 		const config = await configuration.read();
+		const named = knownTasks();
 		const chosen = await Promise.all(
 			tasks.map(async ({ preset: id, identity, cameras }) => {
 				const presets = identity ? await recognising() : await validPresets(readPresets);
@@ -57,7 +58,9 @@ export const saveTasks = command(
 					throw new UserError('This preset is no longer available. Choose another preset.');
 				if ('kind' in preset && cameras.length && !camerasRecognising(config, preset.kind).length)
 					await requireModels(preset);
-				return { preset, cameras };
+				// The detector is called what was ticked.
+				const name = named.find((task) => !identity && task.preset === id)?.name;
+				return { preset: { ...preset, name: name ?? preset.name }, cameras };
 			})
 		);
 		await configuration.saveTasks(chosen);

@@ -2,17 +2,17 @@
 	import { badgeHue } from '#lib/badge-colors.ts';
 	import { axisTicks, watchedTime, type WatchState } from '#lib/camera-history.ts';
 	import FilterChips from '#lib/components/filter-chips.svelte';
-	import { categoryName, detectionKey, type Detection } from '#lib/detections.ts';
+	import { categoryOf, detectionKey, type Detection } from '#lib/detections.ts';
 	import { percent, timeOfDay, weekday } from '#lib/format.ts';
 	import { keepFresh } from '#lib/hooks/keep-fresh.ts';
 	import { getCameraHistory } from '#lib/remote/camera.remote.ts';
-	import { getRecordingPresets } from '#lib/remote/detections.remote.ts';
+	import { getCategories } from '#lib/remote/detections.remote.ts';
 	import RecordingViewer from '#lib/components/recording-viewer.svelte';
 
 	// When each camera was really watched, with what it recorded on the same line: a gap in the
 	// green is time nothing would have been noticed.
 	let hours = $state<1 | 24 | 168>(24);
-	const colorSeeds = await getRecordingPresets();
+	const categories = await getCategories();
 	const history = $derived(await getCameraHistory(hours));
 	keepFresh(60, () => [getCameraHistory(hours)]);
 
@@ -115,8 +115,9 @@
 						></div>
 					{/each}
 					{#each shown(row.detections) as detection (detectionKey(detection))}
+						{const category = $derived(categoryOf(categories, detection.type))}
 						{const label = $derived(
-							`${moment(detection.start)} · ${categoryName(detection.type)} · ${percent(detection.confidence)}`
+							`${moment(detection.start)} · ${category.name} · ${percent(detection.confidence)}`
 						)}
 						<button
 							type="button"
@@ -124,7 +125,7 @@
 								'absolute inset-y-1.5 min-w-1.5 rounded-sm bg-category-foreground ring-1 ring-background outline-none hover:inset-y-0.5 focus-visible:ring-[3px] focus-visible:ring-ring/70',
 								detection.stage === 'rejected' && 'opacity-40'
 							]}
-							style={`left: ${place(detection.start)}%; width: ${(detection.duration * 100000) / span}%; --badge-hue: ${badgeHue(colorSeeds[detection.type] ?? detection.type)}`}
+							style={`left: ${place(detection.start)}%; width: ${(detection.duration * 100000) / span}%; --badge-hue: ${badgeHue(category.seed)}`}
 							title={label}
 							aria-label={`Play recording: ${label}`}
 							onclick={() => (selected = detectionKey(detection))}
@@ -149,7 +150,7 @@
 <RecordingViewer
 	{entries}
 	bind:selected
-	{colorSeeds}
+	{categories}
 	onReview={(entry) => (reviewed[detectionKey(entry)] = entry)}
 	onRemove={(entry) => removed.push(detectionKey(entry))}
 />

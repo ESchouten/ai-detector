@@ -17,8 +17,8 @@ from datetime import datetime, timedelta
 from math import ceil, hypot
 from typing import Protocol
 
-from aidetector.adapters.individuals.records import Finding, LetOut
 from aidetector.configuration import FindingConfig
+from aidetector.contract.individuals import Finding, LetOut
 
 Point = tuple[float, float]
 

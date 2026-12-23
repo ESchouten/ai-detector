@@ -4,7 +4,7 @@ import type { RecordingExportFilter } from '../detections.ts';
 import { DinoEvaluation } from './dino-evaluation.ts';
 import {
 	archivePath,
-	dinoExportMetadata,
+	exportedMetadata,
 	type ArchiveLocation,
 	type DetectionArchive,
 	type IndividualNameLookup
@@ -45,12 +45,12 @@ async function* recording(
 		if (!entry.isFile() || !includeFile(entry.name, photosOnly)) continue;
 		const name = path.posix.join(target, entry.name);
 		const file = await archivePath(folder, entry.name);
-		if (entry.name === 'metadata.json' && location.dinoFiltered !== undefined) {
+		if (entry.name === 'metadata.json' && location.dinoChecked) {
 			content = await readFile(file, 'utf8');
 			yield { name, content };
 		} else yield { name, file };
 	}
-	if (location.dinoFiltered !== undefined) evaluation.record(dinoExportMetadata(content));
+	if (location.dinoChecked) evaluation.record(exportedMetadata(content));
 }
 
 async function* recordingFiles(

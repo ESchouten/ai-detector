@@ -1,12 +1,13 @@
 <script lang="ts" module>
 	import { resolve } from '$app/paths';
+	import type { LiveBox } from '$lib/generated/contract.js';
 	import { CameraOverlays } from '$lib/camera-pictures';
 	/** The boxes the detector draws now, for every component that shows a camera. */
 	export const overlays = new CameraOverlays(() => resolve('/cameras/live'));
 </script>
 
 <script lang="ts">
-	import { detectionBoxLabel, type CameraOverlayFrame, type DetectionBox } from '$lib/live-preview';
+	import { detectionBoxLabel, type CameraOverlayFrame } from '$lib/live-preview';
 	import DetectionBoxes from './detection-boxes.svelte';
 	import IdentityPills from './identity-pills.svelte';
 	let {
@@ -19,9 +20,9 @@
 		id: string;
 		label: string;
 		/** Makes the individuals buttons, for naming who they are. */
-		onselect?: (box: DetectionBox) => void;
+		onselect?: (box: LiveBox) => void;
 		/** Makes only the names buttons, where a tap on the picture itself does something else. */
-		onpill?: (box: DetectionBox) => void;
+		onpill?: (box: LiveBox) => void;
 		/** The sighting being named; its outline stands out. */
 		selected?: string;
 	} = $props();

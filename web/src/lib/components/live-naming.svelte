@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
+	import type { LiveIdentity } from '$lib/generated/contract.js';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
-	import { identityGuess, type Identity } from '$lib/live-preview';
+	import { identityGuess } from '$lib/live-preview';
 	import { errorMessage } from '$lib/remote-calls';
 	import {
 		getIdentityNames,
@@ -19,7 +20,7 @@
 		identity = $bindable()
 	}: {
 		/** Who to name, of a live box or a recording; the dialog is open while there is one. */
-		identity: Identity | null;
+		identity: LiveIdentity | null;
 	} = $props();
 	const listId = $props.id();
 	let name = $state('');

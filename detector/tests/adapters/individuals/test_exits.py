@@ -2,8 +2,8 @@ from datetime import datetime, timedelta
 
 from aidetector.adapters.individuals.exits import ExitFinder
 from aidetector.adapters.individuals.places import ProviderPlace
-from aidetector.adapters.individuals.records import Finding, LetOut
 from aidetector.configuration import DepartureConfig, FindingConfig
+from aidetector.contract.individuals import Finding, LetOut
 from tests.support.individuals import cow
 
 START = datetime(2026, 10, 1, 12, 0, 0)

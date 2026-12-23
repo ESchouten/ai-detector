@@ -4,7 +4,7 @@ import tempfile
 from datetime import timedelta
 from pathlib import Path
 
-from aidetector.adapters.exporters.archive_metadata import EventMetadata
+from aidetector.adapters.exporters.archive_metadata import event_metadata
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.media.images import encode_jpeg
@@ -19,7 +19,7 @@ def _publish_event(pending: Path, destination: Path, result: EventResult) -> Non
     while True:
         timestamp = event_time.isoformat(timespec="microseconds").replace(":", "-")
         target = destination / timestamp
-        metadata = EventMetadata.from_result(result, timestamp)
+        metadata = event_metadata(result, timestamp)
         (pending / "metadata.json").write_text(
             metadata.model_dump_json(), encoding="utf-8"
         )

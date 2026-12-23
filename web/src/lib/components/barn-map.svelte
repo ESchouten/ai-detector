@@ -2,6 +2,7 @@
 	import { Cctv, DoorOpen } from '@lucide/svelte';
 	import { fade } from 'svelte/transition';
 	import { resolve } from '$app/paths';
+	import type { LiveBox } from '$lib/generated/contract.js';
 	import { badgeHue } from '$lib/badge-colors';
 	import {
 		Facings,
@@ -11,7 +12,7 @@
 		type Point,
 		type Whereabouts
 	} from '$lib/barn-map';
-	import { detectionBoxLabel, type CameraOverlayFrame, type DetectionBox } from '$lib/live-preview';
+	import { detectionBoxLabel, type CameraOverlayFrame } from '$lib/live-preview';
 	import { overlays } from './camera-detections.svelte';
 	// The floor that several cameras share, seen from above, with who is where on it now.
 	let {
@@ -20,7 +21,7 @@
 		selected
 	}: {
 		map: BarnMap;
-		onpill: (box: DetectionBox) => void;
+		onpill: (box: LiveBox) => void;
 		/** The sighting being named; it stands out. */
 		selected?: string;
 	} = $props();
@@ -60,7 +61,7 @@
 		};
 	});
 
-	const stands = (box: DetectionBox) => !!selected && box.identity?.sighting === selected;
+	const stands = (box: LiveBox) => !!selected && box.identity?.sighting === selected;
 	const across = (metres: number) => `${(100 * metres) / map.width}%`;
 	const down = (metres: number) => `${(100 * metres) / map.height}%`;
 </script>

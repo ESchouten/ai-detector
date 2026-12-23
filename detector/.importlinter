@@ -12,6 +12,7 @@ layers =
     bootstrap
     following
     runtime | adapters
+    contract
     application
     domain | configuration | version
 exhaustive = True

@@ -12,10 +12,10 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
-from aidetector.adapters.individuals.records import SightingRecord
 from aidetector.adapters.media.images import observation_image
 from aidetector.application.ports import IdentificationUnavailable
 from aidetector.configuration import VisitConfig
+from aidetector.contract.individuals import SightingFile
 from aidetector.domain.models import BoundingBox, Observation
 
 Image = NDArray[np.uint8]
@@ -213,7 +213,7 @@ def cut(observation: Observation, box: BoundingBox) -> Seen:
     return Seen(observation.date, crop, outline, area(box))
 
 
-def kept_pictures(folder: Path, record: SightingRecord) -> list[Image]:
+def kept_pictures(folder: Path, record: SightingFile) -> list[Image]:
     """A saved sighting's pictures, whole."""
     images: list[Image] = []
     for index in range(1, record.crops + 1):
@@ -226,7 +226,7 @@ def kept_pictures(folder: Path, record: SightingRecord) -> list[Image]:
     return images
 
 
-def shown(folder: Path, record: SightingRecord) -> list[Image]:
+def shown(folder: Path, record: SightingFile) -> list[Image]:
     """A saved sighting's pictures as the models see them."""
     images = kept_pictures(folder, record)
     outlines = record.outlines or [[]] * record.crops

@@ -17,9 +17,9 @@ from datetime import datetime, timedelta
 from typing import Protocol
 
 from aidetector.adapters.individuals.exits import ExitFinder, Point
-from aidetector.adapters.individuals.records import Given
 from aidetector.adapters.individuals.visits import Word
 from aidetector.configuration import DepartureConfig
+from aidetector.contract.individuals import Given
 from aidetector.domain.models import Area, inside
 
 # A box by its corners, as fractions of the picture's width and height.

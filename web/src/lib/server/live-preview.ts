@@ -1,15 +1,10 @@
 import { mkdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import * as v from 'valibot';
 import writeFileAtomic from 'write-file-atomic';
-import {
-	frameSchema,
-	type CameraOverlayFrame,
-	type LivePreviewFrame,
-	type LivePreviewStatus
-} from '../live-preview.ts';
+import type { LiveLease, LiveSession } from '../generated/contract.js';
+import type { CameraOverlayFrame, LivePreviewFrame, LivePreviewStatus } from '../live-preview.ts';
 import type { Config, AppConfig } from '../schema.ts';
-import { readJson } from './json-file.ts';
+import { readShared } from './contract.ts';
 import { webLog } from './web-log.ts';
 
 interface LivePreviewRule {
@@ -54,14 +49,6 @@ function targetKey(target: PreviewTarget): string {
 	return `${target.cameraId}.${target.rule.id}`;
 }
 
-const sessionSchema = v.object({
-	version: v.literal(1),
-	runId: v.string(),
-	updatedAt: v.pipe(v.string(), v.isoTimestamp()),
-	/** The cameras whose pictures the detector shows: those it reads itself. */
-	pictures: v.optional(v.array(v.string()), [])
-});
-
 interface Lease {
 	viewers: number;
 	pending: Promise<void>;
@@ -83,12 +70,9 @@ function newLease(file: string): Lease {
 				if (!lease.viewers) return;
 				try {
 					await mkdir(path.dirname(file), { recursive: true });
-					await writeFileAtomic(
-						file,
-						JSON.stringify({ version: 1, expiresAt: Date.now() / 1000 + 12 }),
-						// Viewer leases are transient and do not need disk synchronization.
-						{ fsync: false }
-					);
+					const until: LiveLease = { version: 1, expiresAt: Date.now() / 1000 + 12 };
+					// Viewer leases are transient and do not need disk synchronization.
+					await writeFileAtomic(file, JSON.stringify(until), { fsync: false });
 					lease.error = undefined;
 					lease.renewedAt = Date.now();
 				} catch (error) {
@@ -140,10 +124,8 @@ function status(rule: LivePreviewRule): PreviewEvent {
 	return { event: 'status', data: { ruleId: rule.id } };
 }
 
-async function readSession(directory: string) {
-	const saved = await readJson(path.join(directory, 'session.json'));
-	return saved === null ? null : v.parse(sessionSchema, saved);
-}
+const readSession = (directory: string) =>
+	readShared('session', path.join(directory, 'session.json'));
 
 function changedEvents(
 	events: { target: PreviewTarget; event: PreviewEvent }[],
@@ -169,14 +151,13 @@ async function readPreview(
 	directory: string,
 	sourceKey: string,
 	rule: LivePreviewRule,
-	session: v.InferOutput<typeof sessionSchema> | null
+	session: LiveSession | null
 ): Promise<PreviewEvent> {
 	if (!session || Date.now() - Date.parse(session.updatedAt) > 6000) return status(rule);
 	try {
-		const frame = v.parse(
-			frameSchema,
-			await readJson(path.join(directory, 'frames', `${sourceKey}.${rule.id}.json`))
-		);
+		const file = path.join(directory, 'frames', `${sourceKey}.${rule.id}.json`);
+		const frame = await readShared('frame', file);
+		if (!frame) return status(rule);
 		const age = Date.now() - Date.parse(frame.publishedAt);
 		if (
 			frame.runId !== session.runId ||

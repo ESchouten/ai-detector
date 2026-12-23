@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { ScanFace, Settings2 } from '@lucide/svelte';
+	import type { LiveIdentity } from '$lib/generated/contract.js';
 	import * as Alert from '$lib/components/ui/alert';
 	import { Button } from '$lib/components/ui/button';
 	import * as Empty from '$lib/components/ui/empty';
@@ -11,7 +12,6 @@
 	import PageHeader from '$lib/components/page-header.svelte';
 	import { plural } from '$lib/format';
 	import { DAYS_WANTED, suggestsOnly } from '$lib/individuals';
-	import type { Identity } from '$lib/live-preview';
 	import { errorMessage, refresh } from '$lib/remote-calls';
 	import {
 		getIdentityOverview,
@@ -49,7 +49,7 @@
 
 	let cameraId = $state<string>();
 	const camera = $derived(seen.cameras.find(({ id }) => id === cameraId) ?? seen.cameras.at(0));
-	let naming = $state<Identity | null>(null);
+	let naming = $state<LiveIdentity | null>(null);
 
 	const setup = resolve('/identities/setup');
 	const followed = $derived(choice.presets.find(({ id }) => id === choice.followed?.id));

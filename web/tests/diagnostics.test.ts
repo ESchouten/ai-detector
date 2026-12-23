@@ -149,7 +149,7 @@ test('support bundles include individual exit, place and Agrigate diagnostics wh
 		version: 1,
 		exits: {
 			'rtsp://farmer:camera-secret@192.168.1.2/feed': {
-				'Robot 1': { exit: [0.48, 0.42], windows: 12, hits: [0, 12] }
+				'Robot 1': { exit: [0.48, 0.42], times: 2 }
 			}
 		}
 	});

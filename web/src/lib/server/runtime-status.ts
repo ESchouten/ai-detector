@@ -1,40 +1,11 @@
-import * as v from 'valibot';
+import type { StatusRecord } from '../generated/contract.js';
 import type { AppConfig, Config, DetectorConfig } from '../schema.ts';
 import type { CameraRuntimeStatus, RuntimeReadiness } from '../runtime.ts';
+import { checked } from './contract.ts';
 import { sourceKey } from './source-key.ts';
 
 export const STATUS_PREFIX = 'AIDETECTOR_STATUS ';
-const eventSchema = v.object({
-	version: v.literal(1),
-	event: v.picklist([
-		'preparing',
-		'preparation_failed',
-		'ready',
-		'models_ready',
-		'frame',
-		'inference',
-		'processed',
-		'offline',
-		'notice',
-		'backend',
-		'validation',
-		'validation_failed',
-		'delivery',
-		'delivery_failed',
-		'waiting_delivery',
-		'processing_resumed'
-	]),
-	at: v.pipe(
-		v.string(),
-		v.check((value) => Number.isFinite(Date.parse(value)))
-	),
-	sourceKey: v.optional(v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/))),
-	message: v.optional(v.string()),
-	ruleId: v.optional(v.pipe(v.string(), v.regex(/^detector-[1-9]\d*$/))),
-	destinationId: v.optional(v.pipe(v.string(), v.regex(/^(?:disk|telegram|webhook)-[1-9]\d*$/)))
-});
 
-type ProgressEvent = v.InferOutput<typeof eventSchema>;
 interface RuleProgress {
 	index: number;
 	label: string;
@@ -49,6 +20,14 @@ interface CameraProgress {
 	source: string;
 	connectedAt: string | null;
 	rules: Map<string, RuleProgress>;
+}
+
+function statusRecord(line: string): StatusRecord | undefined {
+	try {
+		return checked('status', JSON.parse(line.slice(STATUS_PREFIX.length)));
+	} catch {
+		return undefined;
+	}
 }
 
 function ruleProgress(detector: DetectorConfig, index: number): RuleProgress {
@@ -72,7 +51,7 @@ function destinationName(id: string): string {
 }
 
 /** A delivery to disk is a recording, which belongs to its camera rather than to a connection. */
-function isConnection(event: ProgressEvent): boolean {
+function isConnection(event: StatusRecord): boolean {
 	return (
 		['backend', 'validation', 'validation_failed'].includes(event.event) ||
 		(event.event.startsWith('delivery') && !event.destinationId?.startsWith('disk-'))
@@ -128,52 +107,47 @@ export class RuntimeProgress {
 		}
 	}
 
-	accept(line: string): ProgressEvent | undefined {
-		let value: unknown;
-		try {
-			value = JSON.parse(line.slice(STATUS_PREFIX.length));
-		} catch {
-			return;
-		}
-		const parsed = v.safeParse(eventSchema, value);
-		if (!parsed.success) return;
-		const event = parsed.output;
+	accept(line: string): StatusRecord | undefined {
+		const event = statusRecord(line);
+		if (!event) return;
 		this.lastRecordAt = Date.parse(event.at);
-		if (event.event === 'waiting_delivery' || event.event === 'processing_resumed') {
-			this.observeWorker(event);
-			return event;
-		}
-		if (isConnection(event)) {
-			this.observeConnection(event);
-			return event;
-		}
-		if (event.event === 'ready') {
-			this.prepared = true;
-			this.preparation = undefined;
-			return event;
-		}
-		if (event.event === 'preparing') {
-			const rule = Array.from(this.cameras.values(), (camera) =>
-				camera.rules.get(event.ruleId ?? '')
-			).find(Boolean);
-			this.preparation = rule && event.message ? `${rule.label}: ${event.message}` : event.message;
-			return event;
-		}
-		if (event.event === 'preparation_failed') {
-			this.preparationFailure =
-				event.message ?? 'Model preparation failed. Check the details and try again.';
-			return event;
-		}
-		if (event.event === 'notice') {
-			this.notice = event.message;
-			return event;
-		}
-		const camera = event.sourceKey ? this.cameras.get(event.sourceKey) : undefined;
-		if (camera) this.observe(camera, event);
+		this.take(event);
 		return event;
 	}
 
-	private observeWorker(event: ProgressEvent): void {
+	private take(event: StatusRecord): void {
+		const message = event.message ?? undefined;
+		switch (event.event) {
+			case 'preparing': {
+				const rule = this.rule(event.ruleId);
+				this.preparation = rule && message ? `${rule.label}: ${message}` : message;
+				return;
+			}
+			case 'preparation_failed':
+				this.preparationFailure =
+					message ?? 'Model preparation failed. Check the details and try again.';
+				return;
+			case 'ready':
+				this.prepared = true;
+				this.preparation = undefined;
+				return;
+			case 'notice':
+				this.notice = message;
+				return;
+			case 'waiting_delivery':
+			case 'processing_resumed':
+				return this.observeWorker(event);
+		}
+		if (isConnection(event)) return this.observeConnection(event);
+		const camera = this.cameras.get(event.sourceKey ?? '');
+		if (camera) this.observe(camera, event);
+	}
+
+	private rule(id: string | null): RuleProgress | undefined {
+		return Array.from(this.cameras.values(), ({ rules }) => rules.get(id ?? '')).find(Boolean);
+	}
+
+	private observeWorker(event: StatusRecord): void {
 		for (const camera of this.cameras.values()) {
 			const rule = camera.rules.get(event.ruleId ?? '');
 			if (rule) {
@@ -183,7 +157,7 @@ export class RuntimeProgress {
 		}
 	}
 
-	private observeConnection(event: ProgressEvent): void {
+	private observeConnection(event: StatusRecord): void {
 		if (!event.ruleId) return;
 		if (event.event === 'backend') {
 			if (event.message) this.engines.set(event.ruleId, event.message);
@@ -197,7 +171,7 @@ export class RuntimeProgress {
 		else this.failures.delete(key);
 	}
 
-	private observe(camera: CameraProgress, event: ProgressEvent): void {
+	private observe(camera: CameraProgress, event: StatusRecord): void {
 		const status = camera.status;
 		if (event.event === 'frame') {
 			if (!camera.connectedAt || status.state === 'offline') {
@@ -209,14 +183,14 @@ export class RuntimeProgress {
 			status.state = 'receiving';
 		} else if (event.event === 'offline') {
 			status.state = 'offline';
-			status.error = event.message;
+			status.error = event.message ?? undefined;
 		} else {
 			const rule = event.ruleId ? camera.rules.get(event.ruleId) : undefined;
 			if (rule) this.observeRule(status, rule, event);
 		}
 	}
 
-	private observeRule(camera: CameraRuntimeStatus, rule: RuleProgress, event: ProgressEvent): void {
+	private observeRule(camera: CameraRuntimeStatus, rule: RuleProgress, event: StatusRecord): void {
 		if (event.event === 'inference' || event.event === 'processed') {
 			// Completing an old batch cannot recover a disconnected camera.
 			if (camera.state !== 'offline') rule.lastProcessedAt = event.at;
@@ -261,11 +235,7 @@ export class RuntimeProgress {
 	}
 
 	private ruleLabel(id: string): string {
-		for (const camera of this.cameras.values()) {
-			const rule = camera.rules.get(id);
-			if (rule) return rule.label;
-		}
-		return id;
+		return this.rule(id)?.label ?? id;
 	}
 
 	get issues(): string[] {

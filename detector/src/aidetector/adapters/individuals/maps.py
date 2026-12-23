@@ -11,7 +11,6 @@ import cv2
 import numpy as np
 
 from aidetector.adapters.individuals.crops import Image, is_monochrome
-from aidetector.adapters.individuals.records import CameraView, FloorMap
 from aidetector.adapters.individuals.views import (
     FOCAL,
     HEIGHT,
@@ -29,6 +28,7 @@ from aidetector.adapters.individuals.views import (
 from aidetector.adapters.media.images import shrink_image
 from aidetector.application.ports import camera_id, source_key
 from aidetector.configuration import CamerasConfig
+from aidetector.contract.individuals import CameraView, FloorMap
 from aidetector.domain.models import Observation
 
 logger = logging.getLogger(__name__)

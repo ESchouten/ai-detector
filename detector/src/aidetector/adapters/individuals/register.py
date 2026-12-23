@@ -1,5 +1,5 @@
 """The named individuals and saved sightings in one folder, shared by every
-detector (see `records.py`)."""
+detector and with the web application (see `contract/individuals.py`)."""
 
 from __future__ import annotations
 
@@ -11,12 +11,12 @@ from io import BytesIO
 from pathlib import Path
 from threading import Lock
 from time import monotonic, sleep
-from uuid import uuid4
 
 import cv2
 import numpy as np
 from pydantic import BaseModel, ValidationError
 
+from aidetector.adapters.files import replace_file
 from aidetector.adapters.individuals.crops import (
     Image,
     is_monochrome,
@@ -29,25 +29,9 @@ from aidetector.adapters.individuals.embedding import EmbeddingModel
 from aidetector.adapters.individuals.galleries import NOTHING, Galleries, Known
 from aidetector.adapters.individuals.readers import Readings, TextReader
 from aidetector.adapters.individuals.records import (
-    CameraSeen,
-    ExitsFile,
-    Finding,
     Floor,
-    FloorMap,
     FloorsFile,
-    Given,
-    GraySeen,
-    LastSeen,
-    MapsFile,
     Names,
-    NamesFile,
-    PlacesFile,
-    ProvidedFile,
-    ReadsRecord,
-    SeenFile,
-    SightingRecord,
-    SuspectSighting,
-    Tally,
     ThresholdsFile,
 )
 from aidetector.adapters.individuals.scoring import NamedSighting, Vectors, usable
@@ -56,6 +40,24 @@ from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.images import encode_jpeg, encode_webp
 from aidetector.application.ports import IdentificationUnavailable
 from aidetector.configuration import IndividualsConfig
+from aidetector.contract.individuals import (
+    CameraSeen,
+    ExitsFile,
+    Finding,
+    FloorMap,
+    Given,
+    GraySeen,
+    LastSeen,
+    MapsFile,
+    NamesFile,
+    PlacesFile,
+    ProvidedFile,
+    ReadsFile,
+    SeenFile,
+    SightingFile,
+    SuspectSighting,
+    Tally,
+)
 
 logger = logging.getLogger(__name__)
 # Pictures a model is given at once, so a long visit takes no more memory than
@@ -193,7 +195,7 @@ class Register:
 
     def _write(self, name: str, content: BaseModel) -> None:
         self.directory.mkdir(parents=True, exist_ok=True)
-        _replace(self.directory / name, content.model_dump_json().encode())
+        replace_file(self.directory / name, content.model_dump_json().encode())
 
     def provide(self, sighting: str, given: Given) -> None:
         """Give a saved sighting the name its track had."""
@@ -284,18 +286,16 @@ class Register:
         )
 
     @staticmethod
-    def _record(folder: Path) -> SightingRecord:
-        return SightingRecord.model_validate_json(
-            (folder / "sighting.json").read_bytes()
-        )
+    def _record(folder: Path) -> SightingFile:
+        return SightingFile.model_validate_json((folder / "sighting.json").read_bytes())
 
     @staticmethod
-    def _infrared(folder: Path, record: SightingRecord) -> bool:
+    def _infrared(folder: Path, record: SightingFile) -> bool:
         if record.monochrome is not None:
             return record.monochrome
         return all(map(is_monochrome, kept_pictures(folder, record)))
 
-    def _embeddings(self, folder: Path, record: SightingRecord, kind: str) -> Vectors:
+    def _embeddings(self, folder: Path, record: SightingFile, kind: str) -> Vectors:
         """A saved sighting's pictures as a model sees them, which is kept
         beside them: `vectors` and `gray` as the one that recognises does, and
         `likeness` as the one that says which differ."""
@@ -376,7 +376,7 @@ class Register:
 
     def save(
         self,
-        record: SightingRecord,
+        record: SightingFile,
         images: Sequence[Image],
         vectors: Vectors | None,
         given: Given | None = None,
@@ -424,11 +424,11 @@ class Register:
             files |= {
                 name: encode_jpeg(picture, 90) for name, picture in pictures.items()
             }
-        files["reads.json"] = ReadsRecord(readers=records).model_dump_json().encode()
+        files["reads.json"] = ReadsFile(readers=records).model_dump_json().encode()
         try:
             # The record last, so it never names a picture that is not there.
             for name, content in files.items():
-                _replace(folder / name, content)
+                replace_file(folder / name, content)
         except FileNotFoundError:
             return
         except OSError as error:
@@ -616,7 +616,7 @@ class Register:
         }
         try:
             self.directory.mkdir(parents=True, exist_ok=True)
-            _replace(self._map_picture(name), encode_webp(picture))
+            replace_file(self._map_picture(name), encode_webp(picture))
             self._write("maps.json", MapsFile(maps={**others, name: drawn}))
         except OSError as error:
             raise IdentificationUnavailable(
@@ -659,14 +659,4 @@ def _seen(model: EmbeddingModel, pictures: Sequence[Image]) -> Vectors:
 def _keep_vectors(path: Path, vectors: Vectors) -> None:
     content = BytesIO()
     np.save(content, vectors)
-    _replace(path, content.getvalue())
-
-
-def _replace(path: Path, content: bytes) -> None:
-    """Write a file whole: whoever reads it sees it as it was or as it is."""
-    pending = path.with_suffix(f".{uuid4().hex}.tmp")
-    try:
-        pending.write_bytes(content)
-        pending.replace(path)
-    finally:
-        pending.unlink(missing_ok=True)
+    replace_file(path, content.getvalue())

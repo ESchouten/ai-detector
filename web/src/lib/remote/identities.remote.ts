@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { command, query } from '$app/server';
 import * as v from 'valibot';
 import type { BarnMap } from '$lib/barn-map';
+import type { CameraSeen } from '$lib/generated/contract.js';
 import {
 	AGRIGATE_ADDRESS,
 	identityInput,
@@ -12,7 +13,6 @@ import {
 	providerPlaces,
 	readerCamerasInput,
 	sightingIdInput,
-	type CameraSeen,
 	type SeenAcross
 } from '$lib/individuals';
 import { ConfigurationError, followedSources } from '$lib/configuration';

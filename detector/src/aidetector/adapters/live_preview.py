@@ -1,6 +1,5 @@
 """Publish bounded latest observations for viewers through the shared data folder."""
 
-import json
 import logging
 import re
 from collections.abc import Callable, Generator, Sequence
@@ -13,10 +12,21 @@ from uuid import uuid4
 
 import cv2
 import numpy as np
+from pydantic import ValidationError
 
+from aidetector.adapters.files import replace_file
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.adapters.sources.streams import CapturedFrame, next_moment
 from aidetector.application import ports
+from aidetector.contract.live import (
+    LiveBox,
+    LiveCandidate,
+    LiveFrame,
+    LiveIdentity,
+    LiveImage,
+    LiveLease,
+    LiveSession,
+)
 from aidetector.domain.models import Individual, Observation
 
 logger = logging.getLogger(__name__)
@@ -31,46 +41,26 @@ PICTURE_QUALITY = 80
 OUTLINE_TOLERANCE = 2.0
 
 
-def _identity(individual: Individual | None) -> dict | None:
+def _identity(individual: Individual | None) -> LiveIdentity | None:
     if individual is None:
         return None
-    return {
-        "sighting": individual.sighting,
-        "name": individual.name,
-        "candidates": [
-            {"name": candidate.name, "score": round(candidate.score, 3)}
+    return LiveIdentity(
+        sighting=individual.sighting,
+        name=individual.name,
+        candidates=[
+            LiveCandidate(name=candidate.name, score=round(candidate.score, 3))
             for candidate in individual.candidates
         ],
-    }
+    )
 
 
-def _outline(points: tuple[tuple[int, int], ...]) -> list[list[int]]:
+def _outline(points: tuple[tuple[int, int], ...]) -> list[tuple[int, int]]:
     if not points:
         return []
     simple = cv2.approxPolyDP(
         np.asarray(points, np.int32), OUTLINE_TOLERANCE, closed=True
     )
-    return simple.reshape(-1, 2).tolist()
-
-
-def _atomic_json(path: Path, record: dict) -> None:
-    temporary = path.with_suffix(f".{uuid4().hex}.tmp")
-    try:
-        temporary.write_text(
-            json.dumps(record, separators=(",", ":")), encoding="utf-8"
-        )
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
-
-
-def _atomic_bytes(path: Path, content: bytes) -> None:
-    temporary = path.with_suffix(f".{uuid4().hex}.tmp")
-    try:
-        temporary.write_bytes(content)
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    return [(x, y) for x, y in simple.reshape(-1, 2).tolist()]
 
 
 class LivePreview:
@@ -188,8 +178,8 @@ class LivePreview:
     def _remove_session(self) -> None:
         path = self.directory / "session.json"
         try:
-            session = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(session, dict) and session.get("runId") == self.run_id:
+            session = LiveSession.model_validate_json(path.read_bytes())
+            if session.run_id == self.run_id:
                 path.unlink(missing_ok=True)
         except FileNotFoundError:
             pass
@@ -212,14 +202,13 @@ class LivePreview:
             self._pictures.clear()
         now = monotonic()
         if now - self._heartbeat >= 1.0:
-            _atomic_json(
-                self.directory / "session.json",
-                {
-                    "version": 1,
-                    "runId": self.run_id,
-                    "updatedAt": datetime.now(UTC).isoformat(),
-                    "pictures": sorted(self._pictured.values()),
-                },
+            session = LiveSession(
+                run_id=self.run_id,
+                updated_at=datetime.now(UTC),
+                pictures=sorted(self._pictured.values()),
+            )
+            replace_file(
+                self.directory / "session.json", session.model_dump_json().encode()
             )
             self._heartbeat = now
         for (source_key, rule_id), (source, observation) in ready.items():
@@ -234,7 +223,7 @@ class LivePreview:
             if self._stop.is_set():
                 break
             try:
-                _atomic_bytes(
+                replace_file(
                     self.directory / "pictures" / f"{key}.jpg",
                     encode_jpeg(image, quality=PICTURE_QUALITY),
                 )
@@ -248,19 +237,12 @@ class LivePreview:
 
     def _has_viewer(self, source_key: str) -> bool:
         try:
-            lease = json.loads(
-                (self.directory / "leases" / f"{source_key}.json").read_text(
-                    encoding="utf-8"
-                )
+            lease = LiveLease.model_validate_json(
+                (self.directory / "leases" / f"{source_key}.json").read_bytes()
             )
-            return (
-                isinstance(lease, dict)
-                and lease.get("version") == 1
-                and isinstance(lease.get("expiresAt"), (int, float))
-                and time() < lease["expiresAt"] <= time() + 30
-            )
-        except (FileNotFoundError, ValueError):
+        except (FileNotFoundError, ValidationError):
             return False
+        return time() < lease.expires_at <= time() + 30
 
     def _write_frame(
         self, source_key: str, rule_id: str, source: str, observation: Observation
@@ -268,35 +250,35 @@ class LivePreview:
         assert observation.image is not None
         height, width = observation.image.shape[:2]
         identities = self._identities.get(rule_id)
-        record = {
-            "version": 1,
-            "runId": self.run_id,
-            "sourceKey": source_key,
-            "ruleId": rule_id,
-            "publishedAt": datetime.now(UTC).isoformat(),
-            "image": {"width": width, "height": height},
-            "boxes": [
-                {
-                    "x1": box.x1,
-                    "y1": box.y1,
-                    "x2": box.x2,
-                    "y2": box.y2,
-                    "label": box.label,
-                    "confidence": box.confidence,
-                    "trackId": box.track_id,
-                    "outline": _outline(box.outline),
-                    "identity": _identity(
+        frame = LiveFrame(
+            run_id=self.run_id,
+            source_key=source_key,
+            rule_id=rule_id,
+            published_at=datetime.now(UTC),
+            image=LiveImage(width=width, height=height),
+            boxes=[
+                LiveBox(
+                    x1=box.x1,
+                    y1=box.y1,
+                    x2=box.x2,
+                    y2=box.y2,
+                    label=box.label,
+                    confidence=box.confidence,
+                    track_id=box.track_id,
+                    outline=_outline(box.outline),
+                    identity=_identity(
                         identities.identity(source, box.track_id)
                         if identities is not None and box.track_id is not None
                         else None
                     ),
-                }
+                )
                 for box in observation.boxes
             ],
-        }
+        )
         # The poll read the leases before taking the lock; a viewer can leave and
         # a frame arrive in between.
         if self._has_viewer(source_key):
-            _atomic_json(
-                self.directory / "frames" / f"{source_key}.{rule_id}.json", record
+            replace_file(
+                self.directory / "frames" / f"{source_key}.{rule_id}.json",
+                frame.model_dump_json().encode(),
             )

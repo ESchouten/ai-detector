@@ -9,15 +9,13 @@ import cv2
 import numpy as np
 import pytest
 
-from aidetector.adapters.exporters.archive_metadata import (
-    EventMetadata,
-    recorded_sightings,
-)
+from aidetector.adapters.exporters.archive_metadata import recorded_sightings
 from aidetector.adapters.exporters.disk import DiskExporter
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.application.ports import DeliveryError, camera_id
 from aidetector.configuration import DiskConfig
+from aidetector.contract.recordings import EventMetadata
 from aidetector.domain.models import (
     Candidate,
     DetectionEvent,

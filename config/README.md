@@ -10,14 +10,14 @@ Settings live in the application's data folder, outside the installed program. T
 | `app.json` | Camera identities and names, setup progress, saved recipients, AI connections and the language, and what stays with the installation, as the [web architecture](../web/ARCHITECTURE.md#rules) lists | Web [schema](../web/src/lib/schema.ts) and [settings store](../web/src/lib/server/configuration/store.ts) |
 | `presets/` | Optional presets of this installation: detector files in it, [identity](#identity-presets) files in `presets/identity/` | Web [preset files](../web/src/lib/server/configuration/preset-files.ts) |
 
-`config.schema.json` and `metadata.schema.json` in this folder are generated. Change the Python models, then from the repository root:
+`config.schema.json` in this folder is generated from those models, and `contract.schema.json` from the [contract](../detector/src/aidetector/contract/__init__.py): the other files and messages that the detector and the web application share. Change the Python models, then from the repository root:
 
 ```sh
 uv run --project detector --no-sync generate-schema --output-directory config
 pnpm --dir web schema:generate
 ```
 
-Add `--check` to the first command, or run `pnpm --dir web schema:check`, to verify without writing; CI runs both checks. The web application never keeps a second detector schema.
+Add `--check` to the first command, or run `pnpm --dir web schema:check`, to verify without writing; CI runs both checks. The web application never keeps a second definition of either.
 
 ## Presets
 

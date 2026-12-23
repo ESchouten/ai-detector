@@ -11,11 +11,11 @@ import numpy as np
 from aidetector.adapters.individuals.crops import to_gray
 from aidetector.adapters.individuals.embedding import EmbeddingModel, model_key
 from aidetector.adapters.individuals.readers import TextReader
-from aidetector.adapters.individuals.records import Given, SightingRecord
 from aidetector.adapters.individuals.register import Register
 from aidetector.adapters.individuals.scoring import NamedSighting
 from aidetector.application.ports import camera_id
 from aidetector.configuration import IndividualsConfig
+from aidetector.contract.individuals import Given, SightingFile
 from aidetector.domain.models import BoundingBox, DetectionEvent, Observation
 from tests.support.individuals import READER_RULES, cow
 from tests.support.onnx_model import (
@@ -148,7 +148,7 @@ def keep(
     """Save a sighting of one picture of a colour, under a name if any."""
     shown = to_gray(coat(colour)) if infrared else coat(colour)
     number = next(_numbers)
-    record = SightingRecord(
+    record = SightingFile(
         id=f"{number:032x}",
         camera=camera_id(SOURCE),
         label="cow",
@@ -196,7 +196,7 @@ def provided(register, by="robot"):
 
 
 def record(register, sighting):
-    return SightingRecord.model_validate_json(
+    return SightingFile.model_validate_json(
         (register.sightings / sighting / "sighting.json").read_text(encoding="utf-8")
     )
 

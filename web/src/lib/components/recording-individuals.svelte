@@ -1,6 +1,7 @@
 <script lang="ts">
+	import type { LiveIdentity } from '$lib/generated/contract.js';
 	import type { Detection } from '$lib/detections';
-	import { identityLabel, type Identity } from '$lib/live-preview';
+	import { identityLabel } from '$lib/live-preview';
 	import { getSighting } from '$lib/remote/identities.remote';
 	import LiveNaming from './live-naming.svelte';
 	import SightingPicture from './sighting-picture.svelte';
@@ -17,7 +18,7 @@
 		individuals.flatMap((individual, index) => {
 			const sighting = sightings[index];
 			if (!sighting) return [];
-			const identity: Identity = {
+			const identity: LiveIdentity = {
 				sighting: sighting.id,
 				name: sighting.name ?? individual.name,
 				candidates: individual.candidates
@@ -25,7 +26,7 @@
 			return [{ sighting, identity }];
 		})
 	);
-	let naming = $state<Identity | null>(null);
+	let naming = $state<LiveIdentity | null>(null);
 </script>
 
 {#if shown.length}

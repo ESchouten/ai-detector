@@ -1,0 +1,1732 @@
+{
+  "$defs": {
+    "CameraSeen": {
+      "additionalProperties": false,
+      "description": "Who is on one camera now: those with a name, and how many have none.",
+      "properties": {
+        "updated": {
+          "title": "Updated",
+          "type": "string"
+        },
+        "names": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Names",
+          "type": "array"
+        },
+        "unnamed": {
+          "default": 0,
+          "title": "Unnamed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "updated"
+      ],
+      "title": "CameraSeen",
+      "type": "object"
+    },
+    "CameraView": {
+      "additionalProperties": false,
+      "description": "How a camera hangs above the floor and looks at it, as `views.py` finds\nit, in metres and radians. A map lies in metres from its top left; a\npicture is measured from its middle in halves of its width.",
+      "properties": {
+        "focal": {
+          "description": "In halves of the picture's width.",
+          "title": "Focal",
+          "type": "number"
+        },
+        "bend": {
+          "description": "How much the lens bends lines.",
+          "title": "Bend",
+          "type": "number"
+        },
+        "tilt": {
+          "description": "How far it looks down.",
+          "title": "Tilt",
+          "type": "number"
+        },
+        "roll": {
+          "description": "How far it hangs askew.",
+          "title": "Roll",
+          "type": "number"
+        },
+        "height": {
+          "title": "Height",
+          "type": "number"
+        },
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "turn": {
+          "description": "Which way it looks from there, clockwise from the right.",
+          "title": "Turn",
+          "type": "number"
+        }
+      },
+      "required": [
+        "focal",
+        "bend",
+        "tilt",
+        "roll",
+        "height",
+        "x",
+        "y",
+        "turn"
+      ],
+      "title": "CameraView",
+      "type": "object"
+    },
+    "CandidateMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "score"
+      ],
+      "title": "CandidateMetadata",
+      "type": "object"
+    },
+    "CropMetadata": {
+      "description": "The part of the picture with the event in it, in pixels.",
+      "properties": {
+        "x1": {
+          "title": "X1",
+          "type": "integer"
+        },
+        "y1": {
+          "title": "Y1",
+          "type": "integer"
+        },
+        "x2": {
+          "title": "X2",
+          "type": "integer"
+        },
+        "y2": {
+          "title": "Y2",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x1",
+        "y1",
+        "x2",
+        "y2"
+      ],
+      "title": "CropMetadata",
+      "type": "object"
+    },
+    "DinoReview": {
+      "additionalProperties": false,
+      "description": "Independent advice, kept even when it did not decide delivery.\n\n`source` says what the decision rests on: the camera's reviewed\nrecordings, or else the model's own class scores.",
+      "properties": {
+        "decision": {
+          "enum": [
+            "likely_false",
+            "likely_real",
+            "uncertain",
+            "learning",
+            "unavailable"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "filtered": {
+          "default": false,
+          "title": "Filtered",
+          "type": "boolean"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "enum": [
+                "model",
+                "reviews"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "positives": {
+          "default": 0,
+          "title": "Positives",
+          "type": "integer"
+        },
+        "negatives": {
+          "default": 0,
+          "title": "Negatives",
+          "type": "integer"
+        },
+        "frames": {
+          "default": 0,
+          "title": "Frames",
+          "type": "integer"
+        },
+        "positive_similarity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Positive Similarity"
+        },
+        "negative_similarity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Negative Similarity"
+        },
+        "rule": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DinoRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "samples": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DinoSample"
+          },
+          "title": "Samples",
+          "type": "array"
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "title": "DinoReview",
+      "type": "object"
+    },
+    "DinoRule": {
+      "additionalProperties": false,
+      "description": "Identify the model and thresholds used when the event occurred.\n\n`confidence` holds, per class the model judges for this detector, the\nscore from which a box counts as real. It is empty for a model that only\ngives embeddings.",
+      "properties": {
+        "model_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Model Key"
+        },
+        "mode": {
+          "enum": [
+            "observe",
+            "filter"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "confidence": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Confidence",
+          "type": "object"
+        },
+        "examples_min": {
+          "title": "Examples Min",
+          "type": "integer"
+        },
+        "similarity_min": {
+          "title": "Similarity Min",
+          "type": "number"
+        },
+        "margin_min": {
+          "title": "Margin Min",
+          "type": "number"
+        }
+      },
+      "required": [
+        "model_key",
+        "mode",
+        "confidence",
+        "examples_min",
+        "similarity_min",
+        "margin_min"
+      ],
+      "title": "DinoRule",
+      "type": "object"
+    },
+    "DinoSample": {
+      "additionalProperties": false,
+      "description": "One box of a sampled observation, timed from the start of the event.\n\n`scores` are the model's for the classes it judges, empty when it cannot\njudge a box of this label. The similarities are to the camera's reviewed\nrecordings, absent when they were not compared.",
+      "properties": {
+        "offset_seconds": {
+          "title": "Offset Seconds",
+          "type": "number"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "scores": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Scores",
+          "type": "object"
+        },
+        "positive_similarity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Positive Similarity"
+        },
+        "negative_similarity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Negative Similarity"
+        }
+      },
+      "required": [
+        "offset_seconds",
+        "label"
+      ],
+      "title": "DinoSample",
+      "type": "object"
+    },
+    "EventMetadata": {
+      "additionalProperties": false,
+      "description": "metadata.json: an event as the detector recorded it, once.",
+      "properties": {
+        "timestamp": {
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "event_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Id"
+        },
+        "camera": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The camera's ID, as in the logs; never its address.",
+          "title": "Camera"
+        },
+        "validated": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Validated"
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "confidences": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Confidences",
+          "type": "object"
+        },
+        "detections": {
+          "minimum": 1,
+          "title": "Detections",
+          "type": "integer"
+        },
+        "start": {
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "title": "End",
+          "type": "string"
+        },
+        "duration": {
+          "minimum": 0,
+          "title": "Duration",
+          "type": "number"
+        },
+        "crop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CropMetadata"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "validation_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Validation Error"
+        },
+        "dino": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DinoReview"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "individuals": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/IndividualMetadata"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None when individuals are not recognised for this event.",
+          "title": "Individuals"
+        },
+        "individuals_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Individuals Error"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ManualReview"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Leaves `validated` as the validator's own result."
+        }
+      },
+      "required": [
+        "timestamp",
+        "validated",
+        "confidence",
+        "confidences",
+        "detections",
+        "start",
+        "end",
+        "duration"
+      ],
+      "title": "EventMetadata",
+      "type": "object"
+    },
+    "ExitsFile": {
+      "additionalProperties": false,
+      "description": "exits.json: per camera address and place, how far finding its exit is.\nThe web application takes one out to have it found again.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "exits": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/$defs/Finding"
+            },
+            "type": "object"
+          },
+          "default": {},
+          "title": "Exits",
+          "type": "object"
+        }
+      },
+      "title": "ExitsFile",
+      "type": "object"
+    },
+    "Finding": {
+      "additionalProperties": false,
+      "description": "What a detector has counted to find where a place lets its individuals\nout on a camera, and the point it found.",
+      "properties": {
+        "columns": {
+          "default": 0,
+          "title": "Columns",
+          "type": "integer"
+        },
+        "rows": {
+          "default": 0,
+          "title": "Rows",
+          "type": "integer"
+        },
+        "exit": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The point, as fractions of the picture's width and height.",
+          "title": "Exit"
+        },
+        "seen": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where it was found when the place last let one out.",
+          "title": "Seen"
+        },
+        "times": {
+          "default": 0,
+          "description": "How many times in a row it has been found about there: it counts only\nwhen found often enough.",
+          "title": "Times",
+          "type": "integer"
+        },
+        "let_outs": {
+          "default": [],
+          "description": "The last times the place let one out, oldest first, until it is found.",
+          "items": {
+            "$ref": "#/$defs/LetOut"
+          },
+          "title": "Let Outs",
+          "type": "array"
+        }
+      },
+      "title": "Finding",
+      "type": "object"
+    },
+    "FloorMap": {
+      "additionalProperties": false,
+      "description": "A floor that some cameras of one detector see, from above.",
+      "properties": {
+        "cameras": {
+          "patternProperties": {
+            "^[a-f0-9]{64}$": {
+              "$ref": "#/$defs/CameraView"
+            }
+          },
+          "title": "Cameras",
+          "type": "object"
+        },
+        "width": {
+          "title": "Width",
+          "type": "number"
+        },
+        "height": {
+          "title": "Height",
+          "type": "number"
+        },
+        "size": {
+          "description": "How large an individual on it is, in metres.",
+          "title": "Size",
+          "type": "number"
+        },
+        "level": {
+          "description": "How far the middles of individuals are above it, in metres.",
+          "title": "Level",
+          "type": "number"
+        },
+        "places": {
+          "description": "From how many places that two cameras showed someone at it was made.",
+          "title": "Places",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cameras",
+        "width",
+        "height",
+        "size",
+        "level",
+        "places"
+      ],
+      "title": "FloorMap",
+      "type": "object"
+    },
+    "Given": {
+      "additionalProperties": false,
+      "description": "The name a track was given.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "by": {
+          "description": "Who gave it: a `person`, or an identity provider by its name, such as\n`agrigate`, or a reader by its name, such as `ear-tag`.",
+          "title": "By",
+          "type": "string"
+        },
+        "confirmed": {
+          "default": false,
+          "description": "Whether a person only said Yes to the detector's own guess.",
+          "title": "Confirmed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "by"
+      ],
+      "title": "Given",
+      "type": "object"
+    },
+    "GraySeen": {
+      "additionalProperties": false,
+      "description": "The naming threshold in infrared light, once there was a track in it.",
+      "properties": {
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threshold"
+        }
+      },
+      "title": "GraySeen",
+      "type": "object"
+    },
+    "IndividualMetadata": {
+      "additionalProperties": false,
+      "description": "A tracked object of the event and the named individuals it resembles most.",
+      "properties": {
+        "track": {
+          "title": "Track",
+          "type": "integer"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "sighting": {
+          "description": "The one under individuals/sightings/ that holds this track's pictures.",
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Sighting",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set when the best candidate cleared the installation's naming threshold.",
+          "title": "Name"
+        },
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/CandidateMetadata"
+          },
+          "title": "Candidates",
+          "type": "array"
+        }
+      },
+      "required": [
+        "track",
+        "label",
+        "sighting",
+        "name",
+        "candidates"
+      ],
+      "title": "IndividualMetadata",
+      "type": "object"
+    },
+    "LastSeen": {
+      "additionalProperties": false,
+      "description": "Where and when someone was last seen under a name.",
+      "properties": {
+        "camera": {
+          "pattern": "^[a-f0-9]{12}$",
+          "title": "Camera",
+          "type": "string"
+        },
+        "seen": {
+          "title": "Seen",
+          "type": "string"
+        }
+      },
+      "required": [
+        "camera",
+        "seen"
+      ],
+      "title": "LastSeen",
+      "type": "object"
+    },
+    "LetOut": {
+      "additionalProperties": false,
+      "description": "What a detector counted from one time a place had let an individual\nout until the next, by cell of the picture, row after row.",
+      "properties": {
+        "hits": {
+          "default": [],
+          "description": "The cells an individual was first seen in or beside as the place let\nthis one out.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Hits",
+          "type": "array"
+        },
+        "inside": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "default": {},
+          "description": "How many were first seen in or beside each cell in the times the place\nlet one out.",
+          "title": "Inside",
+          "type": "object"
+        },
+        "outside": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "default": {},
+          "description": "And how many in the rest of the time.",
+          "title": "Outside",
+          "type": "object"
+        },
+        "seconds_inside": {
+          "default": 0.0,
+          "title": "Seconds Inside",
+          "type": "number"
+        },
+        "seconds_outside": {
+          "default": 0.0,
+          "title": "Seconds Outside",
+          "type": "number"
+        }
+      },
+      "title": "LetOut",
+      "type": "object"
+    },
+    "LiveBox": {
+      "additionalProperties": false,
+      "description": "Something the detector found, in pixels of the picture.",
+      "properties": {
+        "x1": {
+          "title": "X1",
+          "type": "integer"
+        },
+        "y1": {
+          "title": "Y1",
+          "type": "integer"
+        },
+        "x2": {
+          "title": "X2",
+          "type": "integer"
+        },
+        "y2": {
+          "title": "Y2",
+          "type": "integer"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "trackId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Trackid"
+        },
+        "outline": {
+          "description": "Points around it, when the model segments and it is followed.",
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Outline",
+          "type": "array"
+        },
+        "identity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LiveIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "x1",
+        "y1",
+        "x2",
+        "y2",
+        "label",
+        "confidence",
+        "trackId",
+        "outline",
+        "identity"
+      ],
+      "title": "LiveBox",
+      "type": "object"
+    },
+    "LiveCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "score"
+      ],
+      "title": "LiveCandidate",
+      "type": "object"
+    },
+    "LiveFrame": {
+      "additionalProperties": false,
+      "description": "frames/<source key>.<detector>.json: what one detector found in one\npicture of a camera.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "runId": {
+          "title": "Runid",
+          "type": "string"
+        },
+        "sourceKey": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Sourcekey",
+          "type": "string"
+        },
+        "ruleId": {
+          "title": "Ruleid",
+          "type": "string"
+        },
+        "publishedAt": {
+          "format": "date-time",
+          "title": "Publishedat",
+          "type": "string"
+        },
+        "image": {
+          "$ref": "#/$defs/LiveImage"
+        },
+        "boxes": {
+          "items": {
+            "$ref": "#/$defs/LiveBox"
+          },
+          "title": "Boxes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "runId",
+        "sourceKey",
+        "ruleId",
+        "publishedAt",
+        "image",
+        "boxes"
+      ],
+      "title": "LiveFrame",
+      "type": "object"
+    },
+    "LiveIdentity": {
+      "additionalProperties": false,
+      "description": "Who a tracked box is, once its pictures were saved as a sighting.",
+      "properties": {
+        "sighting": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Sighting",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set when it is recognised, or was given a name: by a person, an\nidentity provider or a reader of the name it carries.",
+          "title": "Name"
+        },
+        "candidates": {
+          "description": "The named individuals it resembles most, best first.",
+          "items": {
+            "$ref": "#/$defs/LiveCandidate"
+          },
+          "title": "Candidates",
+          "type": "array"
+        }
+      },
+      "required": [
+        "sighting",
+        "name",
+        "candidates"
+      ],
+      "title": "LiveIdentity",
+      "type": "object"
+    },
+    "LiveImage": {
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "minimum": 1,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "minimum": 1,
+          "title": "Height",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ],
+      "title": "LiveImage",
+      "type": "object"
+    },
+    "LiveLease": {
+      "additionalProperties": false,
+      "description": "leases/<source key>.json: until when someone looks at a camera. Only the\nweb application writes it.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "expiresAt": {
+          "description": "In seconds since 1970.",
+          "title": "Expiresat",
+          "type": "number"
+        }
+      },
+      "required": [
+        "expiresAt"
+      ],
+      "title": "LiveLease",
+      "type": "object"
+    },
+    "LiveSession": {
+      "additionalProperties": false,
+      "description": "session.json: the running detector, which writes it every second.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "runId": {
+          "title": "Runid",
+          "type": "string"
+        },
+        "updatedAt": {
+          "format": "date-time",
+          "title": "Updatedat",
+          "type": "string"
+        },
+        "pictures": {
+          "default": [],
+          "description": "The cameras whose pictures the detector shows: those it reads itself.",
+          "items": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "title": "Pictures",
+          "type": "array"
+        }
+      },
+      "required": [
+        "runId",
+        "updatedAt"
+      ],
+      "title": "LiveSession",
+      "type": "object"
+    },
+    "ManualReview": {
+      "additionalProperties": false,
+      "description": "A person's verdict on the event, which the web application adds to its\nmetadata.json.",
+      "properties": {
+        "validated": {
+          "title": "Validated",
+          "type": "boolean"
+        },
+        "source": {
+          "enum": [
+            "web",
+            "telegram"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "reviewed_at": {
+          "format": "date-time",
+          "title": "Reviewed At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "validated",
+        "source",
+        "reviewed_at"
+      ],
+      "title": "ManualReview",
+      "type": "object"
+    },
+    "MapsFile": {
+      "additionalProperties": false,
+      "description": "maps.json: the floors that cameras share, by the name in that of its\npicture.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "maps": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FloorMap"
+          },
+          "default": {},
+          "title": "Maps",
+          "type": "object"
+        }
+      },
+      "title": "MapsFile",
+      "type": "object"
+    },
+    "NamesFile": {
+      "additionalProperties": false,
+      "description": "names.json: the names people gave to sightings, which only the web\napplication writes; a name is shared by all its sightings.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "names": {
+          "default": {},
+          "patternProperties": {
+            "^[a-f0-9]{32}$": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "title": "Names",
+          "type": "object"
+        },
+        "confirmed": {
+          "default": [],
+          "description": "Those named by answering Yes to the detector's own guess, which its\nthreshold is never set with.",
+          "items": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          },
+          "title": "Confirmed",
+          "type": "array"
+        },
+        "unnamed": {
+          "default": [],
+          "description": "Those a person took a provider's name off.",
+          "items": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          },
+          "title": "Unnamed",
+          "type": "array"
+        },
+        "discarded": {
+          "default": [],
+          "description": "Those without a name that a person threw away; the detector removes them.",
+          "items": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          },
+          "title": "Discarded",
+          "type": "array"
+        }
+      },
+      "title": "NamesFile",
+      "type": "object"
+    },
+    "PlacesFile": {
+      "additionalProperties": false,
+      "description": "places.json: per camera address and place, how its naming goes now.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "places": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/$defs/Tally"
+            },
+            "type": "object"
+          },
+          "default": {},
+          "title": "Places",
+          "type": "object"
+        }
+      },
+      "title": "PlacesFile",
+      "type": "object"
+    },
+    "ProvidedFile": {
+      "additionalProperties": false,
+      "description": "provided.json: the names tracks had when the detector kept their\npictures, oldest first; a name a person gave the same sighting comes\nbefore it.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "names": {
+          "default": {},
+          "patternProperties": {
+            "^[a-f0-9]{32}$": {
+              "$ref": "#/$defs/Given"
+            }
+          },
+          "title": "Names",
+          "type": "object"
+        }
+      },
+      "title": "ProvidedFile",
+      "type": "object"
+    },
+    "ReadCrop": {
+      "additionalProperties": false,
+      "properties": {
+        "read": {
+          "title": "Read",
+          "type": "string"
+        },
+        "confidence": {
+          "description": "How sure the reader was.",
+          "title": "Confidence",
+          "type": "number"
+        }
+      },
+      "required": [
+        "read",
+        "confidence"
+      ],
+      "title": "ReadCrop",
+      "type": "object"
+    },
+    "ReadRecord": {
+      "additionalProperties": false,
+      "description": "What one reader read on a track's pictures.",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The name the reader was sure of on enough pictures, which names the\ntrack: read from read-<reader>-found.jpg.",
+          "title": "Name"
+        },
+        "box": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The part (x1, y1, x2, y2) of read-<reader>-picture.jpg which that is.",
+          "title": "Box"
+        },
+        "crops": {
+          "default": [],
+          "description": "What read-<reader>-1.jpg and onwards read as: the tallest finds, to\ntrain a reader with.",
+          "items": {
+            "$ref": "#/$defs/ReadCrop"
+          },
+          "title": "Crops",
+          "type": "array"
+        }
+      },
+      "title": "ReadRecord",
+      "type": "object"
+    },
+    "ReadsFile": {
+      "additionalProperties": false,
+      "description": "reads.json: what each reader read on a track's pictures, by the\nreader's name; replaced as more is seen.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "readers": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ReadRecord"
+          },
+          "default": {},
+          "title": "Readers",
+          "type": "object"
+        }
+      },
+      "title": "ReadsFile",
+      "type": "object"
+    },
+    "SeenFile": {
+      "additionalProperties": false,
+      "description": "seen.json: who is on each camera now, where each was last seen, and\nwhich names to look at.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "From which likeness on a track is named by itself; None while names\ncan only be suggested.",
+          "title": "Threshold"
+        },
+        "gray": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GraySeen"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cameras": {
+          "default": {},
+          "patternProperties": {
+            "^[a-f0-9]{12}$": {
+              "$ref": "#/$defs/CameraSeen"
+            }
+          },
+          "title": "Cameras",
+          "type": "object"
+        },
+        "last": {
+          "additionalProperties": {
+            "$ref": "#/$defs/LastSeen"
+          },
+          "default": {},
+          "title": "Last",
+          "type": "object"
+        },
+        "suspects": {
+          "default": [],
+          "description": "First those nobody is compared with until a person looked at them.",
+          "items": {
+            "$ref": "#/$defs/SuspectSighting"
+          },
+          "title": "Suspects",
+          "type": "array"
+        }
+      },
+      "title": "SeenFile",
+      "type": "object"
+    },
+    "SightingFile": {
+      "description": "sighting.json: one tracked object's best pictures, saved once it has\nbeen seen a while.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "id": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "camera": {
+          "pattern": "^[a-f0-9]{12}$",
+          "title": "Camera",
+          "type": "string"
+        },
+        "label": {
+          "description": "The class it was tracked as, such as `cow`.",
+          "title": "Label",
+          "type": "string"
+        },
+        "track": {
+          "description": "The tracker's number for it.",
+          "title": "Track",
+          "type": "integer"
+        },
+        "seen": {
+          "description": "When it was first seen, or when it left the place where a provider\nnamed it, in the local time of the computer it was seen on.",
+          "title": "Seen",
+          "type": "string"
+        },
+        "crops": {
+          "description": "How many pictures it has: crop-1.jpg and onwards.",
+          "minimum": 1,
+          "title": "Crops",
+          "type": "integer"
+        },
+        "outlines": {
+          "default": [],
+          "description": "Each picture's outline as [x, y] points in its pixels, empty without a\nsegmentation model; the model sees the pictures grey outside them.",
+          "items": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "title": "Outlines",
+          "type": "array"
+        },
+        "monochrome": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether every picture is without colour, as in infrared light; None in\na record of before that was kept.",
+          "title": "Monochrome"
+        }
+      },
+      "required": [
+        "id",
+        "camera",
+        "label",
+        "track",
+        "seen",
+        "crops"
+      ],
+      "title": "SightingFile",
+      "type": "object"
+    },
+    "StatusRecord": {
+      "additionalProperties": false,
+      "description": "A line of the detector's output after `STATUS_PREFIX`.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "event": {
+          "enum": [
+            "preparing",
+            "preparation_failed",
+            "ready",
+            "models_ready",
+            "frame",
+            "inference",
+            "processed",
+            "offline",
+            "notice",
+            "backend",
+            "validation",
+            "validation_failed",
+            "delivery",
+            "delivery_failed",
+            "waiting_delivery",
+            "processing_resumed"
+          ],
+          "title": "Event",
+          "type": "string"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "sourceKey": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sourcekey"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Message"
+        },
+        "ruleId": {
+          "anyOf": [
+            {
+              "pattern": "^detector-[1-9]\\d*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ruleid"
+        },
+        "destinationId": {
+          "anyOf": [
+            {
+              "pattern": "^(?:disk|telegram|webhook)-[1-9]\\d*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Destinationid"
+        }
+      },
+      "required": [
+        "event",
+        "at"
+      ],
+      "title": "StatusRecord",
+      "type": "object"
+    },
+    "SuspectSighting": {
+      "additionalProperties": false,
+      "description": "A provider-named sighting that strongly resembles another individual.",
+      "properties": {
+        "id": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "given": {
+          "title": "Given",
+          "type": "string"
+        },
+        "suggested": {
+          "title": "Suggested",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "given",
+        "suggested"
+      ],
+      "title": "SuspectSighting",
+      "type": "object"
+    },
+    "Tally": {
+      "additionalProperties": false,
+      "description": "How many individuals an identity provider says a place let out while a\ndetector watched it on a camera, as far back as the provider remembers,\nand for how many of them a track got the name.",
+      "properties": {
+        "left": {
+          "title": "Left",
+          "type": "integer"
+        },
+        "named": {
+          "title": "Named",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "left",
+        "named"
+      ],
+      "title": "Tally",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What the detector and the web application tell each other.",
+  "properties": {
+    "recording": {
+      "$ref": "#/$defs/EventMetadata"
+    },
+    "review": {
+      "$ref": "#/$defs/ManualReview"
+    },
+    "names": {
+      "$ref": "#/$defs/NamesFile"
+    },
+    "provided": {
+      "$ref": "#/$defs/ProvidedFile"
+    },
+    "places": {
+      "$ref": "#/$defs/PlacesFile"
+    },
+    "seen": {
+      "$ref": "#/$defs/SeenFile"
+    },
+    "exits": {
+      "$ref": "#/$defs/ExitsFile"
+    },
+    "maps": {
+      "$ref": "#/$defs/MapsFile"
+    },
+    "sighting": {
+      "$ref": "#/$defs/SightingFile"
+    },
+    "reads": {
+      "$ref": "#/$defs/ReadsFile"
+    },
+    "session": {
+      "$ref": "#/$defs/LiveSession"
+    },
+    "frame": {
+      "$ref": "#/$defs/LiveFrame"
+    },
+    "lease": {
+      "$ref": "#/$defs/LiveLease"
+    },
+    "status": {
+      "$ref": "#/$defs/StatusRecord"
+    }
+  },
+  "required": [
+    "recording",
+    "review",
+    "names",
+    "provided",
+    "places",
+    "seen",
+    "exits",
+    "maps",
+    "sighting",
+    "reads",
+    "session",
+    "frame",
+    "lease",
+    "status"
+  ],
+  "title": "Contract",
+  "type": "object"
+}

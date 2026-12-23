@@ -6,7 +6,8 @@ from time import monotonic, sleep, time
 
 import numpy as np
 
-from aidetector.adapters.live_preview import LivePreview, _atomic_json
+from aidetector.adapters.files import replace_file
+from aidetector.adapters.live_preview import LivePreview
 from aidetector.adapters.media.images import decode_jpeg
 from aidetector.adapters.sources.streams import CapturedFrame
 from aidetector.domain.models import (
@@ -193,16 +194,17 @@ def test_slow_write_does_not_block_inference_and_keeps_only_latest_pending(
     entered, release = Event(), Event()
     values = []
 
-    def write(path, record):
-        if "ruleId" in record and not entered.is_set():
+    def write(path, content):
+        frame = path.parent.name == "frames"
+        if frame and not entered.is_set():
             entered.set()
             assert release.wait(5)
-        _atomic_json(path, record)
+        replace_file(path, content)
         # Counted once in place: Windows refuses to open a file while it is replaced.
-        if "ruleId" in record:
-            values.append(record["boxes"][0]["trackId"])
+        if frame:
+            values.append(json.loads(content)["boxes"][0]["trackId"])
 
-    monkeypatch.setattr("aidetector.adapters.live_preview._atomic_json", write)
+    monkeypatch.setattr("aidetector.adapters.live_preview.replace_file", write)
     publisher = LivePreview(tmp_path, interval=0.01)
     publish = publisher.observer("detector-1", ("camera",))
     with publisher.open():
@@ -223,12 +225,12 @@ def test_write_failure_does_not_starve_other_rules_and_disconnect_stops_publicat
 ):
     key = lease(tmp_path, "camera")
 
-    def write(path, record):
-        if record.get("ruleId") == "detector-1":
+    def write(path, content):
+        if path.name == f"{key}.detector-1.json":
             raise OSError("Preview folder is full")
-        _atomic_json(path, record)
+        replace_file(path, content)
 
-    monkeypatch.setattr("aidetector.adapters.live_preview._atomic_json", write)
+    monkeypatch.setattr("aidetector.adapters.live_preview.replace_file", write)
     publisher = LivePreview(tmp_path, interval=0.01)
     first = publisher.observer("detector-1", ("camera",))
     second = publisher.observer("detector-2", ("camera",))

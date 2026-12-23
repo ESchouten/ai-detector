@@ -19,9 +19,9 @@
 		mergeDetections,
 		reviewedStage,
 		stageLabel,
-		type Detection,
-		type ManualReview
+		type Detection
 	} from '$lib/detections';
+	import type { ManualReview } from '$lib/generated/contract.js';
 	import { resolve } from '$app/paths';
 	import { onMount, untrack } from 'svelte';
 	import ExportRecordings from '$lib/components/export-recordings.svelte';

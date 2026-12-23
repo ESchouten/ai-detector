@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { Check } from '@lucide/svelte';
+	import type { LiveBox } from '$lib/generated/contract.js';
 	import {
 		detectionBoxLabel,
 		identityNames,
 		isIndividual,
 		nameOnLeft,
 		pictureFit,
-		type DetectionBox,
 		type LivePreviewFrame
 	} from '$lib/live-preview';
 	// The individuals the detector follows, as it draws them on the pictures it sends: a dot on
@@ -24,7 +24,7 @@
 		width: number;
 		height: number;
 		/** Makes the names buttons, for saying who they are. */
-		onselect?: (box: DetectionBox) => void;
+		onselect?: (box: LiveBox) => void;
 		/** While naming, the individuals themselves are buttons too, named or not. */
 		naming: boolean;
 		/** The sighting being named; its outline shows and its name stands out. */
@@ -39,7 +39,7 @@
 	);
 	// How wide each name is drawn, to tell on which side of its individual it has room.
 	let widths = $state<number[]>([]);
-	function outline(box: DetectionBox): string {
+	function outline(box: LiveBox): string {
 		const points =
 			box.outline.length > 2
 				? box.outline
@@ -53,7 +53,7 @@
 	}
 </script>
 
-{#snippet name(box: DetectionBox, names: string[], index: number)}
+{#snippet name(box: LiveBox, names: string[], index: number)}
 	<!-- Recognised or given a name, or only guessed from a likeness. -->
 	{@const sure = box.identity?.name != null}
 	<span

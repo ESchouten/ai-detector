@@ -1,15 +1,23 @@
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { CameraView } from '../barn-map.ts';
+import type {
+	Contract,
+	ExitsFile,
+	FloorMap,
+	Given,
+	NamesFile,
+	PlacesFile,
+	SeenFile,
+	SightingFile
+} from '../generated/contract.js';
 import {
 	canonicalName,
 	type IndividualsOverview,
-	type PlaceTally,
-	type SeenSnapshot,
 	type Sighting,
 	type SightingRead
 } from '../individuals.ts';
-import { isMissingFile, readJson, writeJson } from './json-file.ts';
+import { checked, ContractError, readShared } from './contract.ts';
+import { isMissingFile, writeJson } from './json-file.ts';
 
 /** How many pictures each named individual lists at first, and how many doubted names are asked about. */
 const PICTURES_SHOWN = 12;
@@ -17,25 +25,6 @@ const SUSPECTS_SHOWN = 24;
 const SIGHTING_ID = /^[a-f0-9]{32}$/;
 const MAP_PICTURE = /^map-[a-f0-9]{64}\.webp$/;
 const PICTURE = /^(crop-[1-9]\d*|read-[a-z][a-z0-9-]*-(picture|found))\.jpg$/;
-
-/** What people said of the sightings. */
-interface NamesFile {
-	version: 1;
-	names: Record<string, string>;
-	/** Those named by a Yes to the detector's guess; its threshold check never asks with them. */
-	confirmed?: string[];
-	/** Those a person took a provider's name off. */
-	unnamed?: string[];
-	/** Those without a name that a person threw away; the detector removes them. */
-	discarded?: string[];
-}
-
-/** The name a sighting has, and who gave it: `person`, or a provider or reader by its name. */
-interface Given {
-	name: string;
-	by: string;
-	confirmed?: boolean;
-}
 
 /** What the sightings are called, as people and the detector left it. */
 interface Names {
@@ -48,38 +37,6 @@ interface Names {
 	confirmed: Set<string>;
 	unnamed: Set<string>;
 	discarded: Set<string>;
-}
-
-/** What the detector's readers keep in a sighting, by reader; only a name one is sure of is shown. */
-interface ReadsFile {
-	readers: Record<string, { name: string | null; box: [number, number, number, number] | null }>;
-}
-
-/** Per camera address and place: its exit once the detector found it, and the let-outs counted for that. */
-export type FoundExits = Record<
-	string,
-	Record<string, { exit: [number, number] | null; windows?: number }>
->;
-export type PlaceTallies = Record<string, Record<string, PlaceTally>>;
-
-/** A floor that cameras share, from above, as the detector drew it: see `BarnMap`. */
-interface FloorMap {
-	/** By the cameras' source keys. */
-	cameras: Record<string, CameraView>;
-	width: number;
-	height: number;
-	size: number;
-	level: number;
-}
-
-interface SightingFile extends Sighting {
-	/** The camera's source key. */
-	camera: string;
-	/** The class the detector tracked it as, such as `cow`, and the tracker's number. */
-	label: string;
-	track: number;
-	/** Whether it was taken in infrared light; null on older records. */
-	monochrome: boolean | null;
 }
 
 export interface NamedSighting extends SightingFile {
@@ -116,21 +73,35 @@ export class IndividualsFolder {
 		return path.join(this.directory, ...names);
 	}
 
-	/** How the naming at each place goes, as the detector wrote it last. */
-	async tallies(): Promise<PlaceTallies> {
-		return (await readJson<{ places: PlaceTallies }>(this.#file('places.json')))?.places ?? {};
+	/** A file that the detector writes. One it would not understand itself says nothing: it leaves
+	 * that sighting out, or writes the file again. */
+	async #written<Kind extends 'places' | 'exits' | 'maps' | 'seen' | 'sighting' | 'reads'>(
+		kind: Kind,
+		...names: string[]
+	): Promise<Contract[Kind] | null> {
+		try {
+			return await readShared(kind, this.#file(...names));
+		} catch (error) {
+			if (error instanceof ContractError) return null;
+			throw error;
+		}
 	}
 
-	async exits(): Promise<FoundExits> {
-		return (await readJson<{ exits: FoundExits }>(this.#file('exits.json')))?.exits ?? {};
+	/** How the naming at each place goes. */
+	async tallies(): Promise<PlacesFile['places']> {
+		return (await this.#written('places', 'places.json'))?.places ?? {};
 	}
 
-	async #changeExits(change: (exits: FoundExits) => void): Promise<void> {
+	async exits(): Promise<ExitsFile['exits']> {
+		return (await this.#written('exits', 'exits.json'))?.exits ?? {};
+	}
+
+	async #changeExits(change: (exits: ExitsFile['exits']) => void): Promise<void> {
 		const exits = await this.exits();
 		const before = JSON.stringify(exits);
 		change(exits);
 		if (JSON.stringify(exits) !== before)
-			await writeJson(this.#file('exits.json'), { version: 1, exits });
+			await writeJson(this.#file('exits.json'), { version: 1, exits } satisfies ExitsFile);
 	}
 
 	/** Has the detector, started again, find a place's exit on a camera anew. */
@@ -154,7 +125,7 @@ export class IndividualsFolder {
 	 * whose picture is gone is left out: the detector draws it again.
 	 */
 	async maps(): Promise<(FloorMap & { picture: string; drawn: number })[]> {
-		const file = await readJson<{ maps: Record<string, FloorMap> }>(this.#file('maps.json'));
+		const file = await this.#written('maps', 'maps.json');
 		const maps = await Promise.all(
 			Object.entries(file?.maps ?? {}).map(async ([name, map]) => {
 				const picture = `map-${name}.webp`;
@@ -174,15 +145,8 @@ export class IndividualsFolder {
 	}
 
 	/** Who is on each camera, by its key, and where each named individual was last seen. */
-	async seen(): Promise<SeenSnapshot> {
-		return {
-			threshold: null,
-			gray: null,
-			cameras: {},
-			last: {},
-			suspects: [],
-			...(await readJson<SeenSnapshot>(this.#file('seen.json')))
-		};
+	async seen(): Promise<SeenFile> {
+		return (await this.#written('seen', 'seen.json')) ?? checked('seen', {});
 	}
 
 	async #sightingIds(): Promise<Set<string>> {
@@ -197,11 +161,8 @@ export class IndividualsFolder {
 		return ids;
 	}
 
-	async #sighting(id: string): Promise<SightingFile | null> {
-		const file = await readJson<SightingFile>(this.#file('sightings', id, 'sighting.json'));
-		return (
-			file && { ...file, id, outlines: file.outlines ?? [], monochrome: file.monochrome ?? null }
-		);
+	#sighting(id: string): Promise<SightingFile | null> {
+		return this.#written('sighting', 'sightings', id, 'sighting.json');
 	}
 
 	async #summary(id: string) {
@@ -223,8 +184,8 @@ export class IndividualsFolder {
 
 	async #names(): Promise<Names> {
 		const [file, kept] = await Promise.all([
-			readJson<NamesFile>(this.#file('names.json')),
-			readJson<{ names: Record<string, Given> }>(this.#file('provided.json'))
+			readShared('names', this.#file('names.json')),
+			readShared('provided', this.#file('provided.json'))
 		]);
 		const own = file?.names ?? {};
 		const provided = kept?.names ?? {};
@@ -293,7 +254,7 @@ export class IndividualsFolder {
 	}
 
 	/** The doubted names that a person has not looked at yet, with the sightings they are of. */
-	async suspects(doubted: SeenSnapshot['suspects']) {
+	async suspects(doubted: SeenFile['suspects']) {
 		const { own, given } = await this.#names();
 		const pending = doubted.filter(({ id }) => given.has(id) && !(id in own));
 		const found = await Promise.all(
@@ -315,7 +276,7 @@ export class IndividualsFolder {
 		const named = await Promise.all(
 			[...given]
 				.filter(([id]) => !doubted.has(id))
-				.map(async ([id, { name, by, confirmed = false }]) => {
+				.map(async ([id, { name, by, confirmed }]) => {
 					const file = await this.#sighting(id);
 					return file && { ...file, name, source: by, confirmed };
 				})
@@ -331,7 +292,7 @@ export class IndividualsFolder {
 		const [sighting, { given }, read] = await Promise.all([
 			this.#shown(id),
 			this.#names(),
-			readJson<ReadsFile>(this.#file('sightings', id, 'reads.json'))
+			this.#written('reads', 'sightings', id, 'reads.json')
 		]);
 		const reads = Object.entries(read?.readers ?? {}).flatMap(([reader, { name, box }]) =>
 			name && box ? [{ reader, name, box }] : []

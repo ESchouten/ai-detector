@@ -8,12 +8,13 @@ import numpy as np
 import pytest
 
 from aidetector.adapters.dino import DinoValidator
-from aidetector.adapters.exporters.archive_metadata import EventMetadata
+from aidetector.adapters.exporters.archive_metadata import event_metadata
 from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.delivery import EventDelivery
 from aidetector.application.pipeline import VerificationPipeline
 from aidetector.application.ports import camera_id
 from aidetector.configuration import DetectorConfig, DinoConfig, DiskConfig
+from aidetector.contract.recordings import EventMetadata
 from aidetector.domain.models import (
     BoundingBox,
     DetectionEvent,
@@ -79,9 +80,13 @@ def bank(root):
         result = EventResult(
             record, ValidationResult(ValidationStatus.UNVALIDATED), f"{i:032x}"
         )
-        data = EventMetadata.from_result(result, str(i)).model_dump()
+        data = event_metadata(result, str(i)).model_dump()
         data.update(
-            review={"validated": real, "source": "web", "reviewed_at": NOW.isoformat()},
+            review={
+                "validated": real,
+                "source": "web",
+                "reviewed_at": f"{NOW.isoformat()}Z",
+            },
             end=(NOW - timedelta(days=i + 1)).isoformat(),
         )
         (folder / "metadata.json").write_text(json.dumps(data))
@@ -111,7 +116,7 @@ def test_dino_advice_preserves_delivery_and_archive(tmp_path):
         .result
     )
     assert result.validation.status is ValidationStatus.UNVALIDATED
-    info = EventMetadata.from_result(result, "t")
+    info = event_metadata(result, "t")
     assert info.dino.decision == "likely_false"
     assert not info.dino.filtered
     assert info.dino.frames == 3
@@ -230,7 +235,7 @@ def test_a_trained_model_judges_events_without_any_review(tmp_path):
     assert all(s.scores == {"mounting": 0, "calf": 0} for s in review.samples)
     assert (
         EventMetadata.model_validate_json(
-            EventMetadata.from_result(
+            event_metadata(
                 EventResult(event(False), false, f"{1:032x}"), "t"
             ).model_dump_json()
         ).dino

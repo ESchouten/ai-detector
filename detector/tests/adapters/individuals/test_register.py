@@ -6,14 +6,14 @@ import numpy as np
 import pytest
 
 from aidetector.adapters.individuals import register as register_module
-from aidetector.adapters.individuals.records import (
+from aidetector.application.ports import IdentificationUnavailable
+from aidetector.contract.individuals import (
     CameraSeen,
     CameraView,
     Finding,
     FloorMap,
     Given,
 )
-from aidetector.application.ports import IdentificationUnavailable
 from tests.adapters.individuals.helpers import (
     COATS,
     at,
@@ -264,20 +264,24 @@ def test_it_is_written_who_is_seen_and_which_names_to_look_at(tmp_path):
     assert seen["last"].keys() == {"412"}
 
 
+# Cameras by their source keys.
+A, B, C, D, E = (letter * 64 for letter in "abcde")
+
+
 def test_a_failing_disk_is_told(tmp_path, monkeypatch):
     register = register_of(tmp_path)
 
     def full(path, content):
         raise OSError(28, "No space left on device")
 
-    monkeypatch.setattr(register_module, "_replace", full)
+    monkeypatch.setattr(register_module, "replace_file", full)
     for failing in (
         lambda: register.provide("a" * 32, ROBOT),
         lambda: register.keep_seen("a" * 12, snapshot()),
         lambda: register.keep_tallies("camera", {"Robot 1": (2, 1)}),
         lambda: register.keep_finding("camera", "Robot 1", Finding()),
-        lambda: register.keep_floor("a", "b", None),
-        lambda: register.keep_map(floor_map("a", "b"), DRAWN),
+        lambda: register.keep_floor(A, B, None),
+        lambda: register.keep_map(floor_map(A, B), DRAWN),
     ):
         with pytest.raises(IdentificationUnavailable, match="No space left"):
             failing()
@@ -287,13 +291,13 @@ def test_what_was_found_is_kept_beside_what_others_found(tmp_path):
     register, other = register_of(tmp_path), register_of(tmp_path)
     register.keep_finding("camera", "Robot 1", Finding(times=3))
     other.keep_finding("camera", "Robot 2", Finding(times=4))
-    register.keep_floor("a", "b", [1.0] * 18)
-    other.keep_floor("a", "c", [2.0] * 18)
-    other.keep_floor("a", "b", None)
+    register.keep_floor(A, B, [1.0] * 18)
+    other.keep_floor(A, C, [2.0] * 18)
+    other.keep_floor(A, B, None)
     assert {
         place: found.times for place, found in register.findings()["camera"].items()
     } == {"Robot 1": 3, "Robot 2": 4}
-    assert register.floors() == {"a": {"b": None, "c": [2.0] * 18}}
+    assert register.floors() == {A: {B: None, C: [2.0] * 18}}
 
 
 def floor_map(*cameras):
@@ -318,33 +322,33 @@ DRAWN[:, :12, 3] = 0
 def test_a_map_is_kept_with_its_picture(tmp_path):
     register = register_of(tmp_path)
     assert register.maps() == []
-    register.keep_map(floor_map("b", "a"), DRAWN)
+    register.keep_map(floor_map(B, A), DRAWN)
 
     [(kept, picture)] = register_of(tmp_path).maps()
 
-    assert kept == floor_map("a", "b")
-    assert (register.directory / "map-a.webp").is_file()
+    assert kept == floor_map(A, B)
+    assert (register.directory / f"map-{A}.webp").is_file()
     assert picture is not None
     assert picture[:, :, 3].tolist() == DRAWN[:, :, 3].tolist()
 
 
 def test_a_camera_is_on_one_map(tmp_path):
     register = register_of(tmp_path)
-    register.keep_map(floor_map("a", "b"), DRAWN)
-    register.keep_map(floor_map("d", "e"), DRAWN)
-    register.keep_map(floor_map("b", "c"), DRAWN)
+    register.keep_map(floor_map(A, B), DRAWN)
+    register.keep_map(floor_map(D, E), DRAWN)
+    register.keep_map(floor_map(B, C), DRAWN)
     assert {frozenset(kept.cameras) for kept, _ in register.maps()} == {
-        frozenset("bc"),
-        frozenset("de"),
+        frozenset({B, C}),
+        frozenset({D, E}),
     }
 
 
 def test_a_map_goes_when_its_cameras_share_no_floor_any_more(tmp_path):
     register = register_of(tmp_path)
-    register.keep_map(floor_map("a", "b"), DRAWN)
-    register.keep_floor("a", "c", None)
+    register.keep_map(floor_map(A, B), DRAWN)
+    register.keep_floor(A, C, None)
     assert len(register.maps()) == 1
-    register.keep_floor("a", "b", None)
+    register.keep_floor(A, B, None)
     assert register.maps() == []
 
 

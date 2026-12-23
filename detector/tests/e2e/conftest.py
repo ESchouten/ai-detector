@@ -1,22 +1,36 @@
+"""The real programs on this computer: a camera, Telegram, and the server with
+its detector. What they say is kept in .reports/e2e for when a test fails."""
+
+import json
 import os
 import shutil
 import socket
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import imageio_ffmpeg
 import pytest
 
-from tests.e2e.telegram import FakeTelegram
+from tests.e2e.telegram import Telegram
 
 CLIP = Path(__file__).parent / "sprong24.mp4"
 
 
 @pytest.fixture(autouse=True)
 def no_external_network():
-    """This test runs the real programs, which talk over the network, as on a farm."""
+    """These programs talk over the network, as on a farm."""
+
+
+def until(there, what: str, seconds: float = 60):
+    """What `there` gives once that is something."""
+    end = time.monotonic() + seconds
+    while not (found := there()):
+        assert time.monotonic() < end, f"There was no {what} within {seconds} seconds"
+        time.sleep(0.25)
+    return found
 
 
 def free_port() -> int:
@@ -25,42 +39,27 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
-def until(check, timeout: float, what: str, running=()):
-    """`check`'s answer once it has one; fails when one of `running` ended first."""
-    deadline = time.monotonic() + timeout
-    while not (answer := check()):
-        for process in running:
-            if process.poll() is not None:
-                raise AssertionError(
-                    f"{process.args[0]} ended while waiting for {what}"
-                )
-        if time.monotonic() > deadline:
-            raise AssertionError(f"Timed out waiting for {what}")
-        time.sleep(0.25)
-    return answer
+@contextmanager
+def running(command: list, log: Path, says: str, **options):
+    """A program, once it says that it is ready."""
 
+    def ready() -> bool:
+        assert process.poll() is None, log.read_text()
+        return says in log.read_text()
 
-def started(command, log: Path, **options):
     with log.open("w") as output:
-        return subprocess.Popen(
-            command, stdout=output, stderr=subprocess.STDOUT, **options
-        )
-
-
-def stop(process: subprocess.Popen) -> None:
-    if process.poll() is None:
+        process = subprocess.Popen(command, stdout=output, stderr=output, **options)
+    try:
+        until(ready, f"{says!r} in {log.name}")
+        yield
+    finally:
         process.terminate()
-        try:
-            process.wait(60)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+        process.wait(60)
 
 
 @pytest.fixture
 def reports():
-    """What is kept for CI to upload when the test fails."""
-    folder = Path(__file__).parents[2] / ".reports" / "e2e"
+    folder = Path(__file__).parents[2] / ".reports/e2e"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     return folder
@@ -68,99 +67,45 @@ def reports():
 
 @pytest.fixture
 def telegram(tmp_path):
-    fake = FakeTelegram(tmp_path)
-    yield fake
-    fake.close()
+    telegram = Telegram(tmp_path)
+    yield telegram
+    telegram.close()
 
 
 @pytest.fixture
 def camera(tmp_path, reports):
-    """A camera on this computer: mediamtx (on the PATH) plays the mounting clip over
-    RTSP, in a loop, as a farm camera shows it."""
+    """The address of a camera that sees a mounting again and again. MediaMTX,
+    which has to be on the PATH, has FFmpeg play it when somebody looks."""
     if not shutil.which("mediamtx"):
         pytest.skip("Needs mediamtx on the PATH")
-    port = free_port()
-    configuration = tmp_path / "mediamtx.yml"
-    configuration.write_text(
-        "\n".join(
-            [
-                f"rtspAddress: 127.0.0.1:{port}",
-                "rtspTransports: [tcp]",
-                *[
-                    f"{protocol}: no"
-                    for protocol in ("rtmp", "hls", "webrtc", "srt", "moq")
-                ],
-                "paths:",
-                "  barn:",
-                "",
-            ]
-        )
+    address = f"127.0.0.1:{free_port()}"
+    play = (
+        f"'{imageio_ffmpeg.get_ffmpeg_exe()}' -loglevel error -re -stream_loop -1 "
+        f"-i '{CLIP}' -an -vf scale=1280:-2,fps=15 -c:v libx264 -preset veryfast "
+        f"-tune zerolatency -g 30 -f rtsp -rtsp_transport tcp rtsp://{address}/barn"
     )
-    server_log = reports / "mediamtx.log"
-    server = started(["mediamtx", str(configuration)], server_log, cwd=tmp_path)
-    until(lambda: "listener opened" in server_log.read_text() or "started with listeners" in server_log.read_text(), 30, "mediamtx", [server])  # fmt: skip
-    url = f"rtsp://127.0.0.1:{port}/barn"
-    publisher = started(
-        [
-            imageio_ffmpeg.get_ffmpeg_exe(),
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-re",
-            "-stream_loop",
-            "-1",
-            "-i",
-            str(CLIP),
-            "-an",
-            "-vf",
-            "scale=1280:-2,fps=15",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "veryfast",
-            "-tune",
-            "zerolatency",
-            "-g",
-            "30",
-            "-f",
-            "rtsp",
-            "-rtsp_transport",
-            "tcp",
-            url,
-        ],  # fmt: skip
-        reports / "publisher.log",
-    )
-    until(lambda: "is publishing to path 'barn'" in server_log.read_text(), 30, "the camera", [server, publisher])  # fmt: skip
-    yield url
-    stop(publisher)
-    stop(server)
+    settings = {
+        "rtspAddress": address,
+        "rtspTransports": ["tcp"],
+        **dict.fromkeys(("rtmp", "hls", "webrtc", "srt", "moq"), False),
+        "paths": {"barn": {"runOnDemand": play, "runOnDemandRestart": True}},
+    }
+    # JSON is YAML too.
+    file = tmp_path / "mediamtx.yml"
+    file.write_text(json.dumps(settings))
+    with running(["mediamtx", file], reports / "camera.log", "started with listeners"):
+        yield f"rtsp://{address}/barn"
 
 
 @pytest.fixture
-def served(tmp_path, telegram, reports):
-    """`aidetector --serve` from this checkout, with a data folder of its own."""
-    data = tmp_path / "data"
-    port = free_port()
-    environment = {**os.environ, **telegram.env}
-    environment.pop("AIDETECTOR_EXECUTABLE", None)
-    server = started(
-        [
-            sys.executable,
-            "-m",
-            "aidetector",
-            "--serve",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            str(port),
-            "--data-dir",
-            str(data),
-        ],  # fmt: skip
-        reports / "server.log",
-        env=environment,
-    )
-    until(lambda: "is ready" in (reports / "server.log").read_text(), 60, "the server", [server])  # fmt: skip
-    yield f"http://127.0.0.1:{port}", data, server
-    stop(server)
-    if (data / "logs").is_dir():
+def server(tmp_path, telegram, reports):
+    """Its address and its data folder."""
+    data, port = tmp_path / "data", free_port()
+    command = [sys.executable, "-m", "aidetector", "--serve", "--host", "127.0.0.1"]
+    command += ["--port", str(port), "--data-dir", str(data)]
+    environment = os.environ | telegram.environment
+    try:
+        with running(command, reports / "server.log", "is ready", env=environment):
+            yield f"http://127.0.0.1:{port}", data
+    finally:
         shutil.copytree(data / "logs", reports / "logs", dirs_exist_ok=True)

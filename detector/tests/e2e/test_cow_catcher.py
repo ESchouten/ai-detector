@@ -1,102 +1,76 @@
-"""A farmer sets up Cow Catcher as the app does it, against the real server and
-detector, and both Telegram recipients get the mounting the camera shows."""
+"""A farmer sets up Cow Catcher as the app does it, and is told of a mounting."""
 
 import json
 from datetime import datetime, timedelta
-from urllib.parse import parse_qs, urlparse
 
 import httpx
 
 from tests.e2e.conftest import until
-from tests.e2e.telegram import GROUP, PHONE
+from tests.e2e.telegram import FARMER, GROUP
 
-TOKEN = "123456:e2e-test-token"
-MINUTE = 60
+TOKEN = "999:not-a-real-token"
 
 
-def clock(minutes: int) -> str:
-    """The local time `minutes` from now, as quiet hours take it."""
+def at(minutes: int) -> str:
     return (datetime.now() + timedelta(minutes=minutes)).strftime("%H:%M")
 
 
-def test_cow_catcher_from_setup_to_an_alert_for_two_recipients(
-    camera, telegram, served, reports
-):
-    base, data, server = served
-    # The app's own requests stay on this computer, past any proxy.
-    api = httpx.Client(base_url=f"{base}/api/v1", timeout=120, trust_env=False)
-    try:
-        # Step 1: the barn camera, by its stream address, saved once it showed a picture.
-        check = api.post("/cameras/checks", json={"source": camera}).raise_for_status()
-        barn = (
-            api.post(
-                "/cameras",
-                json={"name": "Barn", "source": camera, "check": check.json()["id"]},
-            )
-            .raise_for_status()
-            .json()["id"]
-        )
+def test_from_setup_to_an_alert_and_its_review(camera, telegram, server):
+    address, data = server
+    # Not by a proxy, which this computer may need for other sites.
+    client = httpx.Client(base_url=f"{address}/api/v1", timeout=120, trust_env=False)
 
-        # Step 2: the camera watches for heat, which Cow Catcher does.
-        tasks = api.get("/setup/tasks").raise_for_status().json()
-        assert any(task["preset"] == "cow-catcher" for task in tasks)
-        api.put("/setup/tasks", json=[{"preset": "cow-catcher", "cameras": [barn]}]).raise_for_status()  # fmt: skip
-        [detector] = [item["id"] for item in api.get("/detectors").json()]
+    def ask(method: str, path: str, body=None):
+        answer = client.request(method, path, json=body)
+        assert answer.is_success, f"{method} {path}: {answer.text}"
+        return answer.json() if answer.content else None
 
-        # Step 3: Phone gets the alerts, connected by opening the pairing link in Telegram.
-        pairing = api.post("/telegram/pairings", json={"token": TOKEN}).raise_for_status().json()  # fmt: skip
-        telegram.start(TOKEN, parse_qs(urlparse(pairing["url"]).query)["start"][0])
-        state = until(
-            lambda: (
-                (answer := api.post(f"/telegram/pairings/{pairing['id']}/poll").json())[
-                    "state"
-                ]
-                == "matched"
-                and answer
-            ),
-            MINUTE,
-            "the pairing",
-        )
-        phone = {"name": "Phone", "token": TOKEN, "chat": state["chat"]["id"]}
-        api.post("/recipients", json={"recipient": phone, "detectors": [detector], "received": True}).raise_for_status()  # fmt: skip
+    def alert(chat: dict) -> dict | None:
+        sent = [each for each in telegram.messages if each["chat"] is chat]
+        return next((each for each in sent if "caption" in each), None)
 
-        # Monitoring starts; the first time, the model is downloaded and prepared.
-        api.post("/runtime/start").raise_for_status()
+    # A camera is saved once it gave a picture.
+    check = ask("POST", "/cameras/checks", {"source": camera})
+    barn = {"name": "Barn", "source": camera, "check": check["id"]}
+    barn = ask("POST", "/cameras", barn)["id"]
+    ask("PUT", "/tasks", [{"preset": "cow-catcher", "cameras": [barn]}])
+    [detector] = ask("GET", "/snapshot")["detectors"]
+    assert detector["cameras"].keys() == {barn}
 
-        # Barn group: the same bot, its chat typed in, quiet for the next hour.
-        api.post("/telegram/test", json={"token": TOKEN, "chat": str(GROUP)}).raise_for_status()  # fmt: skip
-        group = {
-            "name": "Barn group",
-            "token": TOKEN,
-            "chat": str(GROUP),
-            "quiet": {"start": clock(-60), "end": clock(60)},
-        }
-        api.post("/recipients", json={"recipient": group, "detectors": [detector], "received": True}).raise_for_status()  # fmt: skip
+    # The farmer opens the link in Telegram, and presses the button under the test message.
+    pairing = ask("POST", "/telegram/pairings", {"token": TOKEN})
+    telegram.write("/start " + pairing["url"].split("start=")[1])
 
-        # The clip shows a mounting every time it loops.
-        until(
-            lambda: telegram.alerts(PHONE) and telegram.alerts(GROUP),
-            15 * MINUTE,
-            "both alerts",
-            [server],
-        )
-    except BaseException:
-        calls = [{"method": method, "chat": payload.get("chat_id")} for method, _, payload in telegram.calls]  # fmt: skip
-        (reports / "telegram.json").write_text(json.dumps(calls, indent=2))
-        (reports / "runtime.json").write_text(api.get("/runtime").text)
-        raise
+    def step() -> dict:
+        return ask("POST", f"/telegram/pairings/{pairing['id']}/poll")
 
+    until(lambda: step()["step"] == "confirm", "test message")
+    telegram.press(telegram.messages[-1])
+    connected = until(lambda: (now := step())["step"] == "connected" and now, "chat")
+    assert connected["chat"] == {"id": str(FARMER["id"]), "name": "Farmer"}
+
+    def tell(name: str, chat: str, **more) -> None:
+        recipient = {"name": name, "token": TOKEN, "chat": chat, **more}
+        change = {"recipient": recipient, "received": True}
+        ask("POST", "/recipients", {**change, "detectors": [detector["id"]]})
+
+    tell("Phone", connected["chat"]["id"])
+    ask("POST", "/telegram/test", {"token": TOKEN, "chat": str(GROUP["id"])})
+    tell("Barn group", str(GROUP["id"]), quiet={"start": at(-60), "end": at(60)})
+
+    # The first time, the model is downloaded and prepared.
+    ask("POST", "/monitoring/start")
+    until(lambda: alert(FARMER) and alert(GROUP), "alert for both", 15 * 60)
+    for chat, silent in ((FARMER, "false"), (GROUP, "true")):
+        got = alert(chat)
+        assert (got["method"], got["video"]) == ("sendVideo", "video/mp4")
+        assert got["disable_notification"] == silent
+
+    telegram.press(alert(FARMER))
+    until(lambda: ask("GET", "/recordings?stage=approved")["items"], "review")
     settings = json.loads((data / "config.json").read_text())
-    recipients = settings["recipients"]
-    assert sorted(recipient["name"] for recipient in recipients.values()) == ["Barn group", "Phone"]  # fmt: skip
-    [cow_catcher] = settings["detectors"].values()
-    assert cow_catcher["preset"]["id"] == "cow-catcher"
-    assert len(cow_catcher["exporters"]["telegram"]) == 2
-    for chat, silent in ((PHONE, "false"), (GROUP, "true")):
-        method, alert = telegram.alerts(chat)[0]
-        assert method == "sendVideo"
-        assert alert["video"]["type"] == "video/mp4"
-        assert alert["disable_notification"] == silent
-        assert (
-            "review:" in alert["reply_markup"] and ":approved" in alert["reply_markup"]
-        )
+    assert {each["name"] for each in settings["recipients"].values()} == {
+        "Phone",
+        "Barn group",
+    }
+    ask("POST", "/monitoring/stop")

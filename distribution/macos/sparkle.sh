@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# Sparkle's release tools, for the feed of Macs that run 1.0 (updates.py publish_bridge).
+# Sparkle's release tools, for the list that Macs on version 1.0 read (updates.py).
 # Verify the pinned upstream archive.
 sdk=$1
 mkdir -p "$sdk"

@@ -16,6 +16,7 @@ import logging
 import os
 import socket
 import sys
+import threading
 from collections.abc import Generator
 from pathlib import Path
 
@@ -87,7 +88,26 @@ def noted(directory: Path, port: int) -> Generator[None]:
         file.unlink(missing_ok=True)
 
 
-def serve(data: Path | None, host: str = "0.0.0.0", port: int | None = None) -> int:
+def stop_when_told(server: uvicorn.Server) -> None:
+    """For the program that started this one: it stops when that says `quit` on
+    standard input, or goes away."""
+    loop = asyncio.get_running_loop()
+
+    def listen() -> None:
+        for line in sys.stdin:
+            if line.strip() == "quit":
+                break
+        loop.call_soon_threadsafe(setattr, server, "should_exit", True)
+
+    threading.Thread(target=listen, name="stdin", daemon=True).start()
+
+
+def serve(
+    data: Path | None,
+    host: str = "0.0.0.0",
+    port: int | None = None,
+    attached: bool = False,
+) -> int:
     packaged = bool(getattr(sys, "frozen", False))
     paths = Paths(data or data_directory(packaged))
     paths.data.mkdir(parents=True, exist_ok=True)
@@ -125,7 +145,10 @@ def serve(data: Path | None, host: str = "0.0.0.0", port: int | None = None) -> 
                         f"Pairing code for another device, for five minutes: {code}",
                         flush=True,
                     )
-                await uvicorn.Server(config).serve(sockets=[listening])
+                running = uvicorn.Server(config)
+                if attached:
+                    stop_when_told(running)
+                await running.serve(sockets=[listening])
 
     asyncio.run(run())
     return 0

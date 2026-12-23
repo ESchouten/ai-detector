@@ -1,4 +1,7 @@
-"""Boot the complete download with a local image; verify a real archived event."""
+"""Start the server of a build with a local image: it serves the app, starts the
+detector, which records a real event, and stops gracefully.
+
+Run as `python smoke.py PROGRAM...`, the program that is `aidetector`."""
 
 import json
 import os
@@ -17,27 +20,25 @@ def wait_for_setup(process: subprocess.Popen, url: str, deadline: float) -> None
     while (remaining := deadline - time.monotonic()) > 0:
         if process.poll() is not None:
             raise RuntimeError(
-                f"Application exited before setup was available (status {process.returncode})"
+                f"The server exited before it served the app (status {process.returncode})"
             )
         try:
             with urllib.request.urlopen(url, timeout=min(5, remaining)) as response:
-                assert b"AI Detector" in response.read(), (
-                    "Setup page content is missing"
-                )
+                assert b"AI Detector" in response.read(), "The app is missing"
             return
         except urllib.error.HTTPError as error:
             error.close()
         except (urllib.error.URLError, TimeoutError):
             pass
         time.sleep(min(0.2, max(0, deadline - time.monotonic())))
-    raise TimeoutError("Setup page never became available")
+    raise TimeoutError("The app was never served")
 
 
 def wait_for_detection(process: subprocess.Popen, data: Path, deadline: float) -> None:
     while (remaining := deadline - time.monotonic()) > 0:
         if process.poll() is not None:
             raise RuntimeError(
-                f"Application exited before creating a detection (status {process.returncode})"
+                f"The server exited before the detector recorded an event (status {process.returncode})"
             )
         events = list((data / "detections").glob("*/*/*/metadata.json"))
         if events:
@@ -45,31 +46,25 @@ def wait_for_detection(process: subprocess.Popen, data: Path, deadline: float) -
             assert events[0].with_name("best.jpg").stat().st_size > 0
             return
         time.sleep(min(0.2, remaining))
-    raise TimeoutError("Bundled detector did not create a detection")
+    raise TimeoutError("The detector recorded no event")
 
 
 def stop_application(process: subprocess.Popen, timeout: float = 40) -> None:
     if process.poll() is not None:
         raise RuntimeError(
-            f"Application exited before shutdown (status {process.returncode})"
+            f"The server exited before it was stopped (status {process.returncode})"
         )
     process.stdin.write(b"quit\n")
     process.stdin.flush()
     try:
         status = process.wait(timeout=timeout)
     except subprocess.TimeoutExpired as error:
-        raise TimeoutError("Application did not finish graceful shutdown") from error
+        raise TimeoutError("The server did not stop gracefully") from error
     if status != 0:
-        raise RuntimeError(f"Application shutdown failed (status {status})")
+        raise RuntimeError(f"The server stopped with status {status}")
 
 
-def smoke(folder: Path) -> None:
-    app = folder / "AI Detector.app"
-    launch = (
-        (app / "Contents/MacOS/ai-detector-web")
-        if app.exists()
-        else folder / ("ai-detector-web.exe" if os.name == "nt" else "AI Detector")
-    )
+def smoke(command: list[str]) -> None:
     with tempfile.TemporaryDirectory(prefix="ai-detector-bundle-") as temporary:
         data = Path(temporary)
         # A 16 x 16 uncompressed BMP needs no third-party image library.
@@ -99,17 +94,11 @@ def smoke(folder: Path) -> None:
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             port = listener.getsockname()[1]
-        env = {
-            **os.environ,
-            "AIDETECTOR_DATA_DIR": str(data),
-            "AIDETECTOR_DESKTOP_HOST": "1",
-            "OPEN_BROWSER": "false",
-            "HOST": "127.0.0.1",
-            "PORT": str(port),
-        }
-        with (data / "web.log").open("w+", encoding="utf-8") as log:
+        env = {**os.environ, "AIDETECTOR_DATA_DIR": str(data)}
+        with (data / "server.log").open("w+", encoding="utf-8") as log:
             process = subprocess.Popen(
-                [str(launch.resolve())],
+                [*command, "--serve", "--attached", "--host", "127.0.0.1"]
+                + ["--port", str(port)],
                 env=env,
                 stdin=subprocess.PIPE,
                 stdout=log,
@@ -117,11 +106,11 @@ def smoke(folder: Path) -> None:
             )
             try:
                 deadline = time.monotonic() + 90
-                wait_for_setup(process, f"http://127.0.0.1:{port}/setup", deadline)
+                wait_for_setup(process, f"http://127.0.0.1:{port}/", deadline)
                 wait_for_detection(process, data, deadline)
                 stop_application(process)
                 print(
-                    "Application payload smoke passed: setup, detector launch, image archive and graceful shutdown."
+                    "Smoke passed: the app served, the detector started, an event recorded and a graceful stop."
                 )
             finally:
                 if process.poll() is None:
@@ -133,4 +122,4 @@ def smoke(folder: Path) -> None:
 
 
 if __name__ == "__main__":
-    smoke(Path(sys.argv[1]))
+    smoke(sys.argv[1:])

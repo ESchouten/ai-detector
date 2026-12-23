@@ -8,6 +8,7 @@ that is not paired may only ask for access and pair.
 
 from __future__ import annotations
 
+import os
 import sys
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -60,9 +61,12 @@ ROUTERS = [
 
 
 def app_directory() -> Path | None:
-    """The app built for the browser: beside the program, or in the checkout."""
+    """The app built for the browser: `AIDETECTOR_APP`, beside the program, or in
+    the checkout."""
     root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[5]))
+    chosen = os.environ.get("AIDETECTOR_APP")
     for candidate in (
+        *([Path(chosen)] if chosen else []),
         root / "app-web",
         root
         / "app"

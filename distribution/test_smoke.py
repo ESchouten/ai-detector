@@ -47,7 +47,7 @@ class SmokeTest(unittest.TestCase):
             stdin=subprocess.PIPE,
         )
         try:
-            with self.assertRaisesRegex(TimeoutError, "graceful shutdown"):
+            with self.assertRaisesRegex(TimeoutError, "stop gracefully"):
                 stop_application(process, timeout=0.1)
         finally:
             cleanup_process(process)

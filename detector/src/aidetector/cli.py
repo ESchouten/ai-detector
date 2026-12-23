@@ -89,6 +89,11 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
         action="store_true",
         help="Serve the app, which starts and watches the detector (--data-dir, --host, --port)",
     )
+    parser.add_argument(
+        "--attached",
+        action="store_true",
+        help="With --serve: stop on `quit` on standard input, or when it closes",
+    )
     action.add_argument(
         "--test-vlm",
         type=Path,
@@ -128,7 +133,7 @@ def _tool(args: argparse.Namespace) -> int | None:
         from aidetector.server.main import serve
 
         data = args.data_dir.expanduser().resolve() if args.data_dir else None
-        return serve(data, args.host, args.port)
+        return serve(data, args.host, args.port, args.attached)
     if args.test_vlm is not None:
         from aidetector.adapters.vlm import run_check
 

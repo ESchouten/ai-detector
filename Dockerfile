@@ -2,29 +2,14 @@ ARG TARGETARCH
 # Update these digests deliberately after qualifying the upstream runtime.
 ARG ULTRALYTICS_TAG_AMD64=8.4.254@sha256:e3c1677dca09e3c13a046e4cad7905e8a95f4139d9e0ce6134b155501c9aaf4b
 
-# Multi-platform Node 26 base; update deliberately alongside container smoke checks.
-FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node
+# The app for the browser, which the server serves. It is the same on every platform, so it is
+# built once, on the building machine's own.
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630 AS app
 
-FROM node AS web
-
-WORKDIR /app/web
-
-COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
-RUN npm install --global "$(node -p 'require("./package.json").packageManager')" \
-    && pnpm install --frozen-lockfile
-
-COPY web .
-COPY config /app/config
-
-# As the desktop build does: name the version, and keep the bundled presets unless this is a release.
+WORKDIR /app/app
+COPY app .
 ARG REF_NAME=main
-RUN case "$REF_NAME" in v[0-9]*) preview=false version="${REF_NAME#v}" ;; *) preview=true version="$REF_NAME" ;; esac \
-    && printf "export const version = '%s';\nexport const preview = %s;\n" "$version" "$preview" > src/lib/version.ts
-
-# The build needs more memory than Node allows itself on a host with 8 GB.
-RUN pnpm exec svelte-kit sync \
-    && NODE_OPTIONS=--max-old-space-size=4096 pnpm build \
-    && pnpm prune --prod --ignore-scripts
+RUN AIDETECTOR_VERSION="$REF_NAME" ./gradlew --no-daemon --console=plain :composeApp:wasmJsBrowserDistribution
 
 FROM --platform=linux/amd64 ultralytics/ultralytics:${ULTRALYTICS_TAG_AMD64} AS runtime-amd64
 
@@ -95,22 +80,19 @@ RUN printf 'TYPE = "cuda"\nREF_NAME = "%s"\n' "$REF_NAME" > src/aidetector/versi
         ln -s "$(command -v aidetector)" /app/aidetector; \
     fi
 
-# The web application, which starts the detector and keeps it running. Node may listen on
-# port 80 without being root, also when the container shares the host's network. It needs
-# libatomic, which the ARM64 base lacks.
-COPY --from=node /usr/local/bin/node /usr/local/bin/node
+# The server, which serves the app and starts the detector and keeps it running. Python may
+# listen on port 80 without being root, also when the container shares the host's network.
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends libatomic1 libcap2-bin \
+    && apt-get install --yes --no-install-recommends libcap2-bin \
     && rm -rf /var/lib/apt/lists/* \
-    && setcap cap_net_bind_service=+ep /usr/local/bin/node
-COPY --from=web --chown=nonroot:nonroot /app/web/build /app/build
-COPY --from=web --chown=nonroot:nonroot /app/web/package.json /app/web/node-server.mjs /app/
-COPY --from=web --chown=nonroot:nonroot /app/web/node_modules /app/node_modules
+    && setcap cap_net_bind_service=+ep "$(readlink -f "$(command -v python3)")"
+COPY --from=app --chown=nonroot:nonroot /app/app/composeApp/build/dist/wasmJs/productionExecutable /app/app-web
+COPY --chown=nonroot:nonroot config /app/config
 
-ENV NODE_ENV=production
-ENV HOST=0.0.0.0
+# PORT as the container has always read it; the Compose example sets 80.
 ENV PORT=3000
 ENV AIDETECTOR_EXECUTABLE=/app/aidetector
+ENV AIDETECTOR_APP=/app/app-web AIDETECTOR_BUNDLED_PRESETS=/app/config
 
 RUN mkdir -p /data && chown nonroot:nonroot /app /data
 
@@ -120,4 +102,4 @@ WORKDIR /data
 
 EXPOSE 3000
 
-CMD ["node", "/app/node-server.mjs"]
+CMD ["sh", "-c", "exec aidetector --serve --port \"$PORT\""]

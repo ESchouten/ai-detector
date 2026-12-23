@@ -127,11 +127,17 @@ def _config(saved: Any) -> Json:
         isinstance(d, dict) for d in detectors
     ):
         raise Problem("invalid_old_settings", file="config.json", places="detectors")
-    for detector in detectors:
+    for index, detector in enumerate(detectors):
         detection = detector.get("detection")
         if not isinstance(detection, dict):
             raise Problem(
-                "invalid_old_settings", file="config.json", places="detectors.detection"
+                "invalid_old_settings", file="config.json", places=f"detectors.{index}.detection"
+            )
+        if not all(isinstance(source, str) for source in _listed(detection.get("source"))):
+            raise Problem(
+                "invalid_old_settings",
+                file="config.json",
+                places=f"detectors.{index}.detection.source",
             )
     return config
 
@@ -241,7 +247,7 @@ def from_version_1_0(config: Any, app: Any) -> Json:
                         "id": preset,
                         "version": version,
                         "auto_update": about.autoUpdate is not False,
-                        "mode": _filled(about.mode),
+                        **({"mode": mode} if (mode := _filled(about.mode)) else {}),
                     }
                 }
                 if preset and version

@@ -178,7 +178,7 @@ class BuildTest(unittest.TestCase):
     def test_relative_build_paths_keep_the_callers_directory(self):
         detector = self.root / "frozen detector"
         detector.mkdir()
-        (detector / "aidetector").touch()
+        build.detector_program(detector).touch()
         with (
             chdir(self.root),
             patch.object(build, "native_platform", return_value="linux-x64"),

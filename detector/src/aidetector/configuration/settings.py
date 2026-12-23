@@ -100,12 +100,12 @@ class OnnxConfig(ConfigModel):
 
 
 class Config(ConfigModel):
-    """All that a person sets. What only the web application uses, such as names
+    """All that a person sets. What only the server and the app use, such as names
     and presets, is here too, so that nothing has to be kept in step."""
 
     schema_url: str | None = Field(default=None, alias="$schema")
     language: NonEmptyString | None = Field(
-        default=None, description="Language of the web application, such as nl."
+        default=None, description="Language of the app and the alerts, such as nl."
     )
     cameras: dict[Id, CameraConfig] = Field(
         description="Every camera by its ID, whether or not a detector watches it.",
@@ -128,7 +128,7 @@ class Config(ConfigModel):
     providers: ProvidersConfig = Field(
         default_factory=ProvidersConfig,
         description="What else knows the individuals, such as who is at the "
-        "places marked on a camera (`exits`). It takes the web application.",
+        "places marked on a camera (`exits`). It takes the server.",
     )
     individuals: dict[Id, IndividualsConfig] = Field(
         default_factory=dict,
@@ -145,7 +145,7 @@ class Config(ConfigModel):
     def present_form(cls, value: object) -> object:
         if isinstance(value, dict) and isinstance(value.get("detectors"), list):
             raise ValueError(
-                "These settings have the form of version 1.0. The web application "
+                "These settings have the form of version 1.0. The server "
                 "converts them when it starts; MIGRATION.md tells how to by hand"
             )
         return value

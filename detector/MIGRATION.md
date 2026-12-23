@@ -51,6 +51,14 @@ becomes:
 
 A camera's ID is what its recordings are kept under. Those of version 1.0 carry the first 12 characters of the SHA-256 of its address, as in `metadata.json`: use them as the ID to keep the recordings with the camera.
 
+## The app of version 1.0
+
+The web app of version 1.0 is replaced by an app for the computer, the browser and phones, with its server in the detector, `aidetector --serve`. An installed application updates to it by itself and keeps its settings, recordings and sign-in preference. What needs doing:
+
+- **Ubuntu**: the app is found at port 8080 instead of 80, so `http://<computer>:8080`. A bookmark or a phone's home-screen link to the old address needs the new one. Why is in the [distribution guide](../distribution/README.md#port-80-on-linux).
+- **Docker**: the image holds no Node any more. `PORT` is read as before. A Compose file that runs its own `command` or `entrypoint` runs `aidetector --serve --port "$PORT"` instead of `node /app/node-server.mjs`.
+- **From source**: the server's packages are the extra `server`, so `uv sync --extra default --extra server`; a detector that runs without the server needs only an inference extra.
+
 ## AI services
 
 An AI model is asked directly instead of through LiteLLM. Google's Gemini and every service that takes chat completions as OpenAI does go on working; the [detector guide](README.md#verification) names them. One that LiteLLM translated for, such as `anthropic/`, `azure/`, `bedrock/` or `vertex_ai/`, does not: use its model through OpenRouter, or give the `url` at which the service takes chat completions.
@@ -63,7 +71,7 @@ The NVIDIA driver has to be of branch 580 or newer. With an older one monitoring
 
 - Recordings stay where they were, `detections/<category>/<stage>/<timestamp>/`, with the same files. `metadata.json` also names the `detector` and, when individuals are followed, the `individuals`.
 - A webhook carries everything that `metadata.json` says. The fields it had in version 1.0 are still there under the same names; `crop` is the picture, as before.
-- `--managed` takes the place of `--control-stdin`, `--status-json` and `--live-preview`: the detector and the program that started it exchange [messages](ARCHITECTURE.md#the-connection-with-the-application) over its output and input. The folder `live/` is no longer used and can be deleted.
+- `--managed` takes the place of `--control-stdin`, `--status-json` and `--live-preview`: the detector and the program that started it exchange [messages](ARCHITECTURE.md#the-connection-with-the-server) over its output and input. The folder `live/` is no longer used and can be deleted.
 
 ## Identities of test versions
 

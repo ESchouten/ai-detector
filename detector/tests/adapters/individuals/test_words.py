@@ -71,7 +71,7 @@ def test_a_track_that_leaves_a_robot_has_the_name_and_its_pictures_are_kept(tmp_
     assert (name, kept.track, kept.crops) == ("412", 1, 2)
     assert sighting != live.sighting
     assert register.known(latest=True).colour.gallery.names == ("412",)
-    # And the web application reads that the one let out got her name.
+    # And the server reads that the one let out got her name.
     assert content(register, "places.json")["places"] == {
         SOURCE: {"Robot 1": {"left": 1, "named": 1}}
     }

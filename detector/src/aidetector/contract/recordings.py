@@ -43,7 +43,7 @@ class IndividualMetadata(Shape):
 
 
 class ManualReview(Shape):
-    """A person's verdict on the event, which the web application adds to its
+    """A person's verdict on the event, which the server adds to its
     metadata.json."""
 
     validated: bool

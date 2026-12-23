@@ -1,5 +1,5 @@
 """What is remembered of one kind of individual, in a folder that is shared with
-the web application (see `contract/individuals.py`): its sightings, what each is
+the server (see `contract/individuals.py`): its sightings, what each is
 called, and what tracks are compared with."""
 
 from __future__ import annotations

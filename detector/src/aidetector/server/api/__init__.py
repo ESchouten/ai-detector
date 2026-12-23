@@ -1,4 +1,4 @@
-"""The web application: the API under /api/v1, one module for each part of
+"""The server's API, for the app: under /api/v1, one module for each part of
 the app, and the app built for the browser at /.
 
 The API speaks in codes: a `Problem` answers as `{"code": ..., "params": {...}}`,

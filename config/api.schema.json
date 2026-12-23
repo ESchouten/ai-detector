@@ -5061,7 +5061,7 @@
           "reviewed_at"
         ],
         "title": "ManualReview",
-        "description": "A person's verdict on the event, which the web application adds to its\nmetadata.json."
+        "description": "A person's verdict on the event, which the server adds to its\nmetadata.json."
       },
       "MapCamera": {
         "properties": {

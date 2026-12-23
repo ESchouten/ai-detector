@@ -1,5 +1,5 @@
 """What is written down of how the following goes, in the folder of a kind of
-individual: for the web application to show, and for the next run to go on
+individual: for the app to show, and for the next run to go on
 with."""
 
 from __future__ import annotations
@@ -122,7 +122,7 @@ class Notes:
         ]
 
     def keep_map(self, drawn: FloorMap, picture: Pixels) -> None:
-        """Keep a map for the web application to show, instead of any other
+        """Keep a map for the app to show, instead of any other
         with one of its cameras."""
         name = min(drawn.cameras)
         others = {

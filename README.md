@@ -1,6 +1,6 @@
 # AI Detector
 
-AI Detector watches your cameras on your own computer, records what a detector recognises, and shows it in your browser. Alerts on your phone, as a Telegram message or a loud alarm, and a second check by an AI model are optional. Nothing runs on a server of ours.
+AI Detector watches your cameras on your own computer, records what a detector recognises, and shows it in its app, on that computer and in any browser on your network. Alerts on your phone, as a Telegram message or a loud alarm, and a second check by an AI model are optional. Nothing runs on a server of ours.
 
 ## Install
 
@@ -16,19 +16,19 @@ The downloads are not signed with an Apple or Windows publisher certificate, so 
 
 ## Set up
 
-Open **AI Detector**. Setup opens in your browser, in English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Russian, Ukrainian, Turkish or Chinese. If no browser opens, go to [localhost](http://localhost/).
+Open **AI Detector**. Setup opens in its window, in English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Russian, Ukrainian, Turkish or Chinese.
 
 1. **Cameras.** The cameras found on your network are already ticked; a camera that needs its own login asks for it. Or paste an RTSP address. Check each picture and give the cameras a name.
 2. **Detection.** Tick for each camera what it should watch for, such as heat or calving. **Detect something else** offers every preset with its settings.
 3. **Start.** Choose who gets the alerts. **Start monitoring** opens Cameras once they are really being analysed.
 
-Monitoring keeps running when you close the browser. While it is on, the Windows and Mac applications keep the computer from going to sleep by itself. Closing a laptop's lid still puts it to sleep, and so can a Windows laptop running on its battery; on Linux, switch automatic suspend off yourself. The [application guide](web/README.md) describes everything after setup.
+Monitoring keeps running when you close the window: AI Detector stays in the tray or menu bar. While it is on, the Windows and Mac applications keep the computer from going to sleep by itself. Closing a laptop's lid still puts it to sleep, and so can a Windows laptop running on its battery; on Linux, switch automatic suspend off yourself. The [app guide](app/README.md) describes everything after setup.
 
 ## Good to know
 
-- **Other devices.** Phones and computers on the same network open `http://aidetector.local/` or `http://<computer-IP>/` and connect with the code under **Settings → Devices**. If another program on the computer already uses that address, the application moves to the same address ending in `:8080`, or the next number up, and keeps it. The QR code under **Settings → Devices** always opens the right one. A phone can keep the application on its home screen. The connection is not encrypted, so use a network you trust.
-- **Starting at login.** Windows asks at first launch, macOS has **Open at login** in the menu-bar menu, and the Ubuntu package adds a login entry.
-- **Updates.** Mac and Windows have **Check for Updates** in the AI Detector menu; Linux upgrades by installing the new package. A detector made from a preset gets newer models by itself.
+- **Other devices.** A browser on the same network opens `http://aidetector.local/` or `http://<computer-IP>/`, and pairs once with the code under **Settings → Phones and computers**, which also shows the address. If another program on the computer already uses port 80, the server moves to `:8080`, or the next number up, and keeps it; on Ubuntu it always does. The connection is not encrypted, so use a network you trust.
+- **Starting at sign-in.** AI Detector opens at sign-in, in the tray or menu bar; **Settings → This computer** turns that off.
+- **Updates.** On Mac and Windows, **Settings → This computer** looks for updates, and AI Detector also does so itself twice a day; Ubuntu updates it with the system's other software. A detector made from a preset gets newer models by itself.
 - **Your data.** Settings, models and recordings live outside the program, and uninstalling leaves them in place. Back up the whole folder:
   - Windows: `%LOCALAPPDATA%\AI Detector`
   - macOS: `~/Library/Application Support/AI Detector`
@@ -38,7 +38,7 @@ Monitoring keeps running when you close the browser. While it is on, the Windows
 
 ## Docker
 
-One image, `ghcr.io/eschouten/ai-detector`, holds the web application and the detector it starts and supervises, as the desktop application does. The [example Compose file](example/compose.yml) runs it on a Linux PC with an NVIDIA GPU and the NVIDIA Container Toolkit, or on a Jetson Orin or Thor with JetPack 7.2:
+One image, `ghcr.io/eschouten/ai-detector`, holds the detector, its server, which starts and watches it as on a desktop, and the app for browsers. The [example Compose file](example/compose.yml) runs it on a Linux PC with an NVIDIA GPU and the NVIDIA Container Toolkit, or on a Jetson Orin or Thor with JetPack 7.2:
 
 ```sh
 cd example
@@ -61,9 +61,9 @@ Detection then runs from boot, also before anyone signs in. Keep `http://localho
 
 | You want to | Read |
 | --- | --- |
-| Use the application after setup | [web/README.md](web/README.md) |
+| Use the app after setup | [app/README.md](app/README.md) |
 | Run or configure the detector by itself | [detector/README.md](detector/README.md) |
 | Write or publish a preset | [config/README.md](config/README.md) |
 | See how the parts fit together | [CONTRIBUTING.md](CONTRIBUTING.md#how-the-parts-connect) |
-| Change the code | [CONTRIBUTING.md](CONTRIBUTING.md), then the [web](web/ARCHITECTURE.md) and [detector](detector/ARCHITECTURE.md) architecture |
+| Change the code | [CONTRIBUTING.md](CONTRIBUTING.md), then the [app](app/ARCHITECTURE.md) and [detector](detector/ARCHITECTURE.md) architecture |
 | Build installers or release | [distribution/README.md](distribution/README.md) |

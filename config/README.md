@@ -6,18 +6,17 @@ Settings live in the application's data folder, outside the installed program. T
 
 | File or folder | Holds | Owner |
 | --- | --- | --- |
-| `config.json` | Everything a person sets, for both programs | Python [configuration models](../detector/src/aidetector/configuration/); the web application validates with their generated schema and is the only one that writes it |
-| `app.json` | What the web application notes about this computer: whether monitoring is on, the devices that may connect, its port and the outages it told about | Web [installation notes](../web/src/lib/server/installation-notes.ts) |
-| `presets/` | Optional presets of this installation: detector files in it, [identity](#identity-presets) files in `presets/identity/` | Web [preset files](../web/src/lib/server/configuration/preset-files.ts) |
+| `config.json` | Everything a person sets, for both programs | Python [configuration models](../detector/src/aidetector/configuration/); the server validates with them and is the only one that writes it |
+| `app.json` | What the server notes about this computer: whether monitoring is on, the devices that may connect, its port and the outages it told about | The server's [notes](../detector/src/aidetector/server/notes.py) |
+| `presets/` | Optional presets of this installation: detector files in it, [identity](#identity-presets) files in `presets/identity/` | The server's [presets](../detector/src/aidetector/server/settings/presets.py) |
 
-`config.schema.json` in this folder is generated from those models, and `contract.schema.json` from the [contract](../detector/src/aidetector/contract/__init__.py): the other files and messages that the detector and the web application share. Change the Python models, then from the repository root:
+Three schemas in this folder are generated: `config.schema.json` from those models, `contract.schema.json` from the [contract](../detector/src/aidetector/contract/__init__.py), the other files and messages that the server and the detector share, and `api.schema.json`, the server's API, from its routes. Change the Python models or routes, then from the repository root:
 
 ```sh
 uv run --project detector --no-sync generate-schema --output-directory config
-pnpm --dir web schema:generate
 ```
 
-Add `--check` to the first command, or run `pnpm --dir web schema:check`, to verify without writing; CI runs both checks. The web application never keeps a second definition of either.
+Add `--check` to verify without writing; CI runs it. The [app's types](../app/ARCHITECTURE.md#the-apis-types) are checked against `api.schema.json`.
 
 ## How `config.json` is laid out
 
@@ -33,7 +32,7 @@ Everything is told once, under an ID, and used by that ID:
 | `individuals` | How the individuals of each kind are told apart, under the kind's ID, such as `cow` | |
 | `providers` | The systems that know individuals, such as Agrigate | |
 
-An ID is up to 32 lowercase letters, digits and dashes. The web application makes them up; any word will do when you write the file yourself. A camera's recordings and names are kept under its ID, so keep the ID when its address changes. The detector refuses a file that uses an ID it does not hold, and one with the same address twice.
+An ID is up to 32 lowercase letters, digits and dashes. The app makes them up; any word will do when you write the file yourself. A camera's recordings and names are kept under its ID, so keep the ID when its address changes. The detector refuses a file that uses an ID it does not hold, and one with the same address twice.
 
 Settings saved by version 1.0, in `config.json` and `app.json`, are converted when the application first starts. The files as they were stay beside them, ending in `.version-1.0`. Without the application, [convert them by hand](../detector/MIGRATION.md#settings-of-version-10).
 

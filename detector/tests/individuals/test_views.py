@@ -56,7 +56,7 @@ def straight_on(view, seed=0, junk=0.4):
 
 
 def test_a_place_is_where_the_picture_shows_it():
-    """The web application puts them on the map with the same sums: see
+    """The server puts them on the map with the same sums: see
     `barn-map.test.ts`."""
     view = camera(focal=1.2, bend=0.8, tilt=30, roll=10, height=3, x=2, y=5, turn=40)
     points = np.array([[0.0, 0.0], [0.5, 0.3], [-0.6, -0.1]])

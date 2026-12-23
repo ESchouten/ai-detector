@@ -196,9 +196,7 @@ def run_detectors(
                 for future in as_completed(futures):
                     future.result()
                     if future is stop_future:
-                        logger.info(
-                            "Shutdown requested by launcher; draining accepted events"
-                        )
+                        logger.info("Shutdown requested; draining accepted events")
                         break
                     pending_detectors.discard(future)
                     if not pending_detectors:

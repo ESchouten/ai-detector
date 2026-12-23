@@ -544,7 +544,7 @@
     },
     "ExitsFile": {
       "additionalProperties": false,
-      "description": "exits.json: per camera and place, how far finding its exit is.\nThe web application takes one out to have it found again.",
+      "description": "exits.json: per camera and place, how far finding its exit is.\nThe server takes one out to have it found again.",
       "properties": {
         "version": {
           "const": 1,
@@ -1256,7 +1256,7 @@
     },
     "ManualReview": {
       "additionalProperties": false,
-      "description": "A person's verdict on the event, which the web application adds to its\nmetadata.json.",
+      "description": "A person's verdict on the event, which the server adds to its\nmetadata.json.",
       "properties": {
         "validated": {
           "title": "Validated",
@@ -1970,7 +1970,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "What the detector and the web application tell each other.",
+  "description": "What the detector and the server tell each other.",
   "properties": {
     "recording": {
       "$ref": "#/$defs/EventMetadata"

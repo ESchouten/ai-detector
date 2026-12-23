@@ -1,4 +1,4 @@
-"""Draw detections and names on a picture as the web application shows them live.
+"""Draw detections and names on a picture as the app shows them live.
 
 OpenCV draws the lines; Pillow draws what holds text, once per text and size,
 with the Inter font that comes with the detector, so the letters of a name
@@ -22,7 +22,7 @@ Colour = tuple[int, int, int]
 _FONT = Path(__file__).with_name("Inter-SemiBold.ttf")
 # Text is drawn this many times too large and shrunk, for smooth edges.
 _SMOOTH = 4
-# Red, green and blue, as the web application's style sheet names them.
+# Red, green and blue, as the app names them.
 BOX = (228, 104, 38)
 WHITE = (255, 255, 255)
 INK = (23, 23, 23)

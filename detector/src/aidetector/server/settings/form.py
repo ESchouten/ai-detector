@@ -178,7 +178,7 @@ def detector_settings(detector: Json) -> Json:
 
 def _js(value: Any) -> str:
     """JSON as a browser writes it, keys in order: versions made by version
-    1.0 and the web application stay the same here."""
+    1.0 and its web application stay the same here."""
     if isinstance(value, dict):
         return (
             "{"

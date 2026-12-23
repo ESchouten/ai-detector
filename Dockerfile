@@ -6,6 +6,10 @@ ARG ULTRALYTICS_TAG_AMD64=8.4.243@sha256:09bcbac01b9ca0a9d91c22dab76c8fd6b1d60fb
 # built once, on the building machine's own.
 FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630 AS app
 
+# The Node that Kotlin builds the browser app with needs libatomic, which this image lacks.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends libatomic1 \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app/app
 COPY app .
 ARG REF_NAME=main

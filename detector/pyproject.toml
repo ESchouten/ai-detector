@@ -17,6 +17,15 @@ dependencies = [
     "requests>=2.32",
     "ultralytics>=8.4.254,<9",
     "lap>=0.5.12",
+    # The server: `aidetector serve`.
+    "fastapi>=0.168.4",
+    "uvicorn>=0.58",
+    "websockets>=17.4",
+    "httpx>=0.29",
+    "python-multipart>=0.0.37",
+    "zeroconf>=0.154.1",
+    "onvif-zeep-async>=4.3",
+    "wsdiscovery>=2.1.2",
 ]
 
 [project.optional-dependencies]

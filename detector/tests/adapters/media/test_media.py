@@ -78,7 +78,7 @@ def test_crop_union_and_plot_preserve_the_original_pixels():
         ("cow", 0.934, True),
         ("Ярославна", 0.9, True),
         (None, 0.9, False),
-        ("cow", None, False),
+        ("cow", None, True),
     ],
 )
 def test_a_box_is_drawn_in_its_colour_joined_to_what_it_holds(
@@ -96,7 +96,7 @@ def test_a_box_is_drawn_in_its_colour_joined_to_what_it_holds(
     assert len(coloured(rendered[:, :9], BOX)) == 0
     assert len(coloured(rendered[30:50, 9:12], BOX)) == 60
     assert np.any(rendered[30:50, 8]) and np.any(rendered[30:50, 12])
-    # Only what the detector both named and scored has a label, under the box.
+    # Only what the detector named has a label, under the box.
     assert bool(np.any(rendered[63:])) == labelled
     assert not np.any(rendered[:18])
 
@@ -325,6 +325,54 @@ def test_video_boxes_move_between_evaluated_frames(monkeypatch):
         [(13, 23, "cow"), (100, 110, "calf")],
         [(40, 50, "cow"), (100, 110, "calf")],
         [],
+    ]
+
+
+def test_video_bridges_a_short_gap_with_the_object_in_the_same_place(monkeypatch):
+    drawn = []
+
+    def record(observation, *, plot_boxes, **_options):
+        drawn.append([(box.x1, box.label, box.confidence) for box in plot_boxes])
+        return observation.image
+
+    monkeypatch.setattr("aidetector.adapters.media.video.crop_observation", record)
+    started = datetime(2026, 1, 1)
+    here = BoundingBox(0, 0, 10, 10, "cow", 0.9)
+    near = BoundingBox(4, 0, 14, 10, "cow", 0.8)
+    away = BoundingBox(40, 0, 50, 10, "cow", 0.8)
+
+    def frame(seconds, *boxes):
+        return Observation(
+            started + timedelta(seconds=seconds),
+            np.zeros((20, 160, 3), dtype=np.uint8),
+            {"cow": 0.9} if boxes else {},
+            boxes=boxes,
+        )
+
+    # A gap of a second in the same place shows the box without a score; a
+    # longer one, or one after which the cow is elsewhere, shows none.
+    encode_video(
+        (
+            frame(0, here),
+            frame(0.5),
+            frame(1, near),
+            frame(1.5),
+            frame(3, near),
+            frame(3.5),
+            frame(4, away),
+        ),
+        width=None,
+        crf=28,
+        padding=0,
+    )
+    assert drawn == [
+        [(0, "cow", 0.9)],
+        [(2, "cow", None)],
+        [(4, "cow", 0.8)],
+        [],
+        [(4, "cow", 0.8)],
+        [],
+        [(40, "cow", 0.8)],
     ]
 
 

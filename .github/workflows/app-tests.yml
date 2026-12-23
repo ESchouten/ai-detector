@@ -44,6 +44,14 @@ jobs:
       - name: The app for browsers
         if: runner.os == 'Linux'
         run: ./gradlew --no-daemon --console=plain :composeApp:wasmJsBrowserDistribution
+      - name: The Android app
+        # GitHub's Ubuntu runners have an Android SDK (ANDROID_HOME), which includes :androidApp.
+        if: runner.os == 'Linux'
+        run: ./gradlew --no-daemon --console=plain :androidApp:assembleDebug
+      - name: The iPhone app's Kotlin
+        # Compiled here without linking, which only a Mac does (Xcode, iosApp).
+        if: runner.os == 'Linux'
+        run: ./gradlew --no-daemon --console=plain -Pkotlin.native.enableKlibsCrossCompilation=true :composeApp:compileKotlinIosArm64
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7

@@ -26,14 +26,18 @@ for scale in [1, 2] {
                width: 660 * scale, height: 420 * scale)
 }
 
-// What a phone's home screen and an installed web app show; served with the app for browsers.
-for (source, name, size) in [
-    ("favicon.svg", "icon-192.png", 192),
-    ("favicon.svg", "icon-512.png", 512),
-    ("home-screen-icon.svg", "icon-maskable-512.png", 512),
-    ("home-screen-icon.svg", "apple-touch-icon.png", 180),
+// What a phone's home screen and an installed web app show: served with the app for browsers,
+// and the icons of the Android and iPhone apps.
+let web = "../src/wasmJsMain/resources/"
+for (source, output, size) in [
+    ("favicon.svg", web + "icon-192.png", 192),
+    ("favicon.svg", web + "icon-512.png", 512),
+    ("home-screen-icon.svg", web + "icon-maskable-512.png", 512),
+    ("home-screen-icon.svg", web + "apple-touch-icon.png", 180),
+    ("home-screen-icon.svg", "../../androidApp/src/main/res/drawable-nodpi/icon_maskable.png", 512),
+    ("home-screen-icon.svg", "../../iosApp/App/Assets.xcassets/AppIcon.appiconset/icon-1024.png", 1024),
 ] {
-    try render(source, to: assets.appendingPathComponent("../src/wasmJsMain/resources/\(name)"), width: size, height: size)
+    try render(source, to: assets.appendingPathComponent(output), width: size, height: size)
 }
 
 let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

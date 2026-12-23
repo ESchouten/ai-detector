@@ -8,3 +8,4 @@ local.properties
 kotlin-js-store/
 # made by xcodegen (project.yml)
 iosApp/*.xcodeproj/
+iosApp/App/Info.plist

@@ -19,5 +19,7 @@ buildscript {
 
 // The version of the release it is built for (AIDETECTOR_VERSION, as the detector's), else a development build.
 extra["appVersion"] = providers.environmentVariable("AIDETECTOR_VERSION").orElse("0.0.0").get().removePrefix("v")
+// One numbering across releases and previews (AIDETECTOR_BUILD_VERSION, <run>.0.0), as the desktop's.
+extra["appBuild"] = providers.environmentVariable("AIDETECTOR_BUILD_VERSION").orElse("1.0.0").get().substringBefore(".").toInt()
 extra["androidCompileSdk"] = 37
 extra["androidMinSdk"] = 26

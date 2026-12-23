@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import { resolve } from '$app/paths';
+	import type { LiveBox } from '$lib/generated/contract.js';
 	import { CameraPictures } from '$lib/camera-pictures';
 	const pictures = new CameraPictures(() => resolve('/cameras/pictures'));
 </script>
@@ -8,7 +9,6 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import CameraDetections from './camera-detections.svelte';
-	import type { DetectionBox } from '$lib/live-preview';
 	let {
 		id,
 		label,
@@ -26,9 +26,9 @@
 		/** Replaces the camera name along the bottom of the picture. */
 		caption?: Snippet;
 		/** Makes detection boxes with an identity buttons, for naming who they are. */
-		onselect?: (box: DetectionBox) => void;
+		onselect?: (box: LiveBox) => void;
 		/** Makes only the name pills buttons, where a tap on the picture itself does something else. */
-		onpill?: (box: DetectionBox) => void;
+		onpill?: (box: LiveBox) => void;
 		/** The sighting being named; its outline stands out. */
 		selected?: string;
 		/** Drawn over the picture, given its size in pixels. */

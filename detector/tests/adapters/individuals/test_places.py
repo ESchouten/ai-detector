@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 from aidetector import following
 from aidetector.adapters.individuals.places import ProviderPlace
-from aidetector.adapters.individuals.records import Finding
 from aidetector.configuration import DepartureConfig, IndividualsConfig
+from aidetector.contract.individuals import Finding
 from tests.support.individuals import cow
 
 START = datetime(2026, 10, 1, 12, 0, 0)

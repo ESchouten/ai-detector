@@ -5,7 +5,6 @@ import { LOCALES } from './locales.ts';
 // Validation messages are functions so each is written in the language of the request that
 // fails, not fixed in whichever language was current when this module loaded.
 
-export type { EventMetadata as Metadata } from './generated/metadata.js';
 export type { TelegramConfig, VLMConfig } from './generated/config.js';
 
 export const STAGES = ['approved', 'rejected', 'unvalidated'] as const;

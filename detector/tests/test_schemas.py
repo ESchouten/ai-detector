@@ -143,25 +143,24 @@ def test_schema_rejects_disk_paths_that_break_archive_discovery(directory):
         )
 
 
-def test_schema_describes_real_event_metadata_and_accepts_existing_records():
-    schema = schemas()["metadata.schema.json"]
+def test_contract_describes_real_event_metadata_and_accepts_existing_records():
+    schema = schemas()["contract.schema.json"]
     Draft202012Validator.check_schema(schema)
-    validator = Draft202012Validator(schema)
-    validator.validate(
-        {
-            "timestamp": "2026-01-01T12-00-00",
-            "validated": True,
-            "confidence": 0.9,
-            "confidences": {"cow": 0.9},
-            "detections": 3,
-            "start": "2026-01-01T12:00:00",
-            "end": "2026-01-01T12:00:01",
-            "duration": 1,
-            "crop": {"x1": 10, "y1": 10, "x2": 40, "y2": 40},
-        }
-    )
+    validator = Draft202012Validator(schema | {"required": []})
+    recording = {
+        "timestamp": "2026-01-01T12-00-00",
+        "validated": True,
+        "confidence": 0.9,
+        "confidences": {"cow": 0.9},
+        "detections": 3,
+        "start": "2026-01-01T12:00:00",
+        "end": "2026-01-01T12:00:01",
+        "duration": 1,
+        "crop": {"x1": 10, "y1": 10, "x2": 40, "y2": 40},
+    }
+    validator.validate({"recording": recording})
     with pytest.raises(ValidationError):
-        validator.validate({"unrelated_provider_metadata": "value"})
+        validator.validate({"recording": {"unrelated_provider_metadata": "value"}})
 
 
 def test_committed_schemas_match_their_authoritative_python_models():

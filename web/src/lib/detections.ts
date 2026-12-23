@@ -1,4 +1,5 @@
-import type { Configuration, Metadata, Stage } from './schema.ts';
+import type { DinoReview, EventMetadata, ManualReview } from './generated/contract.js';
+import type { Configuration, Stage } from './schema.ts';
 import { STAGES } from './schema.ts';
 import * as v from 'valibot';
 import { individualNameInput } from './individuals.ts';
@@ -50,13 +51,6 @@ export const recordingExportInput = v.pipe(
 
 export type RecordingExportFilter = v.InferOutput<typeof recordingExportInput>;
 
-export const manualReviewSchema = v.object({
-	validated: v.boolean(),
-	source: v.picklist(['web', 'telegram']),
-	reviewed_at: v.pipe(v.string(), v.isoTimestamp())
-});
-export type ManualReview = v.InferOutput<typeof manualReviewSchema>;
-
 export function reviewedStage(archiveStage: Stage, review: ManualReview | null): Stage {
 	return review ? (review.validated ? 'approved' : 'rejected') : archiveStage;
 }
@@ -88,11 +82,10 @@ export function recordingPresets({ config, app }: Configuration): Record<string,
 }
 
 /** Manual review overrides classification; media keeps its original archive location. */
-export interface Detection extends Metadata {
+export interface Detection extends EventMetadata {
 	type: string;
 	stage: Stage;
 	archiveStage: Stage;
-	review: ManualReview | null;
 }
 
 export interface DetectionPage {
@@ -124,8 +117,8 @@ interface Verdict {
 
 type VerdictInput = Pick<
 	Detection,
-	'stage' | 'review' | 'validation_error' | 'validated' | 'archiveStage' | 'dino'
->;
+	'stage' | 'review' | 'validation_error' | 'validated' | 'archiveStage'
+> & { dino: Pick<DinoReview, 'filtered'> | null };
 
 function rejectionSource(entry: VerdictInput): string | undefined {
 	if (entry.stage !== 'rejected' || entry.archiveStage !== 'rejected' || entry.validated !== false)

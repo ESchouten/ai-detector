@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { LiveBox } from '../src/lib/generated/contract.js';
 import { Facings, onMap, whereabouts, type BarnMap, type Point } from '../src/lib/barn-map.ts';
-import type { CameraOverlayFrame, DetectionBox } from '../src/lib/live-preview.ts';
+import type { CameraOverlayFrame } from '../src/lib/live-preview.ts';
 
 const degrees = (angle: number) => (angle * Math.PI) / 180;
 const image = { width: 1000, height: 600 };
@@ -29,7 +30,7 @@ const map: BarnMap = {
 	]
 };
 
-function box(trackId: number, x: number, y: number, name?: string | null): DetectionBox {
+function box(trackId: number, x: number, y: number, name?: string | null): LiveBox {
 	const identity = name === undefined ? null : { sighting: 'a'.repeat(32), name, candidates: [] };
 	const outline: Point[] = [
 		[x - 50, y - 50],
@@ -42,7 +43,7 @@ function box(trackId: number, x: number, y: number, name?: string | null): Detec
 	};
 }
 
-const frame = (cameraId: string, ...boxes: DetectionBox[]) =>
+const frame = (cameraId: string, ...boxes: LiveBox[]) =>
 	({ cameraId, ruleId: 'cow', image, boxes }) as unknown as CameraOverlayFrame;
 
 test('a place is on the map where the detector has it', () => {

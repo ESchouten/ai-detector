@@ -24,12 +24,12 @@ import numpy as np
 from numpy.typing import NDArray
 from pydantic import ValidationError
 
-from aidetector.adapters.exporters.archive_metadata import EventMetadata
 from aidetector.adapters.exporters.disk import category
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.images import Image, decode_jpeg, observation_image
 from aidetector.application.ports import camera_id
 from aidetector.configuration import DinoConfig, DiskConfig
+from aidetector.contract.recordings import EventMetadata
 from aidetector.domain.models import (
     BoundingBox,
     DetectionEvent,

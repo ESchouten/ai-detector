@@ -14,9 +14,9 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from aidetector.adapters.individuals.crops import Seen, masked
-from aidetector.adapters.individuals.records import Given
 from aidetector.adapters.individuals.register import Register
 from aidetector.adapters.individuals.scoring import Vectors, usable
+from aidetector.contract.individuals import Given
 
 logger = logging.getLogger(__name__)
 

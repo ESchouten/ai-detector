@@ -13,13 +13,14 @@ cli -> bootstrap -> runtime + concrete adapters
                   application -> domain
                        ^            ^
                        |            |
-                    adapters -------+
+        adapters -> contract -------+
 ```
 
 | Package | Owns |
 | --- | --- |
 | `domain` | Frozen observation and event records, confidence rules, event windows, cooldown, verification outcomes. No I/O; time comes from the caller. |
 | `application` | The order of inference, event assembly, verification and export, through narrow protocols. |
+| `contract` | What the detector and the web application tell each other, apart from the settings: every shared file and message, defined once. |
 | `adapters` | Video input, YOLO, DINO, VLM requests, recognising individuals, image and video encoding, event files, HTTP and Telegram, health pings, platform inference setup. |
 | `configuration` | Pydantic input models, normalization, file loading and schema production. Models do not inspect hardware or read files at import. |
 | `runtime` | Execution and supervision: one aggregation owner and one ordered delivery worker per detector, plus the optional health monitor. |
@@ -73,13 +74,14 @@ Tests mirror the `domain`, `application` and `adapters` packages.
 | Change | Implementation | Tests to start with |
 | --- | --- | --- |
 | Configuration fields or schema | [configuration](src/aidetector/configuration.py), [schema generation](src/aidetector/schema.py) | [configuration](tests/test_configuration.py), [schemas](tests/test_schemas.py) |
+| A file or message shared with the web application | [contract](src/aidetector/contract/), then [regenerate the schemas](../config/README.md#who-owns-which-file); the web's [reader](../web/src/lib/server/contract.ts) | [schemas](tests/test_schemas.py), [web contract](../web/tests/contract.test.ts) |
 | Event timing | [event assembler](src/aidetector/domain/events.py) | [events](tests/domain/test_events.py) |
 | Confidence, cooldown, or domain records | [policy](src/aidetector/domain/policy.py), [models](src/aidetector/domain/models.py) | [policy](tests/domain/test_policy.py), [events and records](tests/domain/test_events.py) |
 | Inference/verification sequencing or delivery policy | [pipeline](src/aidetector/application/pipeline.py), [delivery](src/aidetector/application/delivery.py), [ports](src/aidetector/application/ports.py) | [pipeline](tests/application/test_pipeline.py), [delivery](tests/application/test_delivery.py) |
 | Startup, shutdown, or worker supervision | [CLI](src/aidetector/cli.py), [bootstrap](src/aidetector/bootstrap.py), [runtime](src/aidetector/runtime.py) | [CLI](tests/test_cli.py), [runtime](tests/test_runtime.py) |
 | Managed process recovery | [CLI exit codes](src/aidetector/cli.py), [process manager](../web/src/lib/server/managed-detector.ts) | [CLI](tests/test_cli.py), [process recovery](../web/tests/runtime-recovery.test.ts) |
 | Support logs, safe configuration summaries, or log retention | [diagnostics](src/aidetector/adapters/diagnostics.py) | [diagnostics](tests/adapters/test_diagnostics.py), [CLI](tests/test_cli.py), [runtime](tests/test_runtime.py) |
-| Launcher readiness and camera health | [status contract](src/aidetector/application/ports.py), [JSON status writer](src/aidetector/adapters/operational_status.py) | [status protocol](tests/adapters/test_operational_status.py), [CLI integration](tests/test_cli.py), [shared capture](tests/adapters/sources/test_shared_streams.py) |
+| Launcher readiness and camera health | [status record](src/aidetector/contract/status.py), [JSON status writer](src/aidetector/adapters/operational_status.py) | [status protocol](tests/adapters/test_operational_status.py), [CLI integration](tests/test_cli.py), [shared capture](tests/adapters/sources/test_shared_streams.py) |
 | Live analyzed pictures | [protocol](#live-analyzed-pictures), [live preview adapter](src/aidetector/adapters/live_preview.py), [pipeline](src/aidetector/application/pipeline.py) | [publisher lifecycle](tests/adapters/test_live_preview.py), [pipeline observations](tests/application/test_pipeline.py), [web bridge](../web/tests/live-preview.test.ts) |
 | Camera sharing or file sampling | [streams](src/aidetector/adapters/sources/streams.py), [files](src/aidetector/adapters/sources/files.py) | [shared streams](tests/adapters/sources/test_shared_streams.py), [sources and file sampling](tests/adapters/sources/test_sources.py) |
 | YOLO, model assets, or ONNX providers | [inference adapters](src/aidetector/adapters/inference/) | [YOLO and SDK lifetime](tests/adapters/inference/test_yolo.py), [ONNX](tests/adapters/inference/test_onnx.py), [model assets](tests/adapters/inference/test_model_assets.py), [model loading](tests/adapters/inference/test_model_loading.py) |
@@ -98,7 +100,7 @@ Tests mirror the `domain`, `application` and `adapters` packages.
 | The map of a floor that cameras share | [maps](src/aidetector/adapters/individuals/maps.py), [views](src/aidetector/adapters/individuals/views.py), [who is where on it](../web/src/lib/barn-map.ts) | [maps](tests/adapters/individuals/test_maps.py), [views](tests/adapters/individuals/test_views.py), [who is where on it](../web/tests/barn-map.test.ts) |
 | Local event checks: trained model and reviews | [DINO adapter](src/aidetector/adapters/dino.py), [embedding model](src/aidetector/adapters/individuals/embedding.py) |
 | VLM responses, fallback or connection check | [VLM adapter](src/aidetector/adapters/vlm.py) | [VLM validation and connection check](tests/adapters/test_vlm.py) |
-| Archive format or publication | [disk](src/aidetector/adapters/exporters/disk.py), [metadata](src/aidetector/adapters/exporters/archive_metadata.py) | [disk](tests/adapters/exporters/test_disk.py), [reference flow](tests/test_reference_flow.py), [schemas](tests/test_schemas.py) |
+| Archive format or publication | [disk](src/aidetector/adapters/exporters/disk.py), [recording](src/aidetector/contract/recordings.py) | [disk](tests/adapters/exporters/test_disk.py), [reference flow](tests/test_reference_flow.py), [schemas](tests/test_schemas.py) |
 | Telegram, webhooks, or health requests | [Telegram](src/aidetector/adapters/exporters/telegram.py), [webhook](src/aidetector/adapters/exporters/webhook.py), [health](src/aidetector/adapters/health.py) | [exporters and HTTP](tests/adapters/exporters/test_exporters.py), [health](tests/adapters/test_health.py) |
 
 ## Vocabulary
@@ -285,7 +287,7 @@ flowchart LR
 | `readers.py` | Names read from the picture, such as the number on an ear tag. |
 | `floors.py` | The floor two cameras share, and who is who on it. |
 | `maps.py`, `views.py` | That floor from above, for the web application to show who is where, and how each camera hangs above it. |
-| `register.py`, `records.py` | The folder shared with the web application, and what its files hold. |
+| `register.py`, `records.py` | The folder shared with the web application, and what the detector keeps there for itself. |
 | `galleries.py`, `scoring.py`, `calibration.py`, `outliers.py` | What tracks are compared with, how, from which score on it is a name, and which given names the pictures contradict. |
 | `crops.py`, `embedding.py`, `work.py` | Cutting an individual out, running an ONNX image model, and threads for work that detection does not wait for. |
 
@@ -351,7 +353,7 @@ Delivery asks the `EventIdentifier` port who an event's tracks are, after verifi
 
 ### Files
 
-The folder `individuals/` is the only thing the detector and the web application share about individuals. [`records.py`](src/aidetector/adapters/individuals/records.py) lists its files and who writes each: a person's changes are all in `names.json`, which only the web application writes, and the rest is the detector's. Files are written whole, beside the old one, and then put in its place. One that is not understood is made again, except `names.json`, which holds a person's work: it is left as it is, and the reason is logged and given with each event until it can be read.
+The folder `individuals/` is the only thing the detector and the web application share about individuals. [`contract/individuals.py`](src/aidetector/contract/individuals.py) lists its files and who writes each: a person's changes are all in `names.json`, which only the web application writes, and the rest is the detector's. Files are written whole, beside the old one, and then put in its place. One that is not understood is made again, except `names.json`, which holds a person's work: it is left as it is, and the reason is logged and given with each event until it can be read.
 
 A model key, the start of the model file's SHA-256, is part of the name of every file with embeddings. After a change of model the named sightings are embedded again from their pictures, so names survive it. The models are any ONNX files that keep to the contract in [`embedding.py`](src/aidetector/adapters/individuals/embedding.py).
 
@@ -391,7 +393,7 @@ Backend selection lives in the inference adapters; the domain and application ne
 The web application starts the detector and talks to it through four optional, separate channels. None of them reaches the domain.
 
 - `--control-stdin`: a line `stop`, or EOF on the parent's pipe, requests the normal stop-and-drain path on every OS. Ordinary runs do not read stdin.
-- `--status-json`: versioned records on stdout, prefixed `AIDETECTOR_STATUS `, carrying an event kind, a UTC time, a SHA-256 source key and the run-local identities of the rule (`detector-N`) and the destination (`disk-N`, `telegram-N`, `webhook-N`). They contain no camera address. `application/ports.py` defines the kinds and the source key; `adapters/operational_status.py` writes them, limiting the frequent ones (frames, inference, processing, offline, waiting for delivery) to one per source and rule per second. The web application derives readiness from these records and their freshness, never from log text or from the process having started.
+- `--status-json`: versioned records on stdout, prefixed `AIDETECTOR_STATUS `, carrying an event kind, a UTC time, a SHA-256 source key and the run-local identities of the rule (`detector-N`) and the destination (`disk-N`, `telegram-N`, `webhook-N`). They contain no camera address. `contract/status.py` defines them; `adapters/operational_status.py` writes them, limiting the frequent ones (frames, inference, processing, offline, waiting for delivery) to one per source and rule per second. The web application derives readiness from these records and their freshness, never from log text or from the process having started.
 - `--live-preview`: the size and boxes of the latest analyzed picture per rule, published only while someone is watching; see [live analyzed pictures](#live-analyzed-pictures).
 - Reviews: the delivery use case gives each `EventResult` a UUID shared by all destinations. Disk stores it as `event_id`; Telegram puts it in the review buttons. Receiving reviews and writing them into `metadata.json` belongs to the web application.
 
@@ -405,19 +407,18 @@ Logs are for people and are a separate concern: the diagnostics adapter writes t
 
 `DetectionPipeline` calls its `PublishObservation` callback after successful inference and before event assembly, with the latest analyzed observation and, where its source kept that for a reader, the frame's picture as the camera gave it; snapshot rules publish theirs with empty boxes. With [individuals](#individuals), bootstrap sends the same observations to `TrackIdentifier` too. Publishing creates no event, changes no score and does not depend on recording or notification thresholds. Track IDs are optional, scoped to one tracking run, and identify nothing. The adapter owns one thread: the callback only replaces the pending observation of a source and rule while a viewer is active, and the thread writes at most eight times per second per pair, so a slow disk can neither block inference nor collect a frame history. It writes the size of the analyzed picture and its boxes, never pixels, beside the camera's own pictures (below).
 
-Version 1 files are under `DATA_DIR/live`. They name a source by its source key, never by its address or credentials.
+The files are under `DATA_DIR/live`, and [`contract/live.py`](src/aidetector/contract/live.py) says what each holds. They name a source by its source key, never by its address or credentials.
 
-- `session.json`: `{version: 1, runId, updatedAt, pictures}`, with a unique ID per process run and the source keys of the cameras whose pictures it writes: the live cameras it captures. The publisher replaces this heartbeat once per second and removes it on orderly shutdown.
-- `leases/<sourceKey>.json`: `{version: 1, expiresAt}`, in Unix seconds. The web process shares one lease between the viewers of a source, renews it every three seconds and removes it when the last viewer leaves; after a web crash it expires within twelve seconds. The detector ignores invalid or expired leases.
-- `frames/<sourceKey>.detector-<ordinal>.json`: `{version: 1, runId, sourceKey, ruleId, publishedAt, image, boxes}`. `image` is `{width, height}`, the analyzed picture's size in pixels; a box has pixel coordinates `x1, y1, x2, y2`, a nullable `label`, `confidence`, `trackId` and `identity`, and an `outline`. `outline` lists `[x, y]` points around a tracked individual when the detector's model segments, within two pixels of the segmentation's, and is empty otherwise. `identity` is `{sighting, name, candidates}` once [individuals](#individuals) saved the track: `name` is set when it is recognised or was given a name, and `candidates` are up to three `{name, score}`, best first. Each record is written to a temporary sibling and atomically replaced, so size and boxes stay coherent.
-
-- `pictures/<sourceKey>.jpg`: while a camera has a viewer, its newest picture as a JPEG, 960 pixels wide, at most eight a second. The `StreamPool` converts a frame for it besides the detectors' samples and shrinks it on the camera's thread; the publishing thread encodes and replaces it. On Windows a replacement the web application is reading at that moment is skipped.
+- `session.json`: a unique ID per process run, and the live cameras whose pictures it writes. The publisher replaces this heartbeat once per second and removes it on orderly shutdown.
+- `leases/`: the web process shares one lease between the viewers of a source, renews it every three seconds and removes it when the last viewer leaves; after a web crash it expires within twelve seconds. The detector ignores invalid or expired leases.
+- `frames/`: the boxes of the latest analyzed picture, with that picture's size, per source and rule. An outline is within two pixels of the segmentation's. Each is written to a temporary sibling and atomically replaced, so size and boxes stay coherent.
+- `pictures/`: while a camera has a viewer, its newest picture as a JPEG, 960 pixels wide, at most eight a second. The `StreamPool` converts a frame for it besides the detectors' samples and shrinks it on the camera's thread; the publishing thread encodes and replaces it. On Windows a replacement the web application is reading at that moment is skipped.
 
 Each rule and source pair keeps one record. A starting publisher removes the previous run's records and its known temporary files. A failed preview write is logged apart from event processing and does not stop other rules from publishing.
 
 The web server accepts a frame only from the current session and for the matching source and rule. A session is unavailable after six seconds without a heartbeat, and a frame after the larger of fifteen seconds or three inference intervals plus five seconds, counted from publication because file footage may carry historical timestamps. `GET /cameras/live?camera=<camera-id>`, with the parameter repeated per camera, streams same-origin server-sent events over one connection for all visible cameras ([shared contracts](../web/src/lib/live-preview.ts)):
 
-- `frame`: the version 1 record with the camera ID, the rule's current label and optional preset. Boxes scale from the record's image size onto the independently playing video, letterboxing included, so a moving object can leave its box between inferences.
+- `frame`: the record with the camera ID, the rule's current label and optional preset. Boxes scale from the record's image size onto the independently playing video, letterboxing included, so a moving object can leave its box between inferences.
 - `status`: a camera and rule without a current result, whose boxes are cleared; `{}` clears every box when the stream fails. An empty detection result also clears that rule's boxes.
 - `heartbeat`: `{}` when nothing changed, so the browser can tell an unchanged result from a stalled connection.
 

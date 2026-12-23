@@ -53,13 +53,7 @@ from aidetector.adapters.individuals.readers import (
     shown_with,
     wearer,
 )
-from aidetector.adapters.individuals.records import (
-    CameraSeen,
-    Finding,
-    Given,
-    Names,
-    SightingRecord,
-)
+from aidetector.adapters.individuals.records import Names
 from aidetector.adapters.individuals.register import PERSON, Register
 from aidetector.adapters.individuals.scoring import Vectors, usable
 from aidetector.adapters.individuals.tracks import (
@@ -77,6 +71,7 @@ from aidetector.adapters.individuals.tracks import (
 from aidetector.adapters.individuals.visits import Visit, Word, nearest
 from aidetector.adapters.media.images import observation_image
 from aidetector.application.ports import camera_id
+from aidetector.contract.individuals import CameraSeen, Finding, Given, SightingFile
 from aidetector.domain.models import (
     NEARBY,
     BoundingBox,
@@ -490,7 +485,7 @@ class TrackIdentifier:
         vectors: Vectors | None,
         given: Given | None = None,
     ) -> str:
-        record = SightingRecord(
+        record = SightingFile(
             id=uuid4().hex,
             camera=camera_id(track.camera),
             label=track.label,

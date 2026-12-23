@@ -30,28 +30,31 @@ def ignore_observation(
     pass
 
 
+StatusKind = Literal[
+    "preparing",
+    "preparation_failed",
+    "ready",
+    "models_ready",
+    "frame",
+    "inference",
+    "processed",
+    "offline",
+    "notice",
+    "backend",
+    "validation",
+    "validation_failed",
+    "delivery",
+    "delivery_failed",
+    "waiting_delivery",
+    "processing_resumed",
+]
+
+
 @dataclass(frozen=True)
 class StatusEvent:
     """An operational observation reported by an I/O boundary, apart from event rules."""
 
-    kind: Literal[
-        "preparing",
-        "preparation_failed",
-        "ready",
-        "models_ready",
-        "frame",
-        "inference",
-        "processed",
-        "offline",
-        "notice",
-        "backend",
-        "validation",
-        "validation_failed",
-        "delivery",
-        "delivery_failed",
-        "waiting_delivery",
-        "processing_resumed",
-    ]
+    kind: StatusKind
     source: str | None = None
     message: str | None = None
     rule_id: str | None = None

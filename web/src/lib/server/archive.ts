@@ -1,23 +1,20 @@
 import { readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import Ajv from 'ajv';
-import * as v from 'valibot';
 import writeFileAtomic from 'write-file-atomic';
-import metadataSchema from '../../../../config/metadata.schema.json' with { type: 'json' };
-import { STAGES, type Metadata, type Stage } from '../schema.ts';
+import type { EventMetadata, IndividualMetadata, ManualReview } from '../generated/contract.js';
+import { STAGES, type Stage } from '../schema.ts';
 import {
 	detectionKey,
 	isArchiveSegment,
-	manualReviewSchema,
 	reviewedStage,
 	type Detection,
 	type DetectionFilter,
 	type DetectionPage,
-	type ManualReview,
 	type RecordingAddress,
 	type RecordingExportFilter
 } from '../detections.ts';
 import { calendarDay } from '../format.ts';
+import { checked, ContractError } from './contract.ts';
 import { isMissingFile } from './json-file.ts';
 import { serialQueue } from './serial.ts';
 import { webLog } from './web-log.ts';
@@ -25,50 +22,39 @@ import { webLog } from './web-log.ts';
 export class ArchivePathError extends Error {}
 class ArchiveDataError extends Error {}
 
-const validateMetadata = new Ajv().compile<Metadata>(metadataSchema);
-const savedReview = v.nullish(manualReviewSchema);
-const savedIndividuals = v.array(
-	v.object({
-		sighting: v.string(),
-		name: v.nullable(v.string())
-	})
-);
 const REVIEW_READS = 32;
 
-type RecordedIndividual = v.InferOutput<typeof savedIndividuals>[number];
 export type IndividualNameLookup = (sighting: string) => string | null | undefined;
 
 interface CachedSummary {
 	checked: number;
 	review: ManualReview | null;
-	individuals: RecordedIndividual[];
-	dinoFiltered?: boolean;
+	individuals: IndividualMetadata[];
+	dinoChecked: boolean;
+}
+
+/** A recording's metadata as the contract has it, or nothing when it is damaged. */
+function understood(metadata: unknown): EventMetadata | undefined {
+	try {
+		return checked('recording', metadata);
+	} catch (error) {
+		if (error instanceof ContractError) return undefined;
+		throw error;
+	}
 }
 
 // Keep damaged files available for export, but never trust their labels for training.
-export function dinoExportMetadata(content: string | undefined): Metadata | undefined {
-	if (content === undefined) return;
+export function exportedMetadata(content: string | undefined): EventMetadata | undefined {
 	try {
-		const value: unknown = JSON.parse(content);
-		if (validateMetadata(value) && value.dino?.filtered !== undefined) return value;
+		return content === undefined ? undefined : understood(JSON.parse(content));
 	} catch (error) {
-		if (!(error instanceof SyntaxError)) throw error;
+		if (error instanceof SyntaxError) return undefined;
+		throw error;
 	}
-	return undefined;
 }
 
-function dinoFiltered(value: unknown): boolean | undefined {
-	return value &&
-		typeof value === 'object' &&
-		'filtered' in value &&
-		typeof value.filtered === 'boolean'
-		? value.filtered
-		: undefined;
-}
-
-function parseIndividuals(value: unknown): RecordedIndividual[] {
-	const parsed = v.safeParse(savedIndividuals, value);
-	return parsed.success ? parsed.output : [];
+function savedReview({ review }: Record<string, unknown>): ManualReview | null {
+	return review == null ? null : checked('review', review);
 }
 
 /** Keep decoded URL segments and symbolic links inside the recording directory. */
@@ -87,12 +73,13 @@ export async function archivePath(root: string, ...segments: string[]): Promise<
 }
 
 export interface ArchiveLocation {
-	dinoFiltered?: boolean;
 	type: string;
 	stage: Stage;
 	archiveStage: Stage;
 	timestamp: string;
 	review: ManualReview | null;
+	/** Whether the local DINO check looked at the event. */
+	dinoChecked: boolean;
 }
 
 export class DetectionArchive {
@@ -100,7 +87,7 @@ export class DetectionArchive {
 	private readonly enqueueReview = serialQueue();
 	private directories = new Map<string, { modified: number; names: string[] }>();
 	private reviews = new Map<string, CachedSummary>();
-	private eventIds = new Map<string, string | undefined>();
+	private eventIds = new Map<string, string | null>();
 	private warnings = new Set<string>();
 
 	constructor(directory: string) {
@@ -145,7 +132,7 @@ export class DetectionArchive {
 		if (!(
 			error instanceof SyntaxError ||
 			error instanceof ArchiveDataError ||
-			error instanceof v.ValiError ||
+			error instanceof ContractError ||
 			isMissingFile(error)
 		))
 			throw error;
@@ -247,7 +234,7 @@ export class DetectionArchive {
 					...address,
 					stage: effectiveStage,
 					review,
-					dinoFiltered: summary.dinoFiltered
+					dinoChecked: summary.dinoChecked
 				});
 			}
 		}
@@ -275,13 +262,9 @@ export class DetectionArchive {
 		return items;
 	}
 
-	private async read(location: ArchiveLocation): Promise<Detection> {
-		const { metadata } = await this.metadataFile(location);
-		if (!validateMetadata(metadata))
-			throw new ArchiveDataError(
-				/* @wc-ignore */ `Invalid archive metadata: ${location.type}/${location.stage}/${location.timestamp}`
-			);
-		this.eventIds.set(detectionKey(location), metadata.event_id ?? undefined);
+	private async read(location: Omit<ArchiveLocation, 'dinoChecked'>): Promise<Detection> {
+		const metadata = checked('recording', (await this.metadataFile(location)).metadata);
+		this.eventIds.set(detectionKey(location), metadata.event_id);
 		this.warnings.delete(detectionKey(location));
 		const { type, stage, archiveStage, review, timestamp } = location;
 		return { ...metadata, type, stage, archiveStage, review, timestamp };
@@ -295,14 +278,17 @@ export class DetectionArchive {
 	}
 
 	private async readSummary(address: RecordingAddress): Promise<CachedSummary> {
-		let review: ManualReview | null = null;
-		let individuals: RecordedIndividual[] = [];
-		let filtered: boolean | undefined;
+		const summary: CachedSummary = {
+			checked: Date.now(),
+			review: null,
+			individuals: [],
+			dinoChecked: false
+		};
 		try {
 			const { metadata } = await this.readMetadata(address);
-			review = v.parse(savedReview, metadata.review) ?? null;
-			individuals = parseIndividuals(metadata.individuals);
-			filtered = dinoFiltered(metadata.dino);
+			summary.review = savedReview(metadata);
+			summary.dinoChecked = !!metadata.dino;
+			summary.individuals = understood(metadata)?.individuals ?? [];
 		} catch (error) {
 			if (!(
 				isMissingFile(error) ||
@@ -311,12 +297,6 @@ export class DetectionArchive {
 			))
 				throw error;
 		}
-		const summary: CachedSummary = {
-			checked: Date.now(),
-			review,
-			individuals,
-			dinoFiltered: filtered
-		};
 		this.reviews.set(detectionKey(address), summary);
 		return summary;
 	}
@@ -432,16 +412,11 @@ export class DetectionArchive {
 	private async saveReview(address: RecordingAddress, review: ManualReview | null): Promise<void> {
 		const { file, metadata } = await this.readMetadata(address);
 		// Refuse to replace a review that cannot be understood.
-		v.parse(savedReview, metadata.review);
+		savedReview(metadata);
 		if (review) metadata.review = review;
 		else delete metadata.review;
 		// No mode is given, so the file keeps the permissions the detector gave it.
 		await writeFileAtomic(file, JSON.stringify(metadata));
-		this.reviews.set(detectionKey(address), {
-			checked: Date.now(),
-			review,
-			individuals: parseIndividuals(metadata.individuals),
-			dinoFiltered: dinoFiltered(metadata.dino)
-		});
+		this.reviews.delete(detectionKey(address));
 	}
 }

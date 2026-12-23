@@ -33,6 +33,7 @@ Paths are relative to `src/` for code and `tests/` for tests.
 | Concern                                           | Read first                                                                                         | Tests                                                                   |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | Request and settings validation                   | `lib/configuration.ts`, `lib/schema.ts`                                                            | `configuration.test.ts`                                                 |
+| Files and messages shared with the detector       | `lib/server/contract.ts`, `lib/generated/contract.d.ts`                                            | `contract.test.ts`                                                      |
 | Settings use cases and their order                | `lib/server/configuration/store.ts`                                                                | `configuration.test.ts`                                                 |
 | Camera, detector, alert and connection edit rules | `lib/server/configuration/cameras.ts`, `detectors.ts`, `telegrams.ts`, `phone-alarm.ts`, `llms.ts` | `configuration.test.ts`, `camera-configuration.test.ts`, `llm.test.ts`  |
 | Settings files, recovery snapshot, paired devices | `lib/server/configuration/settings-files.ts`                                                       | `configuration.test.ts`, `device-access.test.ts`                        |
@@ -65,7 +66,7 @@ Services take their dependencies as constructor arguments and are tested with No
 
 ## Rules
 
-**Shared models.** `lib/generated/` holds TypeScript declarations generated from the Python-owned JSON schemas. `lib/schema.ts` derives the web's list forms and its own metadata types; `lib/configuration.ts` validates detector settings with Ajv against the Python schema. The web never maintains a second detector schema.
+**Shared models.** `lib/generated/` holds TypeScript declarations generated from the Python-owned JSON schemas: `config.d.ts` for the detector's settings and `contract.d.ts` for every other file and message the two programs share. `lib/schema.ts` derives the web's list forms and its own metadata types; `lib/configuration.ts` validates detector settings with Ajv against the Python schema, and `lib/server/contract.ts` reads the rest: what an earlier version left out is filled in, what is no longer used is dropped, and what is not understood is refused. The web never maintains a second definition of what the detector reads or writes.
 
 **Remote handlers** own request validation, redirects and turning expected errors into a 400 (`configurationAction`). They call server services, never other handlers.
 

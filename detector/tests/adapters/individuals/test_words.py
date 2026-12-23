@@ -9,9 +9,9 @@ import numpy as np
 from aidetector.adapters.individuals import tracking as tracking_module
 from aidetector.adapters.individuals.exits import ExitFinder
 from aidetector.adapters.individuals.places import ProviderPlace
-from aidetector.adapters.individuals.records import Finding, ReadsRecord
 from aidetector.adapters.individuals.tracking import TrackIdentifier
 from aidetector.configuration import DepartureConfig, FindingConfig
+from aidetector.contract.individuals import Finding, ReadsFile
 from tests.adapters.individuals.helpers import (
     FADED,
     OTHER,
@@ -415,7 +415,7 @@ def read(register, individual, reader="ear-tag"):
     `read-<reader>-` in their names."""
     folder = register.sightings / individual.sighting
     try:
-        reads = ReadsRecord.model_validate_json((folder / "reads.json").read_text())
+        reads = ReadsFile.model_validate_json((folder / "reads.json").read_text())
     except FileNotFoundError:
         return None, []
     start = f"read-{reader}-"

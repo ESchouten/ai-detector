@@ -1,14 +1,12 @@
 """Versioned launcher protocol. Human logs remain independent of these records."""
 
-import json
 from datetime import UTC, datetime
 from threading import Lock
 from time import monotonic
 from typing import TextIO
 
 from aidetector.application.ports import StatusEvent, source_key
-
-STATUS_PREFIX = "AIDETECTOR_STATUS "
+from aidetector.contract.status import STATUS_PREFIX, StatusRecord
 
 
 class JsonStatusReporter:
@@ -34,18 +32,15 @@ class JsonStatusReporter:
                 if previous is not None and now - previous < 1:
                     return
                 self._last_sent[key] = now
-            record: dict[str, str | int] = {
-                "version": 1,
-                "event": event.kind,
-                "at": datetime.now(UTC).isoformat(),
-            }
-            if event.source is not None:
-                record["sourceKey"] = source_key(event.source)
-            if event.message is not None:
-                record["message"] = event.message
-            if event.rule_id is not None:
-                record["ruleId"] = event.rule_id
-            if event.destination_id is not None:
-                record["destinationId"] = event.destination_id
-            self.output.write(STATUS_PREFIX + json.dumps(record) + "\n")
+            record = StatusRecord(
+                event=event.kind,
+                at=datetime.now(UTC),
+                source_key=None if event.source is None else source_key(event.source),
+                message=event.message,
+                rule_id=event.rule_id,
+                destination_id=event.destination_id,
+            )
+            # Whatever encoding the output has, ASCII survives it.
+            line = record.model_dump_json(exclude_none=True, ensure_ascii=True)
+            self.output.write(f"{STATUS_PREFIX}{line}\n")
             self.output.flush()

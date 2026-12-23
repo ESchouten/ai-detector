@@ -6,7 +6,14 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { unzipSync } from 'fflate';
 import * as v from 'valibot';
-import { identityInput, placeInput, providerPlaces, suggestsOnly } from '../src/lib/individuals.ts';
+import type { Finding } from '../src/lib/generated/contract.js';
+import {
+	identityInput,
+	placeInput,
+	providerPlaces,
+	suggestsOnly,
+	type PicturePoint
+} from '../src/lib/individuals.ts';
 import { agrigatePlaces, findAgrigate, hostsToAsk } from '../src/lib/server/agrigate.ts';
 import {
 	identityVersion,
@@ -35,6 +42,22 @@ const outline: [number, number][] = [
 	[30, 2],
 	[30, 40]
 ];
+
+/** How far finding a place's exit is, as the detector keeps it. */
+const found = (exit: PicturePoint | null, counted = 0): Finding => ({
+	columns: 32,
+	rows: 18,
+	exit,
+	seen: exit,
+	times: exit ? 2 : 0,
+	let_outs: Array.from({ length: counted }, () => ({
+		hits: [40, 41],
+		inside: { 40: 1, 41: 1 },
+		outside: {},
+		seconds_inside: 20,
+		seconds_outside: 400
+	}))
+});
 
 /** A sighting as the detector publishes it. */
 async function sighting(directory: string, sightingId: string, seen: string) {
@@ -476,12 +499,9 @@ test('where the detector found a place’s exit is read, and taken out to have i
 	const folder = new IndividualsFolder(directory);
 	assert.deepEqual(await folder.exits(), {});
 	await folder.forgetExit('rtsp://camera.local/barn', 'Robot 1');
-	const counting = { exit: null, windows: 4, hits: [0, 4] };
+	const counting = found(null, 4);
 	const exits = {
-		'rtsp://camera.local/barn': {
-			'Robot 1': { exit: [0.45, 0.4], windows: 12 },
-			'Robot 2': counting
-		}
+		'rtsp://camera.local/barn': { 'Robot 1': found([0.45, 0.4]), 'Robot 2': counting }
 	};
 	const file = path.join(directory, 'exits.json');
 	await writeJson(file, { version: 1, exits });
@@ -920,7 +940,7 @@ test('the named sightings are exported with their names and manifest', async (t)
 test('who is seen is read as the detector wrote it, and nothing before it did', async (t) => {
 	const directory = await temporaryDirectory(t, 'individuals-');
 	const folder = new IndividualsFolder(directory);
-	const nothing = { threshold: null, gray: null, cameras: {}, last: {}, suspects: [] };
+	const nothing = { version: 1, threshold: null, gray: null, cameras: {}, last: {}, suspects: [] };
 	assert.deepEqual(await folder.seen(), nothing);
 	const snapshot = {
 		threshold: 0.24,
@@ -1125,8 +1145,8 @@ test('a place goes by what is set on each camera, not by what was kept of it bef
 			[second]: { 'Robot 2': 'auto', Gone: 'auto' }
 		},
 		{
-			[first]: { 'Robot 2': { exit: [0.6, 0.3], windows: 12 } },
-			[second]: { 'Robot 1': { exit: [0.5, 0.5] }, 'Robot 2': { exit: null, windows: 4 } }
+			[first]: { 'Robot 2': found([0.6, 0.3]) },
+			[second]: { 'Robot 1': found([0.5, 0.5]), 'Robot 2': found(null, 4) }
 		},
 		{ [first]: { 'Robot 1': tally }, [second]: { 'Robot 1': tally } }
 	);
@@ -1141,7 +1161,7 @@ test('a place goes by what is set on each camera, not by what was kept of it bef
 			name: 'Robot 2',
 			...robot,
 			cameras: {
-				'cam-1': { exit: [0.6, 0.3], marked: false, counted: 12, tally: null },
+				'cam-1': { exit: [0.6, 0.3], marked: false, counted: 0, tally: null },
 				'cam-2': { ...looking, counted: 4 }
 			}
 		},

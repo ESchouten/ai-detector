@@ -5,7 +5,6 @@ from datetime import datetime
 import cv2
 import pytest
 
-from aidetector.adapters.exporters.archive_metadata import EventMetadata
 from aidetector.adapters.exporters.disk import DiskExporter
 from aidetector.adapters.inference.onnx import InferenceOptions
 from aidetector.adapters.media.event_media import EventMedia
@@ -14,6 +13,7 @@ from aidetector.application.delivery import Destination, EventDelivery
 from aidetector.application.pipeline import DetectionPipeline, VerificationPipeline
 from aidetector.bootstrap import run_application
 from aidetector.configuration import Config, DiskConfig
+from aidetector.contract.recordings import EventMetadata
 from aidetector.domain.models import (
     BoundingBox,
     Observation,

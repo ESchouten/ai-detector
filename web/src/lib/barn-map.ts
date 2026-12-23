@@ -1,31 +1,11 @@
-import { isIndividual, type CameraOverlayFrame, type DetectionBox } from './live-preview.ts';
-
-/**
- * How a camera hangs above the floor and looks at it, as the detector found it. Its map lies in
- * metres from the top left, and its pictures are measured from their middle in halves of their
- * width (see the detector's architecture).
- */
-export interface CameraView {
-	focal: number;
-	bend: number;
-	tilt: number;
-	roll: number;
-	height: number;
-	x: number;
-	y: number;
-	turn: number;
-}
+import type { CameraView, FloorMap, LiveBox } from './generated/contract.js';
+import { isIndividual, type CameraOverlayFrame } from './live-preview.ts';
 
 /** The floor that cameras share, seen from above. */
-export interface BarnMap {
+export interface BarnMap extends Omit<FloorMap, 'cameras' | 'places'> {
 	/** The name of its picture, and when that was drawn. */
 	picture: string;
 	drawn: number;
-	/** Its size in metres, that of an individual, and how high the middle of one is. */
-	width: number;
-	height: number;
-	size: number;
-	level: number;
 	cameras: MappedCamera[];
 }
 
@@ -51,7 +31,7 @@ export interface Whereabouts {
 	name: string | null;
 	at: Point;
 	/** Its box on the camera that is nearest. */
-	box: DetectionBox;
+	box: LiveBox;
 }
 
 /**

@@ -33,8 +33,8 @@ from numpy.typing import NDArray
 
 from aidetector.adapters.individuals.crops import SIDE_MAX, Image
 from aidetector.adapters.individuals.embedding import processor_session
-from aidetector.adapters.individuals.records import ReadCrop, ReadRecord
 from aidetector.configuration import ReaderConfig
+from aidetector.contract.individuals import ReadCrop, ReadRecord
 from aidetector.domain.models import BoundingBox
 
 Box = tuple[int, int, int, int]

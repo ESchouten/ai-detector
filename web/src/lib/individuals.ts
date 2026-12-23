@@ -1,26 +1,23 @@
 import * as v from 'valibot';
+import type {
+	ExitsFile,
+	PlacesFile,
+	ReadRecord,
+	SeenFile,
+	SightingFile,
+	SuspectSighting,
+	Tally
+} from './generated/contract.js';
 
-/** One track's pictures from one event, as the detector saved them. */
-export interface Sighting {
-	id: string;
-	/** The source time of the event, in the detector computer's local time. */
-	seen: string;
-	/** How many pictures it has: crop-1.jpg and onwards. */
-	crops: number;
-	/** Each picture's outline as [x, y] points in its pixels; none without segmentation. */
-	outlines: [number, number][][];
-}
+/** One track's pictures, as pages show them. */
+export type Sighting = Pick<SightingFile, 'id' | 'seen' | 'crops' | 'outlines'>;
 
-/**
- * A name a reader read on a sighting, such as the number on the tag it wears, which named its
- * track: read from read-<reader>-found.jpg, which is the part `box` (x1, y1, x2, y2) of
- * read-<reader>-picture.jpg.
- */
+/** A name a reader was sure of on a sighting, such as the number on the tag it wears. */
 export interface SightingRead {
 	/** The reader's name in the configuration, such as `ear-tag`. */
 	reader: string;
 	name: string;
-	box: [number, number, number, number];
+	box: NonNullable<ReadRecord['box']>;
 }
 
 export interface NamedIndividual {
@@ -54,35 +51,11 @@ export function canonicalName(wanted: string, existing: Iterable<string>): strin
  */
 export const DAYS_WANTED = 3;
 
-/** A name a sighting came with whose pictures look like another individual's. */
-export interface Suspect {
-	given: string;
-	suggested: string;
-}
-
-/** Who is on a camera, as the detector wrote it last. */
-export interface CameraSeen {
-	updated: string;
-	names: string[];
-	unnamed: number;
-}
-
-/** What the detector writes for this application; its cameras go by their 12-character source key. */
-export interface SeenSnapshot {
-	/** From which likeness on it names by itself; null while it can only suggest. */
-	threshold: number | null;
-	/** The same in infrared light; null before anyone was seen in it. */
-	gray: { threshold: number | null } | null;
-	cameras: Record<string, CameraSeen>;
-	last: Record<string, { camera: string; seen: string }>;
-	suspects: (Suspect & { id: string })[];
-}
-
-export interface SeenAcross extends Pick<SeenSnapshot, 'threshold' | 'gray'> {
+export interface SeenAcross extends Pick<SeenFile, 'threshold' | 'gray'> {
 	/** The cameras individuals are followed on, with who is there now. */
 	cameras: { id: string; label: string; names: string[]; unnamed: number }[];
 	last: Record<string, { label: string; seen: string }>;
-	suspects: (Suspect & { sighting: Sighting })[];
+	suspects: (Omit<SuspectSighting, 'id'> & { sighting: Sighting })[];
 }
 
 export interface IndividualsOverview {
@@ -97,7 +70,7 @@ export interface IndividualsOverview {
  */
 export function suggestsOnly(
 	{ named, hasColour }: IndividualsOverview,
-	{ threshold, gray }: Pick<SeenSnapshot, 'threshold' | 'gray'>
+	{ threshold, gray }: Pick<SeenFile, 'threshold' | 'gray'>
 ): 'always' | 'night' | 'day' | null {
 	const night = gray?.threshold ?? null;
 	if (threshold === null && night === null) return named.length ? 'always' : null;
@@ -143,7 +116,7 @@ export interface PlaceOnCamera {
 	marked: boolean;
 	/** How many let-outs the detector has counted so far to find it. */
 	counted: number;
-	tally: PlaceTally | null;
+	tally: Tally | null;
 }
 
 /**
@@ -154,8 +127,8 @@ export function providerPlaces(
 	known: Omit<ProviderPlace, 'cameras'>[],
 	streams: { id: string; source: string }[],
 	exits: Record<string, Record<string, PicturePoint | 'auto'>>,
-	found: Record<string, Record<string, { exit: PicturePoint | null; windows?: number }>>,
-	tallies: Record<string, Record<string, PlaceTally>>
+	found: ExitsFile['exits'],
+	tallies: PlacesFile['places']
 ): ProviderPlace[] {
 	const places = new Map(
 		known.map((place): [string, ProviderPlace] => [place.name, { ...place, cameras: {} }])
@@ -169,20 +142,11 @@ export function providerPlaces(
 			place.cameras[id] = {
 				exit: set === 'auto' ? (finding?.exit ?? null) : set,
 				marked: set !== 'auto',
-				counted: finding?.windows ?? 0,
+				counted: finding?.let_outs.length ?? 0,
 				tally: tallies[source]?.[name] ?? null
 			};
 		}
 	return [...places.values()];
-}
-
-/**
- * How many individuals a place let out while the detector watched it on a camera, as far back as
- * the provider remembers, and how many of them got its name there.
- */
-export interface PlaceTally {
-	left: number;
-	named: number;
 }
 
 /** Why the provider's places are not listed: no answer that is understood, or a refused token. */

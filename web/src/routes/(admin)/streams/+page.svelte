@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { Cctv, Plus } from '@lucide/svelte';
+	import type { LiveIdentity } from '$lib/generated/contract.js';
 	import { Button } from '$lib/components/ui/button';
 	import * as Empty from '$lib/components/ui/empty';
 	import BarnMap from '$lib/components/barn-map.svelte';
@@ -13,7 +14,6 @@
 	import Pill from '$lib/components/pill.svelte';
 	import StatusDot from '$lib/components/status-dot.svelte';
 	import { plural } from '$lib/format';
-	import type { Identity } from '$lib/live-preview';
 	import { cameraStatusBadge } from '$lib/monitoring';
 	import { getCameras } from '$lib/remote/camera.remote';
 	import { getDetectorPresets } from '$lib/remote/detector.remote';
@@ -31,7 +31,7 @@
 	const dots = { ok: 'ok', warn: 'warn', bad: 'bad', neutral: 'idle' } as const;
 	let view = $state<'live' | 'history'>('live');
 	// The individual whose pill was tapped, to say who it is.
-	let naming = $state<Identity | null>(null);
+	let naming = $state<LiveIdentity | null>(null);
 	const SEEN_REFRESH = 5_000;
 	onMount(() => {
 		const timer = setInterval(() => {

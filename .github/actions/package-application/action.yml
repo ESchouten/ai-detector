@@ -1,69 +1,57 @@
 name: Package tested application
-description: Assemble tested native binaries, check the payload, and build installers and update feeds.
+description: Build the desktop app around the tested detector, smoke-test it, and build its installer and signed update feeds.
 inputs:
   signing-key:
-    description: Desktop update signing key (macOS and Windows only)
+    description: The release key that signs update feeds (macOS and Windows only)
     default: ''
 runs:
   using: composite
   steps:
     - uses: ./.github/actions/setup-distribution
-      with:
-        web: 'false'
+    - uses: ./.github/actions/setup-app
     - name: Install packaging tools
       shell: bash
       run: uv pip install --requirement distribution/requirements.txt
     - name: Install Linux desktop tools
       if: runner.os == 'Linux'
       shell: bash
-      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglib2.0-bin desktop-file-utils
-    - name: Download tested binaries
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends desktop-file-utils
+    - name: Download the tested detector
       uses: actions/download-artifact@v8
       with:
         name: native-build-${{ env.PLATFORM }}
-    - name: Restore tested binaries
+    - name: Restore the tested detector
       shell: bash
       run: |
         mkdir native-build
         tar -xf native-build.tar -C native-build
-    - name: Assemble application
+    - name: Build the app, smoke-test it and build its installer
       shell: bash
       run: |
         mkdir -p .reports
-        launcher=()
-        if [ '${{ runner.os }}' = macOS ]; then launcher=(--mac-launcher "native-build/mac-launcher" --sparkle "native-build/sparkle"); fi
-        if [ '${{ runner.os }}' = Windows ]; then launcher=(--windows-launcher "native-build/windows-launcher"); fi
-        if [ '${{ runner.os }}' != Linux ]; then
-          launcher+=(--update-feed "$CHANNELS_URL" --update-channel "$UPDATE_CHANNEL" --build-version "$APP_BUILD_VERSION")
-          launcher+=(--sparkle-public-key "$SPARKLE_PUBLIC_KEY")
-        fi
-        python distribution/package.py --detector 'native-build/detector/dist/${{ env.DETECTOR_FOLDER }}' --web "native-build/web/dist/ai-detector-web${{ env.EXE_SUFFIX }}" --output application-dist --platform '${{ env.PLATFORM }}' --version "$APP_VERSION" "${launcher[@]}" 2>&1 | tee .reports/assemble.log
-    - name: Ad-hoc sign macOS application
-      if: runner.os == 'macOS'
-      shell: bash
-      run: python distribution/sign_macos.py 'application-dist/AI-Detector-macos-arm64/AI Detector.app'
-    - name: Smoke test complete download
-      shell: bash
-      run: python distribution/smoke.py 'application-dist/AI-Detector-${{ env.PLATFORM }}' 2>&1 | tee .reports/application-smoke.log
-    - name: Read release history and retrieve macOS delta bases
+        updates=()
+        if [ '${{ runner.os }}' != Linux ]; then updates=(--update-feed "$CHANNELS_URL" --build-version "$APP_BUILD_VERSION"); fi
+        python distribution/build.py all --detector 'native-build/detector/dist/${{ env.DETECTOR_FOLDER }}' --output application-dist --version "$APP_VERSION" --ref "$GITHUB_REF_NAME" --channel "$UPDATE_CHANNEL" --skip-dependencies "${updates[@]}" 2>&1 | tee .reports/build.log
+    - name: Read the channel's published feed
       if: runner.os != 'Linux'
       shell: bash
       run: python distribution/updates.py prepare --platform '${{ env.PLATFORM }}' --version "$APP_VERSION" --build-version "$APP_BUILD_VERSION" --channel "$UPDATE_CHANNEL" --feed-url "$UPDATE_FEED"
-    - name: Build native installer
+    - name: Download Sparkle's tools, for Macs that run 1.0
+      if: runner.os == 'macOS'
       shell: bash
-      run: python distribution/installers.py 'application-dist/AI-Detector-${{ env.PLATFORM }}' --platform '${{ env.PLATFORM }}' --version "$APP_VERSION" 2>&1 | tee .reports/installer.log
-    - name: Generate the signed update feed, with macOS deltas
+      run: distribution/macos/sparkle.sh "$RUNNER_TEMP/sparkle"
+    - name: Sign this release into the channel's feed
       if: runner.os != 'Linux'
       env:
         SPARKLE_PRIVATE_KEY: ${{ inputs.signing-key }}
       shell: bash
-      run: python distribution/updates.py publish --platform '${{ env.PLATFORM }}' --version "$APP_VERSION" --build-version "$APP_BUILD_VERSION" --channel "$UPDATE_CHANNEL" --sparkle "native-build/sparkle" --release-url "$RELEASE_URL"
+      run: python distribution/updates.py publish --platform '${{ env.PLATFORM }}' --version "$APP_VERSION" --build-version "$APP_BUILD_VERSION" --channel "$UPDATE_CHANNEL" --release-url "$RELEASE_URL" --sparkle "$RUNNER_TEMP/sparkle"
     - name: Publish both update choices in one signed feed
       if: runner.os != 'Linux'
       env:
         SPARKLE_PRIVATE_KEY: ${{ inputs.signing-key }}
       shell: bash
-      run: python distribution/update_channels.py --platform '${{ env.PLATFORM }}' --channel "$UPDATE_CHANNEL" --feed-url "$UPDATE_FEED" --build-version "$APP_BUILD_VERSION" --sdk "native-build/sparkle"
+      run: python distribution/update_channels.py --platform '${{ env.PLATFORM }}' --channel "$UPDATE_CHANNEL" --feed-url "$UPDATE_FEED" --build-version "$APP_BUILD_VERSION" --sdk "$RUNNER_TEMP/sparkle"
     - name: Upload installer download
       uses: actions/upload-artifact@v7
       with:
@@ -82,20 +70,20 @@ runs:
         name: update-files-${{ env.PLATFORM }}
         path: |
           application-dist/*.nupkg
-          application-dist/*.delta
+          application-dist/releases.*.json
           application-dist/appcast.xml
-          application-dist/releases.win.json
           application-dist/channel-updates/*
         if-no-files-found: error
         compression-level: 0
         retention-days: 14
-
     - name: Upload packaging diagnostics
       if: failure()
       uses: actions/upload-artifact@v7
       with:
         name: packaging-diagnostics-${{ env.PLATFORM }}
-        path: .reports/
+        path: |
+          .reports/
+          application-dist/velopack/
         include-hidden-files: true
         retention-days: 7
         if-no-files-found: warn

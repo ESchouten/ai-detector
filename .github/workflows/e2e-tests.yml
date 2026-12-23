@@ -27,7 +27,6 @@ jobs:
       MEDIAMTX_SHA256: cd82c51ba450f2a495a54e3a2780c63cfe06fc2686ef453171b71759f1c30bbc
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-web
       - uses: ./.github/actions/setup-detector
       - name: Install mediamtx
         run: |
@@ -37,16 +36,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/mediamtx"
           tar -xzf "$archive" -C "$RUNNER_TEMP/mediamtx"
           echo "$RUNNER_TEMP/mediamtx" >> "$GITHUB_PATH"
-      - name: Build the web application
-        run: pnpm --dir web build
-      - name: Set up Cow Catcher in the browser and receive its alerts
-        run: pnpm --dir web test:e2e
+      - name: Set up Cow Catcher over the app's API and receive its alerts
+        working-directory: detector
+        run: uv run --no-sync pytest tests/e2e -v
       - name: Upload test diagnostics
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: e2e-test-diagnostics
-          path: web/.reports/
+          path: detector/.reports/e2e/
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: warn

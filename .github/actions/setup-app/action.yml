@@ -1,0 +1,13 @@
+name: Set up the app's build
+description: The JDK and Gradle the Compose app builds with.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: '21'
+    - uses: gradle/actions/setup-gradle@v5 # not v6: that one caches with a closed-source library by default
+      with:
+        # Caches are private to the tag that wrote them; a tag build can only read main's.
+        cache-read-only: ${{ github.ref_type == 'tag' }}

@@ -1,9 +1,5 @@
 name: Set up distribution toolchain
-description: Shared tools for desktop builds and tests, with optional web compilation tools.
-inputs:
-  web:
-    description: Set up web compilation tools and install web dependencies
-    default: 'true'
+description: Tools for frozen detectors, desktop builds, installers and their tests.
 runs:
   using: composite
   steps:
@@ -22,19 +18,15 @@ runs:
         cache-dependency-glob: |
           uv.lock
           ../distribution/requirements.txt
-    - uses: ./.github/actions/setup-web
-      if: inputs.web == 'true'
-    # The Windows launcher, its tests and its installer tool.
+    # Velopack's vpk packs the Windows and Mac installers and updates.
     - uses: actions/setup-dotnet@v6
-      if: runner.os == 'Windows'
+      if: runner.os != 'Linux'
       with:
         dotnet-version: ${{ steps.versions.outputs.dotnet }}
-        cache: true
-        cache-dependency-path: distribution/windows/**/packages.lock.json
-    - name: Restore Windows installer tool
-      if: runner.os == 'Windows'
+    - name: Restore the installer tool
+      if: runner.os != 'Linux'
       shell: bash
-      run: dotnet tool restore --tool-manifest distribution/windows/dotnet-tools.json
+      run: dotnet tool restore --tool-manifest distribution/dotnet-tools.json
     - name: Select native build target
       shell: bash
       env:

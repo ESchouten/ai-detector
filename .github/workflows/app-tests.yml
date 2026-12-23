@@ -1,0 +1,54 @@
+name: App tests
+
+on:
+  pull_request:
+    paths: &paths
+      - 'app/**'
+      - 'config/api.schema.json'
+      - 'distribution/fixtures/signed-update.json'
+      - '.github/workflows/app-tests.yml'
+      - '.github/actions/setup-app/**'
+  push:
+    branches: ['main']
+    paths: *paths
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: app-tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')) }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: App / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        # GitHub often has no Mac free. Until that is better, these run on a Mac by hand.
+        exclude: [{ os: macos-latest }]
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-app
+      - name: The API's types, the texts in every language, updates
+        run: ./gradlew --no-daemon --console=plain :shared:jvmTest :composeApp:jvmTest
+      - name: The app for browsers
+        if: runner.os == 'Linux'
+        run: ./gradlew --no-daemon --console=plain :composeApp:wasmJsBrowserDistribution
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-test-reports-${{ runner.os }}
+          path: app/*/build/reports/tests/
+          retention-days: 7
+          if-no-files-found: warn

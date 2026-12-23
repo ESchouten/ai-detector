@@ -60,9 +60,13 @@ jobs:
           [ "$SPARKLE_PUBLIC_KEY" = true ] || { echo '::error::Missing repository variable: SPARKLE_PUBLIC_KEY'; missing=1; }
           exit "$missing"
 
-  web-checks:
+  app-checks:
     needs: configuration
-    uses: ./.github/workflows/web-tests.yml
+    uses: ./.github/workflows/app-tests.yml
+
+  distribution-checks:
+    needs: configuration
+    uses: ./.github/workflows/distribution-tests.yml
 
   detector-checks:
     needs: configuration
@@ -93,9 +97,6 @@ jobs:
     steps: &native-steps
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-distribution
-      - uses: ./.github/actions/build-launcher
-        with:
-          version: ${{ env.APP_VERSION }}
       - name: Look for a detector already frozen from these sources
         # Freezing takes most of this job and depends only on the files hashed here.
         # A build that froze and tested them leaves a marker with this name.
@@ -153,23 +154,11 @@ jobs:
           if [ '${{ runner.os }}' = Windows ]; then
             uv run --no-sync python -m tests.support.smoke_package "$executable" --windows-ml 2>&1 | tee ../.reports/detector-smoke-windowsml.log
           fi
-      - name: Build web executable
-        run: |
-          mkdir -p .reports
-          python distribution/build.py web --version "$APP_VERSION" --ref "$GITHUB_REF_NAME" --channel "$UPDATE_CHANNEL" --skip-dependencies 2>&1 | tee .reports/web-build.log
-      - name: Archive binaries for packaging and testing
+      - name: Archive the detector for packaging
         # Tar preserves executable permissions and macOS framework symlinks.
         run: |
           export COPYFILE_DISABLE=1
-          # Git Bash tar needs a POSIX path, not RUNNER_TEMP's Windows drive path.
-          runner_temp=$(cd "$RUNNER_TEMP" && pwd)
-          tar -cf native-build.tar 'detector/dist/${{ env.DETECTOR_FOLDER }}' "web/dist/ai-detector-web${{ env.EXE_SUFFIX }}"
-          if [ '${{ runner.os }}' = macOS ]; then
-            tar -rf native-build.tar -C "$runner_temp" mac-launcher sparkle/bin sparkle/Sparkle.framework sparkle/LICENSE
-          fi
-          if [ '${{ runner.os }}' = Windows ]; then
-            tar -rf native-build.tar -C "$runner_temp" windows-launcher
-          fi
+          tar -cf native-build.tar 'detector/dist/${{ env.DETECTOR_FOLDER }}'
       - name: Upload binaries
         uses: actions/upload-artifact@v7
         with:
@@ -225,64 +214,6 @@ jobs:
     env: *release-environment
     steps: *native-steps
 
-  # Packaging does not wait for these: they run beside it, and publication needs both.
-  tests-windows:
-    name: Windows desktop tests
-    needs: [configuration, native-windows]
-    runs-on: windows-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
-    env: *release-environment
-    steps: &desktop-test-steps
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-distribution
-      - name: Download this build's binaries
-        uses: actions/download-artifact@v8
-        with:
-          name: native-build-${{ env.PLATFORM }}
-      - name: Unpack the compiled web application and launcher build
-        run: |
-          # Git Bash tar needs a POSIX path, not RUNNER_TEMP's Windows drive path.
-          runner_temp=$(cd "$RUNNER_TEMP" && pwd)
-          tar -xf native-build.tar "web/dist/ai-detector-web${{ env.EXE_SUFFIX }}"
-          if [ '${{ runner.os }}' = macOS ]; then
-            tar -xf native-build.tar -C "$runner_temp" sparkle
-          fi
-          if [ '${{ runner.os }}' = Windows ]; then
-            tar -xf native-build.tar -C "$runner_temp" windows-launcher
-          fi
-          rm native-build.tar
-      - uses: ./.github/actions/test-distribution
-      - name: Upload test diagnostics
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-diagnostics-${{ env.PLATFORM }}
-          path: .reports/
-          include-hidden-files: true
-          retention-days: 7
-          if-no-files-found: warn
-
-  tests-macos:
-    name: macOS desktop tests
-    needs: [configuration, native-macos]
-    runs-on: macos-latest
-    timeout-minutes: 30
-    defaults: {run: {shell: bash}}
-    env: *release-environment
-    steps: *desktop-test-steps
-
-  tests-linux:
-    name: Linux desktop tests
-    needs: [configuration, native-linux]
-    runs-on: ubuntu-22.04
-    timeout-minutes: 30
-    defaults: {run: {shell: bash}}
-    env: *release-environment
-    steps: *desktop-test-steps
-
   installer-windows:
     name: Windows installer
     needs: [configuration, native-windows]
@@ -334,26 +265,23 @@ jobs:
       - name: Stage the shipped NVIDIA bootstrap
         run: python distribution/nvidia_runtime.py "$RUNNER_TEMP/nvidia-runtime" --ref "$GITHUB_REF_NAME"
       - name: Test a fresh CUDA and TensorRT installation
-        working-directory: web
+        working-directory: distribution
         env:
           NVIDIA_RUNTIME_BUNDLE: ${{ runner.temp }}/nvidia-runtime
         run: |
-          mkdir -p .reports
-          node --test tests/nvidia-runtime-installed.test.ts 2>&1 | tee .reports/nvidia-runtime.log
+          mkdir -p ../.reports
+          python -m unittest -v test_nvidia_runtime.NvidiaInstallationTest 2>&1 | tee ../.reports/nvidia-runtime.log
       - name: Upload NVIDIA diagnostics
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: nvidia-runtime-diagnostics
-          path: web/.reports/
+          path: .reports/
           include-hidden-files: true
           retention-days: 7
 
-  workflow-checks:
-    uses: ./.github/workflows/workflow-tests.yml
-
   release:
-    needs: [configuration, workflow-checks, web-checks, detector-checks, nvidia-checks, tests-windows, tests-macos, tests-linux, installer-windows, installer-macos, installer-linux]
+    needs: [configuration, app-checks, distribution-checks, detector-checks, nvidia-checks, installer-windows, installer-macos, installer-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -374,7 +302,7 @@ jobs:
       - name: Keep updater feeds separate from versioned downloads
         run: |
           mkdir update-feeds
-          mv downloads/appcast.xml downloads/releases.win.json update-feeds/
+          mv downloads/appcast.xml downloads/releases.win.json downloads/releases.osx.json update-feeds/
           mv downloads/channel-updates update-feeds/channels
       - name: Zip the Windows installer for download
         working-directory: downloads
@@ -407,15 +335,15 @@ jobs:
           files: downloads/*
           draft: true
           body: |
-            Update channel: **${{ needs.configuration.outputs.channel }}**. Use **Include preview updates** in the desktop menu to receive both previews and official releases. Turn it off for official releases only. Windows can return to an older official release; macOS waits for a newer official release.
+            Update channel: **${{ needs.configuration.outputs.channel }}**. Turn on **Previews too** under Settings, This computer, to receive previews as well as official releases. Turned off, a computer on a preview waits for the next official release.
 
-            Install the download for your computer: extract the Windows ZIP and run its setup program, open the macOS disk image and drag AI Detector to Applications, or install the Ubuntu desktop package. Open **AI Detector** and follow the setup. Python, the web server and FFmpeg are included.
+            Install the download for your computer: extract the Windows ZIP and run its setup program, open the macOS disk image and drag AI Detector to Applications, or install the Ubuntu desktop package. Open **AI Detector** and follow the setup. The detector, its server and FFmpeg are included.
 
-            Closing the browser leaves monitoring active. Pause explicitly when you want monitoring to stay paused. Desktop startup runs after you sign in; monitoring before login is not promised.
+            Closing the window leaves monitoring active: AI Detector stays in the tray or menu bar, and other devices reach it in their browser. Pause explicitly when you want monitoring to stay paused. AI Detector opens after you sign in; monitoring before sign-in is not promised.
 
             Updates are authenticated using AI Detector’s own signing key. These downloads have no Windows publisher certificate or Apple notarization; OS warnings or execution restrictions can apply. Packaging targets: Windows 10 22H2+ / Windows 11 x64, macOS 14+ Apple Silicon, Ubuntu 22.04/24.04 amd64. Windows downloads CUDA dependencies on first use when a supported NVIDIA GPU is present. GPU and camera qualification remains specific to the tested hardware.
 
-            Choose one download: `*-windows-x64-setup.zip`, `*-macos-arm64.dmg`, or `*-linux-amd64.deb`. The `.nupkg` and `.delta` assets are used by automatic updates; you do not need to download them yourself.
+            Choose one download: `*-windows-x64-setup.zip`, `*-macos-arm64.dmg`, or `*-linux-amd64.deb`. The `.nupkg` assets are used by automatic updates; you do not need to download them yourself.
       - name: Publish application before promoting update feeds
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
@@ -428,14 +356,14 @@ jobs:
           if ! gh release view "$UPDATE_FEED_TAG" >/dev/null 2>&1; then
             gh release create "$UPDATE_FEED_TAG" --title "Application $UPDATE_CHANNEL update feeds" --notes "Signed $UPDATE_CHANNEL desktop updater metadata. Installers are attached to versioned application releases." --prerelease --latest=false
           fi
-          gh release upload "$UPDATE_FEED_TAG" update-feeds/appcast.xml update-feeds/releases.win.json --clobber
+          gh release upload "$UPDATE_FEED_TAG" update-feeds/appcast.xml update-feeds/releases.win.json update-feeds/releases.osx.json --clobber
           if ! gh release view app-update-channels >/dev/null 2>&1; then
             gh release create app-update-channels --title "Application update channels" --notes "Signed desktop updater metadata for official and preview releases." --prerelease --latest=false
           fi
-          gh release upload app-update-channels update-feeds/channels/appcast.xml update-feeds/channels/releases.win.json --clobber
+          gh release upload app-update-channels update-feeds/channels/appcast.xml update-feeds/channels/releases.win.json update-feeds/channels/releases.osx.json --clobber
 
-  # Every build also publishes the container image, which holds the web application
-  # and the detector it runs.
+  # Every build also publishes the container image, which holds the detector, its
+  # server and the app for browsers.
   image:
     name: Image / ${{ matrix.platform }}
     needs: configuration
@@ -486,7 +414,7 @@ jobs:
         timeout-minutes: 5
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
-        run: docker run --rm --entrypoint node --volume "$GITHUB_WORKSPACE/web/tests/container-smoke.mjs:/smoke.mjs:ro" "$IMAGE@$DIGEST" /smoke.mjs
+        run: docker run --rm --entrypoint python3 --volume "$GITHUB_WORKSPACE/distribution/smoke.py:/smoke.py:ro" "$IMAGE@$DIGEST" /smoke.py aidetector
       - name: Export tested digest
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -502,7 +430,7 @@ jobs:
 
   manifest:
     name: Publish image
-    needs: [configuration, workflow-checks, image, detector-checks, web-checks]
+    needs: [configuration, distribution-checks, image, detector-checks, app-checks]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: *image-permissions

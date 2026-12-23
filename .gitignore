@@ -29,4 +29,5 @@ __pycache__/
 
 # Local research reports and generated evidence
 /reports/
+.reports/
 /detector/reports/

@@ -75,7 +75,10 @@ RUN mkdir -p /ultralytics/weights && chown -R nonroot:nonroot /ultralytics
 # Source edits and release tags do not invalidate the dependency layer.
 COPY --chown=nonroot:nonroot detector ./
 ARG REF_NAME=main
-RUN printf 'TYPE = "cuda"\nREF_NAME = "%s"\n' "$REF_NAME" > src/aidetector/version.py \
+# A preview keeps the presets it was built with.
+ARG CHANNEL=stable
+RUN preview=False && if [ "$CHANNEL" = preview ]; then preview=True; fi \
+    && printf 'TYPE = "cuda"\nREF_NAME = "%s"\nPREVIEW = %s\n' "$REF_NAME" "$preview" > src/aidetector/version.py \
     && uv pip install --system --break-system-packages --no-deps . \
     # On a Jetson the detector also builds TensorRT engines, before monitoring starts.
     && if [ "$TARGETARCH" = "arm64" ]; then \

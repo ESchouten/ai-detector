@@ -7,12 +7,15 @@ import time
 import zipfile
 from concurrent.futures import CancelledError
 from datetime import datetime, timedelta
+from typing import get_args
 
 import httpx
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
+from aidetector.adapters.ai import Failure
 from aidetector.server.api.app import openapi
+from aidetector.server.problems import Code
 from tests.server.test_individuals import id as sighting_id
 from tests.server.test_individuals import sighting
 from tests.server.test_providers import FARM, TOKEN
@@ -321,6 +324,11 @@ def test_an_ai_is_tried_by_the_detector_and_then_asked_by_those_that_waited_for_
     assert added["snapshot"]["detectors"][0]["connection"] == added["id"]
     left = ok(local.delete(f"/connections/{added['id']}"))["snapshot"]
     assert left["connections"] == [] and left["detectors"][0]["connection"] is None
+
+
+def test_the_app_has_words_for_every_way_an_ai_can_fail():
+    codes = get_args(Code)
+    assert [f for f in Failure if f"ai_{f.name.lower()}" not in codes] == []
 
 
 # ---- recognising ------------------------------------------------------------------------

@@ -146,7 +146,7 @@ class Transcript:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             pending = self.path.with_suffix(".tmp")
-            pending.write_text(text, encoding="utf-8")
+            pending.write_text(text, encoding="utf-8", newline="")
             pending.replace(self.path)
         except OSError as error:
             logging.getLogger(__name__).warning(

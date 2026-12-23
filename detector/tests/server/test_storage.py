@@ -31,7 +31,7 @@ def test_a_folder_size_counts_its_files_without_what_links_point_to(tmp_path):
     big = tmp_path.parent / f"{tmp_path.name}-outside"
     big.write_bytes(b"x" * 1000)
     os.symlink(big, tmp_path / "link")
-    assert folder_size(tmp_path) == 8 + len(os.fsencode(big))
+    assert folder_size(tmp_path) == 8 + (tmp_path / "link").lstat().st_size
 
 
 def test_clearing_models_keeps_those_the_settings_name_and_removes_prepared_and_unused_downloads(

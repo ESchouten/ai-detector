@@ -4648,6 +4648,10 @@
             "type": "string",
             "title": "One"
           },
+          "a": {
+            "type": "string",
+            "title": "A"
+          },
           "many": {
             "type": "string",
             "title": "Many"
@@ -4675,6 +4679,7 @@
         "required": [
           "id",
           "one",
+          "a",
           "many",
           "recognition",
           "kept",

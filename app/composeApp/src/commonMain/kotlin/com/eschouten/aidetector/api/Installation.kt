@@ -229,6 +229,8 @@ data class NewConnection(
 data class Kind(
   val id: String,
   val one: String,
+  /** One of them in a sentence, as what is chosen or tapped: a cow. */
+  val a: String,
   val many: String,
   /** How they are told apart; not at all without it. */
   val recognition: Recognition?,

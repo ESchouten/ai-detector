@@ -55,7 +55,7 @@ private fun RecognitionOf(kind: Kind) {
   val recognition = kind.recognition
   var own by remember { mutableStateOf(recognition != null && recognition.preset == null) }
   if (recognition == null) Quiet(
-    t("You give each individual a name or a number once. From then on it shows in the live picture, in recordings and in alerts."),
+    t("You give a name or a number once. From then on it shows in the live picture, in recordings and in alerts."),
   )
   if (own) Note(t("This uses settings of your own."), actions = { SideButton(t("Use a preset"), { own = false }) })
   else RecognitionForm(kind)

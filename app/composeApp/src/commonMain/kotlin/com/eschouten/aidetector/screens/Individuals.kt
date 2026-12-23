@@ -172,8 +172,8 @@ private fun Nobody(kind: Kind?) {
   val pages = LocalPages.current
   val how = when {
     kind?.recognition == null -> t("Recognition is off. Turn it on in the settings.")
-    kind.recognition.recognises -> t("Tap an individual on a camera and say who it is. From then on it is recognised.")
-    else -> t("Tap an individual on a camera and say who it is.")
+    kind.recognition.recognises -> t("Tap {a} on a camera and say who it is. From then on it is recognised.", "a" to kind.a)
+    else -> t("Tap {a} on a camera and say who it is.", "a" to kind.a)
   }
   Empty(Icons.Names, t("No names yet."), how) {
     if (kind?.recognition == null) SideButton(t("How they are recognised"), { pages.go(Route.Setting(SettingsPage.Recognising)) })
@@ -185,10 +185,11 @@ private fun Nobody(kind: Kind?) {
 @Composable
 private fun Suggested(overview: Overview, kind: Kind?) {
   if (overview.individuals.isEmpty() || kind?.recognition?.recognises != true) return
+  val many = "many" to kind.many
   val text = when (overview.onlySuggested) {
-    Overview.When.Always -> t("Names are only suggested for now, for you to confirm. This ends once enough individuals have been seen on several days.")
-    Overview.When.ByDay -> t("By day, names are only suggested for now. This ends once enough individuals have been seen on several days.")
-    Overview.When.AtNight -> t("In the dark, names are only suggested for now. This ends once enough individuals have been seen on several nights.")
+    Overview.When.Always -> t("Names are only suggested for now, for you to confirm. This ends once enough {many} have been seen on several days.", many)
+    Overview.When.ByDay -> t("By day, names are only suggested for now. This ends once enough {many} have been seen on several days.", many)
+    Overview.When.AtNight -> t("In the dark, names are only suggested for now. This ends once enough {many} have been seen on several nights.", many)
     null -> return
   }
   Note(text)
@@ -201,7 +202,7 @@ private fun Doubts(id: String, kind: Kind?, doubts: List<Doubt>) {
   if (doubts.isEmpty()) return
   var naming by remember { mutableStateOf<Seen?>(null) }
   val work = rememberWork()
-  Section(t("Who is this really?"), t("These got a name, but look like another individual.")) {
+  Section(t("Who is this really?"), t("These got a name, but look different from the others with that name.")) {
     ProblemNote(work.problem)
     doubts.forEach { doubt ->
       Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
@@ -348,7 +349,7 @@ private fun Facts(kind: String, name: String) {
 private fun Pictures(kind: String, one: Individual) {
   val api = LocalSession.current.api
   var naming by remember { mutableStateOf<Seen?>(null) }
-  Section(t("Pictures"), t("Tap one that shows another individual.")) {
+  Section(t("Pictures"), t("Tap a picture that does not belong here.")) {
     FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.s), Arrangement.spacedBy(Space.s)) {
       one.shown.forEach { sighting ->
         Column(Modifier.size(132.dp, 156.dp), Arrangement.spacedBy(Space.xs)) {

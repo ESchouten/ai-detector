@@ -199,6 +199,8 @@ class KindWords(FileModel):
     within a sentence. The app's own sentences take these in."""
 
     one: str
+    a: str
+    """One of them, as what is chosen or tapped: a cow."""
     many: str
     tasks: dict[str, str] = {}
     """What the detector presets that setup offers detect, by preset."""

@@ -369,7 +369,7 @@ private fun SaveSheet(filter: Filter, names: Map<String, String>, onClose: () ->
     ProblemNote(work.problem)
     if (pictures > 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
       Glyph(Icons.Names)
-      Quiet(t("There are also pictures of every individual with a name, to train a model with."), Modifier.weight(1f))
+      Quiet(t("The pictures under each name can be saved as well, to train a model with."), Modifier.weight(1f))
       QuietButton(counted(pictures, "Save {count} picture", "Save {count} pictures"), {
         work.start { platform.save(session.api, session.api.namedPictures, "names.zip") }
       }, enabled = !work.busy)

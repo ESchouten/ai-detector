@@ -5,17 +5,17 @@
         "calving-catcher-tailup": ["expected_calving", "lactation"]
     },
     "words": {
-        "en": { "one": "cow", "many": "cows", "tasks": { "cow-catcher": "Heat", "calving-catcher": "Calving" } },
-        "nl": { "one": "koe", "many": "koeien", "tasks": { "cow-catcher": "Tochtigheid", "calving-catcher": "Afkalven" } },
-        "de": { "one": "Kuh", "many": "Kühe", "tasks": { "cow-catcher": "Brunst", "calving-catcher": "Kalbung" } },
-        "fr": { "one": "vache", "many": "vaches", "tasks": { "cow-catcher": "Chaleurs", "calving-catcher": "Vêlage" } },
-        "es": { "one": "vaca", "many": "vacas", "tasks": { "cow-catcher": "Celo", "calving-catcher": "Parto" } },
-        "it": { "one": "mucca", "many": "mucche", "tasks": { "cow-catcher": "Calore", "calving-catcher": "Parto" } },
-        "pt": { "one": "vaca", "many": "vacas", "tasks": { "cow-catcher": "Cio", "calving-catcher": "Parto" } },
-        "pl": { "one": "krowa", "many": "krowy", "tasks": { "cow-catcher": "Ruja", "calving-catcher": "Wycielenie" } },
-        "ru": { "one": "корова", "many": "коровы", "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отёл" } },
-        "uk": { "one": "корова", "many": "корови", "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отелення" } },
-        "tr": { "one": "inek", "many": "inekler", "tasks": { "cow-catcher": "Kızgınlık", "calving-catcher": "Buzağılama" } },
-        "zh": { "one": "奶牛", "many": "奶牛", "tasks": { "cow-catcher": "发情", "calving-catcher": "产犊" } }
+        "en": { "one": "cow", "a": "a cow", "many": "cows", "tasks": { "cow-catcher": "Heat", "calving-catcher": "Calving" } },
+        "nl": { "one": "koe", "a": "een koe", "many": "koeien", "tasks": { "cow-catcher": "Tochtigheid", "calving-catcher": "Afkalven" } },
+        "de": { "one": "Kuh", "a": "eine Kuh", "many": "Kühe", "tasks": { "cow-catcher": "Brunst", "calving-catcher": "Kalbung" } },
+        "fr": { "one": "vache", "a": "une vache", "many": "vaches", "tasks": { "cow-catcher": "Chaleurs", "calving-catcher": "Vêlage" } },
+        "es": { "one": "vaca", "a": "una vaca", "many": "vacas", "tasks": { "cow-catcher": "Celo", "calving-catcher": "Parto" } },
+        "it": { "one": "mucca", "a": "una mucca", "many": "mucche", "tasks": { "cow-catcher": "Calore", "calving-catcher": "Parto" } },
+        "pt": { "one": "vaca", "a": "uma vaca", "many": "vacas", "tasks": { "cow-catcher": "Cio", "calving-catcher": "Parto" } },
+        "pl": { "one": "krowa", "a": "krowę", "many": "krowy", "tasks": { "cow-catcher": "Ruja", "calving-catcher": "Wycielenie" } },
+        "ru": { "one": "корова", "a": "корову", "many": "коровы", "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отёл" } },
+        "uk": { "one": "корова", "a": "корову", "many": "корови", "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отелення" } },
+        "tr": { "one": "inek", "a": "bir inek", "many": "inekler", "tasks": { "cow-catcher": "Kızgınlık", "calving-catcher": "Buzağılama" } },
+        "zh": { "one": "奶牛", "a": "一头奶牛", "many": "奶牛", "tasks": { "cow-catcher": "发情", "calving-catcher": "产犊" } }
     }
 }

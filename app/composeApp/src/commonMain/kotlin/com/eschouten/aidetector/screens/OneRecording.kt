@@ -212,7 +212,9 @@ private fun Who(recording: Recording) {
   val session = LocalSession.current
   val kind = recording.kind
   var naming by remember { mutableStateOf<Recorded?>(null) }
-  if (recording.individualsError != null) Quiet(t("No individual could be recognised in this recording."))
+  session.snapshot.kind(kind)?.takeIf { recording.individualsError != null }?.let {
+    Quiet(t("No {many} could be recognised in this recording.", "many" to it.many))
+  }
   if (kind != null && !recording.individuals.isNullOrEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
     recording.individuals.forEach { one ->
       Card(onClick = { naming = one }) {

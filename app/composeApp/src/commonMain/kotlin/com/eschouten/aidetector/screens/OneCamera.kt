@@ -79,9 +79,8 @@ private fun Large(camera: Camera, chosen: String?, onSeen: (LiveIdentity) -> Uni
   val session = LocalSession.current
   LivePicture(camera, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large), large = true, chosen = chosen, onSeen = onSeen)
   Here(camera, onSeen, everyone = true)
-  if (session.live.frames(camera.id).any { frame -> frame.boxes.any { it.identity != null } }) {
-    Quiet(t("Tap an individual in the picture to say who it is."))
-  }
+  val seen = session.live.frames(camera.id).flatMap { it.boxes }.mapNotNull { it.identity?.kind }.toSet()
+  session.snapshot.kinds.filter { it.id in seen }.forEach { Quiet(t("Tap {a} in the picture to say who it is.", "a" to it.a)) }
   concerns(session.status, session.snapshot).filter { it.camera == camera.id }.forEach { Note(it.text, Tone.Warning) }
 }
 

@@ -138,7 +138,7 @@ internal fun Show(route: Route, onMonitoring: () -> Unit) = when (route) {
 @Composable
 internal fun Unchosen(list: Route.Main) = when (list) {
   is Route.Recordings -> Empty(Icons.Recordings, t("Choose a recording"), t("Its clip and pictures show here."))
-  is Route.Individuals -> Empty(Icons.Names, t("Choose an individual"), t("What is known about it shows here."))
+  is Route.Individuals -> Empty(Icons.Names, t("Choose {a}", "a" to LocalSession.current.snapshot.kind(list.kind)?.a.orEmpty()), t("What is known shows here."))
   Route.Settings -> SettingPage(SettingsPage.entries.first())
   Route.Live -> {}
 }

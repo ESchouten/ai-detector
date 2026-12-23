@@ -123,6 +123,7 @@ class KindOf(BaseModel):
 
     id: str
     one: str
+    a: str
     many: str
     recognition: Recognition | None
     """How they are followed, if they are."""
@@ -288,6 +289,7 @@ def _kinds(server: Installation, presets: _Presets, language: str) -> list[KindO
             KindOf(
                 id=id,
                 one=words.one if words else id,
+                a=words.a if words else id,
                 many=words.many if words else id,
                 recognition=_recognition(settings, id),
                 kept=id in kept,

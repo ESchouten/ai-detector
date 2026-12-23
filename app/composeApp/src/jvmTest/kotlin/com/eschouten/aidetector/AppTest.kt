@@ -90,7 +90,7 @@ class AppTest {
     "heat", "Heat", "cow", PresetChoice("cow-catcher"), brought = false, mapOf("barn" to Watched()), emptyList(), alarm = false, connection = null, asks = false,
   )
 
-  private val cow = Kind("cow", "cow", "cows", Recognition(PresetChoice("cow"), recognises = true, listOf("barn"), null), kept = true, agrigate = true)
+  private val cow = Kind("cow", "cow", "a cow", "cows", Recognition(PresetChoice("cow"), recognises = true, listOf("barn"), null), kept = true, agrigate = true)
 
   private fun MadeUp.watches() {
     snapshot = snapshot.copy(cameras = listOf(barn), detectors = listOf(heat))

@@ -244,7 +244,8 @@ def test_setup_asks_per_camera_what_to_look_for_in_the_words_of_the_kind(local):
     snapshot = ok(local.get("/snapshot"))
     assert (snapshot["language"], snapshot["chosen"]) == ("nl", False)
     [cow] = snapshot["kinds"]
-    assert (cow["one"], cow["many"], cow["recognition"]) == ("koe", "koeien", None)
+    assert (cow["one"], cow["a"], cow["many"]) == ("koe", "een koe", "koeien")
+    assert cow["recognition"] is None
     offered = [(task["preset"], task["recognises"]) for task in snapshot["tasks"]]
     assert offered == [
         ("cow-catcher", False),

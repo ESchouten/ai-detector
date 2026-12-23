@@ -89,8 +89,9 @@ RUN preview=False && if [ "$CHANNEL" = preview ]; then preview=True; fi \
 
 # The server, which serves the app and starts the detector and keeps it running. Python may
 # listen on port 80 without being root, also when the container shares the host's network.
+# OpenCV's wheel loads libxcb, which neither base has.
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends libcap2-bin \
+    && apt-get install --yes --no-install-recommends libcap2-bin libxcb1 \
     && rm -rf /var/lib/apt/lists/* \
     && setcap cap_net_bind_service=+ep "$(readlink -f "$(command -v python3)")"
 COPY --from=app --chown=nonroot:nonroot /app/app/composeApp/build/dist/wasmJs/productionExecutable /app/app-web

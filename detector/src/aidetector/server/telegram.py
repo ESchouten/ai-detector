@@ -232,6 +232,7 @@ class Telegram:
         except BaseException:
             self._sessions.pop(session.id, None)
             raise
+        self._session(session.id)  # Not when it expired while Telegram was asked.
         return Pairing(
             id=session.id,
             bot=bot,
@@ -246,6 +247,8 @@ class Telegram:
                 await self.inbox.read(
                     session.token, lambda update: self._pairing(session, update)
                 )
+            # A link that expired or was cancelled while Telegram answered connects nothing.
+            self._session(id)
         if session.chat:
             state = "matched" if session.confirmed else "confirming"
             return PairingState(state=state, chat=session.chat)
@@ -394,9 +397,13 @@ class Telegram:
         """Reads every second what came back to the saved bots; a bot that
         fails is tried again after half a minute."""
         while True:
-            tokens = {recipient["token"] for recipient in self.recipients()}
-            await asyncio.gather(*(self._review(token) for token in tokens))
+            await self.read_reviews()
             await asyncio.sleep(1)
+
+    async def read_reviews(self) -> None:
+        """Takes what came back to each saved bot, unless connecting a chat reads it now."""
+        tokens = {recipient["token"] for recipient in self.recipients()}
+        await asyncio.gather(*(self._review(token) for token in tokens))
 
     async def _review(self, token: str) -> None:
         lock = self.inbox.lock(token)
@@ -406,9 +413,10 @@ class Telegram:
             try:
                 await self.inbox.read(token)
                 self._retry.pop(token, None)
-            except Problem as problem:
+            except (Problem, OSError, ValueError) as error:
+                # Also a review the archive could not save: its update is read again.
                 self._retry[token] = self.clock() + RETRY_AFTER
-                logger.warning("Telegram reviews retry in 30 seconds: %s", problem.code)
+                logger.warning("Telegram reviews retry in 30 seconds: %s", error)
 
     async def _received(self, token: str, update: dict[str, Any]) -> None:
         callback = update.get("callback_query") or {}

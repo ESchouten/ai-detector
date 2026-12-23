@@ -13,7 +13,7 @@ import asyncio
 import logging
 import secrets
 import string
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Literal
@@ -248,12 +248,15 @@ class OutageWatch:
         note: Callable[[dict[str, datetime]], None],
         kept: dict[str, datetime],
         last_running: datetime | None,
+        pause: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ):
-        """`watched` is None while monitoring is switched off."""
+        """`watched` is None while monitoring is switched off; `pause` waits
+        between two tries of a notice."""
         self.client = client
         self.settings = settings
         self.watched = watched
         self.note = note
+        self.pause = pause
         self.outages = Outages(kept, last_running)
         self._noted = self.outages.kept
         self._queue: asyncio.Queue[tuple[int, Notice]] = asyncio.Queue()
@@ -295,9 +298,10 @@ class OutageWatch:
 
         async with asyncio.TaskGroup() as group:
             group.create_task(ticks())
-            group.create_task(self._deliver())
+            group.create_task(self.deliver())
 
-    async def _deliver(self) -> None:
+    async def deliver(self) -> None:
+        """Sends the notices in order, each tried every minute for a day."""
         while True:
             generation, notice = await self._queue.get()
             for attempt in range(1, RETRIES + 1):
@@ -312,7 +316,7 @@ class OutageWatch:
                             "Could not send an outage notice, trying each minute: %s",
                             problem.code,
                         )
-                    await asyncio.sleep(60)
+                    await self.pause(60)
                     continue
                 self.outages.delivered(notice)
                 self._keep()

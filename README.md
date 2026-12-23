@@ -18,9 +18,9 @@ The downloads are not signed with an Apple or Windows publisher certificate, so 
 
 Open **AI Detector**. Setup opens in its window, in English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Russian, Ukrainian, Turkish or Chinese.
 
-1. **Cameras.** The cameras found on your network are already ticked; a camera that needs its own login asks for it. Or paste an RTSP address. Check each picture and give the cameras a name.
+1. **Cameras.** The cameras found on your network are already ticked; cameras that need a login ask for it. Or paste an RTSP address. Check each picture and give the cameras a name.
 2. **Detection.** Tick for each camera what it should watch for, such as heat or calving. **Detect something else** offers every preset with its settings.
-3. **Start.** Choose who gets the alerts. **Start monitoring** opens Cameras once they are really being analysed.
+3. **Start.** Choose who gets the alerts. When cows are recognised, connect [Agrigate](https://github.com/ESchouten/agrigate) here too, which knows who comes out of a milking robot or a gate; one on your network is found automatically. **Start monitoring** opens Cameras once they are really being analysed.
 
 Monitoring keeps running when you close the window: AI Detector stays in the tray or menu bar. While it is on, the Windows and Mac applications keep the computer from going to sleep by itself. Closing a laptop's lid still puts it to sleep, and so can a Windows laptop running on its battery; on Linux, switch automatic suspend off yourself. The [app guide](app/README.md) describes everything after setup.
 

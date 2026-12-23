@@ -154,12 +154,15 @@ def _frame(image: Pixels, box: BoundingBox, reach: int, colour: Colour) -> None:
 
 def draw_box(image: Pixels, box: BoundingBox) -> None:
     """A box in one colour within a thin dark line and, joined to it underneath,
-    what it holds and how sure the detector is. That stands above a box at the
-    bottom of the picture."""
+    what it holds and, where it was measured, how sure the detector is. That
+    stands above a box at the bottom of the picture."""
     height, reach = sizes(image.shape[1])
     _frame(image, box, reach + 1, INK)
-    if box.label is not None and box.confidence is not None:
-        chip = _chip(f"{box.label} {box.confidence:.0%}", round(height * 0.8))
+    if box.label is not None:
+        text = box.label
+        if box.confidence is not None:
+            text = f"{text} {box.confidence:.0%}"
+        chip = _chip(text, round(height * 0.8))
         below = box.y2 - reach
         if below + chip.shape[0] > image.shape[0] and box.y1 >= chip.shape[0]:
             below = box.y1 + reach + 1 - chip.shape[0]

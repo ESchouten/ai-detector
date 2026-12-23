@@ -26,6 +26,11 @@ from aidetector.domain.models import BoundingBox, Individual, Observation, Pixel
 
 ENCODING_TIMEOUT = 120.0
 
+# Seconds without a finding that a video bridges when the object was found in
+# the same place before and after: its score dipped under the limit, it did not
+# leave, and a box that blinks off and on is hard to watch.
+BRIDGED = 1.5
+
 
 def _center(box: BoundingBox) -> tuple[float, float]:
     return (box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2
@@ -54,24 +59,56 @@ def _moved(
     return tuple(moved)
 
 
+def _overlap(first: BoundingBox, second: BoundingBox) -> bool:
+    return (
+        first.x1 < second.x2
+        and second.x1 < first.x2
+        and first.y1 < second.y2
+        and second.y1 < first.y2
+    )
+
+
+def _bridged(
+    earlier: Sequence[BoundingBox], later: Sequence[BoundingBox], share: float
+) -> tuple[BoundingBox, ...]:
+    """The boxes found in the same place on both sides of a short gap, moving
+    from one to the other without a score: none above the limit was measured."""
+    kept = [
+        box
+        for box in later
+        if any(
+            box.label == origin.label and _overlap(box, origin) for origin in earlier
+        )
+    ]
+    return tuple(replace(box, confidence=None) for box in _moved(earlier, kept, share))
+
+
 def _frame_boxes(
     observations: Sequence[Observation],
 ) -> Iterator[Sequence[BoundingBox]]:
     """Boxes per frame. Only scored frames were evaluated; frames between two of
     them show the boxes moving from one to the next. A frame whose evaluation
-    found nothing shows no box, so a missed detection is not drawn over."""
+    found nothing shows no box, so a missed detection is not drawn over, unless
+    it lies in a gap of at most `BRIDGED` seconds with the object in the same
+    place on both sides."""
     scored = [item for item in observations if item.confidence]
     dates = [item.date for item in scored]
     for item in observations:
         index = bisect_left(dates, item.date)
-        if not item.boxes or index == len(scored):
+        if index == len(scored):
             yield ()
         elif index == 0 or dates[index] == item.date:
-            yield scored[index].boxes
+            yield scored[index].boxes if item.boxes else ()
         else:
             earlier, later = scored[index - 1], scored[index]
+            gap = (later.date - earlier.date).total_seconds()
             share = (item.date - earlier.date) / (later.date - earlier.date)
-            yield _moved(earlier.boxes, later.boxes, share)
+            if item.boxes:
+                yield _moved(earlier.boxes, later.boxes, share)
+            elif gap <= BRIDGED:
+                yield _bridged(earlier.boxes, later.boxes, share)
+            else:
+                yield ()
 
 
 def _video_frames(

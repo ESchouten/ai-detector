@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { dev } from '$app/environment';
+import { dev } from '$app/env';
 import { ConfigurationError } from '../../configuration.ts';
 import type { DetectorPreset, IdentityPreset } from '../../schema.ts';
 import { preview } from '../../version.ts';
@@ -94,6 +94,7 @@ async function updateFollowedPresets(): Promise<void> {
 			if (await modelAvailable(preset.detector, signal, DATA_DIRECTORY)) ready.push(preset);
 			else webLog.warn(`The model of preset "${preset.name}" cannot be downloaded now.`);
 		}
+
 		for (const label of await configuration.followPresets(ready))
 			webLog.info(`Detector "${label}" now has the current settings of its preset.`);
 		for (const identity of newerIdentities(await configuration.read(), await readIdentities()))

@@ -1,4 +1,4 @@
-import type { StatusRecord } from '../generated/contract.js';
+import type { StatusRecord } from '../generated/contract.ts';
 import type { Config, DetectorConfig } from '../schema.ts';
 import type { CameraRuntimeStatus, RuntimeReadiness } from '../runtime.ts';
 import { statusWords } from './status-words.ts';

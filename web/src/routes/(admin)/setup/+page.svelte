@@ -4,19 +4,19 @@
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import { ArrowRight, Plus } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import CameraAdd from '$lib/components/camera-add.svelte';
-	import CameraPicture from '$lib/components/camera-picture.svelte';
-	import CategoryDot from '$lib/components/category-dot.svelte';
-	import DetectorEditor from '$lib/components/detector-editor.svelte';
-	import ImportInstallation from '$lib/components/import-installation.svelte';
-	import SetupFinish from '$lib/components/setup-finish.svelte';
-	import SetupSteps from '$lib/components/setup-steps.svelte';
-	import { getCameras } from '$lib/remote/camera.remote';
-	import { getDetectors } from '$lib/remote/detector.remote';
-	import { setupStep } from '$lib/setup';
-	import { refresh } from '$lib/remote-calls';
-	import { cameraSummary } from '$lib/cameras';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import CameraAdd from '#lib/components/camera-add.svelte';
+	import CameraPicture from '#lib/components/camera-picture.svelte';
+	import CategoryDot from '#lib/components/category-dot.svelte';
+	import DetectorEditor from '#lib/components/detector-editor.svelte';
+	import ImportInstallation from '#lib/components/import-installation.svelte';
+	import SetupFinish from '#lib/components/setup-finish.svelte';
+	import SetupSteps from '#lib/components/setup-steps.svelte';
+	import { getCameras } from '#lib/remote/camera.remote.ts';
+	import { getDetectors } from '#lib/remote/detector.remote.ts';
+	import { setupStep } from '#lib/setup.ts';
+	import { refresh } from '#lib/remote-calls.ts';
+	import { cameraSummary } from '#lib/cameras.ts';
 
 	const [cameras, detectors] = $derived(await Promise.all([getCameras(), getDetectors()]));
 	const step = $derived(
@@ -48,7 +48,7 @@
 	};
 
 	async function show(next: 'detectors' | 'finish') {
-		await goto(resolve(`/setup?step=${next}`));
+		await goto(resolve(`setup?step=${next}`));
 	}
 	// Navigate first: the editors finish updating before they are taken off the page.
 	async function camerasAdded() {
@@ -62,7 +62,7 @@
 	}
 	async function imported() {
 		await refresh(getCameras(), getDetectors());
-		await goto(resolve('/setup?step=cameras&imported=1'));
+		await goto(resolve('setup?step=cameras&imported=1'));
 		importing = false;
 		addingCamera = false;
 		addingDetector = false;
@@ -122,9 +122,10 @@
 				{/each}
 			</ul>
 			<div class="flex flex-wrap gap-3">
-				<Button size="lg" href={resolve('/setup?step=detectors')}>
+				<Button size="lg" href={resolve('setup?step=detectors')}>
 					Continue<ArrowRight data-icon="inline-end" aria-hidden="true" />
 				</Button>
+
 				<Button size="lg" variant="outline" onclick={() => (addingCamera = true)}>
 					<Plus data-icon="inline-start" aria-hidden="true" />Add more cameras
 				</Button>
@@ -147,7 +148,7 @@
 			{/key}
 			{#if !detectors.length}
 				<div class="border-t pt-6">
-					<Button variant="ghost" disabled={savingDetector} href={resolve('/setup?step=finish')}>
+					<Button variant="ghost" disabled={savingDetector} href={resolve('setup?step=finish')}>
 						Skip — use the cameras for live viewing only
 					</Button>
 				</div>
@@ -167,15 +168,18 @@
 							variant="outline"
 							size="sm"
 							aria-label={`Edit ${name}`}
-							onclick={() => (editingDetector = id)}>Edit</Button
+							onclick={() => (editingDetector = id)}
 						>
+							Edit
+						</Button>
 					</li>
 				{/each}
 			</ul>
 			<div class="flex flex-wrap gap-3">
-				<Button size="lg" href={resolve('/setup?step=finish')}>
+				<Button size="lg" href={resolve('setup?step=finish')}>
 					Continue<ArrowRight data-icon="inline-end" aria-hidden="true" />
 				</Button>
+
 				<Button size="lg" variant="outline" onclick={() => (addingDetector = true)}>
 					<Plus data-icon="inline-start" aria-hidden="true" />Add another detector
 				</Button>

@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button';
-	import * as Field from '$lib/components/ui/field';
-	import { Switch } from '$lib/components/ui/switch';
-	import { errorMessage, refresh } from '$lib/remote-calls';
-	import { getReaderCameras, saveReaderCameras } from '$lib/remote/identities.remote';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { getReaderCameras, saveReaderCameras } from '#lib/remote/identities.remote.ts';
 
 	// A reader reads the name an individual carries on itself, such as the number on its ear tag,
 	// from the pictures of the cameras switched on here. The switches are saved together, since

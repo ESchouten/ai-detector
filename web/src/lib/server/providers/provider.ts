@@ -1,4 +1,4 @@
-import type { KnownIndividual, PlaceEvent } from '../../generated/contract.js';
+import type { KnownIndividual, PlaceEvent } from '../../generated/contract.ts';
 import type { Known } from '../../facts.ts';
 import type { ProviderPlace, ProviderProblem } from '../../individuals.ts';
 

@@ -1,4 +1,4 @@
-import type { CameraView, FloorMap, LiveBox, LiveFrame } from './generated/contract.js';
+import type { CameraView, FloorMap, LiveBox, LiveFrame } from './generated/contract.ts';
 import { isIndividual } from './live-boxes.ts';
 
 /** The floor that cameras share, seen from above. */

@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { Check, Languages } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
-	import { Button, type ButtonVariant } from '$lib/components/ui/button';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { LANGUAGE_NAMES, LOCALES, language, type Locale } from '$lib/locales';
-	import { errorMessage } from '$lib/remote-calls';
-	import { setLanguage } from '$lib/remote/settings.remote';
+	import { Button, type ButtonVariant } from '#lib/components/ui/button/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { LANGUAGE_NAMES, LOCALES, language, type Locale } from '#lib/locales.ts';
+	import { errorMessage } from '#lib/remote-calls.ts';
+	import { setLanguage } from '#lib/remote/settings.remote.ts';
 
 	let { variant = 'ghost' }: { variant?: ButtonVariant } = $props();
 	const current = $derived(language() as Locale);

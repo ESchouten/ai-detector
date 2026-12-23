@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	import { resolve } from '$app/paths';
-	import type { RecordingAddress } from '$lib/detections';
+	import type { RecordingAddress } from '#lib/detections.ts';
 
 	/** Media keeps its original archive location, whatever the current review says. */
 	export function recordingMedia(
@@ -8,7 +8,7 @@
 		resource: 'best.jpg' | 'video.mp4'
 	): string {
 		return resolve(
-			`/detections/${[entry.type, entry.archiveStage, entry.timestamp, resource].map(encodeURIComponent).join('/')}`
+			`detections/${[entry.type, entry.archiveStage, entry.timestamp, resource].map(encodeURIComponent).join('/')}`
 		);
 	}
 </script>
@@ -16,13 +16,13 @@
 <script lang="ts">
 	import { ChevronLeft, ChevronRight, Trash2 } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
-	import * as AlertDialog from '$lib/components/ui/alert-dialog';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import Pill from '$lib/components/pill.svelte';
-	import { categoryName, detectionKey, recordingVerdict, type Detection } from '$lib/detections';
-	import { clipLength, dayHeading, percent, timeOfDay } from '$lib/format';
-	import { removeDetection } from '$lib/remote/detections.remote';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.ts';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import Pill from '#lib/components/pill.svelte';
+	import { categoryName, detectionKey, recordingVerdict, type Detection } from '#lib/detections.ts';
+	import { clipLength, dayHeading, percent, timeOfDay } from '#lib/format.ts';
+	import { removeDetection } from '#lib/remote/detections.remote.ts';
 	import RecordingIndividuals from './recording-individuals.svelte';
 	import ReviewButtons from './review-buttons.svelte';
 
@@ -34,10 +34,11 @@
 		colorSeeds,
 		onReview,
 		onRemove
+
+		/** Key of the open recording, or null when closed. */
 	}: {
 		showRejectionSource?: boolean;
 		entries: Detection[];
-		/** Key of the open recording, or null when closed. */
 		selected: string | null;
 		colorSeeds: Record<string, string>;
 		onReview: (entry: Detection) => void;
@@ -110,8 +111,9 @@
 				<Dialog.Description>
 					<span class="flex flex-wrap gap-x-1">
 						{#if verdict}<span>{verdict.source}</span><span aria-hidden="true">·</span>{/if}
-						{#if verdict?.original}<span>{verdict.original}</span><span aria-hidden="true">·</span
-							>{/if}
+						{#if verdict?.original}<span>{verdict.original}</span><span aria-hidden="true">
+								·
+							</span>{/if}
 						<span>{percent(entry.confidence)} confidence</span>
 						<span aria-hidden="true">·</span>
 						<span>{clipLength(entry.duration)}</span>
@@ -124,6 +126,7 @@
 					class="max-h-[62dvh] min-h-0 w-full flex-1 bg-media"
 					controls
 					autoplay
+					muted
 					playsinline
 					poster={recordingMedia(entry, 'best.jpg')}
 				>
@@ -153,16 +156,20 @@
 						disabled={index <= 0}
 						onclick={() => step(-1)}
 						aria-label="Newer recording"
-						title="Newer (←)"><ChevronLeft aria-hidden="true" /></Button
+						title="Newer (←)"
 					>
+						<ChevronLeft aria-hidden="true" />
+					</Button>
 					<Button
 						variant="outline"
 						size="icon-sm"
 						disabled={index >= entries.length - 1}
 						onclick={() => step(1)}
 						aria-label="Older recording"
-						title="Older (→)"><ChevronRight aria-hidden="true" /></Button
+						title="Older (→)"
 					>
+						<ChevronRight aria-hidden="true" />
+					</Button>
 					<span class="pl-1.5 text-xs text-muted-foreground tabular-nums">
 						{index + 1} of {entries.length}
 					</span>
@@ -174,8 +181,10 @@
 							class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
 							disabled={removing}
 							aria-label="Delete recording"
-							title="Delete recording"><Trash2 aria-hidden="true" /></AlertDialog.Trigger
+							title="Delete recording"
 						>
+							<Trash2 aria-hidden="true" />
+						</AlertDialog.Trigger>
 						<AlertDialog.Content>
 							<AlertDialog.Header>
 								<AlertDialog.Title>Delete this recording?</AlertDialog.Title>
@@ -187,8 +196,10 @@
 								<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
 								<AlertDialog.Action
 									class={buttonVariants({ variant: 'destructive' })}
-									onclick={() => remove(entry)}>Delete recording</AlertDialog.Action
+									onclick={() => remove(entry)}
 								>
+									Delete recording
+								</AlertDialog.Action>
 							</AlertDialog.Footer>
 						</AlertDialog.Content>
 					</AlertDialog.Root>

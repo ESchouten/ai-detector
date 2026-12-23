@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { CircleAlert, TriangleAlert } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import MonitoringControl from './monitoring-control.svelte';
-	import { useRuntimeStatus } from '$lib/hooks/runtime-status.svelte';
+	import { useRuntimeStatus } from '#lib/hooks/runtime-status.svelte.ts';
 
 	// Quiet while monitoring works; says so on the page when cameras are not protected.
 	const monitor = useRuntimeStatus();
@@ -30,7 +30,7 @@
 			{#if summary.action === 'start' || summary.action === 'retry'}
 				<MonitoringControl action={summary.action} size="sm" />
 			{/if}
-			<Button href={resolve('/status')} variant="ghost" size="sm">Details</Button>
+			<Button href={resolve('status')} variant="ghost" size="sm">Details</Button>
 		</div>
 	</div>
 {/if}

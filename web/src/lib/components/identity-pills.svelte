@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { Check } from '@lucide/svelte';
-	import type { LiveBox, LiveFrame } from '$lib/generated/contract.js';
+	import type { LiveBox, LiveFrame } from '#lib/generated/contract.ts';
 	import {
 		detectionBoxLabel,
 		identityNames,
 		isIndividual,
 		nameOnLeft,
 		pictureFit
-	} from '$lib/live-boxes';
+	} from '#lib/live-boxes.ts';
 	// The individuals the detector follows, as it draws them on the pictures it sends: a dot on
 	// each, and a line from it to its name once it has one or resembles someone.
 	let {
@@ -54,7 +54,7 @@
 
 {#snippet name(box: LiveBox, names: string[], index: number)}
 	<!-- Recognised or given a name, or only guessed from a likeness. -->
-	{@const sure = box.identity?.name != null}
+	{const sure = $derived(box.identity?.name != null)}
 	<span
 		bind:clientWidth={widths[index]}
 		class={[
@@ -67,8 +67,10 @@
 			class={[
 				'flex items-center bg-white whitespace-nowrap text-neutral-800',
 				small ? 'px-1.5' : 'px-2.5'
-			]}>{names.join(' / ')}</span
+			]}
 		>
+			{names.join(' / ')}
+		</span>
 		<span
 			class={[
 				'flex items-center justify-center',
@@ -93,7 +95,7 @@
 	>
 		{#each individuals as box, index (index)}
 			{#if box.identity}
-				{@const chosen = box.identity.sighting === selected}
+				{const chosen = $derived(box.identity.sighting === selected)}
 				<polygon
 					points={outline(box)}
 					stroke={chosen ? 'white' : 'none'}
@@ -119,12 +121,14 @@
 	</svg>
 {/if}
 {#each individuals as box, index (index)}
-	{@const names = box.identity ? identityNames(box.identity) : []}
-	{@const sure = box.identity?.name != null}
-	{@const x = ((box.x1 + box.x2) / 2) * fit.scale}
-	{@const middle = ((box.y1 + box.y2) / 2) * fit.scale}
-	{@const y = Math.min(Math.max(middle, pill / 2), frame.image.height * fit.scale - pill / 2)}
-	{@const onLeft = nameOnLeft(box, frame.image.width, (widths[index] ?? 0) / fit.scale)}
+	{const names = $derived(box.identity ? identityNames(box.identity) : [])}
+	{const sure = $derived(box.identity?.name != null)}
+	{const x = $derived(((box.x1 + box.x2) / 2) * fit.scale)}
+	{const middle = $derived(((box.y1 + box.y2) / 2) * fit.scale)}
+	{const y = $derived(
+		Math.min(Math.max(middle, pill / 2), frame.image.height * fit.scale - pill / 2)
+	)}
+	{const onLeft = $derived(nameOnLeft(box, frame.image.width, (widths[index] ?? 0) / fit.scale))}
 	<!-- From the picture's side to the dot: the name, then a line as long as from the individual's
 		side to its middle, which gives way where the name has no room. -->
 	<div

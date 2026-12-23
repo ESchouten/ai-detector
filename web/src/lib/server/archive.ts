@@ -1,7 +1,7 @@
 import { readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import writeFileAtomic from 'write-file-atomic';
-import type { EventMetadata, IndividualMetadata, ManualReview } from '../generated/contract.js';
+import type { EventMetadata, IndividualMetadata, ManualReview } from '../generated/contract.ts';
 import { STAGES, type Stage } from '../schema.ts';
 import {
 	detectionKey,

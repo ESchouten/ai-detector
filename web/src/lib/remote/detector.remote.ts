@@ -1,16 +1,16 @@
 import { error } from '@sveltejs/kit';
 import { command, query } from '$app/server';
 import * as v from 'valibot';
-import { detectorInput, withIds } from '$lib/configuration';
-import { configuration } from '$lib/server/configuration';
+import { detectorInput, withIds } from '#lib/configuration.ts';
+import { configuration } from '#lib/server/configuration/index.ts';
 import {
 	followedKind,
 	presetFile,
 	presetVersion
-} from '$lib/server/configuration/followed-presets';
-import { readPresetChoices } from '$lib/server/configuration/preset-files';
-import { readPresets, readPresetsForSaving } from '$lib/server/configuration/presets';
-import { configurationAction } from '$lib/server/configuration/request';
+} from '#lib/server/configuration/followed-presets.ts';
+import { readPresetChoices } from '#lib/server/configuration/preset-files.ts';
+import { readPresets, readPresetsForSaving } from '#lib/server/configuration/presets.ts';
+import { configurationAction } from '#lib/server/configuration/request.ts';
 
 export const getDetectorPresets = query(() => readPresetChoices(readPresets));
 

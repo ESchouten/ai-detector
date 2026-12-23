@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button';
-	import SightingPicture from '$lib/components/sighting-picture.svelte';
-	import { recentMoment } from '$lib/format';
-	import type { NamedIndividual, SeenAcross } from '$lib/individuals';
-	import { nameSightings, unnameSightings } from '$lib/remote/identities.remote';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import SightingPicture from '#lib/components/sighting-picture.svelte';
+	import { recentMoment } from '#lib/format.ts';
+	import type { NamedIndividual, SeenAcross } from '#lib/individuals.ts';
+	import { nameSightings, unnameSightings } from '#lib/remote/identities.remote.ts';
 
 	let {
 		kind,
@@ -34,11 +34,12 @@
 	</div>
 	<ul class="flex flex-col gap-3">
 		{#each suspects as { sighting, given, suggested } (sighting.id)}
-			{@const other = pictured(suggested)}
-			{@const name = (chosen: string) =>
+			{const other = $derived(pictured(suggested))}
+			{const name = $derived((chosen: string) =>
 				change(() =>
 					nameSightings({ kind, sightings: [sighting.id], name: chosen, confirmed: false })
-				)}
+				)
+			)}
 			<li class="panel flex flex-col gap-3 p-4">
 				<div class="flex flex-wrap items-start gap-3">
 					{#each [{ picture: sighting, called: given }, { picture: other, called: suggested }] as { picture, called } (called)}

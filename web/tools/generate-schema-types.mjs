@@ -37,7 +37,7 @@ function prepared(schema, filledIn) {
 
 for (const name of ['config', 'contract']) {
 	const source = new URL(`../../config/${name}.schema.json`, import.meta.url);
-	const output = new URL(`${name}.d.ts`, directory);
+	const output = new URL(`${name}.ts`, directory);
 	const schema = prepared(await readFile(source, 'utf8'), FILLED_IN.has(name));
 	const content = await compile(schema, schema.title, {
 		additionalProperties: false,
@@ -47,7 +47,7 @@ for (const name of ['config', 'contract']) {
 	if (values.check) {
 		const current = await readFile(output, 'utf8');
 		if (current !== content) {
-			console.error(`${name}.d.ts is out of date. Run pnpm schema:generate.`);
+			console.error(`${name}.ts is out of date. Run pnpm schema:generate.`);
 			process.exitCode = 1;
 		}
 	} else {

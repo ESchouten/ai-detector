@@ -1,6 +1,6 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { loadLocale } from 'wuchale/load-utils';
-import { isLocale, SOURCE_LOCALE } from '$lib/locales';
+import { isLocale, SOURCE_LOCALE } from '#lib/locales.ts';
 // Registers the catalogs that loadLocale fills.
 import '../locales/main.loader.svelte.js';
 import '../locales/js.loader.js';

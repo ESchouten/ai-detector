@@ -42,8 +42,8 @@ export async function startServer(t, { origin, prepare, env } = {}) {
 		import { once } from 'node:events';
 		await import(${JSON.stringify(entry)});
 		const { server } = await import(${JSON.stringify(adapter)});
-		if (!server.server.listening) await once(server.server, 'listening');
-		process.send({ port: server.server.address().port });
+		if (!server.listening) await once(server, 'listening');
+		process.send({ port: server.address().port });
 		process.disconnect();
 	`;
 	const child = spawn(process.execPath, ['--input-type=module', '--eval', script], {

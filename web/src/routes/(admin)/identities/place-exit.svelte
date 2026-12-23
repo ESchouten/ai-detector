@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { tappedPoint } from '$lib/components/area-outline.svelte';
-	import CameraPicture from '$lib/components/camera-picture.svelte';
-	import { plural } from '$lib/format';
-	import type { PicturePoint, ProviderPlace } from '$lib/individuals';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { tappedPoint } from '#lib/components/area-outline.svelte';
+	import CameraPicture from '#lib/components/camera-picture.svelte';
+	import { plural } from '#lib/format.ts';
+	import type { PicturePoint, ProviderPlace } from '#lib/individuals.ts';
 
 	// Where an individual comes out of a place is one point: found on this camera, or set by a tap.
 	let {
@@ -48,7 +48,7 @@
 <CameraPicture id={camera.id} label={camera.name} monitored ownShape>
 	{#snippet overlay(size)}
 		{#if point}
-			{@const radius = Math.max(size.width, size.height) / 40}
+			{const radius = $derived(Math.max(size.width, size.height) / 40)}
 			<!-- Dark halos behind the white marker keep it readable in direct sunlight and night frames. -->
 			<svg
 				viewBox={`0 0 ${size.width} ${size.height}`}

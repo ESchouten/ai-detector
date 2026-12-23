@@ -1,4 +1,4 @@
-import type { LiveFrame } from './generated/contract.js';
+import type { LiveFrame } from './generated/contract.ts';
 
 /**
  * Everything a page shows live travels over one connection: a browser allows about six to an

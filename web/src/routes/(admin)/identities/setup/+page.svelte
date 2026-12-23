@@ -4,23 +4,23 @@
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import CameraSelection from '$lib/components/camera-selection.svelte';
-	import ConfirmRemove from '$lib/components/confirm-remove.svelte';
-	import PageHeader from '$lib/components/page-header.svelte';
-	import SegmentedControl from '$lib/components/segmented-control.svelte';
-	import * as Alert from '$lib/components/ui/alert';
-	import { Button } from '$lib/components/ui/button';
-	import * as Field from '$lib/components/ui/field';
-	import * as RadioGroup from '$lib/components/ui/radio-group';
-	import { Switch } from '$lib/components/ui/switch';
-	import { errorMessage } from '$lib/remote-calls';
-	import type { Watched } from '$lib/schema';
+	import CameraSelection from '#lib/components/camera-selection.svelte';
+	import ConfirmRemove from '#lib/components/confirm-remove.svelte';
+	import PageHeader from '#lib/components/page-header.svelte';
+	import SegmentedControl from '#lib/components/segmented-control.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import { errorMessage } from '#lib/remote-calls.ts';
+	import type { Watched } from '#lib/schema.ts';
 	import {
 		getIdentityPresets,
 		getIndividualKinds,
 		saveIdentity,
 		turnOffIdentity
-	} from '$lib/remote/identities.remote';
+	} from '#lib/remote/identities.remote.ts';
 
 	// Identities are turned on by choosing a preset, as a detector is made from one: its file says
 	// what is recognised and with which models, and identities follow that file from then on. A
@@ -39,7 +39,11 @@
 		preset = id;
 		mode = followed?.mode ?? '';
 		autoUpdate = followed?.autoUpdate ?? true;
-		watched = { ...(cameras.length === 1 && { [cameras[0].id]: {} }), ...followed?.watched };
+
+		watched = {
+			...(cameras.length === 1 && { [cameras[0].id]: {} }),
+			...followed?.watched
+		};
 	}
 	untrack(() => {
 		const { presets } = choice;
@@ -53,7 +57,7 @@
 		{ value: '', label: 'Default' },
 		...(chosen?.modes ?? []).map(({ id, name }) => ({ value: id, label: name }))
 	]);
-	const back = { href: resolve('/identities'), label: 'Identities' };
+	const back = { href: resolve('identities'), label: 'Identities' };
 
 	async function save(change: () => Promise<unknown>) {
 		pending = true;
@@ -72,6 +76,7 @@
 
 <section class="page-narrow">
 	<PageHeader {back} title={kind?.followed ? 'Change identities' : 'Turn on identities'} />
+
 	{#if choice.warning}
 		<Alert.Root variant="destructive">
 			<Alert.Title>Identity presets are unavailable</Alert.Title>
@@ -155,7 +160,8 @@
 					<Alert.Title>Add a camera first</Alert.Title>
 					<Alert.Description>
 						A detector watches cameras you have connected.
-						<Button href={resolve('/streams/add')} variant="outline" size="sm" class="mt-2">
+
+						<Button href={resolve('streams/add')} variant="outline" size="sm" class="mt-2">
 							<Plus data-icon="inline-start" aria-hidden="true" />Add cameras
 						</Button>
 					</Alert.Description>
@@ -172,6 +178,7 @@
 			>
 				{pending ? 'Saving…' : 'Save'}
 			</Button>
+
 			<Button variant="outline" href={back.href} disabled={pending}>Cancel</Button>
 		</div>
 		{#if kind?.followed}

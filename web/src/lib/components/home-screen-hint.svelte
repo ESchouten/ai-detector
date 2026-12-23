@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Smartphone, X } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { deviceHoldsOnlyShortcut, deviceLacksHomeScreenIcon } from '$lib/home-screen';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { deviceHoldsOnlyShortcut, deviceLacksHomeScreenIcon } from '#lib/home-screen.ts';
 	import HomeScreenGuide from './home-screen-guide.svelte';
 
 	// Offered once on a phone or tablet that can hold the application, until it is done or

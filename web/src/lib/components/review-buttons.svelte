@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { ThumbsDown, ThumbsUp } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
-	import { Button } from '$lib/components/ui/button';
-	import { reviewDetection } from '$lib/remote/detections.remote';
-	import type { Detection } from '$lib/detections';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { reviewDetection } from '#lib/remote/detections.remote.ts';
+	import type { Detection } from '#lib/detections.ts';
 
 	// A filled thumb is the recording's result, whoever decided it. Pressing a thumb records your
 	// own review; pressing your own choice again removes it and restores the validator's result.

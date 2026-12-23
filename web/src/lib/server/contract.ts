@@ -1,6 +1,6 @@
 import Ajv from 'ajv/dist/2020.js';
 import schema from '../../../../config/contract.schema.json' with { type: 'json' };
-import type { Contract } from '../generated/contract.js';
+import type { Contract } from '../generated/contract.ts';
 import { readJson } from './json-file.ts';
 
 /** What the detector or an earlier version wrote is not as the contract says. */

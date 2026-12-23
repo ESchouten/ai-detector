@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import type { LiveFrame } from '../src/lib/generated/contract.js';
+import type { LiveFrame } from '../src/lib/generated/contract.ts';
 import { liveRecord, LiveRecords, LiveStream, type LiveRecord } from '../src/lib/live-stream.ts';
 
 const jpeg = (text: string) => new TextEncoder().encode(text);

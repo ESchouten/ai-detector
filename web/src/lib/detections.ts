@@ -1,4 +1,4 @@
-import type { DinoReview, EventMetadata, ManualReview } from './generated/contract.js';
+import type { DinoReview, EventMetadata, ManualReview } from './generated/contract.ts';
 import type { Config, Stage } from './schema.ts';
 import { STAGES } from './schema.ts';
 import * as v from 'valibot';

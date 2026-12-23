@@ -10,17 +10,17 @@
 		ScanSearch,
 		Sparkles
 	} from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Empty from '$lib/components/ui/empty';
-	import CategoryDot from '$lib/components/category-dot.svelte';
-	import MonitoringBanner from '$lib/components/monitoring-banner.svelte';
-	import PageHeader from '$lib/components/page-header.svelte';
-	import { cameraSummary } from '$lib/cameras';
-	import { alerted } from '$lib/configuration';
-	import { getConnections } from '$lib/remote/ai-connections.remote';
-	import { getRecipients } from '$lib/remote/alerts.remote';
-	import { getCameras } from '$lib/remote/camera.remote';
-	import { getDetectors, getDetectorPresets } from '$lib/remote/detector.remote';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Empty from '#lib/components/ui/empty/index.ts';
+	import CategoryDot from '#lib/components/category-dot.svelte';
+	import MonitoringBanner from '#lib/components/monitoring-banner.svelte';
+	import PageHeader from '#lib/components/page-header.svelte';
+	import { cameraSummary } from '#lib/cameras.ts';
+	import { alerted } from '#lib/configuration.ts';
+	import { getConnections } from '#lib/remote/ai-connections.remote.ts';
+	import { getRecipients } from '#lib/remote/alerts.remote.ts';
+	import { getCameras } from '#lib/remote/camera.remote.ts';
+	import { getDetectors, getDetectorPresets } from '#lib/remote/detector.remote.ts';
 
 	const [detectors, cameras, recipients, { presets }, connections] = $derived(
 		await Promise.all([
@@ -41,7 +41,7 @@
 	>
 		{#snippet actions()}
 			{#if detectors.length}
-				<Button href={resolve('/detectors/add')}>
+				<Button href={resolve('detectors/add')}>
 					<Plus data-icon="inline-start" aria-hidden="true" />Add detector
 				</Button>
 			{/if}
@@ -52,15 +52,15 @@
 	{#if detectors.length}
 		<ul class="flex flex-col gap-3">
 			{#each detectors as detector (detector.id)}
-				{@const { id, name, identity, preset, vlm, exporters } = detector}
-				{@const people = alerted([detector], recipients)}
-				{@const presetName = presets.find((item) => item.id === preset?.id)?.name}
-				{@const check = connections.find(({ id }) =>
-					vlm.some(({ connection }) => connection === id)
+				{const { id, name, identity, preset, vlm, exporters } = $derived(detector)}
+				{const people = $derived(alerted([detector], recipients))}
+				{const presetName = $derived(presets.find((item) => item.id === preset?.id)?.name)}
+				{const check = $derived(
+					connections.find(({ id }) => vlm.some(({ connection }) => connection === id))
 				)}
 				<li>
 					<a
-						href={identity ? resolve('/identities') : resolve(`/detectors/add?id=${id}`)}
+						href={identity ? resolve('identities') : resolve(`detectors/add?id=${id}`)}
 						aria-label={`Edit ${name}`}
 						class="panel group flex items-center gap-4 px-5 py-4 transition-colors outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50"
 					>
@@ -134,9 +134,9 @@
 			</Empty.Header>
 			<Empty.Content>
 				{#if cameras.length}
-					<Button href={resolve('/detectors/add')}>Add a detector</Button>
+					<Button href={resolve('detectors/add')}>Add a detector</Button>
 				{:else}
-					<Button href={resolve('/streams/add')}>Add a camera</Button>
+					<Button href={resolve('streams/add')}>Add a camera</Button>
 				{/if}
 			</Empty.Content>
 		</Empty.Root>

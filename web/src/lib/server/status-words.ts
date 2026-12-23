@@ -1,4 +1,4 @@
-import type { StatusRecord } from '../generated/contract.js';
+import type { StatusRecord } from '../generated/contract.ts';
 
 /** What the detector tells of itself, for whoever watches over it. */
 export function statusWords({ reason, detail }: Pick<StatusRecord, 'reason' | 'detail'>) {

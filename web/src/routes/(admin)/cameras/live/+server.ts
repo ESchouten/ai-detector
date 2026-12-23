@@ -1,10 +1,10 @@
 import { error, type RequestHandler } from '@sveltejs/kit';
-import { withIds } from '$lib/configuration';
-import { configuration } from '$lib/server/configuration';
-import { cameraSoftware } from '$lib/server/cameras';
-import { detector } from '$lib/server/detector-service';
-import { createLiveStream } from '$lib/server/live-view';
-import { previews } from '$lib/server/preview-pool';
+import { withIds } from '#lib/configuration.ts';
+import { configuration } from '#lib/server/configuration/index.ts';
+import { cameraSoftware } from '#lib/server/cameras/index.ts';
+import { detector } from '#lib/server/detector-service.ts';
+import { createLiveStream } from '#lib/server/live-view.ts';
+import { previews } from '#lib/server/preview-pool.ts';
 
 export const GET: RequestHandler = async ({ url, request }) => {
 	const cameras = withIds((await configuration.read()).cameras);

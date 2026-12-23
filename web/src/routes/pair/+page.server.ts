@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { access, ACCESS_COOKIE, sessionCookie } from '$lib/server/access';
-import { PairingError } from '$lib/server/device-access';
+import { access, ACCESS_COOKIE, sessionCookie } from '#lib/server/access.ts';
+import { PairingError } from '#lib/server/device-access.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {

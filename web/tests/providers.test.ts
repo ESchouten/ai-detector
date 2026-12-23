@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type { IncomingMessage } from 'node:http';
 import os from 'node:os';
 import { test, type TestContext } from 'node:test';
-import type { Contract } from '../src/lib/generated/contract.js';
+import type { Contract } from '../src/lib/generated/contract.ts';
 import { readable } from '../src/lib/facts.ts';
 import { KINDS } from '../src/lib/kinds/index.ts';
 import { Agrigate, findAgrigate, hostsToAsk } from '../src/lib/server/providers/agrigate.ts';

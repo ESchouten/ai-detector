@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { isActive, mainNavigation } from '$lib/navigation';
+	import { isActive, mainNavigation } from '#lib/navigation.ts';
 	const items = $derived(mainNavigation());
 </script>
 
@@ -11,7 +11,7 @@
 	<!-- Each tab is as wide as its word needs, and they share what is left. -->
 	<ul class="mx-auto flex max-w-lg">
 		{#each items as item (item.href)}
-			{@const active = isActive(item, page.url.pathname)}
+			{const active = $derived(isActive(item, page.url.pathname))}
 			<li class="flex-auto">
 				<a
 					href={item.href}

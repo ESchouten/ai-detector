@@ -9,7 +9,7 @@ import { test, type TestContext } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import ffmpeg from 'ffmpeg-static';
-import onvif, { type DiscoveryProbeOptions, type ProbeCallback } from 'onvif';
+import { Discovery, type DiscoveryOptions } from 'onvif';
 import {
 	connectCameraBatch,
 	type BatchCamera,
@@ -176,7 +176,7 @@ test('real ONVIF SOAP exchange resolves the selected NVR channel through the SDK
 			res,
 			address,
 			body,
-			'<Profiles token="pen"><Name>Calving pen</Name></Profiles><Profiles token="yard"><Name>Yard</Name></Profiles>',
+			'<Profiles token="000"><Name>Calving pen</Name></Profiles><Profiles token="1"><Name>412</Name></Profiles>',
 			'rtsp://camera/yard'
 		);
 	});
@@ -185,15 +185,15 @@ test('real ONVIF SOAP exchange resolves the selected NVR channel through the SDK
 		username: 'farm',
 		password: 'secret',
 		streamUri: '',
-		profileToken: 'yard'
+		profileToken: '1'
 	});
 	assert.equal(result.source, 'rtsp://farm:secret@camera/yard');
-	assert.deepEqual(result.onvif, { address: `${address}/`, profile: 'yard' });
+	assert.deepEqual(result.onvif, { address: `${address}/`, profile: '1' });
 	assert.deepEqual(result.profiles, [
-		{ token: 'pen', name: 'Calving pen' },
-		{ token: 'yard', name: 'Yard' }
+		{ token: '000', name: 'Calving pen' },
+		{ token: '1', name: '412' }
 	]);
-	assert.ok(requests.some((body) => body.includes('<ProfileToken>yard</ProfileToken>')));
+	assert.ok(requests.some((body) => body.includes('<ProfileToken>1</ProfileToken>')));
 	assert.ok(requests.some((body) => body.includes('<Username>farm</Username>')));
 	await assert.rejects(
 		resolveCameraStream({
@@ -345,43 +345,30 @@ function oneConnection(t: TestContext) {
 
 test('concurrent discovery shares one scan and releases the SDK error listener', async (t) => {
 	oneConnection(t);
-	const previous = onvif.Discovery.listenerCount('error');
-	let finish!: ProbeCallback;
-	const probe = t.mock.method(
-		onvif.Discovery,
-		'probe',
-		(_options?: DiscoveryProbeOptions | ProbeCallback, callback?: ProbeCallback) => {
-			assert.ok(callback);
-			finish = callback;
-		}
-	);
+	const previous = Discovery.listenerCount('error');
+	const answers = Promise.withResolvers<Record<string, unknown>[]>();
+	const probe = t.mock.method(Discovery, 'probe', () => answers.promise);
 	const first = discoverCameras();
 	const second = discoverCameras();
 	assert.equal(probe.mock.calls.length, 1);
-	onvif.Discovery.emit('error', new Error('Local network access denied'));
-	finish(new Error('Local network access denied'));
-	finish(null, []);
+	Discovery.emit('error', new Error('Local network access denied'));
+	answers.resolve([]);
 	const [a, b] = await Promise.all([first, second]);
 	assert.deepEqual(a, b);
 	assert.ok(a.message);
 	assert.match(a.message, /local network access/);
-	assert.equal(onvif.Discovery.listenerCount('error'), previous);
+	assert.equal(Discovery.listenerCount('error'), previous);
 });
 
 test('a failed discovery start releases its listener and permits a new attempt', async (t) => {
 	oneConnection(t);
-	const previous = onvif.Discovery.listenerCount('error');
-	const probe = t.mock.method(onvif.Discovery, 'probe', () => {
+	const previous = Discovery.listenerCount('error');
+	const probe = t.mock.method(Discovery, 'probe', () => {
 		throw new Error('Socket unavailable');
 	});
 	await assert.rejects(discoverCameras(), /Socket unavailable/);
-	assert.equal(onvif.Discovery.listenerCount('error'), previous);
-	probe.mock.mockImplementation(
-		(_options?: DiscoveryProbeOptions | ProbeCallback, callback?: ProbeCallback) => {
-			assert.ok(callback);
-			callback(null, []);
-		}
-	);
+	assert.equal(Discovery.listenerCount('error'), previous);
+	probe.mock.mockImplementation(async () => []);
 	assert.deepEqual((await discoverCameras()).cameras, []);
 });
 
@@ -419,30 +406,15 @@ test('discovery asks on every connection of the computer', async (t) => {
 			{ address: '198.51.100.7', family: 'IPv4', internal: false }
 		]
 	}));
-	const probe = t.mock.method(
-		onvif.Discovery,
-		'probe',
-		(options?: DiscoveryProbeOptions | ProbeCallback, callback?: ProbeCallback) => {
-			assert.ok(callback && typeof options === 'object');
-			callback(
-				null,
-				options.device === 'wifi'
-					? [
-							{
-								probeMatches: {
-									probeMatch: { XAddrs: 'http://198.51.100.20/onvif/device_service' }
-								}
-							}
-						]
-					: []
-			);
-		}
+	const probeMatch = { XAddrs: 'http://198.51.100.20/onvif/device_service' };
+	const probe = t.mock.method(Discovery, 'probe', async (options?: DiscoveryOptions) =>
+		options?.device === 'wifi' ? [{ probeMatches: { probeMatch } }] : []
 	);
 	assert.deepEqual((await discoverCameras()).cameras, [
 		{ address: 'http://198.51.100.20/onvif/device_service', name: '198.51.100.20' }
 	]);
 	assert.deepEqual(
-		probe.mock.calls.map(({ arguments: [options] }) => (options as DiscoveryProbeOptions).device),
+		probe.mock.calls.map(({ arguments: [options] }) => options?.device),
 		['ethernet', 'wifi']
 	);
 });

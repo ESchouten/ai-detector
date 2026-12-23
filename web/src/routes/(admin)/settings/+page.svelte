@@ -4,16 +4,16 @@
 	import { Activity, Archive, Download, Monitor, Moon, Sun } from '@lucide/svelte';
 	import LifeBuoyIcon from '@lucide/svelte/icons/life-buoy';
 	import { setMode, userPrefersMode } from 'mode-watcher';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import HomeScreenGuide from '$lib/components/home-screen-guide.svelte';
-	import LanguageMenu from '$lib/components/language-menu.svelte';
-	import LinkRows from '$lib/components/link-rows.svelte';
-	import PageHeader from '$lib/components/page-header.svelte';
-	import SegmentedControl from '$lib/components/segmented-control.svelte';
-	import { deviceHoldsOnlyShortcut, deviceLacksHomeScreenIcon } from '$lib/home-screen';
-	import { logsNavigation, settingsNavigation, REPOSITORY_URL } from '$lib/navigation';
-	import { version } from '$lib/version';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import HomeScreenGuide from '#lib/components/home-screen-guide.svelte';
+	import LanguageMenu from '#lib/components/language-menu.svelte';
+	import LinkRows from '#lib/components/link-rows.svelte';
+	import PageHeader from '#lib/components/page-header.svelte';
+	import SegmentedControl from '#lib/components/segmented-control.svelte';
+	import { deviceHoldsOnlyShortcut, deviceLacksHomeScreenIcon } from '#lib/home-screen.ts';
+	import { logsNavigation, settingsNavigation, REPOSITORY_URL } from '#lib/navigation.ts';
+	import { version } from '#lib/version.ts';
 
 	const themes = [
 		{ value: 'light', label: 'Light', icon: Sun },
@@ -110,7 +110,7 @@
 							Use existing setup in a new installation.
 						</p>
 						<Dialog.Footer>
-							<Button href={resolve('/settings/backup')} download data-sveltekit-reload>
+							<Button href={resolve('settings/backup')} download data-sveltekit-reload>
 								<Download data-icon="inline-start" aria-hidden="true" />Download backup
 							</Button>
 						</Dialog.Footer>
@@ -126,7 +126,7 @@
 			items={[
 				{
 					title: 'Monitoring status',
-					href: resolve('/status'),
+					href: resolve('status'),
 					icon: Activity,
 					description: 'What each camera is doing right now.'
 				},

@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { Download } from '@lucide/svelte';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { plural } from '$lib/format';
-	import { getIdentityExportCount } from '$lib/remote/identities.remote';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { plural } from '#lib/format.ts';
+	import { getIdentityExportCount } from '#lib/remote/identities.remote.ts';
 
 	// The page's Export button while it lists the identities and not a category's recordings.
 	let open = $state(false);
-	const pictures = $derived(open ? getIdentityExportCount() : null);
+	const total = $derived(open ? getIdentityExportCount().current : undefined);
 </script>
 
 <Dialog.Root bind:open>
@@ -22,7 +22,7 @@
 				Download the pictures of every named identity and a manifest with their names in one ZIP.
 			</Dialog.Description>
 		</Dialog.Header>
-		{#await pictures then total}
+		{#if total !== undefined}
 			<p role="status" class="text-sm text-muted-foreground">
 				{total
 					? plural(total, ['# picture selected.', '# pictures selected.'])
@@ -30,7 +30,7 @@
 			</p>
 			<Dialog.Footer>
 				<Button
-					href={resolve('/identities/export')}
+					href={resolve('identities/export')}
 					download
 					data-sveltekit-reload
 					disabled={!total}
@@ -38,6 +38,6 @@
 					<Download data-icon="inline-start" aria-hidden="true" />Download ZIP
 				</Button>
 			</Dialog.Footer>
-		{/await}
+		{/if}
 	</Dialog.Content>
 </Dialog.Root>

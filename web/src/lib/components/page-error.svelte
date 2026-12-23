@@ -2,8 +2,8 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { Download, LifeBuoy } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import PageHeader from '$lib/components/page-header.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import PageHeader from '#lib/components/page-header.svelte';
 	const missing = $derived(page.status === 404);
 </script>
 
@@ -14,12 +14,13 @@
 	/>
 	<div class="flex flex-wrap gap-3">
 		{#if missing}
-			<Button href={resolve('/')}>Go to the start</Button>
+			<Button href={resolve('')}>Go to the start</Button>
 		{:else}
-			<Button href={resolve('/recovery')}>
+			<Button href={resolve('recovery')}>
 				<LifeBuoy data-icon="inline-start" aria-hidden="true" />Recover settings
 			</Button>
-			<Button href={resolve('/logs/diagnostics')} variant="outline" download>
+
+			<Button href={resolve('logs/diagnostics')} variant="outline" download>
 				<Download data-icon="inline-start" aria-hidden="true" />Download diagnostics
 			</Button>
 		{/if}

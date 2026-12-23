@@ -1,21 +1,22 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { Laptop, QrCode } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Alert from '$lib/components/ui/alert';
-	import * as Field from '$lib/components/ui/field';
-	import * as NativeSelect from '$lib/components/ui/native-select';
-	import PageHeader from '$lib/components/page-header.svelte';
-	import Pill from '$lib/components/pill.svelte';
-	import { calendarDate, clockTime } from '$lib/format';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.ts';
+	import PageHeader from '#lib/components/page-header.svelte';
+	import Pill from '#lib/components/pill.svelte';
+	import { calendarDate, clockTime } from '#lib/format.ts';
 	let { data, form } = $props();
 	let creating = $state(false);
 </script>
 
 <section class="page-narrow">
 	<PageHeader
-		back={{ href: resolve('/settings'), label: 'Settings' }}
+		back={{ href: resolve('settings'), label: 'Settings' }}
 		title="Devices"
 		description="Open this dashboard on a phone or another computer on the same network. Each browser is remembered until you remove it."
 	/>
@@ -45,22 +46,22 @@
 			class="flex flex-col items-start gap-4"
 			method="POST"
 			action="?/connect"
-			use:enhance={() => {
+			{@attach fromAction(enhance, () => () => {
 				creating = true;
 				return async ({ update }) => {
 					await update();
 					creating = false;
 				};
-			}}
+			})}
 		>
 			{#if data.networks.length > 1}
 				<Field.Field class="max-w-md">
 					<Field.Label for="pairing-network">Network</Field.Label>
 					<NativeSelect.Root id="pairing-network" name="address" value={data.networks[0].address}>
 						{#each data.networks as network (network.address)}
-							<NativeSelect.Option value={network.address}
-								>{network.name} · {network.address}</NativeSelect.Option
-							>
+							<NativeSelect.Option value={network.address}>
+								{network.name} · {network.address}
+							</NativeSelect.Option>
 						{/each}
 					</NativeSelect.Root>
 					<Field.Description>Choose the network your phone is connected to.</Field.Description>
@@ -100,7 +101,7 @@
 							</p>
 						</div>
 						{#if device.id !== data.current}
-							<form method="POST" action="?/remove" use:enhance>
+							<form method="POST" action="?/remove" {@attach fromAction(enhance)}>
 								<input type="hidden" name="id" value={device.id} />
 								<Button variant="outline" size="sm" type="submit">Remove access</Button>
 							</form>

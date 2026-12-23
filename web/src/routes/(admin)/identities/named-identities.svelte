@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { X } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import ConfirmRemove from '$lib/components/confirm-remove.svelte';
-	import Pill from '$lib/components/pill.svelte';
-	import SightingPicture from '$lib/components/sighting-picture.svelte';
-	import { plural, recentMoment } from '$lib/format';
-	import type { NamedIndividual, SeenAcross } from '$lib/individuals';
-	import { nameSightings, removeIdentity, unnameSightings } from '$lib/remote/identities.remote';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import ConfirmRemove from '#lib/components/confirm-remove.svelte';
+	import Pill from '#lib/components/pill.svelte';
+	import SightingPicture from '#lib/components/sighting-picture.svelte';
+	import { plural, recentMoment } from '#lib/format.ts';
+	import type { NamedIndividual, SeenAcross } from '#lib/individuals.ts';
+	import { nameSightings, removeIdentity, unnameSightings } from '#lib/remote/identities.remote.ts';
 	import IdentityFacts from './identity-facts.svelte';
 	import RenameIdentityDialog from './rename-identity-dialog.svelte';
 
@@ -48,8 +48,8 @@
 		{#if found.length}
 			<ul class="panel divide-y">
 				{#each found as identity (identity.name)}
-					{@const here = seen.cameras.find(({ names }) => names.includes(identity.name))}
-					{@const last = seen.last[identity.name]}
+					{const here = $derived(seen.cameras.find(({ names }) => names.includes(identity.name)))}
+					{const last = $derived(seen.last[identity.name])}
 					<li>
 						<details class="group" bind:open={open[identity.name]}>
 							<summary
@@ -75,6 +75,7 @@
 								{#each identity.shown as sighting (sighting.id)}
 									<li class="relative size-24 overflow-hidden rounded-lg bg-media">
 										<SightingPicture {sighting} loading="lazy" />
+
 										<button
 											type="button"
 											disabled={saving}
@@ -88,17 +89,22 @@
 									</li>
 								{/each}
 							</ul>
-							{#if open[identity.name]}<IdentityFacts {kind} name={identity.name} />{/if}
+
+							{#if open[identity.name]}
+								<IdentityFacts {kind} name={identity.name} />
+							{/if}
+
 							<div class="flex flex-wrap gap-2 px-4 pb-4">
 								<Button
 									variant="outline"
 									size="sm"
 									href={resolve(
-										`/detections?individual=${encodeURIComponent(identity.name)}&kind=${kind}`
+										`detections?individual=${encodeURIComponent(identity.name)}&kind=${kind}`
 									)}
 								>
 									Recordings
 								</Button>
+
 								{#if !identity.provided}
 									<Button
 										variant="outline"

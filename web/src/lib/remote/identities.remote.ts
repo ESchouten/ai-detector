@@ -1,8 +1,8 @@
 import { error } from '@sveltejs/kit';
 import { command, query } from '$app/server';
-import type { BarnMap } from '$lib/barn-map';
-import type { Known } from '$lib/facts';
-import type { CameraSeen } from '$lib/generated/contract.js';
+import type { BarnMap } from '#lib/barn-map.ts';
+import type { Known } from '#lib/facts.ts';
+import type { CameraSeen } from '#lib/generated/contract.ts';
 import {
 	identityInput,
 	individualInput,
@@ -17,22 +17,22 @@ import {
 	sightingsInput,
 	type IndividualKind,
 	type SeenAcross
-} from '$lib/individuals';
-import { ConfigurationError, followedCameras, withIds } from '$lib/configuration';
-import { DATA_DIRECTORY } from '$lib/server/application-paths';
-import { configuration } from '$lib/server/configuration';
-import { identityDetector, presetFile } from '$lib/server/configuration/followed-presets';
-import { presetChoices, readableName } from '$lib/server/configuration/preset-files';
-import { readIdentities } from '$lib/server/configuration/presets';
-import { identityAvailable } from '$lib/server/configuration/published-presets';
-import { readerCameras } from '$lib/server/configuration/readers';
-import { configurationAction } from '$lib/server/configuration/request';
-import { individuals } from '$lib/server/individuals';
-import { SightingMissingError } from '$lib/server/individuals-folder';
-import { Agrigate, findAgrigate } from '$lib/server/providers/agrigate';
-import { connected } from '$lib/server/providers';
-import { Unanswered } from '$lib/server/providers/provider';
-import { folderSize } from '$lib/server/storage';
+} from '#lib/individuals.ts';
+import { ConfigurationError, followedCameras, withIds } from '#lib/configuration.ts';
+import { DATA_DIRECTORY } from '#lib/server/application-paths.ts';
+import { configuration } from '#lib/server/configuration/index.ts';
+import { identityDetector, presetFile } from '#lib/server/configuration/followed-presets.ts';
+import { presetChoices, readableName } from '#lib/server/configuration/preset-files.ts';
+import { readIdentities } from '#lib/server/configuration/presets.ts';
+import { identityAvailable } from '#lib/server/configuration/published-presets.ts';
+import { readerCameras } from '#lib/server/configuration/readers.ts';
+import { configurationAction } from '#lib/server/configuration/request.ts';
+import { individuals } from '#lib/server/individuals.ts';
+import { SightingMissingError } from '#lib/server/individuals-folder.ts';
+import { Agrigate, findAgrigate } from '#lib/server/providers/agrigate.ts';
+import { connected } from '#lib/server/providers/index.ts';
+import { Unanswered } from '#lib/server/providers/provider.ts';
+import { folderSize } from '#lib/server/storage.ts';
 
 export const getSighting = query(sightingInput, ({ kind, id }) =>
 	individuals.of(kind).sighting(id)

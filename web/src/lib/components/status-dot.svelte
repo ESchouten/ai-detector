@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { StatusTone } from '$lib/monitoring';
+	import type { StatusTone } from '#lib/monitoring.ts';
 	const colors: Record<StatusTone, string> = {
 		ok: 'bg-status-ok',
 		busy: 'bg-status-idle',
@@ -11,7 +11,7 @@
 
 <script lang="ts">
 	import { LoaderCircle } from '@lucide/svelte';
-	import { cn } from '$lib/utils';
+	import { cn } from '#lib/utils.ts';
 	let { tone, class: className }: { tone: StatusTone; class?: string } = $props();
 </script>
 

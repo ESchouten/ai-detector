@@ -1,10 +1,11 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { Download } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Alert from '$lib/components/ui/alert';
-	import BrandMark from '$lib/components/brand-mark.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import BrandMark from '#lib/components/brand-mark.svelte';
 	let { data, form } = $props();
 </script>
 
@@ -25,7 +26,7 @@
 		</Alert.Root>
 	{/if}
 	{#if data.available}
-		<form method="POST" use:enhance>
+		<form method="POST" {@attach fromAction(enhance)}>
 			<Button type="submit" size="lg">Restore saved settings</Button>
 		</form>
 	{:else}
@@ -35,9 +36,9 @@
 		</p>
 	{/if}
 	<div class="flex flex-wrap gap-3">
-		<Button href={resolve('/logs/diagnostics')} variant="outline" download>
+		<Button href={resolve('logs/diagnostics')} variant="outline" download>
 			<Download data-icon="inline-start" aria-hidden="true" />Download diagnostics
 		</Button>
-		<Button href={resolve('/')} variant="ghost">Back to the app</Button>
+		<Button href={resolve('')} variant="ghost">Back to the app</Button>
 	</div>
 </main>

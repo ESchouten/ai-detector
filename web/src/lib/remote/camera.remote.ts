@@ -1,17 +1,17 @@
 import { command, query } from '$app/server';
 import * as v from 'valibot';
-import type { CameraHistory } from '$lib/camera-history';
-import { cameraConnectionInput } from '$lib/cameras';
-import { cameraInput, withIds } from '$lib/configuration';
+import type { CameraHistory } from '#lib/camera-history.ts';
+import { cameraConnectionInput } from '#lib/cameras.ts';
+import { cameraInput, withIds } from '#lib/configuration.ts';
 import {
 	cameraChecks,
 	discoverCameras as discover,
 	resolveCameraStream
-} from '$lib/server/cameras';
-import { configuration } from '$lib/server/configuration';
-import { configurationAction } from '$lib/server/configuration/request';
-import { watchHistory } from '$lib/server/detector-service';
-import { recordings } from '$lib/server/recordings';
+} from '#lib/server/cameras/index.ts';
+import { configuration } from '#lib/server/configuration/index.ts';
+import { configurationAction } from '#lib/server/configuration/request.ts';
+import { watchHistory } from '#lib/server/detector-service.ts';
+import { recordings } from '#lib/server/recordings.ts';
 
 export const discoverCameras = command(() => discover());
 

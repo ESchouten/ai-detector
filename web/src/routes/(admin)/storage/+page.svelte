@@ -1,14 +1,15 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Progress } from '$lib/components/ui/progress';
-	import * as Field from '$lib/components/ui/field';
-	import * as Alert from '$lib/components/ui/alert';
-	import PageHeader from '$lib/components/page-header.svelte';
-	import { calendarDate, calendarDay, dataSize, plural } from '$lib/format';
-	import { getIdentityStorage } from '$lib/remote/identities.remote';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Progress } from '#lib/components/ui/progress/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import PageHeader from '#lib/components/page-header.svelte';
+	import { calendarDate, calendarDay, dataSize, plural } from '#lib/format.ts';
+	import { getIdentityStorage } from '#lib/remote/identities.remote.ts';
 	let { data, form } = $props();
 	const used = $derived(data.space.total - data.space.available);
 	const identityStorage = getIdentityStorage();
@@ -16,7 +17,7 @@
 
 <section class="page-narrow">
 	<PageHeader
-		back={{ href: resolve('/settings'), label: 'Settings' }}
+		back={{ href: resolve('settings'), label: 'Settings' }}
 		title="Storage"
 		description="Recordings are kept until you remove them. Nothing is deleted automatically."
 	/>
@@ -40,7 +41,10 @@
 			<Alert.Description>Free some space so new recordings can be saved.</Alert.Description>
 		</Alert.Root>
 	{/if}
-	{#if form?.message}<p role="status" class="text-sm font-medium">{form.message}</p>{/if}
+
+	{#if form?.message}
+		<p role="status" class="text-sm font-medium">{form.message}</p>
+	{/if}
 
 	<section class="flex flex-col gap-4" aria-labelledby="storage-cleanup">
 		<div class="flex flex-col gap-1">
@@ -49,12 +53,19 @@
 				Choose a date to see how many recordings would be removed. Export the ones you want to keep
 				first from
 				<a
-					href={resolve('/detections')}
-					class="font-medium text-foreground underline underline-offset-4">Recordings</a
-				>.
+					href={resolve('detections')}
+					class="font-medium text-foreground underline underline-offset-4"
+				>
+					Recordings
+				</a>.
 			</p>
 		</div>
-		<form method="POST" action="?/preview" use:enhance class="flex flex-wrap items-end gap-3">
+		<form
+			method="POST"
+			action="?/preview"
+			{@attach fromAction(enhance)}
+			class="flex flex-wrap items-end gap-3"
+		>
 			<Field.Field class="w-auto">
 				<Field.Label for="before-date">Recordings before</Field.Label>
 				<Input id="before-date" name="before" type="date" max={calendarDay(new Date())} required />
@@ -75,7 +86,7 @@
 						: 'There is nothing to remove before this date.'}
 				</p>
 				{#if form.count}
-					<form method="POST" action="?/remove" use:enhance>
+					<form method="POST" action="?/remove" {@attach fromAction(enhance)}>
 						<input type="hidden" name="before" value={form.before} />
 						<input type="hidden" name="revision" value={form.revision} />
 						<Button type="submit" variant="destructive">
@@ -95,14 +106,17 @@
 				prepares models again, which can take several minutes on NVIDIA hardware.
 			</p>
 		</div>
-		<form method="POST" action="?/cache" use:enhance>
+		<form method="POST" action="?/cache" {@attach fromAction(enhance)}>
 			<Button type="submit" variant="outline">Clear model cache</Button>
 		</form>
 	</section>
 
-	{#await identityStorage}
+	{#if identityStorage.error}
+		<!-- Leave core disk space and cleanup controls usable if identity sizing fails. -->
+	{:else if !identityStorage.ready}
 		<p class="border-t pt-6 text-sm text-muted-foreground">Checking identity storage…</p>
-	{:then usage}
+	{:else}
+		{const usage = $derived(identityStorage.current)}
 		{#if usage}
 			<section class="flex flex-col gap-2 border-t pt-6" aria-labelledby="storage-identities">
 				<h2 id="storage-identities" class="text-base font-semibold">Identities</h2>
@@ -122,13 +136,13 @@
 				<p class="text-sm text-muted-foreground">
 					Named sightings stay until you delete them on
 					<a
-						href={resolve('/identities')}
-						class="font-medium text-foreground underline underline-offset-4">Identities</a
-					>. Unnamed ones are kept only while live or used by a saved recording.
+						href={resolve('identities')}
+						class="font-medium text-foreground underline underline-offset-4"
+					>
+						Identities
+					</a>. Unnamed ones are kept only while live or used by a saved recording.
 				</p>
 			</section>
 		{/if}
-	{:catch}
-		<!-- Leave core disk space and cleanup controls usable if identity sizing fails. -->
-	{/await}
+	{/if}
 </section>

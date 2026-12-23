@@ -1,7 +1,7 @@
 import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
 import * as v from 'valibot';
 import schema from '../../../config/config.schema.json' with { type: 'json' };
-import type * as Input from './generated/config.js';
+import type * as Input from './generated/config.ts';
 import { isLocale } from './locales.ts';
 import type { AiConnection, Config, DetectorConfig, Recipient } from './schema.ts';
 

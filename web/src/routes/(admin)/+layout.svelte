@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import AppShell from '$lib/components/app-shell.svelte';
-	import GuidedHeader from '$lib/components/guided-header.svelte';
-	import { createRuntimeStatus, provideRuntimeStatus } from '$lib/hooks/runtime-status.svelte';
+	import AppShell from '#lib/components/app-shell.svelte';
+	import GuidedHeader from '#lib/components/guided-header.svelte';
+	import { createRuntimeStatus, provideRuntimeStatus } from '#lib/hooks/runtime-status.svelte.ts';
 
 	let { children } = $props();
 	const monitor = createRuntimeStatus();

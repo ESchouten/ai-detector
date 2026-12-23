@@ -1,6 +1,6 @@
 <script lang="ts">
-	import BrandMark from '$lib/components/brand-mark.svelte';
-	import PageError from '$lib/components/page-error.svelte';
+	import BrandMark from '#lib/components/brand-mark.svelte';
+	import PageError from '#lib/components/page-error.svelte';
 </script>
 
 <!-- Shown without the application's frame, which itself needs settings that could not be read. -->

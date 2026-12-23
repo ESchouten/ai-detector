@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { LiveBox, LiveFrame } from '../src/lib/generated/contract.js';
+import type { LiveBox, LiveFrame } from '../src/lib/generated/contract.ts';
 import { Facings, onMap, whereabouts, type BarnMap, type Point } from '../src/lib/barn-map.ts';
 
 const degrees = (angle: number) => (angle * Math.PI) / 180;

@@ -1,9 +1,6 @@
-import { Agent as HttpAgent } from 'node:http';
 import { connect } from 'node:net';
 import os from 'node:os';
-import { Agent as HttpsAgent } from 'node:https';
-import { promisify } from 'node:util';
-import onvif from 'onvif';
+import { Discovery, isSenderNotAuthorizedFault, Onvif, OnvifAuthError, OnvifError } from 'onvif';
 import * as v from 'valibot';
 import { PRIVATE_IP } from '../../../../desktop/network-addresses.ts';
 import type { CameraConnectionInput, CameraProfile, DiscoveredCamera } from '../../cameras.ts';
@@ -16,8 +13,6 @@ import {
 } from './connection.ts';
 import { webLog } from '../web-log.ts';
 
-const { Cam, Discovery } = onvif;
-
 const probeReply = v.object({
 	probeMatches: v.object({
 		probeMatch: v.object({
@@ -26,7 +21,9 @@ const probeReply = v.object({
 		})
 	})
 });
-const mediaProfile = v.object({ $: v.object({ token: v.string() }), name: v.optional(v.string()) });
+// The SDK turns a token or name of digits into a number.
+const text = v.pipe(v.union([v.string(), v.number()]), v.transform(String));
+const mediaProfile = v.object({ token: text, name: v.optional(text) });
 
 function cameraName(scopes: string, fallback: string): string {
 	const prefix = 'onvif://www.onvif.org/name/';
@@ -80,16 +77,6 @@ export function localAddresses(): { connection: string; address: string }[] {
 			.filter(({ family, internal }) => family === /* @wc-ignore */ 'IPv4' && !internal)
 			.map(({ address }) => ({ connection, address }))
 	);
-}
-
-/** Ask every camera on one connection to announce itself; a computer often has several. */
-function probe(connection: string): Promise<unknown[]> {
-	return new Promise((resolve) => {
-		Discovery.probe({ device: connection, resolve: false, timeout: 5000 }, (_error, devices) => {
-			// Socket errors call back early; the SDK still closes its socket and returns devices at the deadline.
-			if (devices) resolve(devices);
-		});
-	});
 }
 
 /** The ports cameras and recorders serve ONVIF on: the standard one, then Reolink's and other makers' own. */
@@ -161,7 +148,18 @@ async function scanCameras(): Promise<CameraDiscovery> {
 	try {
 		const local = localAddresses();
 		const [announced, asked] = await Promise.all([
-			Promise.all(local.map(({ connection }) => probe(connection))),
+			// A computer often has several connections; every camera on each announces itself.
+			Promise.all(
+				local.map(({ connection }) =>
+					Discovery.probe({
+						device: connection,
+						type: 'udp4',
+						types: ['dn:NetworkVideoTransmitter'],
+						resolve: false,
+						timeout: 5000
+					})
+				)
+			),
 			camerasAt(local.flatMap(({ address }) => neighbours(address)))
 		]);
 		const cameras = discoveredCameras(announced.flat());
@@ -183,35 +181,24 @@ async function scanCameras(): Promise<CameraDiscovery> {
 	}
 }
 
-/** The person is told what to do; the log keeps what the camera or the SDK said. */
-function logFailure(host: string, status: number, cause: unknown): void {
-	webLog.warn(
-		`Camera at ${host} did not connect (${status ? `HTTP ${status}` : 'no answer'}): ${(cause as Error).message}`,
-		cause
-	);
+/** The ONVIF device at an address. Closing it is up to the caller. */
+export function onvifCamera(address: URL, username: string, password: string): Onvif {
+	const url = new URL(address);
+	if (url.pathname === '/') url.pathname = '/onvif/device_service';
+	// A recorder with many channels can take well over ten seconds to list them.
+	return new Onvif({ url, username, password, timeout: 20000 });
 }
 
-/** An ONVIF device at an address, and the HTTP status of its last reply. */
-export function onvifCamera(address: URL, username: string, password: string) {
-	const secure = address.protocol === 'https:';
-	const agent = secure ? new HttpsAgent() : new HttpAgent();
-	const camera = new Cam({
-		hostname: address.hostname,
-		port: Number(address.port || (secure ? 443 : 80)),
-		path: address.pathname === '/' ? '/onvif/device_service' : address.pathname,
-		username,
-		password,
-		useSecure: secure,
-		// A recorder with many channels can take well over ten seconds to list them.
-		timeout: 20000,
-		autoconnect: false,
-		agent
+/** The device's clock, which every login is timed by. Some tell it only to who is logged in already. */
+export async function readClock(camera: Onvif): Promise<void> {
+	await camera.getSystemDateAndTime().catch((cause) => {
+		if (!(cause instanceof OnvifAuthError)) throw cause;
 	});
-	let responseStatus = 0;
-	camera.on('rawResponse', (_xml, status) => {
-		responseStatus = status;
-	});
-	return { camera, agent, status: () => responseStatus };
+}
+
+/** Where the device answers which question; older ones list capabilities instead of services. */
+export async function findServices(camera: Onvif): Promise<void> {
+	await camera.device.getServices().catch(() => camera.device.getCapabilities());
 }
 
 export async function resolveCameraStream(
@@ -220,27 +207,15 @@ export async function resolveCameraStream(
 	if (input.streamUri)
 		return { source: cameraStream(input.streamUri, input.username, input.password), profiles: [] };
 	const address = cameraAddress(input.address);
-	const { camera, agent, status } = onvifCamera(address, input.username, input.password);
+	const camera = onvifCamera(address, input.username, input.password);
 	try {
-		// Read stream profiles without configuring the SDK's active/PTZ source state.
-		await promisify(camera.getSystemDateAndTime.bind(camera))();
-		try {
-			await promisify(camera.getServices.bind(camera))();
-		} catch {
-			// Older ONVIF cameras expose capabilities instead of the services operation.
-			await promisify(camera.getCapabilities.bind(camera))();
-		}
-		await promisify(camera.getProfiles.bind(camera))();
-		const profiles = (camera.profiles ?? []).flatMap((profile) => {
+		await readClock(camera);
+		await findServices(camera);
+		const profiles = (await camera.media.getProfiles()).flatMap((profile) => {
 			const parsed = v.safeParse(mediaProfile, profile);
-			return parsed.success
-				? [
-						{
-							token: parsed.output.$.token,
-							name: parsed.output.name ?? `Camera ${parsed.output.$.token}`
-						}
-					]
-				: [];
+			if (!parsed.success) return [];
+			const { token, name } = parsed.output;
+			return [{ token, name: name ?? `Camera ${token}` }];
 		});
 		if (!profiles.length)
 			throw new CameraConnectionError(
@@ -251,26 +226,25 @@ export async function resolveCameraStream(
 			throw new CameraConnectionError(
 				'That camera channel is no longer available. Connect again and choose a channel.'
 			);
-		const stream = await new Promise<{ uri: string }>((resolve, reject) => {
-			camera.getStreamUri({ protocol: 'RTSP', profileToken: selected }, (error, result) => {
-				if (error) reject(error);
-				else if (!result?.uri)
-					reject(new CameraConnectionError('The camera did not return a stream address.'));
-				else resolve(result);
-			});
-		});
+		const stream = await camera.media.getStreamUri({ protocol: 'RTSP', profileToken: selected });
+		if (!stream?.uri)
+			throw new CameraConnectionError('The camera did not return a stream address.');
 		return {
 			source: cameraStream(stream.uri, input.username, input.password),
 			profiles,
 			onvif: { address: `${address.origin}${address.pathname}`, profile: selected }
 		};
 	} catch (cause) {
-		logFailure(address.host, status(), cause);
 		if (cause instanceof CameraConnectionError) throw cause;
-		// The SDK's clock-authentication retry can replace a 401 with an XML parsing error.
-		if (status() === 401 || status() === 403) throw connectionFailure(`HTTP ${status()}`);
-		throw connectionFailure(cause);
+		const status = cause instanceof OnvifError ? cause.statusCode : undefined;
+		// The person is told what to do; the log keeps what the camera or the SDK said.
+		webLog.warn(
+			`Camera at ${address.host} did not connect (${status ? `HTTP ${status}` : 'no answer'}): ${(cause as Error).message}`,
+			cause
+		);
+		if (isSenderNotAuthorizedFault(cause)) throw connectionFailure('HTTP 401');
+		throw connectionFailure(status ? `HTTP ${status}` : cause);
 	} finally {
-		agent.destroy();
+		await camera.close();
 	}
 }

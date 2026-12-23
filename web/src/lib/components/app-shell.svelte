@@ -1,11 +1,11 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
+	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import AppSidebar from './app-sidebar.svelte';
 	import HomeScreenHint from './home-screen-hint.svelte';
 	import MobileHeader from './mobile-header.svelte';
 	import MobileNav from './mobile-nav.svelte';
-	import { useRuntimeStatus } from '$lib/hooks/runtime-status.svelte';
+	import { useRuntimeStatus } from '#lib/hooks/runtime-status.svelte.ts';
 
 	// Navigation and the monitoring state that is visible from every page.
 	let { children }: { children: Snippet } = $props();

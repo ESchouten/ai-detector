@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
-import { ConfigurationError } from '$lib/configuration';
-import { configuration } from '$lib/server/configuration';
+import { ConfigurationError } from '#lib/configuration.ts';
+import { configuration } from '#lib/server/configuration/index.ts';
 import type { LayoutServerLoad } from './$types';
 
 /**

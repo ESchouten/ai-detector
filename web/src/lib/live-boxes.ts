@@ -1,4 +1,4 @@
-import type { LiveBox, LiveIdentity, LiveImage } from './generated/contract.js';
+import type { LiveBox, LiveIdentity, LiveImage } from './generated/contract.ts';
 
 /** How a frame's picture is fitted within an overlay of the given size: what one of its pixels
  * measures there, and where its left and top are. */

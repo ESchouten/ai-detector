@@ -3,15 +3,15 @@
 	import { Download } from '@lucide/svelte';
 	import * as v from 'valibot';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as Field from '$lib/components/ui/field';
-	import { categoryName, recordingExportInput, stageLabel } from '$lib/detections';
-	import { plural } from '$lib/format';
-	import { getExportCount } from '$lib/remote/detections.remote';
-	import type { Stage } from '$lib/schema';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import { categoryName, recordingExportInput, stageLabel } from '#lib/detections.ts';
+	import { plural } from '#lib/format.ts';
+	import { getExportCount } from '#lib/remote/detections.remote.ts';
+	import type { Stage } from '#lib/schema.ts';
 
 	let {
 		type,
@@ -94,9 +94,9 @@
 					/>
 				</Field.Field>
 			</Field.Group>
-			<Field.Description id="export-dates-help"
-				>Optional. Leave both empty to include all dates.</Field.Description
-			>
+			<Field.Description id="export-dates-help">
+				Optional. Leave both empty to include all dates.
+			</Field.Description>
 			<Field.Field orientation="horizontal">
 				<Checkbox id="export-photos" bind:checked={photosOnly} />
 				<Field.Content>
@@ -113,9 +113,14 @@
 				{selection.issues[0].message}
 			</p>
 		{:else if count}
-			{#await count}
+			{const total = $derived(count.current)}
+			{#if count.error}
+				<p role="alert" class="text-sm text-danger-foreground">
+					Could not read the recordings. Close this window and try again.
+				</p>
+			{:else if total === undefined}
 				<p role="status" class="text-sm text-muted-foreground">Counting recordings…</p>
-			{:then total}
+			{:else}
 				<p role="status" class="text-sm text-muted-foreground">
 					{total === 0
 						? 'No recordings match these filters.'
@@ -126,7 +131,7 @@
 				</p>
 				<Dialog.Footer>
 					<Button
-						href={resolve(`/detections/export?${search}`)}
+						href={resolve(`detections/export?${search}`)}
 						download
 						data-sveltekit-reload
 						disabled={!total}
@@ -134,11 +139,7 @@
 						<Download data-icon="inline-start" aria-hidden="true" />Download ZIP
 					</Button>
 				</Dialog.Footer>
-			{:catch}
-				<p role="alert" class="text-sm text-danger-foreground">
-					Could not read the recordings. Close this window and try again.
-				</p>
-			{/await}
+			{/if}
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>

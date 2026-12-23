@@ -1,20 +1,20 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { ScanFace } from '@lucide/svelte';
-	import type { LiveIdentity } from '$lib/generated/contract.js';
-	import * as Alert from '$lib/components/ui/alert';
-	import CameraPicture from '$lib/components/camera-picture.svelte';
-	import FilterChips from '$lib/components/filter-chips.svelte';
-	import LiveNaming from '$lib/components/live-naming.svelte';
-	import { plural } from '$lib/format';
-	import { DAYS_WANTED, suggestsOnly, type IndividualKind } from '$lib/individuals';
-	import { errorMessage, refresh } from '$lib/remote-calls';
+	import type { LiveIdentity } from '#lib/generated/contract.ts';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import CameraPicture from '#lib/components/camera-picture.svelte';
+	import FilterChips from '#lib/components/filter-chips.svelte';
+	import LiveNaming from '#lib/components/live-naming.svelte';
+	import { plural } from '#lib/format.ts';
+	import { DAYS_WANTED, suggestsOnly, type IndividualKind } from '#lib/individuals.ts';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
 	import {
 		getIdentityOverview,
 		getIdentityPresets,
 		getIdentityProvider,
 		getSeenAcross
-	} from '$lib/remote/identities.remote';
+	} from '#lib/remote/identities.remote.ts';
 	import IdentityProvider from './identity-provider.svelte';
 	import NameReaders from './name-readers.svelte';
 	import NamedIdentities from './named-identities.svelte';

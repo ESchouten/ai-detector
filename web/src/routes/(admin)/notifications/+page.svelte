@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { Bell, BellRing, Plus } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Empty from '$lib/components/ui/empty';
-	import * as Field from '$lib/components/ui/field';
-	import { Switch } from '$lib/components/ui/switch';
-	import LinkRows from '$lib/components/link-rows.svelte';
-	import PageHeader from '$lib/components/page-header.svelte';
-	import { getAlarm, getRecipients, saveAlarmOutages } from '$lib/remote/alerts.remote';
-	import { errorMessage, refresh } from '$lib/remote-calls';
-	import { getDetectors } from '$lib/remote/detector.remote';
-	import { alertsTo } from '$lib/configuration';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Empty from '#lib/components/ui/empty/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import LinkRows from '#lib/components/link-rows.svelte';
+	import PageHeader from '#lib/components/page-header.svelte';
+	import { getAlarm, getRecipients, saveAlarmOutages } from '#lib/remote/alerts.remote.ts';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { getDetectors } from '#lib/remote/detector.remote.ts';
+	import { alertsTo } from '#lib/configuration.ts';
 	const [detectors, recipients, alarm] = $derived(
 		await Promise.all([getDetectors(), getRecipients(), getAlarm()])
 	);
@@ -38,7 +38,7 @@
 
 <section class="page-narrow">
 	<PageHeader
-		back={{ href: resolve('/settings'), label: 'Settings' }}
+		back={{ href: resolve('settings'), label: 'Settings' }}
 		title="Alerts"
 		description="Choose how you hear about what a detector sees: a message with the footage, a loud alarm on your phone, or both."
 	/>
@@ -51,7 +51,7 @@
 			</p>
 		</div>
 		{#if recipients.length}
-			<Button href={resolve('/notifications/add')}>
+			<Button href={resolve('notifications/add')}>
 				<Plus data-icon="inline-start" aria-hidden="true" />Add recipient
 			</Button>
 		{/if}
@@ -62,7 +62,7 @@
 				const alerting = names(detectors.filter((detector) => alertsTo(detector, id)));
 				return {
 					title: name,
-					href: resolve(`/notifications/add?id=${id}`),
+					href: resolve(`notifications/add?id=${id}`),
 					icon: Bell,
 					description: alerting ? `Alerts from ${alerting}` : 'Not used by a detector yet'
 				};
@@ -79,7 +79,7 @@
 				</Empty.Description>
 			</Empty.Header>
 			<Empty.Content>
-				<Button href={resolve('/notifications/add')}>Connect your phone</Button>
+				<Button href={resolve('notifications/add')}>Connect your phone</Button>
 			</Empty.Content>
 		</Empty.Root>
 	{/if}
@@ -95,7 +95,7 @@
 			items={[
 				{
 					title: 'Phone alarm',
-					href: resolve('/notifications/alarm'),
+					href: resolve('notifications/alarm'),
 					icon: BellRing,
 					description: ringing ? `Rings for ${ringing}` : 'Not used by a detector yet'
 				}
@@ -111,7 +111,7 @@
 				</Empty.Description>
 			</Empty.Header>
 			<Empty.Content>
-				<Button href={resolve('/notifications/alarm')}>Connect ntfy</Button>
+				<Button href={resolve('notifications/alarm')}>Connect ntfy</Button>
 			</Empty.Content>
 		</Empty.Root>
 	{/if}

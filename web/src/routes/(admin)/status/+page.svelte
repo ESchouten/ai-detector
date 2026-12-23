@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { ChevronDown, Download, ExternalLink, ScrollText } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Collapsible from '$lib/components/ui/collapsible';
-	import HeartbeatSettings from '$lib/components/heartbeat-settings.svelte';
-	import MonitoringControl from '$lib/components/monitoring-control.svelte';
-	import PageHeader from '$lib/components/page-header.svelte';
-	import Pill from '$lib/components/pill.svelte';
-	import StatusDot from '$lib/components/status-dot.svelte';
-	import { clockTime } from '$lib/format';
-	import { useRuntimeStatus } from '$lib/hooks/runtime-status.svelte';
-	import { cameraStatusBadge } from '$lib/monitoring';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Collapsible from '#lib/components/ui/collapsible/index.ts';
+	import HeartbeatSettings from '#lib/components/heartbeat-settings.svelte';
+	import MonitoringControl from '#lib/components/monitoring-control.svelte';
+	import PageHeader from '#lib/components/page-header.svelte';
+	import Pill from '#lib/components/pill.svelte';
+	import StatusDot from '#lib/components/status-dot.svelte';
+	import { clockTime } from '#lib/format.ts';
+	import { useRuntimeStatus } from '#lib/hooks/runtime-status.svelte.ts';
+	import { cameraStatusBadge } from '#lib/monitoring.ts';
 
 	const monitor = useRuntimeStatus();
 	const runtime = $derived(monitor.runtime);
@@ -44,7 +44,7 @@
 			</div>
 			<MonitoringControl action={summary.action} />
 			{#if !monitor.detectors}
-				<Button href={resolve('/detectors/add')}>Add a detector</Button>
+				<Button href={resolve('detectors/add')}>Add a detector</Button>
 			{/if}
 		</div>
 		{#if stale}
@@ -67,7 +67,7 @@
 			<h2 id="status-cameras" class="text-base font-semibold">Cameras</h2>
 			<ul class="panel divide-y">
 				{#each runtime.cameras as camera (camera.id)}
-					{@const badge = cameraStatusBadge(camera, runtime, stale)}
+					{const badge = $derived(cameraStatusBadge(camera, runtime, stale))}
 					<li class="flex flex-col gap-1.5 px-4 py-3.5">
 						<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
 							<p class="min-w-0 text-sm font-medium break-words">{camera.name}</p>
@@ -129,10 +129,11 @@
 				</div>
 			</dl>
 			<div class="flex flex-wrap gap-2 border-t px-4 py-3.5">
-				<Button href={resolve('/logs')} variant="outline" size="sm">
+				<Button href={resolve('logs')} variant="outline" size="sm">
 					<ScrollText data-icon="inline-start" aria-hidden="true" />View logs
 				</Button>
-				<Button href={resolve('/logs/diagnostics')} download variant="outline" size="sm">
+
+				<Button href={resolve('logs/diagnostics')} download variant="outline" size="sm">
 					<Download data-icon="inline-start" aria-hidden="true" />Download diagnostics
 				</Button>
 				{#if runtime.helpUrl}

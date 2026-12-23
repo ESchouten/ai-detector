@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { RequestHandler } from './$types';
-import { detector } from '$lib/server/detector-service';
-import { webLog } from '$lib/server/web-log';
+import { detector } from '#lib/server/detector-service.ts';
+import { webLog } from '#lib/server/web-log.ts';
 
 export const GET: RequestHandler = async ({ request }) => {
 	const text = [await detector.log.read(), await webLog.read()]

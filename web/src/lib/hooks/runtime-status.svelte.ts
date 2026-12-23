@@ -1,4 +1,4 @@
-import type { RemoteQuery } from '@sveltejs/kit';
+import type { RemoteQuery } from '$app/server';
 import { createContext } from 'svelte';
 import { createSubscriber } from 'svelte/reactivity';
 import { afterNavigate } from '$app/navigation';
@@ -42,7 +42,8 @@ export function createRuntimeStatus(): RuntimeMonitor {
 		if (query.current && !query.error) lastCheckedAt = Date.now();
 	});
 	// Saving a camera or detector ends with a navigation; pick up the new count then.
-	afterNavigate(({ type }) => {
+	afterNavigate(({ type, shallow }) => {
+		if (shallow && type === 'goto') return;
 		if (type !== 'enter') void count.refresh();
 	});
 	const subscribe = createSubscriber(() => {

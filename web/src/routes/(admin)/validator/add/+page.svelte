@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { getConnections } from '$lib/remote/ai-connections.remote';
-	import AiConnectionEditor from '$lib/components/ai-connection-editor.svelte';
-	import PageHeader from '$lib/components/page-header.svelte';
+	import { getConnections } from '#lib/remote/ai-connections.remote.ts';
+	import AiConnectionEditor from '#lib/components/ai-connection-editor.svelte';
+	import PageHeader from '#lib/components/page-header.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	const id = $derived(page.url.searchParams.get('id'));
 	const connections = await getConnections();
 	const initial = $derived(connections.find((connection) => connection.id === id));
-	const back = { href: resolve('/validator'), label: 'AI check' };
+	const back = { href: resolve('validator'), label: 'AI check' };
 </script>
 
 <section class="page-narrow">
@@ -23,8 +23,8 @@
 		{#key id}
 			<AiConnectionEditor
 				{initial}
-				onSaved={() => goto(resolve('/validator'))}
-				onCancel={() => void goto(resolve('/validator'))}
+				onSaved={() => goto(resolve('validator'))}
+				onCancel={() => void goto(resolve('validator'))}
 			/>
 		{/key}
 	{/if}

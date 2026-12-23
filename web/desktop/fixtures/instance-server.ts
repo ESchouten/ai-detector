@@ -24,12 +24,12 @@ if (import.meta.main) {
 		// The real runtime also keeps the owner process alive after HTTP closes
 		// while accepted detections finish validation and export.
 		server.close();
-		setTimeout(() => process.disconnect(), 250);
+		setTimeout(() => process.disconnect?.(), 250);
 	});
 	server.listen(0, '127.0.0.1', () => {
 		const port = (server.address() as { port: number }).port;
 		instance.publish(port);
-		process.send!({ port });
+		process.send?.({ port });
 	});
 	process.once('exit', () => {
 		instance.completeShutdown(process.env.FAIL_SHUTDOWN !== 'true');

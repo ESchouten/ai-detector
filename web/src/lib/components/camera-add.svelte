@@ -2,12 +2,12 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { ArrowRight, Check, LoaderCircle, Search, X } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Alert from '$lib/components/ui/alert';
-	import * as Field from '$lib/components/ui/field';
-	import * as NativeSelect from '$lib/components/ui/native-select';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.ts';
 	import Pill from './pill.svelte';
 	import CameraConnectionFields from './camera-connection-fields.svelte';
 	import {
@@ -15,17 +15,17 @@
 		type BatchCamera,
 		type CameraLogin,
 		type CheckedConnection
-	} from '$lib/camera-batch';
-	import { checkConnection, type DiscoveredCamera } from '$lib/cameras';
-	import { uniqueName } from '$lib/configuration';
-	import { plural } from '$lib/format';
-	import { errorMessage, refresh } from '$lib/remote-calls';
+	} from '#lib/camera-batch.ts';
+	import { checkConnection, type DiscoveredCamera } from '#lib/cameras.ts';
+	import { uniqueName } from '#lib/configuration.ts';
+	import { plural } from '#lib/format.ts';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
 	import {
 		discoverCameras,
 		getCameraConnection,
 		getCameras,
 		saveCamera
-	} from '$lib/remote/camera.remote';
+	} from '#lib/remote/camera.remote.ts';
 
 	// One flow for one camera or several: find them, check each picture, name them, add them.
 	let {
@@ -56,7 +56,7 @@
 	let saving = $state(false);
 	let controller: AbortController | undefined;
 	onDestroy(() => controller?.abort());
-	const checks = resolve('/camera-checks');
+	const checks = resolve('camera-checks');
 
 	const busy = $derived(connecting || saving);
 	const pending = $derived(queue.filter((camera) => camera.state !== 'saved'));
@@ -77,12 +77,14 @@
 		try {
 			const result = await discoverCameras();
 			candidates = result.cameras;
+
 			if (!candidates.length) manual = true;
-			// Most people want every camera that was found; leaving one out is the exception.
-			else if (!selected.length && !queue.length)
+			else // Most people want every camera that was found; leaving one out is the exception.
+			if (!selected.length && !queue.length)
 				selected = candidates
 					.map((camera) => camera.address)
 					.filter((address) => !known.has(address));
+
 			discoveryMessage = result.message ?? '';
 		} catch (cause) {
 			manual = true;
@@ -254,7 +256,7 @@
 			{#if candidates.length}
 				<ul class="-mx-2 flex flex-col">
 					{#each candidates as camera, index (camera.address)}
-						{@const item = queue.find((queued) => queued.address === camera.address)}
+						{const item = $derived(queue.find((queued) => queued.address === camera.address))}
 						<li>
 							<label
 								for={`discovered-${index}`}
@@ -372,8 +374,10 @@
 									disabled={busy}
 									onclick={() => remove(camera.address)}
 									aria-label={`Leave out ${camera.name}`}
-									title="Leave out"><X aria-hidden="true" /></Button
+									title="Leave out"
 								>
+									<X aria-hidden="true" />
+								</Button>
 							{/if}
 						</div>
 						{#if camera.state === 'ready' || camera.state === 'saved'}
@@ -391,7 +395,7 @@
 							<p class="text-sm font-medium break-words">{camera.name}</p>
 						{/if}
 						{#if camera.connection?.login && camera.connection.profiles.length > 1}
-							{@const login = camera.connection.login}
+							{const login = $derived(camera.connection.login)}
 							<Field.Field>
 								<Field.Label for={`camera-profile-${index}`}>Camera channel or stream</Field.Label>
 								<NativeSelect.Root
@@ -409,14 +413,16 @@
 						{#if camera.error}
 							<p role="alert" class="text-sm break-words text-danger-foreground">{camera.error}</p>
 							{#if camera.state === 'ready'}
-								{@const connection = camera.connection}
+								{const connection = $derived(camera.connection)}
 								<Button
 									variant="outline"
 									size="sm"
 									class="self-start"
 									disabled={busy}
-									onclick={() => refreshPicture(camera, connection)}>Refresh picture</Button
+									onclick={() => refreshPicture(camera, connection)}
 								>
+									Refresh picture
+								</Button>
 							{/if}
 						{/if}
 					</li>
@@ -439,6 +445,7 @@
 						/>{/if}
 					{saving ? 'Adding…' : plural(ready.length || 1, ['Add # camera', 'Add # cameras'])}
 				</Button>
+
 				<Button variant="outline" disabled={busy} onclick={() => (choosing = true)}>
 					{failed ? 'Change login and retry' : 'Add more cameras'}
 				</Button>

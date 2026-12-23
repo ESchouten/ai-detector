@@ -2,15 +2,15 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { Bell, BellOff, BellRing, Cctv, LoaderCircle, Play } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Alert from '$lib/components/ui/alert';
-	import { alerted } from '$lib/configuration';
-	import { useRuntimeStatus } from '$lib/hooks/runtime-status.svelte';
-	import { errorMessage, refresh } from '$lib/remote-calls';
-	import { getRecipients } from '$lib/remote/alerts.remote';
-	import { getCameras } from '$lib/remote/camera.remote';
-	import { getDetectors } from '$lib/remote/detector.remote';
-	import { startDetector, stopDetector } from '$lib/remote/runtime.remote';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import { alerted } from '#lib/configuration.ts';
+	import { useRuntimeStatus } from '#lib/hooks/runtime-status.svelte.ts';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { getRecipients } from '#lib/remote/alerts.remote.ts';
+	import { getCameras } from '#lib/remote/camera.remote.ts';
+	import { getDetectors } from '#lib/remote/detector.remote.ts';
+	import { startDetector, stopDetector } from '#lib/remote/runtime.remote.ts';
 
 	// The last step: start monitoring, and leave once it runs.
 	const monitor = useRuntimeStatus();
@@ -27,7 +27,8 @@
 
 	$effect(() => {
 		if (!starting) return;
-		if (runtime.phase === 'running') void goto(resolve('/detections'));
+
+		if (runtime.phase === 'running') void goto(resolve('detections'));
 		else if (runtime.phase === 'failed') {
 			starting = false;
 			message = runtime.message;
@@ -88,8 +89,10 @@
 					variant="outline"
 					size="sm"
 					disabled={starting}
-					href={resolve('/setup?step=detectors')}>Add phone alerts</Button
+					href={resolve('setup?step=detectors')}
 				>
+					Add phone alerts
+				</Button>
 			</li>
 		{/if}
 	</ul>
@@ -109,9 +112,9 @@
 
 	<div class="flex flex-wrap gap-3">
 		{#if !detectors.length}
-			<Button size="lg" href={resolve('/streams')}>Open cameras</Button>
+			<Button size="lg" href={resolve('streams')}>Open cameras</Button>
 		{:else if runtime.phase === 'running' && !starting}
-			<Button size="lg" href={resolve('/detections')}>Open recordings</Button>
+			<Button size="lg" href={resolve('detections')}>Open recordings</Button>
 		{:else}
 			<Button
 				size="lg"

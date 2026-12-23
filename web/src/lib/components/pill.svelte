@@ -11,8 +11,8 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { Badge } from '$lib/components/ui/badge';
-	import { badgeHue } from '$lib/badge-colors';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { badgeHue } from '#lib/badge-colors.ts';
 
 	// Status and category colors are the application's own; the shadcn badge stays as published.
 	let {

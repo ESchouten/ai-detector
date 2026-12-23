@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { ArrowUp, CircleDashed, Film, ThumbsDown, ThumbsUp } from '@lucide/svelte';
 	import * as v from 'valibot';
-	import { Button } from '$lib/components/ui/button';
-	import * as Empty from '$lib/components/ui/empty';
-	import { Skeleton } from '$lib/components/ui/skeleton';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Empty from '#lib/components/ui/empty/index.ts';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import {
 		getDetectionPage,
 		getTypes,
 		getRecordingPresets,
 		getDetectionReviews
-	} from '$lib/remote/detections.remote';
-	import { getIndividualKinds } from '$lib/remote/identities.remote';
-	import { individualNameInput } from '$lib/individuals';
-	import { STAGES } from '$lib/schema';
+	} from '#lib/remote/detections.remote.ts';
+	import { getIndividualKinds } from '#lib/remote/identities.remote.ts';
+	import { individualNameInput } from '#lib/individuals.ts';
+	import { STAGES } from '#lib/schema.ts';
 	import {
 		categoryName,
 		detectionKey,
@@ -20,22 +20,22 @@
 		reviewedStage,
 		stageLabel,
 		type Detection
-	} from '$lib/detections';
-	import type { ManualReview } from '$lib/generated/contract.js';
+	} from '#lib/detections.ts';
+	import type { ManualReview } from '#lib/generated/contract.ts';
 	import { resolve } from '$app/paths';
 	import { onMount, untrack } from 'svelte';
-	import ExportRecordings from '$lib/components/export-recordings.svelte';
-	import FilterChips from '$lib/components/filter-chips.svelte';
-	import MonitoringBanner from '$lib/components/monitoring-banner.svelte';
-	import PageHeader from '$lib/components/page-header.svelte';
-	import { dayHeading, plural } from '$lib/format';
+	import ExportRecordings from '#lib/components/export-recordings.svelte';
+	import FilterChips from '#lib/components/filter-chips.svelte';
+	import MonitoringBanner from '#lib/components/monitoring-banner.svelte';
+	import PageHeader from '#lib/components/page-header.svelte';
+	import { dayHeading, plural } from '#lib/format.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { Action } from 'svelte/action';
+	import type { Attachment } from 'svelte/attachments';
 	import ExportIdentities from './export-identities.svelte';
 	import NamedIdentities from './named-identities.svelte';
 	import RecordingCard from './recording-card.svelte';
-	import RecordingViewer from '$lib/components/recording-viewer.svelte';
+	import RecordingViewer from '#lib/components/recording-viewer.svelte';
 	import { SvelteMap, SvelteURLSearchParams } from 'svelte/reactivity';
 
 	const PAGE_SIZE = 24;
@@ -231,19 +231,20 @@
 		show?: string,
 		individual?: string
 	) {
-		const searchParams = new SvelteURLSearchParams(page.url.searchParams);
+		const searchParams = new SvelteURLSearchParams(page.url.search);
 		const filters = { type, stage, show, individual, kind: individual && kind };
 		for (const [name, value] of Object.entries(filters)) {
 			if (value) searchParams.set(name, value);
 			else searchParams.delete(name);
 		}
 		const search = searchParams.toString();
-		const next = resolve(`/detections${search ? `?${search}` : ''}`);
+		const next = resolve(`detections${search ? `?${search}` : ''}`);
+
 		if (next !== `${page.url.pathname}${page.url.search}`)
-			await goto(next, { replaceState: true, noScroll: true, keepFocus: true });
+			await goto(next, { replace: true, reset: false });
 	}
 
-	const infiniteTrigger: Action<HTMLDivElement> = (node) => {
+	const infiniteTrigger: Attachment = (node) => {
 		const shouldLoadMore = () =>
 			window.scrollY > 0 || document.documentElement.scrollHeight <= window.innerHeight + 32;
 
@@ -258,11 +259,7 @@
 
 		observer.observe(node);
 
-		return {
-			destroy() {
-				observer.disconnect();
-			}
-		};
+		return () => observer.disconnect();
 	};
 
 	$effect(() => {
@@ -284,12 +281,11 @@
 <section class="page">
 	<PageHeader title="Recordings">
 		{#snippet actions()}
-			{#if identities}<ExportIdentities />{:else}<ExportRecordings
-					{type}
-					{stage}
-					{individual}
-					{kind}
-				/>{/if}
+			{#if identities}
+				<ExportIdentities />
+			{:else}
+				<ExportRecordings {type} {stage} {individual} {kind} />
+			{/if}
 		{/snippet}
 	</PageHeader>
 	<MonitoringBanner />
@@ -300,9 +296,10 @@
 				'One recording could not be read. The others are shown below.',
 				'# recordings could not be read. The others are shown below.'
 			])}
-			<Button href={resolve('/logs/diagnostics')} variant="outline" size="sm" download
-				>Download diagnostics</Button
-			>
+
+			<Button href={resolve('logs/diagnostics')} variant="outline" size="sm" download>
+				Download diagnostics
+			</Button>
 		</p>
 	{/if}
 
@@ -375,8 +372,9 @@
 		<Empty.Root class="border border-dashed">
 			<Empty.Header>
 				<Empty.Media variant="icon"><Film aria-hidden="true" /></Empty.Media>
-				<Empty.Title>{filtered ? 'Nothing matches these filters' : 'No recordings yet'}</Empty.Title
-				>
+				<Empty.Title>
+					{filtered ? 'Nothing matches these filters' : 'No recordings yet'}
+				</Empty.Title>
 				<Empty.Description>
 					{filtered
 						? 'Try changing or clearing the filters.'
@@ -423,7 +421,7 @@
 	{/if}
 
 	{#if entries.length > 0}
-		<div use:infiniteTrigger class="flex min-h-12 items-center justify-center">
+		<div {@attach infiniteTrigger} class="flex min-h-12 items-center justify-center">
 			{#if isLoading}
 				<p class="text-sm text-muted-foreground">Loading more…</p>
 			{:else if !hasMore}

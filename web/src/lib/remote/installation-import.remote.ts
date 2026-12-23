@@ -1,10 +1,10 @@
 import { command, getRequestEvent, query } from '$app/server';
 import { error } from '@sveltejs/kit';
 import * as v from 'valibot';
-import { installationImport } from '$lib/server/installation-import';
-import { importError } from '$lib/server/installation-import/service';
-import { chooseImportFolder } from '$lib/server/folder-picker';
-import { isLocalDashboard } from '$lib/server/access';
+import { installationImport } from '#lib/server/installation-import/index.ts';
+import { importError } from '#lib/server/installation-import/service.ts';
+import { chooseImportFolder } from '#lib/server/folder-picker.ts';
+import { isLocalDashboard } from '#lib/server/access.ts';
 
 /** Folders on this computer are offered only to the dashboard opened on this computer. */
 function isLocal(): boolean {

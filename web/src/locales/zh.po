@@ -97,7 +97,7 @@ msgid "Detector {0}"
 msgstr "检测器 {0}"
 
 #. 0: number
-#. 0: parsed.output.$.token
+#. 0: token
 #: src/lib/configuration.ts
 #: src/lib/server/cameras/discovery.ts
 msgid "Camera {0}"

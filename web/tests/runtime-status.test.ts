@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { StatusRecord } from '../src/lib/generated/contract.js';
+import type { StatusRecord } from '../src/lib/generated/contract.ts';
 import { checked } from '../src/lib/server/contract.ts';
 import { RuntimeProgress } from '../src/lib/server/runtime-status.ts';
 import { settings } from './support/configuration.ts';

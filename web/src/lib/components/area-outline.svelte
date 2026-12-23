@@ -16,7 +16,7 @@
 </script>
 
 <script lang="ts">
-	import type { Area } from '$lib/detector-editor';
+	import type { Area } from '#lib/detector-editor.ts';
 	let {
 		area,
 		size,

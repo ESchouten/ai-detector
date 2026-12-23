@@ -1,4 +1,4 @@
-import type { LiveCameras, LiveFrame, LivePicture, Watch } from '../generated/contract.js';
+import type { LiveCameras, LiveFrame, LivePicture, Watch } from '../generated/contract.ts';
 import { liveRecord, type LiveRecord } from '../live-stream.ts';
 
 /** What someone looks at: the pictures of cameras, and what is found on cameras. */

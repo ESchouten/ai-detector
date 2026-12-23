@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Field from '$lib/components/ui/field';
-	import * as Alert from '$lib/components/ui/alert';
-	import { deleteRecipient, getRecipients, saveRecipient } from '$lib/remote/alerts.remote';
-	import { getDetectors } from '$lib/remote/detector.remote';
-	import { alertsTo, type WithId } from '$lib/configuration';
-	import { errorMessage, refresh } from '$lib/remote-calls';
-	import type { Recipient } from '$lib/schema';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import { deleteRecipient, getRecipients, saveRecipient } from '#lib/remote/alerts.remote.ts';
+	import { getDetectors } from '#lib/remote/detector.remote.ts';
+	import { alertsTo, type WithId } from '#lib/configuration.ts';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import type { Recipient } from '#lib/schema.ts';
 	import ConfirmRemove from './confirm-remove.svelte';
 	import TelegramConnection from './telegram-connection.svelte';
 
@@ -202,7 +202,7 @@
 		<Button onclick={onCancel} disabled={pending} variant="outline">Cancel</Button>
 	</div>
 	{#if initial}
-		{@const recipient = initial}
+		{const recipient = $derived(initial)}
 		<ConfirmRemove
 			trigger="Remove this recipient…"
 			title={`Remove “${recipient.name}”?`}

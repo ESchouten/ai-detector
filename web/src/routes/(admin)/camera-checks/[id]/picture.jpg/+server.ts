@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types';
-import { cameraChecks } from '$lib/server/cameras';
-import { fileMedia } from '$lib/server/file-media';
+import { cameraChecks } from '#lib/server/cameras/index.ts';
+import { fileMedia } from '#lib/server/file-media.ts';
 
 export const GET: RequestHandler = async ({ params, request }) => {
 	const file = cameraChecks.picture(params.id);

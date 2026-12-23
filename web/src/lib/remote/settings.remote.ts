@@ -1,10 +1,10 @@
 import { command, query } from '$app/server';
 import { error } from '@sveltejs/kit';
 import * as v from 'valibot';
-import { heartbeatInput } from '$lib/configuration';
-import { LOCALES } from '$lib/locales';
-import { configuration } from '$lib/server/configuration';
-import { configurationAction } from '$lib/server/configuration/request';
+import { heartbeatInput } from '#lib/configuration.ts';
+import { LOCALES } from '#lib/locales.ts';
+import { configuration } from '#lib/server/configuration/index.ts';
+import { configurationAction } from '#lib/server/configuration/request.ts';
 
 /** All settings, as the text to edit. */
 export const getSettings = query(async () => JSON.stringify(await configuration.read(), null, 2));

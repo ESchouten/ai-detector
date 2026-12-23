@@ -1,4 +1,4 @@
-import type { Contract } from '../../generated/contract.js';
+import type { Contract } from '../../generated/contract.ts';
 import type { Config } from '../../schema.ts';
 import { Agrigate } from './agrigate.ts';
 import type { Provider } from './provider.ts';

@@ -2,8 +2,8 @@
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import type { WithoutChildren } from 'bits-ui';
 	import { getEmblaContext } from './context.js';
-	import { cn } from '$lib/utils.js';
-	import { Button, type Props } from '$lib/components/ui/button/index.js';
+	import { cn } from '#lib/utils.js';
+	import { Button, type Props } from '#lib/components/ui/button/index.js';
 
 	let {
 		ref = $bindable(null),
@@ -24,7 +24,7 @@
 	class={cn(
 		'absolute size-8 rounded-full',
 		emblaCtx.orientation === 'horizontal'
-			? '-start-12 top-1/2 -translate-y-1/2'
+			? 'inset-y-0 -start-12 my-auto'
 			: 'start-1/2 -top-12 -translate-x-1/2 rotate-90',
 		className
 	)}

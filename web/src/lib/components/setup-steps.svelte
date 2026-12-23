@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { Check } from '@lucide/svelte';
-	import type { SetupStep } from '$lib/setup';
+	import type { SetupStep } from '#lib/setup.ts';
 	let {
 		current,
 		hasCameras,
@@ -54,7 +54,7 @@
 					</span>
 				{:else}
 					<a
-						href={resolve(`/setup?step=${step.id}`)}
+						href={resolve(`setup?step=${step.id}`)}
 						aria-current={current === step.id ? 'step' : undefined}
 						class="flex items-center gap-2 rounded-full pr-1 text-sm font-medium text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current=step]:text-foreground"
 					>

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import type { Area } from '$lib/detector-editor';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import type { Area } from '#lib/detector-editor.ts';
 	import AreaOutline, { tappedPoint } from './area-outline.svelte';
 	import CameraPicture from './camera-picture.svelte';
 	let {
@@ -38,13 +38,15 @@
 </CameraPicture>
 <Dialog.Footer class="gap-2 sm:justify-between">
 	<div class="flex gap-2">
-		<Button variant="outline" disabled={!area.length} onclick={() => area.pop()}>Undo corner</Button
-		>
+		<Button variant="outline" disabled={!area.length} onclick={() => area.pop()}>
+			Undo corner
+		</Button>
 		<Button variant="outline" disabled={!area.length} onclick={() => (area = [])}>Clear</Button>
 	</div>
 	<Button
 		disabled={area.length > 0 && area.length < 3}
 		onclick={() => onDone($state.snapshot(area))}
-		>{area.length ? 'Save area' : 'Watch the whole picture'}</Button
 	>
+		{area.length ? 'Save area' : 'Watch the whole picture'}
+	</Button>
 </Dialog.Footer>

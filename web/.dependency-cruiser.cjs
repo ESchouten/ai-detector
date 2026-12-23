@@ -62,7 +62,7 @@ module.exports = {
 			from: {},
 			to: {
 				couldNotResolve: true,
-				path: '^(src/|\\$lib/|\\.\\.?/)',
+				path: '^(src/|#lib/|\\.\\.?/)',
 				// SvelteKit generates each route's ./$types during check/build.
 				pathNot: '\\$types$'
 			}
@@ -71,7 +71,6 @@ module.exports = {
 	options: {
 		doNotFollow: { path: 'node_modules' },
 		tsConfig: { fileName: 'tsconfig.json' },
-		webpackConfig: { fileName: 'tools/dependency-resolution.mjs' },
 		tsPreCompilationDeps: true,
 		exclude: { path: '\\.svelte-kit/' },
 		enhancedResolveOptions: {

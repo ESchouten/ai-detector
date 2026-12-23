@@ -32,6 +32,10 @@ Point = tuple[float, float]
 # times at most, for the events of detectors that follow nobody themselves.
 PLACED = 0.5
 PLACES_MAX = 1200
+# Two tracks are different individuals once they were seen in one picture for so
+# many seconds of source time in all. A tracker often gives one individual two
+# numbers for a moment: the old one is still there when the new one comes.
+TOGETHER = 10.0
 # How much more alike a new track must be to the lost one it goes on with than
 # to any other, and than any other new track is.
 LEAD = 0.1
@@ -106,12 +110,22 @@ class Pictures:
         return chosen + self._other[: QUERY_PICTURES - len(chosen)]
 
 
+@dataclass
+class Met:
+    """Since when a track was seen in one picture with another, and for how
+    many seconds in all."""
+
+    since: datetime
+    seconds: float = 0.0
+
+
 class Track:
-    """What one camera's tracker follows under one number."""
+    """What one camera's tracker follows, under one number at a time."""
 
     def __init__(self, camera: str, number: int, label: str, seen: datetime):
         self.camera = camera
-        self.number = number
+        # Its numbers and since when it had each, the present one last.
+        self.numbers = [(seen, number)]
         self.label = label
         self.first = self.last = seen
         # Where it was and when, oldest first.
@@ -121,8 +135,8 @@ class Track:
         # once it is known which lost track it goes on with.
         self.born: Point | None = None
         self.where: Point | None = None
-        # The tracks seen in one picture with it: other individuals.
-        self.beside: set[Track] = set()
+        # The tracks that were seen in one picture with it.
+        self.met: dict[Track, Met] = {}
         self.someone = Someone(self)
         # Its pictures until they are saved as its sighting, and that.
         self.pictures = Pictures()
@@ -132,6 +146,10 @@ class Track:
         # that recognises sees them, which are all of colour or all infrared.
         self.looked = seen
         self.looks: list[Vectors] = []
+        # When it was last looked at and seen to be itself, and when since then
+        # it looked like a neighbour.
+        self.sure = seen
+        self.strange: list[datetime] = []
         self.infrared: bool | None = None
         self.evidence: Evidence | None = None
         self.visit: Visit | None = None
@@ -139,6 +157,23 @@ class Track:
         # or reader last called this very track.
         self.readings: dict[str, Readings] = {}
         self.provided: Word | None = None
+
+    @property
+    def number(self) -> int:
+        return self.numbers[-1][1]
+
+    @property
+    def beside(self) -> list[Track]:
+        """The tracks that show other individuals."""
+        return [other for other, met in self.met.items() if met.seconds >= TOGETHER]
+
+    def went_by(self, number: int, start: datetime, end: datetime) -> bool:
+        """Whether it was there under a number between two moments."""
+        ends = [*(since for since, _ in self.numbers[1:]), self.last]
+        return any(
+            one == number and since <= end and start <= until
+            for (since, one), until in zip(self.numbers, ends, strict=True)
+        )
 
 
 class Someone:

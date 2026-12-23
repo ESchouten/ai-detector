@@ -77,16 +77,32 @@ def test_tracks_seen_together_are_never_recognised_as_the_same_individual(tmp_pa
 
     # Seen apart, two cows with one coat are each taken for 412.
     watch(identifier, 6, [(1, "412", PLACES[0])])
-    watch(identifier, range(60, 66), [(2, "412", PLACES[3])])
+    watch(identifier, range(8, 14), [(2, "412", PLACES[3])])
     assert [called(identifier, 1), called(identifier, 2)] == ["412", "412"]
 
-    # Seen together, only one of them can be 412.
+    # As soon as they are in one picture, only one of them can be 412.
+    both = [(1, "412", PLACES[0]), (2, "412", PLACES[3])]
+    watch(identifier, range(14, 15), both)
+    assert [called(identifier, 1), called(identifier, 2)].count("412") == 1
+
+    # So it is in an event.
     twins = [(3, "412", PLACES[0]), (4, "412", PLACES[1])]
     watch(identifier, 6, twins, day=3)
     individuals = identifier.identify(event(range(6), twins, day=3))
     assert [individual.name for individual in individuals] == ["412", None]
     assert "412" not in [candidate.name for candidate in individuals[1].candidates]
     assert individuals[1].candidates == who(identifier, 4).candidates
+
+
+def test_a_cow_with_two_numbers_for_a_moment_stays_one(tmp_path):
+    register = register_of(tmp_path)
+    herd(register)
+    identifier = TrackIdentifier(register)
+    watch(identifier, 6, [(1, "412", PLACES[0])])
+    # The tracker gives her a new number while the old one is still there.
+    watch(identifier, range(6, 8), [(1, "412", PLACES[0]), (2, "412", PLACES[0])])
+    watch(identifier, range(8, 16), [(2, "412", PLACES[0])])
+    assert called(identifier, 2) == "412"
 
 
 def test_only_tracked_boxes_of_the_configured_classes_large_enough_count(tmp_path):
@@ -281,16 +297,76 @@ def test_a_track_is_recognised_by_every_side_it_shows(tmp_path):
     assert called(identifier, 1) == "412"
 
 
-def test_a_number_that_jumps_to_a_neighbour_teaches_nothing_wrong(tmp_path):
+def test_a_number_that_moves_to_a_lost_neighbour_takes_her_name(tmp_path):
     register = register_of(tmp_path)
     herd(register)
     identifier = TrackIdentifier(register)
     watch(identifier, 8, [(1, "412", PLACES[0]), (2, "233", PLACES[1])])
-    before = who(identifier, 1)
-    assert before is not None and before.name == "412"
-    # The tracker's number 1 moves to the cow that was beside it.
-    watch(identifier, range(8, 30), [(1, "233", PLACES[1])])
-    assert who(identifier, 1) == before
+    assert [called(identifier, 1), called(identifier, 2)] == ["412", "233"]
+
+    # The tracker loses her neighbour, and goes on with that one under number 1.
+    watch(identifier, range(8, 11), [(1, "233", PLACES[1])])
+    assert called(identifier, 1) == "412"
+    watch(identifier, range(11, 20), [(1, "233", PLACES[1])])
+    assert called(identifier, 1) == "233"
+
+    # An event from before that shows who had the number then.
+    [before] = identifier.identify(event(range(6), [(1, "412", PLACES[0])]))
+    [after] = identifier.identify(event(range(15, 20), [(1, "233", PLACES[1])]))
+    assert [before.name, after.name] == ["412", "233"]
+
+
+def test_a_lost_neighbours_number_that_comes_back_is_on_the_first(tmp_path):
+    register = register_of(tmp_path)
+    herd(register)
+    identifier = TrackIdentifier(register)
+    watch(identifier, 8, [(1, "412", PLACES[0]), (2, "233", PLACES[1])])
+    watch(identifier, range(8, 16), [(1, "233", PLACES[1])])
+    watch(identifier, range(16, 19), [(1, "233", PLACES[1]), (2, "412", PLACES[0])])
+    assert [called(identifier, 1), called(identifier, 2)] == ["233", "412"]
+
+
+def test_the_first_is_known_again_beside_the_number_that_moved(tmp_path):
+    register = register_of(tmp_path)
+    herd(register)
+    identifier = TrackIdentifier(register)
+    watch(identifier, 8, [(1, "412", PLACES[0]), (2, "233", PLACES[1])])
+    # She goes on under a new number, beside the one that was hers.
+    after = [(1, "233", PLACES[1]), (3, "412", PLACES[0])]
+    watch(identifier, range(8, 20), after)
+    assert [called(identifier, 1), called(identifier, 3)] == ["233", "412"]
+
+
+def test_a_number_can_move_again(tmp_path):
+    register = register_of(tmp_path)
+    herd(register)
+    identifier = TrackIdentifier(register)
+    cows = [(1, "412", PLACES[0]), (2, "233", PLACES[1]), (3, "87", PLACES[2])]
+    watch(identifier, 8, cows)
+    # Her neighbours are lost one after the other, and it goes to each.
+    watch(identifier, range(8, 20), [(1, "233", PLACES[1])])
+    assert called(identifier, 1) == "233"
+    watch(identifier, range(20, 32), [(1, "87", PLACES[2])])
+    assert called(identifier, 1) == "87"
+
+
+def test_two_numbers_that_change_places_change_names(tmp_path):
+    register = register_of(tmp_path)
+    herd(register)
+    identifier = TrackIdentifier(register)
+    watch(identifier, 8, [(1, "412", PLACES[0]), (2, "233", PLACES[1])])
+    watch(identifier, range(8, 20), [(1, "233", PLACES[1]), (2, "412", PLACES[0])])
+    assert [called(identifier, 1), called(identifier, 2)] == ["233", "412"]
+
+
+def test_a_neighbour_that_is_still_there_keeps_her_name_to_herself(tmp_path):
+    register = register_of(tmp_path)
+    herd(register)
+    identifier = TrackIdentifier(register)
+    watch(identifier, 8, [(1, "412", PLACES[0]), (2, "233", PLACES[1])])
+    # Lying side by side, the box of one shows mostly the other.
+    watch(identifier, range(8, 30), [(1, "233", PLACES[0]), (2, "233", PLACES[1])])
+    assert [called(identifier, 1), called(identifier, 2)] == ["412", "233"]
 
 
 def test_looks_at_a_track_stay_spread_over_all_its_time(tmp_path, monkeypatch):
@@ -459,7 +535,7 @@ def test_one_that_comes_back_beside_the_one_taken_for_it_is_another(tmp_path):
     assert [called(identifier, 1), called(identifier, 2)] == ["412", "412"]
     # The tracker finds the first again, beside the other.
     both = [(1, "412", PLACES[1]), (2, "412", PLACES[0])]
-    watch(identifier, range(14, 16), both)
+    watch(identifier, range(14, 25), both)
     assert [called(identifier, 1), called(identifier, 2)] == ["412", None]
     say(register, {first.sighting: "412", second.sighting: "87"})
     assert [called(identifier, 1), called(identifier, 2)] == ["412", "87"]
@@ -472,7 +548,7 @@ def test_what_was_said_of_the_other_goes_with_it_when_the_first_comes_back(tmp_p
     say(register, {second.sighting: "87"})
     assert [called(identifier, 1), called(identifier, 2)] == ["87", "87"]
     both = [(1, "412", PLACES[1]), (2, "412", PLACES[0])]
-    watch(identifier, range(14, 16), both)
+    watch(identifier, range(14, 25), both)
     assert [called(identifier, 1), called(identifier, 2)] == [None, "87"]
 
 

@@ -7,11 +7,17 @@ texts.json holds each in every language of the app.
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from functools import cache
 from importlib import resources
 
-from babel.dates import format_skeleton, format_time
+from babel.dates import (
+    format_date,
+    format_skeleton,
+    format_time,
+    format_timedelta,
+    get_relative_name,
+)
 
 LANGUAGES = ("en", "nl", "de", "fr", "es", "it", "pt", "pl", "ru", "uk", "tr", "zh")
 
@@ -37,6 +43,25 @@ def capitalised(words: str, language: str | None) -> str:
     """As they begin a sentence."""
     first = "İ" if language == "tr" and words[:1] == "i" else words[:1].upper()
     return first + words[1:]
+
+
+def day(on: date, language: str | None) -> str:
+    """3 October 2026."""
+    language = language_of(language)
+    return format_date(on, "long", "en_GB" if language == "en" else language)
+
+
+def days_ago(days: float, language: str | None) -> str:
+    """21 days ago, yesterday or today."""
+    days, language = round(days), language_of(language)
+    named = get_relative_name("day", -days, locale=language) if days < 2 else None
+    return named or format_timedelta(
+        timedelta(days=-days),
+        granularity="day",
+        threshold=days + 1,
+        add_direction=True,
+        locale=language,
+    )
 
 
 def moment(at: datetime, language: str | None, now: datetime) -> str:

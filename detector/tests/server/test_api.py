@@ -179,7 +179,7 @@ def test_a_detector_is_made_from_a_preset_named_after_it_and_watches(
     id = add_detector(local, camera)
     [detector] = ok(local.get("/snapshot"))["detectors"]
     assert (detector["name"], detector["kind"], detector["asks"]) == (
-        "Cow Catcher",
+        "Heat",
         "cow",
         True,
     )
@@ -262,6 +262,8 @@ def test_setup_asks_per_camera_what_to_look_for_in_the_words_of_the_kind(local):
     assert [task["cameras"] for task in snapshot["tasks"]] == [[barn, yard], [], [barn]]
     assert snapshot["kinds"][0]["recognition"]["recognises"] is True
     [brought] = [d for d in snapshot["detectors"] if d["brought"]]
+    names = [d["name"] for d in snapshot["detectors"] if not d["brought"]]
+    assert names == ["Tochtigheid"]
     problem(local.delete(f"/detectors/{brought['id']}"), 409, "detector_of_identities")
     off = [{"preset": "cow", "recognises": True, "cameras": []}]
     snapshot = ok(local.put("/tasks", json=off))["snapshot"]
@@ -441,14 +443,15 @@ def test_recordings_are_looked_through_reviewed_and_saved(local, installation):
     problem(local.get("/recordings/export"), 404, "no_recordings")
 
 
-def test_a_category_is_shown_by_what_its_detectors_look_for(local, installation):
+def test_a_category_says_which_detectors_record_in_it(local, installation):
     add_detector(local, add_camera(local))
     [disk] = installation.settings.detectors["detector-1"].exporters.disk
     record(installation.paths.detections, category=disk.directory)
     record(installation.paths.detections, category="Old things")
-    assert {c["id"]: c["preset"] for c in ok(local.get("/recordings/categories"))} == {
-        disk.directory: "cow-catcher",
-        "Old things": None,
+    categories = ok(local.get("/recordings/categories"))
+    assert {each["id"]: each["detectors"] for each in categories} == {
+        disk.directory: ["detector-1"],
+        "Old things": [],
     }
 
 

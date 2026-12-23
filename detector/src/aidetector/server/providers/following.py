@@ -38,14 +38,17 @@ def connected(
 async def follow(
     client: httpx.AsyncClient,
     settings: Settings,
+    language: Callable[[], str | None],
     tell: Callable[[Happened | Known], None],
     pause: Pause = asyncio.sleep,
 ) -> None:
+    """`language` is what alerts are in, which a person can change meanwhile."""
     async with asyncio.TaskGroup() as group:
         for id, provider in connected(client, settings).items():
             # Until it answers it knows nobody, so no name that is read counts yet.
             tell(Known(provider=id, kind=provider.kind, individuals=[]))
-            events, herd = _events(id, provider, tell), _herd(id, provider, tell)
+            events = _events(id, provider, tell)
+            herd = _herd(id, provider, language, tell)
             who, where = "who there are", "who is at which place"
             group.create_task(_repeat(events, provider.name, where, pause))
             group.create_task(_repeat(herd, provider.name, who, pause))
@@ -63,10 +66,13 @@ def _events(
 
 
 def _herd(
-    id: services.Provider, provider: Provider, tell: Callable[[Known], None]
+    id: services.Provider,
+    provider: Provider,
+    language: Callable[[], str | None],
+    tell: Callable[[Known], None],
 ) -> Ask:
     async def ask() -> float:
-        individuals = await provider.individuals()
+        individuals = await provider.individuals(language())
         tell(Known(provider=id, kind=provider.kind, individuals=individuals))
         return KNOWN_FOR
 

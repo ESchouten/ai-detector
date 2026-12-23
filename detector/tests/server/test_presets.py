@@ -71,6 +71,9 @@ def test_the_bundled_detector_presets_are_read_as_they_are_and_get_their_kind(pr
         # Version 1.0 reads these files too and refuses one that says its kind.
         assert "kind" not in raw("detector", id)
         assert preset.kind == (None if id == "general" else "cow")
+    # Its file says too what an alert tells of a cow that is recognised.
+    assert found["cow-catcher"].facts == ("fertility", "inseminated", "calved")
+    assert found["general"].facts == ()
     assert (
         detection_of(found["cow-catcher"])["yolo"]
         == raw("detector", "cow-catcher")["yolo"]
@@ -222,7 +225,7 @@ async def test_a_published_folder_that_cannot_be_read_changes_nothing(tmp_path):
 
 
 def watching(settings, presets, id, camera="barn", mode=None, **chosen):
-    choice = Chosen("", Choice(id, mode), {camera: WHOLE}, **chosen)
+    choice = Chosen(id, Choice(id, mode), {camera: WHOLE}, **chosen)
     return save_detector(settings, None, choice, presets.detectors.all())[0]
 
 
@@ -274,6 +277,14 @@ def test_a_detector_takes_the_new_model_of_its_preset_and_keeps_what_was_chosen(
     assert newer(after, released, {}) == ({}, {})
     assert follow(after, released, {}) == after
     assert let_go(after) == after
+
+
+def test_a_detector_gets_the_facts_that_its_preset_has_alerts_tell(settings, presets):
+    settings = watching(settings, presets, "cow-catcher")
+    told = with_newer(presets, "cow-catcher", facts=["lactation"])
+    [detector] = follow(settings, told, {}).detectors.values()
+    assert detector.facts == ("lactation",)
+    assert follow(settings, presets.detectors.all(), {}) == settings
 
 
 def test_a_detector_in_a_mode_of_its_preset_follows_that_mode(settings, presets):

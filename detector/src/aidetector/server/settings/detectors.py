@@ -19,7 +19,6 @@ from aidetector.server.settings.following import (
     delivering,
     from_preset,
     look_as_preset,
-    name_of,
 )
 from aidetector.server.settings.model import (
     Settings,
@@ -38,7 +37,6 @@ class Chosen:
     """What a person chooses for a detector. Everything else is its preset's."""
 
     name: str
-    """Empty to name it after its preset."""
     preset: Choice | None
     """None for one with settings of its own, which stay as they are."""
     cameras: Mapping[str, WatchedConfig]
@@ -52,6 +50,11 @@ def detector(settings: Settings, id: str) -> DetectorConfig:
     if id not in settings.detectors:
         raise gone("detector_gone")
     return settings.detectors[id]
+
+
+def free_name(settings: Settings, name: str) -> str:
+    """The name for a new detector, with a number when another has it."""
+    return unique_name(name, {called(d) for d in settings.detectors.values()})
 
 
 def _editable(settings: Settings, id: str) -> DetectorConfig:
@@ -115,8 +118,6 @@ def save_detector(
         raise Problem("choose_a_camera")
     taken = {called(d) for other, d in settings.detectors.items() if other != id}
     name = chosen.name
-    if not name and chosen.preset:
-        name = unique_name(name_of(chosen.preset.id), taken)
     if not name:
         raise Problem("name_needed")
     if name in taken:
@@ -166,19 +167,24 @@ def cameras_detecting(settings: Settings, preset: str) -> list[str]:
 
 
 def detect_on(
-    settings: Settings, id: str, preset: PresetDetector, chosen: Sequence[str]
+    settings: Settings,
+    id: str,
+    preset: PresetDetector,
+    chosen: Sequence[str],
+    name: str,
 ) -> Settings:
     """Detects what a preset is for on these cameras and no others. A detector
-    left without cameras goes; one that is needed alerts everyone there is."""
-    for name in chosen:
-        camera(settings, name)
+    left without cameras goes; one that is needed gets this name and alerts
+    everyone there is."""
+    for camera_id in chosen:
+        camera(settings, camera_id)
     present = cameras_detecting(settings, id)
-    added = [name for name in chosen if name not in present]
+    added = [camera_id for camera_id in chosen if camera_id not in present]
     detectors = dict(settings.detectors)
     for detector_id, detector in _doing(settings, id).items():
         # The first detector takes all that are added.
         cameras = {k: v for k, v in detector.cameras.items() if k in chosen} | {
-            name: WatchedConfig() for name in added
+            camera_id: WatchedConfig() for camera_id in added
         }
         added = []
         if cameras:
@@ -190,9 +196,9 @@ def detect_on(
         return settings
     connections = list(settings.ai_connections)
     new = Chosen(
-        name="",
+        name=free_name(settings, name),
         preset=Choice(id),
-        cameras={name: WatchedConfig() for name in added},
+        cameras={camera_id: WatchedConfig() for camera_id in added},
         recipients=list(settings.recipients),
         alarm=settings.alarm is not None,
         connection=connections[0] if len(connections) == 1 else None,

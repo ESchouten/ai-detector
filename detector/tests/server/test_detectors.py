@@ -1,6 +1,8 @@
 """What setup and the settings pages change: what each camera does, who is
 told, and who is recognised."""
 
+from dataclasses import replace
+
 import pytest
 
 from aidetector.configuration.detectors import WatchedConfig
@@ -20,6 +22,7 @@ from aidetector.server.settings.detectors import (
     alerts,
     cameras_detecting,
     detect_on,
+    free_name,
     remove_detector,
     save_detector,
 )
@@ -59,7 +62,8 @@ def settings():
 
 
 def detecting(settings, presets, id, cameras):
-    return checked(detect_on(settings, id, presets.detectors.get(id), cameras))
+    preset = presets.detectors.get(id)
+    return checked(detect_on(settings, id, preset, cameras, "Heat"))
 
 
 # ---- detectors --------------------------------------------------------------------------
@@ -67,16 +71,17 @@ def detecting(settings, presets, id, cameras):
 
 def test_a_detector_is_made_from_a_preset_with_what_a_person_chose(settings, presets):
     settings, farmer = save_recipient(settings, None, FARMER, None, True, {})
-    chosen = Chosen("", Choice("cow-catcher"), {"barn": PART}, recipients=[farmer])
+    chosen = Chosen("Heat", Choice("cow-catcher"), {"barn": PART}, recipients=[farmer])
     found = presets.detectors.all()
     settings, id = save_detector(settings, None, chosen, found)
     detector = settings.detectors[id]
-    assert (id, detector.name, detector.kind) == ("detector-1", "Cow Catcher", "cow")
+    assert (id, detector.name, detector.kind) == ("detector-1", "Heat", "cow")
     assert detector.cameras == {"barn": PART}
     assert detector.exporters.disk[0].directory == "mounts"
     assert detector.vlm[0].connection is None and not detector.exporters.alarm
-    _, other = save_detector(settings, None, chosen, found)
-    assert other == "detector-2"
+    another = replace(chosen, name=free_name(settings, "Heat"))
+    changed, other = save_detector(settings, None, another, found)
+    assert (other, changed.detectors[other].name) == ("detector-2", "Heat (2)")
     assert written(checked(settings)) == written(settings)
 
 
@@ -131,7 +136,7 @@ def test_a_detector_is_refused_while_something_it_needs_is_missing(settings, pre
         (None, Chosen("New", heat, {"office": WHOLE}), "camera_gone"),
         (None, Chosen("New", None, {"barn": WHOLE}), "choose_a_preset"),
         (None, Chosen("New", Choice("goat"), {"barn": WHOLE}), "preset_gone"),
-        (None, Chosen("Cow Catcher", heat, {"pen": WHOLE}), "detector_name_taken"),
+        (None, Chosen("Heat", heat, {"pen": WHOLE}), "detector_name_taken"),
         ("detector-9", Chosen("New", heat, {"pen": WHOLE}), "detector_gone"),
     ]:
         with pytest.raises(Problem, match=code):

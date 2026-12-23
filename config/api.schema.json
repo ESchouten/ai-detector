@@ -3608,22 +3608,18 @@
             "type": "string",
             "title": "Id"
           },
-          "preset": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Preset"
+          "detectors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Detectors"
           }
         },
         "type": "object",
         "required": [
           "id",
-          "preset"
+          "detectors"
         ],
         "title": "Category",
         "description": "Recordings that belong together, by the folder they are in."

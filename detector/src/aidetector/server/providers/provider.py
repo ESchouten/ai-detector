@@ -60,7 +60,10 @@ class Provider(Protocol):
         all it remembers. It can wait for something to happen."""
         ...
 
-    async def individuals(self) -> list[KnownIndividual]: ...
+    async def individuals(self, language: str | None) -> list[KnownIndividual]:
+        """Everyone it knows, with what alerts can tell of each in this
+        language."""
+        ...
 
     async def facts(self, name: str) -> list[Fact]:
         """What it knows of one, if it knows that one."""

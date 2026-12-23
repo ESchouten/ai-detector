@@ -29,10 +29,9 @@ from aidetector.server.settings.following import (
     Choice,
     brought_detector,
     brought_for,
-    name_of,
 )
 from aidetector.server.settings.model import Settings, called
-from aidetector.server.settings.presets import Kind, Presets, with_modes
+from aidetector.server.settings.presets import Presets, detects, with_modes
 from aidetector.server.settings.recognition import (
     cameras_following,
     cameras_reading,
@@ -216,17 +215,13 @@ class _Presets:
         self.detectors = presets.detectors.valid()
         self.identities = presets.identities.valid()
 
-    def _task(self, preset: str, kind: str | None) -> str | None:
-        known: Kind | None = self.kinds.get(kind or "")
-        return known.called(self.language).tasks.get(preset) if known else None
-
     def of_detectors(self) -> list[DetectorPreset]:
         return [
             DetectorPreset(
                 id=id,
-                name=self._task(id, kind := self.detectors[id].kind) or name_of(id),
+                name=detects(self.kinds, id, self.language),
                 modes=modes,
-                kind=kind,
+                kind=self.detectors[id].kind,
                 asks=bool(self.detectors[id].vlm),
             )
             for id, modes in with_modes(self.detectors).items()
@@ -251,10 +246,11 @@ class _Presets:
             for preset in known.called(self.language).tasks:
                 if preset in self.detectors:
                     cameras = cameras_detecting(settings, preset)
-                    detects = Task(
-                        kind=kind, preset=preset, recognises=False, cameras=cameras
+                    found.append(
+                        Task(
+                            kind=kind, preset=preset, recognises=False, cameras=cameras
+                        )
                     )
-                    found.append(detects)
             for identity in self.of_identities():
                 if identity.kind == kind and identity.watches:
                     brought = brought_detector(settings, kind)
@@ -363,6 +359,11 @@ class Edits:
     def __init__(self, connection: HTTPConnection, server: Server):
         self.server = server
         self._asked = connection.headers.get("accept-language", "").split(",")[0]
+
+    def detects(self, preset: str) -> str:
+        """What a new detector of this preset is called."""
+        language = self.server.settings.language or language_of(self._asked)
+        return detects(self.server.presets.kinds.valid(), preset, language)
 
     def now(self, id: str | None = None) -> Changed:
         return Changed(id=id, snapshot=snapshot(self.server, self._asked))

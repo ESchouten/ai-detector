@@ -16,7 +16,7 @@ from aidetector.server.recordings import (
     Filter,
     Page,
     Recording,
-    presets_of_categories,
+    detectors_of_categories,
 )
 
 router = APIRouter(prefix="/recordings")
@@ -30,15 +30,15 @@ class Category(BaseModel):
     """Recordings that belong together, by the folder they are in."""
 
     id: str
-    preset: str | None
-    """What its detectors look for, when that is one thing."""
+    detectors: list[str]
+    """Those that record in it now."""
 
 
 @router.get("/categories")
 async def categories(server: Server) -> list[Category]:
-    presets = presets_of_categories(server.settings)
+    detectors = detectors_of_categories(server.settings)
     found = await asyncio.to_thread(server.archive.categories)
-    return [Category(id=category, preset=presets.get(category)) for category in found]
+    return [Category(id=id, detectors=detectors.get(id, [])) for id in found]
 
 
 @router.get("")

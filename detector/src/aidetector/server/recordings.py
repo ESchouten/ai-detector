@@ -428,17 +428,11 @@ def _moment(text: str) -> datetime:
     return datetime.fromisoformat(text).astimezone()
 
 
-def presets_of_categories(settings: Settings) -> dict[str, str]:
-    """The preset whose detectors record in each category, to show it by; none
-    for a category that more presets share."""
-    found: dict[str, set[str]] = {}
-    for detector in settings.detectors.values():
-        for disk in detector.exporters.disk:
-            if disk.directory:
-                followed = detector.preset.id if detector.preset else ""
-                found.setdefault(disk.directory, set()).add(followed)
-    return {
-        category: preset
-        for category, presets in found.items()
-        if len(presets) == 1 and (preset := next(iter(presets)))
-    }
+def detectors_of_categories(settings: Settings) -> dict[str, list[str]]:
+    """The detectors that record in each category now."""
+    found: dict[str, list[str]] = {}
+    for id, detector in settings.detectors.items():
+        for folder in dict.fromkeys(d.directory for d in detector.exporters.disk):
+            if folder:
+                found.setdefault(folder, []).append(id)
+    return found

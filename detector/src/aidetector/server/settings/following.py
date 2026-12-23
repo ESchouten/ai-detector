@@ -3,7 +3,6 @@ of when a person changed them."""
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
@@ -37,6 +36,7 @@ from aidetector.server.settings.presets import (
     detection_version,
     identity_version,
     in_mode,
+    name_of,
 )
 
 type Watched = Mapping[str, WatchedConfig]
@@ -151,7 +151,11 @@ def _moved_on(detector: DetectorConfig, presets: DetectorPresets) -> DetectorCon
     preset = presets.get(_file(followed) or "")
     if not followed or not preset or not followed.auto_update:
         return detector
-    if followed.version != detection_version(preset) or detector.kind != preset.kind:
+    if (followed.version, detector.kind, detector.facts) != (
+        detection_version(preset),
+        preset.kind,
+        preset.facts,
+    ):
         detector = from_preset(
             Choice(followed.id, followed.mode),
             preset,
@@ -231,11 +235,6 @@ def follow_kind(
         detectors=detectors,
         individuals={**settings.individuals, preset.kind: individuals},
     )
-
-
-def name_of(preset: str) -> str:
-    """A name from a preset's file, `cow-catcher` for Cow Catcher."""
-    return " ".join(word.capitalize() for word in re.split(r"[-_.\s]+", preset))
 
 
 def as_followed(

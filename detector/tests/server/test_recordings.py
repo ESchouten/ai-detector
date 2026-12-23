@@ -12,7 +12,7 @@ from aidetector.server.recordings import (
     Address,
     Archive,
     Filter,
-    presets_of_categories,
+    detectors_of_categories,
 )
 from aidetector.server.settings.model import read
 
@@ -248,25 +248,24 @@ def test_only_pictures_and_clips_are_shown_in_the_app(root, event):
             archive.address(id)
 
 
-def test_a_category_is_shown_by_the_preset_that_records_in_it():
-    def recording(preset, *directories):
+def test_a_category_is_known_by_the_detectors_that_record_in_it():
+    def recording(*directories):
         disk = [{"directory": directory} for directory in directories]
-        followed = {"preset": {"id": preset, "version": "1"}} if preset else {}
-        return {"cameras": {"barn": {}}, "exporters": {"disk": disk}, **followed}
+        return {"cameras": {"barn": {}}, "exporters": {"disk": disk}}
 
     settings = read(
         {
             "cameras": {"barn": {"source": "rtsp://barn/live"}},
             "detectors": {
-                "detector-1": recording("cow-catcher", "mounts", "shared"),
-                "detector-2": recording("calving-catcher", "calvings", "shared"),
-                "detector-3": recording(None, "own"),
+                "detector-1": recording("mounts", "mounts", "shared"),
+                "detector-2": recording("calvings", "shared"),
             },
         }
     )
-    assert presets_of_categories(settings) == {
-        "mounts": "cow-catcher",
-        "calvings": "calving-catcher",
+    assert detectors_of_categories(settings) == {
+        "mounts": ["detector-1"],
+        "calvings": ["detector-2"],
+        "shared": ["detector-1", "detector-2"],
     }
 
 

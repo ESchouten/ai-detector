@@ -183,7 +183,10 @@ class Installation(Around):
     async def beside(self, settings: Settings, tell: Tell) -> None:
         self._tell_words(tell)
         with awake(), self.live.detector(tell):
-            async with while_running(outside.follow(self.client, settings, tell)):
+            following = outside.follow(
+                self.client, settings, lambda: self.settings.language, tell
+            )
+            async with while_running(following):
                 await asyncio.Event().wait()
 
     def heard(self, message: Shown) -> None:

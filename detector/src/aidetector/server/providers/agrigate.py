@@ -19,6 +19,7 @@ from aidetector.configuration.services import AgrigateConfig
 from aidetector.contract.messages import Happening, KnownIndividual, PlaceEvent
 from aidetector.server.cameras.network import everyone, is_open
 from aidetector.server.providers.provider import Fact, Place, Unanswered, Visitor
+from aidetector.server.texts import day, days_ago, text
 
 PORTS = (8080, 8099)
 """Where it answers. One from before version 2.0 stays on the second."""
@@ -175,7 +176,7 @@ class Agrigate:
         self._after = answer.last
         return [event for each in answer.events if (event := _event(each))]
 
-    async def individuals(self) -> list[KnownIndividual]:
+    async def individuals(self, language: str | None) -> list[KnownIndividual]:
         """A place calls a cow by her number. Of the life number on a Dutch ear
         tag, only the last four digits before the check digit are large enough
         to read; a tag of the farm's own has the work number."""
@@ -187,6 +188,7 @@ class Agrigate:
                 long_numbers=[re.sub(r"[\W_]", "", cow.lifeNumber)[:-1]]
                 if cow.lifeNumber
                 else [],
+                facts=_told(cow, language),
             )
             for cow in herd.animals
             if cow.number
@@ -226,35 +228,64 @@ def _event(told: Any) -> PlaceEvent | None:
         return None
 
 
+def _day(text: str | None) -> date | None:
+    try:
+        return date.fromisoformat(text[:10]) if text else None
+    except ValueError:
+        return None
+
+
 def _facts(cow: _Cow) -> list[Fact]:
     """In the order people read them."""
-
-    def day(text: str | None) -> str | None:
-        try:
-            return text and date.fromisoformat(text[:10]).isoformat()
-        except ValueError:
-            return None
-
     known = [
         ("Name", "text", cow.name),
         ("Group", "text", cow.group),
         ("Lactation number", "number", cow.lactation),
-        ("Last calving", "date", day(cow.calvingDate)),
+        ("Last calving", "date", _day(cow.calvingDate)),
         ("Since calving", "days", cow.daysInMilk),
         ("Fertility", "word", FERTILITY.get(cow.reproduction or "")),
         ("Since last heat", "days", cow.daysSinceHeat),
         ("Since last insemination", "days", cow.daysSinceInsemination),
         ("Inseminations this lactation", "number", cow.inseminationsThisLactation),
-        ("Expected to calve", "date", day(cow.expectedCalving)),
-        ("Dry off", "date", day(cow.dryOffDate)),
-        ("Born", "date", day(cow.birthDate)),
+        ("Expected to calve", "date", _day(cow.expectedCalving)),
+        ("Dry off", "date", _day(cow.dryOffDate)),
+        ("Born", "date", _day(cow.birthDate)),
         ("Life number", "text", cow.lifeNumber),
     ]
     return [
-        Fact.model_validate({"name": name, "type": type, "value": value})
+        Fact.model_validate(
+            {
+                "name": name,
+                "type": type,
+                "value": str(value) if type == "date" else value,
+            }
+        )
         for name, type, value in known
         if value not in {None, ""}
     ]
+
+
+def _told(cow: _Cow, language: str | None) -> dict[str, str]:
+    """What an alert can tell of her, by the IDs that the `facts` of a
+    detector have."""
+    told = {}
+    inseminated, calves = cow.daysSinceInsemination, _day(cow.expectedCalving)
+    said = cow.reproduction == "inseminated" and inseminated is not None
+    if cow.reproduction in FERTILITY and not said:
+        told["fertility"] = text(language, f"agrigate.{cow.reproduction}")
+    if inseminated is not None:
+        ago = days_ago(inseminated, language)
+        told["inseminated"] = text(language, "agrigate.inseminated_ago", ago=ago)
+    if cow.daysInMilk is not None:
+        ago = days_ago(cow.daysInMilk, language)
+        told["calved"] = text(language, "agrigate.calved", ago=ago)
+    if calves:
+        on = day(calves, language)
+        told["expected_calving"] = text(language, "agrigate.expected_calving", day=on)
+    if cow.lactation is not None:
+        number = f"{cow.lactation:g}"
+        told["lactation"] = text(language, "agrigate.lactation", number=number)
+    return told
 
 
 # ---- finding it -------------------------------------------------------------------------

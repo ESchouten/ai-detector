@@ -2,10 +2,17 @@
 
 import json
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from importlib import resources
 
-from aidetector.server.texts import LANGUAGES, language_of, moment, text
+from aidetector.server.texts import (
+    LANGUAGES,
+    day,
+    days_ago,
+    language_of,
+    moment,
+    text,
+)
 
 TEXTS = json.loads(
     (resources.files("aidetector.server") / "texts.json").read_text("utf-8")
@@ -36,3 +43,13 @@ def test_a_moment_today_is_its_time_and_on_another_day_the_day_too():
     assert moment(now - timedelta(hours=1), "nl", now) == "14:00"
     assert moment(now - timedelta(days=1), "en", now) == "Tue 22 Dec 15:00"
     assert moment(now - timedelta(days=1), "zh", now) == "12月22日周二 15:00"
+
+
+def test_days_are_told_as_a_person_would():
+    told = [days_ago(days, "en") for days in (0, 1, 2, 21, 400)]
+    assert told == ["today", "yesterday", "2 days ago", "21 days ago", "400 days ago"]
+    assert days_ago(21, "ru") == "21 день назад"
+    assert (day(date(2027, 1, 2), "en"), day(date(2027, 1, 2), "zh")) == (
+        "2 January 2027",
+        "2027年1月2日",
+    )

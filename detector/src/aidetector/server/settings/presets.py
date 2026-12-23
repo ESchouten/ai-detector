@@ -21,8 +21,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -38,7 +39,12 @@ from pydantic import (
     model_validator,
 )
 
-from aidetector.configuration.common import ConfigModel, Id, PositiveDuration
+from aidetector.configuration.common import (
+    ConfigModel,
+    Id,
+    NonEmptyString,
+    PositiveDuration,
+)
 from aidetector.configuration.detectors import (
     DetectionConfig,
     DetectorConfig,
@@ -85,6 +91,7 @@ class PresetExporters(ConfigModel):
 
 class PresetDetector(ConfigModel):
     kind: Id | None = None
+    facts: tuple[NonEmptyString, ...] = ()
     detection: DetectionConfig = DetectionConfig()
     yolo: YoloConfig | None = None
     dino: DinoConfig | None = None
@@ -198,8 +205,9 @@ class KindWords(FileModel):
 
 
 class Kind(FileModel):
-    presets: tuple[str, ...]
-    """The detector presets that are about them."""
+    presets: dict[str, tuple[str, ...]]
+    """The detector presets that are about them, each with the facts that its
+    alerts tell of one that is recognised."""
     words: dict[str, KindWords]
 
     @field_validator("words")
@@ -212,6 +220,20 @@ class Kind(FileModel):
 
     def called(self, language: str | None) -> KindWords:
         return self.words.get(language or "en", self.words["en"])
+
+
+def name_of(preset: str) -> str:
+    """A name from a preset's file, `cow-catcher` for Cow Catcher."""
+    return " ".join(word.capitalize() for word in re.split(r"[-_.\s]+", preset))
+
+
+def detects(kinds: Mapping[str, Kind], preset: str, language: str | None) -> str:
+    """What a detector preset is called for a person: what it detects, in the
+    words of the kind that it is about."""
+    for kind in kinds.values():
+        if task := kind.called(language).tasks.get(preset):
+            return task
+    return name_of(preset)
 
 
 # ---- reading the files ------------------------------------------------------------------
@@ -365,17 +387,20 @@ class Presets:
     def kind_of(self, preset: str) -> str | None:
         """The kind a detector preset is about, also in one of its modes; none
         for a general one."""
-        for kind, known in self.kinds.valid().items():
-            if preset.partition(".")[0] in known.presets:
-                return kind
-        return None
+        preset = preset.partition(".")[0]
+        kinds = self.kinds.valid().items()
+        return next((kind for kind, known in kinds if preset in known.presets), None)
 
     def _detector(self, id: str, value: Any) -> PresetDetector:
-        """Version 1.0 refuses a preset that says its kind, so the kind's file
-        does."""
+        """Version 1.0 refuses a preset that says its kind and facts, so the
+        kind's file does."""
         preset = PresetDetector.model_validate(value)
         kind = preset.kind or self.kind_of(id)
-        return changed(preset, kind=kind) if kind else preset
+        if not kind:
+            return preset
+        known = self.kinds.valid().get(kind)
+        facts = known.presets.get(id.partition(".")[0], ()) if known else ()
+        return changed(preset, kind=kind, facts=preset.facts or facts)
 
     async def fetch(self, client: httpx.AsyncClient) -> None:
         """What is published now, for an installation that takes it."""

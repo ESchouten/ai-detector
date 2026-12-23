@@ -13,6 +13,7 @@ from aidetector.server.settings.detectors import (
     Chosen,
     cameras_detecting,
     detect_on,
+    free_name,
     remove_detector,
     save_detector,
 )
@@ -26,7 +27,7 @@ router = APIRouter()
 
 class DetectorChange(BaseModel):
     name: Annotated[str, Field(max_length=80)] = ""
-    """Empty to name it after its preset."""
+    """Empty to name it after what its preset detects."""
     preset: PresetChoice | None = None
     """None for one that has settings of its own, which stay as they are."""
     cameras: dict[str, WatchedConfig]
@@ -42,8 +43,11 @@ async def _save(edit: Edit, id: str | None, body: DetectorChange) -> Changed:
     if choice and (not present or PresetChoice.of(present.preset) != body.preset):
         preset = server.presets.detectors.get(choice.id, choice.mode)
         await server.models.need(detector_models(preset))
+    name = body.name.strip()
+    if choice and not name:
+        name = free_name(server.settings, edit.detects(choice.id))
     chosen = Chosen(
-        name=body.name.strip(),
+        name=name,
         preset=choice,
         cameras=body.cameras,
         recipients=body.recipients,
@@ -98,8 +102,10 @@ async def save_tasks(body: list[TaskChoice], edit: Edit) -> Changed:
             models = detector_models(preset)
             already = bool(cameras_detecting(settings, task.preset))
 
-            def change(s: Settings, task=task, preset=preset) -> Settings:
-                return detect_on(s, task.preset, preset, task.cameras)
+            name = edit.detects(task.preset)
+
+            def change(s: Settings, task=task, preset=preset, name=name) -> Settings:
+                return detect_on(s, task.preset, preset, task.cameras, name)
 
         if task.cameras and not already:
             await server.models.need(models)

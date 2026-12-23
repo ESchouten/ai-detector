@@ -84,8 +84,22 @@ FARM = {
     },
     "/api/animals": {
         "animals": [
-            {"number": "45", "lifeNumber": "NL 673122467 5", "workNumber": None},
-            {"number": "87", "lifeNumber": None, "workNumber": "7"},
+            {
+                "number": "45",
+                "lifeNumber": "NL 673122467 5",
+                "workNumber": None,
+                "lactation": 3,
+                "daysInMilk": 83,
+                "reproduction": "inseminated",
+                "daysSinceInsemination": 21,
+            },
+            {
+                "number": "87",
+                "lifeNumber": None,
+                "workNumber": "7",
+                "reproduction": "pregnant",
+                "expectedCalving": "2027-01-02",
+            },
             {"number": None, "lifeNumber": "NL 673125555 5", "workNumber": None},
         ]
     },
@@ -160,10 +174,27 @@ async def test_agrigate_tells_of_its_places_what_happens_there_and_its_herd():
     ]
     await provider.happened()
     assert asked[-2:] == ["/api/events?after=0&wait=30", "/api/events?after=9&wait=30"]
-    known = [individual.model_dump() for individual in await provider.individuals()]
+    known = [one.model_dump() for one in await provider.individuals("nl")]
     assert known == [
-        {"name": "45", "numbers": [], "long_numbers": ["NL673122467"]},
-        {"name": "87", "numbers": ["7"], "long_numbers": []},
+        {
+            "name": "45",
+            "numbers": [],
+            "long_numbers": ["NL673122467"],
+            "facts": {
+                "inseminated": "Geïnsemineerd 21 dagen geleden",
+                "calved": "Gekalfd 83 dagen geleden",
+                "lactation": "Lactatie 3",
+            },
+        },
+        {
+            "name": "87",
+            "numbers": ["7"],
+            "long_numbers": [],
+            "facts": {
+                "fertility": "Drachtig",
+                "expected_calving": "Verwacht te kalven op 2 januari 2027",
+            },
+        },
     ]
 
 
@@ -259,7 +290,9 @@ async def test_a_detector_is_told_whom_a_connected_system_knows_and_what_happens
     told = []
     clock = Clock()
     settings = connected_to(url="http://farm", token=TOKEN)
-    task = asyncio.create_task(follow(farm(events), settings, told.append, clock.pause))
+    task = asyncio.create_task(
+        follow(farm(events), settings, lambda: "nl", told.append, clock.pause)
+    )
     await until(lambda: len(told) >= 3)
     # Before the first answer nobody is known, so what is read is nobody's name.
     assert told[0] == Known(provider="agrigate", kind="cow", individuals=[])
@@ -267,6 +300,7 @@ async def test_a_detector_is_told_whom_a_connected_system_knows_and_what_happens
     assert len(happened.events) == 3
     known = [message for message in told if isinstance(message, Known)][-1]
     assert [individual.name for individual in known.individuals] == ["45", "87"]
+    assert known.individuals[1].facts["fertility"] == "Drachtig"
     # Whom it knows is asked again after ten minutes.
     assert KNOWN_FOR in clock.waits
     task.cancel()
@@ -279,7 +313,7 @@ async def test_a_detector_is_told_whom_a_connected_system_knows_and_what_happens
         "Agrigate says who there are",
     ]
     told.clear()
-    await follow(farm(), read({"cameras": {}}), told.append, clock.pause)
+    await follow(farm(), read({"cameras": {}}), lambda: None, told.append, clock.pause)
     assert told == []
 
 
@@ -306,6 +340,7 @@ async def test_a_system_that_stops_answering_is_asked_again_and_that_is_said_onc
         follow(
             client,
             connected_to(url="http://farm"),
+            lambda: None,
             lambda m: None,
             clock.pause,
         )

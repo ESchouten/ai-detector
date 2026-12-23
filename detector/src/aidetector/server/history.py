@@ -135,7 +135,9 @@ class WatchHistory:
             self._today = day
             self._write(carried, datetime.combine(day, time(), now.astimezone().tzinfo))
             self._prune(day)
-        gone = {camera: "stopped" for camera in self._states if camera not in cameras}
+        gone: dict[str, WatchState] = {
+            camera: "stopped" for camera in self._states if camera not in cameras
+        }
         self._write({**cameras, **gone}, now)
         for camera in gone:
             del self._states[camera]

@@ -14,7 +14,9 @@ from aidetector.server.supervisor import DetectorCommand, Supervisor
 
 pytestmark = [
     pytest.mark.anyio,
-    pytest.mark.skipif(sys.platform == "win32", reason="the fake detector is a POSIX program"),
+    pytest.mark.skipif(
+        sys.platform == "win32", reason="the fake detector is a POSIX program"
+    ),
 ]
 PROGRAM = Path(__file__).parent / "programs" / "detector.py"
 BARN = {
@@ -82,7 +84,9 @@ async def until(condition, within=10.0):
             await asyncio.sleep(0.02)
 
 
-async def test_starting_twice_starts_once_new_settings_restart_it_and_pausing_ends_resuming(started, data):
+async def test_starting_twice_starts_once_new_settings_restart_it_and_pausing_ends_resuming(
+    started, data
+):
     supervisor = started()
     await supervisor.initialize()
     assert not supervisor.monitoring
@@ -97,7 +101,9 @@ async def test_starting_twice_starts_once_new_settings_restart_it_and_pausing_en
 
     await supervisor.apply()
     await until(lambda: starts(data) == 2)
-    assert "Restart requested: detector settings changed" in supervisor.transcript.read()
+    assert (
+        "Restart requested: detector settings changed" in supervisor.transcript.read()
+    )
     await supervisor.stop()
     assert "Stop requested: Monitoring disabled" in supervisor.transcript.read()
     assert (data / "flushed.txt").read_text() == "flushed"
@@ -113,7 +119,9 @@ async def test_starting_twice_starts_once_new_settings_restart_it_and_pausing_en
     assert reopened.status().phase == "stopped"
 
 
-async def test_a_server_that_quits_while_monitoring_resumes_it_at_its_next_start(started, data):
+async def test_a_server_that_quits_while_monitoring_resumes_it_at_its_next_start(
+    started, data
+):
     first = started()
     await first.start()
     await until(lambda: starts(data) == 1)
@@ -134,7 +142,9 @@ async def test_settings_without_a_detector_fail_visibly(started, data):
     assert starts(data) == 0
 
 
-async def test_an_unexpected_exit_is_retried_ever_later_and_a_pause_cancels_the_retry(started, data):
+async def test_an_unexpected_exit_is_retried_ever_later_and_a_pause_cancels_the_retry(
+    started, data
+):
     options(data, exit=3)
     pauses = Pauses()
     supervisor = started(pauses)
@@ -142,7 +152,11 @@ async def test_an_unexpected_exit_is_retried_ever_later_and_a_pause_cancels_the_
     for wait in [2, 4, 8, 16, 30, 30]:
         await until(lambda wait=wait: pauses.waits[-1:] == [wait])
         status = supervisor.status()
-        assert (status.phase, status.trouble.code, status.monitoring) == ("failed", "detector_stopped", True)
+        assert (status.phase, status.trouble.code, status.monitoring) == (
+            "failed",
+            "detector_stopped",
+            True,
+        )
         assert status.trouble.params["exit"] == 3
         assert status.restart_at is not None
         pauses.go.set()
@@ -156,9 +170,17 @@ async def test_an_unexpected_exit_is_retried_ever_later_and_a_pause_cancels_the_
     assert supervisor.status().restart_at is None
 
 
-async def test_a_failed_preparation_is_the_reason_until_a_retry_gets_further(started, data):
+async def test_a_failed_preparation_is_the_reason_until_a_retry_gets_further(
+    started, data
+):
     at = datetime.now(UTC).isoformat()
-    options(data, exit=1, status=[{"event": "preparation_failed", "at": at, "reason": "model_unreachable"}])
+    options(
+        data,
+        exit=1,
+        status=[
+            {"event": "preparation_failed", "at": at, "reason": "model_unreachable"}
+        ],
+    )
     pauses = Pauses()
     supervisor = started(pauses)
     await supervisor.start()

@@ -131,9 +131,13 @@ def _config(saved: Any) -> Json:
         detection = detector.get("detection")
         if not isinstance(detection, dict):
             raise Problem(
-                "invalid_old_settings", file="config.json", places=f"detectors.{index}.detection"
+                "invalid_old_settings",
+                file="config.json",
+                places=f"detectors.{index}.detection",
             )
-        if not all(isinstance(source, str) for source in _listed(detection.get("source"))):
+        if not all(
+            isinstance(source, str) for source in _listed(detection.get("source"))
+        ):
             raise Problem(
                 "invalid_old_settings",
                 file="config.json",
@@ -175,70 +179,100 @@ def _models_at(names: list[str], url: str | None) -> Json:
     }
 
 
-def from_version_1_0(config: Any, app: Any) -> Json:
-    """The settings of version 1.0 as the one file of the present form, still to be checked."""
-    old = _config(config)
-    notes = _app(app)
-    recipients = _Shared("recipient", "Telegram")
-    connections = _Shared("connection", "AI connection")
+class _Conversion:
+    """Recipients and AI connections that version 1.0 told in full wherever
+    they were used, each kept once; and the phone alarm, which was a webhook."""
 
-    def recipient(token: str, chat: str, quiet: Any, name: str | None = None) -> str:
+    def __init__(self, notes: _App):
+        self.recipients = _Shared("recipient", "Telegram")
+        self.connections = _Shared("connection", "AI connection")
+        self.alarm_url = notes.phoneAlarm and f"{NTFY}/{notes.phoneAlarm.topic}"
+        for telegram in notes.telegrams:
+            self.recipient(
+                telegram.token, telegram.chat, telegram.quiet, _filled(telegram.label)
+            )
+        for llm in notes.llms:
+            self.connection(llm, _filled(llm.label))
+
+    def recipient(
+        self, token: str, chat: str, quiet: Any, name: str | None = None
+    ) -> str:
         settings = {
             "token": token,
             "chat": chat,
             **({"quiet": quiet} if quiet is not None else {}),
         }
-        return recipients.id(
+        return self.recipients.id(
             settings,
             lambda known: known["token"] == token and known["chat"] == chat,
             name,
         )
 
-    def connection(service: _Service, name: str | None = None) -> str:
+    def connection(self, service: _Service, name: str | None = None) -> str:
         settings = {
             **_models_at(_listed(service.model), service.url),
             "key": service.key,
             "headers": service.headers or {},
         }
-        return connections.id(
+        return self.connections.id(
             settings,
             lambda known: {**known, "name": ""} == {**settings, "name": ""},
             name,
         )
 
-    for telegram in notes.telegrams:
-        recipient(
-            telegram.token, telegram.chat, telegram.quiet, _filled(telegram.label)
-        )
-    for llm in notes.llms:
-        connection(llm, _filled(llm.label))
-
-    alarm_url = notes.phoneAlarm and f"{NTFY}/{notes.phoneAlarm.topic}"
-
-    def rings_alarm(webhook: Json) -> bool:
+    def rings_alarm(self, webhook: Json) -> bool:
         url = webhook.get("url", "")
-        return bool(alarm_url) and (url == alarm_url or url.startswith(f"{alarm_url}?"))
+        alarm = self.alarm_url
+        return bool(alarm) and (url == alarm or url.startswith(f"{alarm}?"))
 
-    identity_label = _filled(notes.identity.detector) if notes.identity else None
-    detectors: list[Json] = []
-    for index, settings in enumerate(old["detectors"]):
-        about = notes.detectors[index] if index < len(notes.detectors) else _Detector()
+    def questions(self, settings: Json) -> list[Json]:
+        """Without a key a question was not asked yet, or no longer."""
+        return [
+            {
+                **{
+                    key: value
+                    for key, value in question.items()
+                    if key not in {"model", "key", "url", "headers"}
+                },
+                **(
+                    {"connection": self.connection(_Service.model_validate(question))}
+                    if question.get("key") is not None
+                    else {}
+                ),
+            }
+            for question in _listed(settings.get("vlm"))
+        ]
+
+    def exporters(self, exporters: Json) -> Json:
+        webhooks = _listed(exporters.get("webhook"))
+        return {
+            **exporters,
+            "telegram": [
+                {
+                    **{
+                        key: value
+                        for key, value in alert.items()
+                        if key not in {"token", "chat", "quiet"}
+                    },
+                    "recipient": self.recipient(
+                        alert["token"], alert["chat"], alert.get("quiet")
+                    ),
+                }
+                for alert in _listed(exporters.get("telegram"))
+            ],
+            "webhook": [
+                webhook for webhook in webhooks if not self.rings_alarm(webhook)
+            ],
+            "alarm": any(self.rings_alarm(webhook) for webhook in webhooks),
+        }
+
+    def detector(self, settings: Json, about: _Detector) -> Json:
         label = _filled(about.label)
-        # Following individuals is turned on anew, which brings its own detector again.
-        if label and label == identity_label:
-            continue
         detection = dict(settings.get("detection") or {})
         sources = [source.strip() for source in _listed(detection.pop("source", None))]
         areas = detection.pop("areas", None) or {}
-        rest = {
-            key: value
-            for key, value in settings.items()
-            if key not in {"detection", "yolo", "vlm", "exporters"}
-        }
-        yolo = settings.get("yolo")
-        exporters = settings.get("exporters")
-        preset = _filled(about.preset)
-        version = _filled(about.presetVersion)
+        yolo, exporters = settings.get("yolo"), settings.get("exporters")
+        preset, version = _filled(about.preset), _filled(about.presetVersion)
         converted: Json = {
             **({"name": label} if label else {}),
             **(
@@ -271,48 +305,19 @@ def from_version_1_0(config: Any, app: Any) -> Json:
                 if isinstance(yolo, dict)
                 else {}
             ),
-            **rest,
-            # Without a key a question was not asked yet, or no longer.
-            "vlm": [
-                {
-                    **{
-                        key: value
-                        for key, value in question.items()
-                        if key not in {"model", "key", "url", "headers"}
-                    },
-                    **(
-                        {"connection": connection(_Service.model_validate(question))}
-                        if question.get("key") is not None
-                        else {}
-                    ),
-                }
-                for question in _listed(settings.get("vlm"))
-            ],
+            **{
+                key: value
+                for key, value in settings.items()
+                if key not in {"detection", "yolo", "vlm", "exporters"}
+            },
+            "vlm": self.questions(settings),
         }
         if isinstance(exporters, dict):
-            webhooks = _listed(exporters.get("webhook"))
-            converted["exporters"] = {
-                **exporters,
-                "telegram": [
-                    {
-                        **{
-                            key: value
-                            for key, value in alert.items()
-                            if key not in {"token", "chat", "quiet"}
-                        },
-                        "recipient": recipient(
-                            alert["token"], alert["chat"], alert.get("quiet")
-                        ),
-                    }
-                    for alert in _listed(exporters.get("telegram"))
-                ],
-                "webhook": [
-                    webhook for webhook in webhooks if not rings_alarm(webhook)
-                ],
-                "alarm": any(rings_alarm(webhook) for webhook in webhooks),
-            }
-        detectors.append(converted)
+            converted["exporters"] = self.exporters(exporters)
+        return converted
 
+
+def _cameras(notes: _App, detectors: list[Json]) -> Json:
     cameras: Json = {}
     for stream in notes.streams:
         cameras[camera_id(stream.source)] = {
@@ -336,28 +341,46 @@ def from_version_1_0(config: Any, app: Any) -> Json:
             ),
             **({"device": stream.device} if stream.device is not None else {}),
         }
-    for detector in old["detectors"]:
+    for detector in detectors:
         for source in _listed((detector.get("detection") or {}).get("source")):
             cameras.setdefault(camera_id(source.strip()), {"source": source.strip()})
+    return cameras
 
-    shared = {
-        key: value
-        for key, value in old.items()
-        if key not in {"detectors", "individuals"}
-    }
+
+def from_version_1_0(config: Any, app: Any) -> Json:
+    """The settings of version 1.0 as the one file of the present form, still to be checked."""
+    old = _config(config)
+    notes = _app(app)
+    conversion = _Conversion(notes)
+    identity_label = _filled(notes.identity.detector) if notes.identity else None
+    detectors = [
+        conversion.detector(
+            settings,
+            notes.detectors[index] if index < len(notes.detectors) else _Detector(),
+        )
+        for index, settings in enumerate(old["detectors"])
+        # Following individuals is turned on anew, which brings its own detector again.
+        if not identity_label
+        or index >= len(notes.detectors)
+        or _filled(notes.detectors[index].label) != identity_label
+    ]
     return {
         "$schema": SCHEMA_URL,
         **({"language": notes.language} if notes.language else {}),
-        "cameras": cameras,
+        "cameras": _cameras(notes, old["detectors"]),
         "detectors": {
             f"detector-{n}": detector for n, detector in enumerate(detectors, 1)
         },
-        "recipients": recipients.entries,
-        "ai_connections": connections.entries,
+        "recipients": conversion.recipients.entries,
+        "ai_connections": conversion.connections.entries,
         **(
             {"alarm": notes.phoneAlarm.model_dump(exclude_none=True)}
             if notes.phoneAlarm
             else {}
         ),
-        **shared,
+        **{
+            key: value
+            for key, value in old.items()
+            if key not in {"detectors", "individuals"}
+        },
     }

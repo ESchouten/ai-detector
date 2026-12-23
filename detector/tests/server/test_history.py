@@ -51,7 +51,9 @@ def test_time_the_server_did_not_run_is_not_counted_as_watched(tmp_path):
 
 def test_files_damaged_by_a_power_cut_do_not_end_the_history(tmp_path):
     def line(hour, state):
-        return json.dumps({"at": at(6, hour).isoformat(), "camera": "barn", "state": state})
+        return json.dumps(
+            {"at": at(6, hour).isoformat(), "camera": "barn", "state": state}
+        )
 
     # A line cut short between two whole ones, and the file of the last moment left empty.
     (tmp_path / "2026-10-06.jsonl").write_text(
@@ -72,8 +74,12 @@ def test_a_state_goes_on_past_midnight_and_each_day_reads_by_itself(tmp_path):
     history.start()
     history.sample({"barn": "watched"}, at(6, 22))
     history.sample({"barn": "watched"}, at(7, 2))
-    assert shape(history.read(at(6, 20), at(7, 6))["barn"]) == [(at(6, 22), at(7, 2), "watched")]
-    assert shape(history.read(at(7, 1), at(7, 6))["barn"]) == [(at(7, 1), at(7, 2), "watched")]
+    assert shape(history.read(at(6, 20), at(7, 6))["barn"]) == [
+        (at(6, 22), at(7, 2), "watched")
+    ]
+    assert shape(history.read(at(7, 1), at(7, 6))["barn"]) == [
+        (at(7, 1), at(7, 2), "watched")
+    ]
 
 
 def test_a_removed_camera_stops_and_days_older_than_thirty_are_deleted(tmp_path):

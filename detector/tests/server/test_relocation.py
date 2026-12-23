@@ -41,11 +41,15 @@ def test_neighbour_tables_of_linux_macos_and_windows_give_each_address_its_mac()
 
 def test_a_moved_camera_keeps_its_port_path_and_login():
     assert (
-        edits.moved_source("rtsp://farm:p%40ss@192.168.1.23:554/Streaming/101", "192.168.1.41")
+        edits.moved_source(
+            "rtsp://farm:p%40ss@192.168.1.23:554/Streaming/101", "192.168.1.41"
+        )
         == "rtsp://farm:p%40ss@192.168.1.41:554/Streaming/101"
     )
     assert (
-        edits.moved_source("http://192.168.1.23:8000/onvif/device_service", "192.168.1.41")
+        edits.moved_source(
+            "http://192.168.1.23:8000/onvif/device_service", "192.168.1.41"
+        )
         == "http://192.168.1.41:8000/onvif/device_service"
     )
 
@@ -64,17 +68,28 @@ def test_a_camera_that_moved_keeps_everything_but_its_address():
     )
     edits.remember_device(settings, "pen", source, device)
     edits.remember_device(settings, "other", "rtsp://elsewhere/live", device)
-    moves = [("pen", source, "192.168.1.41"), ("removed", "rtsp://192.168.1.50/live", "192.168.1.51")]
+    moves = [
+        ("pen", source, "192.168.1.41"),
+        ("removed", "rtsp://192.168.1.50/live", "192.168.1.51"),
+    ]
     assert edits.relocate_cameras(settings, moves) == [moves[0]]
     assert settings["cameras"]["pen"] == {
         "name": "Pen",
         "source": "rtsp://farm:secret@192.168.1.41/live",
-        "onvif": {"address": "http://192.168.1.41/onvif/device_service", "profile": "main"},
+        "onvif": {
+            "address": "http://192.168.1.41/onvif/device_service",
+            "profile": "main",
+        },
         "device": device,
     }
     assert "device" not in settings["cameras"]["other"]
     # Not to an address another camera has.
-    assert edits.relocate_cameras(settings, [("other", "rtsp://192.168.1.43/live", "192.168.1.41")]) == []
+    assert (
+        edits.relocate_cameras(
+            settings, [("other", "rtsp://192.168.1.43/live", "192.168.1.41")]
+        )
+        == []
+    )
 
 
 ALARM = {"topic": "aidetector-farm", "outages": True}
@@ -84,7 +99,13 @@ def watched(**changes):
     return {
         "alarm": ALARM,
         "language": "en",
-        "cameras": {"pen": {"name": "Pen", "source": "rtsp://192.168.1.23/live", "device": {"mac": "a4:14:37:0b:2c:9e"}}},
+        "cameras": {
+            "pen": {
+                "name": "Pen",
+                "source": "rtsp://192.168.1.23/live",
+                "device": {"mac": "a4:14:37:0b:2c:9e"},
+            }
+        },
         **changes,
     }
 
@@ -105,7 +126,9 @@ class Network:
 
     async def locate(self, lost):
         self.located.append(list(lost))
-        return [Move(id, camera["source"], "192.168.1.41") for id, camera in lost.items()]
+        return [
+            Move(id, camera["source"], "192.168.1.41") for id, camera in lost.items()
+        ]
 
     async def remember(self, id, source, device):
         self.remembered.append((id, source, device))

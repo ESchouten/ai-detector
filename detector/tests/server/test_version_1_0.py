@@ -36,10 +36,16 @@ def test_the_settings_of_version_1_0_become_one_file_that_tells_everything_once(
         BARN: {
             "name": "Barn",
             "source": "rtsp://farmer:secret@192.168.1.50:554/stream1",
-            "onvif": {"address": "http://192.168.1.50/onvif/device_service", "profile": "main"},
+            "onvif": {
+                "address": "http://192.168.1.50/onvif/device_service",
+                "profile": "main",
+            },
             "device": {"mac": "aa:bb:cc:dd:ee:01", "serial": "4X1"},
         },
-        YARD: {"name": "Yard", "source": "rtsp://farmer:secret@192.168.1.77:554/stream1"},
+        YARD: {
+            "name": "Yard",
+            "source": "rtsp://farmer:secret@192.168.1.77:554/stream1",
+        },
         OFFICE: {"name": "Office", "source": "0"},
     }
     assert converted["recipients"] == {
@@ -58,7 +64,10 @@ def test_the_settings_of_version_1_0_become_one_file_that_tells_everything_once(
     assert converted["language"] == "nl"
     assert converted["health"] == config["health"]
 
-    mounts, calvings = converted["detectors"]["detector-1"], converted["detectors"]["detector-2"]
+    mounts, calvings = (
+        converted["detectors"]["detector-1"],
+        converted["detectors"]["detector-2"],
+    )
     assert mounts["name"] == "Cow Catcher"
     assert mounts["preset"] == {
         "id": "cow-catcher",
@@ -89,7 +98,10 @@ def test_the_settings_of_version_1_0_become_one_file_that_tells_everything_once(
     assert calvings["detection"] == {"interval": 1}
     # The question waits for an AI connection, and the alarm is no longer a webhook.
     assert "connection" not in calvings["vlm"][0]
-    assert [calvings["exporters"]["webhook"], calvings["exporters"]["alarm"]] == [[], True]
+    assert [calvings["exporters"]["webhook"], calvings["exporters"]["alarm"]] == [
+        [],
+        True,
+    ]
 
 
 def store(tmp_path: Path) -> tuple[SettingsStore, Path, Path]:
@@ -98,11 +110,15 @@ def store(tmp_path: Path) -> tuple[SettingsStore, Path, Path]:
 
 
 @pytest.mark.anyio
-async def test_settings_are_converted_as_they_are_first_read_and_the_old_files_kept(tmp_path):
+async def test_settings_are_converted_as_they_are_first_read_and_the_old_files_kept(
+    tmp_path,
+):
     settings, config_file, app_file = store(tmp_path)
     config, app = fixture("config"), fixture("app")
     since = "2026-10-16T12:00:00.000Z"
-    devices = [{"id": "phone", "name": "Phone", "hash": "hash", "created": 1, "expires": 2}]
+    devices = [
+        {"id": "phone", "name": "Phone", "hash": "hash", "created": 1, "expires": 2}
+    ]
     notes = {"monitoring": True, "port": 8080, "devices": devices}
     old = {**app, **notes, "outages": {app["streams"][0]["id"]: since}}
     config_file.write_text(json.dumps(config))
@@ -120,7 +136,9 @@ async def test_settings_are_converted_as_they_are_first_read_and_the_old_files_k
 
 
 @pytest.mark.anyio
-async def test_a_detector_follows_its_preset_on_and_one_with_its_own_settings_does_not(tmp_path):
+async def test_a_detector_follows_its_preset_on_and_one_with_its_own_settings_does_not(
+    tmp_path,
+):
     settings, config_file, app_file = store(tmp_path)
     config, app = fixture("config"), fixture("app")
     config["detectors"][0]["yolo"]["confidence"] = 0.7
@@ -160,13 +178,21 @@ def test_settings_of_the_first_versions_are_read_without_names_lists_or_the_seco
         }
     )
     camera = camera_id(source.strip())
-    assert converted["cameras"] == {camera: {"name": "Camera 1", "source": source.strip()}}
-    first, second = converted["detectors"]["detector-1"], converted["detectors"]["detector-2"]
+    assert converted["cameras"] == {
+        camera: {"name": "Camera 1", "source": source.strip()}
+    }
+    first, second = (
+        converted["detectors"]["detector-1"],
+        converted["detectors"]["detector-2"],
+    )
     assert [first["name"], second["name"]] == ["Detector 1", "Detector 2"]
     assert first["yolo"] == {"model": "yolo11n.pt"}
     assert second["exporters"] == {
         "disk": [{}],
-        "telegram": [{"recipient": "recipient-1", "alert_every": 3}, {"recipient": "recipient-2"}],
+        "telegram": [
+            {"recipient": "recipient-1", "alert_every": 3},
+            {"recipient": "recipient-2"},
+        ],
         "webhook": [],
         "alarm": False,
     }
@@ -179,35 +205,74 @@ def test_settings_of_the_first_versions_are_read_without_names_lists_or_the_seco
 @pytest.mark.parametrize(
     ("model", "url", "asked"),
     [
-        (["gemini/gemini-3.8-flash", "gemini/gemini-3.7-flash"], None, (["gemini/gemini-3.8-flash", "gemini/gemini-3.7-flash"], None)),
+        (
+            ["gemini/gemini-3.8-flash", "gemini/gemini-3.7-flash"],
+            None,
+            (["gemini/gemini-3.8-flash", "gemini/gemini-3.7-flash"], None),
+        ),
         ("gpt-5-mini", None, (["openai/gpt-5-mini"], None)),
-        ("openai/vision", "http://nas:8000/v1", (["openai/vision"], "http://nas:8000/v1")),
-        ("ollama_chat/llava", "http://nas:11434", (["ollama/llava"], "http://nas:11434/v1")),
-        ("ollama_chat/llava", "http://nas:11434/", (["ollama/llava"], "http://nas:11434/v1")),
-        ("ollama_chat/llava", "http://nas:11434/v1", (["ollama/llava"], "http://nas:11434/v1")),
+        (
+            "openai/vision",
+            "http://nas:8000/v1",
+            (["openai/vision"], "http://nas:8000/v1"),
+        ),
+        (
+            "ollama_chat/llava",
+            "http://nas:11434",
+            (["ollama/llava"], "http://nas:11434/v1"),
+        ),
+        (
+            "ollama_chat/llava",
+            "http://nas:11434/",
+            (["ollama/llava"], "http://nas:11434/v1"),
+        ),
+        (
+            "ollama_chat/llava",
+            "http://nas:11434/v1",
+            (["ollama/llava"], "http://nas:11434/v1"),
+        ),
     ],
 )
 def test_an_ai_model_is_asked_where_version_1_0_asked_it(model, url, asked):
-    converted = convert({"detectors": []}, {"llms": [{"label": "AI", "model": model, "url": url, "key": "key"}]})
+    converted = convert(
+        {"detectors": []},
+        {"llms": [{"label": "AI", "model": model, "url": url, "key": "key"}]},
+    )
     connection = converted["ai_connections"]["connection-1"]
     assert (connection["model"], connection["url"]) == asked
 
 
 def test_a_camera_named_after_its_address_gets_a_name_without_the_login():
     address = "rtsp://farmer:secret@192.168.1.20:554/stream"
-    converted = convert({"detectors": []}, {"streams": [{"label": address, "source": address}]})
-    assert converted["cameras"] == {camera_id(address): {"name": "Camera 1", "source": address}}
+    converted = convert(
+        {"detectors": []}, {"streams": [{"label": address, "source": address}]}
+    )
+    assert converted["cameras"] == {
+        camera_id(address): {"name": "Camera 1", "source": address}
+    }
 
 
 @pytest.mark.parametrize(
     ("config", "app", "file", "place"),
     [
-        ({"detectors": [{"detection": {"source": 5}}]}, {}, "config.json", "detectors.0.detection.source"),
+        (
+            {"detectors": [{"detection": {"source": 5}}]},
+            {},
+            "config.json",
+            "detectors.0.detection.source",
+        ),
         ({"detectors": []}, {"streams": "secret"}, "app.json", "streams"),
-        ({"detectors": []}, {"telegrams": [{"token": "secret"}]}, "app.json", "telegrams.0.chat"),
+        (
+            {"detectors": []},
+            {"telegrams": [{"token": "secret"}]},
+            "app.json",
+            "telegrams.0.chat",
+        ),
     ],
 )
-def test_settings_that_cannot_be_converted_name_the_file_and_place_never_what_is_there(config, app, file, place):
+def test_settings_that_cannot_be_converted_name_the_file_and_place_never_what_is_there(
+    config, app, file, place
+):
     with pytest.raises(Problem) as raised:
         from_version_1_0(config, app)
     assert raised.value.code == "invalid_old_settings"

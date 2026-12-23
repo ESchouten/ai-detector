@@ -54,7 +54,9 @@ def sighting(folder, sighting_id, seen):
 
 def provide(folder, **names):
     names = {id(digit): {"name": name, "by": by} for digit, (name, by) in names.items()}
-    (folder.directory / "provided.json").write_text(json.dumps({"version": 1, "names": names}))
+    (folder.directory / "provided.json").write_text(
+        json.dumps({"version": 1, "names": names})
+    )
 
 
 def written(folder):
@@ -78,7 +80,9 @@ def test_a_name_takes_the_spelling_it_has_whatever_the_case_unless_typed_exactly
     assert cows.name([id("4")], "BELLA") == "Bella"
 
 
-def test_naming_all_sightings_of_an_individual_renames_it_or_joins_it_with_another(cows):
+def test_naming_all_sightings_of_an_individual_renames_it_or_joins_it_with_another(
+    cows,
+):
     for digit in "1234":
         sighting(cows, id(digit), f"2026-10-0{digit}T12:00:00")
     provide(cows, **{"3": ("412", "agrigate"), "4": ("bella", "person")})
@@ -106,7 +110,9 @@ def test_naming_all_sightings_of_an_individual_renames_it_or_joins_it_with_anoth
     assert cows.names() == ["412"]
 
 
-def test_the_overview_shows_the_latest_pictures_counts_days_and_forgets_removed_sightings(cows):
+def test_the_overview_shows_the_latest_pictures_counts_days_and_forgets_removed_sightings(
+    cows,
+):
     ids = [f"{n:032x}" for n in range(14)]
     for n, sighting_id in enumerate(ids):
         sighting(cows, sighting_id, f"2026-10-{n + 1:02d}T12:00:00")
@@ -133,7 +139,9 @@ def test_a_sighting_that_is_gone_cannot_be_named(cows):
         cows.name([id("1")], "  ")
 
 
-def test_naming_writes_the_whole_names_file_the_detector_reads_and_a_name_can_come_off(cows):
+def test_naming_writes_the_whole_names_file_the_detector_reads_and_a_name_can_come_off(
+    cows,
+):
     sighting(cows, id("1"), "2026-10-01T12:00:00")
     sighting(cows, id("2"), "2026-10-02T12:00:00")
     sighting(cows, id("3"), "2026-10-02T13:00:00")
@@ -161,7 +169,9 @@ def test_naming_writes_the_whole_names_file_the_detector_reads_and_a_name_can_co
     assert named(cows) == [("87", [id("3")]), ("412", [id("1")])]
 
 
-def test_a_yes_to_the_detectors_guess_is_marked_until_the_name_is_typed_or_taken_off(cows):
+def test_a_yes_to_the_detectors_guess_is_marked_until_the_name_is_typed_or_taken_off(
+    cows,
+):
     for digit in "123":
         sighting(cows, id(digit), "2026-10-01T12:00:00")
     cows.name([id("1")], "412")
@@ -175,7 +185,10 @@ def test_a_yes_to_the_detectors_guess_is_marked_until_the_name_is_typed_or_taken
 def test_a_providers_name_holds_until_a_person_names_the_sighting_or_takes_it_off(cows):
     for digit in "123":
         sighting(cows, id(digit), "2026-10-01T12:00:00")
-    provide(cows, **{"1": ("412", "agrigate"), "2": ("412", "agrigate"), "3": ("87", "agrigate")})
+    provide(
+        cows,
+        **{"1": ("412", "agrigate"), "2": ("412", "agrigate"), "3": ("87", "agrigate")},
+    )
     assert named(cows) == [("87", [id("3")]), ("412", [id("1"), id("2")])]
     assert cows.sighting(id("3")).name == "87"
     cows.name([id("2")], "87")
@@ -216,7 +229,10 @@ def test_only_existing_sightings_are_shown_and_only_their_pictures(cows):
     sighting(cows, id("1"), "2026-10-01T12:00:00")
     assert cows.sighting("../" + id("1")) is None
     assert cows.sighting(id("2")) is None
-    assert cows.picture(id("1"), "crop-1.jpg") == cows.directory / "sightings" / id("1") / "crop-1.jpg"
+    assert (
+        cows.picture(id("1"), "crop-1.jpg")
+        == cows.directory / "sightings" / id("1") / "crop-1.jpg"
+    )
     assert cows.picture(id("1"), "read-ear-tag-found.jpg")
     for picture in ["sighting.json", "../crop-1.jpg", "crop-0.jpg"]:
         assert cows.picture(id("1"), picture) is None
@@ -248,11 +264,21 @@ def test_tallies_exits_and_who_is_seen_are_read_as_the_detector_wrote_them(cows)
     assert cows.exits().exits == {}
     assert cows.seen().cameras == {}
     places = {"barn": {"Robot 1": {"left": 8, "named": 6}}}
-    (cows.directory / "places.json").write_text(json.dumps({"version": 1, "places": places}))
-    assert {c: {p: t.model_dump() for p, t in v.items()} for c, v in cows.tallies().items()} == places
+    (cows.directory / "places.json").write_text(
+        json.dumps({"version": 1, "places": places})
+    )
+    assert {
+        c: {p: t.model_dump() for p, t in v.items()} for c, v in cows.tallies().items()
+    } == places
     seen = {
         "threshold": 0.24,
-        "cameras": {"aaaaaaaaaaaa": {"updated": "2026-12-06T09:30:00", "names": ["15"], "unnamed": 2}},
+        "cameras": {
+            "aaaaaaaaaaaa": {
+                "updated": "2026-12-06T09:30:00",
+                "names": ["15"],
+                "unnamed": 2,
+            }
+        },
         "last": {"15": {"camera": "aaaaaaaaaaaa", "seen": "2026-12-06T09:30:00"}},
     }
     (cows.directory / "seen.json").write_text(json.dumps(seen))
@@ -262,8 +288,20 @@ def test_tallies_exits_and_who_is_seen_are_read_as_the_detector_wrote_them(cows)
 
 def test_a_place_is_taken_out_of_the_exits_to_have_its_exit_found_again(cows):
     cows.forget_exit("barn", "Robot 1")
-    finding = {"columns": 32, "rows": 18, "exit": [0.45, 0.4], "seen": [0.45, 0.4], "times": 2, "let_outs": []}
-    exits = {"barn": {"Robot 1": finding, "Robot 2": {**finding, "exit": None, "seen": None, "times": 0}}}
+    finding = {
+        "columns": 32,
+        "rows": 18,
+        "exit": [0.45, 0.4],
+        "seen": [0.45, 0.4],
+        "times": 2,
+        "let_outs": [],
+    }
+    exits = {
+        "barn": {
+            "Robot 1": finding,
+            "Robot 2": {**finding, "exit": None, "seen": None, "times": 0},
+        }
+    }
     file = cows.directory / "exits.json"
     file.write_text(json.dumps({"version": 1, "exits": exits}))
     assert set(cows.exits().exits["barn"]) == {"Robot 1", "Robot 2"}
@@ -282,7 +320,9 @@ def test_counts_are_of_existing_sightings_named_or_not(cows):
     assert cows.counts() == (2, 1)
 
 
-def test_each_kind_has_its_own_names_and_a_recording_goes_by_those_of_its_kind(individuals, cows):
+def test_each_kind_has_its_own_names_and_a_recording_goes_by_those_of_its_kind(
+    individuals, cows
+):
     goats = individuals.of("goat")
     assert [folder.kind for folder in individuals.all()] == ["cow"]
     sighting(cows, id("1"), "2026-12-06T08:00:00")
@@ -315,16 +355,23 @@ def test_each_kind_has_its_own_names_and_a_recording_goes_by_those_of_its_kind(i
 
 
 def exported(individuals):
-    archive = zipfile.ZipFile(io.BytesIO(b"".join(zipped(identity_files(individuals, "1.2.3")))))
+    archive = zipfile.ZipFile(
+        io.BytesIO(b"".join(zipped(identity_files(individuals, "1.2.3"))))
+    )
     return {name: archive.read(name) for name in archive.namelist()}
 
 
-def test_the_named_sightings_are_exported_with_their_names_and_a_manifest(individuals, cows):
+def test_the_named_sightings_are_exported_with_their_names_and_a_manifest(
+    individuals, cows
+):
     for digit in "123":
         sighting(cows, id(digit), "2026-10-01T12:00:00")
     sighting(cows, id("4"), "2026-10-01T12:00:00")
     # One a provider named at a place, one of a track a person named, and one whose tag was read.
-    provide(cows, **{"1": ("412", "agrigate"), "2": ("412", "person"), "3": ("87", "ear-tag")})
+    provide(
+        cows,
+        **{"1": ("412", "agrigate"), "2": ("412", "person"), "3": ("87", "ear-tag")},
+    )
     files = exported(individuals)
     assert sorted(files) == [
         "manifest.json",
@@ -353,13 +400,22 @@ def test_the_named_sightings_are_exported_with_their_names_and_a_manifest(indivi
     assert manifest["individuals"] == ["412", "87"]
 
 
-def test_a_doubted_name_is_asked_about_and_left_out_of_an_export_until_a_person_looked(individuals, cows):
+def test_a_doubted_name_is_asked_about_and_left_out_of_an_export_until_a_person_looked(
+    individuals, cows
+):
     for digit in "123":
         sighting(cows, id(digit), "2026-12-06T08:00:00")
-    provide(cows, **{"1": ("45", "agrigate"), "2": ("45", "agrigate"), "3": ("12", "agrigate")})
+    provide(
+        cows,
+        **{"1": ("45", "agrigate"), "2": ("45", "agrigate"), "3": ("12", "agrigate")},
+    )
     suspects = [{"id": id("1"), "given": "45", "suggested": "12"}]
-    (cows.directory / "seen.json").write_text(json.dumps({"version": 1, "suspects": suspects}))
-    assert [(s.given, s.suggested, s.sighting.id) for s in cows.suspects()] == [("45", "12", id("1"))]
+    (cows.directory / "seen.json").write_text(
+        json.dumps({"version": 1, "suspects": suspects})
+    )
+    assert [(s.given, s.suggested, s.sighting.id) for s in cows.suspects()] == [
+        ("45", "12", id("1"))
+    ]
     assert [n.file.id for n in cows.named()] == [id("2"), id("3")]
     cows.name([id("1")], "45")
     assert cows.suspects() == []

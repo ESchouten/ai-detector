@@ -56,6 +56,23 @@ def ffmpeg() -> str:
     return get_ffmpeg_exe()
 
 
+@dataclass(frozen=True)
+class Picture:
+    camera: str
+    jpeg: bytes | None
+    """None while the camera shows nothing."""
+
+
+@dataclass(frozen=True)
+class Cleared:
+    """The boxes of a camera no longer hold."""
+
+    camera: str
+
+
+type Sent = Picture | LiveFrame | Cleared
+
+
 @dataclass(eq=False)
 class Viewer:
     """One app that looks: its newest unsent picture and boxes per camera;
@@ -63,14 +80,14 @@ class Viewer:
 
     pictures: set[str] = field(default_factory=set)
     frames: set[str] = field(default_factory=set)
-    waiting: dict[str, tuple[str, object]] = field(default_factory=dict)
+    waiting: dict[str, Sent] = field(default_factory=dict)
     ready: asyncio.Event = field(default_factory=asyncio.Event)
 
-    def offer(self, key: str, kind: str, value: object) -> None:
-        self.waiting[key] = (kind, value)
+    def offer(self, key: str, sent: Sent) -> None:
+        self.waiting[key] = sent
         self.ready.set()
 
-    async def next(self) -> list[tuple[str, object]]:
+    async def next(self) -> list[Sent]:
         await self.ready.wait()
         self.ready.clear()
         sent, self.waiting = list(self.waiting.values()), {}
@@ -220,7 +237,7 @@ class LiveHub:
             case LiveFrame(camera=camera, detector=detector):
                 for viewer in self.viewers:
                     if camera in viewer.frames:
-                        viewer.offer(f"frame {camera} {detector}", "frame", message)
+                        viewer.offer(f"frame {camera} {detector}", message)
 
     def _ask(self) -> None:
         if self._tell:
@@ -249,10 +266,10 @@ class LiveHub:
     def _changed(self) -> None:
         for viewer in self.viewers:
             viewer.waiting = {
-                k: v for k, v in viewer.waiting.items() if v[0] != "frame"
+                k: v for k, v in viewer.waiting.items() if not isinstance(v, LiveFrame)
             }
             for camera in viewer.frames:
-                viewer.offer(f"frame {camera}", "cleared", camera)
+                viewer.offer(f"frame {camera}", Cleared(camera))
         self._open()
 
     def _picture(self, camera: str, jpeg: bytes | None) -> None:
@@ -260,7 +277,7 @@ class LiveHub:
             self._expect(camera, NEXT_PICTURE)
         for viewer in self.viewers:
             if camera in viewer.pictures:
-                viewer.offer(f"picture {camera}", "picture", (camera, jpeg))
+                viewer.offer(f"picture {camera}", Picture(camera, jpeg))
 
     def _expect(self, camera: str, within: float) -> None:
         if timer := self._timers.pop(camera, None):
@@ -275,10 +292,7 @@ class LiveHub:
         looked = {camera for viewer in self.viewers for camera in viewer.pictures}
         for camera in looked:
             if camera in self._given:
-                if capture := self._captures.pop(camera, None):
-                    capture.close()
-                if camera not in self._timers:
-                    self._expect(camera, FIRST_PICTURE)
+                self._from_detector(camera)
                 continue
             capture = self._captures.get(camera)
             if capture and capture.source != sources.get(camera):
@@ -300,6 +314,13 @@ class LiveHub:
                 capture.idle = asyncio.get_running_loop().call_later(
                     LINGER, self._close, camera, capture
                 )
+
+    def _from_detector(self, camera: str) -> None:
+        """The detector shows a camera it reads; a capture of it stops."""
+        if capture := self._captures.pop(camera, None):
+            capture.close()
+        if camera not in self._timers:
+            self._expect(camera, FIRST_PICTURE)
 
     def _captured(self, camera: str, jpeg: bytes | None) -> None:
         capture = self._captures.get(camera)

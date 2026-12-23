@@ -6,7 +6,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from aidetector.server.app import Server, create_app
+from aidetector.server.api import create_app
+from aidetector.server.app import Server
 from aidetector.server.paths import Paths
 
 PROGRAMS = Path(__file__).parent / "programs"
@@ -60,7 +61,9 @@ def server(tmp_path, outside, monkeypatch):
     monkeypatch.setenv("IMAGEIO_FFMPEG_EXE", str(program(programs, "ffmpeg")))
     data = tmp_path / "data"
     data.mkdir()
-    return Server(Paths(data), httpx.AsyncClient(transport=httpx.MockTransport(outside)))
+    return Server(
+        Paths(data), httpx.AsyncClient(transport=httpx.MockTransport(outside))
+    )
 
 
 @pytest.fixture
@@ -71,7 +74,9 @@ def app(server):
 @pytest.fixture
 def local(app):
     """The app on this computer, while the server runs."""
-    with TestClient(app, base_url="http://localhost", client=("127.0.0.1", 50000)) as client:
+    with TestClient(
+        app, base_url="http://localhost", client=("127.0.0.1", 50000)
+    ) as client:
         yield client
 
 

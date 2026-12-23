@@ -174,9 +174,7 @@ def test_a_connection_is_checked_with_a_made_up_picture(
 
 
 @pytest.mark.parametrize("failure", Failure)
-def test_a_check_names_every_failure(
-    tmp_path, monkeypatch, capsys, failure
-):
+def test_a_check_names_every_failure(tmp_path, monkeypatch, capsys, failure):
     def unavailable(*_):
         raise VlmUnavailable([failure])
 

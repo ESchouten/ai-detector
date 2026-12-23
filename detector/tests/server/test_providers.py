@@ -32,16 +32,48 @@ FARM = {
                 # The robot itself tells too.
                 "sources": [{"source": "astronaut-2"}, {"source": "t4c"}],
             },
-            {"id": "discovery", "name": "Barn", "kind": "manureRobot", "identifies": False, "online": True, "sources": []},
+            {
+                "id": "discovery",
+                "name": "Barn",
+                "kind": "manureRobot",
+                "identifies": False,
+                "online": True,
+                "sources": [],
+            },
         ]
     },
     "/api/events": {
         "events": [
-            {"seq": 5, "time": AT, "kind": "identified", "machine": ROBOT, "animal": {"number": "73", "name": None}},
-            {"seq": 6, "time": AT, "kind": "state", "machine": ROBOT, "animal": None, "state": "working"},
-            {"seq": 7, "time": AT, "kind": "visitEnded", "machine": ROBOT, "animal": None},
+            {
+                "seq": 5,
+                "time": AT,
+                "kind": "identified",
+                "machine": ROBOT,
+                "animal": {"number": "73", "name": None},
+            },
+            {
+                "seq": 6,
+                "time": AT,
+                "kind": "state",
+                "machine": ROBOT,
+                "animal": None,
+                "state": "working",
+            },
+            {
+                "seq": 7,
+                "time": AT,
+                "kind": "visitEnded",
+                "machine": ROBOT,
+                "animal": None,
+            },
             {"seq": 8, "kind": "refused"},
-            {"seq": 9, "time": AT, "kind": "refused", "machine": ROBOT, "animal": {"number": None, "name": "JANNA"}},
+            {
+                "seq": 9,
+                "time": AT,
+                "kind": "refused",
+                "machine": ROBOT,
+                "animal": {"number": None, "name": "JANNA"},
+            },
         ],
         "last": 9,
     },
@@ -80,7 +112,9 @@ def farm(has=FARM, asked=None):
         if request.url.path not in has:
             return httpx.Response(404, json={"error": "notFound"})
         found = has[request.url.path]
-        return httpx.Response(200, json=found(request.url.params) if callable(found) else found)
+        return httpx.Response(
+            200, json=found(request.url.params) if callable(found) else found
+        )
 
     return httpx.AsyncClient(transport=httpx.MockTransport(answer))
 
@@ -102,10 +136,23 @@ async def test_agrigate_tells_of_its_places_what_happens_there_and_its_herd():
             "connected": True,
             "last": {"name": "73", "at": "2026-12-21T18:28:51.042000Z"},
         },
-        {"name": "Robot 3", "kind": "milkingRobot", "program": None, "connected": False, "last": None},
+        {
+            "name": "Robot 3",
+            "kind": "milkingRobot",
+            "program": None,
+            "connected": False,
+            "last": None,
+        },
     ]
-    happened = [(event.place, event.what, event.individual) for event in await provider.happened()]
-    assert happened == [("Robot 2", "identified", "73"), ("Robot 2", "visit_ended", None), ("Robot 2", "refused", "JANNA")]
+    happened = [
+        (event.place, event.what, event.individual)
+        for event in await provider.happened()
+    ]
+    assert happened == [
+        ("Robot 2", "identified", "73"),
+        ("Robot 2", "visit_ended", None),
+        ("Robot 2", "refused", "JANNA"),
+    ]
     await provider.happened()
     assert asked[-2:] == ["/api/events?after=0&wait=30", "/api/events?after=9&wait=30"]
     known = [individual.model_dump() for individual in await provider.individuals()]
@@ -135,7 +182,10 @@ async def test_what_agrigate_knows_of_a_cow_is_read_as_the_cow_has_it():
 async def test_a_refused_token_or_something_else_than_agrigate_is_said_without_address_or_token():
     with pytest.raises(Unanswered) as refused:
         await agrigate(farm(), token="wrong").places()
-    assert (str(refused.value), refused.value.problem) == ("it refuses the token", "token")
+    assert (str(refused.value), refused.value.problem) == (
+        "it refuses the token",
+        "token",
+    )
 
     def printer(request):
         return httpx.Response(200, text="<html>A printer</html>")
@@ -145,7 +195,9 @@ async def test_a_refused_token_or_something_else_than_agrigate_is_said_without_a
 
     for answer in (printer, away, lambda request: httpx.Response(404)):
         with pytest.raises(Unanswered) as error:
-            await agrigate(httpx.AsyncClient(transport=httpx.MockTransport(answer))).places()
+            await agrigate(
+                httpx.AsyncClient(transport=httpx.MockTransport(answer))
+            ).places()
         assert error.value.problem == "unreachable"
         assert "farm" not in str(error.value) and TOKEN not in str(error.value)
 
@@ -184,13 +236,22 @@ async def until(condition):
 
 
 @pytest.mark.anyio
-async def test_a_detector_is_told_whom_a_connected_system_knows_and_what_happens_there(caplog):
+async def test_a_detector_is_told_whom_a_connected_system_knows_and_what_happens_there(
+    caplog,
+):
     caplog.set_level("INFO", "aidetector.server.providers")
-    events = {**FARM, "/api/events": lambda query: FARM["/api/events"] if query["after"] == "0" else {"events": [], "last": 9}}
+    events = {
+        **FARM,
+        "/api/events": lambda query: (
+            FARM["/api/events"] if query["after"] == "0" else {"events": [], "last": 9}
+        ),
+    }
     told = []
     clock = Clock()
     settings = {"providers": {"agrigate": {"url": "http://farm", "token": TOKEN}}}
-    following = asyncio.create_task(follow(farm(events), settings, told.append, clock.pause))
+    following = asyncio.create_task(
+        follow(farm(events), settings, told.append, clock.pause)
+    )
     await until(lambda: len(told) >= 3)
     # Before the first answer nobody is known, so what is read is nobody's name.
     assert told[0] == Known(provider="agrigate", kind="cow", individuals=[])
@@ -203,7 +264,9 @@ async def test_a_detector_is_told_whom_a_connected_system_knows_and_what_happens
     following.cancel()
     with pytest.raises(asyncio.CancelledError):
         await following
-    assert sorted(r.message for r in caplog.records if r.name == providers.__name__) == [
+    assert sorted(
+        r.message for r in caplog.records if r.name == providers.__name__
+    ) == [
         "Agrigate says who is at which place",
         "Agrigate says who there are",
     ]
@@ -213,7 +276,9 @@ async def test_a_detector_is_told_whom_a_connected_system_knows_and_what_happens
 
 
 @pytest.mark.anyio
-async def test_a_system_that_stops_answering_is_asked_again_and_that_is_said_once(caplog):
+async def test_a_system_that_stops_answering_is_asked_again_and_that_is_said_once(
+    caplog,
+):
     caplog.set_level("INFO", "aidetector.server.providers")
     answers = ["away", "away", "refuses", "answers"]
 
@@ -229,17 +294,32 @@ async def test_a_system_that_stops_answering_is_asked_again_and_that_is_said_onc
 
     clock = Clock()
     client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
-    following = asyncio.create_task(follow(client, {"providers": {"agrigate": {"url": "http://farm"}}}, lambda m: None, clock.pause))
+    following = asyncio.create_task(
+        follow(
+            client,
+            {"providers": {"agrigate": {"url": "http://farm"}}},
+            lambda m: None,
+            clock.pause,
+        )
+    )
     for left in (3, 2, 1):
-        await until(lambda: len(answers) == left and clock.sleeping())
+        await until(lambda left=left: len(answers) == left and clock.sleeping())
         clock.go.set()
     await until(lambda: not answers and clock.waits.count(0) >= 2)
     following.cancel()
     with pytest.raises(asyncio.CancelledError):
         await following
     # A wrong token is not tried as often: Agrigate would stop listening for a while.
-    assert [wait for wait in clock.waits if wait != providers.KNOWN_FOR][:3] == [5.0, 5.0, 60.0]
-    said = [r.message for r in caplog.records if r.name == providers.__name__ and "place" in r.message]
+    assert [wait for wait in clock.waits if wait != providers.KNOWN_FOR][:3] == [
+        5.0,
+        5.0,
+        60.0,
+    ]
+    said = [
+        r.message
+        for r in caplog.records
+        if r.name == providers.__name__ and "place" in r.message
+    ]
     assert said == [
         "Agrigate does not say who is at which place (no answer)",
         "Agrigate does not say who is at which place (it refuses the token)",
@@ -248,8 +328,12 @@ async def test_a_system_that_stops_answering_is_asked_again_and_that_is_said_onc
 
 
 @pytest.mark.anyio
-async def test_agrigate_on_the_network_is_found_by_what_it_says_also_when_it_asks_a_token(monkeypatch):
-    monkeypatch.setattr(providers, "local_addresses", lambda: [("Ethernet", "192.168.1.20")])
+async def test_agrigate_on_the_network_is_found_by_what_it_says_also_when_it_asks_a_token(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        providers, "local_addresses", lambda: [("Ethernet", "192.168.1.20")]
+    )
     said = {
         "localhost:8080": (200, json.dumps({"service": "agrigate", "api": 3})),
         "192.168.1.30:8099": (401, json.dumps({"error": "unauthorized"})),
@@ -265,7 +349,9 @@ async def test_agrigate_on_the_network_is_found_by_what_it_says_also_when_it_ask
         status, body = said[f"{request.url.host}:{request.url.port}"]
         return httpx.Response(status, text=body)
 
-    found = await find_agrigate(httpx.AsyncClient(transport=httpx.MockTransport(answer)), knock)
+    found = await find_agrigate(
+        httpx.AsyncClient(transport=httpx.MockTransport(answer)), knock
+    )
     assert [(system.url, system.token) for system in found] == [
         ("http://localhost:8080", False),
         ("http://192.168.1.30:8099", True),

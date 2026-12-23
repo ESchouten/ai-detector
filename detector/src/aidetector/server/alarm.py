@@ -133,20 +133,23 @@ class Outages:
         ]
         for outage in stopped:
             outage.told = True
-        returning = [o for o in outages if o.until is not None]
-        settled = [o for o in returning if now - o.until >= SETTLED]  # type: ignore[operator]
+        back = {o.camera.id: o.until for o in outages if o.until is not None}
+        returning = [o for o in outages if o.camera.id in back]
+        settled = [o for o in returning if now - back[o.camera.id] >= SETTLED]
         # Cameras come back one after another and are told about together, but
         # nobody waits another minute for one that comes and goes.
         returned = (
             settled
             if len(settled) == len(returning)
-            or any(now - o.until >= 2 * SETTLED for o in settled)  # type: ignore[operator]
+            or any(now - back[o.camera.id] >= 2 * SETTLED for o in settled)
             else []
         )
         for outage in returned:
             del self._outages[outage.camera.id]
         # A short interruption nobody was told about is not worth a message.
-        reported = [o for o in returned if o.told or o.until - o.since >= UNNOTICED]  # type: ignore[operator]
+        reported = [
+            o for o in returned if o.told or back[o.camera.id] - o.since >= UNNOTICED
+        ]
         still = [
             o for o in outages if o.told and o not in stopped and o not in returned
         ]

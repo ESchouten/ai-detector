@@ -22,10 +22,10 @@ from aidetector.configuration.common import ONLY_IDS, Id
 from aidetector.configuration.detectors import DetectorConfig
 from aidetector.configuration.settings import Config
 from aidetector.server.problems import Problem
+from aidetector.server.texts import LANGUAGES
 
 type Json = dict[str, Any]
 
-LANGUAGES = ("en", "nl", "de", "fr", "es", "it", "pt", "pl", "ru", "uk", "tr", "zh")
 SCHEMA_URL = "https://raw.githubusercontent.com/ESchouten/ai-detector/main/config/config.schema.json"
 
 
@@ -33,7 +33,7 @@ class Settings(Config):
     """What a person may save: the detector's settings, before there is a
     detector to start."""
 
-    detectors: dict[Id, DetectorConfig] = Field(  # type: ignore[assignment]
+    detectors: dict[Id, DetectorConfig] = Field(
         default_factory=dict, json_schema_extra=ONLY_IDS
     )
 

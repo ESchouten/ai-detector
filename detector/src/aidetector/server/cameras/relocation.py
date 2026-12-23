@@ -145,11 +145,9 @@ class Relocation:
         self._asked: dict[str, float] = {}
         self._searched = float("-inf")
 
-    async def look(self) -> None:
-        states, now = self.states(), self.clock()
-        if states is None:
-            self._lost.clear()
-            return
+    def _sort(self, states: dict[str, CameraState], now: float) -> tuple[dict, dict]:
+        """Cameras that answer but whose device is not known yet, and known
+        devices lost long enough to look for."""
         unknown, lost = {}, {}
         for id, camera in self.settings().get("cameras", {}).items():
             state = states.get(id)
@@ -167,6 +165,14 @@ class Relocation:
             else:
                 # Paused, or watched by no detector: nothing to follow.
                 self._lost.pop(id, None)
+        return unknown, lost
+
+    async def look(self) -> None:
+        states, now = self.states(), self.clock()
+        if states is None:
+            self._lost.clear()
+            return
+        unknown, lost = self._sort(states, now)
         for id, camera in unknown.items():
             self._asked[id] = now
             if device := await self.learn(camera):
@@ -174,18 +180,18 @@ class Relocation:
         if not lost or now - self._searched < SEARCH_EVERY:
             return
         self._searched = now
-        if found := await self.locate(lost):
-            made = await self.relocate(found)
-            for move in made:
-                self._lost.pop(move.id, None)
-                logger.info(
-                    "Camera %s moved from %s to %s",
-                    move.id,
-                    urlsplit(move.source).hostname,
-                    move.host,
-                )
-            if made:
-                await self.moved(made)
+        found = await self.locate(lost)
+        made = await self.relocate(found) if found else []
+        for move in made:
+            self._lost.pop(move.id, None)
+            logger.info(
+                "Camera %s moved from %s to %s",
+                move.id,
+                urlsplit(move.source).hostname,
+                move.host,
+            )
+        if made:
+            await self.moved(made)
 
     async def run(self) -> None:
         while True:

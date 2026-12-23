@@ -10,9 +10,11 @@ from aidetector.contract.messages import StatusRecord
 from aidetector.server.settings.form import Json
 from aidetector.server.status import (
     Behind,
+    CameraState,
     CameraStatus,
     Engine,
     Issue,
+    Offline,
     Preparation,
     Readiness,
 )
@@ -37,7 +39,7 @@ class _CameraProgress:
     connected: float | None = None
     last_frame: float | None = None
     last_frame_at: datetime | None = None
-    offline: str | None = None
+    offline: Offline | None = None
 
 
 def _seconds(at: datetime) -> float:
@@ -143,11 +145,12 @@ class Progress:
                 # Completing an old batch cannot recover a disconnected camera.
                 if not camera.offline:
                     detector.last_processed = at
-            elif record.destination in detector.failed_recordings:
-                if record.event == "delivery":
-                    detector.failed_recordings[record.destination] = False
-                elif record.event == "delivery_failed":
-                    detector.failed_recordings[record.destination] = True
+            elif record.destination in detector.failed_recordings and record.event in {
+                "delivery",
+                "delivery_failed",
+            }:
+                failed = record.event == "delivery_failed"
+                detector.failed_recordings[record.destination] = failed
 
     def _status(self, camera: _CameraProgress, now: float) -> CameraStatus:
         failed = sorted(
@@ -155,19 +158,31 @@ class Progress:
             for id, d in camera.detectors.items()
             if any(d.failed_recordings.values())
         )
-        base = {
-            "id": camera.id,
-            "last_frame_at": camera.last_frame_at,
-            "recording_failed": failed,
-        }
+
+        def status(
+            state: CameraState,
+            offline: Offline | None = None,
+            behind: Behind | None = None,
+        ) -> CameraStatus:
+            return CameraStatus(
+                id=camera.id,
+                state=state,
+                last_frame_at=camera.last_frame_at,
+                offline=offline,
+                behind=behind,
+                recording_failed=failed,
+            )
+
         if camera.last_frame is None:
-            if camera.offline:
-                return CameraStatus(state="offline", offline=camera.offline, **base)
-            return CameraStatus(state="connecting", **base)
+            return (
+                status("offline", camera.offline)
+                if camera.offline
+                else status("connecting")
+            )
         if now - camera.last_frame > OFFLINE_AFTER:
-            return CameraStatus(state="offline", offline="no_frames", **base)
+            return status("offline", "no_frames")
         if camera.offline:
-            return CameraStatus(state="offline", offline=camera.offline, **base)
+            return status("offline", camera.offline)
         for id, detector in camera.detectors.items():
             since = (
                 detector.last_processed
@@ -180,13 +195,11 @@ class Progress:
                     and detector.worker_activity is not None
                     and now - detector.worker_activity < 15
                 )
-                return CameraStatus(
-                    state="receiving",
-                    behind=Behind(detector=id, waiting_delivery=waiting),
-                    **base,
+                return status(
+                    "receiving", behind=Behind(detector=id, waiting_delivery=waiting)
                 )
         done = all(d.last_processed is not None for d in camera.detectors.values())
-        return CameraStatus(state="monitoring" if done else "receiving", **base)
+        return status("monitoring" if done else "receiving")
 
     def stalled(self, now: float) -> str | None:
         """A detector with fresh pictures and no work done: a stall, not an offline camera."""

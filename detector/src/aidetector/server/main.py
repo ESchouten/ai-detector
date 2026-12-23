@@ -16,14 +16,15 @@ import logging
 import os
 import socket
 import sys
-from collections.abc import Iterator
+from collections.abc import Generator
 from pathlib import Path
 
 import uvicorn
 from zeroconf import IPVersion, ServiceInfo
 from zeroconf.asyncio import AsyncZeroconf
 
-from aidetector.server.app import Server, create_app
+from aidetector.server.api import create_app
+from aidetector.server.app import Server
 from aidetector.server.cameras.network import local_addresses
 from aidetector.server.logs import server_logging
 from aidetector.server.notes import Notes
@@ -53,7 +54,11 @@ def bind(host: str, ports: list[int]) -> socket.socket:
 
 
 def lan_addresses() -> list[str]:
-    return [address for _, address in local_addresses() if not address.startswith("169.254.")]
+    return [
+        address
+        for _, address in local_addresses()
+        if not address.startswith("169.254.")
+    ]
 
 
 @contextlib.asynccontextmanager
@@ -81,7 +86,7 @@ async def advertised(port: int):
 
 
 @contextlib.contextmanager
-def noted(directory: Path, port: int) -> Iterator[None]:
+def noted(directory: Path, port: int) -> Generator[None]:
     file = directory / "server.json"
     file.write_text(json.dumps({"port": port, "pid": os.getpid()}), "utf-8")
     try:
@@ -101,13 +106,18 @@ def serve(data: Path | None, host: str = "0.0.0.0", port: int | None = None) -> 
         listening = bind(host, ports)
     except OSError as error:
         logger.error("Cannot listen on port %s: %s", ports[-1], error)
-        print(f"AI Detector cannot open port {ports[-1]}: {error.strerror}", file=sys.stderr)
+        print(
+            f"AI Detector cannot open port {ports[-1]}: {error.strerror}",
+            file=sys.stderr,
+        )
         return 3
     chosen = listening.getsockname()[1]
     if not port and chosen != ports[0]:
         notes.set_port(chosen)
     app = create_app(Server(paths))
-    config = uvicorn.Config(app, log_config=None, access_log=False, ws="websockets-sansio", lifespan="on")
+    config = uvicorn.Config(
+        app, log_config=None, access_log=False, ws="websockets-sansio", lifespan="on"
+    )
     suffix = "" if chosen == 80 else f":{chosen}"
 
     async def run() -> None:
@@ -119,7 +129,10 @@ def serve(data: Path | None, host: str = "0.0.0.0", port: int | None = None) -> 
                 access = app.state.server.access
                 if not access.devices():
                     code, _ = access.create_pairing()
-                    print(f"Pairing code for another device, for five minutes: {code}", flush=True)
+                    print(
+                        f"Pairing code for another device, for five minutes: {code}",
+                        flush=True,
+                    )
                 await uvicorn.Server(config).serve(sockets=[listening])
 
     asyncio.run(run())

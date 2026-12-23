@@ -32,7 +32,9 @@ def root(tmp_path):
 def record(root, category="cow", folder="approved", timestamp=TIMESTAMP, **metadata):
     event = root / category / folder / timestamp
     event.mkdir(parents=True, exist_ok=True)
-    (event / "metadata.json").write_text(json.dumps({**METADATA, "timestamp": timestamp, **metadata}))
+    (event / "metadata.json").write_text(
+        json.dumps({**METADATA, "timestamp": timestamp, **metadata})
+    )
     return event
 
 
@@ -47,7 +49,9 @@ def everything(archive, **filter):
     return archive.page(Filter(**filter), 0, 24)
 
 
-def test_a_review_overrules_the_check_is_kept_in_the_metadata_and_can_be_taken_back(root, event):
+def test_a_review_overrules_the_check_is_kept_in_the_metadata_and_can_be_taken_back(
+    root, event
+):
     original = (event / "metadata.json").read_text()
     archive = Archive(root)
     rejected = archive.review(ADDRESS, False, "web")
@@ -82,18 +86,28 @@ def test_every_copy_of_one_event_shares_its_review(root, event):
     archive.review(ADDRESS, False, "web")
     items = everything(archive).items
     assert len(items) == 2
-    assert all(item.stage == "rejected" and item.review.source == "web" for item in items)
+    assert all(
+        item.stage == "rejected" and item.review.source == "web" for item in items
+    )
 
 
-def test_reviewing_refuses_what_is_outside_or_missing_without_making_folders(root, event):
+def test_reviewing_refuses_what_is_outside_or_missing_without_making_folders(
+    root, event
+):
     archive = Archive(root)
     for category in ["..", "missing"]:
         with pytest.raises((Problem, FileNotFoundError)):
-            archive.review(Address(category=category, folder="approved", timestamp=TIMESTAMP), True, "web")
+            archive.review(
+                Address(category=category, folder="approved", timestamp=TIMESTAMP),
+                True,
+                "web",
+            )
     assert archive.categories() == ["cow"]
 
 
-def test_removing_a_recording_takes_its_files_and_nothing_outside_the_archive(root, event):
+def test_removing_a_recording_takes_its_files_and_nothing_outside_the_archive(
+    root, event
+):
     archive = Archive(root)
     with pytest.raises(Problem, match="recording_gone"):
         archive.remove(ADDRESS.model_copy(update={"category": ".."}))
@@ -104,7 +118,9 @@ def test_removing_a_recording_takes_its_files_and_nothing_outside_the_archive(ro
         archive.remove(ADDRESS)
 
 
-def test_a_review_that_cannot_be_read_hides_the_recording_and_is_never_replaced(root, event):
+def test_a_review_that_cannot_be_read_hides_the_recording_and_is_never_replaced(
+    root, event
+):
     damaged = json.dumps({**METADATA, "review": {"validated": "false"}})
     (event / "metadata.json").write_text(damaged)
     archive = Archive(root)
@@ -139,14 +155,18 @@ def test_filters_and_pages_go_by_category_and_stage(root, event):
         archive.page(Filter(category=".."), 0, 10)
 
 
-def test_a_damaged_recording_leaves_the_others_readable_and_a_repair_is_picked_up(root, event):
+def test_a_damaged_recording_leaves_the_others_readable_and_a_repair_is_picked_up(
+    root, event
+):
     assert Archive(root / "missing").categories() == []
     (event / "metadata.json").write_text("{broken")
     record(root, timestamp="2026-09-21T10-00-00.000000")
     archive = Archive(root)
     first = everything(archive)
     assert (len(first.items), first.unreadable, first.next) == (1, 1, 2)
-    (event / "metadata.json").write_text(json.dumps({**METADATA, "duration": "invalid"}))
+    (event / "metadata.json").write_text(
+        json.dumps({**METADATA, "duration": "invalid"})
+    )
     assert everything(archive).unreadable == 1
     (event / "metadata.json").write_text(json.dumps(METADATA))
     repaired = everything(archive)
@@ -157,7 +177,9 @@ def test_days_are_chosen_as_the_recordings_are_named(root, event):
     record(root, timestamp="2026-09-21T23-59-59.000000")
     record(root, timestamp="2026-09-23T00-00-00.000000")
     archive = Archive(root)
-    found = archive.page(Filter(since=date(2026, 9, 22), until=date(2026, 9, 22)), 0, 24)
+    found = archive.page(
+        Filter(since=date(2026, 9, 22), until=date(2026, 9, 22)), 0, 24
+    )
     assert [r.timestamp for r in found.items] == [TIMESTAMP]
     old, revision = archive.before(date(2026, 9, 22))
     assert [a.timestamp for a in old] == ["2026-09-21T23-59-59.000000"]
@@ -166,7 +188,10 @@ def test_days_are_chosen_as_the_recordings_are_named(root, event):
         archive.remove_before(date(2026, 9, 22), revision)
     _, revision = archive.before(date(2026, 9, 22))
     assert archive.remove_before(date(2026, 9, 22), revision) == 2
-    assert [r.timestamp for r in everything(archive).items] == ["2026-09-23T00-00-00.000000", TIMESTAMP]
+    assert [r.timestamp for r in everything(archive).items] == [
+        "2026-09-23T00-00-00.000000",
+        TIMESTAMP,
+    ]
 
 
 def test_files_outside_the_archive_are_never_reached(root, event, tmp_path):
@@ -174,14 +199,24 @@ def test_files_outside_the_archive_are_never_reached(root, event, tmp_path):
     (tmp_path / "secret").mkdir()
     (tmp_path / "secret" / "metadata.json").write_text("{}")
     (root / "linked").mkdir()
-    (root / "linked" / "approved").symlink_to(tmp_path / "secret", target_is_directory=True)
-    for segments in [("..", "secret", "metadata.json"), ("linked", "approved", "metadata.json")]:
+    (root / "linked" / "approved").symlink_to(
+        tmp_path / "secret", target_is_directory=True
+    )
+    for segments in [
+        ("..", "secret", "metadata.json"),
+        ("linked", "approved", "metadata.json"),
+    ]:
         with pytest.raises(Problem, match="recording_gone"):
             archive.path(*segments)
-    assert archive.path("cow", "approved", TIMESTAMP, "video.mp4") == (event / "video.mp4").resolve()
+    assert (
+        archive.path("cow", "approved", TIMESTAMP, "video.mp4")
+        == (event / "video.mp4").resolve()
+    )
 
 
-def test_an_export_holds_the_clip_and_details_or_only_the_photo_without_boxes(root, event):
+def test_an_export_holds_the_clip_and_details_or_only_the_photo_without_boxes(
+    root, event
+):
     for name in ["clean.jpg", "image.jpg", "notes.txt"]:
         (event / name).write_text(name)
     archive = Archive(root)
@@ -191,7 +226,10 @@ def test_an_export_holds_the_clip_and_details_or_only_the_photo_without_boxes(ro
         "metadata.json",
         "video.mp4",
     ]
-    assert [p.name for p in archive.files(ADDRESS, photos_only=True)] == ["clean.jpg", "metadata.json"]
+    assert [p.name for p in archive.files(ADDRESS, photos_only=True)] == [
+        "clean.jpg",
+        "metadata.json",
+    ]
 
 
 def test_who_is_in_a_recording_is_as_named_now_and_a_guess_is_no_name(root, event):
@@ -226,11 +264,16 @@ def test_who_is_in_a_recording_is_as_named_now_and_a_guess_is_no_name(root, even
         "2026-09-22T10-30-00.000000",
     ]
     clara = archive.locations(Filter(individual="Clara"), name_of)
-    assert [location.address.timestamp for location in clara] == ["2026-09-22T11-00-00.000000"]
+    assert [location.address.timestamp for location in clara] == [
+        "2026-09-22T11-00-00.000000"
+    ]
     # A recording of when there was one kind is of that kind, and a goat can have the same name.
     assert [
-        len(archive.locations(Filter(individual="Bella", kind=kind), name_of)) for kind in ["cow", "goat"]
+        len(archive.locations(Filter(individual="Bella", kind=kind), name_of))
+        for kind in ["cow", "goat"]
     ] == [2, 0]
     assert archive.review_event(event_id, False, "telegram")
     rejected = archive.locations(Filter(stage="rejected", individual="Bella"), name_of)
-    assert [location.address.timestamp for location in rejected] == ["2026-09-22T12-00-00.000000"]
+    assert [location.address.timestamp for location in rejected] == [
+        "2026-09-22T12-00-00.000000"
+    ]

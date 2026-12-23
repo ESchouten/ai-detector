@@ -221,7 +221,7 @@ async def seen(kind: str, server: The) -> Seen:
                 name=camera["name"],
                 names=on.names if fresh else [],
                 unnamed=on.unnamed if fresh else 0,
-            )  # type: ignore[union-attr]
+            )
         )
     return Seen(
         threshold=file.threshold,
@@ -418,9 +418,9 @@ async def maps(server: The) -> list[FloorMap]:
                     name=camera["name"],
                     view=floor.cameras[id],
                     exits=[
-                        MapExit(name=p.name, at=p.cameras[id].exit)  # type: ignore[arg-type]
+                        MapExit(name=p.name, at=at)
                         for p in places
-                        if id in p.cameras and p.cameras[id].exit
+                        if id in p.cameras and (at := p.cameras[id].exit)
                     ],
                 )
                 for id, camera in settings["cameras"].items()

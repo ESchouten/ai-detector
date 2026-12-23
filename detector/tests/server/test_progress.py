@@ -9,13 +9,22 @@ from aidetector.server.status import Behind, Issue
 
 NOW = datetime(2026, 9, 22, 12, tzinfo=UTC)
 T = NOW.timestamp()
-CAMERAS = {"barn": {"name": "Barn", "source": "rtsp://farmer:secret@camera.example.test/live"}}
+CAMERAS = {
+    "barn": {"name": "Barn", "source": "rtsp://farmer:secret@camera.example.test/live"}
+}
 
 
 def progress(detectors=None):
-    detectors = detectors or {"detector-1": {"exporters": {"disk": {}}, "yolo": {"model": "model.onnx"}}}
+    detectors = detectors or {
+        "detector-1": {"exporters": {"disk": {}}, "yolo": {"model": "model.onnx"}}
+    }
     settings = normalized(
-        {"cameras": CAMERAS, "detectors": {id: {"cameras": {"barn": {}}, **d} for id, d in detectors.items()}}
+        {
+            "cameras": CAMERAS,
+            "detectors": {
+                id: {"cameras": {"barn": {}}, **d} for id, d in detectors.items()
+            },
+        }
     )
     return Progress(settings)
 
@@ -55,7 +64,10 @@ def test_a_camera_is_monitored_once_its_pictures_are_processed_and_recordings_ar
     assert "secret" not in str(state.snapshot(T))
     record(state, "delivery_failed")
     assert readiness(state) == "degraded"
-    assert (camera(state).state, camera(state).recording_failed) == ("monitoring", ["detector-1"])
+    assert (camera(state).state, camera(state).recording_failed) == (
+        "monitoring",
+        ["detector-1"],
+    )
     assert state.issues() == []
     record(state, "delivery")
     assert readiness(state) == "monitoring"
@@ -65,7 +77,10 @@ def test_a_camera_is_monitored_once_its_pictures_are_processed_and_recordings_ar
 def test_a_failed_preparation_fails_the_run_and_keeps_its_reason():
     state = progress()
     record(state, "preparing", "downloading_model")
-    assert (state.preparation.reason, state.preparation.detector) == ("downloading_model", "detector-1")
+    assert (state.preparation.reason, state.preparation.detector) == (
+        "downloading_model",
+        "detector-1",
+    )
     record(state, "preparation_failed", "model_unreachable")
     assert readiness(state) == "failed"
     assert state.preparation_failure.reason == "model_unreachable"
@@ -83,7 +98,10 @@ def test_an_offline_camera_needs_a_new_picture_and_an_old_batch_does_not_bring_i
     record(state, "inference")
     assert readiness(state) == "monitoring"
     assert readiness(state, 16) == "degraded"
-    assert (camera(state, 16).state, camera(state, 16).offline) == ("offline", "no_frames")
+    assert (camera(state, 16).state, camera(state, 16).offline) == (
+        "offline",
+        "no_frames",
+    )
 
 
 def test_processing_that_stopped_shows_while_fresh_pictures_arrive():
@@ -93,7 +111,9 @@ def test_processing_that_stopped_shows_while_fresh_pictures_arrive():
     record(state, "frame", after=16)
     assert readiness(state, 16) == "degraded"
     assert camera(state, 16).state == "receiving"
-    assert camera(state, 16).behind == Behind(detector="detector-1", waiting_delivery=False)
+    assert camera(state, 16).behind == Behind(
+        detector="detector-1", waiting_delivery=False
+    )
 
 
 def test_a_stall_waits_for_readiness_and_fresh_pictures_and_is_no_offline_camera():
@@ -132,7 +152,9 @@ def test_checks_and_deliveries_that_failed_show_until_that_connection_succeeds()
     record(state, "delivery_failed", destination="telegram-1")
     assert readiness(state) == "degraded"
     assert len(state.issues()) == 2
-    assert [(e.detector, e.engine) for e in state.engine_list()] == [("detector-1", "ENGINE on cuda:0")]
+    assert [(e.detector, e.engine) for e in state.engine_list()] == [
+        ("detector-1", "ENGINE on cuda:0")
+    ]
     record(state, "validation")
     assert state.issues() == [Issue(detector="detector-1", destination="telegram-1")]
     record(state, "delivery", destination="telegram-1")
@@ -147,7 +169,9 @@ def test_waiting_for_a_delivery_keeps_the_worker_alive_without_claiming_work_don
     record(state, "waiting_delivery", after=180)
     record(state, "frame", after=180)
     assert state.stalled(T + 180) is None
-    assert camera(state, 180).behind == Behind(detector="detector-1", waiting_delivery=True)
+    assert camera(state, 180).behind == Behind(
+        detector="detector-1", waiting_delivery=True
+    )
     record(state, "processing_resumed", after=181)
     assert state.stalled(T + 182) is None
     assert camera(state, 182).behind.waiting_delivery is False
@@ -172,7 +196,9 @@ def test_a_camera_that_is_not_watched_makes_no_monitoring():
 
 
 def test_every_detector_must_process_the_camera_and_one_cannot_hide_another_that_stalled():
-    state = progress({"detector-1": {"name": "Calving"}, "detector-2": {"name": "Mounts"}})
+    state = progress(
+        {"detector-1": {"name": "Calving"}, "detector-2": {"name": "Mounts"}}
+    )
     record(state, "frame")
     record(state, "inference")
     assert camera(state).state == "receiving"

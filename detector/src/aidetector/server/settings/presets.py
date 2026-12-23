@@ -184,9 +184,7 @@ def identity_preset(file: str, value: Any) -> IdentityPreset:
     if len(kinds) != 1:
         raise _invalid(file, "an identity preset is for one kind of individual")
     [(kind, individuals)] = kinds.items()
-    return IdentityPreset(
-        id, kind, individuals, brought and {**brought, "kind": kind}
-    )
+    return IdentityPreset(id, kind, individuals, brought and {**brought, "kind": kind})
 
 
 def _read_folder(directory: Path, read) -> list:

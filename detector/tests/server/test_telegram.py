@@ -13,7 +13,9 @@ from aidetector.server.telegram import PAIRING_FOR, Telegram, TelegramApi
 
 TOKEN = "fixture-token"
 EVENT = "a" * 32
-ADDRESS = Address(category="activity", folder="unvalidated", timestamp="2026-09-30T10-00-00.000000")
+ADDRESS = Address(
+    category="activity", folder="unvalidated", timestamp="2026-09-30T10-00-00.000000"
+)
 METADATA = {
     "timestamp": ADDRESS.timestamp,
     "validated": None,
@@ -33,7 +35,11 @@ class BotApi:
     def __init__(self):
         self.calls: list[tuple[str, dict]] = []
         self.replies = {
-            "getMe": lambda body: {"is_bot": True, "first_name": "Farm alerts", "username": "FarmAlertsBot"},
+            "getMe": lambda body: {
+                "is_bot": True,
+                "first_name": "Farm alerts",
+                "username": "FarmAlertsBot",
+            },
             "getWebhookInfo": lambda body: {"url": ""},
             "getUpdates": lambda body: [],
             "sendMessage": lambda body: {"message_id": 50},
@@ -49,7 +55,11 @@ class BotApi:
         reply = self.replies[method](body)
         if asyncio.iscoroutine(reply):
             reply = await reply
-        return reply if isinstance(reply, httpx.Response) else httpx.Response(200, json={"ok": True, "result": reply})
+        return (
+            reply
+            if isinstance(reply, httpx.Response)
+            else httpx.Response(200, json={"ok": True, "result": reply})
+        )
 
     def methods(self):
         return [method for method, _ in self.calls]
@@ -59,7 +69,9 @@ class BotApi:
 
 
 def refused(code, description="Refused"):
-    return lambda body: httpx.Response(200, json={"ok": False, "error_code": code, "description": description})
+    return lambda body: httpx.Response(
+        200, json={"ok": False, "error_code": code, "description": description}
+    )
 
 
 def start(update, code, chat=123):
@@ -69,7 +81,12 @@ def start(update, code, chat=123):
         "message": {
             "text": f"/start {code}",
             "from": {"id": chat, "is_bot": False},
-            "chat": {"id": chat, "type": "private", "first_name": "Farmer", "last_name": "One"},
+            "chat": {
+                "id": chat,
+                "type": "private",
+                "first_name": "Farmer",
+                "last_name": "One",
+            },
         },
     }
 
@@ -82,7 +99,10 @@ def confirmation(update, code, user=123, chat=123, message=50):
             "id": f"callback-{update}",
             "data": code,
             "from": {"id": user, "is_bot": False},
-            "message": {"message_id": message, "chat": {"id": chat, "type": "private" if chat > 0 else "channel"}},
+            "message": {
+                "message_id": message,
+                "chat": {"id": chat, "type": "private" if chat > 0 else "channel"},
+            },
         },
     }
 
@@ -142,7 +162,9 @@ def clock():
 
 @pytest.fixture
 def archive(tmp_path):
-    folder = tmp_path / "detections" / ADDRESS.category / ADDRESS.folder / ADDRESS.timestamp
+    folder = (
+        tmp_path / "detections" / ADDRESS.category / ADDRESS.folder / ADDRESS.timestamp
+    )
     folder.mkdir(parents=True)
     (folder / "metadata.json").write_text(json.dumps(METADATA))
     return Archive(tmp_path / "detections")
@@ -162,9 +184,14 @@ def code_of(pairing):
 
 
 @pytest.mark.anyio
-async def test_a_link_names_the_bot_and_holds_a_secret_apart_from_the_session(telegram, bot):
+async def test_a_link_names_the_bot_and_holds_a_secret_apart_from_the_session(
+    telegram, bot
+):
     pairing = await telegram.begin(TOKEN, "private")
-    assert pairing.bot.model_dump() == {"name": "Farm alerts", "username": "FarmAlertsBot"}
+    assert pairing.bot.model_dump() == {
+        "name": "Farm alerts",
+        "username": "FarmAlertsBot",
+    }
     assert pairing.url.startswith("https://t.me/FarmAlertsBot?start=")
     code = code_of(pairing)
     assert len(code) == 32 and len(pairing.id) == 43 and code != pairing.id
@@ -177,7 +204,9 @@ async def test_a_link_names_the_bot_and_holds_a_secret_apart_from_the_session(te
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("code", [401, 404])
-async def test_a_wrong_token_is_told_and_frees_the_bot_for_another_try(telegram, bot, code):
+async def test_a_wrong_token_is_told_and_frees_the_bot_for_another_try(
+    telegram, bot, code
+):
     valid = bot.replies["getMe"]
     bot.replies["getMe"] = refused(code, "Unauthorized")
     with pytest.raises(Problem, match="telegram_token_invalid"):
@@ -196,7 +225,9 @@ async def test_a_bot_with_a_webhook_is_refused_and_left_as_it_is(telegram, bot):
 
 
 @pytest.mark.anyio
-async def test_only_the_exact_start_message_of_a_person_in_private_connects(telegram, bot):
+async def test_only_the_exact_start_message_of_a_person_in_private_connects(
+    telegram, bot
+):
     pairing = await telegram.begin(TOKEN, "private")
     code = code_of(pairing)
     group = start(1, code)
@@ -219,10 +250,17 @@ async def test_only_the_exact_start_message_of_a_person_in_private_connects(tele
     assert (await telegram.poll(pairing.id)).state == "waiting"
     bot.replies["getUpdates"] = lambda body: [start(8, code)]
     confirming = await telegram.poll(pairing.id)
-    assert confirming.model_dump() == {"state": "confirming", "chat": {"id": "123", "name": "Farmer One"}}
+    assert confirming.model_dump() == {
+        "state": "confirming",
+        "chat": {"id": "123", "name": "Farmer One"},
+    }
     offsets = [body.get("offset") for body in bot.sent("getUpdates")]
     assert offsets == [None, 8]
-    assert bot.sent("getUpdates")[0] == {"timeout": 3, "limit": 100, "allowed_updates": ["message", "callback_query"]}
+    assert bot.sent("getUpdates")[0] == {
+        "timeout": 3,
+        "limit": 100,
+        "allowed_updates": ["message", "callback_query"],
+    }
     with pytest.raises(Problem, match="telegram_busy"):
         await telegram.begin(TOKEN, "private")
     bot.replies["getUpdates"] = lambda body: [confirmation(9, code)]
@@ -233,7 +271,9 @@ async def test_only_the_exact_start_message_of_a_person_in_private_connects(tele
 
 
 @pytest.mark.anyio
-async def test_an_old_link_does_not_connect_a_new_pairing_of_the_same_bot(telegram, bot):
+async def test_an_old_link_does_not_connect_a_new_pairing_of_the_same_bot(
+    telegram, bot
+):
     old = await telegram.begin(TOKEN, "private")
     bot.replies["getUpdates"] = lambda body: [start(1, code_of(old))]
     await telegram.poll(old.id)
@@ -241,13 +281,18 @@ async def test_an_old_link_does_not_connect_a_new_pairing_of_the_same_bot(telegr
     assert (await telegram.poll(old.id)).state == "matched"
     current = await telegram.begin(TOKEN, "private")
     assert code_of(current) != code_of(old)
-    bot.replies["getUpdates"] = lambda body: [start(3, code_of(old)), start(4, code_of(current), 456)]
+    bot.replies["getUpdates"] = lambda body: [
+        start(3, code_of(old)),
+        start(4, code_of(current), 456),
+    ]
     assert (await telegram.poll(current.id)).chat.id == "456"
     assert (await telegram.poll(old.id)).chat.id == "123"
 
 
 @pytest.mark.anyio
-async def test_an_expired_link_connects_nothing_also_when_it_expires_while_telegram_answers(telegram, bot, clock):
+async def test_an_expired_link_connects_nothing_also_when_it_expires_while_telegram_answers(
+    telegram, bot, clock
+):
     old = await telegram.begin(TOKEN, "private")
     clock.now += PAIRING_FOR
     with pytest.raises(Problem, match="telegram_pairing_expired"):
@@ -297,7 +342,9 @@ async def test_a_bot_is_connected_once_at_a_time(telegram, bot):
 
 
 @pytest.mark.anyio
-async def test_another_program_reading_the_bot_is_told_and_the_bot_is_left_alone(telegram, bot):
+async def test_another_program_reading_the_bot_is_told_and_the_bot_is_left_alone(
+    telegram, bot
+):
     pairing = await telegram.begin(TOKEN, "private")
     bot.replies["getUpdates"] = refused(409, "Conflict")
     with pytest.raises(Problem, match="telegram_in_use"):
@@ -306,13 +353,18 @@ async def test_another_program_reading_the_bot_is_told_and_the_bot_is_left_alone
 
 
 @pytest.mark.anyio
-async def test_reviews_wait_while_a_chat_is_connected_and_read_the_same_messages(telegram, bot, archive):
+async def test_reviews_wait_while_a_chat_is_connected_and_read_the_same_messages(
+    telegram, bot, archive
+):
     pairing = await telegram.begin(TOKEN, "private")
     code = code_of(pairing)
     bot.replies["getUpdates"] = lambda body: [start(1, code), thumb(2)]
     assert (await telegram.poll(pairing.id)).state == "confirming"
     assert archive.review_of(ADDRESS).validated is True
-    bot.replies["getUpdates"] = lambda body: [confirmation(3, code), thumb(4, "rejected")]
+    bot.replies["getUpdates"] = lambda body: [
+        confirmation(3, code),
+        thumb(4, "rejected"),
+    ]
     assert (await telegram.poll(pairing.id)).state == "matched"
     assert archive.review_of(ADDRESS).validated is False
     bot.replies["getUpdates"] = lambda body: []
@@ -323,7 +375,11 @@ async def test_reviews_wait_while_a_chat_is_connected_and_read_the_same_messages
 @pytest.mark.anyio
 async def test_unexpected_answers_of_telegram_ask_to_try_again_later(telegram, bot):
     valid = bot.replies["getMe"]
-    bot.replies["getMe"] = lambda body: {"is_bot": True, "first_name": "Farm", "username": "../bad?token=secret"}
+    bot.replies["getMe"] = lambda body: {
+        "is_bot": True,
+        "first_name": "Farm",
+        "username": "../bad?token=secret",
+    }
     with pytest.raises(Problem, match="telegram_unexpected"):
         await telegram.begin(TOKEN, "private")
     bot.replies["getMe"] = valid
@@ -343,7 +399,9 @@ async def test_choosing_a_group_or_channel_and_confirming_it_belong_to_who_opene
     code = code_of(pairing)
     bot.replies["getUpdates"] = lambda body: [start(1, code)]
     assert (await telegram.poll(pairing.id)).state == "choosing"
-    request = bot.sent("sendMessage")[0]["reply_markup"]["keyboard"][0][0]["request_chat"]
+    request = bot.sent("sendMessage")[0]["reply_markup"]["keyboard"][0][0][
+        "request_chat"
+    ]
     assert request["chat_is_channel"] == (destination == "channel")
     if destination == "channel":
         assert request["bot_administrator_rights"]["can_post_messages"] is True
@@ -356,15 +414,25 @@ async def test_choosing_a_group_or_channel_and_confirming_it_belong_to_who_opene
             "message": {
                 "from": {"id": user, "is_bot": False},
                 "chat": {"id": user, "type": "private"},
-                "chat_shared": {"request_id": request_id, "chat_id": -456, "title": "Barn team"},
+                "chat_shared": {
+                    "request_id": request_id,
+                    "chat_id": -456,
+                    "title": "Barn team",
+                },
             },
         }
 
-    bot.replies["getUpdates"] = lambda body: [shared(2, 999), shared(3, 123, request["request_id"] + 1)]
+    bot.replies["getUpdates"] = lambda body: [
+        shared(2, 999),
+        shared(3, 123, request["request_id"] + 1),
+    ]
     assert (await telegram.poll(pairing.id)).state == "choosing"
     bot.replies["getUpdates"] = lambda body: [shared(4, 123)]
     confirming = await telegram.poll(pairing.id)
-    assert confirming.model_dump() == {"state": "confirming", "chat": {"id": "-456", "name": "Barn team"}}
+    assert confirming.model_dump() == {
+        "state": "confirming",
+        "chat": {"id": "-456", "name": "Barn team"},
+    }
     assert bot.sent("sendMessage")[-1]["chat_id"] == "-456"
     bot.replies["getUpdates"] = lambda body: [
         confirmation(5, code, 999, -456),
@@ -398,19 +466,39 @@ async def receive(telegram, bot, *updates, token=TOKEN):
 
 
 @pytest.mark.anyio
-async def test_thumbs_in_private_and_in_a_channel_of_the_same_bot_review_the_recording(telegram, bot, archive):
+async def test_thumbs_in_private_and_in_a_channel_of_the_same_bot_review_the_recording(
+    telegram, bot, archive
+):
     await receive(telegram, bot, thumb())
     assert archive.review_of(ADDRESS).validated is True
-    assert bot.sent("answerCallbackQuery")[-1]["text"] == "Confirmed. Saved in AI Detector."
+    assert (
+        bot.sent("answerCallbackQuery")[-1]["text"]
+        == "Confirmed. Saved in AI Detector."
+    )
     await receive(telegram, bot, thumb(11, "rejected", -456))
     recording = archive.read(ADDRESS)
-    assert (recording.stage, recording.validated, recording.review.source) == ("rejected", None, "telegram")
-    assert bot.sent("answerCallbackQuery")[-1]["text"] == "Marked as a false alarm. Saved in AI Detector."
+    assert (recording.stage, recording.validated, recording.review.source) == (
+        "rejected",
+        None,
+        "telegram",
+    )
+    assert (
+        bot.sent("answerCallbackQuery")[-1]["text"]
+        == "Marked as a false alarm. Saved in AI Detector."
+    )
 
 
 @pytest.mark.anyio
-async def test_the_pressed_thumb_stays_coloured_and_pressing_it_again_changes_nothing(telegram, bot):
-    await receive(telegram, bot, thumb(), thumb(11, "approved", 123, "approved"), thumb(12, "rejected", -456, "approved"))
+async def test_the_pressed_thumb_stays_coloured_and_pressing_it_again_changes_nothing(
+    telegram, bot
+):
+    await receive(
+        telegram,
+        bot,
+        thumb(),
+        thumb(11, "approved", 123, "approved"),
+        thumb(12, "rejected", -456, "approved"),
+    )
     assert bot.sent("editMessageReplyMarkup") == [
         {"chat_id": 123, "message_id": 42, "reply_markup": thumbs("approved")},
         {"chat_id": -456, "message_id": 42, "reply_markup": thumbs("rejected")},
@@ -418,15 +506,24 @@ async def test_the_pressed_thumb_stays_coloured_and_pressing_it_again_changes_no
 
 
 @pytest.mark.anyio
-async def test_a_review_is_saved_and_answered_when_its_alert_cannot_be_redrawn(telegram, bot, archive):
-    bot.replies["editMessageReplyMarkup"] = refused(400, "Bad Request: message not found")
+async def test_a_review_is_saved_and_answered_when_its_alert_cannot_be_redrawn(
+    telegram, bot, archive
+):
+    bot.replies["editMessageReplyMarkup"] = refused(
+        400, "Bad Request: message not found"
+    )
     await receive(telegram, bot, thumb())
     assert archive.review_of(ADDRESS).validated is True
-    assert bot.sent("answerCallbackQuery")[-1]["text"] == "Confirmed. Saved in AI Detector."
+    assert (
+        bot.sent("answerCallbackQuery")[-1]["text"]
+        == "Confirmed. Saved in AI Detector."
+    )
 
 
 @pytest.mark.anyio
-async def test_unconnected_chats_another_bot_and_bots_do_not_review(telegram, bot, archive):
+async def test_unconnected_chats_another_bot_and_bots_do_not_review(
+    telegram, bot, archive
+):
     await receive(telegram, bot, thumb(10, "approved", 999))
     assert bot.calls[-1][1]["text"] == "This chat is not connected to AI Detector."
     await receive(telegram, bot, thumb(), token="different-token")
@@ -438,9 +535,14 @@ async def test_unconnected_chats_another_bot_and_bots_do_not_review(telegram, bo
 
 
 @pytest.mark.anyio
-async def test_a_missing_recording_or_another_button_never_claims_a_saved_review(telegram, bot, archive):
+async def test_a_missing_recording_or_another_button_never_claims_a_saved_review(
+    telegram, bot, archive
+):
     await receive(telegram, bot, thumb(data=f"review:{'b' * 32}:approved"))
-    assert bot.calls[-1][1]["text"] == "This recording is no longer available in AI Detector."
+    assert (
+        bot.calls[-1][1]["text"]
+        == "This recording is no longer available in AI Detector."
+    )
     asked = len(bot.calls)
     await receive(telegram, bot, thumb(11, data="pairing-secret"))
     assert len(bot.calls) == asked + 1, "only the messages were read"
@@ -453,9 +555,13 @@ class ReadOnlyArchive(Archive):
 
 
 @pytest.mark.anyio
-async def test_a_review_that_cannot_be_saved_is_told_and_read_again_later(bot, archive, clock):
+async def test_a_review_that_cannot_be_saved_is_told_and_read_again_later(
+    bot, archive, clock
+):
     api = TelegramApi(httpx.AsyncClient(transport=httpx.MockTransport(bot)))
-    telegram = Telegram(api, ReadOnlyArchive(archive.directory), lambda: RECIPIENTS, lambda: "en", clock)
+    telegram = Telegram(
+        api, ReadOnlyArchive(archive.directory), lambda: RECIPIENTS, lambda: "en", clock
+    )
     bot.replies["getUpdates"] = lambda body: [thumb()]
     await telegram.read_reviews()
     assert bot.calls[-1][1]["text"] == "Could not save this review. Please try again."
@@ -467,7 +573,9 @@ async def test_a_review_that_cannot_be_saved_is_told_and_read_again_later(bot, a
 
 
 @pytest.mark.anyio
-async def test_a_test_message_says_what_it_is_and_a_refusal_reaches_the_caller(telegram, bot):
+async def test_a_test_message_says_what_it_is_and_a_refusal_reaches_the_caller(
+    telegram, bot
+):
     await telegram.test(TOKEN, "123")
     assert bot.sent("sendMessage")[-1]["text"].startswith("AI Detector setup test.")
     bot.replies["sendMessage"] = refused(400, "Bad Request: chat not found")

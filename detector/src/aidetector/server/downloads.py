@@ -35,7 +35,7 @@ class _Sink(io.RawIOBase):
     def writable(self) -> bool:
         return True
 
-    def write(self, data) -> int:  # type: ignore[override]
+    def write(self, data) -> int:
         self.parts.append(bytes(data))
         return len(data)
 
@@ -128,7 +128,7 @@ def recording_files(
 
 def identity_files(individuals: Individuals, version: str) -> Iterator[Entry]:
     """The pictures of named sightings and a manifest.json of each picture and its name."""
-    photos = []
+    photos, names = [], set[str]()
     for folder in individuals.all():
         for named in folder.named():
             sighting = named.file
@@ -141,6 +141,7 @@ def identity_files(individuals: Individuals, version: str) -> Iterator[Entry]:
                     # The detector removed the sighting meanwhile.
                     continue
                 name = f"photos/{sighting.id}/crop-{crop}.jpg"
+                names.add(named.given.name)
                 photos.append(
                     {
                         "key": f"{sighting.id}-{crop}",
@@ -174,7 +175,7 @@ def identity_files(individuals: Individuals, version: str) -> Iterator[Entry]:
         "monochrome": "true when every saved crop was monochrome (e.g. night infrared), or null if unrecorded",
         "outline": "the individual in the picture, as x, y points in its pixels",
         "photos": photos,
-        "individuals": sorted({photo["individual"] for photo in photos}),
+        "individuals": sorted(names),
     }
     yield "manifest.json", json.dumps(manifest, indent=1, ensure_ascii=False)
 
@@ -326,26 +327,25 @@ def diagnostic_files(data: Path, version: str, runtime: Any) -> Iterator[Entry]:
     for file in sorted(logs.iterdir()) if logs.is_dir() else []:
         if file.is_file() and re.search(r"\.log(?:\.\d+)?$", file.name):
             yield f"logs/{file.name}", hidden.text(file.read_text("utf-8", "replace"))
-    # How exits, shared floors and outside systems go; never pictures or sightings.
-    individuals = data / "individuals"
-    for kind in sorted(individuals.iterdir()) if individuals.is_dir() else []:
-        if not kind.is_dir():
+    yield from _individual_files(data / "individuals", hidden)
+
+
+def _individual_files(individuals: Path, hidden: _Redactor) -> Iterator[Entry]:
+    """How exits, shared floors and outside systems go; never pictures or sightings."""
+    kinds = sorted(individuals.iterdir()) if individuals.is_dir() else []
+    for file in (f for kind in kinds if kind.is_dir() for f in sorted(kind.iterdir())):
+        if not INDIVIDUAL_FILES.match(file.name):
             continue
-        for file in sorted(kind.iterdir()):
-            if not INDIVIDUAL_FILES.match(file.name):
-                continue
-            name = f"individuals/{kind.name}/{file.name}"
-            try:
-                saved = file.read_text("utf-8")
-                if file.suffix == ".json":
-                    yield name, json.dumps(hidden.value(json.loads(saved)), indent=2)
-                else:
-                    yield (
-                        name,
-                        "\n".join(_line(line, hidden) for line in saved.splitlines()),
-                    )
-            except (OSError, ValueError) as error:
-                yield name, json.dumps({"unreadable": type(error).__name__})
+        name = f"individuals/{file.parent.name}/{file.name}"
+        try:
+            saved = file.read_text("utf-8")
+            if file.suffix == ".json":
+                yield name, json.dumps(hidden.value(json.loads(saved)), indent=2)
+            else:
+                lines = saved.splitlines()
+                yield name, "\n".join(_line(line, hidden) for line in lines)
+        except (OSError, ValueError) as error:
+            yield name, json.dumps({"unreadable": type(error).__name__})
 
 
 def _line(line: str, hidden: _Redactor) -> str:

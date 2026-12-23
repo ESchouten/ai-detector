@@ -311,7 +311,7 @@ class Supervisor:
             stderr=asyncio.subprocess.PIPE,
             env={**os.environ, **(command.environment or {}), "PYTHONUNBUFFERED": "1"},
             limit=16 * 1024 * 1024,
-            **({"creationflags": 0x08000000} if sys.platform == "win32" else {}),
+            creationflags=0x08000000 if sys.platform == "win32" else 0,
         )
         self._process, self._stopping = process, False
         self._phase = "running"

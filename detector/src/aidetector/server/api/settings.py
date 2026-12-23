@@ -1,7 +1,7 @@
 """All settings at once: as text to edit, a backup, going back to the last
 valid ones, and what is set for the whole installation."""
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from fastapi import APIRouter, UploadFile
 from fastapi.responses import StreamingResponse
@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, HttpUrl
 
 from aidetector.server.api.common import The
 from aidetector.server.downloads import backup_files, settings_in_backup, today, zipped
-from aidetector.server.texts import LANGUAGES
+from aidetector.server.texts import Language
 
 router = APIRouter(tags=["settings"])
 
@@ -72,7 +72,7 @@ async def restore(file: UploadFile, server: The) -> None:
 
 
 class Language(BaseModel):
-    language: Literal[LANGUAGES]  # type: ignore[valid-type]
+    language: Language
 
 
 @router.put("/settings/language", status_code=204)

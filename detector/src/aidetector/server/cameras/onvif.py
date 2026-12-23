@@ -199,7 +199,7 @@ def _device(address: str, username: str, password: str) -> ONVIFCamera:
     parts = urlsplit(address)
     port = parts.port or (443 if parts.scheme == "https" else 80)
     return ONVIFCamera(
-        parts.hostname, port, username or None, password or None, adjust_time=True
+        parts.hostname or "", port, username or None, password or None, adjust_time=True
     )
 
 

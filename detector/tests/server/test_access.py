@@ -17,7 +17,9 @@ def files(tmp_path):
     return tmp_path / "config.json", tmp_path / "app.json"
 
 
-def test_pairing_is_once_and_a_paired_device_is_known_after_a_restart_until_revoked(files):
+def test_pairing_is_once_and_a_paired_device_is_known_after_a_restart_until_revoked(
+    files,
+):
     config, app = files
     access = Access(Notes(app))
     code, _ = access.create_pairing()
@@ -74,7 +76,9 @@ def test_notes_made_together_do_not_overwrite_each_other(files):
 
 
 @pytest.mark.anyio
-async def test_access_works_while_the_settings_cannot_be_read_and_leaves_them_alone(files):
+async def test_access_works_while_the_settings_cannot_be_read_and_leaves_them_alone(
+    files,
+):
     config, app = files
     store = SettingsStore(SettingsFiles(config, Notes(app)))
     # Settings of version 1.0 are converted together, so app.json still holds its part.
@@ -89,7 +93,9 @@ async def test_access_works_while_the_settings_cannot_be_read_and_leaves_them_al
 
 
 @pytest.mark.anyio
-async def test_recovering_settings_leaves_access_as_it_is_without_reviving_a_revoked_device(files):
+async def test_recovering_settings_leaves_access_as_it_is_without_reviving_a_revoked_device(
+    files,
+):
     config, app = files
     notes = Notes(app)
     store = SettingsStore(SettingsFiles(config, notes))
@@ -116,8 +122,16 @@ def test_this_computer_is_the_loopback_peer_asking_a_loopback_name_without_proxy
     assert is_local("127.0.0.1", "localhost", {"origin": "http://localhost"})
     assert not is_local("192.168.1.9", "127.0.0.1", {"x-forwarded-for": "127.0.0.1"})
     assert not is_local(None, "127.0.0.1", {})
-    for header in ["forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip", "via"]:
+    for header in [
+        "forwarded",
+        "x-forwarded-for",
+        "x-forwarded-host",
+        "x-real-ip",
+        "via",
+    ]:
         assert not is_local("127.0.0.1", "127.0.0.1", {header: "203.0.113.7"}), header
     assert not is_local("127.0.0.1", "camera.example.test", {})
-    assert not is_local("127.0.0.1", "127.0.0.1", {"origin": "https://other.example.test"})
+    assert not is_local(
+        "127.0.0.1", "127.0.0.1", {"origin": "https://other.example.test"}
+    )
     assert not is_local("127.0.0.1", "127.0.0.1", {"sec-fetch-site": "cross-site"})

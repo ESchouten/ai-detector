@@ -38,11 +38,6 @@ def local_only(request: Request) -> None:
         raise Problem("this_computer_only", status=409)
 
 
-def by_id[T](items: dict[str, T]) -> list[T | dict]:
-    """A dictionary of the settings as a list, each with its ID."""
-    return [{"id": id, **item} for id, item in items.items()]  # type: ignore[dict-item]
-
-
 type Change[T] = Callable[[dict], T]
 
 

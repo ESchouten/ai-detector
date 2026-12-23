@@ -11,10 +11,14 @@ import json
 from datetime import datetime
 from functools import cache
 from importlib import resources
+from typing import Literal, get_args
 
 from babel.dates import format_datetime, format_time
 
-LANGUAGES = ("en", "nl", "de", "fr", "es", "it", "pt", "pl", "ru", "uk", "tr", "zh")
+Language = Literal[
+    "en", "nl", "de", "fr", "es", "it", "pt", "pl", "ru", "uk", "tr", "zh"
+]
+LANGUAGES: tuple[str, ...] = get_args(Language)
 _LOCALES = {"zh": "zh_Hans"}
 
 

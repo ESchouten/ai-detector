@@ -16,6 +16,8 @@ Readiness = Literal[
 CameraState = Literal[
     "connecting", "receiving", "monitoring", "offline", "failed", "paused"
 ]
+Offline = StatusReason | Literal["no_frames"]
+"""Why a camera is offline: as the detector said, or no pictures for a while."""
 
 
 class Model(BaseModel):
@@ -41,7 +43,7 @@ class CameraStatus(Model):
     id: str
     state: CameraState
     last_frame_at: datetime | None = None
-    offline: StatusReason | Literal["no_frames"] | None = None
+    offline: Offline | None = None
     """Why it is offline."""
     behind: Behind | None = None
     recording_failed: list[str] = []

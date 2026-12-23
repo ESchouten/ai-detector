@@ -1,10 +1,5 @@
-"""The server put together: what it holds, what runs beside the requests, and
-the rules of who may ask what.
-
-The API is under /api/v1 and speaks in codes: a `Problem` answers as
-`{"code": ..., "params": {...}}`, a status as states and reasons, and the app
-puts them into words. The app itself, built for the browser, is served at /.
-"""
+"""The server put together: what one installation holds, and what runs
+beside the requests while it serves."""
 
 from __future__ import annotations
 
@@ -13,23 +8,18 @@ import contextlib
 import logging
 import sys
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
-from fastapi.staticfiles import StaticFiles
 
 from aidetector.contract.messages import Words
 from aidetector.server import providers
-from aidetector.server.about import PREVIEW, VERSION
+from aidetector.server.about import PREVIEW
 from aidetector.server.access import Access
 from aidetector.server.alarm import OutageWatch, publish
-from aidetector.server.api import ROUTERS
-from aidetector.server.api.common import device_of, requested_language
 from aidetector.server.cameras.checks import CameraChecks
 from aidetector.server.cameras.onvif import Search
 from aidetector.server.cameras.relocation import Move, Relocation, notice
@@ -51,28 +41,7 @@ from aidetector.server.texts import has_text, text
 
 logger = logging.getLogger(__name__)
 
-API = "/api/v1"
-OPEN = {f"{API}/access", f"{API}/pair"}
-"""What a device that is not paired yet may ask."""
 PRESETS_EVERY = 24 * 60 * 60.0
-
-
-def app_directory() -> Path | None:
-    """The app built for the browser: beside the program, or in the checkout."""
-    root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[4]))
-    for candidate in (
-        root / "app-web",
-        root
-        / "app"
-        / "composeApp"
-        / "build"
-        / "dist"
-        / "wasmJs"
-        / "productionExecutable",
-    ):
-        if (candidate / "index.html").is_file():
-            return candidate
-    return None
 
 
 @dataclass
@@ -159,19 +128,21 @@ class Server:
                 logger.exception("Could not note when the cameras were watched")
             await asyncio.sleep(10)
 
+    async def follow_newer_presets(self) -> list[str]:
+        """Detectors that follow a published preset take its newer version; the
+        names of those that did."""
+        presets = await self.presets.followed(self.client)
+        if not self.known() or not newer_presets(self.known(), presets):
+            return []
+        return await self.update(lambda settings: follow_presets(settings, presets))
+
     async def _follow_presets(self) -> None:
-        """Detectors that follow a published preset take its newer version, daily."""
         while True:
             try:
-                presets = await self.presets.followed(self.client)
-                if self.known() and newer_presets(self.known(), presets):
-                    changed = await self.update(
-                        lambda settings: follow_presets(settings, presets)
+                if changed := await self.follow_newer_presets():
+                    logger.info(
+                        "Detectors follow newer presets: %s", ", ".join(changed)
                     )
-                    if changed:
-                        logger.info(
-                            "Detectors follow newer presets: %s", ", ".join(changed)
-                        )
             except (httpx.HTTPError, ValueError, Problem) as error:
                 logger.warning("Could not look for newer presets: %s", error)
             await asyncio.sleep(PRESETS_EVERY)
@@ -204,7 +175,7 @@ class Server:
         )
 
     @asynccontextmanager
-    async def running(self) -> AsyncIterator[None]:
+    async def running(self) -> AsyncGenerator[None]:
         """While the server serves: the detector and what goes on beside it."""
         last_running = await asyncio.to_thread(self.history.start)
         with contextlib.suppress(Problem):
@@ -260,60 +231,3 @@ def words(settings: Json) -> Words:
             if has_text(f"kind.{kind}.called")
         },
     )
-
-
-# ---- who may ask -----------------------------------------------------------------------------
-
-
-def create_app(server: Server) -> FastAPI:
-    @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        async with server.running():
-            yield
-
-    app = FastAPI(
-        title="AI Detector",
-        version=VERSION,
-        lifespan=lifespan,
-        docs_url=None,
-        redoc_url=None,
-    )
-    app.state.server = server
-
-    @app.exception_handler(Problem)
-    async def problem(_: Request, error: Problem) -> JSONResponse:
-        return JSONResponse(
-            {"code": error.code, "params": error.params}, status_code=error.status
-        )
-
-    @app.middleware("http")
-    async def guard(request: Request, call_next) -> Response:
-        path = request.url.path
-        if path.startswith("/api/"):
-            device = device_of(request)
-            if device is None and path not in OPEN:
-                return JSONResponse(
-                    {"code": "pair_first", "params": {}}, status_code=401
-                )
-            request.state.device = device
-            language = requested_language(request)
-            server.settings.requested_language = lambda: language
-        response = await call_next(request)
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        if path.startswith("/api/"):
-            response.headers.setdefault("Cache-Control", "no-store")
-        return response
-
-    for router in ROUTERS:
-        app.include_router(router, prefix=API)
-
-    if built := app_directory():
-
-        @app.get("/", include_in_schema=False)
-        async def page() -> FileResponse:
-            return FileResponse(
-                built / "index.html", headers={"Cache-Control": "no-cache"}
-            )
-
-        app.mount("/", StaticFiles(directory=built), name="app")
-    return app

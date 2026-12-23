@@ -19,9 +19,17 @@ from urllib.parse import quote
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from aidetector.contract.messages import Happened, Known, KnownIndividual, PlaceEvent
+from aidetector.configuration import services
+from aidetector.contract.messages import (
+    Happened,
+    Happening,
+    Known,
+    KnownIndividual,
+    PlaceEvent,
+)
 from aidetector.server.cameras.network import is_open, local_addresses, neighbours
 from aidetector.server.kinds import KINDS
+from aidetector.server.settings.form import Json
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +93,7 @@ class Provider(Protocol):
 AGRIGATE_PORTS = (8080, 8099)
 """Where it answers by default; one that was there before version 2.0 keeps 8099."""
 WAIT = 30
-WHAT = {
+WHAT: dict[str, Happening] = {
     "identified": "identified",
     "visitStarted": "visit_started",
     "visitEnded": "visit_ended",
@@ -139,9 +147,11 @@ class Agrigate:
             try:
                 if not machine["identifies"]:
                     continue
+                sources = machine["sources"]
                 programs = [
-                    PROGRAMS.get(re.sub(r"-\d+$", "", s["source"]))
-                    for s in machine["sources"]
+                    program
+                    for s in sources
+                    if (program := PROGRAMS.get(re.sub(r"-\d+$", "", s["source"])))
                 ]
                 animal = machine.get("animal") or {}
                 found.append(
@@ -149,8 +159,8 @@ class Agrigate:
                         name=machine["name"],
                         kind=machine["kind"],
                         program=", ".join(programs)
-                        if programs and all(programs)
-                        else None,  # type: ignore[arg-type]
+                        if programs and len(programs) == len(sources)
+                        else None,
                         connected=machine["online"],
                         last=Last(name=animal["number"], at=animal["since"])
                         if _text(animal.get("number")) and animal.get("since")
@@ -267,12 +277,14 @@ async def find_agrigate(
     return [system for system in found if system]
 
 
-PLUGINS = {"agrigate": Agrigate}
+PLUGINS: dict[services.Provider, Callable[[httpx.AsyncClient, Json], Provider]] = {
+    "agrigate": Agrigate
+}
 
 
 def connected(
     client: httpx.AsyncClient, settings: dict[str, Any]
-) -> dict[str, Provider]:
+) -> dict[services.Provider, Provider]:
     providers = settings.get("providers") or {}
     return {
         id: plugin(client, providers[id])

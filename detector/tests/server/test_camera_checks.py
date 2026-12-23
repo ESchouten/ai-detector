@@ -10,13 +10,19 @@ import pytest
 from aidetector.server.cameras.checks import CHECK_FOR, CameraChecks
 from aidetector.server.problems import Problem
 
-pytestmark = [pytest.mark.anyio, pytest.mark.skipif(sys.platform == "win32", reason="POSIX program")]
+pytestmark = [
+    pytest.mark.anyio,
+    pytest.mark.skipif(sys.platform == "win32", reason="POSIX program"),
+]
 
 
 @pytest.fixture
 def ffmpeg(tmp_path):
     program = tmp_path / "ffmpeg"
-    program.write_text(f"#!{sys.executable}\n" + (Path(__file__).parent / "programs" / "ffmpeg.py").read_text())
+    program.write_text(
+        f"#!{sys.executable}\n"
+        + (Path(__file__).parent / "programs" / "ffmpeg.py").read_text()
+    )
     program.chmod(program.stat().st_mode | stat.S_IEXEC)
     return program
 
@@ -38,7 +44,9 @@ def checks(tmp_path, ffmpeg, clock):
     return CameraChecks(tmp_path / "checks", clock, lambda: str(ffmpeg))
 
 
-async def test_a_checked_camera_shows_its_picture_and_may_be_saved_for_a_while(checks, clock):
+async def test_a_checked_camera_shows_its_picture_and_may_be_saved_for_a_while(
+    checks, clock
+):
     source = "rtsp://farmer:secret@192.168.1.20/live"
     id = await checks.check(source)
     assert checks.picture(id).read_bytes().startswith(b"\xff\xd8 picture of rtsp://")
@@ -61,7 +69,9 @@ async def test_a_checked_camera_shows_its_picture_and_may_be_saved_for_a_while(c
         ("rtsp://full/live", "camera_check_no_space"),
     ],
 )
-async def test_what_ffmpeg_says_becomes_what_a_person_can_do_and_leaves_nothing(checks, tmp_path, source, code):
+async def test_what_ffmpeg_says_becomes_what_a_person_can_do_and_leaves_nothing(
+    checks, tmp_path, source, code
+):
     with pytest.raises(Problem) as refused:
         await checks.check(source)
     assert refused.value.code == code
@@ -74,7 +84,9 @@ async def test_without_ffmpeg_a_check_says_the_software_is_missing(tmp_path, clo
         await checks.check("rtsp://camera/live")
 
 
-async def test_old_checks_are_cleared_also_those_of_an_earlier_run(checks, tmp_path, clock):
+async def test_old_checks_are_cleared_also_those_of_an_earlier_run(
+    checks, tmp_path, clock
+):
     first = await checks.check("rtsp://camera/one")
     left = tmp_path / "checks" / "left-by-an-earlier-run"
     left.mkdir()

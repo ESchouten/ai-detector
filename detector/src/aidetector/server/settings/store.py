@@ -95,7 +95,9 @@ class SettingsFiles:
             form = forget_changed(normalized(settings))
         except Problem as problem:
             raise Problem(
-                "settings_invalid", file=str(self.config), **problem.params
+                "settings_invalid",
+                file=str(self.config),
+                detail=problem.params.get("detail"),
             ) from None
         if old:
             try:
@@ -147,7 +149,7 @@ def _monitors(settings: Json) -> bool:
 
 def for_detector(settings: Json) -> Json:
     """What the detector uses of the settings: it starts again only when that changed."""
-    detectors = [
+    detectors: list[Json] = [
         {
             **detector,
             "id": id,

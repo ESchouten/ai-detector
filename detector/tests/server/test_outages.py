@@ -35,7 +35,9 @@ def follow(outages, start, end, cameras, arrives=True):
 
 def stopped(names, since, now=None):
     now = at(now if now is not None else since)
-    return "⚠️ " + text("en", "outage.away", cameras=names, since=moment(at(since), "en", now))
+    return "⚠️ " + text(
+        "en", "outage.away", cameras=names, since=moment(at(since), "en", now)
+    )
 
 
 def returned(names, since, until):
@@ -54,13 +56,20 @@ def still(names):
 
 
 def test_five_minutes_without_being_watched_is_told_once_and_so_is_the_return():
-    notices = follow(Outages(), 0, 3600, lambda s: [camera("Calving pen", s == 0 or s >= 1200)])
-    assert notices == [(300, stopped("Calving pen", 0)), (1260, returned("Calving pen", 0, 1200))]
+    notices = follow(
+        Outages(), 0, 3600, lambda s: [camera("Calving pen", s == 0 or s >= 1200)]
+    )
+    assert notices == [
+        (300, stopped("Calving pen", 0)),
+        (1260, returned("Calving pen", 0, 1200)),
+    ]
 
 
 def test_an_interruption_shorter_than_five_minutes_is_not_told():
     # Last seen watched at 590 seconds and seen again at 880: ten seconds short.
-    notices = follow(Outages(), 0, 3600, lambda s: [camera("Calving pen", s < 600 or s >= 880)])
+    notices = follow(
+        Outages(), 0, 3600, lambda s: [camera("Calving pen", s < 600 or s >= 880)]
+    )
     assert notices == []
 
 
@@ -87,9 +96,14 @@ def test_a_camera_that_comes_and_goes_has_not_returned():
         Outages(),
         0,
         1800,
-        lambda s: [camera("Calving pen", s == 0 or (s >= 120 and s % 120 < 30) or s >= 1200)],
+        lambda s: [
+            camera("Calving pen", s == 0 or (s >= 120 and s % 120 < 30) or s >= 1200)
+        ],
     )
-    assert notices == [(300, stopped("Calving pen", 0)), (1260, returned("Calving pen", 0, 1200))]
+    assert notices == [
+        (300, stopped("Calving pen", 0)),
+        (1260, returned("Calving pen", 0, 1200)),
+    ]
 
 
 def test_cameras_that_come_and_go_do_not_hold_back_the_return_of_another():
@@ -113,7 +127,10 @@ def test_cameras_that_come_and_go_do_not_hold_back_the_return_of_another():
 
 def test_a_later_stop_names_the_earlier_one():
     notices = follow(
-        Outages(), 0, 1200, lambda s: [camera("Calving pen", s == 0), camera("Dry cows", s < 600)]
+        Outages(),
+        0,
+        1200,
+        lambda s: [camera("Calving pen", s == 0), camera("Dry cows", s < 600)],
     )
     assert notices == [
         (300, stopped("Calving pen", 0)),
@@ -140,7 +157,17 @@ def test_pausing_is_no_outage_but_a_camera_people_were_warned_about_still_return
 
 def test_a_camera_that_is_removed_takes_its_outage_along():
     outages = Outages()
-    assert len(follow(outages, 0, 600, lambda s: [camera("Calving pen", s == 0), camera("Barn", True)])) == 1
+    assert (
+        len(
+            follow(
+                outages,
+                0,
+                600,
+                lambda s: [camera("Calving pen", s == 0), camera("Barn", True)],
+            )
+        )
+        == 1
+    )
     assert follow(outages, 610, 3600, lambda s: [camera("Barn", True)]) == []
     assert outages.kept == {}
 
@@ -149,7 +176,9 @@ def test_time_the_computer_slept_is_told_once_when_the_cameras_are_back():
     outages = Outages()
     follow(outages, 0, 60, lambda s: [camera("Calving pen", True)])
     hours = 3 * 3600
-    notices = follow(outages, hours, hours + 600, lambda s: [camera("Calving pen", s >= hours + 20)])
+    notices = follow(
+        outages, hours, hours + 600, lambda s: [camera("Calving pen", s >= hours + 20)]
+    )
     assert notices == [(hours + 80, returned("Calving pen", 60, hours + 20))]
 
 
@@ -157,22 +186,31 @@ def test_a_camera_that_stays_away_after_the_computer_woke_is_told_two_minutes_la
     outages = Outages()
     follow(outages, 0, 60, lambda s: [camera("Calving pen", True)])
     hours = 3 * 3600
-    notices = follow(outages, hours, hours + 600, lambda s: [camera("Calving pen", False)])
+    notices = follow(
+        outages, hours, hours + 600, lambda s: [camera("Calving pen", False)]
+    )
     assert notices == [(hours + 120, stopped("Calving pen", 60, hours + 120))]
 
 
 def test_time_the_server_did_not_run_counts_and_another_day_is_named():
     evening = at(-4 * 3600)
-    notices = follow(Outages({}, evening), 0, 600, lambda s: [camera("Calving pen", s >= 30)])
+    notices = follow(
+        Outages({}, evening), 0, 600, lambda s: [camera("Calving pen", s >= 30)]
+    )
     assert notices == [(90, returned("Calving pen", -4 * 3600, 30))]
     assert "Sun" in notices[0][1]
     # Closed for a minute, as for an update: too briefly away to mention.
-    assert follow(Outages({}, at(-60)), 0, 600, lambda s: [camera("Calving pen", s >= 30)]) == []
+    assert (
+        follow(Outages({}, at(-60)), 0, 600, lambda s: [camera("Calving pen", s >= 30)])
+        == []
+    )
 
 
 def test_a_start_that_takes_almost_five_minutes_is_told_once_it_is_over():
     # Stopped 260 seconds before two o'clock; the detector needs a minute to watch again.
-    notices = follow(Outages({}, at(-260)), 0, 600, lambda s: [camera("Calving pen", s >= 60)])
+    notices = follow(
+        Outages({}, at(-260)), 0, 600, lambda s: [camera("Calving pen", s >= 60)]
+    )
     assert notices == [(120, returned("Calving pen", -260, 60))]
 
 
@@ -186,7 +224,9 @@ def test_a_restart_of_the_server_keeps_what_people_were_told():
 
     # Back with Barn still away: no second warning, and the true start.
     still_away = Outages(first.kept, at(1800))
-    assert follow(still_away, 1920, 3600, away(3000)) == [(3060, returned("Barn", 0, 3000))]
+    assert follow(still_away, 1920, 3600, away(3000)) == [
+        (3060, returned("Barn", 0, 3000))
+    ]
     assert still_away.kept == {}
 
     # Or the restart cured it: the people who were warned hear that too.
@@ -292,7 +332,9 @@ async def test_a_notice_that_cannot_be_sent_is_tried_each_minute_and_later_ones_
 async def test_outage_notices_stay_off_until_switched_on_and_switching_off_forgets_the_watch():
     ntfy = Ntfy()
     settings = {**SETTINGS, "alarm": {"topic": "farm-alarm"}, "watched": False}
-    watch, _, _ = watching(ntfy, settings, kept={"barn": at(-3600)}, last_running=at(-3600))
+    watch, _, _ = watching(
+        ntfy, settings, kept={"barn": at(-3600)}, last_running=at(-3600)
+    )
     delivery = asyncio.create_task(watch.deliver())
     await run(watch, 0, 600)
     assert ntfy.sent == []

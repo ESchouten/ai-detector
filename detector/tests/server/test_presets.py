@@ -78,7 +78,11 @@ async def newer(store, presets):
 
 def with_new_model(presets):
     preset = presets["cow-catcher"]
-    yolo = {**preset.detector["yolo"], "model": "https://models.example.test/v18.pt", "imgsz": 800}
+    yolo = {
+        **preset.detector["yolo"],
+        "model": "https://models.example.test/v18.pt",
+        "imgsz": 800,
+    }
     newer = with_detector(preset, yolo=yolo)
     return [newer if p.id == newer.id else p for p in presets.values()], newer
 
@@ -88,14 +92,23 @@ async def test_a_detector_that_follows_a_preset_takes_its_new_model_and_keeps_wh
     store, presets, config
 ):
     camera, _ = await watch(store, BARN, presets["cow-catcher"], "cow-catcher")
-    other, calving_id = await watch(store, PEN, presets["calving-catcher"], "calving-catcher")
+    other, calving_id = await watch(
+        store, PEN, presets["calving-catcher"], "calving-catcher"
+    )
     await store.update(
         lambda s: edits.save_recipient(
-            s, None, {"name": "Phone", "token": "fixture-token", "chat": "123"}, None, True, []
+            s,
+            None,
+            {"name": "Phone", "token": "fixture-token", "chat": "123"},
+            None,
+            True,
+            [],
         )
     )
     await store.update(
-        lambda s: edits.save_connection(s, None, {"model": ["gemini/gemini-3.5-flash"], "key": "key"})
+        lambda s: edits.save_connection(
+            s, None, {"model": ["gemini/gemini-3.5-flash"], "key": "key"}
+        )
     )
     area = [[0, 0], [0.5, 0], [0.5, 1]]
     saved = await detector(store)
@@ -108,7 +121,13 @@ async def test_a_detector_that_follows_a_preset_takes_its_new_model_and_keeps_wh
             "alarm": False,
             "telegram": [{"recipient": "recipient-1", "alert_every": 2}],
         },
-        vlm=[{"prompt": "Is a cow mounting?", "strategy": "VIDEO", "connection": "connection-1"}],
+        vlm=[
+            {
+                "prompt": "Is a cow mounting?",
+                "strategy": "VIDEO",
+                "connection": "connection-1",
+            }
+        ],
     )
     assert before["preset"] == saved["preset"]
     calving = await detector(store, calving_id)
@@ -136,7 +155,10 @@ async def test_a_detector_in_one_of_its_presets_modes_follows_that_mode(store, p
     await watch(store, PEN, low_power, "calving-catcher", "low-power")
     # The preset itself looks more often, and that is not something to take.
     assert await newer(store, presets.values()) == []
-    yolo = {**low_power.detector["yolo"], "model": "https://models.example.test/calving-v9.pt"}
+    yolo = {
+        **low_power.detector["yolo"],
+        "model": "https://models.example.test/calving-v9.pt",
+    }
     released = {**presets, low_power.id: with_detector(low_power, yolo=yolo)}
     assert await newer(store, released.values()) == ["calving-catcher.low-power"]
     assert await follow(store, released.values()) == ["Calving Catcher"]
@@ -152,8 +174,13 @@ async def test_a_detector_in_one_of_its_presets_modes_follows_that_mode(store, p
 
 
 @pytest.mark.anyio
-async def test_a_presets_telegram_settings_replace_the_defaults_of_its_detectors_alerts(store, presets):
-    calving = replace(presets["calving-catcher"], telegram={"include_video": False, "include_image": True})
+async def test_a_presets_telegram_settings_replace_the_defaults_of_its_detectors_alerts(
+    store, presets
+):
+    calving = replace(
+        presets["calving-catcher"],
+        telegram={"include_video": False, "include_image": True},
+    )
     camera, _ = await watch(store, PEN, calving, "calving-catcher")
     own = {**edits.new_detector(), "name": "Own", "cameras": {camera: {}}}
     await store.update(lambda s: edits.save_detector(s, None, own, [calving]))
@@ -181,14 +208,21 @@ async def test_a_presets_telegram_settings_replace_the_defaults_of_its_detectors
     assert await newer(store, [calving]) == ["calving-catcher"]
     assert await follow(store, [calving]) == ["Calving Catcher"]
     assert await alerts("detector-1") == [
-        {"recipient": "recipient-1", "include_video": True, "include_image": True, "alert_every": 3}
+        {
+            "recipient": "recipient-1",
+            "include_video": True,
+            "include_image": True,
+            "alert_every": 3,
+        }
     ]
     assert await alerts("detector-2") == [{"recipient": "recipient-1"}]
     assert await newer(store, [calving]) == []
 
 
 @pytest.mark.anyio
-async def test_a_detector_with_automatic_updates_off_keeps_its_model_until_they_are_on(store, presets):
+async def test_a_detector_with_automatic_updates_off_keeps_its_model_until_they_are_on(
+    store, presets
+):
     await watch(store, BARN, presets["cow-catcher"], "cow-catcher")
     saved = await detector(store)
     await change(store, preset={**saved["preset"], "auto_update": False})
@@ -213,7 +247,10 @@ async def test_a_name_other_cameras_or_delivery_keep_the_preset_and_other_detect
         store,
         name="Entrance",
         cameras={camera: {}, other: {}},
-        exporters={**saved["exporters"], "disk": [{"directory": "entrance", "strategy": "ALL"}]},
+        exporters={
+            **saved["exporters"],
+            "disk": [{"directory": "entrance", "strategy": "ALL"}],
+        },
     )
     assert chosen["preset"] == saved["preset"]
     yolo = {**saved["yolo"], "confidence": 0.7}
@@ -227,7 +264,9 @@ async def test_a_name_other_cameras_or_delivery_keep_the_preset_and_other_detect
 
 
 @pytest.mark.anyio
-async def test_settings_tuned_in_config_json_itself_stop_following_a_preset(store, presets, config):
+async def test_settings_tuned_in_config_json_itself_stop_following_a_preset(
+    store, presets, config
+):
     await watch(store, BARN, presets["cow-catcher"], "cow-catcher")
     written = json.loads(config.read_text())
     written["detectors"]["detector-1"]["yolo"]["confidence"] = 0.7
@@ -244,7 +283,11 @@ def test_the_version_of_a_preset_does_not_depend_on_how_the_settings_are_written
     version = "708de73ca71ea031e1d8231926fd04f8ee4e690b8ff75f85f944227793b982bd"
     detection = {"interval": 1}
     for detector in [
-        {**edits.new_detector(), "yolo": {"model": "yolo11n.pt", "confidence": 0.5}, "detection": detection},
+        {
+            **edits.new_detector(),
+            "yolo": {"model": "yolo11n.pt", "confidence": 0.5},
+            "detection": detection,
+        },
         {
             **edits.new_detector(),
             "name": "Another",
@@ -258,10 +301,14 @@ def test_the_version_of_a_preset_does_not_depend_on_how_the_settings_are_written
 
 
 @pytest.mark.anyio
-async def test_the_preset_sets_the_local_check_of_events_and_the_question_stays(store, presets):
+async def test_the_preset_sets_the_local_check_of_events_and_the_question_stays(
+    store, presets
+):
     await watch(store, BARN, presets["cow-catcher"], "cow-catcher")
     vlm = (await change(store, vlm=[{"prompt": "Check the clip"}]))["vlm"]
-    checking = with_detector(presets["cow-catcher"], dino={"model": "judge.onnx", "mode": "filter"})
+    checking = with_detector(
+        presets["cow-catcher"], dino={"model": "judge.onnx", "mode": "filter"}
+    )
     assert await follow(store, [checking]) == ["Cow Catcher"]
     followed = await detector(store)
     assert followed["dino"]["mode"] == "filter"

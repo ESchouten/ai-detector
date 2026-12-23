@@ -6,10 +6,11 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import { deleteRecipient, getRecipients, saveRecipient } from '#lib/remote/alerts.remote.ts';
 	import { getDetectors } from '#lib/remote/detector.remote.ts';
 	import { alertsTo, type WithId } from '#lib/configuration.ts';
-	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { refresh } from '#lib/remote-calls.ts';
 	import type { Recipient } from '#lib/schema.ts';
 	import ConfirmRemove from './confirm-remove.svelte';
 	import TelegramConnection from './telegram-connection.svelte';
@@ -27,7 +28,8 @@
 		onSaved: (id: string) => void | Promise<void>;
 		onCancel: () => void;
 	} = $props();
-	const detectors = await getDetectors();
+	// One that only follows individuals has nothing to alert about.
+	const detectors = (await getDetectors()).filter(({ identity }) => !identity);
 	const recipients = await getRecipients();
 	let name = $state(untrack(() => initial?.name ?? 'My phone'));
 	let token = $state(untrack(() => initial?.token ?? ''));
@@ -37,14 +39,11 @@
 	const alerting = (recipient?: { id: string }) =>
 		detectors.filter((detector) => recipient && alertsTo(detector, recipient.id));
 	let selected = $state(
-		untrack(() => (!initial && detectors.length === 1 ? detectors : alerting(initial))).map(
-			({ id }) => id
-		)
+		untrack(() => (initial ? alerting(initial) : detectors)).map(({ id }) => id)
 	);
-	let pending = $state(false);
+	const saving = new Attempt();
 	let connecting = $state(false);
 	let received = $state(false);
-	let error = $state('');
 	const existing = $derived(
 		!initial ? recipients.find((known) => known.token === token && known.chat === chat) : undefined
 	);
@@ -55,13 +54,8 @@
 	const connectionUnchanged = $derived(initial && token === initial.token && chat === initial.chat);
 	const readyForDetectors = $derived(Boolean(connectionUnchanged || received));
 	const canSave = $derived(name.trim() && token && chat && (connectionUnchanged || received));
-	async function save(event: SubmitEvent) {
-		event.preventDefault();
-		// Enter in the token field submits before there is anything to save.
-		if (!canSave) return;
-		pending = true;
-		error = '';
-		try {
+	const save = () =>
+		saving.run(async () => {
 			if (inline && existing) {
 				await onSaved(existing.id);
 				return;
@@ -82,28 +76,23 @@
 			await refresh(getDetectors(), getRecipients());
 			if (!inline) toast.success('Alert settings saved.');
 			await onSaved(id);
-		} catch (cause) {
-			error = errorMessage(cause, 'Could not save alerts. Your choices are still here.');
-		} finally {
-			pending = false;
-		}
-	}
-	async function remove(id: string) {
-		pending = true;
-		error = '';
-		try {
+		}, 'Could not save alerts. Your choices are still here.');
+	const remove = (id: string) =>
+		saving.run(async () => {
 			await deleteRecipient(id);
 			await refresh(getDetectors(), getRecipients());
 			onCancel();
-		} catch (cause) {
-			error = errorMessage(cause, 'Could not remove this recipient.');
-		} finally {
-			pending = false;
-		}
-	}
+		}, 'Could not remove this recipient.');
 </script>
 
-<form class="flex flex-col gap-6" onsubmit={save}>
+<form
+	class="flex flex-col gap-6"
+	onsubmit={(event) => {
+		event.preventDefault();
+		// Enter in the token field submits before there is anything to save.
+		if (canSave) void save();
+	}}
+>
 	<div class={inline ? 'flex flex-col gap-5' : 'panel flex flex-col gap-5 p-5'}>
 		<TelegramConnection
 			{initial}
@@ -114,7 +103,7 @@
 				if (!initial) name = found;
 			}}
 			bind:busy={connecting}
-			disabled={pending}
+			disabled={saving.pending}
 		/>
 	</div>
 	{#if readyForDetectors}
@@ -128,7 +117,7 @@
 				<Input
 					id="notification-name"
 					bind:value={name}
-					disabled={pending}
+					disabled={saving.pending}
 					required
 					placeholder="Example: My phone"
 				/>
@@ -147,7 +136,7 @@
 							<Checkbox
 								id={`alerts-${id}`}
 								checked={selected.includes(id)}
-								disabled={pending}
+								disabled={saving.pending}
 								onCheckedChange={(enabled) =>
 									(selected = enabled
 										? [...selected, id]
@@ -171,26 +160,26 @@
 				<Field.Group class="max-w-md sm:flex-row">
 					<Field.Field>
 						<Field.Label for="quiet-start">Quiet from</Field.Label>
-						<Input id="quiet-start" type="time" bind:value={quietStart} disabled={pending} />
+						<Input id="quiet-start" type="time" bind:value={quietStart} disabled={saving.pending} />
 					</Field.Field>
 					<Field.Field>
 						<Field.Label for="quiet-end">Until</Field.Label>
-						<Input id="quiet-end" type="time" bind:value={quietEnd} disabled={pending} />
+						<Input id="quiet-end" type="time" bind:value={quietEnd} disabled={saving.pending} />
 					</Field.Field>
 				</Field.Group>
 			</Field.Set>
 		{/if}
 	{/if}
-	{#if error}
+	{#if saving.error}
 		<Alert.Root variant="destructive">
 			<Alert.Title>Alerts need attention</Alert.Title>
-			<Alert.Description>{error}</Alert.Description>
+			<Alert.Description>{saving.error}</Alert.Description>
 		</Alert.Root>
 	{/if}
 	<div class="flex flex-wrap gap-3">
 		{#if readyForDetectors}
-			<Button type="submit" disabled={pending || connecting || !canSave}>
-				{pending
+			<Button type="submit" disabled={saving.pending || connecting || !canSave}>
+				{saving.pending
 					? 'Saving…'
 					: initial
 						? 'Save changes'
@@ -199,7 +188,7 @@
 							: 'Save recipient'}
 			</Button>
 		{/if}
-		<Button onclick={onCancel} disabled={pending} variant="outline">Cancel</Button>
+		<Button onclick={onCancel} disabled={saving.pending} variant="outline">Cancel</Button>
 	</div>
 	{#if initial}
 		{const recipient = $derived(initial)}
@@ -209,7 +198,7 @@
 			description="Every detector will stop sending alerts to this recipient. Monitoring and saved recordings are kept. You can reconnect the recipient later."
 			keep="Keep recipient"
 			confirm="Remove recipient"
-			disabled={pending || connecting}
+			disabled={saving.pending || connecting}
 			onConfirm={() => remove(recipient.id)}
 		/>
 	{/if}

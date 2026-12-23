@@ -12,6 +12,7 @@
 	} from '#lib/remote/detections.remote.ts';
 	import { getIndividualKinds } from '#lib/remote/identities.remote.ts';
 	import { individualNameInput } from '#lib/individuals.ts';
+	import { wordsFor, wordsForAll } from '#lib/kinds.ts';
 	import { STAGES } from '#lib/schema.ts';
 	import {
 		categoryName,
@@ -22,6 +23,7 @@
 		type Detection
 	} from '#lib/detections.ts';
 	import type { ManualReview } from '#lib/generated/contract.ts';
+	import { errorMessage } from '#lib/remote-calls.ts';
 	import { resolve } from '$app/paths';
 	import { onMount, untrack } from 'svelte';
 	import ExportRecordings from '#lib/components/export-recordings.svelte';
@@ -62,13 +64,13 @@
 	const [types, recordingPresets, kinds] = $derived(
 		await Promise.all([getTypes(), getRecordingPresets(), getIndividualKinds()])
 	);
-	const followed = $derived(kinds.some(({ followed }) => followed));
+	const followed = $derived(kinds.filter(({ followed }) => followed));
 
 	let entries = $state<Detection[]>([]);
 	let isLoading = $state(true);
 	let hasMore = $state(true);
 	let nextOffset = $state(0);
-	let errorMessage = $state<string | null>(null);
+	let failure = $state<string | null>(null);
 	let requestVersion = 0;
 	let reviewVersion = 0;
 	let hasNewRecordings = $state(false);
@@ -130,7 +132,7 @@
 		const version = requestVersion;
 
 		isLoading = true;
-		errorMessage = null;
+		failure = null;
 
 		try {
 			const query = getDetectionPage({
@@ -152,9 +154,9 @@
 				: [...entries, ...result.items.filter((entry) => !current.has(detectionKey(entry)))];
 			nextOffset = result.nextOffset;
 			hasMore = result.hasMore;
-		} catch (error) {
+		} catch (cause) {
 			if (version === requestVersion) {
-				errorMessage = error instanceof Error ? error.message : 'Failed to load recordings.';
+				failure = errorMessage(cause, 'Failed to load recordings.');
 			}
 		} finally {
 			if (version === requestVersion) {
@@ -268,7 +270,7 @@
 			untrack(() => {
 				entries = [];
 				hasNewRecordings = false;
-				errorMessage = null;
+				failure = null;
 				isLoading = false;
 			});
 		} else untrack(() => void loadNextPage(true, filters));
@@ -304,15 +306,17 @@
 	{/if}
 
 	<div class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between">
-		{#if followed || types.length > 1 || (!identities && individual)}
+		{#if followed.length || types.length > 1 || (!identities && individual)}
 			<div class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center">
-				{#if followed || types.length > 1}
+				{#if followed.length || types.length > 1}
 					<FilterChips
 						label="Category"
 						value={identities ? IDENTITIES : type}
 						options={[
 							...types.map((value) => ({ value, label: categoryName(value) })),
-							...(followed ? [{ value: IDENTITIES, label: 'Identities' }] : [])
+							...(followed.length
+								? [{ value: IDENTITIES, label: wordsForAll(page.data.kinds, followed).title }]
+								: [])
 						]}
 						onChange={(value) =>
 							value === IDENTITIES
@@ -324,7 +328,9 @@
 					<FilterChips
 						label="Individual"
 						value={individual}
-						options={[{ value: individual, label: individual }]}
+						options={[
+							{ value: individual, label: wordsFor(page.data.kinds, kind).called(individual) }
+						]}
 						onChange={() => updateSearchParams(type, stage)}
 					/>
 				{/if}
@@ -368,7 +374,7 @@
 				</div>
 			{/each}
 		</div>
-	{:else if detectionsByDay.length === 0 && !errorMessage}
+	{:else if detectionsByDay.length === 0 && !failure}
 		<Empty.Root class="border border-dashed">
 			<Empty.Header>
 				<Empty.Media variant="icon"><Film aria-hidden="true" /></Empty.Media>
@@ -411,9 +417,9 @@
 		</div>
 	{/if}
 
-	{#if errorMessage}
+	{#if failure}
 		<div class="flex flex-wrap items-center gap-3">
-			<p class="text-sm font-medium text-danger-foreground">{errorMessage}</p>
+			<p class="text-sm font-medium text-danger-foreground">{failure}</p>
 			<Button type="button" size="sm" variant="outline" onclick={() => void loadNextPage()}>
 				Try again
 			</Button>

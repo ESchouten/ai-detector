@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { Cctv, Plus } from '@lucide/svelte';
 	import type { LiveIdentity } from '#lib/generated/contract.ts';
@@ -18,6 +17,7 @@
 	import { getCameras } from '#lib/remote/camera.remote.ts';
 	import { getDetectorPresets } from '#lib/remote/detector.remote.ts';
 	import { getBarnMaps, getIndividualKinds, getSeenAcross } from '#lib/remote/identities.remote.ts';
+	import { keepFresh } from '#lib/hooks/keep-fresh.ts';
 	import { useRuntimeStatus } from '#lib/hooks/runtime-status.svelte.ts';
 	import CameraHistory from './camera-history.svelte';
 	const cameras = $derived(await getCameras());
@@ -32,15 +32,9 @@
 	let view = $state<'live' | 'history'>('live');
 	// The individual whose pill was tapped, to say who it is.
 	let naming = $state<LiveIdentity | null>(null);
-	const SEEN_REFRESH = 5_000;
-	onMount(() => {
-		const timer = setInterval(() => {
-			if (view !== 'live' || naming || document.hidden) return;
-			for (const live of [getBarnMaps(), ...kinds.map(({ id }) => getSeenAcross(id))])
-				live.refresh().catch(() => undefined);
-		}, SEEN_REFRESH);
-		return () => clearInterval(timer);
-	});
+	keepFresh(5, () =>
+		view === 'live' && !naming ? [getBarnMaps(), ...kinds.map(({ id }) => getSeenAcross(id))] : []
+	);
 </script>
 
 <section class="page">

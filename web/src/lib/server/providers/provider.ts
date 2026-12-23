@@ -1,5 +1,5 @@
 import type { KnownIndividual, PlaceEvent } from '../../generated/contract.ts';
-import type { Known } from '../../facts.ts';
+import type { Fact } from '../../facts.ts';
 import type { ProviderPlace, ProviderProblem } from '../../individuals.ts';
 
 /** A place as its system tells of it. */
@@ -25,8 +25,8 @@ export interface Provider {
 	happened(signal: AbortSignal): Promise<PlaceEvent[]>;
 	/** Everyone it knows, with what each can be recognised by on itself. */
 	individuals(signal: AbortSignal): Promise<KnownIndividual[]>;
-	/** The facts that it knows of the one with this name, by the IDs that the kind gives them. */
-	facts(name: string): Promise<Known>;
+	/** What it knows of the one with this name, in the language to write in now, in order. */
+	facts(name: string): Promise<Fact[]>;
 }
 
 /** Why a system gave no answer. Its message goes into the log, so it quotes no address or token. */

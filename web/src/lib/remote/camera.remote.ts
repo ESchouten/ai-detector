@@ -9,14 +9,13 @@ import {
 	resolveCameraStream
 } from '#lib/server/cameras/index.ts';
 import { configuration } from '#lib/server/configuration/index.ts';
-import { configurationAction } from '#lib/server/configuration/request.ts';
 import { watchHistory } from '#lib/server/detector-service.ts';
 import { recordings } from '#lib/server/recordings.ts';
 
 export const discoverCameras = command(() => discover());
 
 export const getCameraConnection = command(cameraConnectionInput, (input) =>
-	configurationAction(() => resolveCameraStream(input))
+	resolveCameraStream(input)
 );
 
 /** The cameras, each with the detectors that watch it. */
@@ -29,18 +28,14 @@ export const getCameras = query(async () => {
 });
 
 /** Another address is saved only once it showed a picture. */
-export const saveCamera = command(cameraInput, ({ checkId, ...input }) =>
-	configurationAction(async () => {
-		const { cameras } = await configuration.read();
-		if (!input.id || cameras[input.id]?.source !== input.source)
-			cameraChecks.assert(checkId, input.source);
-		return configuration.saveCamera(input);
-	})
-);
+export const saveCamera = command(cameraInput, async ({ checkId, ...input }) => {
+	const { cameras } = await configuration.read();
+	if (!input.id || cameras[input.id]?.source !== input.source)
+		cameraChecks.assert(checkId, input.source);
+	return configuration.saveCamera(input);
+});
 
-export const removeCamera = command(v.string(), (id) =>
-	configurationAction(() => configuration.removeCamera(id))
-);
+export const removeCamera = command(v.string(), (id) => configuration.removeCamera(id));
 
 /** When each camera was watched and what it recorded, over the last hour, day or week. */
 export const getCameraHistory = query(v.picklist([1, 24, 168]), async (hours) => {

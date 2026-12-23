@@ -158,10 +158,6 @@ msgstr "Camera’s verbinden…"
 msgid "Preparing…"
 msgstr "Voorbereiden…"
 
-#: src/lib/remote/installation-import.remote.ts
-msgid "Open the localhost dashboard on the computer running AI Detector to import its files."
-msgstr "Open het dashboard via localhost op de computer waarop AI Detector draait om de bestanden te importeren."
-
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/remote/identities.remote.ts
@@ -171,6 +167,7 @@ msgstr "Camera"
 
 #: src/lib/remote/detector.remote.ts
 #: src/lib/remote/identities.remote.ts
+#: src/lib/remote/setup.remote.ts
 msgid "This preset is no longer available. Choose another preset."
 msgstr "Deze voorinstelling is niet meer beschikbaar. Kies een andere voorinstelling."
 
@@ -190,10 +187,6 @@ msgstr "Koppel dit apparaat eerst aan AI Detector."
 #: src/lib/server/archive.ts
 msgid "Invalid category."
 msgstr "Ongeldige categorie."
-
-#: src/lib/server/folder-picker.ts
-msgid "The folder chooser could not open. Use “Enter folder path” instead."
-msgstr "Het venster om een map te kiezen kon niet worden geopend. Gebruik in plaats daarvan “Mappad invoeren”."
 
 #: src/lib/server/device-access.ts
 msgid "This code has expired. Create a new code on a connected device."
@@ -331,10 +324,6 @@ msgstr "TensorRT kon niet worden voorbereid. PyTorch/CUDA wordt gebruikt. {0}"
 #: src/lib/server/nvidia-runtime.ts
 msgid "Could not save the TensorRT retry time: {0}"
 msgstr "Het tijdstip voor een nieuwe TensorRT-poging kon niet worden opgeslagen: {0}"
-
-#: src/lib/server/storage.ts
-msgid "The recordings changed. Check the number of recordings and confirm again."
-msgstr "De opnamen zijn gewijzigd. Controleer het aantal opnamen en bevestig opnieuw."
 
 #: src/lib/server/runtime-status.ts
 msgid "Telegram alert"
@@ -610,62 +599,8 @@ msgid "No previous valid settings are available."
 msgstr "Er zijn geen eerdere geldige instellingen beschikbaar."
 
 #: src/lib/server/configuration/store.ts
-msgid "This application already has a setup. Import into a new installation to avoid replacing your settings."
-msgstr "Deze applicatie is al ingesteld. Importeer in een nieuwe installatie, zodat je instellingen niet worden vervangen."
-
-#: src/lib/server/configuration/store.ts
 msgid "Settings changed since you opened the editor. Reload the saved settings before applying your changes."
 msgstr "De instellingen zijn gewijzigd sinds je de editor opende. Laad de opgeslagen instellingen opnieuw voordat je je wijzigingen toepast."
-
-#. 0: file.source
-#: src/lib/server/installation-import/files.ts
-msgid "Expected a file: {0}"
-msgstr "Bestand verwacht: {0}"
-
-#. 0: relative
-#. 0: next
-#: src/lib/server/installation-import/files.ts
-#: src/lib/server/installation-import/files.ts
-msgid "The old folder contains a symbolic link at {0}. Select a folder with the original files."
-msgstr "De oude map bevat een symbolische koppeling op {0}. Kies een map met de originele bestanden."
-
-#: src/lib/server/installation-import/files.ts
-msgid "There is not enough free space. Free some space or keep recordings in their current folder."
-msgstr "Er is te weinig vrije ruimte. Maak ruimte vrij of laat de opnamen in hun huidige map staan."
-
-#: src/lib/server/installation-import/files.ts
-msgid "The old installation changed during import. Stop the old detector and choose its folder again."
-msgstr "De oude installatie is tijdens het importeren gewijzigd. Stop de oude detector en kies de map opnieuw."
-
-#: src/lib/server/installation-import/files.ts
-msgid "An incomplete import file has changed. Choose the old folder again to restart the import."
-msgstr "Een onvolledig geïmporteerd bestand is gewijzigd. Kies de oude map opnieuw om het importeren opnieuw te starten."
-
-#: src/lib/server/installation-import/files.ts
-msgid "Choose the folder containing config.json, rather than the file itself."
-msgstr "Kies de map waarin config.json staat, niet het bestand zelf."
-
-#: src/lib/server/installation-import/files.ts
-msgid "Choose the old installation, outside the new application data folder."
-msgstr "Kies de oude installatie, buiten de gegevensmap van de nieuwe applicatie."
-
-#: src/lib/server/installation-import/configuration.ts
-msgid "Choose the old application folder containing config.json."
-msgstr "Kies de map van de oude applicatie waarin config.json staat."
-
-#. 0: value
-#: src/lib/server/installation-import/configuration.ts
-msgid "The model {0} is not in the old folder. Ultralytics will try to download it when monitoring starts."
-msgstr "Het model {0} staat niet in de oude map. Ultralytics probeert het te downloaden wanneer de bewaking start."
-
-#. 0: model ? 'model' \\: 'video'; 1: value
-#: src/lib/server/installation-import/configuration.ts
-msgid "A local {0} file is missing: {1}. Restore it before importing."
-msgstr "Een lokaal {0}-bestand ontbreekt: {1}. Zet het terug voordat je importeert."
-
-#: src/routes/(admin)/camera-checks/+server.ts
-msgid "Choose a camera stream before checking its picture."
-msgstr "Kies een camerastream voordat je het beeld controleert."
 
 #: src/lib/components/page-error.svelte
 #: src/routes/(admin)/[...catchall]/+page.ts
@@ -680,73 +615,15 @@ msgstr "Verbind deze computer met je lokale netwerk en probeer het opnieuw."
 msgid "Use another connected device to remove this browser."
 msgstr "Gebruik een ander gekoppeld apparaat om deze browser te verwijderen."
 
-#: src/lib/server/installation-import/service.ts
-msgid "An unfinished import is ready to resume."
-msgstr "Een onvoltooide import kan worden hervat."
-
-#: src/lib/server/installation-import/service.ts
-msgid "Finish the current import before leaving setup."
-msgstr "Rond de huidige import af voordat je het instellen verlaat."
-
-#: src/lib/server/installation-import/service.ts
-msgid "Finish the current import before choosing another folder."
-msgstr "Rond de huidige import af voordat je een andere map kiest."
-
-#: src/lib/server/installation-import/service.ts
-msgid "Choose the previous installation again."
-msgstr "Kies de vorige installatie opnieuw."
-
-#: src/lib/server/installation-import/service.ts
-msgid "Resume with the same recording option, or choose the folder again."
-msgstr "Ga verder met dezelfde keuze voor opnamen, of kies de map opnieuw."
-
-#: src/lib/server/installation-import/service.ts
-msgid "This application already has a setup. Import is available before adding cameras or detectors."
-msgstr "Deze applicatie is al ingesteld. Importeren kan alleen voordat je camera’s of detectoren toevoegt."
-
-#. 0: folder
-#: src/lib/server/installation-import/service.ts
-msgid "The new application already has a {0} folder. Import will not overwrite existing data."
-msgstr "De nieuwe applicatie heeft al een map {0}. Importeren overschrijft geen bestaande gegevens."
-
-#: src/lib/server/installation-import/service.ts
-msgid "Saving your setup…"
-msgstr "Je instellingen opslaan…"
-
-#: src/lib/server/installation-import/service.ts
-msgid "An imported folder is missing. Restore the drive before resuming the import."
-msgstr "Een geïmporteerde map ontbreekt. Sluit de schijf weer aan voordat je de import hervat."
-
-#: src/lib/server/installation-import/service.ts
-msgid "The old folder or a file could not be found. Connect the drive and choose the folder again."
-msgstr "De oude map of een bestand is niet gevonden. Sluit de schijf aan en kies de map opnieuw."
-
-#: src/lib/server/installation-import/service.ts
-msgid "There is not enough free space. Free some space and resume the import."
-msgstr "Er is te weinig vrije ruimte. Maak ruimte vrij en hervat de import."
-
-#: src/lib/server/installation-import/service.ts
-msgid "AI Detector cannot access this folder. Check its permissions and try again."
-msgstr "AI Detector heeft geen toegang tot deze map. Controleer de rechten en probeer het opnieuw."
-
-#: src/lib/server/installation-import/service.ts
-msgid "The import could not finish. Your original files are unchanged. Check the drive and try again."
-msgstr "De import kon niet worden afgerond. Je originele bestanden zijn niet gewijzigd. Controleer de schijf en probeer het opnieuw."
-
-#: src/routes/(admin)/storage/+page.server.ts
-#: src/routes/(admin)/storage/+page.server.ts
+#: src/lib/remote/storage.remote.ts
 msgid "Choose a valid date, today or earlier."
 msgstr "Kies een geldige datum, vandaag of eerder."
 
-#: src/routes/(admin)/storage/+page.server.ts
+#: src/routes/(admin)/storage/+page.svelte
 msgid "Recordings could not be removed."
 msgstr "De opnamen konden niet worden verwijderd."
 
-#: src/routes/(admin)/storage/+page.server.ts
-msgid "Prepared models and unused model downloads removed. Current source models were kept."
-msgstr "Voorbereide modellen en ongebruikte modeldownloads zijn verwijderd. De huidige bronmodellen zijn bewaard."
-
-#: src/routes/(admin)/storage/+page.server.ts
+#: src/routes/(admin)/storage/+page.svelte
 msgid "The cache could not be cleared."
 msgstr "De cache kon niet worden geleegd."
 
@@ -765,10 +642,6 @@ msgstr "Instellingen herstellen · AI Detector"
 #: src/routes/recovery/+page.svelte
 msgid "Recover settings"
 msgstr "Instellingen herstellen"
-
-#: src/routes/recovery/+page.svelte
-msgid "Restore the last settings AI Detector could read. The current files are kept as copies for troubleshooting. Recordings are kept."
-msgstr "Herstel de laatste instellingen die AI Detector kon lezen. De huidige bestanden worden als kopie bewaard om problemen te kunnen onderzoeken. Opnamen blijven bewaard."
 
 #: src/routes/recovery/+page.svelte
 msgid "Recovery did not finish"
@@ -889,8 +762,7 @@ msgstr "Verbonden"
 msgid "Added"
 msgstr "Toegevoegd"
 
-#: src/lib/components/camera-add.svelte
-#: src/lib/components/camera-settings.svelte
+#: src/lib/components/camera-discovery.svelte
 msgid "Camera search failed. Check the network and try again."
 msgstr "Het zoeken naar camera’s is mislukt. Controleer het netwerk en probeer het opnieuw."
 
@@ -906,28 +778,25 @@ msgstr "Dit beeld kon niet worden gecontroleerd. Probeer het opnieuw."
 msgid "Could not add this camera. Try again."
 msgstr "Deze camera kon niet worden toegevoegd. Probeer het opnieuw."
 
-#: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-discovery.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Searching…"
 msgstr "Zoeken…"
 
-#: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-discovery.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Search again"
 msgstr "Opnieuw zoeken"
 
-#: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-discovery.svelte
 msgid "Cameras on your network"
 msgstr "Camera’s in je netwerk"
 
-#: src/lib/components/camera-add.svelte
+#: src/lib/components/camera-discovery.svelte
 msgid "Looking for cameras…"
 msgstr "Camera’s zoeken…"
 
-#: src/lib/components/camera-add.svelte
+#: src/lib/components/camera-discovery.svelte
 msgid "Already added"
 msgstr "Al toegevoegd"
 
@@ -951,7 +820,7 @@ msgid "Try again"
 msgstr "Opnieuw proberen"
 
 #: src/lib/components/camera-add.svelte
-#: src/lib/components/camera-discovery.svelte
+#: src/lib/components/camera-settings.svelte
 msgid "Enter a stream URL instead"
 msgstr "In plaats daarvan een stream-URL invullen"
 
@@ -1067,11 +936,7 @@ msgstr "Nog een verbinding toevoegen"
 msgid "Let AI look at each clip before an alert is sent, to filter out false alarms. The preset supplies the question."
 msgstr "Laat AI elke clip bekijken voordat er een melding wordt verstuurd, om valse alarmen eruit te halen. De voorinstelling levert de vraag."
 
-#: src/lib/components/camera-discovery.svelte
-msgid "Discovered cameras"
-msgstr "Gevonden camera’s"
-
-#: src/lib/components/camera-discovery.svelte
+#: src/lib/components/camera-settings.svelte
 msgid "Choose from the list instead"
 msgstr "Toch uit de lijst kiezen"
 
@@ -1139,6 +1004,7 @@ msgstr "Huidige verbinding behouden"
 #: src/lib/components/live-naming.svelte
 #: src/lib/components/notification-editor.svelte
 #: src/lib/components/phone-alarm-editor.svelte
+#: src/lib/components/setup-detection.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
@@ -1284,11 +1150,14 @@ msgid "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 msgstr "Een detector bewaakt camera’s die je hebt verbonden. <0><0/>Camera’s toevoegen</0>"
 
 #: src/lib/components/detector-editor.svelte
+#: src/lib/components/setup-finish.svelte
 msgid "Connect another phone or group"
 msgstr "Nog een telefoon of groep koppelen"
 
 #: src/lib/components/detector-editor.svelte
 #: src/lib/components/detector-editor.svelte
+#: src/lib/components/setup-finish.svelte
+#: src/lib/components/setup-finish.svelte
 #: src/lib/components/telegram-connection.svelte
 msgid "Connect Telegram"
 msgstr "Telegram koppelen"
@@ -1325,129 +1194,6 @@ msgstr "Openen op een telefoon of andere computer"
 #: src/lib/components/guided-header.svelte
 msgid "Logs and diagnostics"
 msgstr "Logboek en diagnosegegevens"
-
-#: src/lib/components/import-installation.svelte
-msgid "Could not read the import progress. Reopen setup to try again."
-msgstr "De voortgang van de import kon niet worden gelezen. Open het instellen opnieuw om het nog eens te proberen."
-
-#: src/lib/components/import-installation.svelte
-msgid "Import could not finish. Try again."
-msgstr "De import kon niet worden afgerond. Probeer het opnieuw."
-
-#: src/lib/components/import-installation.svelte
-msgid "Reconnecting to the import…"
-msgstr "Opnieuw verbinden met de import…"
-
-#: src/lib/components/import-installation.svelte
-msgid "Moving from an earlier AI Detector?"
-msgstr "Stap je over van een eerdere AI Detector?"
-
-#: src/lib/components/import-installation.svelte
-msgid "Bring its cameras, detectors, alerts and recordings along."
-msgstr "Neem de camera’s, detectoren, meldingen en opnamen mee."
-
-#: src/lib/components/import-installation.svelte
-msgid "Use existing setup"
-msgstr "Bestaande installatie gebruiken"
-
-#: src/lib/components/import-installation.svelte
-msgid "Import previous installation"
-msgstr "Vorige installatie importeren"
-
-#: src/lib/components/import-installation.svelte
-msgid "Use your existing setup"
-msgstr "Gebruik je bestaande installatie"
-
-#: src/lib/components/import-installation.svelte
-msgid "Bring your cameras, detectors, alerts and recordings from your previous AI Detector folder."
-msgstr "Neem je camera’s, detectoren, meldingen en opnamen mee uit de map van je vorige AI Detector."
-
-#: src/lib/components/import-installation.svelte
-msgid "Open the localhost dashboard on the computer running AI Detector to choose its old folder."
-msgstr "Open het dashboard via localhost op de computer waarop AI Detector draait om de oude map te kiezen."
-
-#: src/lib/components/import-installation.svelte
-msgid "<0/>Choose old folder"
-msgstr "<0/>Oude map kiezen"
-
-#: src/lib/components/import-installation.svelte
-msgid "Enter folder path"
-msgstr "Mappad invoeren"
-
-#: src/lib/components/import-installation.svelte
-msgid "Choose the folder containing your old config.json, usually next to the old application."
-msgstr "Kies de map waarin je oude config.json staat, meestal naast de oude applicatie."
-
-#. 0: summary.source
-#: src/lib/components/import-installation.svelte
-msgid "From: {0}"
-msgstr "Van: {0}"
-
-#. 0: summary.destination
-#: src/lib/components/import-installation.svelte
-msgid "To: {0}"
-msgstr "Naar: {0}"
-
-#: src/lib/components/import-installation.svelte
-msgid "Copying your files…"
-msgstr "Je bestanden kopiëren…"
-
-#: src/lib/components/import-installation.svelte
-msgid "Import progress"
-msgstr "Voortgang van de import"
-
-#: src/lib/components/import-installation.svelte
-msgid "Keep AI Detector open. You can close this browser tab."
-msgstr "Laat AI Detector open. Je kunt dit browsertabblad sluiten."
-
-#: src/lib/components/import-installation.svelte
-msgid "<0/>Keep recordings in their current folder"
-msgstr "<0/>Opnamen in hun huidige map laten staan"
-
-#. 0: dataSize(summary.recordingBytes)
-#: src/lib/components/import-installation.svelte
-msgid "Saves {0} of copying. Keep the old folder and drive connected; new recordings will also be saved there."
-msgstr "Bespaart {0} aan kopiëren. Houd de oude map en schijf aangesloten; nieuwe opnamen worden daar ook opgeslagen."
-
-#: src/lib/components/import-installation.svelte
-msgid "Recording storage"
-msgstr "Opslag van opnamen"
-
-#: src/lib/components/import-installation.svelte
-msgid "Resume import"
-msgstr "Import hervatten"
-
-#: src/lib/components/import-installation.svelte
-msgid "Import and review setup"
-msgstr "Importeren en instellingen controleren"
-
-#: src/lib/components/import-installation.svelte
-msgid "Choose another folder"
-msgstr "Andere map kiezen"
-
-#: src/lib/components/import-installation.svelte
-msgid "Your original files will stay in place. Monitoring starts when you’re ready in the final setup step."
-msgstr "Je originele bestanden blijven op hun plek. De bewaking start wanneer je er klaar voor bent, in de laatste stap van het instellen."
-
-#: src/lib/components/import-installation.svelte
-msgid "<0/>I’ve closed the previous AI Detector"
-msgstr "<0/>Ik heb de vorige AI Detector afgesloten"
-
-#: src/lib/components/import-installation.svelte
-msgid "Old application folder"
-msgstr "Map van de oude applicatie"
-
-#: src/lib/components/import-installation.svelte
-msgid "Find existing setup"
-msgstr "Bestaande installatie zoeken"
-
-#: src/lib/components/import-installation.svelte
-msgid "Cancel import"
-msgstr "Import annuleren"
-
-#: src/lib/components/import-installation.svelte
-msgid "Back"
-msgstr "Terug"
 
 #: src/lib/components/heartbeat-settings.svelte
 msgid "Heartbeat saved."
@@ -1702,13 +1448,8 @@ msgid "Show {0}"
 msgstr "{0} tonen"
 
 #: src/routes/(admin)/settings/+page.svelte
-#: src/routes/(admin)/settings/+page.svelte
 msgid "Back up settings"
 msgstr "Back-up van instellingen maken"
-
-#: src/routes/(admin)/settings/+page.svelte
-msgid "Save your cameras, detectors and alert settings in one ZIP."
-msgstr "Bewaar je camera’s, detectoren en instellingen voor meldingen in één ZIP-bestand."
 
 #: src/routes/(admin)/settings/+page.svelte
 msgid "<0/>Download backup"
@@ -1717,10 +1458,6 @@ msgstr "<0/>Back-up downloaden"
 #: src/routes/(admin)/settings/+page.svelte
 msgid "Includes saved passwords and tokens. Keep this backup private."
 msgstr "Bevat opgeslagen wachtwoorden en tokens. Houd deze back-up privé."
-
-#: src/routes/(admin)/settings/+page.svelte
-msgid "Recordings and model files are not included. To restore, extract the ZIP and choose Use existing setup in a new installation."
-msgstr "Opnamen en modelbestanden zitten er niet in. Om terug te zetten: pak het ZIP-bestand uit en kies Bestaande installatie gebruiken in een nieuwe installatie."
 
 #: src/routes/(admin)/settings/+page.svelte
 msgid "<0/>Back up"
@@ -1791,14 +1528,7 @@ msgstr "De bewaking kon niet worden gepauzeerd. Probeer het opnieuw."
 msgid "Connection to the app was lost. Reconnecting…"
 msgstr "De verbinding met de app is verbroken. Opnieuw verbinden…"
 
-#: src/lib/components/setup-finish.svelte
-msgid "No phone alerts. Recordings still appear in this app."
-msgstr "Geen meldingen op je telefoon. Opnamen verschijnen wel in deze app."
-
-#: src/lib/components/setup-finish.svelte
-msgid "Add phone alerts"
-msgstr "Meldingen op je telefoon toevoegen"
-
+#: src/lib/components/setup-detection.svelte
 #: src/lib/components/setup-finish.svelte
 msgid "Setup needs attention"
 msgstr "Het instellen heeft aandacht nodig"
@@ -1818,18 +1548,6 @@ msgstr "Bewaking starten…"
 #: src/lib/components/telegram-connection.svelte
 msgid "Open Telegram"
 msgstr "Telegram openen"
-
-#: src/lib/components/telegram-connection.svelte
-msgid "Choose your recipient below."
-msgstr "Kies hieronder je ontvanger."
-
-#: src/lib/components/telegram-connection.svelte
-msgid "Send a message to your bot, then try again. In a group, mention the bot in your message."
-msgstr "Stuur een bericht naar je bot en probeer het opnieuw. Noem in een groep de bot in je bericht."
-
-#: src/lib/components/telegram-connection.svelte
-msgid "Could not find Telegram chats."
-msgstr "Er zijn geen Telegram-chats gevonden."
 
 #: src/lib/components/telegram-connection.svelte
 msgid "The test could not be sent. Check your bot and recipient."
@@ -1903,29 +1621,12 @@ msgid "A channel"
 msgstr "Een kanaal"
 
 #: src/lib/components/telegram-connection.svelte
-#: src/lib/components/telegram-connection.svelte
 msgid "Send alerts to"
 msgstr "Meldingen sturen naar"
 
 #: src/lib/components/telegram-connection.svelte
-msgid "Finding chats…"
-msgstr "Chats zoeken…"
-
-#: src/lib/components/telegram-connection.svelte
-msgid "Find chats"
-msgstr "Chats zoeken"
-
-#: src/lib/components/telegram-connection.svelte
-msgid "Choose a recipient"
-msgstr "Kies een ontvanger"
-
-#: src/lib/components/telegram-connection.svelte
 msgid "Telegram chat ID"
 msgstr "Telegram-chat-ID"
-
-#: src/lib/components/telegram-connection.svelte
-msgid "For a group, add your bot and send a message mentioning it. Find the chat below, or enter its chat ID."
-msgstr "Voor een groep: voeg je bot toe en stuur een bericht waarin je hem noemt. Zoek de chat hieronder of vul de chat-ID in."
 
 #: src/lib/components/telegram-connection.svelte
 msgid "Checking your bot…"
@@ -2007,6 +1708,7 @@ msgstr "De instellingen konden niet worden geladen."
 msgid "Settings saved."
 msgstr "Instellingen opgeslagen."
 
+#: src/lib/components/setup-detection.svelte
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/identities/identity-provider.svelte
 #: src/routes/(admin)/identities/name-readers.svelte
@@ -2213,10 +1915,6 @@ msgid "Automatic follows this device."
 msgstr "Automatisch volgt de instelling van dit apparaat."
 
 #: src/routes/(admin)/settings/+page.svelte
-msgid "Download cameras, detectors and alert settings to keep them safe."
-msgstr "Download camera’s, detectoren en instellingen voor meldingen om ze veilig te bewaren."
-
-#: src/routes/(admin)/settings/+page.svelte
 msgid "This installation"
 msgstr "Deze installatie"
 
@@ -2245,6 +1943,7 @@ msgstr "AI Detector versie {0}"
 msgid "Whether your cameras are being watched right now, and what needs attention if they are not."
 msgstr "Of je camera’s op dit moment worden bewaakt, en wat aandacht nodig heeft als dat niet zo is."
 
+#: src/lib/components/setup-detection.svelte
 #: src/routes/(admin)/detectors/+page.svelte
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/status/+page.svelte
@@ -2310,18 +2009,9 @@ msgid "Choose what to detect"
 msgstr "Kies wat je wilt detecteren"
 
 #: src/routes/(admin)/setup/+page.svelte
-msgid "Pick a preset and the cameras it should watch. You can add more detectors later."
-msgstr "Kies een voorinstelling en de camera’s die erbij horen. Je kunt later meer detectoren toevoegen."
-
-#: src/routes/(admin)/setup/+page.svelte
 msgid "Set up · AI Detector"
 msgstr "Instellen · AI Detector"
 
-#: src/routes/(admin)/setup/+page.svelte
-msgid "Your existing setup is here to review. Previous recordings are in Recordings. Monitoring is stopped until you start it in the last step."
-msgstr "Je bestaande installatie staat hier om te controleren. Eerdere opnamen staan in Opnamen. De bewaking staat stil totdat je haar in de laatste stap start."
-
-#: src/routes/(admin)/setup/+page.svelte
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Continue<0/>"
 msgstr "Verder<0/>"
@@ -2330,25 +2020,18 @@ msgstr "Verder<0/>"
 msgid "<0/>Add more cameras"
 msgstr "<0/>Meer camera’s toevoegen"
 
-#: src/routes/(admin)/setup/+page.svelte
-msgid "Skip — use the cameras for live viewing only"
-msgstr "Overslaan — de camera’s alleen voor livebeeld gebruiken"
-
 #. 0: name
 #. 0: name
+#: src/lib/components/setup-detection.svelte
 #: src/routes/(admin)/detectors/+page.svelte
-#: src/routes/(admin)/setup/+page.svelte
 msgid "Edit {0}"
 msgstr "{0} bewerken"
 
-#: src/routes/(admin)/setup/+page.svelte
+#: src/lib/components/setup-detection.svelte
 msgid "Edit"
 msgstr "Bewerken"
 
-#: src/routes/(admin)/setup/+page.svelte
-msgid "<0/>Add another detector"
-msgstr "<0/>Nog een detector toevoegen"
-
+#: src/lib/components/setup-finish.svelte
 #: src/lib/navigation.ts
 #: src/routes/(admin)/notifications/+page.svelte
 #: src/routes/(admin)/notifications/add/+page.svelte
@@ -2384,7 +2067,6 @@ msgid "Review removed"
 msgstr "Beoordeling verwijderd"
 
 #: src/lib/components/review-buttons.svelte
-#: src/routes/(admin)/storage/+page.svelte
 msgid "Review"
 msgstr "Beoordelen"
 
@@ -2561,12 +2243,12 @@ msgstr "Opslag"
 msgid "Recordings are kept until you remove them. Nothing is deleted automatically."
 msgstr "Opnamen blijven bewaard totdat je ze verwijdert. Er wordt niets automatisch verwijderd."
 
-#. 0: dataSize(data.space.available)
+#. 0: dataSize(space.available)
 #: src/routes/(admin)/storage/+page.svelte
 msgid "{0} free"
 msgstr "{0} vrij"
 
-#. 0: dataSize(used); 1: dataSize(data.space.total)
+#. 0: dataSize(used); 1: dataSize(space.total)
 #: src/routes/(admin)/storage/+page.svelte
 msgid "{0} used of {1}"
 msgstr "{0} gebruikt van {1}"
@@ -2588,20 +2270,12 @@ msgid "Remove old recordings"
 msgstr "Oude opnamen verwijderen"
 
 #: src/routes/(admin)/storage/+page.svelte
-msgid "Choose a date to see how many recordings would be removed. Export the ones you want to keep first from <0>Recordings</0>."
-msgstr "Kies een datum om te zien hoeveel opnamen er zouden worden verwijderd. Exporteer eerst de opnamen die je wilt bewaren via <0>Opnamen</0>."
-
-#: src/routes/(admin)/storage/+page.svelte
 msgid "Recordings before"
 msgstr "Opnamen van vóór"
 
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Removing them cannot be undone. Settings and newer recordings are kept."
 msgstr "Verwijderen kan niet ongedaan worden gemaakt. Instellingen en nieuwere opnamen blijven bewaard."
-
-#: src/routes/(admin)/storage/+page.svelte
-msgid "There is nothing to remove before this date."
-msgstr "Er is niets om te verwijderen van vóór deze datum."
 
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Model cache"
@@ -2808,7 +2482,7 @@ msgid_plural "Watching # cameras."
 msgstr[0] "# camera bewaakt."
 msgstr[1] "# camera’s bewaakt."
 
-#: src/routes/(admin)/storage/+page.server.ts
+#: src/routes/(admin)/storage/+page.svelte
 msgid "Removed # recording."
 msgid_plural "Removed # recordings."
 msgstr[0] "# opname verwijderd."
@@ -2848,24 +2522,17 @@ msgid "Language"
 msgstr "Taal"
 
 #: src/lib/cameras.ts
-#: src/lib/components/import-installation.svelte
 msgid "# camera"
 msgid_plural "# cameras"
 msgstr[0] "# camera"
 msgstr[1] "# camera’s"
 
-#. 0: calendarDate(form.before); 0: calendarDate(form.before)
+#. 0: calendarDate(before); 0: calendarDate(before)
 #: src/routes/(admin)/storage/+page.svelte
 msgid "# recording before {0}"
 msgid_plural "# recordings before {0}"
 msgstr[0] "# opname van vóór {0}"
 msgstr[1] "# opnamen van vóór {0}"
-
-#: src/routes/(admin)/storage/+page.svelte
-msgid "Remove # recording"
-msgid_plural "Remove # recordings"
-msgstr[0] "# opname verwijderen"
-msgstr[1] "# opnamen verwijderen"
 
 #: src/routes/(admin)/settings/+page.svelte
 msgid "Used on every device and for replies in Telegram."
@@ -2968,10 +2635,6 @@ msgstr "Mijn Telegram-groep"
 msgid "My Telegram channel"
 msgstr "Mijn Telegram-kanaal"
 
-#: src/lib/server/folder-picker.ts
-msgid "Choose your previous AI Detector folder"
-msgstr "Kies de map van je vorige AI Detector"
-
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-settings.svelte
 msgid "Example: Calving pen"
@@ -2980,18 +2643,6 @@ msgstr "Voorbeeld: Afkalfstal"
 #: src/lib/components/detector-editor.svelte
 msgid "Example: Calving pen watch"
 msgstr "Voorbeeld: Bewaking afkalfstal"
-
-#: src/lib/components/import-installation.svelte
-msgid "# detector"
-msgid_plural "# detectors"
-msgstr[0] "# detector"
-msgstr[1] "# detectoren"
-
-#: src/lib/components/import-installation.svelte
-msgid "# recording"
-msgid_plural "# recordings"
-msgstr[0] "# opname"
-msgstr[1] "# opnamen"
 
 #: src/lib/components/heartbeat-settings.svelte
 msgid "Calling the saved address"
@@ -3225,40 +2876,6 @@ msgstr "Komt er voor deze voorinstelling een nieuwer model uit, dan neemt deze d
 msgid "A recording could not be saved. Check free disk space and the storage folder."
 msgstr "Een opname kon niet worden opgeslagen. Controleer de vrije ruimte op de schijf en de opslagmap."
 
-#: src/lib/server/settings-backup.ts
-msgid ""
-"AI Detector settings backup\n"
-"\n"
-"Includes cameras, detectors and alert settings, including saved passwords and\n"
-"tokens. Keep this ZIP private.\n"
-"\n"
-"To restore into a new installation, extract the ZIP, open Settings, choose\n"
-"Use existing setup and select the extracted folder. Review the imported setup\n"
-"before starting monitoring. Existing setups are never overwritten by import.\n"
-"\n"
-"Recordings, downloaded models, local video sources, custom preset files,\n"
-"computer startup preferences and connected-device access are not included.\n"
-"Keep any local model or video files referenced by config.json alongside this\n"
-"backup, at their original relative paths, or update those paths before\n"
-"importing on another computer.\n"
-""
-msgstr ""
-"Back-up van de instellingen van AI Detector\n"
-"\n"
-"Bevat camera’s, detectoren en instellingen voor meldingen, inclusief opgeslagen wachtwoorden en\n"
-"tokens. Houd dit ZIP-bestand privé.\n"
-"\n"
-"Om terug te zetten in een nieuwe installatie: pak het ZIP-bestand uit, open Instellingen, kies\n"
-"Bestaande installatie gebruiken en selecteer de uitgepakte map. Controleer de geïmporteerde instellingen\n"
-"voordat je de bewaking start. Bestaande installaties worden bij het importeren nooit overschreven.\n"
-"\n"
-"Opnamen, gedownloade modellen, lokale videobronnen, eigen voorinstellingen,\n"
-"opstartvoorkeuren van de computer en toegang van gekoppelde apparaten zitten er niet in.\n"
-"Bewaar lokale model- of videobestanden waarnaar config.json verwijst bij deze back-up,\n"
-"op hun oorspronkelijke relatieve paden, of pas die paden aan voordat je op een andere\n"
-"computer importeert.\n"
-""
-
 #. 0: amount
 #: src/lib/format.ts
 msgid "{0} MB"
@@ -3443,9 +3060,6 @@ msgstr "Lijkt het meest op"
 msgid "Name or number"
 msgstr "Naam of nummer"
 
-#: src/lib/navigation.ts
-#: src/routes/(admin)/detections/+page.svelte
-#: src/routes/(admin)/detections/named-identities.svelte
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -3455,14 +3069,8 @@ msgstr "Identiteiten"
 
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
-#: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/named-identities.svelte
 msgid "No identities named yet."
 msgstr "Nog geen identiteiten benoemd."
-
-#: src/routes/(admin)/identities/named-identities.svelte
-msgid "Named identities"
-msgstr "Benoemde identiteiten"
 
 #. 0: detectionBoxLabel(box)
 #. 0: detectionBoxLabel(box)
@@ -3651,6 +3259,8 @@ msgid "<0/>Connect ntfy"
 msgstr "<0/>ntfy koppelen"
 
 #: src/lib/components/detector-editor.svelte
+#: src/lib/components/setup-finish.svelte
+#: src/lib/components/setup-finish.svelte
 #: src/routes/(admin)/notifications/+page.svelte
 msgid "Connect ntfy"
 msgstr "ntfy koppelen"
@@ -3684,6 +3294,7 @@ msgstr "Laat je telefoon hard afgaan via de gratis ntfy-app, ook ’s nachts, me
 msgid "Choose how you hear about what a detector sees: a message with the footage, a loud alarm on your phone, or both."
 msgstr "Kies hoe je hoort wat een detector ziet: een bericht met de beelden, een hard alarm op je telefoon, of allebei."
 
+#: src/lib/components/setup-finish.svelte
 #: src/routes/(admin)/notifications/+page.svelte
 msgid "Messages"
 msgstr "Berichten"
@@ -3692,6 +3303,7 @@ msgstr "Berichten"
 msgid "Through Telegram, the footage goes to these people. They can confirm it or mark it as a false alarm right there."
 msgstr "Via Telegram gaan de beelden naar deze mensen. Ze kunnen het daar meteen bevestigen of als vals alarm markeren."
 
+#: src/lib/components/setup-finish.svelte
 #: src/routes/(admin)/notifications/+page.svelte
 msgid "Alarm"
 msgstr "Alarm"
@@ -3807,8 +3419,8 @@ msgid_plural "# days"
 msgstr[0] "# dag"
 msgstr[1] "# dagen"
 
-#. 0: guess
-#: src/lib/components/live-naming.svelte
+#. 0: called(one, name)
+#: src/lib/kinds.ts
 msgid "Is this {0}?"
 msgstr "Is dit {0}?"
 
@@ -3924,10 +3536,6 @@ msgid "No camera follows them yet."
 msgstr "Nog geen camera volgt ze."
 
 #: src/routes/(admin)/identities/kind-identities.svelte
-msgid "Nobody has a name yet. Connect an identity provider below, or tap one in the live picture."
-msgstr "Nog niemand heeft een naam. Koppel hieronder een identiteitsprovider, of tik er een aan in het livebeeld."
-
-#: src/routes/(admin)/identities/kind-identities.svelte
 msgid "The identity provider does not answer, so its places name nobody."
 msgstr "De identiteitsprovider antwoordt niet, dus zijn plekken geven niemand een naam."
 
@@ -3948,7 +3556,7 @@ msgstr "Laatst hier: {0}, {1}"
 msgid "Has identified nobody yet."
 msgstr "Hier is nog niemand gemeld."
 
-#: src/lib/remote/identities.remote.ts
+#: src/lib/server/configuration/presets.ts
 msgid "The models of this preset cannot be downloaded now. Try again later."
 msgstr "De modellen van deze voorinstelling kunnen nu niet worden gedownload. Probeer het later opnieuw."
 
@@ -3981,10 +3589,6 @@ msgstr "Aan. Nieuwere instellingen van deze voorinstelling worden vanzelf overge
 msgid "<0/> Follows individuals for identities"
 msgstr "<0/> Volgt individuen voor identiteiten"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it."
-msgstr "Een individu dat een camera volgt krijgt een naam of nummer, van jou of van een identiteitsprovider, en zijn foto’s worden daaronder bewaard."
-
 #: src/lib/server/configuration/detectors.ts
 msgid "Identities follow individuals with this detector. Change it under Identities."
 msgstr "Identiteiten volgen de individuen met deze detector. Wijzig hem onder Identiteiten."
@@ -3996,11 +3600,6 @@ msgstr "<0/>Wijzigen"
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Identities are off"
 msgstr "Identiteiten staan uit"
-
-#: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
-msgid "Turn on identities"
-msgstr "Identiteiten aanzetten"
 
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Change identities"
@@ -4172,10 +3771,6 @@ msgstr "Opnieuw zoeken"
 msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
 msgstr "Een identiteit met namen van minder dan drie dagen wordt minder vaak herkend en kan de naam krijgen van een die erop lijkt. Tik die aan in het livebeeld of in een opname."
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise."
-msgstr "Geef een individu een naam of nummer via het livebeeld, een opname of een identiteitsprovider; meldingen noemen daarna de herkende identiteiten."
-
 #: src/routes/(admin)/identities/named-identities.svelte
 msgid "Rename…"
 msgstr "Hernoemen…"
@@ -4239,10 +3834,6 @@ msgstr "Benoemde waarnemingen blijven staan tot je ze verwijdert bij <0>Identite
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Checking identity storage…"
 msgstr "Opslag voor identiteiten controleren…"
-
-#: src/routes/(admin)/identities/kind-identities.svelte
-msgid "Nobody has a name yet. Tap one in the live picture."
-msgstr "Nog niemand heeft een naam. Tik er een aan in het livebeeld."
 
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
@@ -4381,18 +3972,10 @@ msgstr "Geef elke camera een naam die je herkent."
 msgid "Rings the phone alarm"
 msgstr "Laat het telefoonalarm afgaan"
 
-#: src/routes/recovery/+page.svelte
-msgid "No valid recovery snapshot is available. Restore config.json from your settings backup, or ask for help using the diagnostics download."
-msgstr "Er is geen geldige herstelkopie beschikbaar. Zet config.json terug vanuit je back-up van de instellingen, of vraag hulp met de download van de diagnosegegevens."
-
 #. 0: check.name
 #: src/routes/(admin)/detectors/+page.svelte
 msgid "<0/> Checked by {0}"
 msgstr "<0/> Gecontroleerd door {0}"
-
-#: src/routes/(admin)/setup/+page.svelte
-msgid "Monitoring keeps running in the background, also when this page is closed."
-msgstr "De bewaking blijft op de achtergrond lopen, ook als deze pagina gesloten is."
 
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset is for one kind of individual."
@@ -4401,74 +3984,6 @@ msgstr "Een voorinstelling voor identiteiten is voor één soort individu."
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Kind"
 msgstr "Soort"
-
-#: src/lib/kinds/cow.ts
-msgid "Name"
-msgstr "Naam"
-
-#: src/lib/kinds/cow.ts
-msgid "Group"
-msgstr "Groep"
-
-#: src/lib/kinds/cow.ts
-msgid "Lactation number"
-msgstr "Lactatienummer"
-
-#: src/lib/kinds/cow.ts
-msgid "Last calving"
-msgstr "Laatst gekalfd"
-
-#: src/lib/kinds/cow.ts
-msgid "Since calving"
-msgstr "Sinds afkalven"
-
-#: src/lib/kinds/cow.ts
-msgid "Fertility"
-msgstr "Vruchtbaarheid"
-
-#: src/lib/kinds/cow.ts
-msgid "Not pregnant"
-msgstr "Niet drachtig"
-
-#: src/lib/kinds/cow.ts
-msgid "Inseminated"
-msgstr "Geïnsemineerd"
-
-#: src/lib/kinds/cow.ts
-msgid "Pregnant"
-msgstr "Drachtig"
-
-#: src/lib/kinds/cow.ts
-msgid "Do not inseminate"
-msgstr "Niet insemineren"
-
-#: src/lib/kinds/cow.ts
-msgid "Since last heat"
-msgstr "Sinds laatste tochtigheid"
-
-#: src/lib/kinds/cow.ts
-msgid "Since last insemination"
-msgstr "Sinds laatste inseminatie"
-
-#: src/lib/kinds/cow.ts
-msgid "Inseminations this lactation"
-msgstr "Inseminaties deze lactatie"
-
-#: src/lib/kinds/cow.ts
-msgid "Expected to calve"
-msgstr "Verwacht te kalven"
-
-#: src/lib/kinds/cow.ts
-msgid "Dry off"
-msgstr "Droogzetten"
-
-#: src/lib/kinds/cow.ts
-msgid "Born"
-msgstr "Geboren"
-
-#: src/lib/kinds/cow.ts
-msgid "Life number"
-msgstr "Levensnummer"
 
 #: src/lib/server/runtime-status.ts
 msgid "No AI model answered. Check the connection. The log says more."
@@ -4538,3 +4053,266 @@ msgstr "De camera is niet bereikbaar. Opnieuw verbinden…"
 #: src/lib/server/status-words.ts
 msgid "The connection with the camera was lost. Reconnecting…"
 msgstr "De verbinding met de camera is weggevallen. Opnieuw verbinden…"
+
+#: src/routes/(admin)/settings/+page.svelte
+msgid "Backup"
+msgstr "Back-up"
+
+#: src/routes/(admin)/settings/+page.svelte
+msgid "Recordings and model files are not included."
+msgstr "Opnamen en modelbestanden zitten er niet in."
+
+#: src/routes/recovery/+page.svelte
+msgid "Go back to the last settings AI Detector could read, or restore a backup. The current files are kept as copies for troubleshooting. Recordings are kept."
+msgstr "Ga terug naar de laatste instellingen die AI Detector kon lezen, of zet een back-up terug. De huidige bestanden blijven als kopie bewaard om het probleem uit te zoeken. Opnamen blijven bewaard."
+
+#: src/routes/recovery/+page.svelte
+msgid "There are no earlier settings here to go back to. Restore a backup, or ask for help with the diagnostics."
+msgstr "Er zijn hier geen eerdere instellingen om naar terug te gaan. Zet een back-up terug, of vraag hulp met de diagnosegegevens."
+
+#: src/routes/(admin)/setup/+page.svelte
+msgid "Setting up again? A backup of your settings brings everything back."
+msgstr "Opnieuw aan het instellen? Een back-up van je instellingen brengt alles terug."
+
+#: src/lib/server/settings-backup.ts
+msgid ""
+"AI Detector settings backup\n"
+"\n"
+"Includes cameras, detectors and alert settings, including saved passwords and\n"
+"tokens. Keep this ZIP private.\n"
+"\n"
+"To restore it, choose Restore a backup in Settings, or in the first step of\n"
+"setting up a new installation.\n"
+"\n"
+"Recordings, models, own presets and connected devices are not included.\n"
+""
+msgstr ""
+"Back-up van de instellingen van AI Detector\n"
+"\n"
+"Bevat camera’s, detectoren en meldingsinstellingen, met opgeslagen wachtwoorden\n"
+"en tokens. Houd deze ZIP privé.\n"
+"\n"
+"Kies om hem terug te zetten Back-up terugzetten in Instellingen, of in de eerste\n"
+"stap van een nieuwe installatie.\n"
+"\n"
+"Opnamen, modellen, eigen presets en verbonden apparaten zitten er niet in.\n"
+""
+
+#: src/lib/server/settings-backup.ts
+msgid "This file is not a settings backup of AI Detector."
+msgstr "Dit bestand is geen back-up van de instellingen van AI Detector."
+
+#: src/lib/server/message-words.ts
+msgid "Is this detection correct?"
+msgstr "Klopt deze detectie?"
+
+#: src/routes/(admin)/identities/kind-identities.svelte
+msgid "Connect an identity provider below, or give one a name in the live picture."
+msgstr "Koppel hieronder een identiteitsprovider, of geef er één een naam in het livebeeld."
+
+#: src/routes/(admin)/identities/kind-identities.svelte
+msgid "Give one a name in the live picture."
+msgstr "Geef er één een naam in het livebeeld."
+
+#: src/lib/components/restore-backup.svelte
+msgid "The backup could not be restored. Try again."
+msgstr "De back-up kon niet worden teruggezet. Probeer het opnieuw."
+
+#: src/lib/components/restore-backup.svelte
+msgid "Restore a backup"
+msgstr "Back-up terugzetten"
+
+#: src/lib/components/restore-backup.svelte
+msgid "The cameras, detectors and alert settings in the backup replace those here. Recordings stay."
+msgstr "De camera’s, detectoren en meldingsinstellingen uit de back-up vervangen die van hier. Opnamen blijven."
+
+#: src/lib/components/restore-backup.svelte
+msgid "Backup file"
+msgstr "Back-upbestand"
+
+#: src/lib/components/restore-backup.svelte
+msgid "Restoring…"
+msgstr "Terugzetten…"
+
+#: src/lib/components/restore-backup.svelte
+msgid "Restore"
+msgstr "Terugzetten"
+
+#: src/lib/components/restore-backup.svelte
+msgid "<0/>Restore a backup"
+msgstr "<0/>Back-up terugzetten"
+
+#: src/routes/(admin)/setup/+page.svelte
+msgid "Tick what each camera should watch for; everything else is set for you. A camera without a tick is for live viewing only."
+msgstr "Vink aan waar elke camera op moet letten; de rest wordt voor je ingesteld. Een camera zonder vinkje is alleen om live te kijken."
+
+#: src/routes/(admin)/setup/+page.svelte
+msgid "Choose who gets the alerts, then start. Monitoring keeps running in the background, also when this page is closed."
+msgstr "Kies wie de meldingen krijgt en start. De bewaking loopt op de achtergrond door, ook als deze pagina dicht is."
+
+#: src/lib/components/setup-detection.svelte
+msgid "No camera"
+msgstr "Geen camera"
+
+#: src/lib/components/setup-detection.svelte
+msgid "All cameras"
+msgstr "Alle camera’s"
+
+#: src/lib/components/setup-detection.svelte
+msgid "Continue"
+msgstr "Doorgaan"
+
+#: src/lib/components/setup-detection.svelte
+msgid "Detect something else"
+msgstr "Iets anders detecteren"
+
+#: src/lib/components/setup-finish.svelte
+msgid "A Telegram message with the footage of each event."
+msgstr "Een Telegram-bericht met de beelden van elke gebeurtenis."
+
+#: src/lib/components/setup-finish.svelte
+msgid "A loud alarm through the ntfy app, also at night."
+msgstr "Een luid alarm via de ntfy-app, ook ’s nachts."
+
+#: src/lib/components/setup-finish.svelte
+msgid "Without alerts, recordings still appear in this app."
+msgstr "Zonder meldingen staan de opnamen nog steeds in deze app."
+
+#: src/routes/(admin)/settings/+page.svelte
+#: src/routes/(admin)/settings/+page.svelte
+msgid "Cameras, detectors and alert settings in one ZIP."
+msgstr "Camera’s, detectoren en meldingsinstellingen in één ZIP."
+
+#: src/lib/components/telegram-connection.svelte
+msgid "Add your bot to a group or channel before you enter its chat ID."
+msgstr "Voeg je bot toe aan een groep of kanaal voordat je de chat-ID daarvan invult."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Could not read the recordings."
+msgstr "De opnamen konden niet worden gelezen."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Remove these recordings…"
+msgstr "Deze opnamen verwijderen…"
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Remove # recording?"
+msgid_plural "Remove # recordings?"
+msgstr[0] "# opname verwijderen?"
+msgstr[1] "# opnamen verwijderen?"
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Keep recordings"
+msgstr "Opnamen behouden"
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Remove"
+msgstr "Verwijderen"
+
+#: src/lib/server/storage.ts
+msgid "The recordings changed. Check the number of recordings and confirm again."
+msgstr "De opnamen zijn gewijzigd. Controleer het aantal opnamen en bevestig opnieuw."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Prepared models and unused model downloads removed. Current source models were kept."
+msgstr "Voorbereide modellen en ongebruikte modeldownloads zijn verwijderd. De huidige bronmodellen zijn bewaard."
+
+#: src/routes/(admin)/storage/+page.svelte
+msgid "Choose a date to see how many recordings would be removed. Export the ones you want to keep first from <0>Recordings</0>."
+msgstr "Kies een datum om te zien hoeveel opnamen er zouden worden verwijderd. Exporteer eerst de opnamen die je wilt bewaren via <0>Opnamen</0>."
+
+#: src/lib/kinds.ts
+msgid "identities"
+msgstr "identiteiten"
+
+#. 0: called(one, '412')
+#: src/lib/kinds.ts
+msgid "Give a name or number in the live picture or on a recording. Alerts and recordings then say who it is, such as {0}."
+msgstr "Geef in het livebeeld of bij een opname een naam of nummer. Meldingen en opnamen zeggen daarna wie het is, zoals {0}."
+
+#. 0: many
+#: src/lib/kinds.ts
+msgid "Recognise {0}"
+msgstr "{0} herkennen"
+
+#. 0: many
+#: src/lib/kinds.ts
+msgid "{0} with a name"
+msgstr "{0} met een naam"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Not pregnant"
+msgstr "Niet drachtig"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Inseminated"
+msgstr "Geïnsemineerd"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Pregnant"
+msgstr "Drachtig"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Do not inseminate"
+msgstr "Niet insemineren"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Name"
+msgstr "Naam"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Group"
+msgstr "Groep"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Lactation number"
+msgstr "Lactatienummer"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Last calving"
+msgstr "Laatst gekalfd"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Since calving"
+msgstr "Sinds afkalven"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Fertility"
+msgstr "Vruchtbaarheid"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Since last heat"
+msgstr "Sinds laatste tochtigheid"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Since last insemination"
+msgstr "Sinds laatste inseminatie"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Inseminations this lactation"
+msgstr "Inseminaties deze lactatie"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Expected to calve"
+msgstr "Verwacht te kalven"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Dry off"
+msgstr "Droogzetten"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Born"
+msgstr "Geboren"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Life number"
+msgstr "Levensnummer"
+
+#: src/routes/(admin)/detections/named-identities.svelte
+#: src/routes/(admin)/identities/named-identities.svelte
+msgid "No names yet."
+msgstr "Nog geen namen."
+
+#: src/routes/(admin)/identities/kind-identities.svelte
+msgid "No names yet. <0/>"
+msgstr "Nog geen namen. <0/>"

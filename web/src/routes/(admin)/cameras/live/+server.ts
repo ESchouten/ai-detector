@@ -15,7 +15,7 @@ export const GET: RequestHandler = async ({ url, request }) => {
 	const pictures = asked('picture');
 	const frames = asked('frames').map(({ id }) => id);
 	if (!pictures.length && !frames.length) error(404, 'Camera not found.');
-	const executable = await cameraSoftware().catch(({ message }) => error(503, message));
+	const executable = await cameraSoftware();
 	return new Response(
 		createLiveStream(
 			detector.live,

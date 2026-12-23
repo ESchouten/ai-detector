@@ -1,7 +1,6 @@
-import { error } from '@sveltejs/kit';
 import { command, query } from '$app/server';
 import type { BarnMap } from '#lib/barn-map.ts';
-import type { Known } from '#lib/facts.ts';
+import type { Fact } from '#lib/facts.ts';
 import type { CameraSeen } from '#lib/generated/contract.ts';
 import {
 	identityInput,
@@ -18,21 +17,20 @@ import {
 	type IndividualKind,
 	type SeenAcross
 } from '#lib/individuals.ts';
-import { ConfigurationError, followedCameras, withIds } from '#lib/configuration.ts';
-import { DATA_DIRECTORY } from '#lib/server/application-paths.ts';
+import { followedCameras, withIds } from '#lib/configuration.ts';
+import { wordsFor } from '#lib/kinds.ts';
 import { configuration } from '#lib/server/configuration/index.ts';
 import { identityDetector, presetFile } from '#lib/server/configuration/followed-presets.ts';
 import { presetChoices, readableName } from '#lib/server/configuration/preset-files.ts';
-import { readIdentities } from '#lib/server/configuration/presets.ts';
-import { identityAvailable } from '#lib/server/configuration/published-presets.ts';
+import { readIdentities, requireModels } from '#lib/server/configuration/presets.ts';
 import { readerCameras } from '#lib/server/configuration/readers.ts';
-import { configurationAction } from '#lib/server/configuration/request.ts';
 import { individuals } from '#lib/server/individuals.ts';
-import { SightingMissingError } from '#lib/server/individuals-folder.ts';
+import { knownKinds } from '#lib/server/kinds.ts';
 import { Agrigate, findAgrigate } from '#lib/server/providers/agrigate.ts';
 import { connected } from '#lib/server/providers/index.ts';
 import { Unanswered } from '#lib/server/providers/provider.ts';
 import { folderSize } from '#lib/server/storage.ts';
+import { UserError } from '#lib/user-error.ts';
 
 export const getSighting = query(sightingInput, ({ kind, id }) =>
 	individuals.of(kind).sighting(id)
@@ -41,12 +39,13 @@ export const getSighting = query(sightingInput, ({ kind, id }) =>
 /** The kinds of individuals that are followed, and those of which something is still kept. */
 export const getIndividualKinds = query(async (): Promise<IndividualKind[]> => {
 	const [config, folders] = await Promise.all([configuration.read(), individuals.all()]);
+	const known = knownKinds();
 	const kinds = new Set([...Object.keys(config.individuals), ...folders.map(({ kind }) => kind)]);
 	return [...kinds].map((id) => {
 		const settings = config.individuals[id];
 		return {
 			id,
-			name: readableName(id),
+			name: known[id] ? wordsFor(known, id).title : readableName(id),
 			followed: !!settings,
 			recognised: !!settings?.model,
 			places: !!settings?.places && Agrigate.kind === id
@@ -89,39 +88,26 @@ export const getIdentityPresets = query(async () => {
 		});
 		return { presets, cameras, warning: '' };
 	} catch (cause) {
-		if (!(cause instanceof ConfigurationError)) throw cause;
+		if (!(cause instanceof UserError)) throw cause;
 		return { presets: [], cameras, warning: cause.message };
 	}
 });
-
-/** Whether the models can be had now: one that cannot be fetched would stop monitoring. */
-async function requireModels(preset: Parameters<typeof identityAvailable>[0]): Promise<void> {
-	if (!(await identityAvailable(preset, AbortSignal.timeout(10_000), DATA_DIRECTORY)))
-		throw new ConfigurationError(
-			'The models of this preset cannot be downloaded now. Try again later.'
-		);
-}
 
 /**
  * Follow the kind of individual that the preset with this ID is for, as that sets it in this
  * mode. `watched` are the cameras its detector follows them on; without them it stays on the ones
  * it has. Without `autoUpdate` they do not take the preset's newer settings.
  */
-export const saveIdentity = command(identityInput, (input) =>
-	configurationAction(async () => {
-		const file = presetFile(input);
-		const preset = (await readIdentities()).find((item) => item.id === file);
-		if (!preset)
-			throw new ConfigurationError('This preset is no longer available. Choose another preset.');
-		await requireModels(preset);
-		await configuration.saveIdentity(preset, input);
-	})
-);
+export const saveIdentity = command(identityInput, async (input) => {
+	const file = presetFile(input);
+	const preset = (await readIdentities()).find((item) => item.id === file);
+	if (!preset) throw new UserError('This preset is no longer available. Choose another preset.');
+	await requireModels(preset);
+	await configuration.saveIdentity(preset, input);
+});
 
 /** No longer follow a kind of individual. */
-export const turnOffIdentity = command(kindInput, (kind) =>
-	configurationAction(() => configuration.turnOffIdentity(kind))
-);
+export const turnOffIdentity = command(kindInput, (kind) => configuration.turnOffIdentity(kind));
 
 export const getIdentityOverview = query(kindInput, (kind) => individuals.of(kind).overview());
 
@@ -200,16 +186,8 @@ export const getIdentityStorage = query(async () => {
 });
 
 /** Gives sightings one name, which also renames an individual or merges it with another. */
-export const nameSightings = command(
-	nameSightingsInput,
-	async ({ kind, sightings, name, confirmed }) => {
-		try {
-			await individuals.of(kind).name(sightings, name, confirmed);
-		} catch (failure) {
-			if (failure instanceof SightingMissingError) error(400, failure.message);
-			throw failure;
-		}
-	}
+export const nameSightings = command(nameSightingsInput, ({ kind, sightings, name, confirmed }) =>
+	individuals.of(kind).name(sightings, name, confirmed)
 );
 
 /** Takes the names off sightings. */
@@ -222,8 +200,8 @@ export const removeIdentity = command(removeIdentityInput, ({ kind, name }) =>
 	individuals.of(kind).remove(name)
 );
 
-/** What the connected systems know of an individual, by the ID of each fact. */
-export const getFacts = query(individualInput, async ({ kind, name }): Promise<Known> => {
+/** What the connected systems know of an individual. */
+export const getFacts = query(individualInput, async ({ kind, name }): Promise<Fact[]> => {
 	const systems = connected(await configuration.read()).filter(
 		([, system]) => system.kind === kind
 	);
@@ -231,12 +209,12 @@ export const getFacts = query(individualInput, async ({ kind, name }): Promise<K
 		systems.map(([, system]) =>
 			system.facts(name).catch((failure) => {
 				// It does not know this one, or does not answer, which its places show.
-				if (failure instanceof Unanswered) return {};
+				if (failure instanceof Unanswered) return [];
 				throw failure;
 			})
 		)
 	);
-	return Object.assign({}, ...known);
+	return known.flat();
 });
 
 /** The identity provider as it is set, with its places and how each goes on the cameras. */
@@ -267,17 +245,15 @@ export const getIdentityProvider = query(async () => {
 export const findIdentityProviders = command(() => findAgrigate());
 
 export const saveIdentityProvider = command(providerInput, (input) =>
-	configurationAction(() => configuration.saveIdentityProvider(input))
+	configuration.saveIdentityProvider(input)
 );
 
-export const savePlace = command(placeInput, (input) =>
-	configurationAction(async () => {
-		// Starting or restarting automatic finding drops anything the detector kept for that pair.
-		if (input.exit === 'auto')
-			await individuals.of(Agrigate.kind).forgetExit(input.camera, input.place);
-		await configuration.savePlace(input);
-	})
-);
+export const savePlace = command(placeInput, async (input) => {
+	// Starting or restarting automatic finding drops anything the detector kept for that pair.
+	if (input.exit === 'auto')
+		await individuals.of(Agrigate.kind).forgetExit(input.camera, input.place);
+	await configuration.savePlace(input);
+});
 
 /** The cameras whose pictures the readers of a kind read, or null when it has no reader. */
 export const getReaderCameras = query(kindInput, async (kind) =>
@@ -285,10 +261,8 @@ export const getReaderCameras = query(kindInput, async (kind) =>
 );
 
 /** The readers of a kind read these cameras and no other, and none turns reading off. */
-export const saveReaderCameras = command(readerCamerasInput, (input) =>
-	configurationAction(async () => {
-		const individuals = (await configuration.read()).individuals[input.kind];
-		if (input.cameras.length && individuals) await requireModels({ individuals });
-		await configuration.saveReaderCameras(input);
-	})
-);
+export const saveReaderCameras = command(readerCamerasInput, async (input) => {
+	const individuals = (await configuration.read()).individuals[input.kind];
+	if (input.cameras.length && individuals) await requireModels({ individuals });
+	await configuration.saveReaderCameras(input);
+});

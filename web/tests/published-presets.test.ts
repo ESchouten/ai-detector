@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { presetFromFile } from '../src/lib/server/configuration/preset-files.ts';
 import {
 	identityAvailable,
 	modelAvailable,
@@ -41,7 +42,7 @@ test('published presets come from a folder listing, without what this version ca
 		},
 		[`${folder}/later.json`]: { yolo: { model: 'next.pt', an_option_of_tomorrow: true } }
 	});
-	const presets = await publishedPresets(folder, signal());
+	const presets = await publishedPresets(folder, presetFromFile, signal());
 	assert.deepEqual(
 		presets.map(({ id, name, detector }) => ({ id, name, model: detector.yolo?.model })),
 		[
@@ -61,8 +62,8 @@ test('published presets come from a folder listing, without what this version ca
 
 test('a folder that cannot be read is an error, so that nothing is changed on a guess', async (t) => {
 	publish(t, { [`${folder}/empty`]: { message: 'API rate limit exceeded' } });
-	await assert.rejects(publishedPresets(folder, signal()), /answered 404/);
-	await assert.rejects(publishedPresets(`${folder}/empty`, signal()));
+	await assert.rejects(publishedPresets(folder, presetFromFile, signal()), /answered 404/);
+	await assert.rejects(publishedPresets(`${folder}/empty`, presetFromFile, signal()));
 });
 
 test('a published preset replaces the bundled one of the same name, and the others stay', () => {

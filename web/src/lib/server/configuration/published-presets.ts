@@ -2,19 +2,9 @@ import { createHash } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import * as v from 'valibot';
-import { ConfigurationError } from '../../configuration.ts';
-import type {
-	DetectorConfig,
-	DetectorPreset,
-	IdentityPreset,
-	IndividualsConfig
-} from '../../schema.ts';
+import type { DetectorConfig, IdentityPreset, IndividualsConfig } from '../../schema.ts';
+import { UserError } from '../../user-error.ts';
 import { webLog } from '../web-log.ts';
-import { presetFromFile } from './preset-files.ts';
-
-/** The folder the released application has always read its presets from. */
-export const PUBLISHED_PRESETS =
-	'https://api.github.com/repos/ESchouten/ai-detector/contents/config/detector?ref=main';
 
 const folderListing = v.array(v.object({ name: v.string(), download_url: v.nullable(v.string()) }));
 
@@ -33,18 +23,19 @@ async function fetchJson(url: string, signal: AbortSignal): Promise<unknown> {
  * A preset this version of the application cannot use is left out, so that an older
  * installation keeps what it has.
  */
-export async function publishedPresets(
+export async function publishedPresets<T>(
 	url: string,
+	read: (file: string, input: unknown) => T,
 	signal: AbortSignal
-): Promise<DetectorPreset[]> {
+): Promise<T[]> {
 	const files = v.parse(folderListing, await fetchJson(url, signal));
 	const presets = await Promise.all(
 		files.map(async ({ name, download_url }) => {
 			if (!name.endsWith('.json') || !download_url) return [];
 			try {
-				return [presetFromFile(name, await fetchJson(download_url, signal))];
+				return [read(name, await fetchJson(download_url, signal))];
 			} catch (error) {
-				if (!(error instanceof ConfigurationError)) throw error;
+				if (!(error instanceof UserError)) throw error;
 				webLog.warn(`Skipped a published preset this version cannot use. ${error.message}`);
 				return [];
 			}
@@ -54,10 +45,7 @@ export async function publishedPresets(
 }
 
 /** The presets to choose from: a published preset replaces the bundled one of the same name. */
-export function withPublished(
-	bundled: DetectorPreset[],
-	published: DetectorPreset[]
-): DetectorPreset[] {
+export function withPublished<T extends { id: string }>(bundled: T[], published: T[]): T[] {
 	return [
 		...published,
 		...bundled.filter(({ id }) => !published.some((preset) => preset.id === id))

@@ -23,7 +23,8 @@
 	import { alertsTo, type WithId } from '#lib/configuration.ts';
 	import { readDraft, restoreDraft, writeDraft } from '#lib/detector-draft.ts';
 	import { choosePreset, newDetector } from '#lib/detector-editor.ts';
-	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
+	import { refresh } from '#lib/remote-calls.ts';
 	import type { DetectorConfig } from '#lib/schema.ts';
 	import { version } from '#lib/version.ts';
 	import { getAlarm, getRecipients } from '#lib/remote/alerts.remote.ts';
@@ -41,14 +42,14 @@
 		initial,
 		onDone,
 		onCancel,
-		pending = $bindable(false)
-
-		/** The saved detector to edit; without one, a detector is added. */
+		saving = new Attempt()
 	}: {
+		/** The saved detector to edit; without one, a detector is added. */
 		initial?: WithId<DetectorConfig> & { identity: boolean };
 		onDone: () => Promise<void>;
 		onCancel?: () => Promise<void>;
-		pending?: boolean;
+		/** Shared with a page that shows more than this editor. */
+		saving?: Attempt;
 	} = $props();
 	const [cameras, recipients, { presets, warning }, connections, detectors, alarm] = $derived(
 		await Promise.all([
@@ -73,7 +74,6 @@
 	let addingConnection = $state(false);
 	/** Until a person chose, a new detector's question is asked when there is one connection. */
 	let suggestCheck = $state(!id);
-	let error = $state('');
 	const selectedPreset = $derived(presets.find((item) => item.id === detector.preset?.id));
 	const mode = $derived(detector.preset?.mode ?? '');
 	const modeChoices = $derived([
@@ -115,20 +115,9 @@
 		writeDraft(draftKey, null);
 	}
 
-	async function run(action: () => Promise<void>, failed: string) {
-		pending = true;
-		error = '';
-		try {
-			await action();
-		} catch (cause) {
-			error = errorMessage(cause, failed);
-		} finally {
-			pending = false;
-		}
-	}
 	/** A preset is first chosen with its own settings, in none of its modes. */
 	const loadPreset = (chosen: string, mode = '') =>
-		run(async () => {
+		saving.run(async () => {
 			const preset = await getDetectorPreset({ id: chosen, mode });
 			detector = choosePreset(preset, {
 				detector,
@@ -139,7 +128,7 @@
 			});
 		}, 'The preset could not be loaded.');
 	const save = () =>
-		run(async () => {
+		saving.run(async () => {
 			if (!id && !detector.preset) throw new Error('Choose a preset for this detector.');
 			const name = detector.name.trim();
 			await saveDetector({ id, detector: { ...detector, name } });
@@ -149,7 +138,7 @@
 			await onDone();
 		}, 'The detector could not be saved.');
 	const remove = (saved: string) =>
-		run(async () => {
+		saving.run(async () => {
 			await deleteDetector(saved);
 			await refresh(getDetectors(), getCameras());
 			forgetDraft();
@@ -187,7 +176,7 @@
 				<RadioGroup.Root
 					value={selectedPreset?.id ?? ''}
 					onValueChange={(chosen) => void loadPreset(chosen)}
-					disabled={pending || Boolean(warning)}
+					disabled={saving.pending || Boolean(warning)}
 					aria-label="Preset"
 					class="grid gap-3 sm:grid-cols-2"
 				>
@@ -213,7 +202,7 @@
 								options={modeChoices}
 								value={mode}
 								onChange={(mode) => void loadPreset(selectedPreset.id, mode)}
-								disabled={pending}
+								disabled={saving.pending}
 							/>
 						</div>
 					{/if}
@@ -234,7 +223,7 @@
 								if (detector.preset)
 									detector = { ...detector, preset: { ...detector.preset, auto_update } };
 							}}
-							disabled={pending}
+							disabled={saving.pending}
 						/>
 					</div>
 				</div>
@@ -255,7 +244,7 @@
 					id="detector-name"
 					bind:value={() => detector.name, (name) => (detector = { ...detector, name })}
 					required
-					disabled={pending}
+					disabled={saving.pending}
 					placeholder="Example: Calving pen watch"
 				/>
 			</Field.Field>
@@ -265,7 +254,7 @@
 			<CameraSelection
 				{cameras}
 				bind:watched={() => detector.cameras, (cameras) => (detector = { ...detector, cameras })}
-				disabled={pending}
+				disabled={saving.pending}
 			/>
 		{:else}
 			<Alert.Root>
@@ -296,7 +285,7 @@
 						>
 							<Checkbox
 								id={`alert-${recipient.id}`}
-								disabled={pending}
+								disabled={saving.pending}
 								checked={alertsTo(detector, recipient.id)}
 								onCheckedChange={(checked) => alertRecipient(recipient.id, checked)}
 							/>
@@ -308,7 +297,7 @@
 			<Button
 				variant="outline"
 				class="self-start"
-				disabled={pending}
+				disabled={saving.pending}
 				onclick={() => (addingRecipient = true)}
 			>
 				<Bell data-icon="inline-start" aria-hidden="true" />{recipients.length
@@ -331,7 +320,7 @@
 				>
 					<Checkbox
 						id="phone-alarm"
-						disabled={pending}
+						disabled={saving.pending}
 						checked={detector.exporters.alarm}
 						onCheckedChange={(alarm) => deliver({ alarm })}
 					/>
@@ -344,7 +333,7 @@
 				<Button
 					variant="outline"
 					class="self-start"
-					disabled={pending}
+					disabled={saving.pending}
 					onclick={() => (addingAlarm = true)}
 				>
 					<BellRing data-icon="inline-start" aria-hidden="true" />Connect ntfy
@@ -355,20 +344,20 @@
 		<DetectorVerification
 			bind:detector
 			{connections}
-			disabled={pending}
+			disabled={saving.pending}
 			addConnection={() => (addingConnection = true)}
 			onChoose={() => (suggestCheck = false)}
 		/>
 
-		{#if error}
+		{#if saving.error}
 			<Alert.Root variant="destructive">
 				<Alert.Title>Could not update detector</Alert.Title>
-				<Alert.Description>{error}</Alert.Description>
+				<Alert.Description>{saving.error}</Alert.Description>
 			</Alert.Root>
 		{/if}
 		<div class="flex flex-wrap gap-3">
-			<Button type="submit" disabled={pending || !Object.keys(detector.cameras).length}>
-				{pending ? 'Saving…' : 'Save detector'}
+			<Button type="submit" disabled={saving.pending || !Object.keys(detector.cameras).length}>
+				{saving.pending ? 'Saving…' : 'Save detector'}
 			</Button>
 			{#if onCancel}
 				<Button
@@ -376,7 +365,7 @@
 						forgetDraft();
 						await onCancel?.();
 					}}
-					disabled={pending}
+					disabled={saving.pending}
 					variant="outline"
 				>
 					Cancel
@@ -391,7 +380,7 @@
 				description="This stops this detector on all of its cameras. Other detectors, camera connections and saved recordings are kept. This cannot be undone."
 				keep="Keep detector"
 				confirm="Remove detector"
-				disabled={pending}
+				disabled={saving.pending}
 				onConfirm={() => remove(id)}
 			/>
 		{/if}

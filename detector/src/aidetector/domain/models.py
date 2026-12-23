@@ -280,6 +280,7 @@ class EventResult:
     """An event of a detector and its verification outcome, independent of
     delivery.
 
+    `kind` is the kind of individual the detector is about, and
     `identification` is None when no individuals were looked for.
     """
 
@@ -287,6 +288,7 @@ class EventResult:
     validation: ValidationResult
     id: str
     detector: str
+    kind: str | None = None
     identification: Identification | None = None
 
     @property

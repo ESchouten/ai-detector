@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { ScanFace } from '@lucide/svelte';
 	import type { LiveIdentity } from '#lib/generated/contract.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
@@ -7,8 +6,10 @@
 	import FilterChips from '#lib/components/filter-chips.svelte';
 	import LiveNaming from '#lib/components/live-naming.svelte';
 	import { plural } from '#lib/format.ts';
+	import { keepFresh } from '#lib/hooks/keep-fresh.ts';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import { DAYS_WANTED, suggestsOnly, type IndividualKind } from '#lib/individuals.ts';
-	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { refresh } from '#lib/remote-calls.ts';
 	import {
 		getIdentityOverview,
 		getIdentityPresets,
@@ -31,17 +32,8 @@
 		])
 	);
 	// Sightings and names come while the page shows.
-	onMount(() => {
-		const every = (seconds: number, query: typeof getSeenAcross | typeof getIdentityOverview) =>
-			setInterval(() => {
-				if (!document.hidden)
-					void query(kind.id)
-						.refresh()
-						.catch(() => undefined);
-			}, seconds * 1000);
-		const timers = [every(5, getSeenAcross), every(15, getIdentityOverview)];
-		return () => timers.forEach(clearInterval);
-	});
+	keepFresh(5, () => [getSeenAcross(kind.id)]);
+	keepFresh(15, () => [getIdentityOverview(kind.id)]);
 
 	let cameraId = $state<string>();
 	const camera = $derived(seen.cameras.find(({ id }) => id === cameraId) ?? seen.cameras.at(0));
@@ -68,21 +60,13 @@
 		overview.named.filter(({ days }) => days < DAYS_WANTED).map(({ name }) => name)
 	);
 
-	let saving = $state(false);
-	let failure = $state('');
+	const saving = new Attempt();
 	/** Saves a change to the names and shows them as they are then. */
-	async function change(save: () => Promise<unknown>) {
-		saving = true;
-		failure = '';
-		try {
+	const change = (save: () => Promise<unknown>) =>
+		saving.run(async () => {
 			await save();
 			await refresh(getIdentityOverview(kind.id), getSeenAcross(kind.id));
-		} catch (cause) {
-			failure = errorMessage(cause, 'Could not save the change. Try again.');
-		} finally {
-			saving = false;
-		}
-	}
+		}, 'Could not save the change. Try again.');
 </script>
 
 {#if kind.followed}
@@ -139,11 +123,11 @@
 				{/if}
 				{#if unnamed}
 					<li>
+						No names yet.
 						{#if kind.places}
-							Nobody has a name yet. Connect an identity provider below, or tap one in the live
-							picture.
+							Connect an identity provider below, or give one a name in the live picture.
 						{:else}
-							Nobody has a name yet. Tap one in the live picture.
+							Give one a name in the live picture.
 						{/if}
 					</li>
 				{:else if provider?.problem}
@@ -159,9 +143,9 @@
 	</Alert.Root>
 {/if}
 
-{#if failure}
+{#if saving.error}
 	<Alert.Root variant="destructive">
-		<Alert.Description>{failure}</Alert.Description>
+		<Alert.Description>{saving.error}</Alert.Description>
 	</Alert.Root>
 {/if}
 {#if waiting}
@@ -226,12 +210,18 @@
 {/if}
 
 {#if seen.suspects.length}
-	<SuspectNames kind={kind.id} suspects={seen.suspects} named={overview.named} {saving} {change} />
+	<SuspectNames
+		kind={kind.id}
+		suspects={seen.suspects}
+		named={overview.named}
+		saving={saving.pending}
+		{change}
+	/>
 {/if}
 
 <!-- Off and never used, the page is only the invitation above. -->
 {#if kind.followed || overview.named.length}
-	<NamedIdentities kind={kind.id} named={overview.named} {seen} {saving} {change} />
+	<NamedIdentities kind={kind.id} named={overview.named} {seen} saving={saving.pending} {change} />
 {/if}
 
 {#if kind.followed}

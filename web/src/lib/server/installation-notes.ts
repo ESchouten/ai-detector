@@ -21,7 +21,7 @@ const optional = <T>(schema: v.GenericSchema<unknown, T>) =>
 
 /**
  * What app.json notes about this installation. Everything a person sets is in config.json; these
- * stay with this computer, so a backup, an import and a recovery leave them alone.
+ * stay with this computer, so a backup and restoring one leave them alone.
  */
 const notesSchema = v.object({
 	/** Whether monitoring resumes when the application starts. */

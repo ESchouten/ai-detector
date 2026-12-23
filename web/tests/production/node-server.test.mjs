@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, request } from 'node:http';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -13,14 +12,7 @@ import { unzipSync } from 'fflate';
 import { manifest } from '../../.svelte-kit/output/server/manifest.js';
 import { cameraSource, startServer } from './server.mjs';
 
-const names = [
-	'startDetector',
-	'saveCamera',
-	'saveDetector',
-	'inspectInstallation',
-	'importInstallation',
-	'setLanguage'
-];
+const names = ['startDetector', 'saveCamera', 'saveDetector', 'restoreBackup', 'setLanguage'];
 const commands = {};
 for (const [id, load] of Object.entries(manifest.remotes)) {
 	const { default: remote } = await load();
@@ -294,67 +286,36 @@ test('remembered devices skip the pairing page and revoked devices stay blocked'
 	assert.equal(revoked.headers.get('set-cookie'), null);
 });
 
-test(
-	'production import seeds setup, preserves originals and stays stopped',
-	{ skip: process.platform === 'win32', timeout: 20000 },
-	async (t) => {
-		const { directory, base, logs } = await startServer(t);
-		const previous = await mkdtemp(path.join(tmpdir(), 'previous-detector-'));
-		t.after(() => rm(previous, { recursive: true, force: true }));
-		const original = JSON.stringify({
-			detectors: [
-				{
-					detection: { source: 'rtsp://camera.example.test/live' },
-					yolo: { model: 'yolo11n.pt', strategy: 'LATEST' },
-					exporters: { disk: { directory: 'activity' } }
-				}
-			]
-		});
-		await writeFile(path.join(previous, 'config.json'), original);
-		await writeFile(
-			path.join(previous, 'app.json'),
-			JSON.stringify({
-				streams: [{ source: 'rtsp://camera.example.test/live', label: 'Imported barn' }],
-				detectors: [{ label: 'Existing detector' }]
-			})
-		);
-		const blocked = await command(base, 'inspectInstallation', previous, {
-			Origin: 'https://other.example.test'
-		});
-		assert.equal(blocked.status, 403);
-		const remoteHost = await command(base, 'inspectInstallation', previous, {
-			Host: 'farm.example.test',
-			Origin: 'http://farm.example.test',
-			Cookie: await connectBrowser(base, 'http://farm.example.test', pairingCode(logs))
-		});
-		const remoteError = await remoteHost.json();
-		assert.equal(remoteError.type, 'error');
-		assert.equal(remoteError.error.status, 403);
-		const inspected = await command(base, 'inspectInstallation', previous);
-		assert.equal(inspected.status, 200, await inspected.clone().text());
-		const summary = returned(await inspected.json());
-		assert.equal(summary.cameras, 1);
-		assert.equal(summary.detectors, 1);
-		const started = await command(base, 'importInstallation', {
-			id: summary.id,
-			keepRecordings: false
-		});
-		assert.equal(started.status, 200, await started.clone().text());
-		await fileWritten(path.join(directory, 'config.json'));
-		const { cameras, detectors } = await readSettings(directory);
-		const [id] = Object.keys(cameras);
-		assert.equal(cameras[id].source, 'rtsp://camera.example.test/live');
-		assert.deepEqual(detectors['detector-1'].cameras, { [id]: {} });
-		assert.deepEqual(detectors['detector-1'].yolo, { model: 'yolo11n.pt' });
-		assert.match(await (await send(base + '/setup?step=cameras')).text(), /Imported barn/);
-		assert.match(await (await send(base + '/setup?step=detectors')).text(), /Existing detector/);
-		assert.equal(await readFile(path.join(previous, 'config.json'), 'utf8'), original);
-		await assert.rejects(readFile(path.join(directory, 'starts.txt')), { code: 'ENOENT' });
-	}
-);
+test('a downloaded backup sets up a new installation, which stays stopped', async (t) => {
+	const previous = await startServer(t);
+	await writeFile(
+		path.join(previous.directory, 'config.json'),
+		oneCamera('Old barn', 'rtsp://camera.example.test/live', {
+			name: 'Old detector',
+			yolo: { model: 'yolo11n.pt' }
+		})
+	);
+	const download = await send(`${previous.base}/settings/backup`);
+	const backup = new Uint8Array(await download.arrayBuffer());
+
+	const { directory, base } = await startServer(t);
+	const blocked = await command(base, 'restoreBackup', backup, {
+		Origin: 'https://other.example.test'
+	});
+	assert.equal(blocked.status, 403);
+	const wrong = await (await command(base, 'restoreBackup', new Uint8Array(4))).json();
+	assert.equal(wrong.error.status, 400);
+	const restored = await command(base, 'restoreBackup', backup);
+	assert.equal(restored.status, 200, await restored.clone().text());
+	const { cameras, detectors } = await readSettings(directory);
+	assert.equal(cameras.barn.name, 'Old barn');
+	assert.deepEqual(detectors['detector-1'].yolo, { model: 'yolo11n.pt' });
+	assert.match(await (await send(base + '/setup?step=cameras')).text(), /Old barn/);
+	await assert.rejects(readFile(path.join(directory, 'starts.txt')), { code: 'ENOENT' });
+});
 
 test(
-	'production detector setup discovers the bundled preset files',
+	'the detector editor offers the bundled presets, and setup what they are for',
 	{ timeout: 20000 },
 	async (t) => {
 		const { directory, base } = await startServer(t);
@@ -362,12 +323,17 @@ test(
 			path.join(directory, 'config.json'),
 			oneCamera('Barn', 'rtsp://camera.example.test/live')
 		);
-		const response = await send(`${base}/setup?step=detectors`);
-		assert.equal(response.status, 200);
-		const html = await response.text();
-		for (const name of ['Calving Catcher', 'Cow Catcher', 'General'])
-			assert.ok(html.includes(name), `Bundled preset ${name} should be available`);
-		assert.ok(html.includes('Choose a preset'));
+		const shown = async (page) => {
+			const response = await send(base + page);
+			assert.equal(response.status, 200);
+			return response.text();
+		};
+		const editor = await shown('/detectors/add');
+		for (const text of ['Choose a preset', 'Calving Catcher', 'Cow Catcher', 'General'])
+			assert.ok(editor.includes(text), `The editor should offer ${text}`);
+		const setup = await shown('/setup?step=detectors');
+		for (const text of ['Heat', 'Calving', 'Recognise cows', 'Detect something else'])
+			assert.ok(setup.includes(text), `Setup should offer ${text}`);
 	}
 );
 
@@ -500,7 +466,7 @@ for (const deployment of ['local HTTP', 'LAN HTTP', 'HTTPS proxy']) {
 			const saved = await command(base, 'saveCamera', { ...cameraInput, checkId }, headers);
 			assert.equal(saved.status, 200, await saved.clone().text());
 			const camera = returned(await saved.json());
-			const detectorPage = await send(`${base}/setup?step=detectors`, {
+			const detectorPage = await send(`${base}/detectors/add`, {
 				headers: browserHeaders
 			});
 			assert.equal(detectorPage.status, 200);
@@ -720,21 +686,26 @@ test(
 );
 
 test(
-	'a detector that follows a published preset takes its new model once that can be downloaded',
+	'a published preset brings its new model once that can be downloaded, and a published kind its words',
 	{ skip: process.platform === 'win32', timeout: 30000 },
 	async (t) => {
 		const source = 'rtsp://camera.example.test/workshop';
 		let modelPublished = false;
 		const github = createServer((request, response) => {
 			const origin = `http://${request.headers.host}`;
-			if (request.url === '/folder')
-				return response.end(
-					JSON.stringify([{ name: 'workshop.json', download_url: `${origin}/workshop.json` }])
-				);
-			if (request.url === '/workshop.json')
-				return response.end(
-					JSON.stringify({ detection: { interval: 2 }, yolo: { model: `${origin}/v2.pt` } })
-				);
+			const listing = (...names) =>
+				names.map((name) => ({ name, download_url: `${origin}/${name}` }));
+			const answer = {
+				'/config/kind': listing('goat.json'),
+				'/goat.json': {
+					presets: ['workshop'],
+					words: { en: { one: 'goat', many: 'goats', tasks: { workshop: 'A goat escapes' } } }
+				},
+				'/config/detector': listing('workshop.json'),
+				'/workshop.json': { detection: { interval: 2 }, yolo: { model: `${origin}/v2.pt` } },
+				'/config/identity': listing()
+			}[request.url];
+			if (answer) return response.end(JSON.stringify(answer));
 			response.statusCode = request.url === '/v2.pt' && modelPublished ? 200 : 404;
 			response.end();
 		});
@@ -765,7 +736,7 @@ test(
 		// The preset names a model that is not there yet: the detector keeps what works.
 		const early = await startServer(t, {
 			prepare,
-			env: { AIDETECTOR_PRESETS_URL: `${published}/folder` }
+			env: { AIDETECTOR_PRESETS_URL: `${published}/config` }
 		});
 		assert.equal(await model(early), 'workshop-v1.onnx');
 		assert.match(early.logs(), /The model of preset "Workshop" cannot be downloaded now/);
@@ -773,9 +744,11 @@ test(
 		modelPublished = true;
 		const later = await startServer(t, {
 			prepare,
-			env: { AIDETECTOR_PRESETS_URL: `${published}/folder` }
+			env: { AIDETECTOR_PRESETS_URL: `${published}/config` }
 		});
 		assert.equal(await model(later), `${published}/v2.pt`);
+		const setup = await (await send(`${later.base}/setup?step=detectors`)).text();
+		assert.match(setup, /A goat escapes/);
 		assert.match(
 			await (await send(`${later.base}/logs/output`)).text(),
 			/Detector "Workshop rule" now has the current settings/

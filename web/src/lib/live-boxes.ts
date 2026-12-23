@@ -16,13 +16,15 @@ export function identityGuess(identity: LiveIdentity): string | undefined {
 	return identity.candidates.at(0)?.name;
 }
 
+type Named = Pick<LiveIdentity, 'name' | 'candidates'>;
+
 /** Its name, or while it has none, the names it resembles, likeliest first: a guess. */
-export function identityNames(identity: LiveIdentity): string[] {
+export function identityNames(identity: Named): string[] {
 	return identity.name !== null ? [identity.name] : identity.candidates.map(({ name }) => name);
 }
 
 /** `412` when recognised, `412 / 233?` when those are only guesses, nothing before there is one. */
-export function identityLabel(identity: LiveIdentity | null): string | null {
+export function identityLabel(identity: Named | null): string | null {
 	if (!identity) return null;
 	const names = identityNames(identity).join(' / ');
 	return names ? names + (identity.name === null ? '?' : '') : null;

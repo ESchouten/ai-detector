@@ -1,5 +1,6 @@
-import { ConfigurationError, followedCameras } from '../../configuration.ts';
+import { followedCameras } from '../../configuration.ts';
 import type { Config } from '../../schema.ts';
+import { UserError } from '../../user-error.ts';
 
 const readerNames = ({ individuals }: Config, kind: string) =>
 	Object.keys(individuals[kind]?.readers ?? {});
@@ -19,7 +20,7 @@ export function readerCameras(config: Config, kind: string): string[] | null {
  */
 export function chooseReaderCameras(config: Config, kind: string, chosen: string[]): void {
 	const readers = readerNames(config, kind);
-	if (!readers.length) throw new ConfigurationError('This identity preset has no reader.');
+	if (!readers.length) throw new UserError('This identity preset has no reader.');
 	const followed = followedCameras(config, kind);
 	for (const [id, camera] of Object.entries(config.cameras)) {
 		const others = camera.readers?.filter((name) => !readers.includes(name)) ?? [];

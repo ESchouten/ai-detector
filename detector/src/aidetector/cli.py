@@ -12,7 +12,7 @@ from threading import Event, Thread
 from aidetector.adapters.diagnostics import diagnostic_logging, log_environment
 from aidetector.application.ports import StatusEvent
 from aidetector.configuration.settings import Config, ConfigurationError, load_config
-from aidetector.contract.messages import Command, Happened, Known, Stop, Watch
+from aidetector.contract.messages import Command, Happened, Known, Stop, Watch, Words
 from aidetector.runtime import RunStats
 from aidetector.version import REF_NAME, TYPE
 
@@ -167,6 +167,7 @@ def _managed(
     run: Callable[..., tuple[RunStats, ...]], directory: Path
 ) -> tuple[RunStats, ...]:
     """Run under the application that started this process."""
+    from aidetector.adapters.exporters.telegram import Wording
     from aidetector.adapters.individuals.outside import OutsideSystems
     from aidetector.adapters.inference.model_assets import ModelUnavailable
     from aidetector.adapters.live_view import LiveView
@@ -176,6 +177,7 @@ def _managed(
     pipe = Pipe(own_output())
     view = LiveView(pipe.send_newest)
     outside = OutsideSystems(directory / "individuals")
+    wording = Wording()
 
     def obey(command: Command) -> None:
         match command:
@@ -187,13 +189,15 @@ def _managed(
                 outside.happened(command)
             case Known():
                 outside.know(command)
+            case Words():
+                wording.words = command
 
     Thread(
         target=follow, args=(sys.stdin, obey), name="application", daemon=True
     ).start()
     with pipe.open():
         try:
-            return run(stop_requested, pipe.report, view, outside)
+            return run(stop_requested, pipe.report, view, outside, wording)
         except ModelUnavailable as error:
             pipe.report(
                 StatusEvent(

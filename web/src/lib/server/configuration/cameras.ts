@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import type * as v from 'valibot';
-import { ConfigurationError, type cameraInput } from '../../configuration.ts';
+import { type cameraInput } from '../../configuration.ts';
 import type { Camera, CameraDevice, Config } from '../../schema.ts';
+import { UserError } from '../../user-error.ts';
 import { movedSource } from '../cameras/connection.ts';
 import type { CameraMove } from '../cameras/identity.ts';
 import { followedKind, turnOffIdentity } from './followed-presets.ts';
@@ -19,7 +20,7 @@ export function cameraId(source: string, taken: object = {}): string {
 }
 
 export function savedCamera({ cameras }: Config, id: string): Camera {
-	if (!Object.hasOwn(cameras, id)) throw new ConfigurationError('This camera no longer exists.');
+	if (!Object.hasOwn(cameras, id)) throw new UserError('This camera no longer exists.');
 	return cameras[id];
 }
 
@@ -30,9 +31,9 @@ export function saveCamera(
 	const previous = id === undefined ? undefined : savedCamera(config, id);
 	const others = Object.values(config.cameras).filter((camera) => camera !== previous);
 	if (others.some((camera) => camera.source === source))
-		throw new ConfigurationError('This camera is already saved. Edit it from Cameras.');
+		throw new UserError('This camera is already saved. Edit it from Cameras.');
 	if (others.some((camera) => camera.name === name))
-		throw new ConfigurationError('A camera with this name already exists. Choose another name.');
+		throw new UserError('A camera with this name already exists. Choose another name.');
 	const camera: Camera = { ...previous, name, source };
 	// Another address can be another camera, so nothing found out at the old one still holds.
 	if (previous?.source !== source) {

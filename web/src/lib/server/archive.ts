@@ -29,8 +29,10 @@ export type IndividualNameLookup = (
 	individual: Pick<IndividualMetadata, 'kind' | 'sighting'>
 ) => string | null | undefined;
 
+/** What a recording is chosen by, as it was read at `checked`. */
 interface CachedSummary {
 	checked: number;
+	event: string | null;
 	review: ManualReview | null;
 	individuals: IndividualMetadata[];
 }
@@ -64,11 +66,9 @@ export async function archivePath(root: string, ...segments: string[]): Promise<
 	return file;
 }
 
-export interface ArchiveLocation {
-	type: string;
+export interface ArchiveLocation extends RecordingAddress {
+	event: string | null;
 	stage: Stage;
-	archiveStage: Stage;
-	timestamp: string;
 	review: ManualReview | null;
 }
 
@@ -76,8 +76,7 @@ export class DetectionArchive {
 	readonly directory: string;
 	private readonly enqueueReview = serialQueue();
 	private directories = new Map<string, { modified: number; names: string[] }>();
-	private reviews = new Map<string, CachedSummary>();
-	private eventIds = new Map<string, string | null>();
+	private summaries = new Map<string, CachedSummary>();
 	private warnings = new Set<string>();
 
 	constructor(directory: string) {
@@ -113,8 +112,7 @@ export class DetectionArchive {
 
 	invalidate(): void {
 		this.directories.clear();
-		this.reviews.clear();
-		this.eventIds.clear();
+		this.summaries.clear();
 		this.warnings.clear();
 	}
 
@@ -143,12 +141,8 @@ export class DetectionArchive {
 		const items: Detection[] = [];
 		let nextOffset = offset;
 		while (items.length < limit && nextOffset < locations.length) {
-			const location = locations[nextOffset++];
-			try {
-				items.push(await this.read(location));
-			} catch (error) {
-				this.unavailable(location, error);
-			}
+			const item = await this.readable(locations[nextOffset++]);
+			if (item) items.push(item);
 		}
 		return {
 			items,
@@ -211,7 +205,7 @@ export class DetectionArchive {
 			for (const [index, address] of batch.entries()) {
 				const summary = summaries[index];
 				if (summary === undefined) continue;
-				const { review, individuals } = summary;
+				const { event, review, individuals } = summary;
 				const effectiveStage = reviewedStage(address.archiveStage, review);
 				if (stage && stage !== effectiveStage) continue;
 				if (
@@ -223,7 +217,7 @@ export class DetectionArchive {
 					})
 				)
 					continue;
-				locations.push({ ...address, stage: effectiveStage, review });
+				locations.push({ ...address, event, stage: effectiveStage, review });
 			}
 		}
 		return locations;
@@ -235,12 +229,7 @@ export class DetectionArchive {
 		const items: Detection[] = [];
 		for (let start = 0; start < locations.length; start += REVIEW_READS) {
 			const batch = await Promise.all(
-				locations.slice(start, start + REVIEW_READS).map((location) =>
-					this.read(location).catch((error) => {
-						this.unavailable(location, error);
-						return undefined;
-					})
-				)
+				locations.slice(start, start + REVIEW_READS).map((location) => this.readable(location))
 			);
 			for (const item of batch) {
 				const began = item ? Date.parse(item.start) : NaN;
@@ -250,16 +239,24 @@ export class DetectionArchive {
 		return items;
 	}
 
-	private async read(location: ArchiveLocation): Promise<Detection> {
+	/** The recording, unless it is damaged or gone. */
+	private async readable(location: ArchiveLocation): Promise<Detection | undefined> {
+		try {
+			return await this.read(location);
+		} catch (error) {
+			this.unavailable(location, error);
+		}
+	}
+
+	private async read(location: Omit<ArchiveLocation, 'event'>): Promise<Detection> {
 		const metadata = checked('recording', (await this.metadataFile(location)).metadata);
-		this.eventIds.set(detectionKey(location), metadata.event_id);
 		this.warnings.delete(detectionKey(location));
 		const { type, stage, archiveStage, review, timestamp } = location;
 		return { ...metadata, type, stage, archiveStage, review, timestamp };
 	}
 
 	private cachedSummary(address: RecordingAddress): Promise<CachedSummary> {
-		const cached = this.reviews.get(detectionKey(address));
+		const cached = this.summaries.get(detectionKey(address));
 		return cached && Date.now() - cached.checked < 30000
 			? Promise.resolve(cached)
 			: this.readSummary(address);
@@ -268,13 +265,16 @@ export class DetectionArchive {
 	private async readSummary(address: RecordingAddress): Promise<CachedSummary> {
 		const summary: CachedSummary = {
 			checked: Date.now(),
+			event: null,
 			review: null,
 			individuals: []
 		};
 		try {
 			const { metadata } = await this.readMetadata(address);
 			summary.review = savedReview(metadata);
-			summary.individuals = understood(metadata)?.individuals ?? [];
+			const recording = understood(metadata);
+			summary.event = recording?.event_id ?? null;
+			summary.individuals = recording?.individuals ?? [];
 		} catch (error) {
 			if (!(
 				isMissingFile(error) ||
@@ -283,7 +283,7 @@ export class DetectionArchive {
 			))
 				throw error;
 		}
-		this.reviews.set(detectionKey(address), summary);
+		this.summaries.set(detectionKey(address), summary);
 		return summary;
 	}
 
@@ -365,19 +365,8 @@ export class DetectionArchive {
 		});
 	}
 
-	private async findEvent(id: string): Promise<Detection[]> {
-		const matches: Detection[] = [];
-		for (const location of await this.locations({})) {
-			const key = detectionKey(location);
-			if (this.eventIds.has(key) && this.eventIds.get(key) !== id) continue;
-			try {
-				const recording = await this.read(location);
-				if (recording.event_id === id) matches.push(recording);
-			} catch (error) {
-				this.unavailable(location, error);
-			}
-		}
-		return matches;
+	private async findEvent(id: string): Promise<RecordingAddress[]> {
+		return (await this.locations({})).filter(({ event }) => event === id);
 	}
 
 	private async writeReviews(
@@ -403,6 +392,6 @@ export class DetectionArchive {
 		else delete metadata.review;
 		// No mode is given, so the file keeps the permissions the detector gave it.
 		await writeFileAtomic(file, JSON.stringify(metadata));
-		this.reviews.delete(detectionKey(address));
+		this.summaries.delete(detectionKey(address));
 	}
 }

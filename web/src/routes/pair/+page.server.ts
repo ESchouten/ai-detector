@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { access, ACCESS_COOKIE, sessionCookie } from '#lib/server/access.ts';
-import { PairingError } from '#lib/server/device-access.ts';
+import { UserError } from '#lib/user-error.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {
@@ -15,7 +15,7 @@ export const actions: Actions = {
 			const token = await access.pair(code, String(form.get('name') ?? ''));
 			cookies.set(ACCESS_COOKIE, token, sessionCookie(url.protocol === 'https:'));
 		} catch (error) {
-			if (error instanceof PairingError) return fail(400, { message: error.message });
+			if (error instanceof UserError) return fail(400, { message: error.message });
 			throw error;
 		}
 		redirect(303, '/');

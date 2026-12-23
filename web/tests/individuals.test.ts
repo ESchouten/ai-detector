@@ -7,9 +7,10 @@ import { unzipSync } from 'fflate';
 import type { Finding } from '../src/lib/generated/contract.ts';
 import { providerPlaces, suggestsOnly, type PicturePoint } from '../src/lib/individuals.ts';
 import { exportIdentities } from '../src/lib/server/identities-export.ts';
-import { IndividualsFolders, SightingMissingError } from '../src/lib/server/individuals-folder.ts';
+import { IndividualsFolders } from '../src/lib/server/individuals-folder.ts';
 import { readJson, writeJson } from '../src/lib/server/json-file.ts';
 import { temporaryDirectory } from './support/files.ts';
+import { UserError } from '../src/lib/user-error.ts';
 
 /** What is kept of cows, in an individuals folder of its own. */
 async function individualsFolder(t: TestContext) {
@@ -205,7 +206,7 @@ test('name() rejects a sighting deleted after its summary was cached without ove
 	assert.ok(await folder.sighting(id('1')));
 
 	await rm(path.join(directory, 'sightings', id('1')), { recursive: true });
-	await assert.rejects(folder.name([id('1')], 'Bella'), SightingMissingError);
+	await assert.rejects(folder.name([id('1')], 'Bella'), UserError);
 	await assert.rejects(readFile(path.join(directory, 'names.json')), { code: 'ENOENT' });
 	assert.deepEqual(await folder.nameList(), []);
 });
@@ -347,7 +348,7 @@ test("a deleted identity is gone with every sighting under its name, a provider'
 test('only existing sightings can be named and only their pictures are served', async (t) => {
 	const { directory, folder } = await individualsFolder(t);
 	await sighting(directory, id('1'), '2026-10-01T12:00:00');
-	await assert.rejects(folder.name([id('1'), id('9')], '412'), SightingMissingError);
+	await assert.rejects(folder.name([id('1'), id('9')], '412'), UserError);
 	await assert.rejects(readFile(path.join(directory, 'names.json')), { code: 'ENOENT' });
 	assert.equal(await folder.sighting(id('9')), null);
 	assert.equal(await folder.sighting('../sightings'), null);

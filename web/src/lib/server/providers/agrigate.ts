@@ -1,8 +1,7 @@
 import * as v from 'valibot';
 import type { KnownIndividual, PlaceEvent } from '../../generated/contract.ts';
-import type { Known } from '../../facts.ts';
+import type { Fact } from '../../facts.ts';
 import type { FoundProvider } from '../../individuals.ts';
-import { facts } from '../../kinds/cow.ts';
 import { localAddresses, neighbours, open } from '../cameras/discovery.ts';
 import { Unanswered, type KnownPlace, type Provider } from './provider.ts';
 
@@ -45,8 +44,39 @@ const Animals = v.object({
 	animals: v.array(v.object({ number: text, workNumber: text, lifeNumber: text }))
 });
 
-const Animal = v.looseObject({ number: text });
-const Fact = v.union([v.number(), v.pipe(v.string(), v.trim(), v.nonEmpty())]);
+const words = v.fallback(text, '');
+const count = v.fallback(v.nullish(v.number()), null);
+const Animal = v.object({
+	number: text,
+	name: words,
+	group: words,
+	lactation: count,
+	calvingDate: words,
+	daysInMilk: count,
+	reproduction: words,
+	daysSinceHeat: count,
+	daysSinceInsemination: count,
+	inseminationsThisLactation: count,
+	expectedCalving: words,
+	dryOffDate: words,
+	birthDate: words,
+	lifeNumber: words
+});
+
+function fertility(reproduction: string): string {
+	switch (reproduction) {
+		case 'open':
+			return 'Not pregnant';
+		case 'inseminated':
+			return 'Inseminated';
+		case 'pregnant':
+			return 'Pregnant';
+		case 'doNotBreed':
+			return 'Do not inseminate';
+		default:
+			return '';
+	}
+}
 
 /**
  * What Agrigate reads a place through, where that is not the machine itself: by the name of the
@@ -134,21 +164,34 @@ export class Agrigate implements Provider {
 			}));
 	}
 
-	/** Agrigate calls the facts of a cow what they are called here. */
-	async facts(name: string): Promise<Known> {
-		const known = await this.ask(
+	async facts(name: string): Promise<Fact[]> {
+		const cow = await this.ask(
 			`/api/animals/${encodeURIComponent(name)}`,
 			Animal,
 			AbortSignal.timeout(3000)
 		);
 		// It also answers with the one whose transponder has this number.
-		if (known.number !== name) return {};
-		return Object.fromEntries(
-			facts().flatMap(({ id }) => {
-				const { success, output } = v.safeParse(Fact, known[id]);
-				return success ? [[id, output]] : [];
-			})
-		);
+		if (cow.number !== name) return [];
+		const facts: (Omit<Fact, 'value'> & Partial<Record<'value', Fact['value'] | null>>)[] = [
+			{ name: 'Name', type: 'text', value: cow.name },
+			{ name: 'Group', type: 'text', value: cow.group },
+			{ name: 'Lactation number', type: 'number', value: cow.lactation },
+			{ name: 'Last calving', type: 'date', value: cow.calvingDate },
+			{ name: 'Since calving', type: 'days', value: cow.daysInMilk },
+			{ name: 'Fertility', type: 'text', value: fertility(cow.reproduction) },
+			{ name: 'Since last heat', type: 'days', value: cow.daysSinceHeat },
+			{ name: 'Since last insemination', type: 'days', value: cow.daysSinceInsemination },
+			{
+				name: 'Inseminations this lactation',
+				type: 'number',
+				value: cow.inseminationsThisLactation
+			},
+			{ name: 'Expected to calve', type: 'date', value: cow.expectedCalving },
+			{ name: 'Dry off', type: 'date', value: cow.dryOffDate },
+			{ name: 'Born', type: 'date', value: cow.birthDate },
+			{ name: 'Life number', type: 'text', value: cow.lifeNumber }
+		];
+		return facts.filter((fact): fact is Fact => fact.value !== '' && fact.value != null);
 	}
 
 	private async ask<T extends v.GenericSchema>(

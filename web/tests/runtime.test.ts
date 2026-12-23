@@ -281,6 +281,9 @@ test(
 		const { source } = config.cameras.barn;
 		detector.rename({ ...config, cameras: { barn: { name: 'North barn', source } } });
 		assert.equal(detector.status().cameras[0].name, 'North barn');
+		// The language can have changed too.
+		const asks = async () => (await detector.log.read()).match(/Told to ask: Is this/g)?.length;
+		await waitFor(async () => (await asks()) === 2);
 		assert.equal(detector.status().readiness, 'monitoring');
 		assert.equal(await readFile(path.join(directory, 'starts.txt'), 'utf8'), 'started\n');
 		await detector.stop();

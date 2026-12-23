@@ -2,7 +2,8 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
-	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
+	import { refresh } from '#lib/remote-calls.ts';
 	import { getReaderCameras, saveReaderCameras } from '#lib/remote/identities.remote.ts';
 
 	// A reader reads the name an individual carries on itself, such as the number on its ear tag,
@@ -12,26 +13,18 @@
 	const saved = $derived(await getReaderCameras(kind));
 	// What the switches show while it differs from what is saved.
 	let chosen = $state<string[]>();
-	let pending = $state(false);
-	let error = $state('');
+	const saving = new Attempt();
 	const reading = $derived(chosen ?? saved ?? []);
 	const changed = $derived(
 		!!saved && (reading.length !== saved.length || reading.some((id) => !saved.includes(id)))
 	);
 
-	async function save() {
-		pending = true;
-		error = '';
-		try {
+	const save = () =>
+		saving.run(async () => {
 			await saveReaderCameras({ kind, cameras: reading });
 			await refresh(getReaderCameras(kind));
 			chosen = undefined;
-		} catch (cause) {
-			error = errorMessage(cause, 'Could not save settings.');
-		} finally {
-			pending = false;
-		}
-	}
+		}, 'Could not save settings.');
 </script>
 
 {#if saved && cameras.length}
@@ -53,7 +46,7 @@
 		>
 			<Field.Group class="gap-4">
 				{#each cameras as camera (camera.id)}
-					<Field.Field orientation="horizontal" data-disabled={pending}>
+					<Field.Field orientation="horizontal" data-disabled={saving.pending}>
 						<Field.Content>
 							<Field.Label for={`reader-${camera.id}`}>{camera.name}</Field.Label>
 						</Field.Content>
@@ -64,7 +57,7 @@
 								(chosen = cameras
 									.map(({ id }) => id)
 									.filter((id) => (id === camera.id ? on : reading.includes(id))))}
-							disabled={pending}
+							disabled={saving.pending}
 						/>
 					</Field.Field>
 				{/each}
@@ -72,11 +65,11 @@
 			<p class="text-sm text-muted-foreground">
 				Saving restarts monitoring for a moment so the detector picks up the change.
 			</p>
-			{#if error}
-				<p role="alert" class="text-sm text-danger-foreground">{error}</p>
+			{#if saving.error}
+				<p role="alert" class="text-sm text-danger-foreground">{saving.error}</p>
 			{/if}
 			<div>
-				<Button type="submit" disabled={pending || !changed}>Save</Button>
+				<Button type="submit" disabled={saving.pending || !changed}>Save</Button>
 			</div>
 		</form>
 	</section>

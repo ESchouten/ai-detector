@@ -1,7 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type * as v from 'valibot';
 import {
-	ConfigurationError,
 	normalizeConfig,
 	type alarmInput,
 	type cameraInput,
@@ -18,6 +17,7 @@ import type {
 } from '../../individuals.ts';
 import type { Locale } from '../../locales.ts';
 import type { CameraDevice, Config, DetectorPreset, IdentityPreset } from '../../schema.ts';
+import { UserError } from '../../user-error.ts';
 import type { CameraMove } from '../cameras/identity.ts';
 import { serialQueue } from '../serial.ts';
 import { deleteConnection, saveConnection } from './ai-connections.ts';
@@ -40,12 +40,13 @@ import {
 	turnOffIdentity
 } from './followed-presets.ts';
 import { chooseReaderCameras } from './readers.ts';
-import { invalidCopy, SettingsFiles, type SettingsPaths } from './settings-files.ts';
+import { dated, SettingsFiles, type SettingsPaths } from './settings-files.ts';
+import { detectOn, recogniseOn } from './tasks.ts';
 
 interface Runtime {
 	validate(config: Config): Promise<void>;
 	apply(): Promise<void>;
-	/** Names changed, for which the detector runs on. */
+	/** Names or the language changed, for which the detector runs on. */
 	rename(config: Config): void;
 	stop(): Promise<void>;
 	fail(error: unknown): void;
@@ -57,13 +58,6 @@ interface LanguageSource {
 	requested(): Locale | undefined;
 	/** Told whenever settings are read or written, so work outside a request uses it too. */
 	saved(language: Locale | undefined): void;
-}
-
-/** Whether nothing has been set up yet, so another installation can be taken over. */
-export function isEmptySetup({ cameras, detectors, recipients, ai_connections }: Config): boolean {
-	return [cameras, detectors, recipients, ai_connections].every(
-		(kept) => !Object.keys(kept).length
-	);
 }
 
 const monitors = ({ detectors }: Config) => Object.keys(detectors).length > 0;
@@ -139,8 +133,8 @@ export class ConfigurationStore {
 	 * An installation takes the language of the browser that first saves settings in it, so
 	 * setup needs no language question; `saveLanguage` changes it afterwards.
 	 */
-	private keepLanguage(config: Config, current?: Locale): void {
-		const language = config.language ?? current ?? this.language?.requested();
+	private keepLanguage(config: Config): void {
+		const language = config.language ?? this.language?.requested();
 		if (language) config.language = language;
 	}
 
@@ -148,36 +142,33 @@ export class ConfigurationStore {
 		return (await this.files.lastValid()) !== null;
 	}
 
-	restore(): Promise<void> {
+	/** Goes back to the last valid settings, when the present ones cannot be read. */
+	recover(): Promise<void> {
 		return this.enqueue(async () => {
 			const config = await this.files.lastValid();
-			if (!config) throw new ConfigurationError('No previous valid settings are available.');
-			if (monitors(config)) await this.runtime?.validate(config);
-			await this.files.setAside(invalidCopy());
-			await this.save(config);
-			await this.apply(config);
+			if (!config) throw new UserError('No previous valid settings are available.');
+			await this.replaceAll(config, 'invalid');
 		});
+	}
+
+	/** Takes over the settings of a backup, whether the present ones can be read or not. */
+	restore(backup: unknown): Promise<void> {
+		return this.enqueue(async () => {
+			const config = forgetChangedPresets(normalizeConfig(backup));
+			this.keepLanguage(config);
+			await this.replaceAll(config, 'replaced');
+		});
+	}
+
+	private async replaceAll(config: Config, reason: string): Promise<void> {
+		if (monitors(config)) await this.runtime?.validate(config);
+		await this.files.setAside(dated(reason));
+		await this.save(config);
+		await this.apply(config);
 	}
 
 	read(): Promise<Config> {
 		return this.enqueue(() => this.load());
-	}
-
-	/** Start from the settings of an earlier installation, without monitoring or alerting anyone. */
-	initialize(config: Config, publishFiles: () => Promise<void>, resuming = false): Promise<void> {
-		return this.enqueue(async () => {
-			const next = forgetChangedPresets(normalizeConfig(config));
-			const current = await this.load();
-			this.keepLanguage(next, current.language);
-			if (resuming && isDeepStrictEqual(current, next)) return;
-			if (!isEmptySetup(current))
-				throw new ConfigurationError(
-					'This application already has a setup. Import into a new installation to avoid replacing your settings.'
-				);
-			if (monitors(next)) await this.runtime?.validate(next);
-			await publishFiles();
-			await this.save(next);
-		});
 	}
 
 	/** With `restart` the detector starts again even when nothing changed for it. */
@@ -252,7 +243,7 @@ export class ConfigurationStore {
 
 	saveAlarmOutages(enabled: boolean): Promise<void> {
 		return this.update(({ alarm }) => {
-			if (!alarm) throw new ConfigurationError('Set up the phone alarm first.');
+			if (!alarm) throw new UserError('Set up the phone alarm first.');
 			alarm.outages = enabled;
 		});
 	}
@@ -277,6 +268,17 @@ export class ConfigurationStore {
 		return this.update((config) => deleteDetector(config, id));
 	}
 
+	/** What the setup asks: each of these presets followed on these cameras and on no others. */
+	saveTasks(
+		tasks: { preset: DetectorPreset | IdentityPreset; cameras: string[] }[]
+	): Promise<void> {
+		return this.update((config) => {
+			for (const { preset, cameras } of tasks)
+				if ('kind' in preset) recogniseOn(config, preset, cameras);
+				else detectOn(config, preset, cameras);
+		});
+	}
+
 	saveLanguage(language: Locale): Promise<void> {
 		return this.update((config) => {
 			config.language = language;
@@ -296,7 +298,7 @@ export class ConfigurationStore {
 		return this.enqueue(async () => {
 			const current = await this.load();
 			if (!isDeepStrictEqual(current, opened))
-				throw new ConfigurationError(
+				throw new UserError(
 					'Settings changed since you opened the editor. Reload the saved settings before applying your changes.'
 				);
 			await this.persist(current, forgetChangedPresets(normalizeConfig(input)));
@@ -396,12 +398,12 @@ export class ConfigurationStore {
 				await this.load();
 				return false;
 			} catch (error) {
-				if (!(error instanceof ConfigurationError)) throw error;
+				if (!(error instanceof UserError)) throw error;
 			}
 			const { settings, old } = await this.files.saved();
 			const config = refitIdentity(settings, await presets());
 			if (!config) return false;
-			await this.files.setAside(old ? 'version-1.0' : invalidCopy());
+			await this.files.setAside(old ? 'version-1.0' : dated('invalid'));
 			await this.save(config);
 			return true;
 		});

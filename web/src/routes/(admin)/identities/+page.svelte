@@ -7,23 +7,30 @@
 	import * as Empty from '#lib/components/ui/empty/index.ts';
 	import FilterChips from '#lib/components/filter-chips.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
-	import { getIndividualKinds } from '#lib/remote/identities.remote.ts';
+	import { wordsFor, wordsForAll } from '#lib/kinds.ts';
+	import { getIdentityPresets, getIndividualKinds } from '#lib/remote/identities.remote.ts';
 	import KindIdentities from './kind-identities.svelte';
 
-	const kinds = $derived(await getIndividualKinds());
+	const [kinds, { presets }] = $derived(
+		await Promise.all([getIndividualKinds(), getIdentityPresets()])
+	);
 	const kind = $derived(
 		kinds.find(({ id }) => id === page.url.searchParams.get('kind')) ?? kinds.at(0)
+	);
+	/** While nobody is followed, the words are for whom that can be turned on. */
+	const words = $derived(
+		kind
+			? wordsFor(page.data.kinds, kind.id)
+			: wordsForAll(
+					page.data.kinds,
+					presets.map(({ kind: id }) => ({ id }))
+				)
 	);
 	const setup = $derived(resolve(kind ? `identities/setup?kind=${kind.id}` : 'identities/setup'));
 </script>
 
 <section class="page-narrow">
-	<PageHeader
-		title="Identities"
-		description={kind?.recognised
-			? 'Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise.'
-			: 'An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it.'}
-	>
+	<PageHeader title={kind?.followed ? words.title : 'Identities'} description={words.about}>
 		{#snippet actions()}
 			{#if kind?.followed}
 				<Button href={setup} variant="outline">
@@ -50,7 +57,7 @@
 				<Empty.Description>Nobody is followed or recognised.</Empty.Description>
 			</Empty.Header>
 			<Empty.Content>
-				<Button href={setup}>Turn on identities</Button>
+				<Button href={setup}>{words.turnOn}</Button>
 			</Empty.Content>
 		</Empty.Root>
 	{/if}

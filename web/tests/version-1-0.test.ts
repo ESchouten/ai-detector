@@ -7,6 +7,7 @@ import { fromVersion10, isVersion10 } from '../src/lib/server/configuration/vers
 import { installationNotes } from '../src/lib/server/installation-notes.ts';
 import { writeJson } from '../src/lib/server/json-file.ts';
 import { settingsStore } from './support/configuration.ts';
+import './support/kinds.ts';
 
 const fixture = async (name: 'config' | 'app') =>
 	JSON.parse(await readFile(new URL(`fixtures/version-1-0/${name}.json`, import.meta.url), 'utf8'));
@@ -62,6 +63,7 @@ test('the settings of version 1.0 become one file in which everything is told on
 		[yard]: { area: saved.config.detectors[0].detection.areas[config.cameras[yard].source] }
 	});
 	assert.deepEqual(mounts.yolo, saved.config.detectors[0].yolo);
+	assert.deepEqual([mounts.kind, calvings.kind], ['cow', 'cow']);
 	assert.deepEqual(mounts.vlm, [
 		{
 			prompt: 'Is one cow mounting another cow in this image or video?',

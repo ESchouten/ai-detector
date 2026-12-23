@@ -1,8 +1,8 @@
 import { Api, GrammyError, HttpError } from 'grammy/web';
-import type { ChatAdministratorRights, InlineKeyboardMarkup, Update } from 'grammy/types';
+import type { ChatAdministratorRights, InlineKeyboardMarkup } from 'grammy/types';
 import * as v from 'valibot';
-import { ConfigurationError } from '../configuration.ts';
 import type { TelegramDestination, TelegramRecipient } from '../telegram-pairing.ts';
+import { UserError } from '../user-error.ts';
 
 const chatSchema = v.object({
 	id: v.number(),
@@ -44,16 +44,14 @@ const updatesSchema = v.array(
 				message: v.optional(pressedMessageSchema)
 			})
 		),
-		message: v.optional(messageSchema),
-		channel_post: v.optional(messageSchema),
-		my_chat_member: v.optional(v.object({ chat: chatSchema }))
+		message: v.optional(messageSchema)
 	})
 );
 
 function result<T extends v.GenericSchema>(schema: T, value: unknown): v.InferOutput<T> {
 	const parsed = v.safeParse(schema, value);
 	if (!parsed.success)
-		throw new ConfigurationError('Telegram returned an unexpected reply. Please try again later.');
+		throw new UserError('Telegram returned an unexpected reply. Please try again later.');
 	return parsed.output;
 }
 
@@ -75,10 +73,8 @@ async function request<T>(operation: Promise<T>, signal?: AbortSignal): Promise<
 		if (cause instanceof GrammyError) throw apiError(cause);
 		if (cause instanceof HttpError) {
 			if (cause.error instanceof SyntaxError)
-				throw new ConfigurationError(
-					'Telegram returned an unexpected reply. Please try again later.'
-				);
-			throw new ConfigurationError(
+				throw new UserError('Telegram returned an unexpected reply. Please try again later.');
+			throw new UserError(
 				'Telegram could not be reached. Check this computer’s internet connection, then try again. Local monitoring can continue without alerts.'
 			);
 		}
@@ -86,16 +82,14 @@ async function request<T>(operation: Promise<T>, signal?: AbortSignal): Promise<
 	}
 }
 
-function apiError(error: GrammyError): ConfigurationError {
+function apiError(error: GrammyError): UserError {
 	if (error.error_code === 401 || (error.method === 'getMe' && error.error_code === 404))
-		return new ConfigurationError(
-			'This bot token is not valid. Copy the current token from BotFather.'
-		);
+		return new UserError('This bot token is not valid. Copy the current token from BotFather.');
 	if (error.error_code === 409)
-		return new ConfigurationError(
+		return new UserError(
 			'This bot is receiving messages in another application or has a webhook. Use a dedicated bot for AI Detector, or enter its chat ID manually.'
 		);
-	return new ConfigurationError(
+	return new UserError(
 		error.description ??
 			'Telegram could not complete this request. Check your bot token and try again.'
 	);
@@ -119,29 +113,23 @@ export async function assertTelegramPollingAvailable(token: string, signal?: Abo
 		await request(api(token, signal).getWebhookInfo(), signal)
 	);
 	if (webhook.url)
-		throw new ConfigurationError(
+		throw new UserError(
 			'This bot is connected to another application through a webhook. Its connection has not been changed. Use a dedicated bot for AI Detector, or enter its chat ID manually.'
 		);
 }
 
-export async function getTelegramUpdates(
-	token: string,
-	options: {
-		offset?: number;
-		signal?: AbortSignal;
-		allowedUpdates?: Exclude<keyof Update, 'update_id'>[];
-	}
-) {
+/** The messages and button presses since `offset`. */
+export async function getTelegramUpdates(token: string, offset?: number, signal?: AbortSignal) {
 	return result(
 		updatesSchema,
 		await request(
-			api(token, options.signal).getUpdates({
+			api(token, signal).getUpdates({
 				timeout: 3,
 				limit: 100,
-				offset: options.offset,
-				allowed_updates: options.allowedUpdates
+				offset,
+				allowed_updates: ['message', 'callback_query']
 			}),
-			options.signal
+			signal
 		)
 	);
 }
@@ -159,15 +147,6 @@ export function telegramRecipient(chat: v.InferOutput<typeof chatSchema>): Teleg
 
 export type TelegramUpdate = Awaited<ReturnType<typeof getTelegramUpdates>>[number];
 export type PressedMessage = v.InferOutput<typeof pressedMessageSchema>;
-
-export function telegramChats(updates: TelegramUpdate[]) {
-	const chats = new Map<string, TelegramRecipient>();
-	for (const update of updates) {
-		const message = update.message ?? update.channel_post ?? update.my_chat_member;
-		if (message) chats.set(String(message.chat.id), telegramRecipient(message.chat));
-	}
-	return [...chats.values()];
-}
 
 export async function answerTelegramReview(
 	token: string,

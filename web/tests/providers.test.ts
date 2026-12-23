@@ -4,7 +4,6 @@ import os from 'node:os';
 import { test, type TestContext } from 'node:test';
 import type { Contract } from '../src/lib/generated/contract.ts';
 import { readable } from '../src/lib/facts.ts';
-import { KINDS } from '../src/lib/kinds/index.ts';
 import { Agrigate, findAgrigate, hostsToAsk } from '../src/lib/server/providers/agrigate.ts';
 import { followProviders } from '../src/lib/server/providers/following.ts';
 import { server } from './support/http.ts';
@@ -129,7 +128,7 @@ test('it is said why Agrigate gives no answer, without its address or its token'
 		});
 });
 
-test('what Agrigate knows of a cow is read as the cow has it', async (t) => {
+test('what Agrigate knows of a cow is read in its order, without what is not known', async (t) => {
 	const { url } = await agrigate(t, {
 		'/api/animals/73': () => ({
 			number: '73',
@@ -148,8 +147,11 @@ test('what Agrigate knows of a cow is read as the cow has it', async (t) => {
 		'/api/animals/9': () => ({ number: '9', reproduction: 'unknown' })
 	});
 	const provider = new Agrigate({ url, token });
-	const cow = KINDS.cow!.facts();
-	assert.deepEqual(readable(cow, await provider.facts('73')), [
+	const facts = (await provider.facts('73')).map((fact) => ({
+		name: fact.name,
+		text: readable(fact)
+	}));
+	assert.deepEqual(facts, [
 		{ name: 'Name', text: 'JANNA 4' },
 		{ name: 'Lactation number', text: '3' },
 		{ name: 'Last calving', text: 'November 12, 2026' },
@@ -157,8 +159,8 @@ test('what Agrigate knows of a cow is read as the cow has it', async (t) => {
 		{ name: 'Fertility', text: 'Inseminated' },
 		{ name: 'Since last insemination', text: '1 day' }
 	]);
-	assert.deepEqual(readable(cow, await provider.facts('9')), []);
-	assert.deepEqual(await provider.facts('1000073'), {});
+	assert.deepEqual(await provider.facts('9'), []);
+	assert.deepEqual(await provider.facts('1000073'), []);
 	await assert.rejects(provider.facts('412'), { message: 'status 404' });
 });
 

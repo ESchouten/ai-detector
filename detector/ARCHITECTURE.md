@@ -227,7 +227,7 @@ flowchart TB
 
 ### Following some classes alongside events
 
-When `yolo.tracking` is a class map, the YOLO adapter calls `predict` once for the active sources. A separate ByteTrack instance per source receives only the classes set to `true`. The Ultralytics Tracker returns only what it follows, which would hold back the classes that start events. It advances on empty detections and pauses when that source is absent. Its IDs refer back to the original detections through the filtered indices, preserving the correspondence with masks. This mode uses boxes for association and omits the tracker's feature-map export. With `"tracking": true`, every class goes through the Ultralytics Tracker described under resource ownership.
+When `yolo.tracking` is a class map, the YOLO adapter calls `predict` once for the active sources. `ClassTracker` then gives those of the classes set to `true` a track ID, with an Ultralytics Tracker of its own for each source. The SDK's `track` returns only what it follows, which would hold back the classes that start events. The IDs come by the position of a detection, so masks stay with their boxes. This mode tells neighbours apart by their boxes alone and omits the tracker's feature-map export. With `"tracking": true`, every class goes through the Ultralytics Tracker described under resource ownership.
 
 `DetectionPipeline` publishes the complete observation to live view and the identity follower. Before event assembly it removes the followed classes from scores and boxes, including context. This keeps tracks out of event crops, cooldowns and delivery. Who was in an event is told by [where the tracks were](#events), so a large event box carries the individuals inside it. Small details do not inherit an identity just because an animal is nearby.
 
@@ -418,6 +418,7 @@ The web application starts the detector with `--managed`. From then on the two t
 | `cameras`, `picture`, `frame` | What there is to see [live](#live-pictures). |
 | `watch` | To the detector: what someone looks at now. |
 | `happened`, `known` | To the detector: what an outside system says happened at its [places](#names-given), and which individuals it knows. |
+| `words` | To the detector: how its messages on Telegram say something in the language of the application, such as `Cow {name}` for an individual of a kind. A detector run alone has English of its own. |
 | `stop` | To the detector: finish what was seen, deliver it and stop. The end of the input means the same, so a detector never outlives the application. |
 
 Whoever has something to tell leaves it at the [`Pipe`](src/aidetector/adapters/pipe.py), whose own thread writes it, so an application that reads slowly holds up neither a camera nor an event. Status records arrive in order, the frequent ones at most once a second per camera and detector. Of pictures and boxes only the newest waits, and it is made when its turn comes. Whatever else is printed, also by a library, goes to the error output with the log.

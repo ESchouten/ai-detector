@@ -7,14 +7,14 @@
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import JsonEditor from '#lib/components/json-editor.svelte';
 	import { configurationSchema, normalizeConfig } from '#lib/configuration.ts';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import { errorMessage, refresh } from '#lib/remote-calls.ts';
 	import { getSettings, saveSettings } from '#lib/remote/settings.remote.ts';
 
 	const initial = await getSettings();
 	let opened = $state(initial);
 	let draft = $state(initial);
-	let busy = $state(false);
-	let failure = $state('');
+	const saving = new Attempt();
 	let message = $state('');
 	const dirty = $derived(draft !== opened);
 	const validation = $derived.by(() => {
@@ -31,26 +31,15 @@
 		if (shallow && type === 'goto') return;
 		if (dirty && (willUnload || !discards())) cancel();
 	});
-	async function run(action: () => Promise<void>, failed: string) {
-		busy = true;
-		failure = '';
-		message = '';
-		try {
-			await action();
-		} catch (cause) {
-			failure = errorMessage(cause, failed);
-		} finally {
-			busy = false;
-		}
-	}
 	async function load() {
+		message = '';
 		await refresh(getSettings());
 		opened = await getSettings();
 		draft = opened;
 	}
-	const discard = () => discards() && run(load, 'Could not load settings.');
+	const discard = () => discards() && saving.run(load, 'Could not load settings.');
 	const save = () =>
-		run(async () => {
+		saving.run(async () => {
 			await saveSettings({ text: draft, opened });
 			await load();
 			message = 'Settings saved.';
@@ -66,7 +55,7 @@
 	/>
 
 	<div class="flex min-w-0 flex-col gap-4">
-		<JsonEditor bind:value={draft} schema={configurationSchema} readonly={busy} />
+		<JsonEditor bind:value={draft} schema={configurationSchema} readonly={saving.pending} />
 		{#if validation}
 			<Alert.Root variant="destructive">
 				<Alert.Title>Correct the JSON before saving</Alert.Title>
@@ -75,17 +64,19 @@
 				</Alert.Description>
 			</Alert.Root>
 		{/if}
-		{#if failure}
+		{#if saving.error}
 			<Alert.Root variant="destructive">
 				<Alert.Title>Settings need attention</Alert.Title>
-				<Alert.Description>{failure}</Alert.Description>
+				<Alert.Description>{saving.error}</Alert.Description>
 			</Alert.Root>
 		{/if}
 		<div class="flex flex-wrap items-center gap-3">
-			<Button disabled={busy || !dirty || Boolean(validation)} onclick={save}>
-				<Save data-icon="inline-start" aria-hidden="true" />{busy ? 'Please wait…' : 'Save'}
+			<Button disabled={saving.pending || !dirty || Boolean(validation)} onclick={save}>
+				<Save data-icon="inline-start" aria-hidden="true" />{saving.pending
+					? 'Please wait…'
+					: 'Save'}
 			</Button>
-			<Button variant="outline" disabled={busy || !dirty} onclick={discard}>
+			<Button variant="outline" disabled={saving.pending || !dirty} onclick={discard}>
 				<RotateCcw data-icon="inline-start" aria-hidden="true" />Discard changes
 			</Button>
 			<p class="flex items-center gap-1.5 text-sm text-muted-foreground" role="status">

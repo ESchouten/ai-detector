@@ -6,9 +6,10 @@
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import ConfirmRemove from './confirm-remove.svelte';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import { deleteAlarm, getAlarm, saveAlarm, testAlarm } from '#lib/remote/alerts.remote.ts';
 	import { getDetectors } from '#lib/remote/detector.remote.ts';
-	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { refresh } from '#lib/remote-calls.ts';
 
 	let {
 		inline = false,
@@ -21,58 +22,44 @@
 		onCancel: () => void;
 	} = $props();
 	const alarm = await getAlarm();
-	const detectors = await getDetectors();
+	const detectors = (await getDetectors()).filter(({ identity }) => !identity);
 	const ringing = detectors.filter(({ exporters }) => exporters.alarm).map(({ id }) => id);
 	let selected = $state(alarm.saved ? ringing : detectors.map(({ id }) => id));
+	const saving = new Attempt();
 	let testing = $state(false);
 	let tested = $state(false);
 	let received = $state(untrack(() => alarm.saved));
-	let pending = $state(false);
-	let error = $state('');
 
 	async function test() {
 		testing = true;
-		error = '';
-		try {
+		await saving.run(async () => {
 			await testAlarm({ topic: alarm.topic });
 			tested = true;
-		} catch (cause) {
-			error = errorMessage(cause, 'Could not send the test alarm.');
-		} finally {
-			testing = false;
-		}
+		}, 'Could not send the test alarm.');
+		testing = false;
 	}
-	async function save(event: SubmitEvent) {
-		event.preventDefault();
-		pending = true;
-		error = '';
-		try {
+	const save = () =>
+		saving.run(async () => {
 			await saveAlarm({ topic: alarm.topic, detectors: inline ? ringing : selected });
 			await refresh(getAlarm(), getDetectors());
 			if (!inline) toast.success('Phone alarm saved.');
 			await onSaved();
-		} catch (cause) {
-			error = errorMessage(cause, 'Could not save the phone alarm. Your choices are still here.');
-		} finally {
-			pending = false;
-		}
-	}
-	async function remove() {
-		pending = true;
-		error = '';
-		try {
+		}, 'Could not save the phone alarm. Your choices are still here.');
+	const remove = () =>
+		saving.run(async () => {
 			await deleteAlarm();
 			await refresh(getAlarm(), getDetectors());
 			onCancel();
-		} catch (cause) {
-			error = errorMessage(cause, 'Could not remove the phone alarm.');
-		} finally {
-			pending = false;
-		}
-	}
+		}, 'Could not remove the phone alarm.');
 </script>
 
-<form class="flex flex-col gap-6" onsubmit={save}>
+<form
+	class="flex flex-col gap-6"
+	onsubmit={(event) => {
+		event.preventDefault();
+		void save();
+	}}
+>
 	<ol class={['flex flex-col gap-5 text-sm', !inline && 'panel p-5']}>
 		<li class="flex flex-col gap-1">
 			<span class="font-medium">Install the ntfy app on your phone.</span>
@@ -133,12 +120,12 @@
 		</li>
 		<li class="flex flex-col items-start gap-2">
 			<span class="font-medium">Send a test alarm.</span>
-			<Button type="button" variant="outline" onclick={test} disabled={testing || pending}>
+			<Button type="button" variant="outline" onclick={test} disabled={saving.pending}>
 				{testing ? 'Sending…' : tested ? 'Send again' : 'Send a test alarm'}
 			</Button>
 			{#if tested || !alarm.saved}
 				<label class="flex cursor-pointer items-center gap-3">
-					<Checkbox bind:checked={received} disabled={pending} />
+					<Checkbox bind:checked={received} disabled={saving.pending} />
 					<span>My phone rang</span>
 				</label>
 			{/if}
@@ -156,7 +143,7 @@
 						<Checkbox
 							id={`alarm-${id}`}
 							checked={selected.includes(id)}
-							disabled={pending}
+							disabled={saving.pending}
 							onCheckedChange={(enabled) =>
 								(selected = enabled ? [...selected, id] : selected.filter((other) => other !== id))}
 						/>
@@ -170,17 +157,19 @@
 			</Field.Group>
 		</Field.Set>
 	{/if}
-	{#if error}
+	{#if saving.error}
 		<Alert.Root variant="destructive">
 			<Alert.Title>Phone alarm needs attention</Alert.Title>
-			<Alert.Description>{error}</Alert.Description>
+			<Alert.Description>{saving.error}</Alert.Description>
 		</Alert.Root>
 	{/if}
 	<div class="flex flex-wrap gap-3">
-		<Button type="submit" disabled={pending || !received}>
-			{pending ? 'Saving…' : 'Save'}
+		<Button type="submit" disabled={saving.pending || !received}>
+			{saving.pending && !testing ? 'Saving…' : 'Save'}
 		</Button>
-		<Button type="button" variant="outline" onclick={onCancel} disabled={pending}>Cancel</Button>
+		<Button type="button" variant="outline" onclick={onCancel} disabled={saving.pending}>
+			Cancel
+		</Button>
 	</div>
 	{#if alarm.saved && !inline}
 		<ConfirmRemove
@@ -190,7 +179,7 @@
 			keep="Keep alarm"
 			confirm="Remove alarm"
 			onConfirm={remove}
-			disabled={pending}
+			disabled={saving.pending}
 		/>
 	{/if}
 </form>

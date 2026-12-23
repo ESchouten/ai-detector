@@ -19,8 +19,8 @@ The downloads are not signed with an Apple or Windows publisher certificate, so 
 Open **AI Detector**. Setup opens in your browser, in English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Russian, Ukrainian, Turkish or Chinese. If no browser opens, go to [localhost](http://localhost/).
 
 1. **Cameras.** The cameras found on your network are already ticked; a camera that needs its own login asks for it. Or paste an RTSP address. Check each picture and give the cameras a name.
-2. **Detection.** Choose a preset, such as Cow Catcher, and the cameras it watches. Phone alerts and the AI check can be added here or later.
-3. **Start.** Every camera is checked, and **Start monitoring** opens Recordings once the cameras are really being analysed.
+2. **Detection.** Tick for each camera what it should watch for, such as heat or calving. **Detect something else** offers every preset with its settings.
+3. **Start.** Choose who gets the alerts. **Start monitoring** opens Cameras once they are really being analysed.
 
 Monitoring keeps running when you close the browser. While it is on, the Windows and Mac applications keep the computer from going to sleep by itself. Closing a laptop's lid still puts it to sleep, and so can a Windows laptop running on its battery; on Linux, switch automatic suspend off yourself. The [application guide](web/README.md) describes everything after setup.
 
@@ -34,7 +34,7 @@ Monitoring keeps running when you close the browser. While it is on, the Windows
   - macOS: `~/Library/Application Support/AI Detector`
   - Linux: `~/.local/share/ai-detector`
 - **Something wrong?** **Logs → Download diagnostics** bundles what a bug report needs.
-- **Coming from an older release?** Choose **Use existing setup** in the new installation and select the old folder.
+- **Coming from a release before 1.0?** Install [version 1.0](https://github.com/ESchouten/ai-detector/releases/tag/v1.0.11) first and choose **Use existing setup** there, then update.
 
 ## Docker
 

@@ -7,6 +7,7 @@ import type { Contract } from '../generated/contract.ts';
 import type { RuntimeStatus } from '../runtime.ts';
 import { normalizeConfig } from '../configuration.ts';
 import type { AiConnection, Config } from '../schema.ts';
+import { UserError } from '../user-error.ts';
 import { readJson } from './json-file.ts';
 import { installationNotes, setMonitoringEnabled } from './installation-notes.ts';
 import { DetectorLog, sanitizeTextForLogs as redact } from './logs.ts';
@@ -14,9 +15,9 @@ import type { DetectorCommand } from './nvidia-runtime.ts';
 import { checked } from './contract.ts';
 import { DetectorPreparation, type DetectorOptions } from './detector-preparation.ts';
 import { LiveView } from './live-view.ts';
+import { messageWords } from './message-words.ts';
 import { followProviders } from './providers/following.ts';
 import { RuntimeProgress } from './runtime-status.ts';
-import { SetupError } from './setup-error.ts';
 import { serialQueue } from './serial.ts';
 
 const INITIAL_RESTART_DELAY_MS = 2000;
@@ -24,7 +25,7 @@ const MAX_RESTART_DELAY_MS = 30000;
 const STABLE_RUN_MS = 10 * 60 * 1000;
 
 type Message = Contract['status' | 'cameras' | 'picture' | 'frame'];
-type Command = Contract['stop' | 'watch' | 'happened' | 'known'];
+type Command = Contract['stop' | 'watch' | 'happened' | 'known' | 'words'];
 
 /** What the detector says in a line of its output; nothing when that is not a message. */
 function message(line: string): Message | undefined {
@@ -120,9 +121,10 @@ export class ManagedDetector {
 		return this.enabled || this.state.phase === 'checking';
 	}
 
-	/** Names can change while the detector runs on. */
+	/** Names and the language can change while the detector runs on. */
 	rename(config: Config): void {
 		this.progress.rename(config);
+		if (this.child) tell(this.child, messageWords(config));
 	}
 
 	initialize(): Promise<void> {
@@ -157,7 +159,7 @@ export class ManagedDetector {
 	whileStopped<T>(operation: () => Promise<T>): Promise<T> {
 		return this.enqueue(() => {
 			if (this.enabled || this.child)
-				throw new SetupError('Pause monitoring before clearing the model cache.');
+				throw new UserError('Pause monitoring before clearing the model cache.');
 			return operation();
 		});
 	}
@@ -198,7 +200,7 @@ export class ManagedDetector {
 		const saved = await readJson(path.join(this.options.dataDirectory, 'config.json'));
 		const config = saved ? normalizeConfig(saved) : undefined;
 		if (!config || !Object.keys(config.detectors).length)
-			throw new SetupError('Add a camera and choose what to detect first.');
+			throw new UserError('Add a camera and choose what to detect first.');
 		return config;
 	}
 
@@ -264,6 +266,7 @@ export class ManagedDetector {
 		createInterface({ input: child.stderr, crlfDelay: Infinity }).on('line', (line) =>
 			this.log.append(line + '\n')
 		);
+		tell(child, messageWords(config));
 		this.live.begin((command) => tell(child, command));
 		const closed = new AbortController();
 		followProviders(
@@ -292,7 +295,7 @@ export class ManagedDetector {
 				if (this.enabled && !this.stoppingChild && !signal.aborted) {
 					if (this.state.phase !== 'failed')
 						this.fail(
-							new SetupError(
+							new UserError(
 								this.progress.preparationFailure ??
 									(this.repeated
 										? `The detector keeps stopping unexpectedly (${exitSignal ?? code}). Restart this computer. If it keeps happening, download the diagnostics in Settings → Logs and ask for help.`
@@ -305,7 +308,7 @@ export class ManagedDetector {
 					this.state.message = 'Detector stopped.';
 				} else if (this.state.phase !== 'failed')
 					this.fail(
-						new SetupError(
+						new UserError(
 							this.progress.preparationFailure ??
 								'The detector stopped unexpectedly. Check the details below, then try again.'
 						)
@@ -380,7 +383,7 @@ export class ManagedDetector {
 		const timer = setTimeout(() => {
 			timedOut = true;
 			this.fail(
-				new SetupError(
+				new UserError(
 					'The detector did not finish shutting down within 30 seconds. It was forced to stop; the last detection may be incomplete.'
 				)
 			);
@@ -388,7 +391,7 @@ export class ManagedDetector {
 		}, 30000);
 		try {
 			const code = await this.finished;
-			if (code !== 0 || timedOut) throw new SetupError(this.state.message);
+			if (code !== 0 || timedOut) throw new UserError(this.state.message);
 		} finally {
 			clearTimeout(timer);
 		}
@@ -416,7 +419,7 @@ export class ManagedDetector {
 		this.state.phase = 'failed';
 		this.state.message =
 			error instanceof Error ? redact(error.message) : 'The detector could not start.';
-		this.state.helpUrl = error instanceof SetupError ? error.helpUrl : undefined;
+		this.state.helpUrl = error instanceof UserError ? error.helpUrl : undefined;
 		this.log.append(`${new Date().toISOString()} ERROR ${this.state.message}\n`);
 		void this.log.flush();
 	}

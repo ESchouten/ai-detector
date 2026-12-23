@@ -1,8 +1,10 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as v from 'valibot';
-import { ConfigurationError, normalizeConfig, normalizeDetector } from '../../configuration.ts';
+import { normalizeConfig, normalizeDetector } from '../../configuration.ts';
 import type { DetectorPreset, IdentityPreset, PresetInfo } from '../../schema.ts';
+import { UserError } from '../../user-error.ts';
+import { kindOfPreset, type KindPreset } from '../kinds.ts';
 
 /** A file name as people read it: `cow-catcher` is Cow Catcher, `low-power` is Low Power. */
 export function readableName(id: string): string {
@@ -40,7 +42,7 @@ export async function readPresetChoices(read: () => Promise<DetectorPreset[]>): 
 	try {
 		return { presets: presetChoices(await read()) };
 	} catch (cause) {
-		if (!(cause instanceof ConfigurationError)) throw cause;
+		if (!(cause instanceof UserError)) throw cause;
 		return { presets: [], warning: cause.message };
 	}
 }
@@ -57,11 +59,11 @@ const presetShape = v.looseObject({
 function presetSettings(input: unknown): Pick<DetectorPreset, 'detector' | 'telegram'> {
 	const parsed = v.safeParse(presetShape, input);
 	if (!parsed.success || Array.isArray(input))
-		throw new ConfigurationError('A preset must contain a detector configuration.');
+		throw new UserError('A preset must contain a detector configuration.');
 	const { vlm, exporters, ...settings } = parsed.output;
 	const { telegram, ...others } = exporters;
 	if (telegram && 'recipient' in telegram)
-		throw new ConfigurationError('Telegram settings in a preset leave out the recipient.');
+		throw new UserError('Telegram settings in a preset leave out the recipient.');
 	// The camera and the recipient are only for this check of the settings.
 	const detector = normalizeDetector({
 		...settings,
@@ -84,22 +86,38 @@ function presetSettings(input: unknown): Pick<DetectorPreset, 'detector' | 'tele
 function identitySettings(input: unknown): Omit<IdentityPreset, 'id' | 'name'> {
 	const { individuals: settings, detector, ...other } = (input ?? {}) as Record<string, unknown>;
 	if (settings == null || Object.keys(other).length)
-		throw new ConfigurationError(
+		throw new UserError(
 			'An identity preset holds "individuals" and, when it brings one, "detector".'
 		);
 	const kinds = Object.entries(
 		normalizeConfig({ cameras: {}, detectors: {}, individuals: settings }).individuals
 	);
-	if (kinds.length !== 1)
-		throw new ConfigurationError('An identity preset is for one kind of individual.');
+	if (kinds.length !== 1) throw new UserError('An identity preset is for one kind of individual.');
 	const [[kind, individuals]] = kinds;
 	if (detector === undefined) return { kind, individuals };
 	const brought = presetSettings(detector).detector;
 	if (!brought.yolo?.tracking || brought.yolo.task !== 'segment')
-		throw new ConfigurationError(
+		throw new UserError(
 			'The detector of an identity preset follows and outlines: "tracking": true and "task": "segment".'
 		);
-	return { kind, individuals, detector: brought };
+	return { kind, individuals, detector: { ...brought, kind } };
+}
+
+const words = v.object({
+	one: v.string(),
+	many: v.string(),
+	tasks: v.record(v.string(), v.string())
+});
+const kindShape = v.object({
+	presets: v.array(v.string()),
+	words: v.objectWithRest({ en: words }, words)
+});
+
+function kindSettings(input: unknown): Omit<KindPreset, 'id' | 'name'> {
+	const { success, output, issues } = v.safeParse(kindShape, input);
+	if (success) return output;
+	const fields = new Set(issues.map((issue) => v.getDotPath(issue) ?? '(root)'));
+	throw new UserError(/* @wc-ignore */ `${[...fields].join(', ')} is missing or invalid.`);
 }
 
 /** A preset named after its file, with what `settings` reads from the file. */
@@ -108,29 +126,39 @@ function fromFile<T>(file: string, input: unknown, settings: (input: unknown) =>
 	try {
 		return { id, name: readableName(id), ...settings(input) };
 	} catch (cause) {
-		if (!(cause instanceof ConfigurationError)) throw cause;
-		throw new ConfigurationError(`Invalid preset "${file}": ${cause.message}`, { cause });
+		if (!(cause instanceof UserError)) throw cause;
+		throw new UserError(`Invalid preset "${file}": ${cause.message}`, { cause });
 	}
 }
 
-export const presetFromFile = (file: string, input: unknown): DetectorPreset =>
-	fromFile(file, input, presetSettings);
+/**
+ * A preset that does not say which kind of individual it is about gets that from the kind: the
+ * published presets are also read by version 1.0, which refuses what it does not know.
+ */
+export function presetFromFile(file: string, input: unknown): DetectorPreset {
+	const { detector, ...preset } = fromFile(file, input, presetSettings);
+	const kind = detector.kind ?? kindOfPreset(preset.id);
+	return { ...preset, detector: { ...detector, ...(kind && { kind }) } };
+}
 export const identityFromFile = (file: string, input: unknown): IdentityPreset =>
 	fromFile(file, input, identitySettings);
+/** What the application knows of the kind that the file is named after. */
+export const kindFromFile = (file: string, input: unknown): KindPreset =>
+	fromFile(file, input, kindSettings);
 
 async function readPresetFile<T>(file: string, read: (file: string, input: unknown) => T) {
 	let contents: string;
 	try {
 		contents = await readFile(file, 'utf8');
 	} catch (cause) {
-		throw new ConfigurationError(`Could not read preset file "${file}".`, { cause });
+		throw new UserError(`Could not read preset file "${file}".`, { cause });
 	}
 	let input: unknown;
 	try {
 		input = JSON.parse(contents);
 	} catch (cause) {
 		if (!(cause instanceof SyntaxError)) throw cause;
-		throw new ConfigurationError(`Preset file "${file}" is not valid JSON.`, { cause });
+		throw new UserError(`Preset file "${file}" is not valid JSON.`, { cause });
 	}
 	return read(file, input);
 }
@@ -154,7 +182,7 @@ export async function loadPresets<T = DetectorPreset>(
 	try {
 		entries = await readdir(directory, { withFileTypes: true });
 	} catch (cause) {
-		throw new ConfigurationError(`Could not read preset folder "${directory}".`, { cause });
+		throw new UserError(`Could not read preset folder "${directory}".`, { cause });
 	}
 	const files = entries
 		.filter((entry) => entry.isFile() && entry.name.endsWith('.json'))

@@ -1,12 +1,12 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import QRCode from 'qrcode';
-import { ConfigurationError } from '../configuration.ts';
 import type {
 	TelegramDestination,
 	TelegramPairingPoll,
 	TelegramPairingSession,
 	TelegramRecipient
 } from '../telegram-pairing.ts';
+import { UserError } from '../user-error.ts';
 import {
 	assertTelegramPollingAvailable,
 	getTelegramBot,
@@ -74,7 +74,6 @@ function confirmation(session: Session, update: TelegramUpdate) {
 /** Temporary local pairing; a bot has only one update consumer in this process. */
 export class TelegramPairings {
 	private readonly sessions = new Map<string, Session>();
-	private readonly discoveries = new Set<string>();
 	private readonly background = new Map<string, Promise<void>>();
 	private readonly now: () => number;
 	private readonly inbox: TelegramInbox;
@@ -123,7 +122,7 @@ export class TelegramPairings {
 
 	async poll(id: string): Promise<TelegramPairingPoll> {
 		const session = this.sessions.get(id);
-		if (!session) throw new ConfigurationError(expired());
+		if (!session) throw new UserError(expired());
 		this.assertActive(session);
 		if (session.confirmed) return this.state(session);
 		session.polling ??= this.receive(session).finally(() => {
@@ -138,20 +137,6 @@ export class TelegramPairings {
 		if (!session) return;
 		this.end(session, cancelled());
 		await session.polling?.catch(() => undefined);
-	}
-
-	async discoverChats(token: string): Promise<TelegramRecipient[]> {
-		this.expire();
-		this.assertAvailable(token);
-		this.discoveries.add(token);
-		try {
-			const background = this.background.get(token);
-			if (background) await background.catch(() => undefined);
-			await this.inbox.receive(token);
-			return this.inbox.chats(token);
-		} finally {
-			this.discoveries.delete(token);
-		}
 	}
 
 	private async receive(session: Session): Promise<TelegramPairingPoll> {
@@ -230,18 +215,15 @@ export class TelegramPairings {
 
 	private assertAvailable(token: string): void {
 		if (this.busy(token))
-			throw new ConfigurationError(
+			throw new UserError(
 				'This bot already has a connection in progress. Finish or cancel it before starting another.'
 			);
 	}
 
 	private busy(token: string): boolean {
-		return (
-			this.discoveries.has(token) ||
-			[...this.sessions.values()].some(
-				(session) =>
-					session.token === token && (!session.confirmed || session.starting || session.polling)
-			)
+		return [...this.sessions.values()].some(
+			(session) =>
+				session.token === token && (!session.confirmed || session.starting || session.polling)
 		);
 	}
 
@@ -258,7 +240,7 @@ export class TelegramPairings {
 
 	private end(session: Session, message: string): void {
 		clearTimeout(session.timer);
-		session.controller.abort(new ConfigurationError(message));
+		session.controller.abort(new UserError(message));
 		// An aborted request still owns the token until it has actually settled.
 		if (!session.starting && !session.polling) this.sessions.delete(session.id);
 	}

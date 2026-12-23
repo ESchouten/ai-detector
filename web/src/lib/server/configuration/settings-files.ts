@@ -1,6 +1,7 @@
 import { chmod, copyFile } from 'node:fs/promises';
-import { ConfigurationError, normalizeConfig } from '../../configuration.ts';
+import { normalizeConfig } from '../../configuration.ts';
 import { DEFAULT_SCHEMA_URL, type Config } from '../../schema.ts';
+import { UserError } from '../../user-error.ts';
 import { keepOnlyNotes } from '../installation-notes.ts';
 import { isMissingFile, readJson, writeJson } from '../json-file.ts';
 import { webLog } from '../web-log.ts';
@@ -36,7 +37,7 @@ export class SettingsFiles {
 		const { settings, old } = await this.saved();
 		if (settings === undefined) {
 			if (await readJson(this.snapshot))
-				throw new ConfigurationError(
+				throw new UserError(
 					'The settings file is missing. Restore the last valid settings to continue.'
 				);
 			return normalizeConfig({ $schema: DEFAULT_SCHEMA_URL, cameras: {}, detectors: {} });
@@ -45,8 +46,8 @@ export class SettingsFiles {
 		try {
 			config = forgetChangedPresets(normalizeConfig(settings));
 		} catch (error) {
-			if (!(error instanceof ConfigurationError)) throw error;
-			throw new ConfigurationError(`${this.paths.config}: ${error.message}`, { cause: error });
+			if (!(error instanceof UserError)) throw error;
+			throw new UserError(`${this.paths.config}: ${error.message}`, { cause: error });
 		}
 		if (old) await this.upgrade(config);
 		await this.remember(config);
@@ -71,7 +72,7 @@ export class SettingsFiles {
 			return (await readJson<unknown>(file)) ?? undefined;
 		} catch (cause) {
 			if (!(cause instanceof SyntaxError)) throw cause;
-			throw new ConfigurationError(`The settings file ${file} is damaged and cannot be read.`, {
+			throw new UserError(`The settings file ${file} is damaged and cannot be read.`, {
 				cause
 			});
 		}
@@ -127,7 +128,7 @@ export class SettingsFiles {
 	}
 }
 
-/** The ending of a copy that is made because the settings could not be read. */
-export function invalidCopy(): string {
-	return `${new Date().toISOString().replaceAll(':', '-')}.invalid`;
+/** The ending of a copy that is made for this reason, which can happen more than once. */
+export function dated(reason: string): string {
+	return `${new Date().toISOString().replaceAll(':', '-')}.${reason}`;
 }

@@ -4,13 +4,9 @@ import { mkdir, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { CameraConnectionResult } from '../../cameras.ts';
+import { UserError } from '../../user-error.ts';
 import { getCameraInputArgs } from '../ffmpeg.ts';
-import {
-	CameraConnectionError,
-	cameraSoftwareMissing,
-	cameraStorageFailure,
-	connectionFailure
-} from './connection.ts';
+import { cameraSoftwareMissing, cameraStorageFailure, connectionFailure } from './connection.ts';
 import { serialQueue } from '../serial.ts';
 import { webLog } from '../web-log.ts';
 
@@ -60,7 +56,7 @@ async function takePicture(
 		);
 		if (failure.code === 'ENOENT') throw cameraSoftwareMissing();
 		if (failure.killed)
-			throw new CameraConnectionError(
+			throw new UserError(
 				'The camera check took too long. Try again or choose another camera channel.'
 			);
 		// execFile's message includes the command and credentials. Only actual diagnostics classify the failure.
@@ -111,7 +107,7 @@ export class CameraChecks {
 	assert(id: string | undefined, source: string): void {
 		const check = id ? this.checks.get(id) : undefined;
 		if (!check || check.source !== source || this.now() - check.checkedAt >= LIFETIME_MS)
-			throw new CameraConnectionError(
+			throw new UserError(
 				'Check the camera picture again before saving. The previous check has expired or the camera address changed.'
 			);
 	}

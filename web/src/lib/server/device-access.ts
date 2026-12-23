@@ -1,8 +1,8 @@
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { UserError } from '../user-error.ts';
 import { installationNotes, updateDevices, type PairedDevice } from './installation-notes.ts';
 
 const YEAR = 365 * 24 * 60 * 60 * 1000;
-export class PairingError extends Error {}
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
 /** One local access list, in app.json. The browser holds the token; disk holds only its hash. */
@@ -48,10 +48,10 @@ export class DeviceAccess {
 	async pair(code: string, name: string): Promise<string> {
 		const pairing = this.pairing;
 		if (!pairing || pairing.expires <= this.now() || pairing.attempts >= 10)
-			throw new PairingError('This code has expired. Create a new code on a connected device.');
+			throw new UserError('This code has expired. Create a new code on a connected device.');
 		pairing.attempts++;
 		if (code !== pairing.code)
-			throw new PairingError('The code did not match. Check the six digits and try again.');
+			throw new UserError('The code did not match. Check the six digits and try again.');
 		this.pairing = undefined;
 		return this.register(name);
 	}
@@ -61,7 +61,7 @@ export class DeviceAccess {
 		await updateDevices(this.notes, (saved) => {
 			const devices = saved.filter((device) => device.expires > this.now());
 			if (devices.length >= 50)
-				throw new PairingError('Remove an old connected device before adding another.');
+				throw new UserError('Remove an old connected device before adding another.');
 			return [
 				...devices,
 				{

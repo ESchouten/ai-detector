@@ -8,7 +8,7 @@ Settings live in the application's data folder, outside the installed program. T
 | --- | --- | --- |
 | `config.json` | Everything a person sets, for both programs | Python [configuration models](../detector/src/aidetector/configuration/); the web application validates with their generated schema and is the only one that writes it |
 | `app.json` | What the web application notes about this computer: whether monitoring is on, the devices that may connect, its port and the outages it told about | Web [installation notes](../web/src/lib/server/installation-notes.ts) |
-| `presets/` | Optional presets of this installation: detector files in it, [identity](#identity-presets) files in `presets/identity/` | Web [preset files](../web/src/lib/server/configuration/preset-files.ts) |
+| `presets/` | Optional presets of this installation: detector files in it, [identity](#identity-presets) files in `presets/identity/`, [kinds](#kinds) in `presets/kind/` | Web [preset files](../web/src/lib/server/configuration/preset-files.ts) |
 
 `config.schema.json` in this folder is generated from those models, and `contract.schema.json` from the [contract](../detector/src/aidetector/contract/__init__.py): the other files and messages that the detector and the web application share. Change the Python models, then from the repository root:
 
@@ -29,7 +29,7 @@ Everything is told once, under an ID, and used by that ID:
 | `recipients` | A bot and chat on Telegram, with its quiet hours | `exporters.telegram[].recipient` |
 | `ai_connections` | An AI model and how to reach it | `vlm[].connection`; a question without one waits |
 | `alarm` | The phone alarm's ntfy topic | `exporters.alarm: true` |
-| `detectors` | What each detector watches, looks for, asks and sends | |
+| `detectors` | What each detector watches, looks for, asks and sends, and the `kind` of individual its detections are about, such as `cow` | |
 | `individuals` | How the individuals of each kind are told apart, under the kind's ID, such as `cow` | |
 | `providers` | The systems that know individuals, such as Agrigate | |
 
@@ -90,7 +90,7 @@ A preset can prepare verification without choosing a provider. The question wait
 
 Applying a preset copies its settings into the saved detector, which then follows that preset. Before monitoring starts, and once a day while the application runs, the application looks for the preset's newest version: in the installation's own `presets/` folder when it has one, otherwise in [`config/detector/` on the `main` branch](https://github.com/ESchouten/ai-detector/tree/main/config/detector). When its detection settings have changed, as when it names a newer model, and that model can be downloaded, the detector takes them and monitoring restarts with them. Its cameras, delivery settings, AI connection and question stay as saved. Without an internet connection nothing changes, and renaming or removing a preset file changes nothing that is saved.
 
-Publishing is therefore a change to a file in `config/detector/` on `main`: every detector that follows that preset and updates automatically has it within a day, without a new release. A preset that some version of the application cannot use is ignored by that version. Versions from before presets were followed read the same folder when a detector is added. Test builds, release candidates and development keep the presets they were built with. `AIDETECTOR_PRESETS_URL` names another folder listing in GitHub's format, or nothing to switch this off.
+Publishing is therefore a change to a file in `config/detector/` on `main`: every detector that follows that preset and updates automatically has it within a day, without a new release. [Identity presets](#identity-presets) and [kinds](#kinds) are published the same way. A file that some version of the application cannot use is ignored by that version. Versions from before presets were followed read the same folder when a detector is added. Test builds, release candidates and development keep the presets they were built with. `AIDETECTOR_PRESETS_URL` names another place, with a folder listing in GitHub's format at `detector`, `identity` and `kind` under it, or nothing to switch this off.
 
 - A detector keeps following its preset when its own name, cameras or delivery settings change. Changing its detection settings, in the editor, under Advanced or in `config.json` itself, makes it a custom detector: it keeps its settings and no preset updates it. Choosing the preset again makes it follow once more.
 - A detector that follows a preset names it under `preset`: its `id`; its `mode`, such as `low-power`, whose file it takes newer settings from; and the `version` of the detection settings it was given, which is how the application tells a detector that still follows from one that was changed. One that no longer follows loses `preset`.
@@ -115,4 +115,13 @@ Choosing a preset copies its settings into its kind's part of `individuals`, who
 
 Turning a kind off removes its part of `individuals` and the preset's detector. Sightings and names stay in the data folder.
 
-An installation's own files go in `presets/identity/` in the data folder and replace the bundled ones. Identity presets come with the application and are not published between its versions.
+An installation's own files go in `presets/identity/` in the data folder and replace the bundled and the published ones.
+
+## Kinds
+
+Each JSON file in [kind/](kind/) tells the application about one kind of individual. Its name is the ID that `individuals` and a detector's `kind` use, such as `cow`. A kind without a file works too, without a word of its own. The file holds:
+
+- `presets`: the detector presets that are about this kind, by ID. A detector made from one of them, or from one of its modes, gets the kind.
+- `words`: per language, English at least, what `one` and what `many` of them are called, as a dictionary has it and as it stands within a sentence. The application's own sentences take these in: cow 412, Recognise cows. `tasks` has the detector presets that setup offers to tick per camera, each with what it detects. Setup offers the identity preset of a kind by itself.
+
+A new kind, such as goats, is therefore a file here, with its detector preset in `detector/` or its identity preset in `identity/`. An installation's own files go in `presets/kind/` in the data folder, replace the others, and are read when the application starts.

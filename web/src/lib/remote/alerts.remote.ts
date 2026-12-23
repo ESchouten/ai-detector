@@ -4,8 +4,7 @@ import QRCode from 'qrcode';
 import { alarmInput, recipientInput, withIds } from '#lib/configuration.ts';
 import { newPhoneAlarmTopic, phoneAlarmLink } from '#lib/phone-alarm.ts';
 import { configuration } from '#lib/server/configuration/index.ts';
-import { readPresetsForSaving } from '#lib/server/configuration/presets.ts';
-import { configurationAction } from '#lib/server/configuration/request.ts';
+import { readPresets, validPresets } from '#lib/server/configuration/presets.ts';
 import { sendPhoneAlarmTest } from '#lib/server/ntfy.ts';
 import { sendTelegramTest } from '#lib/server/telegram.ts';
 import { telegramPairings as pairings } from '#lib/server/telegram-service.ts';
@@ -18,30 +17,21 @@ export const beginTelegramPairing = command(
 		...tokenInput.entries,
 		destination: v.picklist(['private', 'group', 'channel'])
 	}),
-	({ token, destination }) => configurationAction(() => pairings.begin(token, destination))
+	({ token, destination }) => pairings.begin(token, destination)
 );
-export const pollTelegramPairing = command(pairingInput, ({ id }) =>
-	configurationAction(() => pairings.poll(id))
-);
-export const cancelTelegramPairing = command(pairingInput, ({ id }) =>
-	configurationAction(() => pairings.cancel(id))
-);
-export const discoverTelegramChats = command(tokenInput, ({ token }) =>
-	configurationAction(() => pairings.discoverChats(token))
-);
+export const pollTelegramPairing = command(pairingInput, ({ id }) => pairings.poll(id));
+export const cancelTelegramPairing = command(pairingInput, ({ id }) => pairings.cancel(id));
 export const testTelegram = command(
 	v.object({ ...tokenInput.entries, chat: v.pipe(v.string(), v.trim(), v.minLength(1)) }),
-	({ token, chat }) => configurationAction(() => sendTelegramTest(token, chat))
+	({ token, chat }) => sendTelegramTest(token, chat)
 );
 
 export const getRecipients = query(async () => withIds((await configuration.read()).recipients));
 
-export const saveRecipient = command(recipientInput, (input) =>
-	configurationAction(async () => configuration.saveRecipient(input, await readPresetsForSaving()))
+export const saveRecipient = command(recipientInput, async (input) =>
+	configuration.saveRecipient(input, await validPresets(readPresets))
 );
-export const deleteRecipient = command(v.string(), (id) =>
-	configurationAction(() => configuration.deleteRecipient(id))
-);
+export const deleteRecipient = command(v.string(), (id) => configuration.deleteRecipient(id));
 
 /** The saved phone alarm, or a new topic to set one up with. */
 export const getAlarm = query(async () => {
@@ -57,13 +47,11 @@ export const getAlarm = query(async () => {
 	};
 });
 
-export const saveAlarm = command(alarmInput, (input) =>
-	configurationAction(() => configuration.saveAlarm(input))
-);
-export const deleteAlarm = command(() => configurationAction(() => configuration.deleteAlarm()));
+export const saveAlarm = command(alarmInput, (input) => configuration.saveAlarm(input));
+export const deleteAlarm = command(() => configuration.deleteAlarm());
 export const saveAlarmOutages = command(v.boolean(), (enabled) =>
-	configurationAction(() => configuration.saveAlarmOutages(enabled))
+	configuration.saveAlarmOutages(enabled)
 );
 export const testAlarm = command(v.pick(alarmInput, ['topic']), ({ topic }) =>
-	configurationAction(() => sendPhoneAlarmTest(topic))
+	sendPhoneAlarmTest(topic)
 );

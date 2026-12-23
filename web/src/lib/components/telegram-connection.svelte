@@ -12,16 +12,14 @@
 		beginTelegramPairing,
 		pollTelegramPairing,
 		cancelTelegramPairing,
-		discoverTelegramChats,
 		testTelegram
 	} from '#lib/remote/alerts.remote.ts';
 	import {
 		TelegramPairing,
 		type TelegramDestination,
-		type TelegramPairingState,
-		type TelegramRecipient
+		type TelegramPairingState
 	} from '#lib/telegram-pairing.ts';
-	import { errorMessage } from '#lib/remote-calls.ts';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import type { Recipient } from '#lib/schema.ts';
 	import TelegramBotHelp from './telegram-bot-help.svelte';
 
@@ -52,13 +50,9 @@
 	let editing = $state(untrack(() => !initial));
 	let manual = $state(false);
 	let pairingState = $state<TelegramPairingState>({ state: 'idle' });
-	let chats = $state<TelegramRecipient[]>([]);
 	let switching = $state(false);
-	let finding = $state(false);
-	let testing = $state(false);
+	const testing = new Attempt();
 	let testSent = $state(false);
-	let message = $state('');
-	let error = $state('');
 	const pairing = new TelegramPairing(
 		{
 			begin: beginTelegramPairing,
@@ -76,20 +70,18 @@
 		}
 	);
 	$effect(() => {
-		busy = disabled || finding || testing || switching || pairingState.state === 'starting';
+		busy = disabled || testing.pending || switching || pairingState.state === 'starting';
 	});
 	onDestroy(() => void pairing.cancel());
 
 	function clearTest() {
 		received = false;
 		testSent = false;
-		error = '';
+		testing.error = '';
 	}
 	function tokenChanged() {
 		void pairing.cancel();
 		chat = '';
-		chats = [];
-		message = '';
 		clearTest();
 	}
 	function changeConnection() {
@@ -109,31 +101,12 @@
 		clearTest();
 		void pairing.start(token, destination);
 	}
-	async function findChats() {
-		finding = true;
-		error = '';
-		try {
-			chats = await discoverTelegramChats({ token });
-			message = chats.length
-				? 'Choose your recipient below.'
-				: 'Send a message to your bot, then try again. In a group, mention the bot in your message.';
-		} catch (cause) {
-			error = errorMessage(cause, 'Could not find Telegram chats.');
-		} finally {
-			finding = false;
-		}
-	}
-	async function sendTest() {
-		testing = true;
+	function sendTest() {
 		clearTest();
-		try {
+		return testing.run(async () => {
 			await testTelegram({ token, chat });
 			testSent = true;
-		} catch (cause) {
-			error = errorMessage(cause, 'The test could not be sent. Check your bot and recipient.');
-		} finally {
-			testing = false;
-		}
+		}, 'The test could not be sent. Check your bot and recipient.');
 	}
 </script>
 
@@ -243,34 +216,8 @@
 		{/if}
 		{#if manual}
 			<p class="text-sm text-muted-foreground">
-				For a group, add your bot and send a message mentioning it. Find the chat below, or enter
-				its chat ID.
+				Add your bot to a group or channel before you enter its chat ID.
 			</p>
-			<Button
-				variant="outline"
-				class="self-start"
-				disabled={busy || !token.trim()}
-				onclick={findChats}
-			>
-				{finding ? 'Finding chats…' : 'Find chats'}
-			</Button>
-			{#if message}<p class="text-sm text-muted-foreground" role="status">{message}</p>{/if}
-			{#if chats.length}
-				<Field.Field class="max-w-md">
-					<Field.Label for="recipient-chat">Send alerts to</Field.Label>
-					<NativeSelect.Root
-						id="recipient-chat"
-						bind:value={chat}
-						onchange={clearTest}
-						disabled={busy}
-					>
-						<NativeSelect.Option value="">Choose a recipient</NativeSelect.Option>
-						{#each chats as choice (choice.id)}
-							<NativeSelect.Option value={choice.id}>{choice.name}</NativeSelect.Option>
-						{/each}
-					</NativeSelect.Root>
-				</Field.Field>
-			{/if}
 			<Field.Field class="max-w-md">
 				<Field.Label for="notification-chat">Telegram chat ID</Field.Label>
 				<Input id="notification-chat" bind:value={chat} oninput={clearTest} disabled={busy} />
@@ -336,7 +283,7 @@
 			disabled={busy}
 			onclick={sendTest}
 		>
-			{testing ? 'Sending test…' : 'Send test alert'}
+			{testing.pending ? 'Sending test…' : 'Send test alert'}
 		</Button>
 	{/if}
 	{#if testSent && !received}
@@ -352,10 +299,10 @@
 			Send test again
 		</Button>
 	{/if}
-	{#if error}
+	{#if testing.error}
 		<Alert.Root variant="destructive">
 			<Alert.Title>Alerts need attention</Alert.Title>
-			<Alert.Description>{error}</Alert.Description>
+			<Alert.Description>{testing.error}</Alert.Description>
 		</Alert.Root>
 	{/if}
 </div>

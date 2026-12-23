@@ -39,6 +39,7 @@ def telegram(
     quiet=None,
     token="token",
     wording=None,
+    facts=(),
     **settings,
 ):
     return TelegramExporter(
@@ -46,6 +47,7 @@ def telegram(
         RecipientConfig(token=token, chat="chat", quiet=quiet),
         media or EventMedia(),
         wording or Wording(),
+        facts,
         now,
     )
 
@@ -443,8 +445,8 @@ def test_request_exception_reports_its_kind_without_credential_details(
 @pytest.mark.parametrize(
     "identification, names",
     [
-        (None, None),
-        (Identification(error="disk full"), None),
+        (None, []),
+        (Identification(error="disk full"), []),
         (
             Identification(
                 (
@@ -471,7 +473,7 @@ def test_request_exception_reports_its_kind_without_credential_details(
                     Individual(4, "cow", "cow", "d" * 32),
                 )
             ),
-            "412 · 233 / 87 / 15? · 9?",
+            ["412", "233 / 87 / 15?", "9?"],
         ),
     ],
 )
@@ -482,7 +484,25 @@ def test_telegram_caption_names_recognised_individuals_and_asks_about_others(
     exporter.export(replace(result, identification=identification))
     lines = requests_sent[0][2]["data"]["text"].splitlines()
     assert lines[:2] == ["90%", "0 s"]
-    assert lines[2:] == ([names] if names else [])
+    assert lines[2:] == names
+
+
+def test_telegram_messages_tell_the_facts_of_whom_is_recognised(result, requests_sent):
+    known = {"calved": "Calved 62 days ago", "inseminated": "Inseminated yesterday"}
+    exporter = telegram(
+        wording=Wording(facts=lambda kind, name: {("cow", "412"): known}[kind, name]),
+        facts=("fertility", "inseminated", "calved"),
+        include_video=False,
+    )
+    [recognised] = NAMED.individuals
+    resembles = Individual(2, "cow", "cow", "1" * 32, (Candidate("233", 0.5),))
+    exporter.export(
+        replace(result, identification=Identification((recognised, resembles)))
+    )
+    assert requests_sent[0][2]["data"]["text"].splitlines()[2:] == [
+        "412 · Inseminated yesterday · Calved 62 days ago",
+        "233?",
+    ]
 
 
 def test_telegram_messages_are_in_the_words_the_application_gave_last(

@@ -342,6 +342,17 @@
           "description": "The kind of individual it is about, such as cow. Its recordings and webhooks say so.",
           "title": "Kind"
         },
+        "facts": {
+          "default": [],
+          "description": "What a message on Telegram tells of an individual that is recognised, in this order: IDs of the connected system, such as inseminated. What that system does not know is left out.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Facts",
+          "type": "array"
+        },
         "cameras": {
           "additionalProperties": false,
           "description": "The cameras it watches, by their IDs.",

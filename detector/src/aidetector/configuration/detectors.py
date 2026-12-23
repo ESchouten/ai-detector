@@ -222,6 +222,12 @@ class DetectorConfig(ConfigModel):
         description="The kind of individual it is about, such as cow. Its "
         "recordings and webhooks say so.",
     )
+    facts: tuple[NonEmptyString, ...] = Field(
+        default=(),
+        description="What a message on Telegram tells of an individual that is "
+        "recognised, in this order: IDs of the connected system, such as "
+        "inseminated. What that system does not know is left out.",
+    )
     cameras: dict[Id, WatchedConfig] = Field(
         min_length=1,
         description="The cameras it watches, by their IDs.",

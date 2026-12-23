@@ -901,6 +901,15 @@
           },
           "title": "Long Numbers",
           "type": "array"
+        },
+        "facts": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "What messages can tell of it, by the ID that the `facts` of a detector\nhave, in the language of the application.",
+          "title": "Facts",
+          "type": "object"
         }
       },
       "required": [

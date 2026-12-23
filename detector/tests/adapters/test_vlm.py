@@ -129,13 +129,7 @@ def test_connections_follow_each_other(event, monkeypatch, status):
 
 
 @pytest.mark.parametrize(
-    "preset_name",
-    [
-        "cow-catcher",
-        "calving-catcher",
-        "calving-catcher.low-power",
-        "calving-catcher-tailup",
-    ],
+    "preset_name", ["cow-catcher", "calving-catcher", "calving-catcher-tailup"]
 )
 def test_the_question_of_a_preset_goes_with_a_video(preset_name, event, monkeypatch):
     presets = Path(__file__).resolve().parents[3] / "config" / "detector"

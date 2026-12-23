@@ -438,7 +438,7 @@ The [server](#the-server) starts the detector with `--managed`. From then on the
 | `status` | How far a detector is and what goes well or wrong, with the IDs of the camera, the detector and the destination (`disk-N`, `telegram-N`, `webhook-N` or `alarm`), and a `reason` from a fixed list where there is more to say: the app puts it into words. The server derives readiness from these and their freshness, never from log text or from the process having started. |
 | `cameras`, `picture`, `frame` | What there is to see [live](#live-pictures). |
 | `watch` | To the detector: what someone looks at now. |
-| `happened`, `known` | To the detector: what an outside system says happened at its [places](#names-given), and which individuals it knows. |
+| `happened`, `known` | To the detector: what an outside system says happened at its [places](#names-given), and which individuals it knows, with what messages can tell of each. |
 | `words` | To the detector: how its messages on Telegram say something in the language of the application, such as `Cow {name}` for an individual of a kind. A detector run alone has English of its own. |
 | `stop` | To the detector: finish what was seen, deliver it and stop. The end of the input means the same, so a detector never outlives the application. |
 

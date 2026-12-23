@@ -194,7 +194,7 @@ def _managed(
     pipe = Pipe(own_output())
     view = LiveView(pipe.send_newest)
     outside = OutsideSystems(directory / "individuals")
-    wording = Wording()
+    wording = Wording(facts=outside.facts)
 
     def obey(command: Command) -> None:
         match command:

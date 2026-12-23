@@ -1,6 +1,5 @@
 import json
 import os
-import plistlib
 import shutil
 import stat
 import subprocess
@@ -10,8 +9,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from installers import build_installer, linux, linux_tree, macos, windows
-from package import macos_bundle
+from installers import build_installer, linux, linux_tree, velopack
 
 
 class InstallerTest(unittest.TestCase):
@@ -19,21 +17,25 @@ class InstallerTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.payload = self.root / "application"
-        self.payload.mkdir()
-        (self.payload / "AI Detector").write_bytes(b"application")
-        (self.payload / "AI Detector").chmod(0o755)
+        # The desktop app as build.py app leaves it on Ubuntu.
+        self.app = self.root / "AI Detector"
+        (self.app / "bin").mkdir(parents=True)
+        (self.app / "bin/AI Detector").write_bytes(b"application")
+        (self.app / "bin/AI Detector").chmod(0o755)
+        self.output = self.root / "output"
 
     def test_linux_payload_has_normal_menu_login_and_uninstall_integration(self):
-        root = linux_tree(self.payload, "1.2.3")
+        root = linux_tree(self.app, "1.2.3", self.output)
         self.assertEqual(
-            (root / "opt/ai-detector/AI Detector").read_bytes(), b"application"
+            (root / "opt/ai-detector/bin/AI Detector").read_bytes(), b"application"
         )
-        menu = root / "usr/share/applications/ai-detector.desktop"
-        login = root / "etc/xdg/autostart/ai-detector.desktop"
-        self.assertEqual(menu.read_bytes(), login.read_bytes())
-        self.assertIn('Exec="/opt/ai-detector/AI Detector"', menu.read_text())
-        self.assertIn("Terminal=false", menu.read_text())
+        menu = (root / "usr/share/applications/ai-detector.desktop").read_text()
+        login = (root / "etc/xdg/autostart/ai-detector.desktop").read_text()
+        self.assertIn('Exec="/opt/ai-detector/bin/AI Detector"\n', menu)
+        self.assertIn('Exec="/opt/ai-detector/bin/AI Detector" --quit', menu)
+        # At sign-in it opens in the tray (SignIn.BACKGROUND).
+        self.assertIn('Exec="/opt/ai-detector/bin/AI Detector" --background', login)
+        self.assertIn("Terminal=false", menu)
         self.assertIn(
             "/etc/xdg/autostart/ai-detector.desktop",
             (root / "DEBIAN/conffiles").read_text(),
@@ -42,198 +44,124 @@ class InstallerTest(unittest.TestCase):
             "BEGIN PGP PUBLIC KEY BLOCK",
             (root / "etc/apt/sources.list.d/ai-detector.sources").read_text(),
         )
-        self.assertIn("Architecture: amd64", (root / "DEBIAN/control").read_text())
-        self.assertIn("Version: 1.2.3", (root / "DEBIAN/control").read_text())
-        self.assertIn("zenity", (root / "DEBIAN/control").read_text())
-        self.assertIn("libcap2-bin", (root / "DEBIAN/control").read_text())
-        postinst = root / "DEBIAN/postinst"
-        self.assertIn("cap_net_bind_service=+ep", postinst.read_text())
-        self.assertIn("'/opt/ai-detector/AI Detector'", postinst.read_text())
-        if os.name != "nt":
-            self.assertTrue(postinst.stat().st_mode & stat.S_IXUSR)
-            commands = self.root / "commands"
-            commands.mkdir()
-            calls = self.root / "capability.json"
-            setter = commands / "setcap"
-            setter.write_text(
-                f"#!{sys.executable}\nimport json, sys\n"
-                f"from pathlib import Path\nPath({str(calls)!r}).write_text(json.dumps(sys.argv[1:]))\n"
-            )
-            setter.chmod(0o755)
-            subprocess.run(
-                [str(postinst), "configure"],
-                env={
-                    **os.environ,
-                    "PATH": str(commands) + os.pathsep + os.environ["PATH"],
-                },
-                check=True,
-            )
-            self.assertEqual(
-                json.loads(calls.read_text()),
-                ["cap_net_bind_service=+ep", "/opt/ai-detector/AI Detector"],
-            )
+        control = (root / "DEBIAN/control").read_text()
+        self.assertIn("Architecture: amd64", control)
+        self.assertIn("Version: 1.2.3", control)
+        self.assertIn("psmisc", control)
         prerm = root / "DEBIAN/prerm"
         self.assertEqual(
             prerm.read_bytes(), (Path(__file__).parent / "linux/prerm").read_bytes()
         )
+        self.assertFalse((root / "DEBIAN/postinst").exists())
         if os.name != "nt":
             self.assertTrue(prerm.stat().st_mode & stat.S_IXUSR)
         if shutil.which("desktop-file-validate"):
-            subprocess.run(["desktop-file-validate", str(menu)], check=True)
+            for entry in (
+                "usr/share/applications/ai-detector.desktop",
+                "etc/xdg/autostart/ai-detector.desktop",
+            ):
+                subprocess.run(["desktop-file-validate", str(root / entry)], check=True)
 
     @unittest.skipUnless(
         shutil.which("dpkg-deb") and shutil.which("desktop-file-validate"),
         "Requires Debian packaging tools",
     )
     def test_linux_installer_preserves_contents_and_executable_permissions(self):
-        (self.payload / "current").symlink_to("AI Detector")
-        artifact = linux(self.payload, "1.2.3")
+        (self.app / "current").symlink_to("bin/AI Detector")
+        artifact = linux(self.app, "1.2.3", self.output)
         listing = subprocess.check_output(
             ["dpkg-deb", "--contents", str(artifact)], text=True
         )
-        self.assertIn("./opt/ai-detector/AI Detector", listing)
+        self.assertIn("./opt/ai-detector/bin/AI Detector", listing)
         self.assertIn("root/root", listing)
         extracted = self.root / "extracted"
         subprocess.run(
             ["dpkg-deb", "--raw-extract", str(artifact), str(extracted)], check=True
         )
         installed = extracted / "opt/ai-detector"
-        self.assertEqual((installed / "AI Detector").read_bytes(), b"application")
-        self.assertEqual(os.readlink(installed / "current"), "AI Detector")
-        self.assertTrue((installed / "AI Detector").stat().st_mode & stat.S_IXUSR)
+        self.assertEqual((installed / "bin/AI Detector").read_bytes(), b"application")
+        self.assertEqual(os.readlink(installed / "current"), "bin/AI Detector")
+        self.assertTrue((installed / "bin/AI Detector").stat().st_mode & stat.S_IXUSR)
         self.assertTrue((extracted / "DEBIAN/prerm").stat().st_mode & stat.S_IXUSR)
 
     @unittest.skipIf(os.name == "nt", "Linux package lifecycle uses a POSIX shell")
-    def test_linux_removal_signals_the_installed_process_and_waits_for_exit(self):
+    def test_linux_removal_quits_the_app_and_waits_for_the_detector(self):
         commands = self.root / "commands"
         commands.mkdir()
-        state = self.root / "running"
+        app = self.root / "app-running"
+        detector = self.root / "detector-running"
         log = self.root / "calls.jsonl"
         fuser = commands / "fuser"
+        # The app quits when told; its server, the detector, a moment later.
         fuser.write_text(
             f"#!{sys.executable}\n"
             "import json, os, sys\n"
             "from pathlib import Path\n"
-            "state = Path(os.environ['TEST_FUSER_STATE'])\n"
+            "app, detector = Path(os.environ['TEST_APP']), Path(os.environ['TEST_DETECTOR'])\n"
             "with open(os.environ['TEST_FUSER_LOG'], 'a') as log: log.write(json.dumps(sys.argv[1:]) + '\\n')\n"
-            "if '-k' in sys.argv and '-TERM' in sys.argv: state.unlink(missing_ok=True); sys.exit(0)\n"
-            "sys.exit(0 if state.exists() else 1)\n"
+            "if '-k' in sys.argv: app.unlink(missing_ok=True); sys.exit(0)\n"
+            "if sys.argv[-1].endswith('detector/aidetector'):\n"
+            "    if detector.exists() and not app.exists(): detector.unlink(); sys.exit(0)\n"
+            "    sys.exit(0 if detector.exists() else 1)\n"
+            "sys.exit(0 if app.exists() else 1)\n"
         )
         fuser.chmod(0o755)
         for action in ("remove", "upgrade"):
             with self.subTest(action=action):
-                state.touch()
+                app.touch()
+                detector.touch()
                 subprocess.run(
                     ["sh", str(Path(__file__).parent / "linux/prerm"), action],
                     env={
                         **os.environ,
                         "PATH": str(commands) + os.pathsep + os.environ["PATH"],
-                        "TEST_FUSER_STATE": str(state),
+                        "TEST_APP": str(app),
+                        "TEST_DETECTOR": str(detector),
                         "TEST_FUSER_LOG": str(log),
                     },
                     check=True,
-                    timeout=5,
+                    timeout=10,
                 )
-                self.assertFalse(state.exists())
+                self.assertFalse(app.exists())
+                self.assertFalse(detector.exists())
         calls = [json.loads(line) for line in log.read_text().splitlines()]
         self.assertEqual(
-            calls.count(["-k", "-TERM", "/opt/ai-detector/AI Detector"]), 2
+            calls.count(["-k", "-TERM", "/opt/ai-detector/bin/AI Detector"]), 2
         )
-
-    @unittest.skipIf(os.name == "nt", "macOS bundles require symlinks")
-    def test_macos_layout_targets_a_real_application_executable(self):
-        launcher = self.root / "launcher"
-        launcher.write_bytes(b"native menu bar executable")
-        binary = macos_bundle(self.payload, launcher, "2.3.4")
-        info = plistlib.loads((binary.parent / "Info.plist").read_bytes())
-        self.assertEqual(info["CFBundleIdentifier"], "io.github.eschouten.ai-detector")
-        self.assertEqual(info["CFBundleVersion"], "2.3.4")
-        self.assertEqual(
-            (binary / info["CFBundleExecutable"]).read_bytes(), launcher.read_bytes()
-        )
-        self.assertEqual(info["CFBundlePackageType"], "APPL")
-        icon = binary.parent / "Resources" / info["CFBundleIconFile"]
-        self.assertEqual(icon.read_bytes()[:4], b"icns")
-
-    @unittest.skipUnless(sys.platform == "darwin", "Disk images require macOS")
-    def test_macos_image_opens_as_a_visual_drag_and_drop_installer(self):
-        from ds_store import DSStore
-
-        binary = macos_bundle(self.payload, self.payload / "AI Detector", "1.2.3")
-        (binary / "current").symlink_to("AI Detector")
-        image = macos(self.payload, "1.2.3")
-        subprocess.run(
-            ["hdiutil", "verify", str(image)], check=True, capture_output=True
-        )
-        mounted = self.root / "mounted"
-        subprocess.run(
-            [
-                "hdiutil",
-                "attach",
-                "-readonly",
-                "-nobrowse",
-                "-mountpoint",
-                str(mounted),
-                str(image),
-            ],
-            check=True,
-            capture_output=True,
-        )
-        try:
-            visible = {p.name for p in mounted.iterdir() if not p.name.startswith(".")}
-            self.assertEqual(visible, {"AI Detector.app", "Applications"})
-            self.assertEqual(os.readlink(mounted / "Applications"), "/Applications")
-            self.assertEqual(
-                os.readlink(mounted / "AI Detector.app/Contents/MacOS/current"),
-                "AI Detector",
-            )
-            self.assertTrue((mounted / ".background.tiff").is_file())
-            with DSStore.open(str(mounted / ".DS_Store"), "r") as settings:
-                app_x, app_y = settings["AI Detector.app"]["Iloc"]
-                folder_x, folder_y = settings["Applications"]["Iloc"]
-                self.assertLess(app_x, folder_x)
-                self.assertEqual(app_y, folder_y)
-                self.assertEqual(settings["."]["icvp"]["backgroundType"], 2)
-                self.assertFalse(settings["."]["bwsp"]["ShowToolbar"])
-                self.assertFalse(settings["."]["bwsp"]["ShowSidebar"])
-        finally:
-            subprocess.run(
-                ["hdiutil", "detach", str(mounted)], check=True, capture_output=True
-            )
 
     def test_invalid_versions_fail_before_packaging(self):
         for value in ("main", "1.2", "1.2.3\nInjected=command", "../1.2.3", "01.2.3"):
             with self.subTest(value=value), self.assertRaises(ValueError):
-                build_installer(self.payload, "linux-x64", value)
-        self.assertFalse((self.root / "debian").exists())
+                build_installer(self.app, "linux-x64", value, self.output)
+        self.assertFalse((self.output / "debian").exists())
 
 
 @unittest.skipUnless(
-    os.name == "nt" and os.environ.get("WINDOWS_LAUNCHER"),
-    "Requires the Windows launcher and pinned vpk tool",
+    shutil.which("dotnet") and sys.platform == "win32",
+    "Requires the pinned vpk tool on Windows",
 )
 class VelopackTest(unittest.TestCase):
-    """Build real Velopack full updates; never install them on the runner."""
+    """Build real Velopack full packages; never install them on the runner."""
 
-    def test_full_update_preserves_the_runtime_and_replaces_changed_files(self):
+    def test_full_packages_carry_every_file_and_no_deltas(self):
         with tempfile.TemporaryDirectory(prefix="ai-detector-velopack-") as temporary:
             root = Path(temporary)
-            payload = root / "payload"
-            shutil.copytree(os.environ["WINDOWS_LAUNCHER"], payload)
-            (payload / "application.json").write_text("{}")
-            (payload / "runtime.bin").write_bytes(os.urandom(2 * 1024 * 1024))
-            (payload / "web.txt").write_text("old dashboard")
-            windows(payload, "1.0.0")
-            (payload / "web.txt").write_text("new dashboard")
-            windows(payload, "1.0.1")
-            updates = root / "windows-updates"
-            target = next(updates.glob("*1.0.1*-full.nupkg"))
-            self.assertEqual(list(updates.glob("*-delta.nupkg")), [])
+            app = root / "AI Detector"
+            app.mkdir()
+            # Any program stands in for the app's launcher.
+            shutil.copy2(sys.executable, app / "AI Detector.exe")
+            (app / "runtime.bin").write_bytes(os.urandom(2 * 1024 * 1024))
+            (app / "app.txt").write_text("old app")
+            velopack(app, "1.0.0", root, "--mainExe", "AI Detector.exe")
+            (app / "app.txt").write_text("new app")
+            folder = velopack(app, "1.0.1", root, "--mainExe", "AI Detector.exe")
+            target = next(folder.glob("*1.0.1*-full.nupkg"))
+            self.assertEqual(list(folder.glob("*-delta.nupkg")), [])
             with zipfile.ZipFile(target) as package:
-                for name in ("runtime.bin", "web.txt"):
+                for name in ("runtime.bin", "app.txt"):
                     entry = next(
                         entry
                         for entry in package.namelist()
                         if entry.endswith(f"/{name}")
                     )
-                    self.assertEqual(package.read(entry), (payload / name).read_bytes())
+                    self.assertEqual(package.read(entry), (app / name).read_bytes())

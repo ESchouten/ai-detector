@@ -1,7 +1,9 @@
-"""Combine the two signed release feeds for the desktop channel preference.
+"""Combine the release and preview feeds into the one the desktop app reads.
 
-Each channel keeps its own feed as the history that deltas and the combined feed are built
-from. Launchers read the combined feed; the native updaters own installation.
+Each channel keeps its own feed (app-updates, app-preview-updates) as the history the next
+release of that channel adds to. The app (and 1.0's Windows launcher) reads the combined
+feed in app-update-channels and chooses by the person's preference; 1.0's Macs read the
+combined Sparkle feed there.
 """
 
 import argparse
@@ -11,10 +13,10 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from release_signatures import sign_feed, verify_feed
-from updates import SPARKLE, fetch_feed, numeric_version, sparkle_signature
+from updates import SPARKLE, feed_name, fetch_feed, numeric_version, sparkle_signature
 
 
-def merge_macos(current: bytes, other: bytes | None, channel: str) -> bytes:
+def merge_sparkle(current: bytes, other: bytes | None, channel: str) -> bytes:
     tree = ET.fromstring(current)
     target = tree.find("channel")
     for item in target.findall("item"):
@@ -29,7 +31,7 @@ def merge_macos(current: bytes, other: bytes | None, channel: str) -> bytes:
     return ET.tostring(tree, encoding="utf-8", xml_declaration=True)
 
 
-def merge_windows(current: bytes, other: bytes | None) -> bytes:
+def merge_velopack(current: bytes, other: bytes | None) -> bytes:
     feed = json.loads(current)
     if other:
         feed["Assets"] += json.loads(other)["Assets"]
@@ -44,49 +46,43 @@ def publish(
     build_version: str,
     sdk: Path | None,
 ) -> None:
-    name = "appcast.xml" if platform == "macos-arm64" else "releases.win.json"
     root_url = feed_url.rstrip("/").rsplit("/", 1)[0]
     other_tag = "app-preview-updates" if channel == "stable" else "app-updates"
-    other = fetch_feed(f"{root_url}/{other_tag}/{name}")
     destination = output / "channel-updates"
     destination.mkdir(exist_ok=True)
-    current = (output / name).read_bytes()
+    public_key = os.environ["SPARKLE_PUBLIC_KEY"]
+
+    name = feed_name(platform)
+    current = verify_feed((output / name).read_bytes(), public_key, platform)
+    other = fetch_feed(f"{root_url}/{other_tag}/{name}")
+    other = verify_feed(other, public_key, platform) if other else None
+    if other and any(
+        numeric_version(asset["BuildVersion"]) >= numeric_version(build_version)
+        for asset in json.loads(other)["Assets"]
+    ):
+        raise ValueError("Build version must advance across both update channels")
+    (destination / name).write_bytes(
+        sign_feed(
+            merge_velopack(current, other),
+            os.environ["SPARKLE_PRIVATE_KEY"],
+            public_key,
+            platform,
+        )
+    )
+
     if platform == "macos-arm64":
-        # Verify before including the other channel's entries in a newly signed feed.
+        # The feed of 1.0's Macs. Verify the other channel's before signing it anew.
+        other = fetch_feed(f"{root_url}/{other_tag}/appcast.xml")
         if other:
             other_file = destination / "previous.xml"
             other_file.write_bytes(other)
             sparkle_signature(sdk, other_file, verify=True)
             other_file.unlink()
-            versions = [
-                item.findtext(f"{{{SPARKLE}}}version")
-                for item in ET.fromstring(other).findall("./channel/item")
-            ]
-            if any(
-                numeric_version(old) >= numeric_version(build_version)
-                for old in versions
-            ):
-                raise ValueError(
-                    "Build version must advance across both update channels"
-                )
-        (destination / name).write_bytes(merge_macos(current, other, channel))
-        sparkle_signature(sdk, destination / name)
-    else:
-        public_key = os.environ["SPARKLE_PUBLIC_KEY"]
-        current = verify_feed(current, public_key)
-        other = verify_feed(other, public_key) if other else None
-        if other and any(
-            numeric_version(asset["BuildVersion"]) >= numeric_version(build_version)
-            for asset in json.loads(other)["Assets"]
-        ):
-            raise ValueError("Build version must advance across both update channels")
-        (destination / name).write_bytes(
-            sign_feed(
-                merge_windows(current, other),
-                os.environ["SPARKLE_PRIVATE_KEY"],
-                public_key,
-            )
+        merged = destination / "appcast.xml"
+        merged.write_bytes(
+            merge_sparkle((output / "appcast.xml").read_bytes(), other, channel)
         )
+        sparkle_signature(sdk, merged)
 
 
 if __name__ == "__main__":

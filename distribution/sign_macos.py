@@ -1,7 +1,6 @@
-"""Apply local ad-hoc code signatures; Sparkle separately authenticates updates."""
+"""Sign the desktop app ad hoc, from the inside out; the release key authenticates updates."""
 
 import argparse
-import plistlib
 import subprocess
 from pathlib import Path
 
@@ -17,64 +16,33 @@ MACH_O = {
 }
 
 
+def sign(path: Path, *options: str) -> None:
+    subprocess.run(
+        ["codesign", "--force", "--sign", "-", *options, str(path)], check=True
+    )
+
+
 def sign_app(app: Path) -> None:
     entitlements = Path(__file__).parent / "macos" / "entitlements.plist"
-    info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-    main = app / "Contents/MacOS" / info["CFBundleExecutable"]
-    for file in sorted(app.rglob("*"), key=lambda item: len(item.parts), reverse=True):
-        if file == main or file.is_symlink() or not file.is_file():
+    deepest_first = sorted(
+        app.rglob("*"), key=lambda item: len(item.parts), reverse=True
+    )
+    for file in deepest_first:
+        if file.is_symlink() or not file.is_file():
             continue
         with file.open("rb") as stream:
-            native = stream.read(4) in MACH_O
-        if not native:
-            continue
-        command = [
-            "codesign",
-            "--force",
-            "--sign",
-            "-",
-        ]
-        if file.name == "ai-detector-web":
-            command += ["--entitlements", str(entitlements)]
-        elif file.name == "Downloader":
-            command += ["--preserve-metadata=entitlements"]
-        subprocess.run([*command, str(file)], check=True)
-    for bundle in sorted(
-        (
-            path
-            for path in app.rglob("*")
-            if path.suffix in {".framework", ".app", ".xpc"}
-        ),
-        key=lambda item: len(item.parts),
-        reverse=True,
-    ):
-        if not bundle.is_symlink():
-            options = []
-            if bundle.name == "Detector.app":
-                options = ["--entitlements", str(entitlements)]
-            elif bundle.name == "Downloader.xpc":
-                options = ["--preserve-metadata=entitlements"]
-            subprocess.run(
-                [
-                    "codesign",
-                    "--force",
-                    "--sign",
-                    "-",
-                    *options,
-                    str(bundle),
-                ],
-                check=True,
+            if stream.read(4) in MACH_O:
+                sign(file)
+    for bundle in deepest_first:
+        if bundle.suffix in {".framework", ".app"} and not bundle.is_symlink():
+            # The detector's Python compiles code as it runs.
+            options = (
+                ["--entitlements", str(entitlements)]
+                if bundle.name == "aidetector.app"
+                else []
             )
-    subprocess.run(
-        [
-            "codesign",
-            "--force",
-            "--sign",
-            "-",
-            str(app),
-        ],
-        check=True,
-    )
+            sign(bundle, *options)
+    sign(app)
     subprocess.run(
         ["codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app)],
         check=True,
@@ -83,6 +51,5 @@ def sign_app(app: Path) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("artifact", type=Path)
-    args = parser.parse_args()
-    sign_app(args.artifact)
+    parser.add_argument("app", type=Path)
+    sign_app(parser.parse_args().app)

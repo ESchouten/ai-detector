@@ -1,9 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=AI Detector
-Comment=Open camera monitoring and recordings
-Exec="/opt/ai-detector/AI Detector"
-TryExec=/opt/ai-detector/AI Detector
+Comment=Watch cameras and keep recordings
+Exec="/opt/ai-detector/bin/AI Detector"
+TryExec=/opt/ai-detector/bin/AI Detector
+Icon=/opt/ai-detector/lib/AI Detector.png
 Terminal=false
 Categories=AudioVideo;Video;
 StartupNotify=false
@@ -11,4 +12,4 @@ Actions=Quit;
 
 [Desktop Action Quit]
 Name=Quit AI Detector
-Exec="/opt/ai-detector/AI Detector" --quit
+Exec="/opt/ai-detector/bin/AI Detector" --quit

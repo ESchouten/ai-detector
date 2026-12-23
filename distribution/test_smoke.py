@@ -9,8 +9,15 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from fixtures.processes import cleanup_process
 from smoke import stop_application, wait_for_detection, wait_for_setup
+
+
+def cleanup_process(process: subprocess.Popen) -> None:
+    if process.poll() is None:
+        process.kill()
+        process.wait(timeout=10)
+    if process.stdin:
+        process.stdin.close()
 
 
 @contextmanager
@@ -120,6 +127,6 @@ class SmokeTest(unittest.TestCase):
             tempfile.TemporaryDirectory() as temporary,
             running_application() as process,
         ):
-            with self.assertRaisesRegex(TimeoutError, "did not create a detection"):
+            with self.assertRaisesRegex(TimeoutError, "recorded no event"):
                 wait_for_detection(process, Path(temporary), time.monotonic() + 0.05)
             self.assertIsNone(process.poll())

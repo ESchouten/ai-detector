@@ -4,8 +4,8 @@ from pathlib import Path
 
 from PIL import Image
 
-assets = Path(__file__).parent / "artwork"
-with Image.open(assets.parent.parent / "macos" / "AI Detector.icns") as source:
+assets = Path(__file__).parent
+with Image.open(assets / "AI Detector.icns") as source:
     icon = source.convert("RGBA")
 
 icon.save(

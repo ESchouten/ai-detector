@@ -1,5 +1,9 @@
 package com.eschouten.aidetector.ui
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.util.Base64
@@ -41,6 +45,16 @@ class DesktopUpdatesTest {
   fun packagesWithoutWhatWasSignedAreLeftOut() {
     val odd = listOf(asset("1.3.0", "50.0.0", "stable").copy(sha256 = "short"), asset("1.4.0", "51.0.0", "stable").copy(packageId = "Other"))
     assertNull(DesktopUpdates.choose(odd, "40.0.0", previews = false))
+  }
+
+  @Test
+  fun theFeedTheReleaseToolsSignIsRead() {
+    val fixture = Json.parseToJsonElement(File(System.getProperty("signedUpdate")).readText()).jsonObject
+    val envelope = fixture.getValue("envelope").toString().toByteArray()
+    val key = DesktopUpdates.publicKey(fixture.getValue("publicKey").jsonPrimitive.content)
+    val feed = DesktopUpdates.verified(envelope, key, "AI Detector Windows updates v1\n")
+    val assets = Json { ignoreUnknownKeys = true }.decodeFromString<DesktopUpdates.Feed>(feed!!.decodeToString()).assets
+    assertEquals("1.0.1", DesktopUpdates.choose(assets, "1.0.0", previews = false)?.version)
   }
 
   @Test

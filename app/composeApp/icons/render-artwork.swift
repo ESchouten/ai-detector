@@ -1,4 +1,5 @@
-// Run with `swift distribution/macos/render-artwork.swift` after editing the SVGs.
+// Run with `swift app/composeApp/icons/render-artwork.swift` after editing the SVGs, then
+// `python app/composeApp/icons/render-ico.py` for Windows.
 import AppKit
 
 let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -17,21 +18,22 @@ func render(_ source: String, to output: URL, width: Int, height: Int) throws {
     try bitmap.representation(using: .png, properties: [:])!.write(to: output)
 }
 
+// The background of the Mac disk image.
+let dmg = "../../../distribution/macos/"
 for scale in [1, 2] {
     let name = scale == 1 ? "background.png" : "background@2x.png"
-    try render("background.svg", to: assets.appendingPathComponent(name),
+    try render(dmg + "background.svg", to: assets.appendingPathComponent(dmg + name),
                width: 660 * scale, height: 420 * scale)
 }
 
-// What a phone's home screen and an installed web app show; served by the web application.
-let favicon = "../../web/src/lib/assets/favicon.svg"
+// What a phone's home screen and an installed web app show; served with the app for browsers.
 for (source, name, size) in [
-    (favicon, "icon-192.png", 192),
-    (favicon, "icon-512.png", 512),
+    ("favicon.svg", "icon-192.png", 192),
+    ("favicon.svg", "icon-512.png", 512),
     ("home-screen-icon.svg", "icon-maskable-512.png", 512),
     ("home-screen-icon.svg", "apple-touch-icon.png", 180),
 ] {
-    try render(source, to: assets.appendingPathComponent("../../web/static/\(name)"), width: size, height: size)
+    try render(source, to: assets.appendingPathComponent("../src/wasmJsMain/resources/\(name)"), width: size, height: size)
 }
 
 let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

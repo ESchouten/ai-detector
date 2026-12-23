@@ -70,6 +70,8 @@ fun main(args: Array<String>) {
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
   val server = LocalServer.fromEnvironment()
   scope.launch { server.keep() }
+  // Signed out, or the package replaced on Ubuntu: the server finishes what it does first.
+  Runtime.getRuntime().addShutdownHook(Thread { server.stop() })
   val updates = updates(server, scope)
   val platform = DesktopPlatform(DesktopComputer(updates))
   val shown = MutableStateFlow(SignIn.BACKGROUND !in args)

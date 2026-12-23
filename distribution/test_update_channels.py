@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from fixtures.keys import PRIVATE_KEY, PUBLIC_KEY
 from release_signatures import sign_feed, verify_feed
-from update_channels import merge_macos, publish
+from update_channels import merge_sparkle, publish
 from updates import SPARKLE
 
 
@@ -22,7 +22,7 @@ class ChannelFeedTest(unittest.TestCase):
 
     def publish_windows(self, current: bytes, fetched: bytes):
         (self.root / "releases.win.json").write_bytes(
-            sign_feed(current, PRIVATE_KEY, PUBLIC_KEY)
+            sign_feed(current, PRIVATE_KEY, PUBLIC_KEY, "windows-x64")
         )
         with (
             patch.dict(
@@ -48,7 +48,7 @@ class ChannelFeedTest(unittest.TestCase):
         for channel in ("preview", "stable"):
             with self.subTest(channel=channel):
                 combined = ET.fromstring(
-                    merge_macos(feed("43.0.0"), feed("42.0.0"), channel)
+                    merge_sparkle(feed("43.0.0"), feed("42.0.0"), channel)
                 )
                 items = combined.findall("./channel/item")
                 self.assertEqual(len(items), 2)
@@ -90,7 +90,9 @@ class ChannelFeedTest(unittest.TestCase):
         }
         fetch = self.publish_windows(
             json.dumps(preview).encode(),
-            sign_feed(json.dumps(stable).encode(), PRIVATE_KEY, PUBLIC_KEY),
+            sign_feed(
+                json.dumps(stable).encode(), PRIVATE_KEY, PUBLIC_KEY, "windows-x64"
+            ),
         )
         fetch.assert_called_once_with(
             "https://example.test/app-updates/releases.win.json"
@@ -99,6 +101,7 @@ class ChannelFeedTest(unittest.TestCase):
             verify_feed(
                 (self.root / "channel-updates/releases.win.json").read_bytes(),
                 PUBLIC_KEY,
+                "windows-x64",
             )
         )["Assets"]
         self.assertEqual(
@@ -114,7 +117,10 @@ class ChannelFeedTest(unittest.TestCase):
 
     def test_build_number_cannot_go_backwards_across_channels(self):
         previous = sign_feed(
-            b'{"Assets":[{"BuildVersion":"44.0.0"}]}', PRIVATE_KEY, PUBLIC_KEY
+            b'{"Assets":[{"BuildVersion":"44.0.0"}]}',
+            PRIVATE_KEY,
+            PUBLIC_KEY,
+            "windows-x64",
         )
         with self.assertRaisesRegex(ValueError, "advance across both"):
             self.publish_windows(b'{"Assets":[]}', previous)
@@ -124,7 +130,14 @@ class ChannelFeedTest(unittest.TestCase):
         (self.root / "appcast.xml").write_bytes(
             f'<rss xmlns:sparkle="{SPARKLE}"><channel><item><sparkle:version>43.0.0</sparkle:version></item></channel></rss>'.encode()
         )
+        (self.root / "releases.osx.json").write_bytes(
+            sign_feed(b'{"Assets":[]}', PRIVATE_KEY, PUBLIC_KEY, "macos-arm64")
+        )
         with (
+            patch.dict(
+                os.environ,
+                {"SPARKLE_PRIVATE_KEY": PRIVATE_KEY, "SPARKLE_PUBLIC_KEY": PUBLIC_KEY},
+            ),
             patch("update_channels.fetch_feed", return_value=None),
             patch("update_channels.sparkle_signature") as sign,
         ):
@@ -140,3 +153,8 @@ class ChannelFeedTest(unittest.TestCase):
         sign.assert_called_once_with(self.root, combined)
         item = ET.parse(combined).find("./channel/item")
         self.assertEqual(item.findtext(f"{{{SPARKLE}}}channel"), "preview")
+        verify_feed(
+            (self.root / "channel-updates/releases.osx.json").read_bytes(),
+            PUBLIC_KEY,
+            "macos-arm64",
+        )

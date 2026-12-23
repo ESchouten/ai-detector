@@ -65,14 +65,17 @@ compose.desktop {
     mainClass = "com.eschouten.aidetector.ui.MainKt"
     nativeDistributions {
       packageName = "AI Detector"
-      // 1.0 numbered its releases from 1.0.0; macOS wants a first number above 0.
-      packageVersion = (rootProject.extra["appVersion"] as String).let { if (it.startsWith("0.")) "1.0.0" else it }
+      // A preview is 0.0.<run>; macOS and Windows want a first number above 0.
+      val version = (rootProject.extra["appVersion"] as String).let { if (it.startsWith("0.")) "1.0.0" else it }
+      packageVersion = version
       modules("java.net.http", "jdk.crypto.ec", "jdk.unsupported")
       appResourcesRootDir.set(layout.buildDirectory.dir("app-resources"))
       macOS {
         iconFile.set(project.file("icons/AI Detector.icns"))
         // As 1.0's, so that macOS knows it as the same app.
         bundleID = "io.github.eschouten.ai-detector"
+        // One numbering across releases and previews (<run>.0.0), as 1.0's: what its updater compares.
+        packageBuildVersion = System.getenv("AIDETECTOR_BUILD_VERSION") ?: version
         minimumSystemVersion = "14.0"
         infoPlist {
           extraKeysRawXml = """
@@ -97,6 +100,10 @@ val appWeb by tasks.registering(Sync::class) {
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(appWeb) }
 
 // The test of the words: each language has every text, with the same blanks.
-tasks.withType<Test>().configureEach { systemProperty("words", projectDir.resolve("src/commonMain/composeResources/files/words").path) }
+tasks.withType<Test>().configureEach {
+  systemProperty("words", projectDir.resolve("src/commonMain/composeResources/files/words").path)
+  // The signed feed the release tools (distribution/release_signatures.py) test against too.
+  systemProperty("signedUpdate", rootDir.resolve("../distribution/fixtures/signed-update.json").path)
+}
 
 if (findProject(":androidApp") != null) apply(from = "android.gradle")

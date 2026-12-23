@@ -4,16 +4,17 @@ import argparse
 import json
 import os
 import re
-import subprocess
+import shutil
+import stat
 import tempfile
 import tomllib
 import unittest
-import xml.etree.ElementTree as ET
 from contextlib import chdir
 from pathlib import Path
 from unittest.mock import patch
 
 import build
+from fixtures.keys import PUBLIC_KEY
 
 
 class BuildTest(unittest.TestCase):
@@ -22,54 +23,93 @@ class BuildTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.enterContext(patch.object(build, "ROOT", self.root))
-        self.version = self.root / "web/src/lib/version.ts"
-        self.version.parent.mkdir(parents=True)
-        self.version.write_bytes(b"original version\r\n")
+        self.enterContext(patch.object(build, "APP", self.root / "app"))
+        self.resources = self.root / "app/composeApp/build/app-resources/common"
+        self.enterContext(patch.object(build, "RESOURCES", self.resources))
 
-    def test_the_web_build_knows_its_version_and_whether_it_is_a_test_build(self):
-        built = []
-        for ref, channel in (
-            ("v1.2.3", "stable"),
-            ("v1.2.3-rc.0", "preview"),
-            ("test-first", "preview"),
-        ):
-            args = argparse.Namespace(
-                platform="linux-x64",
-                skip_dependencies=True,
-                version="1.2.3",
-                ref=ref,
-                channel=channel,
-            )
-            with patch.object(
-                build,
-                "run",
-                side_effect=lambda *_a, **_k: built.append(self.version.read_text()),
-            ):
-                build.build_web(args)
+    def gradle(self, *_arguments, **_options):
+        """As createDistributable: the resources copied into the app, as plain files."""
+        app = self.root / "app/composeApp/build/compose/binaries/main/app/AI Detector"
+        copy = app / "lib/app/resources"
+        shutil.copytree(self.resources, copy)
+        for file in copy.rglob("*"):
+            if file.is_file():
+                file.chmod(0o644)
+
+    def app_arguments(self, *extra: str):
+        detector = self.root / "frozen/aidetector"
+        detector.mkdir(parents=True, exist_ok=True)
+        (detector / "aidetector").write_bytes(b"detector")
+        (detector / "aidetector").chmod(0o755)
+        args = build.parse_arguments(
+            ["app", "--detector", str(detector), "--version", "1.2.3", *extra]
+        )
+        args.platform = "linux-x64"
+        return args
+
+    def test_the_app_carries_the_detector_and_which_release_it_is(self):
+        args = self.app_arguments(
+            "--build-version",
+            "42.0.0",
+            "--channel",
+            "preview",
+            "--update-feed",
+            "https://example.test/app-update-channels",
+            "--public-key",
+            PUBLIC_KEY,
+        )
+        # What an earlier build left must not stay.
+        (self.resources / "detector").mkdir(parents=True)
+        (self.resources / "detector/old").write_text("old")
+        with patch.object(build, "run", side_effect=self.gradle) as run:
+            app = build.build_app(args)
         self.assertEqual(
-            built,
-            [
-                'export const version = "1.2.3";\nexport const preview = false;\n',
-                'export const version = "1.2.3-rc.0";\nexport const preview = true;\n',
-                'export const version = "test-first";\nexport const preview = true;\n',
-            ],
+            (self.resources / "detector/aidetector").read_bytes(), b"detector"
         )
-        self.assertEqual(self.version.read_bytes(), b"original version\r\n")
+        self.assertFalse((self.resources / "detector/old").exists())
+        self.assertEqual(
+            json.loads((self.resources / "release.json").read_text()),
+            {
+                "feed": "https://example.test/app-update-channels",
+                "key": PUBLIC_KEY,
+                "channel": "preview",
+                "build": "42.0.0",
+            },
+        )
+        command = run.call_args
+        self.assertIn(":composeApp:createDistributable", command.args)
+        self.assertEqual(command.kwargs["env"]["AIDETECTOR_VERSION"], "1.2.3")
+        self.assertEqual(command.kwargs["env"]["AIDETECTOR_BUILD_VERSION"], "42.0.0")
+        self.assertEqual(
+            app,
+            self.root / "app/composeApp/build/compose/binaries/main/app/AI Detector",
+        )
 
-    def test_failure_restores_source_metadata(self):
-        args = argparse.Namespace(
-            platform="linux-x64",
-            skip_dependencies=True,
-            version="1.2.3",
-            ref="main",
-            channel="stable",
-        )
-        with patch.object(
-            build, "run", side_effect=subprocess.CalledProcessError(1, "pnpm build")
+    def test_a_build_of_ones_own_has_no_updates(self):
+        (self.resources).mkdir(parents=True)
+        (self.resources / "release.json").write_text("{}")
+        with patch.object(build, "run", side_effect=self.gradle):
+            build.build_app(self.app_arguments())
+        self.assertFalse((self.resources / "release.json").exists())
+
+    def test_release_updates_need_https_and_the_public_key(self):
+        for extra, message in (
+            (
+                ["--update-feed", "http://example.test", "--public-key", PUBLIC_KEY],
+                "HTTPS",
+            ),
+            (
+                ["--update-feed", "https://example.test", "--public-key", ""],
+                "public Ed25519 key",
+            ),
         ):
-            with self.assertRaises(subprocess.CalledProcessError):
-                build.build_web(args)
-        self.assertEqual(self.version.read_bytes(), b"original version\r\n")
+            with (
+                self.subTest(message=message),
+                self.assertRaisesRegex(ValueError, message),
+            ):
+                build.release_metadata(
+                    self.app_arguments("--build-version", "42.0.0", *extra)
+                )
 
     def test_platform_selection_checks_the_machine_architecture(self):
         for system, machine, expected in (
@@ -97,34 +137,44 @@ class BuildTest(unittest.TestCase):
                     build.native_platform()
 
     def test_preflight_names_missing_tools(self):
-        args = argparse.Namespace(stage="web", version="1.2.3")
+        args = argparse.Namespace(stage="app", version="1.2.3", detector=None)
         with (
             patch.object(build, "native_platform", return_value="linux-x64"),
             patch.object(
                 build.shutil,
                 "which",
-                side_effect=lambda tool: None if tool == "bun" else tool,
+                side_effect=lambda tool: None if tool == "java" else tool,
             ),
         ):
             with self.assertRaisesRegex(
-                ValueError, "Install these build tools first: bun"
+                ValueError, "Install these build tools first: java"
             ):
                 build.preflight(args)
 
-    def test_preview_rejects_occupied_output_and_missing_detector(self):
+    def test_a_download_rejects_occupied_output_and_a_missing_detector(self):
         output = self.root / "output"
         output.mkdir()
         existing = output / "previous.zip"
         existing.write_bytes(b"previous build")
-        args = argparse.Namespace(output=output, detector=None, platform="linux-x64")
         with self.assertRaisesRegex(ValueError, "fresh output directory"):
-            build.validate_preview(args)
+            build.validate_output(output)
         self.assertEqual(existing.read_bytes(), b"previous build")
-        args.output = self.root / "fresh"
-        args.detector = self.root / "missing-detector"
-        with self.assertRaisesRegex(ValueError, "frozen detector is missing"):
-            build.validate_preview(args)
-        self.assertFalse(args.output.exists())
+        args = build.parse_arguments(
+            [
+                "all",
+                "--output",
+                str(self.root / "fresh"),
+                "--detector",
+                str(self.root / "missing"),
+            ]
+        )
+        with (
+            patch.object(build, "native_platform", return_value="linux-x64"),
+            patch.object(build.shutil, "which", side_effect=lambda tool: tool),
+            self.assertRaisesRegex(ValueError, "frozen detector is missing"),
+        ):
+            build.preflight(args)
+        self.assertFalse((self.root / "fresh").exists())
 
     def test_relative_build_paths_keep_the_callers_directory(self):
         detector = self.root / "frozen detector"
@@ -141,9 +191,6 @@ class BuildTest(unittest.TestCase):
             build.preflight(args)
             self.assertEqual(args.output, self.root.resolve() / "local preview")
             self.assertEqual(args.detector, detector.resolve())
-            launcher = build.parse_arguments(["launcher", "--output", "local launcher"])
-            build.preflight(launcher)
-            self.assertEqual(launcher.output, self.root.resolve() / "local launcher")
         self.assertFalse(args.output.exists(), "Preflight must not create the output")
 
     def test_a_reused_detector_takes_the_reference_of_the_new_build(self):
@@ -183,6 +230,11 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(
             freeze[freeze.index("--specpath") + 1], self.root / "detector/build"
         )
+        # With the presets that come with it.
+        self.assertEqual(
+            freeze[freeze.index("--add-data") + 1],
+            f"{self.root / 'config'}{os.pathsep}config",
+        )
         self.assertEqual(result, self.root / "detector/dist/aidetector")
         self.assertEqual(version.read_text(), "original version\n")
 
@@ -190,26 +242,9 @@ class BuildTest(unittest.TestCase):
 class BuildConfigurationTest(unittest.TestCase):
     """Contracts shared by separately executed build tools."""
 
-    def test_velopack_cli_matches_the_runtime_package(self):
-        tools = json.loads(
-            (build.ROOT / "distribution/windows/dotnet-tools.json").read_text()
-        )
-        packages = ET.parse(
-            build.ROOT / "distribution/windows/Directory.Packages.props"
-        )
-        runtime = packages.find(".//PackageVersion[@Include='Velopack']")
-        self.assertEqual(tools["tools"]["vpk"]["version"], runtime.attrib["Version"])
-
-    def test_bun_types_match_the_runtime_used_to_compile(self):
-        tools = json.loads((build.ROOT / "distribution/toolchain.json").read_text())
-        package = json.loads((build.ROOT / "web/package.json").read_text())
-        self.assertEqual(package["devDependencies"]["@types/bun"], tools["bun"])
-
-    def test_the_container_uses_the_pinned_uv_and_node(self):
+    def test_the_container_uses_the_pinned_uv(self):
         dockerfile = (build.ROOT / "Dockerfile").read_text()
         project = tomllib.loads((build.ROOT / "detector/pyproject.toml").read_text())
         uv = re.search(r"ghcr\.io/astral-sh/uv:([\d.]+)", dockerfile)
         self.assertIsNotNone(uv)
         self.assertEqual(f"=={uv[1]}", project["tool"]["uv"]["required-version"])
-        tools = json.loads((build.ROOT / "distribution/toolchain.json").read_text())
-        self.assertRegex(dockerfile, rf"FROM node:{tools['node']}-")

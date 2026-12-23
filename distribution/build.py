@@ -1,38 +1,32 @@
-"""Build a desktop preview locally, or run the same individual stages in CI."""
+"""Build a desktop download locally, or run the same individual stages in CI.
+
+The detector is frozen with PyInstaller; it is also the server. The desktop app (Compose,
+app/) carries it among its resources, with the app for browsers and release.json, which
+tells the app which release it is and where its signed updates are.
+"""
 
 import argparse
+import base64
 import json
 import os
 import platform as host
-import re
 import shutil
 import subprocess
-import tempfile
 from contextlib import contextmanager
-from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
 from time import perf_counter
 
 from nvidia_runtime import stage_nvidia_runtime
-from package import PackageInputs, assemble_package
 from updates import numeric_version
 
 ROOT = Path(__file__).resolve().parent.parent
+APP = ROOT / "app"
+# Where the desktop app's build takes its resources from (app/composeApp/build.gradle.kts).
+RESOURCES = APP / "composeApp/build/app-resources/common"
 
-
-@dataclass(frozen=True)
-class Target:
-    bun: str
-    extra: str
-    suffix: str = ""
-
-
-TARGETS = {
-    "macos-arm64": Target("darwin-arm64", "default"),
-    "windows-x64": Target("windows-x64-baseline", "windowsml", ".exe"),
-    "linux-x64": Target("linux-x64-baseline", "default"),
-}
+# The detector's dependencies for each download.
+EXTRAS = {"macos-arm64": "default", "windows-x64": "windowsml", "linux-x64": "default"}
 # The hook here keeps aidetector/version.py outside the frozen archive.
 HOOKS = ROOT / "distribution/pyinstaller-hooks"
 
@@ -62,7 +56,7 @@ def build_metadata(path: Path, content: str):
 
 
 def build_detector(args) -> Path:
-    target = TARGETS[args.platform]
+    extra = EXTRAS[args.platform]
     if not args.skip_dependencies:
         run(
             "uv",
@@ -71,7 +65,7 @@ def build_detector(args) -> Path:
             "--python",
             (ROOT / "detector/.python-version").read_text().strip(),
             "--extra",
-            target.extra,
+            extra,
             cwd=ROOT / "detector",
         )
     # Ultralytics loads models and trackers by name. ImageIO's FFmpeg binary and
@@ -81,6 +75,9 @@ def build_detector(args) -> Path:
         "--additional-hooks-dir",
         HOOKS,
         "--collect-all=ultralytics",
+        # The presets that come with it (aidetector.server.settings.presets).
+        "--add-data",
+        f"{ROOT / 'config'}{os.pathsep}config",
     ]
     # Our exports use FP32/FP16. Exclude the unused reference evaluator and
     # INT8 tools that import it during PyInstaller's Windows DLL scan.
@@ -93,7 +90,7 @@ def build_detector(args) -> Path:
     # torchvision 0.29 loads its operators from _C_stable by file path, and the
     # upstream hook still names the former _C.
     flags += ["--hidden-import=torchvision._C_stable"]
-    if target.extra == "windowsml":
+    if extra == "windowsml":
         # Windows ML's ORT helpers modify sys.path and import sibling .py files.
         # The upstream DLL hook alone cannot collect those dynamic imports.
         flags += [
@@ -112,7 +109,7 @@ def build_detector(args) -> Path:
             "--copy-metadata=coremltools",
         ]
     metadata = (
-        f"TYPE = {target.extra!r}\nREF_NAME = {args.ref!r}\n"
+        f"TYPE = {extra!r}\nREF_NAME = {args.ref!r}\n"
         f"PREVIEW = {args.channel == 'preview'!r}\n"
     )
     with build_metadata(ROOT / "detector/src/aidetector/version.py", metadata):
@@ -164,96 +161,88 @@ def stamp_detector(folder: Path, reference: str) -> None:
         run("codesign", "--force", "--deep", "--sign", "-", folder)
 
 
-def warm_windows_compiler() -> None:
-    # Bun needs its compile cache populated on the system drive before CI's D: checkout.
-    with tempfile.TemporaryDirectory(
-        prefix="ai-bun-", dir=os.environ["LOCALAPPDATA"]
-    ) as temporary:
-        folder = Path(temporary)
-        (folder / "warmup.ts").write_text("console.log('warmup');\n")
-        run(
-            "bun",
-            "build",
-            "--compile",
-            "--target=bun-windows-x64-baseline",
-            "warmup.ts",
-            "--outfile",
-            "warmup.exe",
-            cwd=folder,
-        )
+def detector_program(detector: Path) -> Path:
+    """The executable of a frozen detector, which is also the server."""
+    if detector.suffix == ".app":
+        return detector / "Contents/MacOS/aidetector"
+    return detector / ("aidetector.exe" if os.name == "nt" else "aidetector")
 
 
-def build_web(args) -> Path:
-    target = TARGETS[args.platform]
-    if not args.skip_dependencies:
-        run("pnpm", "install", "--frozen-lockfile", cwd=ROOT / "web")
-    if args.platform == "windows-x64":
-        warm_windows_compiler()
+def release_metadata(args) -> dict | None:
+    """What the app needs for its own updates; none for a build of one's own."""
+    if not args.update_feed:
+        return None
+    if not args.update_feed.startswith("https://"):
+        raise ValueError("Release update feeds must use HTTPS")
+    if len(base64.b64decode(args.public_key or "", validate=True)) != 32:
+        raise ValueError("Release updates require the public Ed25519 key")
+    numeric_version(args.build_version)
+    return {
+        "feed": args.update_feed,
+        "key": args.public_key,
+        "channel": args.channel,
+        "build": args.build_version,
+    }
+
+
+def stage_resources(detector: Path, release: dict | None) -> None:
+    """Put the detector and release.json where the app's build takes its resources from."""
+    shutil.rmtree(RESOURCES / "detector", ignore_errors=True)
+    (RESOURCES / "release.json").unlink(missing_ok=True)
+    RESOURCES.mkdir(parents=True, exist_ok=True)
+    if detector.suffix == ".app":
+        shutil.copytree(detector, RESOURCES / "detector" / detector.name, symlinks=True)
+    else:
+        shutil.copytree(detector, RESOURCES / "detector", symlinks=True)
+    if release:
+        (RESOURCES / "release.json").write_text(json.dumps(release) + "\n", "utf-8")
+
+
+def build_app(args) -> Path:
+    """The desktop app with the detector inside: build/compose/binaries/main/app."""
+    stage_resources(args.detector, release_metadata(args))
+    gradle = APP / ("gradlew.bat" if os.name == "nt" else "gradlew")
     env = {
         **os.environ,
-        "AI_DETECTOR_WEB_TARGET": target.bun,
-        "APP_VERSION": args.version,
+        "AIDETECTOR_VERSION": args.version,
+        "AIDETECTOR_BUILD_VERSION": args.build_version or args.version,
     }
-    with build_metadata(
-        ROOT / "web/src/lib/version.ts",
-        # Official releases and release candidates read as their version, as on the release page.
-        f"export const version = {json.dumps(re.sub(r'^v(?=\d)', '', args.ref))};\n"
-        f"export const preview = {json.dumps(args.channel == 'preview')};\n",
-    ):
-        run("pnpm", "build", cwd=ROOT / "web", env=env)
-    return ROOT / "web/dist" / f"ai-detector-web{target.suffix}"
+    output = APP / "composeApp/build/compose/binaries/main/app"
+    shutil.rmtree(output, ignore_errors=True)
+    run(
+        gradle,
+        "--no-daemon",
+        "--console=plain",
+        ":composeApp:createDistributable",
+        cwd=APP,
+        env=env,
+    )
+    app = output / (
+        "AI Detector.app" if args.platform == "macos-arm64" else "AI Detector"
+    )
+    keep_executable(RESOURCES / "detector", next(app.rglob("resources/detector")))
+    return app
 
 
-def build_launcher(platform: str, output: Path, version: str) -> dict:
-    output.mkdir(parents=True, exist_ok=True)
-    if platform == "macos-arm64":
-        sdk, launcher = output / "sparkle", output / "mac-launcher"
-        run("bash", ROOT / "distribution/macos/build-launcher.sh", sdk, launcher)
-        return {"sparkle": sdk, "mac_launcher": launcher}
-    if platform == "windows-x64":
-        launcher = output / "windows-launcher"
-        run("dotnet", "tool", "restore", cwd=ROOT / "distribution/windows")
-        project = ROOT / "distribution/windows/launcher/Launcher.csproj"
-        run("dotnet", "restore", project, "--locked-mode")
-        run(
-            "dotnet",
-            "build",
-            project,
-            "--no-restore",
-            "--configuration",
-            "Release",
-            f"-p:Version={version}",
-            "--output",
-            launcher,
-            "--warnaserror",
-        )
-        return {"windows_launcher": launcher}
-    return {}
+def keep_executable(source: Path, copy: Path) -> None:
+    """The app's build copies resources without their permissions: the detector, and the
+    programs it carries (FFmpeg), must stay executable."""
+    for file in source.rglob("*"):
+        if file.is_file() and not file.is_symlink() and os.access(file, os.X_OK):
+            (copy / file.relative_to(source)).chmod(0o755)
 
 
-def build_application(args) -> None:
+def build_all(args) -> None:
     from installers import build_installer
     from sign_macos import sign_app
     from smoke import smoke
 
-    detector = args.detector or build_detector(args)
-    web = build_web(args)
-    args.output.mkdir(parents=True, exist_ok=True)
-    launcher = build_launcher(args.platform, args.output, args.version)
-    folder = assemble_package(
-        PackageInputs(
-            detector,
-            web,
-            args.output,
-            args.platform,
-            version=args.version,
-            **launcher,
-        )
-    )
+    args.detector = args.detector or build_detector(args)
+    app = build_app(args)
     if args.platform == "macos-arm64":
-        sign_app(folder / "AI Detector.app")
-    smoke(folder)
-    print(build_installer(folder, args.platform, args.version))
+        sign_app(app)
+    smoke([str(detector_program(args.detector))], app_web=RESOURCES / "app-web")
+    print(build_installer(app, args.platform, args.version, args.output))
 
 
 def native_platform() -> str:
@@ -274,25 +263,17 @@ def native_platform() -> str:
 
 def required_tools(args) -> set[str]:
     tools = set()
-    if args.stage in {"web", "all"}:
-        tools.update(("node", "pnpm", "bun"))
     if args.stage == "detector" or (args.stage == "all" and not args.detector):
         tools.add("uv")
         if args.platform == "macos-arm64":
             tools.update(("xcrun", "codesign"))
-    if args.stage in {"launcher", "all"}:
-        tools.update(
-            {
-                "macos-arm64": ("bash", "curl", "shasum", "tar", "xcrun"),
-                "windows-x64": ("dotnet",),
-                "linux-x64": (),
-            }[args.platform]
-        )
+    if args.stage in {"app", "all"}:
+        tools.add("java")
     if args.stage == "all":
         tools.update(
             {
-                "macos-arm64": ("codesign", "hdiutil"),
-                "windows-x64": (),
+                "macos-arm64": ("codesign", "hdiutil", "dotnet", "ditto"),
+                "windows-x64": ("dotnet",),
                 "linux-x64": ("desktop-file-validate", "dpkg-deb"),
             }[args.platform]
         )
@@ -301,9 +282,9 @@ def required_tools(args) -> set[str]:
 
 def preflight(args) -> None:
     args.platform = native_platform()
-    if args.stage in {"launcher", "all"}:
+    if args.stage == "all":
         args.output = args.output.resolve()
-    if args.stage == "all" and args.detector:
+    if args.stage in {"app", "all"} and args.detector:
         args.detector = args.detector.resolve()
     missing = sorted(
         tool for tool in required_tools(args) if shutil.which(tool) is None
@@ -312,79 +293,77 @@ def preflight(args) -> None:
         raise ValueError(
             f"Install these build tools first: {', '.join(missing)}. See distribution/README.md."
         )
-    if args.stage in {"web", "launcher", "all"}:
+    if args.stage in {"app", "all"}:
         numeric_version(args.version)
+        if args.detector and not detector_program(args.detector).is_file():
+            raise ValueError(
+                f"The frozen detector is missing: {detector_program(args.detector)}"
+            )
     if args.stage == "all":
-        validate_preview(args)
+        validate_output(args.output)
         if args.platform == "macos-arm64" and find_spec("dmgbuild") is None:
             raise ValueError(
                 "Install distribution/requirements.txt in this Python environment before building the Mac installer."
             )
 
 
-def validate_preview(args) -> None:
-    if args.output.exists() and (
-        not args.output.is_dir() or any(args.output.iterdir())
-    ):
+def validate_output(output: Path) -> None:
+    if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise ValueError(
-            f"Choose a fresh output directory with --output: {args.output} already exists and is not empty."
+            f"Choose a fresh output directory with --output: {output} already exists and is not empty."
         )
-    parent = args.output.resolve()
+    parent = output
     while not parent.exists():
         parent = parent.parent
     if not parent.is_dir() or not os.access(parent, os.W_OK):
-        raise ValueError(f"Build output is not writable: {args.output}")
-    if args.detector:
-        binary = args.detector / (
-            "Contents/MacOS/aidetector"
-            if args.platform == "macos-arm64"
-            else f"aidetector{TARGETS[args.platform].suffix}"
-        )
-        if not binary.is_file():
-            raise ValueError(f"The frozen detector is missing: {binary}")
+        raise ValueError(f"Build output is not writable: {output}")
 
 
 def parse_arguments(argv: list[str] | None = None):
-    version = argparse.ArgumentParser(add_help=False)
-    version.add_argument(
-        "--version", default="0.0.0", help="Numeric application version"
-    )
     reference = argparse.ArgumentParser(add_help=False)
     reference.add_argument(
         "--ref", default="main", help="Git reference the programs report"
     )
-    dependencies = argparse.ArgumentParser(add_help=False)
-    dependencies.add_argument(
-        "--skip-dependencies",
-        action="store_true",
-        help="Dependencies are already installed",
-    )
-    web = argparse.ArgumentParser(
-        add_help=False, parents=[version, reference, dependencies]
-    )
-    web.add_argument(
+    reference.add_argument(
         "--channel",
         choices=["stable", "preview"],
         default="stable",
         help="A preview keeps the presets it was built with",
     )
+    reference.add_argument(
+        "--skip-dependencies",
+        action="store_true",
+        help="The detector's dependencies are already installed",
+    )
+    app = argparse.ArgumentParser(add_help=False)
+    app.add_argument("--version", default="0.0.0", help="Numeric application version")
+    app.add_argument(
+        "--build-version", help="One numbering across releases and previews"
+    )
+    app.add_argument("--update-feed", help="Where the signed update feeds are")
+    app.add_argument(
+        "--public-key",
+        default=os.environ.get("SPARKLE_PUBLIC_KEY"),
+        help="The release key that signs the update feeds",
+    )
     parser = argparse.ArgumentParser(description=__doc__)
     stages = parser.add_subparsers(dest="stage", required=True)
     full = stages.add_parser(
-        "all", parents=[web], help="Build and smoke-test a complete preview installer"
+        "all",
+        parents=[reference, app],
+        help="Build and smoke-test a complete download",
     )
     full.add_argument("--output", type=Path, default=ROOT / "application-dist")
     full.add_argument("--detector", type=Path, help="Reuse an already frozen detector")
     stages.add_parser(
         "detector",
-        parents=[reference, dependencies],
+        parents=[reference],
         help="Freeze the detector using the shared hooks",
     )
-    stages.add_parser("web", parents=[web], help="Compile the desktop web executable")
-    launcher = stages.add_parser(
-        "launcher", parents=[version], help="Compile the native desktop launcher"
+    desktop = stages.add_parser(
+        "app", parents=[reference, app], help="Build the desktop app around a detector"
     )
-    launcher.add_argument("--output", type=Path, required=True)
+    desktop.add_argument("--detector", type=Path, required=True)
     stamp = stages.add_parser(
         "stamp-detector",
         help="Write a build reference into a detector frozen from the same sources",
@@ -404,10 +383,8 @@ if __name__ == "__main__":
     except ValueError as error:
         raise SystemExit(str(error)) from error
     if args.stage == "all":
-        build_application(args)
+        build_all(args)
     elif args.stage == "detector":
         build_detector(args)
-    elif args.stage == "web":
-        build_web(args)
     else:
-        build_launcher(args.platform, args.output, args.version)
+        print(build_app(args))

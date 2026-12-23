@@ -1,22 +1,23 @@
 #!/bin/sh
 set -eu
-# Close exactly the installed web executable before replacing/removing its files.
-# Its normal SIGTERM path drains detection and preserves automatic resume.
+# Before files are replaced or removed: quit the app of whoever runs it, which stops its
+# server gracefully, and wait until neither the app nor the detector runs any more.
 case "$1" in
     remove|upgrade|deconfigure)
-        executable='/opt/ai-detector/AI Detector'
-        if fuser -s "$executable"; then
+        app='/opt/ai-detector/bin/AI Detector'
+        detector='/opt/ai-detector/lib/app/resources/detector/aidetector'
+        if fuser -s "$app"; then
             # It may finish between the probe and signal; the loop verifies exit.
-            fuser -k -TERM "$executable" || true
-            remaining=45
-            while fuser -s "$executable"; do
-                if [ "$remaining" -eq 0 ]; then
-                    echo 'AI Detector is still finishing work. Close it and retry the package operation.' >&2
-                    exit 1
-                fi
-                sleep 1
-                remaining=$((remaining - 1))
-            done
+            fuser -k -TERM "$app" || true
         fi
+        remaining=60
+        while fuser -s "$app" || fuser -s "$detector"; do
+            if [ "$remaining" -eq 0 ]; then
+                echo 'AI Detector is still finishing work. Quit it and retry the package operation.' >&2
+                exit 1
+            fi
+            sleep 1
+            remaining=$((remaining - 1))
+        done
         ;;
 esac

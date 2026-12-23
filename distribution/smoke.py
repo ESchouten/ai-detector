@@ -1,14 +1,16 @@
 """Start the server of a build with a local image: it serves the app, starts the
 detector, which records a real event, and stops gracefully.
 
-Run as `python smoke.py PROGRAM...`, the program that is `aidetector`."""
+Run as `python smoke.py [--app-web FOLDER] PROGRAM...`, the program that is
+`aidetector`; the desktop app gives its server the app for browsers from its own
+resources, as `--app-web` does here."""
 
+import argparse
 import json
 import os
 import socket
 import struct
 import subprocess
-import sys
 import tempfile
 import time
 import urllib.error
@@ -64,7 +66,7 @@ def stop_application(process: subprocess.Popen, timeout: float = 40) -> None:
         raise RuntimeError(f"The server stopped with status {status}")
 
 
-def smoke(command: list[str]) -> None:
+def smoke(command: list[str], app_web: Path | None = None) -> None:
     with tempfile.TemporaryDirectory(prefix="ai-detector-bundle-") as temporary:
         data = Path(temporary)
         # A 16 x 16 uncompressed BMP needs no third-party image library.
@@ -95,6 +97,8 @@ def smoke(command: list[str]) -> None:
             listener.bind(("127.0.0.1", 0))
             port = listener.getsockname()[1]
         env = {**os.environ, "AIDETECTOR_DATA_DIR": str(data)}
+        if app_web:
+            env["AIDETECTOR_APP"] = str(app_web)
         with (data / "server.log").open("w+", encoding="utf-8") as log:
             process = subprocess.Popen(
                 [*command, "--serve", "--attached", "--host", "127.0.0.1"]
@@ -122,4 +126,8 @@ def smoke(command: list[str]) -> None:
 
 
 if __name__ == "__main__":
-    smoke(sys.argv[1:])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--app-web", type=Path)
+    parser.add_argument("program", nargs="+")
+    args = parser.parse_args()
+    smoke(args.program, args.app_web)

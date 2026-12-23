@@ -4108,11 +4108,11 @@ msgstr "Klopt deze detectie?"
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Connect an identity provider below, or give one a name in the live picture."
-msgstr "Koppel hieronder een identiteitsprovider, of geef er een een naam in het livebeeld."
+msgstr "Koppel hieronder een identiteitsprovider, of geef er één een naam in het livebeeld."
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Give one a name in the live picture."
-msgstr "Geef er een een naam in het livebeeld."
+msgstr "Geef er één een naam in het livebeeld."
 
 #: src/lib/components/restore-backup.svelte
 msgid "The backup could not be restored. Try again."

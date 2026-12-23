@@ -78,7 +78,7 @@ class SightingDetail(Sighting):
     reads: list[Read]
 
 
-class Named(BaseModel):
+class NamedIndividual(BaseModel):
     """An individual by its name, with its latest sightings first."""
 
     name: str
@@ -90,7 +90,7 @@ class Named(BaseModel):
 
 
 class Overview(BaseModel):
-    named: list[Named]
+    named: list[NamedIndividual]
     colour: bool
     """Whether any of the pictures is in colour."""
 
@@ -269,7 +269,7 @@ class Folder:
             own = sorted(group, key=lambda item: item[1], reverse=True)
             shown = [self._shown(id) for _, _, id, _ in own[:PICTURES_SHOWN]]
             named.append(
-                Named(
+                NamedIndividual(
                     name=name,
                     ids=[id for _, _, id, _ in own],
                     shown=[sighting for sighting in shown if sighting],

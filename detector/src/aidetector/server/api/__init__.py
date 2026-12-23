@@ -87,6 +87,7 @@ def create_app(server: Server) -> FastAPI:
         title="AI Detector",
         version=VERSION,
         lifespan=lifespan,
+        openapi_url=None,
         docs_url=None,
         redoc_url=None,
     )
@@ -129,3 +130,11 @@ def create_app(server: Server) -> FastAPI:
 
         app.mount("/", StaticFiles(directory=built), name="app")
     return app
+
+
+def openapi() -> dict:
+    """What the API is, for the types of the app (config/api.schema.json)."""
+    app = FastAPI(title="AI Detector", version="1")
+    for router in ROUTERS:
+        app.include_router(router, prefix=API)
+    return app.openapi()

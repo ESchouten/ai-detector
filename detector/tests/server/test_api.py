@@ -10,6 +10,8 @@ from concurrent.futures import CancelledError
 
 import pytest
 
+from aidetector.server.api import openapi
+
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="POSIX programs")
 
 SOURCE = "rtsp://farmer:secret@192.168.1.20/live"
@@ -310,7 +312,14 @@ def test_an_ai_connection_is_tried_by_the_detector_before_it_is_saved(local, ser
     assert not list(server.paths.data.glob("*.json"))
 
 
-def test_the_api_describes_itself_for_the_apps_types(local):
-    schema = local.get("/openapi.json").json()
+def test_the_api_describes_itself_for_the_apps_types_and_names_each_model_once(local):
+    schema = openapi()
     assert "/api/v1/settings" in schema["paths"]
     assert "RuntimeStatus" in schema["components"]["schemas"]
+    # A name the app's types can take as it is.
+    assert all(
+        name.isidentifier() and "__" not in name
+        for name in schema["components"]["schemas"]
+    )
+    # The running server does not hand it out.
+    assert local.get("/openapi.json").status_code == 404

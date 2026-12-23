@@ -44,13 +44,13 @@ async def before(before: date, server: The) -> Before:
     return Before(count=len(found), revision=revision)
 
 
-class Removal(BaseModel):
+class RecordingRemoval(BaseModel):
     before: date
     revision: str
 
 
 @router.post("/storage/recordings/remove")
-async def remove(body: Removal, server: The) -> int:
+async def remove(body: RecordingRemoval, server: The) -> int:
     return await asyncio.to_thread(
         server.archive.remove_before, _day(body.before), body.revision
     )

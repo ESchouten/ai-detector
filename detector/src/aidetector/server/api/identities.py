@@ -247,39 +247,39 @@ class Naming(BaseModel):
     """A Yes to the detector's own guess, not a typed or picked name."""
 
 
-class Named(BaseModel):
+class GivenName(BaseModel):
     name: str
     """In the spelling other sightings have it in."""
 
 
 @router.post("/identities/{kind}/name")
-def name(kind: str, body: Naming, server: The) -> Named:
-    return Named(
+def name(kind: str, body: Naming, server: The) -> GivenName:
+    return GivenName(
         name=server.individuals.of(kind).name(body.sightings, body.name, body.confirmed)
     )
 
 
-class Chosen(BaseModel):
+class ChosenSightings(BaseModel):
     sightings: Sightings
 
 
 @router.post("/identities/{kind}/unname", status_code=204)
-def unname(kind: str, body: Chosen, server: The) -> None:
+def unname(kind: str, body: ChosenSightings, server: The) -> None:
     server.individuals.of(kind).unname(body.sightings)
 
 
 @router.post("/identities/{kind}/discard", status_code=204)
-def discard(kind: str, body: Chosen, server: The) -> None:
+def discard(kind: str, body: ChosenSightings, server: The) -> None:
     server.individuals.of(kind).discard(body.sightings)
 
 
-class Removal(BaseModel):
+class NameRemoval(BaseModel):
     name: str | None
     """None removes them all."""
 
 
 @router.post("/identities/{kind}/remove", status_code=204)
-def remove(kind: str, body: Removal, server: The) -> None:
+def remove(kind: str, body: NameRemoval, server: The) -> None:
     server.individuals.of(kind).remove(body.name)
 
 

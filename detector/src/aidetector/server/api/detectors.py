@@ -133,14 +133,14 @@ async def tasks(server: The) -> list[Task]:
     return offered
 
 
-class Chosen(BaseModel):
+class TaskChoice(BaseModel):
     preset: str
     identity: bool = False
     cameras: list[str]
 
 
 @router.put("/setup/tasks", status_code=204)
-async def save_tasks(chosen: list[Chosen], server: The) -> None:
+async def save_tasks(chosen: list[TaskChoice], server: The) -> None:
     settings = await server.read()
     found = []
     for task in chosen:

@@ -34,7 +34,7 @@ Monitoring keeps running when you close the browser. While it is on, the Windows
   - macOS: `~/Library/Application Support/AI Detector`
   - Linux: `~/.local/share/ai-detector`
 - **Something wrong?** **Logs → Download diagnostics** bundles what a bug report needs.
-- **Coming from an older release?** Choose **Use existing setup** in the new installation and select the old folder.
+- **Coming from a release before 1.0?** Install [version 1.0](https://github.com/ESchouten/ai-detector/releases/tag/v1.0.11) first and choose **Use existing setup** there, then update.
 
 ## Docker
 

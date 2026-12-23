@@ -119,7 +119,7 @@ test('settings that cannot be read name their file, are left as they are and can
 		});
 		assert.equal(await readFile(files.config, 'utf8'), damaged);
 		assert.equal(await store.recoveryAvailable(), true);
-		await store.restore();
+		await store.recover();
 		assert.deepEqual(await store.read(), original);
 	}
 	const aside = (await readdir(directory)).filter((name) => name.endsWith('.invalid'));
@@ -137,7 +137,7 @@ test('a settings file that is gone is not a new installation when there were set
 	const reopened = new ConfigurationStore(files);
 	await assert.rejects(reopened.read(), /settings file is missing/);
 	assert.equal(await readFile(`${files.config}.last-valid`, 'utf8'), snapshot);
-	await reopened.restore();
+	await reopened.recover();
 	assert.deepEqual(await reopened.read(), original);
 
 	const empty = await settingsStore(t);

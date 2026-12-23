@@ -609,9 +609,8 @@ msgstr "所选的检测器已不存在。"
 msgid "No previous valid settings are available."
 msgstr "没有可用的旧版有效设置。"
 
-#: src/lib/server/configuration/store.ts
-msgid "This application already has a setup. Import into a new installation to avoid replacing your settings."
-msgstr "此应用已完成设置。请导入到新的安装中，以免替换你的设置。"
+#~ msgid "This application already has a setup. Import into a new installation to avoid replacing your settings."
+#~ msgstr "此应用已完成设置。请导入到新的安装中，以免替换你的设置。"
 
 #: src/lib/server/configuration/store.ts
 msgid "Settings changed since you opened the editor. Reload the saved settings before applying your changes."
@@ -766,9 +765,8 @@ msgstr "恢复设置 · AI Detector"
 msgid "Recover settings"
 msgstr "恢复设置"
 
-#: src/routes/recovery/+page.svelte
-msgid "Restore the last settings AI Detector could read. The current files are kept as copies for troubleshooting. Recordings are kept."
-msgstr "恢复 AI Detector 最后能读取的设置。当前文件会保留副本以便排查问题。录像会保留。"
+#~ msgid "Restore the last settings AI Detector could read. The current files are kept as copies for troubleshooting. Recordings are kept."
+#~ msgstr "恢复 AI Detector 最后能读取的设置。当前文件会保留副本以便排查问题。录像会保留。"
 
 #: src/routes/recovery/+page.svelte
 msgid "Recovery did not finish"
@@ -1702,7 +1700,6 @@ msgid "Show {0}"
 msgstr "显示{0}"
 
 #: src/routes/(admin)/settings/+page.svelte
-#: src/routes/(admin)/settings/+page.svelte
 msgid "Back up settings"
 msgstr "备份设置"
 
@@ -1718,9 +1715,8 @@ msgstr "<0/>下载备份"
 msgid "Includes saved passwords and tokens. Keep this backup private."
 msgstr "包含已保存的密码和令牌。请妥善保管此备份。"
 
-#: src/routes/(admin)/settings/+page.svelte
-msgid "Recordings and model files are not included. To restore, extract the ZIP and choose Use existing setup in a new installation."
-msgstr "不包含录像和模型文件。如需恢复，请解压 ZIP，并在新安装中选择“使用现有设置”。"
+#~ msgid "Recordings and model files are not included. To restore, extract the ZIP and choose Use existing setup in a new installation."
+#~ msgstr "不包含录像和模型文件。如需恢复，请解压 ZIP，并在新安装中选择“使用现有设置”。"
 
 #: src/routes/(admin)/settings/+page.svelte
 msgid "<0/>Back up"
@@ -2317,9 +2313,8 @@ msgstr "选择一个预设以及它要监控的摄像头。之后你可以添加
 msgid "Set up · AI Detector"
 msgstr "设置 · AI Detector"
 
-#: src/routes/(admin)/setup/+page.svelte
-msgid "Your existing setup is here to review. Previous recordings are in Recordings. Monitoring is stopped until you start it in the last step."
-msgstr "你可以在这里检查现有设置。之前的录像在“录像”中。在最后一步启动之前，监控处于停止状态。"
+#~ msgid "Your existing setup is here to review. Previous recordings are in Recordings. Monitoring is stopped until you start it in the last step."
+#~ msgstr "你可以在这里检查现有设置。之前的录像在“录像”中。在最后一步启动之前，监控处于停止状态。"
 
 #: src/routes/(admin)/setup/+page.svelte
 #: src/routes/(admin)/setup/+page.svelte
@@ -3212,38 +3207,37 @@ msgstr "当此预设发布新模型时，此检测器会在启动时以及每天
 msgid "A recording could not be saved. Check free disk space and the storage folder."
 msgstr "无法保存录像。请检查磁盘可用空间和存储文件夹。"
 
-#: src/lib/server/settings-backup.ts
-msgid ""
-"AI Detector settings backup\n"
-"\n"
-"Includes cameras, detectors and alert settings, including saved passwords and\n"
-"tokens. Keep this ZIP private.\n"
-"\n"
-"To restore into a new installation, extract the ZIP, open Settings, choose\n"
-"Use existing setup and select the extracted folder. Review the imported setup\n"
-"before starting monitoring. Existing setups are never overwritten by import.\n"
-"\n"
-"Recordings, downloaded models, local video sources, custom preset files,\n"
-"computer startup preferences and connected-device access are not included.\n"
-"Keep any local model or video files referenced by config.json alongside this\n"
-"backup, at their original relative paths, or update those paths before\n"
-"importing on another computer.\n"
-""
-msgstr ""
-"AI Detector 设置备份\n"
-"\n"
-"包含摄像头、检测器和通知设置，以及已保存的密码和令牌。\n"
-"请妥善保管此 ZIP 文件。\n"
-"\n"
-"如需恢复到新安装：解压 ZIP，打开“设置”，选择\n"
-"“使用现有设置”，然后选择解压后的文件夹。开始监控前，\n"
-"请检查导入的设置。导入绝不会覆盖现有设置。\n"
-"\n"
-"不包含录像、已下载的模型、本地视频来源、自定义预设文件、\n"
-"电脑启动偏好设置以及已连接设备的访问权限。\n"
-"请将 config.json 引用的本地模型或视频文件按原始相对路径与此备份放在一起，\n"
-"或在其他电脑上导入前更新这些路径。\n"
-""
+#~ msgid ""
+#~ "AI Detector settings backup\n"
+#~ "\n"
+#~ "Includes cameras, detectors and alert settings, including saved passwords and\n"
+#~ "tokens. Keep this ZIP private.\n"
+#~ "\n"
+#~ "To restore into a new installation, extract the ZIP, open Settings, choose\n"
+#~ "Use existing setup and select the extracted folder. Review the imported setup\n"
+#~ "before starting monitoring. Existing setups are never overwritten by import.\n"
+#~ "\n"
+#~ "Recordings, downloaded models, local video sources, custom preset files,\n"
+#~ "computer startup preferences and connected-device access are not included.\n"
+#~ "Keep any local model or video files referenced by config.json alongside this\n"
+#~ "backup, at their original relative paths, or update those paths before\n"
+#~ "importing on another computer.\n"
+#~ ""
+#~ msgstr ""
+#~ "AI Detector 设置备份\n"
+#~ "\n"
+#~ "包含摄像头、检测器和通知设置，以及已保存的密码和令牌。\n"
+#~ "请妥善保管此 ZIP 文件。\n"
+#~ "\n"
+#~ "如需恢复到新安装：解压 ZIP，打开“设置”，选择\n"
+#~ "“使用现有设置”，然后选择解压后的文件夹。开始监控前，\n"
+#~ "请检查导入的设置。导入绝不会覆盖现有设置。\n"
+#~ "\n"
+#~ "不包含录像、已下载的模型、本地视频来源、自定义预设文件、\n"
+#~ "电脑启动偏好设置以及已连接设备的访问权限。\n"
+#~ "请将 config.json 引用的本地模型或视频文件按原始相对路径与此备份放在一起，\n"
+#~ "或在其他电脑上导入前更新这些路径。\n"
+#~ ""
 
 #. 0: amount
 #: src/lib/format.ts
@@ -3428,9 +3422,7 @@ msgstr "最像"
 msgid "Name or number"
 msgstr "名称或编号"
 
-#: src/lib/navigation.ts
-#: src/routes/(admin)/detections/+page.svelte
-#: src/routes/(admin)/detections/named-identities.svelte
+#: src/lib/kinds/index.ts
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -3438,14 +3430,13 @@ msgstr "名称或编号"
 msgid "Identities"
 msgstr "身份"
 
+#: src/lib/kinds/index.ts
 #: src/lib/server/identities-export.ts
 #: src/routes/(admin)/detections/export-identities.svelte
-#: src/routes/(admin)/detections/named-identities.svelte
-#: src/routes/(admin)/identities/named-identities.svelte
 msgid "No identities named yet."
 msgstr "尚未命名任何身份。"
 
-#: src/routes/(admin)/identities/named-identities.svelte
+#: src/lib/kinds/index.ts
 msgid "Named identities"
 msgstr "已命名的身份"
 
@@ -3478,8 +3469,7 @@ msgstr "最像 {0}，但还不足以确定。"
 msgid "Give it a name or number; the camera then recognises it."
 msgstr "为它命名或编号；之后摄像头就能识别它。"
 
-#: src/lib/components/live-naming.svelte
-#: src/lib/components/recording-individuals.svelte
+#: src/lib/kinds/index.ts
 msgid "Who is this?"
 msgstr "这是谁？"
 
@@ -3487,7 +3477,7 @@ msgstr "这是谁？"
 msgid "Its pictures were removed. Wait for the box to show it again."
 msgstr "它的图片已被删除。请等待方框再次显示它。"
 
-#: src/routes/(admin)/identities/kind-identities.svelte
+#: src/lib/kinds/index.ts
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
 msgstr "点按画面中的一个个体，说明它是谁。它出现几秒后即可命名。"
 
@@ -3790,8 +3780,8 @@ msgid "# day"
 msgid_plural "# days"
 msgstr[0] "# 天"
 
-#. 0: guess
-#: src/lib/components/live-naming.svelte
+#. 0: name
+#: src/lib/kinds/index.ts
 msgid "Is this {0}?"
 msgstr "这是 {0} 吗？"
 
@@ -3905,9 +3895,8 @@ msgstr "身份预设的检测器需要跟踪并勾勒轮廓：\"tracking\": true
 msgid "No camera follows them yet."
 msgstr "还没有摄像头跟踪它们。"
 
-#: src/routes/(admin)/identities/kind-identities.svelte
-msgid "Nobody has a name yet. Connect an identity provider below, or tap one in the live picture."
-msgstr "还没有个体有名称。请在下方连接身份提供方，或在实时画面中点按一个个体。"
+#~ msgid "Nobody has a name yet. Connect an identity provider below, or tap one in the live picture."
+#~ msgstr "还没有个体有名称。请在下方连接身份提供方，或在实时画面中点按一个个体。"
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "The identity provider does not answer, so its places name nobody."
@@ -3963,9 +3952,8 @@ msgstr "已开启。此预设的更新设置会自动采用。"
 msgid "<0/> Follows individuals for identities"
 msgstr "<0/> 为身份功能跟踪个体"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it."
-msgstr "摄像头跟踪的个体会获得名称或编号，由您或身份提供方给出，其照片保存在该名称下。"
+#~ msgid "An individual that a camera follows gets a name or number, from you or from an identity provider, and its pictures are kept under it."
+#~ msgstr "摄像头跟踪的个体会获得名称或编号，由您或身份提供方给出，其照片保存在该名称下。"
 
 #: src/lib/server/configuration/detectors.ts
 msgid "Identities follow individuals with this detector. Change it under Identities."
@@ -3979,8 +3967,7 @@ msgstr "<0/>更改"
 msgid "Identities are off"
 msgstr "身份功能已关闭"
 
-#: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/kinds/index.ts
 msgid "Turn on identities"
 msgstr "开启身份功能"
 
@@ -4152,9 +4139,8 @@ msgstr "重新查找"
 msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
 msgstr "只在不到三天里命名过的身份较少被认出，还可能被当成与它相像的另一个。请在实时画面或录像中点按它。"
 
-#: src/routes/(admin)/identities/+page.svelte
-msgid "Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise."
-msgstr "可在实时画面、录像中或通过身份提供方为个体命名或编号；之后警报会显示识别出的身份名称。"
+#~ msgid "Give an individual a name or number from the live picture, a recording, or an identity provider; alerts then name the identities they recognise."
+#~ msgstr "可在实时画面、录像中或通过身份提供方为个体命名或编号；之后警报会显示识别出的身份名称。"
 
 #: src/routes/(admin)/identities/named-identities.svelte
 msgid "Rename…"
@@ -4219,9 +4205,8 @@ msgstr "已命名的记录会一直保留，直到您在<0>身份</0>页面中�
 msgid "Checking identity storage…"
 msgstr "正在检查身份存储空间…"
 
-#: src/routes/(admin)/identities/kind-identities.svelte
-msgid "Nobody has a name yet. Tap one in the live picture."
-msgstr "目前还没有已命名的个体。请在实时画面中点按一个个体。"
+#~ msgid "Nobody has a name yet. Tap one in the live picture."
+#~ msgstr "目前还没有已命名的个体。请在实时画面中点按一个个体。"
 
 #: src/routes/(admin)/detections/export-identities.svelte
 msgid "Download the pictures of every named identity and a manifest with their names in one ZIP."
@@ -4360,9 +4345,8 @@ msgstr "为每个摄像头起一个你认得出的名称。"
 msgid "Rings the phone alarm"
 msgstr "触发手机警报"
 
-#: src/routes/recovery/+page.svelte
-msgid "No valid recovery snapshot is available. Restore config.json from your settings backup, or ask for help using the diagnostics download."
-msgstr "没有可用的有效恢复快照。请从设置备份中恢复 config.json，或通过下载诊断信息寻求帮助。"
+#~ msgid "No valid recovery snapshot is available. Restore config.json from your settings backup, or ask for help using the diagnostics download."
+#~ msgstr "没有可用的有效恢复快照。请从设置备份中恢复 config.json，或通过下载诊断信息寻求帮助。"
 
 #. 0: check.name
 #: src/routes/(admin)/detectors/+page.svelte
@@ -4517,3 +4501,123 @@ msgstr "无法连接到摄像头。正在重新连接…"
 #: src/lib/server/status-words.ts
 msgid "The connection with the camera was lost. Reconnecting…"
 msgstr "与摄像头的连接已断开。正在重新连接…"
+
+#: src/routes/(admin)/settings/+page.svelte
+msgid "Backup"
+msgstr ""
+
+#: src/routes/(admin)/settings/+page.svelte
+msgid "Recordings and model files are not included."
+msgstr ""
+
+#: src/routes/recovery/+page.svelte
+msgid "Go back to the last settings AI Detector could read, or restore a backup. The current files are kept as copies for troubleshooting. Recordings are kept."
+msgstr ""
+
+#: src/routes/recovery/+page.svelte
+msgid "There are no earlier settings here to go back to. Restore a backup, or ask for help with the diagnostics."
+msgstr ""
+
+#: src/routes/(admin)/setup/+page.svelte
+msgid "Setting up again? A backup of your settings brings everything back."
+msgstr ""
+
+#: src/lib/server/settings-backup.ts
+msgid ""
+"AI Detector settings backup\n"
+"\n"
+"Includes cameras, detectors and alert settings, including saved passwords and\n"
+"tokens. Keep this ZIP private.\n"
+"\n"
+"To restore it, choose Restore a backup in Settings, or in the first step of\n"
+"setting up a new installation.\n"
+"\n"
+"Recordings, models, own presets and connected devices are not included.\n"
+""
+msgstr ""
+
+#: src/lib/server/settings-backup.ts
+msgid "This file is not a settings backup of AI Detector."
+msgstr ""
+
+#: src/lib/kinds/index.ts
+msgid "Give an individual a name or number in the live picture or on a recording. Alerts and recordings then say who it is."
+msgstr ""
+
+#: src/lib/server/message-words.ts
+msgid "Is this detection correct?"
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "Cows"
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "Give a cow a name or number in the live picture or on a recording. Alerts and recordings then say which cow it is."
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "Recognise cows"
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "Tap a cow in the picture to say which one it is. It can be named a few seconds after it appears."
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "Named cows"
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "No cow has a name yet."
+msgstr ""
+
+#: src/lib/kinds/cow.ts
+msgid "Which cow is this?"
+msgstr ""
+
+#. 0: name
+#: src/lib/kinds/cow.ts
+msgid "Is this cow {0}?"
+msgstr ""
+
+#. 0: name
+#: src/lib/kinds/cow.ts
+msgid "Cow {0}"
+msgstr ""
+
+#: src/routes/(admin)/identities/kind-identities.svelte
+msgid "Connect an identity provider below, or give one a name in the live picture."
+msgstr ""
+
+#: src/routes/(admin)/identities/kind-identities.svelte
+msgid "Give one a name in the live picture."
+msgstr ""
+
+#: src/lib/components/restore-backup.svelte
+msgid "The backup could not be restored. Try again."
+msgstr ""
+
+#: src/lib/components/restore-backup.svelte
+msgid "Restore a backup"
+msgstr ""
+
+#: src/lib/components/restore-backup.svelte
+msgid "The cameras, detectors and alert settings in the backup replace those here. Recordings stay."
+msgstr ""
+
+#: src/lib/components/restore-backup.svelte
+msgid "Backup file"
+msgstr ""
+
+#: src/lib/components/restore-backup.svelte
+msgid "Restoring…"
+msgstr ""
+
+#: src/lib/components/restore-backup.svelte
+msgid "Restore"
+msgstr ""
+
+#: src/lib/components/restore-backup.svelte
+msgid "<0/>Restore a backup"
+msgstr ""

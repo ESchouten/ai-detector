@@ -16,7 +16,7 @@ export const load: PageServerLoad = async () => {
 export const actions: Actions = {
 	default: async () => {
 		try {
-			await configuration.restore();
+			await configuration.recover();
 			await detector.initialize();
 		} catch (error) {
 			webLog.error('Could not restore the saved settings', error);

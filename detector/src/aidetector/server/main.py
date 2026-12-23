@@ -3,7 +3,7 @@
 It takes the first port it can have: the one it moved to before, 80, then
 8070 to 8079, as another program or the rights of an ordinary user may keep it
 off a port. Not 8080 to 8099: Agrigate, which often runs on the same computer,
-answers there. Other devices find it as aidetector.local. While it runs,
+answers there. Version 1.0 moved to 8080 to 8089, and leaves them on updating. Other devices find it as aidetector.local. While it runs,
 server.json in the data folder tells the desktop app where it is.
 """
 
@@ -114,7 +114,8 @@ def serve(
     paths.data.mkdir(parents=True, exist_ok=True)
     server_logging(paths.logs)
     notes = Notes(paths.notes)
-    ports = [port] if port else list(dict.fromkeys([notes.port or 80, *PORTS]))
+    kept = notes.port if notes.port in PORTS else None
+    ports = [port] if port else list(dict.fromkeys([kept or 80, *PORTS]))
     try:
         listening = bind(host, ports)
     except OSError as error:
@@ -125,7 +126,7 @@ def serve(
         )
         return 3
     chosen = listening.getsockname()[1]
-    if not port and chosen != ports[0]:
+    if not port and chosen != (notes.port or 80):
         notes.set_port(chosen)
     app = create_app(Server(paths))
     config = uvicorn.Config(

@@ -96,10 +96,11 @@ RUN printf 'TYPE = "cuda"\nREF_NAME = "%s"\n' "$REF_NAME" > src/aidetector/versi
     fi
 
 # The web application, which starts the detector and keeps it running. Node may listen on
-# port 80 without being root, also when the container shares the host's network.
+# port 80 without being root, also when the container shares the host's network. It needs
+# libatomic, which the ARM64 base lacks.
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends libcap2-bin \
+    && apt-get install --yes --no-install-recommends libatomic1 libcap2-bin \
     && rm -rf /var/lib/apt/lists/* \
     && setcap cap_net_bind_service=+ep /usr/local/bin/node
 COPY --from=web --chown=nonroot:nonroot /app/web/build /app/build

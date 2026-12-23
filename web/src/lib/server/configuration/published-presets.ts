@@ -5,6 +5,7 @@ import * as v from 'valibot';
 import type { DetectorConfig, IdentityPreset, IndividualsConfig } from '../../schema.ts';
 import { UserError } from '../../user-error.ts';
 import { webLog } from '../web-log.ts';
+import { completePresets } from './preset-files.ts';
 
 const folderListing = v.array(v.object({ name: v.string(), download_url: v.nullable(v.string()) }));
 
@@ -29,19 +30,20 @@ export async function publishedPresets<T>(
 	signal: AbortSignal
 ): Promise<T[]> {
 	const files = v.parse(folderListing, await fetchJson(url, signal));
-	const presets = await Promise.all(
-		files.map(async ({ name, download_url }) => {
-			if (!name.endsWith('.json') || !download_url) return [];
-			try {
-				return [read(name, await fetchJson(download_url, signal))];
-			} catch (error) {
-				if (!(error instanceof UserError)) throw error;
-				webLog.warn(`Skipped a published preset this version cannot use. ${error.message}`);
-				return [];
-			}
-		})
+	const fetched = await Promise.all(
+		files.map(async ({ name, download_url }) =>
+			name.endsWith('.json') && download_url ? [[name, await fetchJson(download_url, signal)]] : []
+		)
 	);
-	return presets.flat();
+	return completePresets(Object.fromEntries(fetched.flat())).flatMap(([name, input]) => {
+		try {
+			return [read(name, input)];
+		} catch (error) {
+			if (!(error instanceof UserError)) throw error;
+			webLog.warn(`Skipped a published preset this version cannot use. ${error.message}`);
+			return [];
+		}
+	});
 }
 
 /** The presets to choose from: a published preset replaces the bundled one of the same name. */

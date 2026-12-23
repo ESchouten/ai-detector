@@ -10,11 +10,11 @@ import { webLog } from '../web-log.ts';
 import { newerIdentities, newerPresets } from './followed-presets.ts';
 import { configuration } from './index.ts';
 import {
-	bundledPresets,
 	identityFromFile,
 	kindFromFile,
 	loadPresets,
-	presetFromFile
+	presetFromFile,
+	presetsFromFiles
 } from './preset-files.ts';
 import {
 	identityAvailable,
@@ -43,7 +43,7 @@ function presetFolder<T extends { id: string }>(
 	files: Record<string, unknown>,
 	fromFile: (file: string, input: unknown) => T
 ) {
-	const bundled = () => bundledPresets(files, fromFile);
+	const bundled = () => presetsFromFiles(files, fromFile);
 	/** As last fetched while this application runs. */
 	let published: T[] = [];
 	const hasOwn = () => existsSync(own) && readdirSync(own).some((file) => file.endsWith('.json'));

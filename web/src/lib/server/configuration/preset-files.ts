@@ -146,31 +146,53 @@ export const identityFromFile = (file: string, input: unknown): IdentityPreset =
 export const kindFromFile = (file: string, input: unknown): KindPreset =>
 	fromFile(file, input, kindSettings);
 
-async function readPresetFile<T>(file: string, read: (file: string, input: unknown) => T) {
+type Settings = Record<string, unknown>;
+
+const isSettings = (value: unknown): value is Settings =>
+	typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The settings with others laid over them, which need to hold only what they change. */
+const laidOver = (settings: Settings, over: Settings): Settings => ({
+	...settings,
+	...Object.fromEntries(
+		Object.entries(over).map(([key, value]) => {
+			const own = settings[key];
+			return [key, isSettings(own) && isSettings(value) ? laidOver(own, value) : value];
+		})
+	)
+});
+
+/** The files of one folder in order, the file of a mode laid over that of its preset. */
+export function completePresets(files: Settings): [file: string, input: unknown][] {
+	return Object.entries(files)
+		.sort(([a], [b]) => a.localeCompare(b, 'en'))
+		.map(([file, input]) => {
+			const preset = files[file.replace(/\.[^./\\]+\.json$/, '.json')];
+			return [file, isSettings(preset) && isSettings(input) ? laidOver(preset, input) : input];
+		});
+}
+
+async function readPresetFile(file: string): Promise<unknown> {
 	let contents: string;
 	try {
 		contents = await readFile(file, 'utf8');
 	} catch (cause) {
 		throw new UserError(`Could not read preset file "${file}".`, { cause });
 	}
-	let input: unknown;
 	try {
-		input = JSON.parse(contents);
+		return JSON.parse(contents);
 	} catch (cause) {
 		if (!(cause instanceof SyntaxError)) throw cause;
 		throw new UserError(`Preset file "${file}" is not valid JSON.`, { cause });
 	}
-	return read(file, input);
 }
 
-/** The presets built into the application, by file name. */
-export function bundledPresets<T = DetectorPreset>(
+/** The presets in the files of a folder, by file name. */
+export function presetsFromFiles<T = DetectorPreset>(
 	files: Record<string, unknown>,
 	read = presetFromFile as (file: string, input: unknown) => T
 ): T[] {
-	return Object.entries(files)
-		.sort(([a], [b]) => a.localeCompare(b, 'en'))
-		.map(([file, input]) => read(file, input));
+	return completePresets(files).map(([file, input]) => read(file, input));
 }
 
 /** The presets in a folder: detector presets, or identity presets with `identityFromFile`. */
@@ -186,7 +208,7 @@ export async function loadPresets<T = DetectorPreset>(
 	}
 	const files = entries
 		.filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
-		.map((entry) => entry.name)
-		.sort((a, b) => a.localeCompare(b, 'en'));
-	return Promise.all(files.map((file) => readPresetFile(path.join(directory, file), read)));
+		.map((entry) => path.join(directory, entry.name));
+	const inputs = await Promise.all(files.map(readPresetFile));
+	return presetsFromFiles(Object.fromEntries(files.map((file, i) => [file, inputs[i]])), read);
 }

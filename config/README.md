@@ -41,16 +41,20 @@ Settings saved by version 1.0, in `config.json` and `app.json`, are converted wh
 
 Each JSON file in [detector/](detector/) is a preset. The filename without `.json` is its ID, and dashes, underscores, dots and spaces separate the words of its name: `cow-catcher.json` appears as **Cow Catcher**. There is no catalogue, description or default; adding a bundled preset means adding a file.
 
-A second file named after a preset, with a mode before `.json`, is one of that preset's modes, named the way presets are: `calving-catcher.low-power.json` is Calving Catcher's **Low Power** mode. It is not listed as a preset of its own: the detector editor offers **Default** and the preset's modes under the preset. Default is the preset's own file, and a new detector starts in it. The low-power file differs only in `detection.interval` and `yolo.frames_min`: it analyses a picture less often, which asks less of the computer and notices an event later. Every other setting, the model first of all, is changed in both files together; a test compares them.
+A second file named after a preset, with a mode before `.json`, is one of that preset's modes, named the way presets are: `calving-catcher.low-power.json` is Calving Catcher's **Low Power** mode. It is not listed as a preset of its own: the detector editor offers **Default** and the preset's modes under the preset. Default is the preset's own file, and a new detector starts in it.
 
-| Calving Catcher | File | A picture every | Matching pictures an event needs |
-| --- | --- | --- | --- |
-| Default | `calving-catcher.json` | second | 10 |
-| Low Power | `calving-catcher.low-power.json` | 5 seconds | 5 |
+The file of a mode holds only what it changes and is laid over the preset's own file, setting by setting, so a newer model in `calving-catcher.json` is in every mode. This is all of `calving-catcher.low-power.json`. It looks every 5 seconds instead of every second and needs 5 matching pictures instead of 10, which asks less of the computer and notices an event later.
+
+```json
+{
+    "detection": { "interval": 5 },
+    "yolo": { "frames_min": 5 }
+}
+```
 
 A preset may include a `dino` block; no bundled preset has one yet. The preset controls local filtering independently of the optional VLM connection. The detector processes `yolo` first, then checks eligible events with `dino`, then calls the configured `vlm` only for events that continued. See [local DINOv2 checks](../detector/README.md#local-dinov2-checks).
 
-A mode file without a preset of that name is an ordinary preset. Versions from before presets had modes list every mode file as a preset of its own.
+A mode file without a preset of that name is an ordinary preset. Version 1.0 expects a whole preset in every file and skips the file of a mode: a detector that follows one keeps the settings it has until the application is updated.
 
 A preset is one entry of `detectors` in the [configuration schema](config.schema.json), without what each installation chooses for itself: its name, its cameras, whom it alerts and which AI it asks.
 
@@ -107,7 +111,7 @@ Each JSON file in [identity/](identity/) is an identity preset, named like a det
 - `individuals`: under the ID of the kind it is for, such as `cow`, the classes whose tracked objects are of that kind, the model that recognises them and every number that depends on what they are. A preset is for one kind; several kinds are followed side by side, each with its own preset. The [detector's guide](../detector/README.md#individuals) introduces its parts and the schema describes each number. None is fixed in the program, and none is filled in when a file leaves it out.
 - `detector`: the detector that follows and outlines them, as a detector preset holds one, with `"tracking": true` and `"task": "segment"`. Choosing the preset asks which cameras follow the individuals, and in which part of each picture, and adds that detector on them. It is changed and removed only on the Identities page. A preset without `detector` needs a detector of the installation's own that follows and outlines.
 
-The modes of **Cow** differ only in the size of the detector's model, which a test holds: `yolo26l-seg.pt`, `yolo26s-seg.pt` for Low Power, which a processor without a GPU keeps up with, and `yolo26x-seg.pt` for High Power. Each takes boxes from a confidence of 0.3: a box the model is less sure of still keeps a track going, and on a recorded hour tracks then lasted about twice as long as from 0.5.
+The modes of **Cow** change only the size of the detector's model: `yolo26l-seg.pt`, `yolo26s-seg.pt` for Low Power, which a processor without a GPU keeps up with, and `yolo26x-seg.pt` for High Power. Each takes boxes from a confidence of 0.3: a box the model is less sure of still keeps a track going, and on a recorded hour tracks then lasted about twice as long as from 0.5.
 
 What belongs to the installation cannot come from a preset and stays when the preset changes, or when identities are turned off: Agrigate's address and token (`providers.agrigate`), and per camera the places it sees (`exits`) and what reads it (`readers`). A reader that reads no camera, as the Cow presets' reader of ear tags at first, does not fetch its models.
 

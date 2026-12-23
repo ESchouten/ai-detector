@@ -1,30 +1,26 @@
 """One connection for all that changes by itself.
 
-The app says what it looks at, whenever that changes:
-`{"pictures": [camera, ...], "frames": [camera, ...]}`. It is sent
-
-- a camera's picture as a binary message: its ID, a newline and the JPEG,
-  or nothing after the newline when the camera shows nothing now,
-- `{"type": "frame", ...}` with what a detector sees on a camera, and
-  `{"type": "cleared", "camera": ...}` when that no longer holds,
-- `{"type": "status", "status": ...}`, at once and when it changes,
-- `{"type": "changed", "revisions": ...}`, at once and when a person, here or
-  on another device, or the detector changed something else.
+The app says what it looks at, whenever that changes. It is sent the pictures
+of a camera as binary messages: its ID, a newline and the JPEG, or nothing
+after the newline when the camera shows nothing now. All else is JSON, of which
+`type` says what it is.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
-import json
 from collections.abc import Callable
+from typing import Literal
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ValidationError
 
 from aidetector.contract.messages import LiveFrame
 from aidetector.server.api.common import Device, Server
+from aidetector.server.installation import Revisions
 from aidetector.server.live import Cleared, Live, Picture, Viewer
+from aidetector.server.monitoring.status import Status
 
 router = APIRouter()
 
@@ -33,8 +29,29 @@ LOOK_EVERY = 1.0
 
 
 class Looking(BaseModel):
-    pictures: set[str] = set()
-    frames: set[str] = set()
+    """The cameras whose pictures an app shows, and those of which it shows
+    what is found."""
+
+    pictures: set[str]
+    frames: set[str]
+
+
+class StatusTold(BaseModel):
+    """At once, and when it changes."""
+
+    type: Literal["status"] = "status"
+    status: Status
+
+
+class RevisionsTold(BaseModel):
+    """At once, and when a person, here or on another device, or the detector
+    changed something else."""
+
+    type: Literal["changed"] = "changed"
+    revisions: Revisions
+
+
+MESSAGES = (Looking, LiveFrame, Cleared, StatusTold, RevisionsTold)
 
 
 async def _listen(socket: WebSocket, live: Live, viewer: Viewer) -> None:
@@ -50,24 +67,18 @@ async def _show(socket: WebSocket, viewer: Viewer) -> None:
             match sent:
                 case Picture(camera=camera, jpeg=jpeg):
                     await socket.send_bytes(camera.encode() + b"\n" + (jpeg or b""))
-                case Cleared(camera=camera):
-                    cleared = {"type": "cleared", "camera": camera}
-                    await socket.send_text(json.dumps(cleared))
-                case LiveFrame():
+                case _:
                     await socket.send_text(sent.model_dump_json())
 
 
-async def _tell(
-    socket: WebSocket, type: str, name: str, now: Callable[[], BaseModel]
-) -> None:
+async def _tell(socket: WebSocket, now: Callable[[], BaseModel]) -> None:
     """Sends something whenever it differs from what was sent."""
     sent = None
     while True:
-        value = await asyncio.to_thread(now)
-        if value != sent:
-            message = f'{{"type":"{type}","{name}":{value.model_dump_json()}}}'
-            await socket.send_text(message)
-            sent = value
+        told = await asyncio.to_thread(now)
+        if told != sent:
+            await socket.send_text(told.model_dump_json())
+            sent = told
         await asyncio.sleep(LOOK_EVERY)
 
 
@@ -81,8 +92,10 @@ async def live(socket: WebSocket, server: Server, device: Device) -> None:
         async with asyncio.TaskGroup() as group:
             group.create_task(_listen(socket, server.live, viewer))
             group.create_task(_show(socket, viewer))
-            group.create_task(_tell(socket, "status", "status", server.status))
-            group.create_task(_tell(socket, "changed", "revisions", server.revisions))
+            group.create_task(_tell(socket, lambda: StatusTold(status=server.status())))
+            group.create_task(
+                _tell(socket, lambda: RevisionsTold(revisions=server.revisions()))
+            )
     except* WebSocketDisconnect:
         pass
     finally:

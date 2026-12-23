@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic.json_schema import models_json_schema
 
 from aidetector.server.api import (
     access,
@@ -107,4 +108,11 @@ def openapi() -> dict[str, Any]:
     """config/api.schema.json, by which the app's types are checked."""
     app = FastAPI(title="AI Detector", version="1")
     app.include_router(_api())
-    return app.openapi()
+    described = app.openapi()
+    # Of the live connection, OpenAPI can only tell what the messages are.
+    _, messages = models_json_schema(
+        [(message, "serialization") for message in live.MESSAGES],
+        ref_template="#/components/schemas/{model}",
+    )
+    described["components"]["schemas"].update(messages["$defs"])
+    return described

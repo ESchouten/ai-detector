@@ -30,6 +30,8 @@ for scale in [1, 2] {
 // and the icons of the Android and iPhone apps.
 let web = "../src/wasmJsMain/resources/"
 for (source, output, size) in [
+    ("favicon.svg", "app.png", 512),
+    ("favicon.svg", "../src/commonMain/composeResources/drawable/mark.png", 96),
     ("favicon.svg", web + "icon-192.png", 192),
     ("favicon.svg", web + "icon-512.png", 512),
     ("home-screen-icon.svg", web + "icon-maskable-512.png", 512),

@@ -50,7 +50,7 @@ class Chosen:
 
 def detector(settings: Settings, id: str) -> DetectorConfig:
     if id not in settings.detectors:
-        raise gone("detector")
+        raise gone("detector_gone")
     return settings.detectors[id]
 
 

@@ -2,17 +2,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.INTERNET" />
 
-  <!-- The detector answers in plain http on the farm's own network. -->
+  <!-- AI Detector answers on the network at home, without https. Its key does not go along to
+       another phone in a backup. -->
   <application
+      android:allowBackup="false"
       android:label="AI Detector"
       android:icon="@mipmap/ic_launcher"
-      android:theme="@android:style/Theme.Material.Light.NoActionBar"
+      android:theme="@style/App"
       android:enableOnBackInvokedCallback="true"
       android:usesCleartextTraffic="true">
     <activity
-        android:name=".MainActivity"
+        android:name="com.eschouten.aidetector.android.MainActivity"
         android:exported="true"
-        android:launchMode="singleTop"
         android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
         android:windowSoftInputMode="adjustResize">
       <intent-filter>

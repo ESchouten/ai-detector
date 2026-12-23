@@ -19,7 +19,7 @@ from aidetector.server.settings.model import (
 
 def camera(settings: Settings, id: str) -> CameraConfig:
     if id not in settings.cameras:
-        raise gone("camera")
+        raise gone("camera_gone")
     return settings.cameras[id]
 
 

@@ -187,5 +187,9 @@ def maps(server: Server) -> list[Floor]:
 
 
 @router.get("/maps/{kind}/{picture}")
-def map_picture(kind: str, picture: str, server: Server) -> FileResponse:
+def map_picture(
+    kind: str, picture: str, server: Server, drawn: float = 0
+) -> FileResponse:
+    """`drawn` changes its address when it is drawn again, for an app that keeps
+    the pictures it showed."""
     return shown(server.individuals.of(kind).map_picture(picture), "image/webp")

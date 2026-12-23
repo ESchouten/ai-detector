@@ -1,5 +1,6 @@
-// The UI, one code base for the desktop, the browser (wasm), Android and iPhone. The desktop app
-// starts the server on its computer; the browser's page is served by that server.
+import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
   id("org.jetbrains.kotlin.multiplatform")
   id("org.jetbrains.kotlin.plugin.compose")
@@ -8,8 +9,8 @@ plugins {
 }
 
 kotlin {
-  jvm { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
-  @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+  jvm { compilerOptions { jvmTarget = JvmTarget.JVM_21 } }
+  @OptIn(ExperimentalWasmDsl::class)
   wasmJs {
     browser { commonWebpackConfig { outputFileName = "app.js" } }
     binaries.executable()
@@ -21,92 +22,102 @@ kotlin {
     }
   }
 
+  compilerOptions {
+    optIn.addAll(
+      "androidx.compose.foundation.layout.ExperimentalLayoutApi",
+      "androidx.compose.material3.ExperimentalMaterial3Api",
+      "kotlinx.serialization.ExperimentalSerializationApi",
+    )
+  }
+
   sourceSets {
     commonMain.dependencies {
-      api(project(":shared"))
-      implementation("org.jetbrains.compose.runtime:runtime:1.12.2")
-      implementation("org.jetbrains.compose.foundation:foundation:1.12.2")
-      implementation("org.jetbrains.compose.ui:ui:1.12.2")
-      implementation("org.jetbrains.compose.components:components-resources:1.12.2")
-      implementation("org.jetbrains.compose.material3:material3:1.9.0")
-      implementation("org.jetbrains.compose.material3:material3-adaptive-navigation-suite:1.9.0")
-      implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
-      implementation("io.github.kdroidfilter:composemediaplayer:0.11.4")
-    }
-    jvmTest.dependencies {
-      implementation(kotlin("test"))
-      @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
-      implementation(compose.uiTest)
-      implementation(compose.desktop.currentOs)
-      implementation("io.ktor:ktor-client-mock:3.6.1")
+      implementation(libs.compose.runtime)
+      implementation(libs.compose.foundation)
+      implementation(libs.compose.material3)
+      implementation(libs.compose.resources)
+      implementation(libs.compose.ui)
+      implementation(libs.compose.video)
+      implementation(libs.navigation3)
+      implementation(libs.navigation3.adaptive)
+      implementation(libs.lifecycle)
+      implementation(libs.coil)
+      implementation(libs.coil.ktor)
+      implementation(libs.qrose)
+      implementation(libs.coroutines)
+      implementation(libs.kotlinx.datetime)
+      implementation(libs.kotlinx.serialization)
+      implementation(libs.ktor)
+      implementation(libs.ktor.websockets)
     }
     jvmMain.dependencies {
       implementation(compose.desktop.currentOs)
-      implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
-      // Keeping Windows awake while the detector watches (Awake.kt).
-      implementation("net.java.dev.jna:jna-platform:5.19.1")
+      implementation(libs.coroutines.swing)
+      implementation(libs.ktor.cio)
+    }
+    jvmTest.dependencies {
+      implementation(kotlin("test"))
+      implementation(libs.compose.ui.test)
+      implementation(libs.json.schema)
+      implementation(libs.ktor.server)
+      implementation(libs.ktor.server.websockets)
     }
     wasmJsMain.dependencies {
-      implementation("org.jetbrains.kotlinx:kotlinx-browser:0.5.0")
+      implementation(libs.kotlinx.browser)
+      implementation(libs.ktor.js)
+      implementation(libs.navigation3.browser)
     }
+    iosMain.dependencies { implementation(libs.ktor.darwin) }
   }
 }
 
-compose.resources {
-  publicResClass = false
-  packageOfResClass = "com.eschouten.aidetector.ui.resources"
-}
-
-// The desktop app, which installers put on Windows, macOS and Ubuntu (distribution/build.py):
-// beside it among its resources (build/app-resources/common) the frozen detector, which is also
-// the server, release.json, and the app for browsers, which the server serves to phones.
-compose.desktop {
-  application {
-    mainClass = "com.eschouten.aidetector.ui.MainKt"
-    nativeDistributions {
-      packageName = "AI Detector"
-      // A preview is 0.0.<run>; macOS and Windows want a first number above 0.
-      val version = (rootProject.extra["appVersion"] as String).let { if (it.startsWith("0.")) "1.0.0" else it }
-      packageVersion = version
-      modules("java.net.http", "jdk.crypto.ec", "jdk.unsupported")
-      appResourcesRootDir.set(layout.buildDirectory.dir("app-resources"))
-      macOS {
-        iconFile.set(project.file("icons/AI Detector.icns"))
-        // As 1.0's, so that macOS knows it as the same app.
-        bundleID = "io.github.eschouten.ai-detector"
-        // One numbering across releases and previews (<run>.0.0), as 1.0's: what its updater compares.
-        packageBuildVersion = System.getenv("AIDETECTOR_BUILD_VERSION") ?: version
-        minimumSystemVersion = "14.0"
-        infoPlist {
-          // 1.0's Sparkle checks that its update carries the release key too.
-          val key = System.getenv("AIDETECTOR_UPDATE_KEY")?.let { "<key>SUPublicEDKey</key><string>$it</string>" }.orEmpty()
-          extraKeysRawXml = """
-            <key>NSLocalNetworkUsageDescription</key>
-            <string>AI Detector connects to cameras on your local network to watch them and record what happens.</string>
-            $key
-          """
-        }
-      }
-      windows { iconFile.set(project.file("icons/app.ico")) }
-      linux {
-        packageName = "ai-detector"
-        iconFile.set(project.file("src/commonMain/composeResources/files/icon.png"))
-      }
-    }
-  }
-}
-
-val appWeb by tasks.registering(Sync::class) {
-  from(tasks.named("wasmJsBrowserDistribution"))
-  into(layout.buildDirectory.dir("app-resources/common/app-web"))
-}
-tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(appWeb) }
-
-// The test of the words: each language has every text, with the same blanks.
+// The tests hold the app against what it shares with the detector and the installers.
 tasks.withType<Test>().configureEach {
-  systemProperty("words", projectDir.resolve("src/commonMain/composeResources/files/words").path)
-  // The signed feed the release tools (distribution/release_signatures.py) test against too.
-  systemProperty("signedUpdate", rootDir.resolve("../distribution/fixtures/signed-update.json").path)
+  val repository = rootDir.parentFile
+  systemProperty("repository", repository)
+  inputs.files(repository.resolve("config"), repository.resolve("distribution/fixtures"), "src").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
+compose.resources { packageOfResClass = "com.eschouten.aidetector.resources" }
+
+// The app for computers, which distribution/build.py makes into installers. Beside the program lie
+// the detector, which is also the server, release.json, and the app for browsers.
+val beside = layout.buildDirectory.dir("app-resources")
+compose.desktop.application {
+  mainClass = "com.eschouten.aidetector.desktop.MainKt"
+  nativeDistributions {
+    packageName = "AI Detector"
+    // A preview is 0.0.<run>, but Windows and the Mac want a first number above 0.
+    val version = (rootProject.extra["appVersion"] as String).takeUnless { it.startsWith("0.") } ?: "1.0.0"
+    packageVersion = version
+    modules("java.net.http", "jdk.crypto.ec", "jdk.unsupported")
+    appResourcesRootDir = beside
+    macOS {
+      iconFile = file("icons/AI Detector.icns")
+      // That of version 1.0, so that it is the same app to the Mac.
+      bundleID = "io.github.eschouten.ai-detector"
+      packageBuildVersion = rootProject.extra["buildVersion"] as String
+      minimumSystemVersion = "14.0"
+      infoPlist {
+        // The updater of version 1.0 wants to see that an update carries the release key too.
+        val key = System.getenv("AIDETECTOR_UPDATE_KEY")?.let { "<key>SUPublicEDKey</key><string>$it</string>" }.orEmpty()
+        extraKeysRawXml = """
+          <key>NSLocalNetworkUsageDescription</key>
+          <string>AI Detector connects to cameras on your local network to watch them and record what happens.</string>
+          $key
+        """
+      }
+    }
+    windows { iconFile = file("icons/app.ico") }
+    linux {
+      packageName = "ai-detector"
+      iconFile = file("icons/app.png")
+    }
+  }
+}
+val browserApp by tasks.registering(Sync::class) {
+  from(tasks.named("wasmJsBrowserDistribution"))
+  into(beside.map { it.dir("common/app-web") })
+}
+tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(browserApp) }
 if (findProject(":androidApp") != null) apply(from = "android.gradle")

@@ -237,7 +237,7 @@ def test_settings_that_cannot_be_converted_name_the_file_and_place_never_what_is
 ):
     with pytest.raises(Problem) as refused:
         convert(config, app)
-    assert refused.value.code == "invalid_old_settings"
-    assert refused.value.params["file"] == file
-    assert place in str(refused.value.params["places"])
+    assert refused.value.code == "invalid_settings"
+    detail = str(refused.value.params["detail"])
+    assert detail.startswith(f"{file}: ") and place in detail
     assert "secret" not in repr(refused.value)

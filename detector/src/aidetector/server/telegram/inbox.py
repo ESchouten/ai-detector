@@ -82,7 +82,7 @@ class Telegram:
     def _pairing(self, id: str) -> Pairing:
         pairing = self._pairings.get(id)
         if not pairing or pairing.expires <= self.now():
-            raise gone("telegram_pairing")
+            raise gone("telegram_pairing_gone")
         return pairing
 
     async def begin(self, token: str, destination: Destination) -> PairingLink:

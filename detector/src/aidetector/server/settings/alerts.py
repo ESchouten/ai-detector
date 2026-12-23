@@ -32,7 +32,7 @@ def _each(
 
 def _existing(settings: Settings, detectors: Collection[str]) -> None:
     if set(detectors) - settings.detectors.keys():
-        raise gone("detector")
+        raise gone("detector_gone")
 
 
 # ---- Telegram ---------------------------------------------------------------------------
@@ -55,7 +55,7 @@ def save_recipient(
     needs."""
     saved = settings.recipients
     if id is not None and id not in saved:
-        raise gone("recipient")
+        raise gone("recipient_gone")
     if not received and (id is None or _chat(saved[id]) != _chat(recipient)):
         raise Problem("confirm_test_alert")
     for other in without(saved, [id] if id else []).values():
@@ -83,7 +83,7 @@ def save_recipient(
 
 def remove_recipient(settings: Settings, id: str) -> Settings:
     if id not in settings.recipients:
-        raise gone("recipient")
+        raise gone("recipient_gone")
 
     def silent(_: str, detector: DetectorConfig) -> DetectorConfig:
         told = [alert.recipient for alert in detector.exporters.telegram]
@@ -118,7 +118,7 @@ def save_connection(
 ) -> tuple[Settings, str]:
     saved = settings.ai_connections
     if id is not None and id not in saved:
-        raise gone("connection")
+        raise gone("connection_gone")
     if called(connection) in map(called, without(saved, [id] if id else []).values()):
         raise Problem("connection_name_taken", status=409)
     chosen = id or new_id("connection", saved)
@@ -137,7 +137,7 @@ def save_connection(
 def remove_connection(settings: Settings, id: str) -> Settings:
     """The questions that were asked through it wait for another."""
     if id not in settings.ai_connections:
-        raise gone("connection")
+        raise gone("connection_gone")
 
     def waiting(_: str, detector: DetectorConfig) -> DetectorConfig:
         questions = tuple(

@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from aidetector.configuration.settings import DeviceConfig
 from aidetector.contract.messages import Words
 from aidetector.server.access import Access
+from aidetector.server.awake import awake
 from aidetector.server.cameras.checks import CameraChecks
 from aidetector.server.cameras.moving import Following, notice
 from aidetector.server.cameras.onvif import Search
@@ -181,7 +182,7 @@ class Installation(Around):
 
     async def beside(self, settings: Settings, tell: Tell) -> None:
         self._tell_words(tell)
-        with self.live.detector(tell):
+        with awake(), self.live.detector(tell):
             async with while_running(outside.follow(self.client, settings, tell)):
                 await asyncio.Event().wait()
 

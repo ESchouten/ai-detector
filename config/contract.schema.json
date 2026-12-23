@@ -354,6 +354,7 @@
       "description": "An event as the detector tells it: metadata.json of its recording, and\nwhat a webhook is sent.",
       "properties": {
         "timestamp": {
+          "format": "date-time-local",
           "title": "Timestamp",
           "type": "string"
         },
@@ -442,10 +443,12 @@
           "type": "integer"
         },
         "start": {
+          "format": "date-time-local",
           "title": "Start",
           "type": "string"
         },
         "end": {
+          "format": "date-time-local",
           "title": "End",
           "type": "string"
         },

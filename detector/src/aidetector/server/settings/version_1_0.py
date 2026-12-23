@@ -119,9 +119,8 @@ def _read[T: BaseModel](kind: type[T], file: str, value: Any) -> T:
     except ValidationError as error:
         # Only where it is wrong: the message itself can quote a password.
         places = {".".join(map(str, e["loc"])) or "(root)" for e in error.errors()}
-        raise Problem(
-            "invalid_old_settings", file=file, places=", ".join(sorted(places))
-        ) from None
+        detail = f"{file}: {', '.join(sorted(places))}"
+        raise Problem("invalid_settings", detail=detail) from None
 
 
 def _asked(service: Service) -> Json:

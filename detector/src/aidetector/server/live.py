@@ -16,6 +16,9 @@ import contextlib
 from collections.abc import AsyncGenerator, Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import Literal
+
+from pydantic import BaseModel
 
 from aidetector.contract.messages import LiveCameras, LiveFrame, LivePicture, Watch
 from aidetector.server.cameras.stream import FIRST_PICTURE, NEXT_PICTURE, pictures
@@ -31,10 +34,10 @@ class Picture:
     """None when the camera shows nothing."""
 
 
-@dataclass(frozen=True)
-class Cleared:
+class Cleared(BaseModel):
     """What was seen on a camera no longer holds."""
 
+    type: Literal["cleared"] = "cleared"
     camera: str
 
 
@@ -142,7 +145,7 @@ class Live:
         self._by_detector = cameras
         for viewer in self._viewers:
             for camera in viewer.frames:
-                viewer.offer(Cleared(camera))
+                viewer.offer(Cleared(camera=camera))
         self._arrange()
 
     # ---- pictures ------------------------------------------------------------------------

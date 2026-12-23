@@ -4,7 +4,6 @@
 app/**/build
 app/.gradle
 app/.kotlin
-app/kotlin-js-store
 app/local.properties
 !config/
 !config/**

@@ -1,49 +1,36 @@
-// The Android app: an Activity around the Compose UI (:composeApp), paired with a detector elsewhere.
+// The app for Android: one activity around the app of :composeApp.
 plugins {
   id("com.android.application")
   id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
-  namespace = "com.eschouten.aidetector.android"
-  compileSdk { version = release(rootProject.extra["androidCompileSdk"] as Int) { minorApiLevel = 0 } }
+  namespace = "com.eschouten.aidetector.app"
+  compileSdk = libs.versions.android.compile.sdk.get().toInt()
   defaultConfig {
     applicationId = "io.github.eschouten.aidetector"
-    minSdk = rootProject.extra["androidMinSdk"] as Int
-    targetSdk = 36
-    versionCode = rootProject.extra["appBuild"] as Int
+    minSdk = libs.versions.android.min.sdk.get().toInt()
+    targetSdk = libs.versions.android.target.sdk.get().toInt()
+    versionCode = (rootProject.extra["buildVersion"] as String).substringBefore('.').toInt()
     versionName = rootProject.extra["appVersion"] as String
   }
   compileOptions {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
   }
-  buildFeatures { compose = true }
-  // Release builds are signed with the project's own key when AIDETECTOR_KEYSTORE (a path) and
-  // AIDETECTOR_KEYSTORE_PASSWORD (the store's and the key's) are set, so each version installs over
-  // the one before; without them a release build is unsigned.
-  val keystore = System.getenv("AIDETECTOR_KEYSTORE")?.let { file(it) }?.takeIf { it.isFile }
-  if (keystore != null) {
-    signingConfigs {
-      create("release") {
-        storeFile = keystore
-        storePassword = System.getenv("AIDETECTOR_KEYSTORE_PASSWORD")
-        keyAlias = "ai-detector"
-        keyPassword = System.getenv("AIDETECTOR_KEYSTORE_PASSWORD")
-      }
-    }
+  // Android only puts a version over another with the same signature. Without the key, a build for
+  // release is not signed.
+  val keystore = System.getenv("AIDETECTOR_KEYSTORE")?.let(::file)
+  if (keystore != null) signingConfigs.create("release") {
+    storeFile = keystore
+    storePassword = System.getenv("AIDETECTOR_KEYSTORE_PASSWORD")
+    keyAlias = "ai-detector"
+    keyPassword = System.getenv("AIDETECTOR_KEYSTORE_PASSWORD")
   }
-  buildTypes {
-    release {
-      isMinifyEnabled = false
-      if (keystore != null) signingConfig = signingConfigs.getByName("release")
-    }
-  }
+  buildTypes.named("release") { signingConfig = signingConfigs.findByName("release") }
 }
 
 dependencies {
   implementation(project(":composeApp"))
-  implementation("androidx.activity:activity-compose:1.12.2")
-  implementation("org.jetbrains.compose.foundation:foundation:1.12.2")
-  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+  implementation(libs.android.activity)
 }

@@ -30,8 +30,9 @@ class Place(BaseModel):
     """Where a system knows who is there."""
 
     name: str
-    kind: str
-    """What it is, in the system's own word, such as `milkingRobot`."""
+    kind: str | None
+    """What people call such a place, in English, which the app translates;
+    None for one there is no word for."""
     through: str | None
     """The program the system asks, when it does not ask the place itself."""
     connected: bool

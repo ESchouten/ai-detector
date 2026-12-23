@@ -61,7 +61,7 @@ async def read_numbers(kind: str, body: ReadingChange, edit: Edit) -> Changed:
     """On which cameras the number that they wear is read."""
     individuals = (await edit.server.read()).individuals.get(kind)
     if not individuals:
-        raise gone("kind")
+        raise gone("kind_gone")
     if body.cameras:
         await edit.server.models.need(identity_models(individuals))
     return await edit.change(lambda s: read_on(s, kind, body.cameras))
@@ -86,9 +86,9 @@ class Exit(BaseModel):
 class AgrigatePlace(BaseModel):
     name: str
     kind: str | None
-    """None when Agrigate does not know it now, though a camera is marked for it."""
     through: str | None
-    connected: bool
+    connected: bool | None
+    """None when Agrigate tells of no such place, though a camera is marked for it."""
     last: Visitor | None
     cameras: dict[str, Exit]
 
@@ -128,7 +128,7 @@ def _places(
             name=name,
             kind=None,
             through=None,
-            connected=False,
+            connected=None,
             last=None,
             cameras=cameras,
         )

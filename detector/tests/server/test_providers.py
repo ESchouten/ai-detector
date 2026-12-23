@@ -136,14 +136,14 @@ async def test_agrigate_tells_of_its_places_what_happens_there_and_its_herd():
     assert places == [
         {
             "name": "Robot 2",
-            "kind": "milkingRobot",
+            "kind": "Milking robot",
             "through": "T4C / Horizon",
             "connected": True,
             "last": {"name": "73", "at": "2026-12-21T18:28:51.042000Z"},
         },
         {
             "name": "Robot 3",
-            "kind": "milkingRobot",
+            "kind": "Milking robot",
             "through": None,
             "connected": False,
             "last": None,

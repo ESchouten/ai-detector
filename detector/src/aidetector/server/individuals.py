@@ -259,7 +259,7 @@ class KindFolder:
     def sighting(self, id: str) -> SightingDetail:
         file = self._file(id) if SIGHTING.fullmatch(id) else None
         if not file:
-            raise gone("sighting")
+            raise gone("sighting_gone")
         given = self._names().given.get(id)
         reads = self._read(ReadsFile, "sightings", id, "reads.json") or ReadsFile()
         return SightingDetail(
@@ -277,10 +277,10 @@ class KindFolder:
 
     def picture(self, sighting: str, name: str) -> Path:
         if not SIGHTING.fullmatch(sighting) or not PICTURE.fullmatch(name):
-            raise gone("sighting")
+            raise gone("sighting_gone")
         file = self.directory / "sightings" / sighting / name
         if not file.is_file():
-            raise gone("sighting")
+            raise gone("sighting_gone")
         return file
 
     # ---- who there are -------------------------------------------------------------------
@@ -399,7 +399,7 @@ class KindFolder:
 
         def give(names: _Names, ids: set[str]) -> str:
             if not ids.issuperset(sightings):
-                raise gone("sighting")
+                raise gone("sighting_gone")
             others = {g.name for id, g in names.given.items() if id not in sightings}
             chosen = spelled(name, others)
             for id in sightings:
@@ -466,7 +466,7 @@ class KindFolder:
     def map_picture(self, name: str) -> Path:
         file = self.directory / name
         if not MAP.fullmatch(name) or not file.is_file():
-            raise gone("map")
+            raise gone("map_gone")
         return file
 
 
@@ -499,7 +499,7 @@ class Individuals:
         try:
             KIND.validate_python(kind)
         except ValidationError:
-            raise gone("kind") from None
+            raise gone("kind_gone") from None
         if kind not in self._folders:
             self._folders[kind] = KindFolder(self.directory / kind)
         return self._folders[kind]

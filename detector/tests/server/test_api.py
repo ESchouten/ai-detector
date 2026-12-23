@@ -174,6 +174,7 @@ def test_a_detector_is_made_from_a_preset_named_after_it_and_watches(
     assert presets["cow-catcher"]["name"] == "Heat"
     assert presets["cow-catcher"]["kind"] == "cow"
     assert "low-power" in presets["calving-catcher"]["modes"]
+    assert presets["calving-catcher"]["asks"] is True
 
     id = add_detector(local, camera)
     [detector] = ok(local.get("/snapshot"))["detectors"]
@@ -424,6 +425,8 @@ def test_recordings_are_looked_through_reviewed_and_saved(local, installation):
     [recording] = ok(local.get("/recordings", params={"limit": 10}))["items"]
     at = f"/recordings/{recording['id']}"
     assert (recording["category"], recording["stage"]) == ("cow", "unvalidated")
+    assert "video.mp4" in recording["media"]
+    assert "notes.txt" not in recording["media"]
     assert ok(local.put(f"{at}/review", json={"right": True}))["stage"] == "approved"
     [approved] = ok(local.get("/recordings", params={"stage": "approved"}))["items"]
     assert approved["review"]["source"] == "web"
@@ -517,8 +520,12 @@ def test_damaged_settings_are_told_and_the_last_valid_ones_brought_back(
     problem(local.post("/settings/recover"), 404, "no_valid_settings")
     add_camera(local)
     installation.paths.config.write_text("{damaged")
-    file = problem(local.get("/snapshot"), 400, "settings_damaged")["file"]
-    assert file == str(installation.paths.config)
+    told = problem(local.get("/snapshot"), 400, "settings_damaged")
+    assert told == {"file": str(installation.paths.config)}
+    installation.paths.config.write_text('{"cameras": 5}')
+    told = problem(local.get("/snapshot"), 400, "settings_damaged")
+    assert told["file"] == str(installation.paths.config)
+    assert "cameras" in told["detail"]
     assert ok(local.get("/settings/recovery")) == {"possible": True}
     recovered = ok(local.post("/settings/recover"))["snapshot"]
     assert [camera["name"] for camera in recovered["cameras"]] == ["Barn"]
@@ -532,10 +539,17 @@ def test_the_language_is_of_everyone_once_a_person_chose_it(local):
     assert local.put("/language", json={"language": "xx"}).status_code == 422
 
 
-def test_a_heartbeat_is_asked_as_often_as_a_person_wants(local):
-    heartbeat = {"url": "https://health.example/ping", "interval": 300}
-    snapshot = ok(local.put("/heartbeat", json=heartbeat))["snapshot"]
-    assert snapshot["heartbeat"] == heartbeat
+def test_a_heartbeat_keeps_its_interval_at_another_address(local):
+    def called(url):
+        change = local.put("/heartbeat", json={"url": url})
+        return ok(change)["snapshot"]["heartbeat"]
+
+    first, second = "https://health.example/ping", "https://health.example/other"
+    assert called(first) == {"url": first, "interval": 60}
+    settings = ok(local.get("/settings"))
+    often = {**settings, "health": {**settings["health"], "interval": 20}}
+    ok(local.put("/settings", json={"settings": often, "opened": settings}))
+    assert called(second) == {"url": second, "interval": 20}
     assert ok(local.delete("/heartbeat"))["snapshot"]["heartbeat"] is None
 
 

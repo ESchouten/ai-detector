@@ -9,10 +9,11 @@ and what a kind is, each as a file.
 - `kind/<kind>.json` holds what the kind is called, what setup offers for it
   and what can be known of one, in English with translations.
 
-A file `<preset>.<mode>.json` beside `<preset>.json` is one of its modes. An
-installation's own files are in `presets/` beside its settings (`presets/`
-itself, `presets/identity/` and `presets/kind/`) and replace a whole folder.
-Else those that came with this version hold, and what is published since.
+A file `<preset>.<mode>.json` beside `<preset>.json` is one of its modes and
+says only what that mode changes. An installation's own files are in `presets/`
+beside its settings (`presets/` itself, `presets/identity/` and
+`presets/kind/`) and replace a whole folder. Else those that came with this
+version hold, and what is published since.
 """
 
 from __future__ import annotations
@@ -240,21 +241,38 @@ def _identity(_: str, value: Any) -> IdentityPreset:
     return IdentityPreset(kind, individuals, detector)
 
 
+def _laid_over(given: Any, change: Any) -> Any:
+    """What is given, with a change that says only what is different."""
+    if not (isinstance(given, dict) and isinstance(change, dict)):
+        return change
+    return given | {k: _laid_over(given.get(k), v) for k, v in change.items()}
+
+
+def _with_whole_modes(files: Json) -> Json:
+    """The files of a folder, in which a mode has the rest of its preset too."""
+
+    def whole(id: str, value: Any) -> Any:
+        preset, _, mode = id.partition(".")
+        return _laid_over(files.get(preset, {}), value) if mode else value
+
+    return {id: whole(id, value) for id, value in sorted(files.items())}
+
+
 def _in_folder[T](directory: Path, read: Read[T]) -> dict[str, T]:
+    files = {}
     try:
-        files = sorted(p for p in directory.iterdir() if p.suffix == ".json")
+        for path in directory.iterdir():
+            if path.suffix == ".json":
+                files[path.stem] = json.loads(path.read_text(encoding="utf-8"))
     except OSError:
         raise Problem("unreadable_presets", folder=str(directory)) from None
-    found = {}
-    for path in files:
-        try:
-            value = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            raise Problem(
-                "invalid_preset", file=path.name, detail="not valid JSON"
-            ) from None
-        found[path.stem] = _checked(path.stem, value, read)
-    return found
+    except ValueError:
+        raise Problem(
+            "invalid_preset", file=path.name, detail="not valid JSON"
+        ) from None
+    return {
+        id: _checked(id, value, read) for id, value in _with_whole_modes(files).items()
+    }
 
 
 async def published[T](
@@ -267,14 +285,15 @@ async def published[T](
     async def fetched(url: str) -> Any:
         return (await client.get(url, headers=headers)).raise_for_status().json()
 
-    found = {}
+    files = {}
     for entry in await fetched(url):
         name, address = entry.get("name", ""), entry.get("download_url")
-        if not name.endswith(".json") or not address:
-            continue
+        if name.endswith(".json") and address:
+            files[name.removesuffix(".json")] = await fetched(address)
+    found = {}
+    for id, value in _with_whole_modes(files).items():
         try:
-            id = name.removesuffix(".json")
-            found[id] = _checked(id, await fetched(address), read)
+            found[id] = _checked(id, value, read)
         except Problem as problem:
             logger.warning("Left out a published preset: %s", problem.params)
     return found

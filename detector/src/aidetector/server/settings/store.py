@@ -74,11 +74,9 @@ class SettingsStore:
         try:
             settings = let_go(read(self._present_form(config, app)))
         except Problem as problem:
-            if problem.code != "invalid_settings":
-                raise
-            detail = problem.params.get("detail")
+            wrong = problem.params.get("detail")
             raise Problem(
-                "settings_invalid", file=str(self.config), detail=detail
+                "settings_damaged", file=str(self.config), detail=wrong
             ) from None
         if is_version_1_0(config, app):
             self._save_converted(settings)

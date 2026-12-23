@@ -246,10 +246,19 @@ class Supervisor:
         failure = self.progress.failure
         if not failure:
             return None
-        params: dict[str, str | int | float] = (
+        detail: dict[str, str | int | float] = (
             {"detail": failure.detail} if failure.detail else {}
         )
-        return Trouble(code=failure.reason or "detector_not_ready", params=params)
+        match failure.reason:
+            case (
+                "model_missing"
+                | "model_refused"
+                | "model_unreachable"
+                | "model_untrusted"
+            ) as code:
+                return Trouble(code=code, params=detail)
+            case _:
+                return Trouble(code="detector_not_ready", params=detail)
 
     # ---- the task ------------------------------------------------------------------------
 

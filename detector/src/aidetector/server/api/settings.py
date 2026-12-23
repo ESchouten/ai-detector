@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import AnyHttpUrl, BaseModel, Field
+from pydantic import AnyHttpUrl, BaseModel
 
 from aidetector.configuration.services import HealthcheckConfig
 from aidetector.server.api.common import Server, saved_as
@@ -33,14 +33,13 @@ async def choose_language(body: LanguageChange, edit: Edit) -> Changed:
 
 class HeartbeatChange(BaseModel):
     url: AnyHttpUrl
-    interval: Annotated[float, Field(ge=5, le=24 * 60 * 60)] = 60
 
 
 @router.put("/heartbeat")
 async def change_heartbeat(body: HeartbeatChange, edit: Edit) -> Changed:
     def change(settings: Settings) -> Settings:
         present = settings.health or HealthcheckConfig(url=str(body.url))
-        health = changed(present, url=str(body.url), interval=body.interval)
+        health = changed(present, url=str(body.url))
         return settings.having(health=health)
 
     return await edit.change(change)

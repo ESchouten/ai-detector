@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from aidetector.application.ports import StatusReason
+from aidetector.server.problems import Code
 
 State = Literal[
     "paused", "preparing", "connecting", "watching", "degraded", "stopping", "failed"
@@ -22,7 +23,7 @@ class Told(BaseModel):
 class Trouble(Told):
     """What went wrong: a code the app words, and what its words need."""
 
-    code: str
+    code: Code
     params: dict[str, str | int | float] = {}
 
 

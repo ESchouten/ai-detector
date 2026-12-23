@@ -124,6 +124,39 @@ async def test_cuda_is_installed_once_checked_at_every_start_and_tensorrt_comes_
 
 
 @pytest.mark.anyio
+async def test_the_environment_of_an_earlier_version_goes_with_what_only_it_used(
+    computer, tmp_path
+):
+    bundle, _, fixture = computer
+    nvidia, notes = runtime(bundle, tmp_path / "data")
+    environments = tmp_path / "data" / "runtimes" / "nvidia"
+
+    async def updated(*packages):
+        (bundle / "pylock.cuda.toml").write_text(" ".join(packages))
+        command, steps = await prepared(nvidia)
+        cleaned = (bundle / "uv-calls.txt").read_text().splitlines()[-1]
+        left = {str(folder) for folder in environments.iterdir()}
+        return command.program, steps[-1], cleaned, left
+
+    await updated("torch==2.15.0", "nvidia_cublas==13.1", "idna==3.10")
+    program, step, cleaned, left = await updated("torch==2.16.0", "idna==3.10")
+    assert step == "nvidia_clean"
+    assert cleaned == "cache clean --no-config nvidia_cublas torch"
+    [only] = left
+    assert program.startswith(only)
+
+    # Detection starts all the same when that fails, and it is tried again.
+    fixture(cache_fails=True)
+    program, _, _, left = await updated("torch==2.17.0", "idna==3.10")
+    assert len(left) == 2 and any(program.startswith(folder) for folder in left)
+    assert "the cache is in use" in notes
+    fixture()
+    _, step, cleaned, left = await updated("torch==2.17.0", "idna==3.10")
+    assert (step, cleaned) == ("nvidia_clean", "cache clean --no-config torch")
+    assert len(left) == 1
+
+
+@pytest.mark.anyio
 async def test_a_driver_too_old_for_cuda_13_is_asked_to_be_updated(computer, tmp_path):
     bundle, card, _ = computer
     card(driver="572.83")

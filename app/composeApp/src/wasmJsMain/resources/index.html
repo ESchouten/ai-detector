@@ -2,13 +2,23 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f5f7f4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1311" media="(prefers-color-scheme: dark)">
   <title>AI Detector</title>
   <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <meta name="theme-color" content="#2e7d32">
-  <style>html, body { margin: 0; height: 100%; background: #101310; }</style>
-  <script src="app.js"></script>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    /* Not of the body, which would lie over the clips: they are behind what the app draws. */
+    html { background: #f5f7f4; }
+    /* Until the app draws over it. */
+    #opening { position: fixed; z-index: -2; inset: 0; margin: auto; width: 64px; height: 64px; border-radius: 16px; }
+    @media (prefers-color-scheme: dark) { html { background: #0f1311; } }
+  </style>
+  <script src="app.js" defer></script>
 </head>
-<body></body>
+<body><img id="opening" src="icon-192.png" alt=""></body>
 </html>

@@ -1,11 +1,19 @@
-// The Android target of the UI (only with an Android SDK).
+// The app's code as a library for :androidApp, where there is an Android SDK.
 apply plugin: 'com.android.kotlin.multiplatform.library'
+
+def libs = rootProject.extensions.libs
 
 kotlin {
   androidLibrary {
-    namespace = 'com.eschouten.aidetector.ui'
-    compileSdk { version = release(rootProject.ext.androidCompileSdk) { minorApiLevel = 0 } }
-    minSdk = rootProject.ext.androidMinSdk
+    namespace = 'com.eschouten.aidetector'
+    compileSdk = libs.versions.android.compile.sdk.get() as int
+    minSdk = libs.versions.android.min.sdk.get() as int
     androidResources { enable = true }
+  }
+  sourceSets {
+    androidMain.dependencies {
+      implementation(libs.android.activity)
+      implementation(libs.ktor.cio)
+    }
   }
 }

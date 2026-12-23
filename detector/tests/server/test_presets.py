@@ -68,16 +68,16 @@ def test_the_bundled_detector_presets_are_read_as_they_are_and_get_their_kind(pr
         "general": [],
     }
     for id, preset in found.items():
-        file = raw("detector", id)
         # Version 1.0 reads these files too and refuses one that says its kind.
-        assert "kind" not in file
+        assert "kind" not in raw("detector", id)
         assert preset.kind == (None if id == "general" else "cow")
-        assert detection_of(preset)["yolo"] == file["yolo"]
+    assert (
+        detection_of(found["cow-catcher"])["yolo"]
+        == raw("detector", "cow-catcher")["yolo"]
+    )
 
 
-def test_a_mode_of_an_identity_preset_differs_only_in_the_model_that_finds_them(
-    presets,
-):
+def test_a_mode_of_an_identity_preset_changes_only_the_model_that_finds_them(presets):
     found = presets.identities.all()
     assert {id: p.detector.yolo.model for id, p in found.items()} == {
         "cow": "yolo26l-seg.pt",
@@ -87,6 +87,24 @@ def test_a_mode_of_an_identity_preset_differs_only_in_the_model_that_finds_them(
     cow = found["cow"]
     assert all(preset.individuals == cow.individuals for preset in found.values())
     assert cow.kind == "cow" and list(cow.individuals.readers) == ["ear-tag"]
+
+
+def test_the_file_of_a_mode_says_only_what_the_mode_changes_in_its_preset(
+    presets, tmp_path
+):
+    own = tmp_path / "presets"
+    barn = {"yolo": {"model": "barn.pt", "confidence": 0.7, "frames_min": 9}}
+    write(own, "barn.json", {"detection": {"interval": 1}, **barn})
+    write(own, "barn.light.json", {"yolo": {"frames_min": 3, "imgsz": 640}})
+    light = written(presets.detectors.get("barn", "light"))
+    assert light["detection"]["interval"] == 1
+    assert light["yolo"] == {
+        **{"model": "barn.pt", "confidence": 0.7},
+        **{"frames_min": 3, "imgsz": 640},
+    }
+    # Without a preset of that name, it is a preset like any other.
+    write(own, "pen.light.json", barn)
+    assert with_modes(presets.detectors.all()) == {"barn": ["light"], "pen.light": []}
 
 
 def test_an_installations_own_presets_replace_the_bundled_ones_and_count_at_once(
@@ -175,6 +193,7 @@ async def test_what_is_published_replaces_the_bundled_preset_of_that_name_unless
         {
             "kind": {},
             "detector": {
+                "general.light.json": {"yolo": {"model": "light.pt"}},
                 "general.json": general,
                 "cow-catcher.json": {**general, "yolo": {"model": 5}},
                 "README.md": "about the presets",
@@ -184,6 +203,8 @@ async def test_what_is_published_replaces_the_bundled_preset_of_that_name_unless
     )
     await presets.fetch(client)
     assert presets.detectors.get("general").detection.interval == 9
+    light = presets.detectors.get("general", "light")
+    assert (light.detection.interval, light.yolo.model) == (9, "light.pt")
     assert presets.detectors.get("cow-catcher").yolo.confidence == 0.88
     assert "cow-catcher.json" in caplog.text
 

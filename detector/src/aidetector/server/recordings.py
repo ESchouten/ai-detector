@@ -76,6 +76,8 @@ class Recording(EventMetadata):
     stage: Stage
     """What a person made of it, or else the detector."""
     review: ManualReview | None = None
+    media: list[str]
+    """Its pictures and clips, by the names of their files."""
 
 
 class Filter(BaseModel):
@@ -150,7 +152,7 @@ class Archive:
         found = self.directory.joinpath(*parts).resolve()
         safe = all(part and part != ".." and not {*"/\\\0"} & {*part} for part in parts)
         if not safe or not found.is_relative_to(self.directory.resolve()):
-            raise gone("recording")
+            raise gone("recording_gone")
         return found
 
     def address(self, id: str) -> Address:
@@ -158,7 +160,7 @@ class Archive:
         folder, _, timestamp = rest.partition("/")
         stage = next((stage for stage in STAGES if stage == folder), None)
         if not stage:
-            raise gone("recording")
+            raise gone("recording_gone")
         address = Address(category, stage, timestamp)
         self.path(*address)
         return address
@@ -240,8 +242,14 @@ class Archive:
                 "category": address.category,
                 "stage": stage_of(address.folder, review),
                 "review": review,
+                "media": sorted(self._media(address)),
             }
         )
+
+    def _media(self, address: Address) -> Iterator[str]:
+        for file in self.path(*address).iterdir():
+            if file.suffix.lower() in MEDIA:
+                yield file.name
 
     def _readable(self, address: Address, name_of: NameOf) -> Recording | None:
         try:
@@ -353,7 +361,7 @@ class Archive:
             try:
                 shutil.rmtree(self.path(*address))
             except FileNotFoundError:
-                raise gone("recording") from None
+                raise gone("recording_gone") from None
             finally:
                 self._forget(address)
 
@@ -389,7 +397,7 @@ class Archive:
         file = self.path(*address, name)
         kind = MEDIA.get(file.suffix.lower())
         if not kind or not file.is_file():
-            raise gone("recording")
+            raise gone("recording_gone")
         return file, kind
 
     def files(self, address: Address, photos_only: bool) -> Iterator[Path]:

@@ -95,7 +95,7 @@ async def check(body: CheckRequest, server: Server) -> Check:
 @router.get("/checks/{id}/picture.jpg")
 def check_picture(id: str, server: Server) -> FileResponse:
     if not (picture := server.checks.picture(id)):
-        raise gone("camera_check")
+        raise gone("camera_check_gone")
     return shown(picture, "image/jpeg")
 
 

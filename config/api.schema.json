@@ -1873,6 +1873,7 @@
     "/api/v1/maps/{kind}/{picture}": {
       "get": {
         "summary": "Map Picture",
+        "description": "`drawn` changes its address when it is drawn again, for an app that keeps\nthe pictures it showed.",
         "operationId": "map_picture_api_v1_maps__kind___picture__get",
         "parameters": [
           {
@@ -1891,6 +1892,16 @@
             "schema": {
               "type": "string",
               "title": "Picture"
+            }
+          },
+          {
+            "name": "drawn",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "default": 0,
+              "title": "Drawn"
             }
           }
         ],
@@ -2983,7 +2994,14 @@
             "title": "Through"
           },
           "connected": {
-            "type": "boolean",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Connected"
           },
           "last": {
@@ -3209,21 +3227,21 @@
       "Behind": {
         "properties": {
           "detector": {
-            "type": "string",
-            "title": "Detector"
+            "title": "Detector",
+            "type": "string"
           },
           "waiting": {
-            "type": "boolean",
+            "description": "It waits until an AI answered or an alert was sent.",
             "title": "Waiting",
-            "description": "It waits until an AI answered or an alert was sent."
+            "type": "boolean"
           }
         },
-        "type": "object",
         "required": [
           "detector",
           "waiting"
         ],
-        "title": "Behind"
+        "title": "Behind",
+        "type": "object"
       },
       "Body_restore_api_v1_settings_restore_post": {
         "properties": {
@@ -3389,36 +3407,36 @@
       "CameraStatus": {
         "properties": {
           "id": {
-            "type": "string",
-            "title": "Id"
+            "title": "Id",
+            "type": "string"
           },
           "state": {
-            "type": "string",
             "enum": [
               "unwatched",
               "connecting",
               "watched",
               "offline"
             ],
-            "title": "State"
+            "title": "State",
+            "type": "string"
           },
           "seen": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "date-time"
+                "format": "date-time",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Seen",
-            "description": "When its latest picture was taken."
+            "default": null,
+            "description": "When its latest picture was taken.",
+            "title": "Seen"
           },
           "offline": {
             "anyOf": [
               {
-                "type": "string",
                 "enum": [
                   "checking_hardware",
                   "loading_hardware",
@@ -3435,16 +3453,18 @@
                   "no_acceleration",
                   "unreachable",
                   "disconnected"
-                ]
+                ],
+                "type": "string"
               },
               {
-                "type": "string",
-                "const": "no_pictures"
+                "const": "no_pictures",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Offline"
           },
           "behind": {
@@ -3456,24 +3476,25 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "description": "A detector that does not keep up with its pictures."
           },
           "not_recording": {
+            "default": [],
+            "description": "The detectors whose recordings of it could not be saved.",
             "items": {
               "type": "string"
             },
-            "type": "array",
             "title": "Not Recording",
-            "description": "The detectors whose recordings of it could not be saved.",
-            "default": []
+            "type": "array"
           }
         },
-        "type": "object",
         "required": [
           "id",
           "state"
         ],
-        "title": "CameraStatus"
+        "title": "CameraStatus",
+        "type": "object"
       },
       "CameraStream": {
         "properties": {
@@ -3943,6 +3964,10 @@
               }
             ],
             "title": "Kind"
+          },
+          "asks": {
+            "type": "boolean",
+            "title": "Asks"
           }
         },
         "type": "object",
@@ -3950,7 +3975,8 @@
           "id",
           "name",
           "modes",
-          "kind"
+          "kind",
+          "asks"
         ],
         "title": "DetectorPreset"
       },
@@ -4443,13 +4469,6 @@
             "minLength": 1,
             "format": "uri",
             "title": "Url"
-          },
-          "interval": {
-            "type": "number",
-            "maximum": 86400.0,
-            "minimum": 5.0,
-            "title": "Interval",
-            "default": 60
           }
         },
         "type": "object",
@@ -5275,9 +5294,9 @@
       "Preparing": {
         "properties": {
           "step": {
-            "type": "string",
+            "description": "A reason of the detector, or `nvidia_...` for a step of the server's own.",
             "title": "Step",
-            "description": "A reason of the detector, or `nvidia_...` for a step of the server's own."
+            "type": "string"
           },
           "detector": {
             "anyOf": [
@@ -5288,14 +5307,15 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Detector"
           }
         },
-        "type": "object",
         "required": [
           "step"
         ],
-        "title": "Preparing"
+        "title": "Preparing",
+        "type": "object"
       },
       "PresetChoice": {
         "properties": {
@@ -5600,6 +5620,7 @@
         "properties": {
           "timestamp": {
             "type": "string",
+            "format": "date-time-local",
             "title": "Timestamp"
           },
           "event_id": {
@@ -5684,10 +5705,12 @@
           },
           "start": {
             "type": "string",
+            "format": "date-time-local",
             "title": "Start"
           },
           "end": {
             "type": "string",
+            "format": "date-time-local",
             "title": "End"
           },
           "duration": {
@@ -5780,6 +5803,14 @@
             ],
             "title": "Stage",
             "description": "What a person made of it, or else the detector."
+          },
+          "media": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Media",
+            "description": "Its pictures and clips, by the names of their files."
           }
         },
         "additionalProperties": false,
@@ -5795,7 +5826,8 @@
           "duration",
           "id",
           "category",
-          "stage"
+          "stage",
+          "media"
         ],
         "title": "Recording"
       },
@@ -6089,7 +6121,6 @@
       "Status": {
         "properties": {
           "state": {
-            "type": "string",
             "enum": [
               "paused",
               "preparing",
@@ -6099,12 +6130,13 @@
               "stopping",
               "failed"
             ],
-            "title": "State"
+            "title": "State",
+            "type": "string"
           },
           "on": {
-            "type": "boolean",
+            "description": "Switched on, also while it cannot start or waits to start again.",
             "title": "On",
-            "description": "Switched on, also while it cannot start or waits to start again."
+            "type": "boolean"
           },
           "trouble": {
             "anyOf": [
@@ -6114,26 +6146,28 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "default": null
           },
           "failing": {
-            "type": "boolean",
-            "title": "Failing",
+            "default": false,
             "description": "It failed five times or more in a row.",
-            "default": false
+            "title": "Failing",
+            "type": "boolean"
           },
           "again_at": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "date-time"
+                "format": "date-time",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Again At",
-            "description": "When it is started again after it failed."
+            "default": null,
+            "description": "When it is started again after it failed.",
+            "title": "Again At"
           },
           "preparing": {
             "anyOf": [
@@ -6143,12 +6177,12 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "default": null
           },
           "notice": {
             "anyOf": [
               {
-                "type": "string",
                 "enum": [
                   "checking_hardware",
                   "loading_hardware",
@@ -6165,39 +6199,41 @@
                   "no_acceleration",
                   "unreachable",
                   "disconnected"
-                ]
+                ],
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Notice",
-            "description": "What detection goes on without, such as acceleration."
+            "default": null,
+            "description": "What detection goes on without, such as acceleration.",
+            "title": "Notice"
           },
           "cameras": {
+            "default": [],
             "items": {
               "$ref": "#/components/schemas/CameraStatus"
             },
-            "type": "array",
             "title": "Cameras",
-            "default": []
+            "type": "array"
           },
           "undelivered": {
+            "default": [],
             "items": {
               "$ref": "#/components/schemas/Undelivered"
             },
-            "type": "array",
             "title": "Undelivered",
-            "default": []
+            "type": "array"
           },
           "engines": {
             "additionalProperties": {
               "type": "string"
             },
-            "type": "object",
-            "title": "Engines",
+            "default": {},
             "description": "What runs the model of each detector.",
-            "default": {}
+            "title": "Engines",
+            "type": "object"
           },
           "storage_low": {
             "anyOf": [
@@ -6208,16 +6244,17 @@
                 "type": "null"
               }
             ],
-            "title": "Storage Low",
-            "description": "The bytes left for recordings, when that is almost nothing."
+            "default": null,
+            "description": "The bytes left for recordings, when that is almost nothing.",
+            "title": "Storage Low"
           }
         },
-        "type": "object",
         "required": [
           "state",
           "on"
         ],
-        "title": "Status"
+        "title": "Status",
+        "type": "object"
       },
       "Storage": {
         "properties": {
@@ -6376,10 +6413,100 @@
         "title": "TestMessage"
       },
       "Trouble": {
+        "description": "What went wrong: a code the app words, and what its words need.",
         "properties": {
           "code": {
-            "type": "string",
-            "title": "Code"
+            "enum": [
+              "pair_first",
+              "pairing_expired",
+              "pairing_wrong_code",
+              "this_computer_only",
+              "too_many_devices",
+              "invalid_preset",
+              "invalid_settings",
+              "model_unavailable",
+              "name_needed",
+              "no_valid_settings",
+              "not_a_backup",
+              "preset_gone",
+              "settings_changed_meanwhile",
+              "settings_damaged",
+              "settings_missing",
+              "unreadable_presets",
+              "camera_address_invalid",
+              "camera_channel_gone",
+              "camera_check_again",
+              "camera_check_gone",
+              "camera_check_no_space",
+              "camera_check_slow",
+              "camera_gone",
+              "camera_login_in_address",
+              "camera_login_refused",
+              "camera_name_taken",
+              "camera_no_answer",
+              "camera_no_stream",
+              "camera_no_stream_address",
+              "camera_not_connected",
+              "camera_saved_already",
+              "camera_software_missing",
+              "camera_stream_invalid",
+              "camera_stream_unsupported",
+              "choose_a_camera",
+              "choose_a_preset",
+              "detector_gone",
+              "detector_name_taken",
+              "detector_of_identities",
+              "nothing_to_monitor",
+              "pause_first",
+              "confirm_test_alert",
+              "ntfy_refused",
+              "ntfy_unreachable",
+              "recipient_exists",
+              "recipient_gone",
+              "telegram_in_use",
+              "telegram_pairing_gone",
+              "telegram_refused",
+              "telegram_token_invalid",
+              "telegram_unexpected",
+              "telegram_unreachable",
+              "telegram_webhook",
+              "connection_gone",
+              "connection_name_taken",
+              "ai_invalid",
+              "ai_answer",
+              "ai_busy",
+              "ai_forbidden",
+              "ai_key",
+              "ai_late",
+              "ai_limit",
+              "ai_media",
+              "ai_missing",
+              "ai_rejected",
+              "ai_unreachable",
+              "date_in_future",
+              "kind_gone",
+              "map_gone",
+              "no_reader",
+              "no_recordings",
+              "nobody_named",
+              "recording_gone",
+              "recordings_changed",
+              "sighting_gone",
+              "detector_failed",
+              "detector_not_ready",
+              "detector_stop_failed",
+              "detector_stop_forced",
+              "detector_stopped",
+              "model_missing",
+              "model_refused",
+              "model_unreachable",
+              "model_untrusted",
+              "nvidia_driver_old",
+              "nvidia_files_missing",
+              "nvidia_not_prepared"
+            ],
+            "title": "Code",
+            "type": "string"
           },
           "params": {
             "additionalProperties": {
@@ -6395,37 +6522,36 @@
                 }
               ]
             },
-            "type": "object",
+            "default": {},
             "title": "Params",
-            "default": {}
+            "type": "object"
           }
         },
-        "type": "object",
         "required": [
           "code"
         ],
         "title": "Trouble",
-        "description": "What went wrong: a code the app words, and what its words need."
+        "type": "object"
       },
       "Undelivered": {
+        "description": "A detector whose latest alert, or check by an AI, failed.",
         "properties": {
           "detector": {
-            "type": "string",
-            "title": "Detector"
+            "title": "Detector",
+            "type": "string"
           },
           "to": {
-            "type": "string",
+            "description": "`telegram-1`, `webhook-2`, `alarm`, or `ai`.",
             "title": "To",
-            "description": "`telegram-1`, `webhook-2`, `alarm`, or `ai`."
+            "type": "string"
           }
         },
-        "type": "object",
         "required": [
           "detector",
           "to"
         ],
         "title": "Undelivered",
-        "description": "A detector whose latest alert, or check by an AI, failed."
+        "type": "object"
       },
       "Used": {
         "properties": {
@@ -6551,6 +6677,342 @@
         "type": "object",
         "title": "WatchedConfig",
         "description": "How a detector watches one of its cameras."
+      },
+      "Cleared": {
+        "description": "What was seen on a camera no longer holds.",
+        "properties": {
+          "type": {
+            "const": "cleared",
+            "default": "cleared",
+            "title": "Type",
+            "type": "string"
+          },
+          "camera": {
+            "title": "Camera",
+            "type": "string"
+          }
+        },
+        "required": [
+          "camera"
+        ],
+        "title": "Cleared",
+        "type": "object"
+      },
+      "LiveBox": {
+        "additionalProperties": false,
+        "description": "Something the detector found, in pixels of the picture.",
+        "properties": {
+          "x1": {
+            "title": "X1",
+            "type": "integer"
+          },
+          "y1": {
+            "title": "Y1",
+            "type": "integer"
+          },
+          "x2": {
+            "title": "X2",
+            "type": "integer"
+          },
+          "y2": {
+            "title": "Y2",
+            "type": "integer"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "track_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id"
+          },
+          "outline": {
+            "description": "Points around it, when the model segments and it is followed.",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Outline",
+            "type": "array"
+          },
+          "identity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveIdentity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "x1",
+          "y1",
+          "x2",
+          "y2",
+          "label",
+          "confidence",
+          "track_id",
+          "outline",
+          "identity"
+        ],
+        "title": "LiveBox",
+        "type": "object"
+      },
+      "LiveCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "score"
+        ],
+        "title": "LiveCandidate",
+        "type": "object"
+      },
+      "LiveFrame": {
+        "additionalProperties": false,
+        "description": "From the detector: what one of its detectors found in the newest\npicture of a camera someone watches.",
+        "properties": {
+          "type": {
+            "const": "frame",
+            "default": "frame",
+            "title": "Type",
+            "type": "string"
+          },
+          "camera": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+            "title": "Camera",
+            "type": "string"
+          },
+          "detector": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+            "title": "Detector",
+            "type": "string"
+          },
+          "valid_for": {
+            "description": "For how many seconds this says what is there, when nothing newer comes.",
+            "title": "Valid For",
+            "type": "number"
+          },
+          "image": {
+            "$ref": "#/components/schemas/LiveImage"
+          },
+          "boxes": {
+            "items": {
+              "$ref": "#/components/schemas/LiveBox"
+            },
+            "title": "Boxes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "camera",
+          "detector",
+          "valid_for",
+          "image",
+          "boxes"
+        ],
+        "title": "LiveFrame",
+        "type": "object"
+      },
+      "LiveIdentity": {
+        "additionalProperties": false,
+        "description": "Who a tracked box is, once its pictures were saved as a sighting.",
+        "properties": {
+          "kind": {
+            "description": "The kind of individual it is, by its ID in the settings.",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+            "title": "Kind",
+            "type": "string"
+          },
+          "sighting": {
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Sighting",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when it is recognised, or was given a name: by a person, an\nidentity provider or a reader of the name it carries.",
+            "title": "Name"
+          },
+          "candidates": {
+            "description": "The named individuals it resembles most, best first.",
+            "items": {
+              "$ref": "#/components/schemas/LiveCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "sighting",
+          "name",
+          "candidates"
+        ],
+        "title": "LiveIdentity",
+        "type": "object"
+      },
+      "LiveImage": {
+        "additionalProperties": false,
+        "properties": {
+          "width": {
+            "minimum": 1,
+            "title": "Width",
+            "type": "integer"
+          },
+          "height": {
+            "minimum": 1,
+            "title": "Height",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "title": "LiveImage",
+        "type": "object"
+      },
+      "Looking": {
+        "description": "The cameras whose pictures an app shows, and those of which it shows\nwhat is found.",
+        "properties": {
+          "pictures": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pictures",
+            "type": "array",
+            "uniqueItems": true
+          },
+          "frames": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Frames",
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "pictures",
+          "frames"
+        ],
+        "title": "Looking",
+        "type": "object"
+      },
+      "Revisions": {
+        "description": "Another text when that part changed, so that every app reads it again.",
+        "properties": {
+          "settings": {
+            "title": "Settings",
+            "type": "string"
+          },
+          "recordings": {
+            "title": "Recordings",
+            "type": "string"
+          },
+          "individuals": {
+            "title": "Individuals",
+            "type": "string"
+          }
+        },
+        "required": [
+          "settings",
+          "recordings",
+          "individuals"
+        ],
+        "title": "Revisions",
+        "type": "object"
+      },
+      "RevisionsTold": {
+        "description": "At once, and when a person, here or on another device, or the detector\nchanged something else.",
+        "properties": {
+          "type": {
+            "const": "changed",
+            "default": "changed",
+            "title": "Type",
+            "type": "string"
+          },
+          "revisions": {
+            "$ref": "#/components/schemas/Revisions"
+          }
+        },
+        "required": [
+          "revisions"
+        ],
+        "title": "RevisionsTold",
+        "type": "object"
+      },
+      "StatusTold": {
+        "description": "At once, and when it changes.",
+        "properties": {
+          "type": {
+            "const": "status",
+            "default": "status",
+            "title": "Type",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "StatusTold",
+        "type": "object"
       }
     }
   }

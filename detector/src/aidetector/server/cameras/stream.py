@@ -13,7 +13,7 @@ from pathlib import Path
 from imageio_ffmpeg import get_ffmpeg_exe
 
 from aidetector.server.logs import redact
-from aidetector.server.problems import Problem
+from aidetector.server.problems import Code, Problem
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +22,7 @@ NEXT_PICTURE = 8.0
 """Seconds after which a camera that shows nothing more is given up."""
 CHECK_WITHIN = 25.0
 QUIET = ("-hide_banner", "-loglevel", "error", "-nostdin")
-FAILURES = {
+FAILURES: dict[Code, str] = {
     "camera_check_no_space": r"No space left on device|Disk quota exceeded",
     "camera_login_refused": r"\b(401|403)\b|unauthori[sz]ed|not ?authori[sz]ed"
     r"|(authentication|authorization) failed",

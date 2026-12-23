@@ -4,7 +4,8 @@ The installer has no CUDA in it. A computer with a card that can use it gets a
 Python environment of its own, which uv installs by the locked lists beside the
 program, and in which the detector then runs. TensorRT comes on top of that
 and never takes a working CUDA away: when it fails, it is tried again a day
-later.
+later. A version of the application with other lists gets an environment of its
+own, after which the earlier one is removed.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import asyncio
 import csv
 import hashlib
 import json
+import shutil
 import sys
 import time
 from collections.abc import Callable, Generator
@@ -89,6 +91,12 @@ class _Environment:
     @property
     def python(self) -> Path:
         return self.directory / "Scripts" / "python.exe"
+
+    @property
+    def packages(self) -> set[str]:
+        """Each with its version, such as `torch-2.16.0.dist-info`."""
+        installed = self.directory / "Lib" / "site-packages"
+        return {folder.name for folder in installed.glob("*.dist-info")}
 
     @property
     def detector(self) -> DetectorCommand:
@@ -211,7 +219,11 @@ class NvidiaRuntime:
         if card.capability >= TENSORRT_FROM:
             if await self._tensorrt(environment, card, report):
                 chosen = (*command.arguments, "--prefer-tensorrt")
-                return replace(command, arguments=chosen)
+                command = replace(command, arguments=chosen)
+        try:
+            await self._remove_earlier(environment, report)
+        except FAILURES as error:
+            self.note(f"An earlier environment could not be removed: {error}")
         return command
 
     async def _install(
@@ -260,6 +272,22 @@ class NvidiaRuntime:
         except FAILURES as error:
             self.note(f"TensorRT cannot be used, only CUDA: {error}")
             return False
+
+    async def _remove_earlier(self, environment: _Environment, report: Report) -> None:
+        """uv's cache holds the same files as an environment, by hard link, so
+        what only the earlier one has goes there too, and first: afterwards
+        nothing tells what it had."""
+        for directory in environment.directory.parent.iterdir():
+            if directory == environment.directory:
+                continue
+            report("nvidia_clean")
+            earlier = replace(environment, directory=directory).packages
+            if replaced := earlier - environment.packages:
+                names = sorted({package.partition("-")[0] for package in replaced})
+                await environment.uv(
+                    *("cache", "clean", "--no-config"), *names, minutes=5
+                )
+            await asyncio.to_thread(shutil.rmtree, directory)
 
 
 def _identity(*parts: bytes) -> str:

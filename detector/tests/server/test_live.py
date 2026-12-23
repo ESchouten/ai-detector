@@ -125,7 +125,7 @@ async def test_a_camera_the_detector_reads_is_shown_by_the_detector(cameras):
         assert (cameras.told[-1].pictures, cameras.told[-1].frames) == (["pen"], [])
         cameras.live.look(viewer, {"barn"}, {"barn"})
     # It stopped: the camera is read here again, and what it saw no longer holds.
-    assert Cleared("barn") in await sent(viewer)
+    assert Cleared(camera="barn") in await sent(viewer)
     await until(lambda: "rtsp://barn/live" in cameras.reading)
 
 

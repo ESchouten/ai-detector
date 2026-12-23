@@ -5,13 +5,14 @@ from __future__ import annotations
 import asyncio
 import json
 import tempfile
+from typing import cast
 
 from fastapi import APIRouter
 
 from aidetector.configuration.services import AiConnectionConfig
 from aidetector.server.api.common import Server
 from aidetector.server.api.snapshot import Changed, Edit
-from aidetector.server.problems import Problem
+from aidetector.server.problems import Code, Problem
 from aidetector.server.settings.alerts import remove_connection, save_connection
 from aidetector.server.settings.model import written
 
@@ -57,4 +58,4 @@ async def test(body: AiConnectionConfig, server: Server) -> None:
             raise Problem("ai_late", status=503) from None
     *_, outcome = ["invalid", *said.decode("utf-8", "replace").split()]
     if outcome != "passed":
-        raise Problem(f"ai_{outcome}", status=503)
+        raise Problem(cast("Code", f"ai_{outcome}"), status=503)

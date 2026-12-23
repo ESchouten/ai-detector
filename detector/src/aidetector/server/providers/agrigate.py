@@ -30,6 +30,11 @@ HAPPENINGS: dict[str, Happening] = {
     "visitEnded": "visit_ended",
     "refused": "refused",
 }
+PLACES = {
+    "milkingRobot": "Milking robot",
+    "feedingStation": "Feeding station",
+    "gate": "Gate",
+}
 PROGRAMS = {"t4c": "T4C / Horizon", "fullsense": "FULLSENSE"}
 FERTILITY = {
     "open": "Not pregnant",
@@ -155,7 +160,7 @@ class Agrigate:
         return [
             Place(
                 name=machine.name,
-                kind=machine.kind,
+                kind=PLACES.get(machine.kind),
                 through=_programs(machine.sources),
                 connected=machine.online,
                 last=_visitor(machine.animal),

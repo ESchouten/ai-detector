@@ -138,6 +138,8 @@ class DetectorPreset(BaseModel):
     name: str
     modes: list[str]
     kind: str | None
+    asks: bool
+    """Whether it has a question for an AI."""
 
 
 class IdentityPreset(BaseModel):
@@ -225,6 +227,7 @@ class _Presets:
                 name=self._task(id, kind := self.detectors[id].kind) or name_of(id),
                 modes=modes,
                 kind=kind,
+                asks=bool(self.detectors[id].vlm),
             )
             for id, modes in with_modes(self.detectors).items()
         ]

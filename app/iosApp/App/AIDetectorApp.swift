@@ -1,4 +1,4 @@
-// The iPhone and iPad app: a window around the Compose UI (composeApp's iosMain).
+// The app for iPhone and iPad: a window around the app of composeApp.
 import AiDetector
 import SwiftUI
 
@@ -11,7 +11,7 @@ struct AIDetectorApp: App {
 
 struct ComposeView: UIViewControllerRepresentable {
   func makeUIViewController(context: Context) -> UIViewController {
-    MainViewControllerKt.MainViewController()
+    ApplePhoneKt.mainViewController()
   }
 
   func updateUIViewController(_ controller: UIViewController, context: Context) {}

@@ -1,12 +1,15 @@
 """An event: metadata.json in detections/<category>/<stage>/<time>/, beside its pictures."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, ConfigDict, Field
 
 from aidetector.configuration.common import Id
 from aidetector.contract.shape import Shape, SightingId
 from aidetector.domain.models import DinoReview
+
+LocalTime = Annotated[str, Field(json_schema_extra={"format": "date-time-local"})]
+"""By the clock of the computer that recorded it, as 2026-12-23T14:05:00."""
 
 
 class CropMetadata(Shape):
@@ -55,7 +58,7 @@ class EventMetadata(Shape):
     """An event as the detector tells it: metadata.json of its recording, and
     what a webhook is sent."""
 
-    timestamp: str
+    timestamp: LocalTime
     event_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     detector: Id | None = None
     """None in a recording of version 1.0 and before."""
@@ -68,8 +71,8 @@ class EventMetadata(Shape):
     confidence: float = Field(ge=0, le=1)
     confidences: dict[str, float]
     detections: int = Field(ge=1)
-    start: str
-    end: str
+    start: LocalTime
+    end: LocalTime
     duration: float = Field(ge=0)
     crop: CropMetadata | None = None
     validation_error: str | None = None

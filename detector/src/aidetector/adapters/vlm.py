@@ -93,7 +93,6 @@ class VlmValidator:
         return Media(JPEG, self.media.original(event) if crop is None else crop)
 
 
-# What a person can do about it.
 def run_check(path: Path) -> int:
     """Check a saved connection with a made-up picture, the way an event is
     checked: never with a camera's or a recording's. Prints `passed`,

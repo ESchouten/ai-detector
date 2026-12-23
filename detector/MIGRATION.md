@@ -55,7 +55,7 @@ A camera's ID is what its recordings are kept under. Those of version 1.0 carry 
 
 The web app of version 1.0 is replaced by an app for the computer, the browser and phones, with its server in the detector, `aidetector --serve`. An installed application updates to it by itself and keeps its settings, recordings and sign-in preference. What needs doing:
 
-- **Ubuntu**: the app is found at port 8080 instead of 80, so `http://<computer>:8080`. A bookmark or a phone's home-screen link to the old address needs the new one. Why is in the [distribution guide](../distribution/README.md#port-80-on-linux).
+- **Ubuntu**: the app is found at port 8070 instead of 80, so `http://<computer>:8070`. A bookmark or a phone's home-screen link to the old address needs the new one. Why is in the [distribution guide](../distribution/README.md#port-80-on-linux).
 - **Docker**: the image holds no Node any more. `PORT` is read as before. A Compose file that runs its own `command` or `entrypoint` runs `aidetector --serve --port "$PORT"` instead of `node /app/node-server.mjs`.
 - **From source**: the server's packages are the extra `server`, so `uv sync --extra default --extra server`; a detector that runs without the server needs only an inference extra.
 

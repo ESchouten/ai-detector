@@ -60,7 +60,7 @@ Then run the checks in the table at the top for the part you changed. Tests use 
 Run the server with a disposable data folder, and the desktop app or a browser against it:
 
 ```sh
-cd detector && uv run --no-sync aidetector --serve --port 8080 --data-dir /tmp/ai-detector-development
+cd detector && uv run --no-sync aidetector --serve --port 8070 --data-dir /tmp/ai-detector-development
 cd app && AIDETECTOR_SERVER=../detector/.venv/bin/aidetector AIDETECTOR_DATA_DIR=/tmp/ai-detector-development ./gradlew :composeApp:run
 ```
 

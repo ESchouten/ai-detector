@@ -26,7 +26,7 @@ Monitoring keeps running when you close the window: AI Detector stays in the tra
 
 ## Good to know
 
-- **Other devices.** A browser on the same network opens `http://aidetector.local/` or `http://<computer-IP>/`, and pairs once with the code under **Settings → Phones and computers**, which also shows the address. If another program on the computer already uses port 80, the server moves to `:8080`, or the next number up, and keeps it; on Ubuntu it always does. The connection is not encrypted, so use a network you trust.
+- **Other devices.** A browser on the same network opens `http://aidetector.local/` or `http://<computer-IP>/`, and pairs once with the code under **Settings → Phones and computers**, which also shows the address. If another program on the computer already uses port 80, the server moves to `:8070`, or the next number up, and keeps it; on Ubuntu it always does. The connection is not encrypted, so use a network you trust.
 - **Starting at sign-in.** AI Detector opens at sign-in, in the tray or menu bar; **Settings → This computer** turns that off.
 - **Updates.** On Mac and Windows, **Settings → This computer** looks for updates, and AI Detector also does so itself twice a day; Ubuntu updates it with the system's other software. A detector made from a preset gets newer models by itself.
 - **Your data.** Settings, models and recordings live outside the program, and uninstalling leaves them in place. Back up the whole folder:

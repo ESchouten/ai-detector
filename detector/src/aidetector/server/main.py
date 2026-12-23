@@ -1,8 +1,9 @@
 """`aidetector --serve`: the server on this computer's network.
 
 It takes the first port it can have: the one it moved to before, 80, then
-8080 to 8089, as another program or the rights of an ordinary user may keep it
-off a port. Other devices find it as aidetector.local. While it runs,
+8070 to 8079, as another program or the rights of an ordinary user may keep it
+off a port. Not 8080 to 8099: Agrigate, which often runs on the same computer,
+answers there. Other devices find it as aidetector.local. While it runs,
 server.json in the data folder tells the desktop app where it is.
 """
 
@@ -33,7 +34,7 @@ from aidetector.server.paths import Paths, data_directory
 
 logger = logging.getLogger(__name__)
 
-PORTS = (80, *range(8080, 8090))
+PORTS = (80, *range(8070, 8080))
 
 
 def bind(host: str, ports: list[int]) -> socket.socket:

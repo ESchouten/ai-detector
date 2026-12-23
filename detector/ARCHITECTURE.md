@@ -417,7 +417,7 @@ What runs the models is chosen in the inference adapters; the domain and applica
 
 | Module | Owns |
 | --- | --- |
-| [`main.py`](src/aidetector/server/main.py) | Listening: port 80, else the first free one from 8080 to 8089, kept in `app.json`; `server.json` while it runs; with `--attached`, `quit` on its input stops it. |
+| [`main.py`](src/aidetector/server/main.py) | Listening: port 80, else the first free one from 8070 to 8079 (Agrigate answers at 8080 and 8099), kept in `app.json`; `server.json` while it runs; with `--attached`, `quit` on its input stops it. |
 | [`app.py`](src/aidetector/server/app.py) | `Server`: one installation's parts, and what runs beside the requests: following newer presets, outage notices, camera relocation, the watch history. |
 | [`api/`](src/aidetector/server/api/) | The API under `/api/v1`, one module per part of the app, and the app for browsers at `/`. It answers in codes, never sentences: a `Problem` is `{"code", "params"}`, and the app words it. |
 | [`settings/`](src/aidetector/server/settings/) | `config.json`: the one form it is kept in, the changes people make as plain functions (`edits.py`), presets, the conversion of version 1.0, and going back to the last valid settings. |

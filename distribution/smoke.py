@@ -123,6 +123,9 @@ def smoke(command: list[str], app_web: Path | None = None) -> None:
                 process.stdin.close()
                 log.seek(0)
                 print(log.read())
+                for transcript in sorted((data / "logs").glob("*.log")):
+                    print(f"--- {transcript.name}")
+                    print(transcript.read_text(encoding="utf-8", errors="replace"))
 
 
 if __name__ == "__main__":

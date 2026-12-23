@@ -325,7 +325,7 @@ private fun Readers(kind: String) {
   val attempt = rememberAttempt()
   val chosen = readers.value ?: return
   Section(w("readers.title", "Reading ear numbers")) {
-    Text(w("readers.text", "On a camera close enough to read the numbers on ear tags, a {kind} gets its number as name by itself.", "kind" to kindName(kind).lowercase()),
+    Text(w("readers.text", "On a camera close enough to read the numbers on ear tags, a {kind} gets its number as name by itself.", "kind" to kindWord(kind)),
       color = MaterialTheme.colorScheme.onSurfaceVariant)
     cameras.forEach { camera ->
       Row(verticalAlignment = Alignment.CenterVertically) {

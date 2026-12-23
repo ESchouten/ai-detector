@@ -196,7 +196,7 @@ fun CameraForm(id: String?, saved: (String) -> Unit) {
       }
     }
     Button(onClick = { connect() }, enabled = !attempt.busy && (if (typed) connection.stream.isNotBlank() else connection.address.isNotBlank())) {
-      Text(if (attempt.busy) w("camera.connecting", "Connecting…") else w("camera.connect", "Connect"))
+      Text(if (attempt.busy) w("camera.connecting_now", "Connecting…") else w("camera.connect", "Connect"))
     }
     if (!typed) Text(w("camera.onvif_hint", "The camera must have ONVIF on; some call it Integration or Open Network Video."),
       style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

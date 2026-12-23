@@ -117,7 +117,7 @@ fun IdentitiesScreen(chosen: String?) {
       }
       if (overview.value?.named?.isEmpty() == true) item(span = { GridItemSpan(maxLineSpan) }) {
         Note(w("identities.none", "No one has a name yet. Open a camera and tap an outlined {kind} to give it one.",
-          "kind" to kindName(current).lowercase()))
+          "kind" to kindWord(current)))
       }
       items(named, key = { it.name }) { individual ->
         IndividualTile(individual, seen.value?.last?.get(individual.name)?.let { "${it.camera} · ${moment(it.seen)}" }) {

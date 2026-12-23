@@ -196,7 +196,7 @@ fun TelegramPairing(detectors: List<String>, cancel: () -> Unit, saved: () -> Un
             OutlinedButton(onClick = { attempt.run(false) { session.api.testTelegram(token.trim(), chat.id); tested = true } }) { Text(w("alerts.test", "Send a test")) }
           }
           if (tested) {
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(w("telegram.name", "Name, such as Erik's phone")) })
+            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(w("telegram.name", "Name, such as Barn phone")) })
             Button(onClick = {
               attempt.run {
                 val recipient = JsonObject(mapOf("name" to JsonPrimitive(name.trim()), "token" to JsonPrimitive(token.trim()), "chat" to JsonPrimitive(chat.id)))

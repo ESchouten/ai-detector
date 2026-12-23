@@ -76,6 +76,10 @@ fun kindName(kind: String): String = when (kind) {
   else -> kind.replaceFirstChar { it.uppercase() }
 }
 
+/** A kind's name inside a sentence: lower case, but for languages that write nouns with a capital. */
+@Composable
+fun kindWord(kind: String): String = kindName(kind).let { if (w.language == "de") it else it.lowercase() }
+
 @Composable
 fun kindPlural(kind: String): String = when (kind) {
   "cow" -> w("kind.cows", "Cows")

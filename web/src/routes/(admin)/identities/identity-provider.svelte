@@ -75,8 +75,8 @@
 		<h2 id="identity-providers" class="text-base font-semibold">Identity providers</h2>
 		<p class="text-sm leading-relaxed text-muted-foreground">
 			An identity provider knows who is at a place, such as a milking robot or a feeding station.
-			Connect one, then choose which camera sees each place and mark its exit or let it be found by
-			itself there. An individual that leaves the place then gets the name it gave, and pictures of
+			Connect one, then choose which camera sees each place and mark its exit or let it be found
+			automatically. An individual that leaves the place then gets the name it gave, and pictures of
 			it are saved under that name.
 		</p>
 	</div>
@@ -213,16 +213,13 @@
 							<div class="flex min-w-0 flex-col">
 								<p class="text-sm font-medium break-words">
 									{place.name}
-									<span class="font-normal text-muted-foreground">
-										{#if place.kind === 'milkingRobot'}Milking robot{:else if place.kind === 'feedingStation'}Feeding
-											station{:else if place.kind === 'gate'}Gate{/if}
-									</span>
+									<span class="font-normal text-muted-foreground">{place.kind}</span>
 								</p>
 								<!-- Two places can be one robot, read in two ways that need not agree. -->
 								{#if place.program}
 									<p class="text-sm text-muted-foreground">Read from {place.program}.</p>
 								{/if}
-								{#if !place.kind && !saved.problem}
+								{#if place.kind === null && !saved.problem}
 									<p class="text-sm text-muted-foreground">Agrigate no longer knows this place.</p>
 								{:else if !cameras.some(({ id }) => id in place.cameras)}
 									<p class="text-sm text-muted-foreground">
@@ -235,7 +232,7 @@
 										{#if marked}
 											{camera.name}: marked by you
 										{:else if exit}
-											{camera.name}: found by itself
+											{camera.name}: found automatically
 										{:else}
 											{camera.name}: looking, {plural(counted, ['# let-out', '# let-outs'])} so far
 										{/if}
@@ -253,13 +250,13 @@
 									{/if}
 								{/each}
 								<!-- What the place last said, so a person sees that it speaks. -->
-								{#if place.kind && !place.connected}
+								{#if place.kind !== null && !place.connected}
 									<p class="text-sm text-danger-foreground">Agrigate does not hear from it now.</p>
 								{:else if place.last}
 									<p class="text-sm text-muted-foreground">
 										Last identified {place.last.name}, {recentMoment(place.last.at)}
 									</p>
-								{:else if place.kind}
+								{:else if place.kind !== null}
 									<p class="text-sm text-muted-foreground">Has identified nobody yet.</p>
 								{/if}
 							</div>

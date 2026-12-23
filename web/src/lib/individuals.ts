@@ -128,7 +128,7 @@ export const removeIdentityInput = v.object({
 /** A place where an identity provider says who is, such as a milking robot or a feeding station. */
 export interface ProviderPlace {
 	name: string;
-	/** What the provider says the place is, such as `milkingRobot`; null for one it no longer knows, which can still be marked. */
+	/** What the provider calls such a place, such as Milking robot, or nothing; null for one it no longer knows, which can still be marked. */
 	kind: string | null;
 	/** The program through which the provider knows, where that is not the place itself; null when it is, or is not known. */
 	program: string | null;

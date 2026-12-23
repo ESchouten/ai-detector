@@ -212,8 +212,8 @@
 								Update automatically
 							</label>
 							<p class="text-sm text-muted-foreground">
-								When a newer model is published for this preset, this detector takes it by itself,
-								at start and once a day.
+								When a newer model is published for this preset, this detector takes it
+								automatically, at start and once a day.
 							</p>
 						</div>
 						<Switch

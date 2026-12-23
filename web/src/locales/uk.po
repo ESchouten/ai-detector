@@ -1993,8 +1993,8 @@ msgid "<0/>View logs"
 msgstr "<0/>Відкрити журнали"
 
 #: src/routes/(admin)/status/+page.svelte
-msgid "Monitoring keeps running when you close this page. If AI Detector opens when you log in, it resumes by itself — unless you paused it here."
-msgstr "Спостереження триває після закриття цієї сторінки. Якщо AI Detector відкривається під час входу в систему, спостереження відновиться саме, якщо тільки ви не призупинили його тут."
+msgid "Monitoring keeps running when you close this page. If AI Detector opens when you log in, it resumes automatically, unless you paused it here."
+msgstr "Спостереження триває після закриття цієї сторінки. Якщо AI Detector відкривається під час входу в систему, спостереження відновиться автоматично, якщо тільки ви не призупинили його тут."
 
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Connect your cameras"
@@ -2889,8 +2889,8 @@ msgid "Update automatically"
 msgstr "Оновлювати автоматично"
 
 #: src/lib/components/detector-editor.svelte
-msgid "When a newer model is published for this preset, this detector takes it by itself, at start and once a day."
-msgstr "Коли для цього шаблону виходить новіша модель, детектор сам переходить на неї — під час запуску й раз на день."
+msgid "When a newer model is published for this preset, this detector takes it automatically, at start and once a day."
+msgstr "Коли для цього шаблону виходить новіша модель, детектор автоматично переходить на неї — під час запуску й раз на день."
 
 #: src/lib/server/runtime-status.ts
 msgid "A recording could not be saved. Check free disk space and the storage folder."
@@ -3146,8 +3146,8 @@ msgid "Tip: give your cameras a fixed address in your router (a DHCP reservation
 msgstr "Порада: задайте камерам постійну адресу в роутері (резервування DHCP), щоб адреса не змінювалася."
 
 #: src/lib/components/camera-settings.svelte
-msgid "Tip: give this camera a fixed address in your router (a DHCP reservation). When its address changes anyway, AI Detector looks for it on the network by itself."
-msgstr "Порада: задайте цій камері постійну адресу в роутері (резервування DHCP). Якщо адреса все ж зміниться, AI Detector сам знайде її в мережі."
+msgid "Tip: give this camera a fixed address in your router (a DHCP reservation). When its address changes anyway, AI Detector looks for it on the network automatically."
+msgstr "Порада: задайте цій камері постійну адресу в роутері (резервування DHCP). Якщо адреса все ж зміниться, AI Detector автоматично знайде її в мережі."
 
 #: src/lib/server/ntfy.ts
 msgid "Could not reach ntfy. Check the internet connection of this computer."
@@ -3515,15 +3515,15 @@ msgstr "Agrigate"
 msgid "Not connected."
 msgstr "Не підключено."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/server/providers/agrigate.ts
 msgid "Milking robot"
 msgstr "Доїльний робот"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/server/providers/agrigate.ts
 msgid "Feeding station"
 msgstr "Кормова станція"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/server/providers/agrigate.ts
 msgid "Gate"
 msgstr "Ворота"
 
@@ -3610,8 +3610,8 @@ msgid "Followed on {0}"
 msgstr "Відстежуються на {0}"
 
 #: src/routes/(admin)/identities/kind-identities.svelte
-msgid "On. Newer settings of this preset are taken by themselves."
-msgstr "Увімкнено. Новіші налаштування цього шаблону застосовуються самі."
+msgid "On. Newer settings of this preset are taken automatically."
+msgstr "Увімкнено. Новіші налаштування цього шаблону застосовуються автоматично."
 
 #: src/routes/(admin)/detectors/+page.svelte
 msgid "<0/> Follows individuals for identities"
@@ -3658,8 +3658,8 @@ msgid "This detector follows individuals for identities. Its preset and cameras 
 msgstr "Цей детектор відстежує особин для розпізнавання. Його шаблон і камери вибираються в розділі Особини."
 
 #: src/routes/(admin)/identities/setup/+page.svelte
-msgid "When this preset gets newer settings, such as a newer model, identities take them by themselves, at start and once a day."
-msgstr "Коли цей шаблон отримує новіші налаштування, наприклад новішу модель, розпізнавання особин саме переходить на них — під час запуску й раз на день."
+msgid "When this preset gets newer settings, such as a newer model, identities take them automatically, at start and once a day."
+msgstr "Коли цей шаблон отримує новіші налаштування, наприклад новішу модель, розпізнавання особин автоматично переходить на них — під час запуску й раз на день."
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On. Newer settings of this preset are not taken."
@@ -3689,7 +3689,7 @@ msgstr "Позначити цю точку"
 
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "Find it by itself"
+msgid "Find automatically"
 msgstr "Знайти автоматично"
 
 #: src/routes/(admin)/identities/named-identities.svelte
@@ -3878,7 +3878,7 @@ msgid "Not on this camera"
 msgstr "Не на цій камері"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
-msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one, then choose which camera sees each place and mark its exit or let it be found by itself there. An individual that leaves the place then gets the name it gave, and pictures of it are saved under that name."
+msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one, then choose which camera sees each place and mark its exit or let it be found automatically. An individual that leaves the place then gets the name it gave, and pictures of it are saved under that name."
 msgstr "Джерело імен знає, хто перебуває в певному місці, наприклад у доїльному роботі чи на кормовій станції. Підключіть його, виберіть, яка камера бачить кожне місце, і позначте його вихід або дозвольте знайти його там автоматично. Особина, яка залишає місце, отримує надане ним ім’я, а її знімки зберігаються під цим ім’ям."
 
 #: src/routes/(admin)/identities/identity-provider.svelte
@@ -3892,7 +3892,7 @@ msgstr "{0}: позначено вами"
 
 #. 0: camera.name
 #: src/routes/(admin)/identities/identity-provider.svelte
-msgid "{0}: found by itself"
+msgid "{0}: found automatically"
 msgstr "{0}: знайдено автоматично"
 
 #. 0: camera.name; 1: plural(counted, ['# let-out', '# let-outs'])
@@ -3902,12 +3902,12 @@ msgstr "{0}: пошук, поки {1}"
 
 #. 0: place.name
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "{0} is not used on this camera yet. Tap where an individual comes out of it, just outside its gate, or let it be found by itself on this camera."
+msgid "{0} is not used on this camera yet. Tap where an individual comes out of it, just outside its gate, or let it be found automatically on this camera."
 msgstr "{0} ще не використовується на цій камері. Торкніться місця, де виходить особина, одразу за воротами, або дозвольте знайти його автоматично на цій камері."
 
 #. 0: place.name
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "This point was found by itself, from where the individuals {0} let out were first seen."
+msgid "This point was found automatically, from where the individuals {0} let out were first seen."
 msgstr "Цю точку було знайдено автоматично за місцем, де вперше з’являлися особини, випущені з {0}."
 
 #: src/routes/(admin)/identities/kind-identities.svelte
@@ -4352,3 +4352,7 @@ msgstr "Імен поки немає."
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "No names yet. <0/>"
 msgstr "Імен поки немає. <0/>"
+
+#: src/lib/server/nvidia-runtime.ts
+msgid "Removing NVIDIA packages of an earlier version…"
+msgstr "Видалення пакетів NVIDIA попередньої версії…"

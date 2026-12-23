@@ -142,8 +142,8 @@
 								Update automatically
 							</label>
 							<p class="text-sm text-muted-foreground">
-								When this preset gets newer settings, such as a newer model, identities take them by
-								themselves, at start and once a day.
+								When this preset gets newer settings, such as a newer model, identities take them
+								automatically, at start and once a day.
 							</p>
 						</div>
 						<Switch id="identity-auto-update" bind:checked={autoUpdate} disabled={saving.pending} />

@@ -90,12 +90,12 @@ test('Agrigate tells of its places, what happens there, and its herd', async (t)
 	assert.deepEqual(await provider.places(), [
 		{
 			name: 'Robot 2',
-			kind: 'milkingRobot',
+			kind: 'Milking robot',
 			program: 'T4C / Horizon',
 			connected: true,
 			last: { name: '73', at: Date.parse(at) }
 		},
-		{ name: 'Robot 3', kind: 'milkingRobot', program: null, connected: false, last: null }
+		{ name: 'Robot 3', kind: 'Milking robot', program: null, connected: false, last: null }
 	]);
 	assert.deepEqual(await provider.happened(signal), [
 		{ at, place: 'Robot 2', what: 'identified', individual: '73' },

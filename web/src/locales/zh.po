@@ -1993,7 +1993,7 @@ msgid "<0/>View logs"
 msgstr "<0/>查看日志"
 
 #: src/routes/(admin)/status/+page.svelte
-msgid "Monitoring keeps running when you close this page. If AI Detector opens when you log in, it resumes by itself — unless you paused it here."
+msgid "Monitoring keeps running when you close this page. If AI Detector opens when you log in, it resumes automatically, unless you paused it here."
 msgstr "关闭此页面后监控仍会继续运行。如果 AI Detector 在你登录时自动打开，监控会自动恢复，除非你在这里暂停了它。"
 
 #: src/routes/(admin)/setup/+page.svelte
@@ -2859,7 +2859,7 @@ msgid "Update automatically"
 msgstr "自动更新"
 
 #: src/lib/components/detector-editor.svelte
-msgid "When a newer model is published for this preset, this detector takes it by itself, at start and once a day."
+msgid "When a newer model is published for this preset, this detector takes it automatically, at start and once a day."
 msgstr "当此预设发布新模型时，此检测器会在启动时以及每天一次自动采用新模型。"
 
 #: src/lib/server/runtime-status.ts
@@ -3113,7 +3113,7 @@ msgid "Tip: give your cameras a fixed address in your router (a DHCP reservation
 msgstr "提示：在路由器中为摄像头设置固定地址（DHCP 保留），以便它们保持地址不变。"
 
 #: src/lib/components/camera-settings.svelte
-msgid "Tip: give this camera a fixed address in your router (a DHCP reservation). When its address changes anyway, AI Detector looks for it on the network by itself."
+msgid "Tip: give this camera a fixed address in your router (a DHCP reservation). When its address changes anyway, AI Detector looks for it on the network automatically."
 msgstr "提示：在路由器中为此摄像头设置固定地址（DHCP 保留）。即使地址仍然发生变化，AI Detector 也会自动在网络中找到它。"
 
 #: src/lib/server/ntfy.ts
@@ -3473,15 +3473,15 @@ msgstr "Agrigate"
 msgid "Not connected."
 msgstr "未连接。"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/server/providers/agrigate.ts
 msgid "Milking robot"
 msgstr "挤奶机器人"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/server/providers/agrigate.ts
 msgid "Feeding station"
 msgstr "饲喂站"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/server/providers/agrigate.ts
 msgid "Gate"
 msgstr "通道门"
 
@@ -3568,7 +3568,7 @@ msgid "Followed on {0}"
 msgstr "跟踪的摄像头：{0}"
 
 #: src/routes/(admin)/identities/kind-identities.svelte
-msgid "On. Newer settings of this preset are taken by themselves."
+msgid "On. Newer settings of this preset are taken automatically."
 msgstr "已开启。此预设的更新设置会自动采用。"
 
 #: src/routes/(admin)/detectors/+page.svelte
@@ -3616,7 +3616,7 @@ msgid "This detector follows individuals for identities. Its preset and cameras 
 msgstr "此检测器为身份功能跟踪个体。它的预设和摄像头在“身份”中选择。"
 
 #: src/routes/(admin)/identities/setup/+page.svelte
-msgid "When this preset gets newer settings, such as a newer model, identities take them by themselves, at start and once a day."
+msgid "When this preset gets newer settings, such as a newer model, identities take them automatically, at start and once a day."
 msgstr "当此预设有更新的设置（例如新模型）时，身份功能会在启动时以及每天一次自动采用。"
 
 #: src/routes/(admin)/identities/kind-identities.svelte
@@ -3647,7 +3647,7 @@ msgstr "标记这个点"
 
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "Find it by itself"
+msgid "Find automatically"
 msgstr "自动查找"
 
 #: src/routes/(admin)/identities/named-identities.svelte
@@ -3827,7 +3827,7 @@ msgid "Not on this camera"
 msgstr "不在此摄像头上"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
-msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one, then choose which camera sees each place and mark its exit or let it be found by itself there. An individual that leaves the place then gets the name it gave, and pictures of it are saved under that name."
+msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one, then choose which camera sees each place and mark its exit or let it be found automatically. An individual that leaves the place then gets the name it gave, and pictures of it are saved under that name."
 msgstr "身份提供方知道谁在某个地点，例如挤奶机器人或饲喂站。连接一个身份提供方，然后选择哪个摄像头能看到每个地点，并标出其出口或让系统在该摄像头上自动找到。离开该地点的个体会得到该地点给它的名字，它的照片也会保存在这个名字下。"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
@@ -3841,7 +3841,7 @@ msgstr "{0}：已由您标出"
 
 #. 0: camera.name
 #: src/routes/(admin)/identities/identity-provider.svelte
-msgid "{0}: found by itself"
+msgid "{0}: found automatically"
 msgstr "{0}：已自动找到"
 
 #. 0: camera.name; 1: plural(counted, ['# let-out', '# let-outs'])
@@ -3851,12 +3851,12 @@ msgstr "{0}：正在查找，目前已计 {1}"
 
 #. 0: place.name
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "{0} is not used on this camera yet. Tap where an individual comes out of it, just outside its gate, or let it be found by itself on this camera."
+msgid "{0} is not used on this camera yet. Tap where an individual comes out of it, just outside its gate, or let it be found automatically on this camera."
 msgstr "{0} 尚未在此摄像头上使用。点按个体从这里出来的位置（就在门外），或让系统在此摄像头上自动找到。"
 
 #. 0: place.name
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "This point was found by itself, from where the individuals {0} let out were first seen."
+msgid "This point was found automatically, from where the individuals {0} let out were first seen."
 msgstr "此点是根据首次看到由 {0} 放出的个体的位置自动找到的。"
 
 #: src/routes/(admin)/identities/kind-identities.svelte
@@ -4296,3 +4296,7 @@ msgstr "还没有名称。"
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "No names yet. <0/>"
 msgstr "还没有名称。 <0/>"
+
+#: src/lib/server/nvidia-runtime.ts
+msgid "Removing NVIDIA packages of an earlier version…"
+msgstr "正在移除旧版本的 NVIDIA 软件包…"

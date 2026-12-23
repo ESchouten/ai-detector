@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { wordsFor, wordsForAll } from '../src/lib/kinds.ts';
 import { LOCALES, type Locale } from '../src/lib/locales.ts';
 import { kindFromFile } from '../src/lib/server/configuration/preset-files.ts';
-import { kindOfPreset, knownKinds, knownTasks, rememberKinds } from '../src/lib/server/kinds.ts';
+import { aboutPreset, knownKinds, knownTasks, rememberKinds } from '../src/lib/server/kinds.ts';
 import { messageWords } from '../src/lib/server/message-words.ts';
 import { runInLanguage } from '../src/lib/server/request-language.ts';
 import { settings } from './support/configuration.ts';
@@ -12,10 +12,12 @@ import { kinds } from './support/kinds.ts';
 const [cow] = kinds;
 
 test('a preset is about the kind that names it, in each of its modes', () => {
-	assert.equal(kindOfPreset('cow-catcher'), 'cow');
-	assert.equal(kindOfPreset('calving-catcher.low-power'), 'cow');
-	assert.equal(kindOfPreset('cow-catcher-yard'), undefined);
-	assert.equal(kindOfPreset('general'), undefined);
+	const heat = { kind: 'cow', facts: ['fertility', 'inseminated', 'calved'] };
+	const calving = { kind: 'cow', facts: ['expected_calving', 'lactation'] };
+	assert.deepEqual(aboutPreset('cow-catcher'), heat);
+	assert.deepEqual(aboutPreset('calving-catcher.low-power'), calving);
+	assert.equal(aboutPreset('cow-catcher-yard'), undefined);
+	assert.equal(aboutPreset('general'), undefined);
 });
 
 test('sentences take in the word of a kind, and do without one that is not known', () => {

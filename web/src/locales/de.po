@@ -4320,3 +4320,23 @@ msgstr "Noch keine Namen. <0/>"
 #: src/lib/server/nvidia-runtime.ts
 msgid "Removing NVIDIA packages of an earlier version…"
 msgstr "NVIDIA-Pakete einer früheren Version werden entfernt…"
+
+#. 0: daysAgo(daysSinceInsemination)
+#: src/lib/server/providers/agrigate.ts
+msgid "Inseminated {0}"
+msgstr "Besamt {0}"
+
+#. 0: daysAgo(daysInMilk)
+#: src/lib/server/providers/agrigate.ts
+msgid "Calved {0}"
+msgstr "Gekalbt {0}"
+
+#. 0: calendarDate(expectedCalving)
+#: src/lib/server/providers/agrigate.ts
+msgid "Expected to calve on {0}"
+msgstr "Voraussichtliche Kalbung: {0}"
+
+#. 0: amount(lactation)
+#: src/lib/server/providers/agrigate.ts
+msgid "Lactation {0}"
+msgstr "Laktation {0}"

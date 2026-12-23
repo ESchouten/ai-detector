@@ -4,7 +4,7 @@ import * as v from 'valibot';
 import { normalizeConfig, normalizeDetector } from '../../configuration.ts';
 import type { DetectorPreset, IdentityPreset, PresetInfo } from '../../schema.ts';
 import { UserError } from '../../user-error.ts';
-import { kindOfPreset, type KindPreset } from '../kinds.ts';
+import { aboutPreset, type KindPreset } from '../kinds.ts';
 
 /** A file name as people read it: `cow-catcher` is Cow Catcher, `low-power` is Low Power. */
 export function readableName(id: string): string {
@@ -109,7 +109,7 @@ const words = v.object({
 	tasks: v.record(v.string(), v.string())
 });
 const kindShape = v.object({
-	presets: v.array(v.string()),
+	presets: v.record(v.string(), v.array(v.string())),
 	words: v.objectWithRest({ en: words }, words)
 });
 
@@ -132,13 +132,13 @@ function fromFile<T>(file: string, input: unknown, settings: (input: unknown) =>
 }
 
 /**
- * A preset that does not say which kind of individual it is about gets that from the kind: the
- * published presets are also read by version 1.0, which refuses what it does not know.
+ * A preset that does not say which kind of individual it is about, or what its alerts tell of one,
+ * gets that from the kind: the published presets are also read by version 1.0, which refuses what
+ * it does not know.
  */
 export function presetFromFile(file: string, input: unknown): DetectorPreset {
 	const { detector, ...preset } = fromFile(file, input, presetSettings);
-	const kind = detector.kind ?? kindOfPreset(preset.id);
-	return { ...preset, detector: { ...detector, ...(kind && { kind }) } };
+	return { ...preset, detector: { ...aboutPreset(preset.id), ...detector } };
 }
 export const identityFromFile = (file: string, input: unknown): IdentityPreset =>
 	fromFile(file, input, identitySettings);

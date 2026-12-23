@@ -134,7 +134,7 @@ def build_destinations(
         destinations.append(
             Destination(
                 f"telegram-{index + 1}",
-                TelegramExporter(settings, recipient, media, wording),
+                TelegramExporter(settings, recipient, media, wording, detector.facts),
                 ExportPolicy(settings.confidence, settings.export_rejected),
             )
         )

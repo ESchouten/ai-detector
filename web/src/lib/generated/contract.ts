@@ -691,6 +691,13 @@ export interface KnownIndividual {
 	 * Numbers it carries of which only the end is large enough to read.
 	 */
 	long_numbers: string[];
+	/**
+	 * What messages can tell of it, by the ID that the `facts` of a detector
+	 * have, in the language of the application.
+	 */
+	facts: {
+		[k: string]: string;
+	};
 }
 /**
  * To the detector: how its messages to people say something, in the

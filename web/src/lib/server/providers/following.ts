@@ -1,6 +1,7 @@
 import timers from 'node:timers/promises';
 import type { Contract } from '../../generated/contract.ts';
 import type { Config } from '../../schema.ts';
+import { currentLanguage, installationLanguage, runInLanguage } from '../request-language.ts';
 import { connected } from './index.ts';
 import { Unanswered } from './provider.ts';
 
@@ -31,7 +32,10 @@ export function followProviders(
 			return 0;
 		});
 		void repeat(name, 'who there are', async () => {
-			tell({ type: 'known', ...from, individuals: await provider.individuals(signal) });
+			// Whoever started monitoring may read another language than the messages are in.
+			const language = installationLanguage() ?? currentLanguage();
+			const individuals = await runInLanguage({ language }, () => provider.individuals(signal));
+			tell({ type: 'known', ...from, individuals });
 			return KNOWN_FOR;
 		});
 	}

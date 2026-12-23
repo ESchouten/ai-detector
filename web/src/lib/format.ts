@@ -103,6 +103,11 @@ export function amount(value: number, unit?: string): string {
 	return new Intl.NumberFormat(language(), style || undefined).format(value);
 }
 
+/** 21 days ago, yesterday or today. */
+export function daysAgo(days: number): string {
+	return new Intl.RelativeTimeFormat(language(), { numeric: 'auto' }).format(-days, 'day');
+}
+
 export function percent(fraction: number): string {
 	return `${Math.round(fraction * 100)}%`;
 }

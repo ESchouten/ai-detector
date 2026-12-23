@@ -23,7 +23,10 @@ export interface Provider {
 	 * knows. It may wait for something to happen.
 	 */
 	happened(signal: AbortSignal): Promise<PlaceEvent[]>;
-	/** Everyone it knows, with what each can be recognised by on itself. */
+	/**
+	 * Everyone it knows, with what each can be recognised by on itself and what alerts can tell of
+	 * it, in the language to write in now.
+	 */
 	individuals(signal: AbortSignal): Promise<KnownIndividual[]>;
 	/** What it knows of the one with this name, in the language to write in now, in order. */
 	facts(name: string): Promise<Fact[]>;

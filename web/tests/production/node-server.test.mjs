@@ -698,7 +698,7 @@ test(
 			const answer = {
 				'/config/kind': listing('goat.json'),
 				'/goat.json': {
-					presets: ['workshop'],
+					presets: { workshop: [] },
 					words: { en: { one: 'goat', many: 'goats', tasks: { workshop: 'A goat escapes' } } }
 				},
 				'/config/detector': listing('workshop.json'),

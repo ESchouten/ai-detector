@@ -10,8 +10,8 @@ interface Words extends KindWords {
 export interface KindPreset {
 	id: string;
 	name: string;
-	/** The detector presets that are about them, by ID. */
-	presets: string[];
+	/** The detector presets that are about them, by ID, each with the facts that its alerts tell. */
+	presets: Record<string, string[]>;
 	/** Per language; one that is not here gets the English ones. */
 	words: { en: Words; [language: string]: Words };
 }
@@ -45,9 +45,12 @@ export function knownTasks(): { preset: string; name: string }[] {
 	);
 }
 
-/** The kind that a detector preset is about, also in one of its modes; none for a general one. */
-export function kindOfPreset(preset: string): string | undefined {
-	return presets.find((kind) =>
-		kind.presets.some((id) => preset === id || preset.startsWith(`${id}.`))
-	)?.id;
+/**
+ * The kind that a detector preset is about, also in one of its modes, and what its alerts tell of
+ * one that is recognised; nothing for a general preset.
+ */
+export function aboutPreset(preset: string): { kind: string; facts: string[] } | undefined {
+	for (const { id: kind, presets: own } of presets)
+		for (const [id, facts] of Object.entries(own))
+			if (preset === id || preset.startsWith(`${id}.`)) return { kind, facts };
 }

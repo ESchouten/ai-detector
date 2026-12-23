@@ -300,6 +300,29 @@ def test_a_number_that_moves_to_a_lost_neighbour_takes_her_name(tmp_path):
     assert [before.name, after.name] == ["412", "233"]
 
 
+def test_a_lost_neighbours_number_that_comes_back_is_on_the_first(tmp_path):
+    register = register_of(tmp_path)
+    herd(register)
+    identifier = TrackIdentifier(register)
+    watch(identifier, 8, [(1, "412", PLACES[0]), (2, "233", PLACES[1])])
+    watch(identifier, range(8, 16), [(1, "233", PLACES[1])])
+    watch(identifier, range(16, 19), [(1, "233", PLACES[1]), (2, "412", PLACES[0])])
+    assert [called(identifier, 1), called(identifier, 2)] == ["233", "412"]
+
+
+def test_a_number_can_move_again(tmp_path):
+    register = register_of(tmp_path)
+    herd(register)
+    identifier = TrackIdentifier(register)
+    cows = [(1, "412", PLACES[0]), (2, "233", PLACES[1]), (3, "87", PLACES[2])]
+    watch(identifier, 8, cows)
+    # Her neighbours are lost one after the other, and it goes to each.
+    watch(identifier, range(8, 20), [(1, "233", PLACES[1])])
+    assert called(identifier, 1) == "233"
+    watch(identifier, range(20, 32), [(1, "87", PLACES[2])])
+    assert called(identifier, 1) == "87"
+
+
 def test_two_numbers_that_change_places_change_names(tmp_path):
     register = register_of(tmp_path)
     herd(register)

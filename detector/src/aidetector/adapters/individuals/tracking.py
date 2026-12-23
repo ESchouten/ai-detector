@@ -354,9 +354,16 @@ class TrackIdentifier:
         with self._lock:
             if track.infrared not in (None, seen.infrared):
                 return
+            same = [
+                one
+                for one in track.someone.tracks
+                if one.camera == track.camera and one.infrared == seen.infrared
+            ]
+            looks = [each for one in same for each in one.looks]
             others = {
                 other: nearest([other.sighting.vectors], look)
-                for other in track.beside
+                for one in same
+                for other in one.beside
                 if other.sighting is not None
                 and other.sighting.whole
                 and other.infrared == seen.infrared
@@ -365,12 +372,11 @@ class TrackIdentifier:
                     or other.someone.name != track.someone.name
                 )
             }
-            if track.looks and others:
-                likest = max(others, key=others.__getitem__)
-                if others[likest] > nearest(track.looks, look):
-                    if whole:
-                        self._doubt(track, likest, seen)
-                    return
+            likest = max(others, key=others.__getitem__, default=None)
+            if looks and likest and others[likest] > nearest(looks, look):
+                if whole:
+                    self._doubt(track, likest, seen)
+                return
             track.strange.clear()
             track.infrared = seen.infrared
             if whole:
@@ -384,7 +390,7 @@ class TrackIdentifier:
         """Take in that a track looks like a neighbour. That says little while
         the neighbour is in the picture and looks like itself: the two may lie
         side by side. Otherwise the tracker's number is on the neighbour now,
-        and the neighbour's, when it is still seen, on this one."""
+        and the neighbour's on this one, if it is still seen or soon again."""
         numbered = self._cameras[track.camera].numbered
         if any(
             one.camera == track.camera and one.last >= seen.moment and not one.strange
@@ -400,16 +406,17 @@ class TrackIdentifier:
             camera_id(track.camera),
             other.number,
         )
-        self._move(track, other)
-        if numbered.get(other.number) is other and other.last >= seen.moment:
-            self._move(other, track)
+        self._move(track, other, seen.moment)
+        if numbered.get(other.number) is other:
+            self._move(other, track, seen.moment)
 
-    def _move(self, track: Track, other: Track) -> None:
+    def _move(self, track: Track, other: Track, now: datetime) -> None:
         """Follow a track's number as a new track of another's individual,
         with the looks that showed it as its first pictures."""
         camera = self._cameras[track.camera]
-        new = Track(track.camera, track.number, track.label, track.strange[0].moment)
-        new.last, new.where, new.visit = track.last, track.where, other.visit
+        since = min((seen.moment for seen in track.strange), default=now)
+        new = Track(track.camera, track.number, track.label, since)
+        new.last, new.visit = now, other.visit
         for seen in track.strange:
             new.pictures.keep(seen)
         camera.numbered[track.number] = new

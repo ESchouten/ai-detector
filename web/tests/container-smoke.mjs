@@ -3,16 +3,22 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 
-const deadline = setTimeout(() => {
-	console.error('Container startup or shutdown exceeded 30 seconds');
-	process.exit(1);
-}, 30000);
-
 // The detector the web application starts and supervises in this image, and the FFmpeg with it.
 const detector = process.env.AIDETECTOR_EXECUTABLE;
 execFileSync(detector, ['--version'], { stdio: 'inherit', timeout: 60000 });
 const ffmpeg = JSON.parse(execFileSync(detector, ['--ffmpeg'], { timeout: 60000 }));
 execFileSync(ffmpeg, ['-version'], { stdio: 'inherit', timeout: 10000 });
+// Everything that watching needs can be loaded.
+execFileSync('python3', ['-c', 'import cv2, torch, ultralytics, aidetector.bootstrap'], {
+	stdio: 'inherit',
+	timeout: 60000
+});
+
+const deadline = setTimeout(() => {
+	console.error('Container startup or shutdown exceeded 30 seconds');
+	process.exit(1);
+}, 30000);
+
 process.env.PORT = '0';
 await import('/app/node-server.mjs');
 const { server } = await import('/app/build/index.js');

@@ -455,7 +455,7 @@ msgstr "Deze opname is niet meer beschikbaar in AI Detector."
 
 #: src/lib/server/cameras/connection.ts
 msgid "The camera software is missing. Repair or reinstall AI Detector and try again."
-msgstr "De camerasoftware ontbreekt. Herstel AI Detector of installeer het opnieuw en probeer het dan nog eens."
+msgstr "De camerasoftware ontbreekt. Herstel AI Detector of installeer het opnieuw en probeer het daarna nogmaals."
 
 #: src/routes/recovery/+page.server.ts
 msgid "The saved settings could not be restored. Download diagnostics for help."
@@ -934,15 +934,15 @@ msgstr "Nog een verbinding toevoegen"
 
 #: src/lib/components/detector-verification.svelte
 msgid "Let AI look at each clip before an alert is sent, to filter out false alarms. The preset supplies the question."
-msgstr "Laat AI elke clip bekijken voordat er een melding wordt verstuurd, om valse alarmen eruit te halen. De voorinstelling levert de vraag."
+msgstr "Laat AI elke clip bekijken voordat er een melding wordt verstuurd, om valse alarmen te filteren. De vraag daarvoor staat in de voorinstelling."
 
 #: src/lib/components/camera-settings.svelte
 msgid "Choose from the list instead"
-msgstr "Toch uit de lijst kiezen"
+msgstr "Uit de lijst kiezen"
 
 #: src/lib/components/camera-selection.svelte
 msgid "Which cameras should it watch?"
-msgstr "Welke camera’s moet hij bewaken?"
+msgstr "Welke camera’s moet de detector bewaken?"
 
 #: src/lib/components/camera-selection.svelte
 msgid "A camera can be watched by several detectors."
@@ -1277,7 +1277,7 @@ msgstr "Uitzetten"
 
 #: src/lib/components/json-editor.svelte
 msgid "The editor could not load. Reload this page to try again."
-msgstr "De editor kon niet worden geladen. Laad deze pagina opnieuw om het nog eens te proberen."
+msgstr "De editor kon niet worden geladen. Vernieuw deze pagina om het opnieuw te proberen."
 
 #: src/lib/components/json-editor.svelte
 msgid "Editor unavailable"
@@ -1993,8 +1993,8 @@ msgid "<0/>View logs"
 msgstr "<0/>Logboek bekijken"
 
 #: src/routes/(admin)/status/+page.svelte
-msgid "Monitoring keeps running when you close this page. If AI Detector opens when you log in, it resumes by itself — unless you paused it here."
-msgstr "De bewaking blijft lopen wanneer je deze pagina sluit. Als AI Detector opent wanneer je inlogt, gaat de bewaking vanzelf verder — tenzij je haar hier hebt gepauzeerd."
+msgid "Monitoring keeps running when you close this page. If AI Detector opens when you log in, it resumes automatically, unless you paused it here."
+msgstr "De bewaking blijft lopen wanneer je deze pagina sluit. Als AI Detector opent wanneer je inlogt, gaat de bewaking automatisch verder, tenzij je die hier hebt gepauzeerd."
 
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Connect your cameras"
@@ -2215,7 +2215,7 @@ msgstr "<0/>Nieuwste"
 
 #: src/routes/(admin)/validator/+page.svelte
 msgid "An AI model looks at each clip before an alert is sent and filters out false alarms. Your presets supply the question it answers."
-msgstr "Een AI-model bekijkt elke clip voordat er een melding wordt verstuurd en haalt valse alarmen eruit. Je voorinstellingen leveren de vraag die het beantwoordt."
+msgstr "Een AI-model bekijkt elke clip voordat er een melding wordt verstuurd en filtert valse alarmen. De vraag daarvoor staat in je voorinstellingen."
 
 #: src/routes/(admin)/validator/+page.svelte
 msgid "<0/>Add connection"
@@ -2228,7 +2228,7 @@ msgstr "Controleert {0}"
 
 #: src/routes/(admin)/validator/+page.svelte
 msgid "Optional. Without it, every detection is recorded and alerted as it is."
-msgstr "Optioneel. Zonder AI-controle wordt elke detectie zonder meer opgenomen en gemeld."
+msgstr "Optioneel. Zonder AI-controle wordt elke detectie direct opgenomen en gemeld."
 
 #: src/routes/(admin)/validator/+page.svelte
 msgid "Connect Google Gemini"
@@ -2574,7 +2574,7 @@ msgstr "Gebruik een interval van hoogstens één dag."
 
 #: src/lib/navigation.ts
 msgid "Let AI double-check detections before an alert is sent."
-msgstr "Laat AI detecties nog eens controleren voordat er een melding wordt verstuurd."
+msgstr "Laat AI detecties controleren voordat er een melding wordt verstuurd."
 
 #: src/lib/navigation.ts
 msgid "Phones and computers that can open this dashboard."
@@ -2714,7 +2714,7 @@ msgstr "Het instellingenbestand {0} is beschadigd en kan niet worden gelezen."
 
 #: src/lib/components/detector-editor.svelte
 msgid "This detector uses its own settings and does not get new models automatically. Choosing a preset replaces them."
-msgstr "Deze detector gebruikt eigen instellingen en krijgt nieuwe modellen niet vanzelf. Als je een voorinstelling kiest, worden die vervangen."
+msgstr "Deze detector gebruikt eigen instellingen en krijgt nieuwe modellen niet automatisch. Als je een voorinstelling kiest, worden die vervangen."
 
 #: src/lib/components/home-screen-hint.svelte
 msgid "Not now"
@@ -2789,7 +2789,7 @@ msgstr "Deze opname verwijderen?"
 
 #: src/lib/components/recording-viewer.svelte
 msgid "Its pictures and video are removed from this computer and cannot be brought back."
-msgstr "De foto’s en de video worden van deze computer verwijderd en zijn niet terug te halen."
+msgstr "De foto’s en de video worden van deze computer verwijderd en kunnen niet worden hersteld."
 
 #: src/routes/(admin)/settings/+page.svelte
 msgid "Home screen shortcut"
@@ -2821,7 +2821,7 @@ msgstr "Bewaakt"
 
 #: src/routes/(admin)/streams/camera-history.svelte
 msgid "AI Detector was not running"
-msgstr "AI Detector stond niet aan"
+msgstr "AI Detector was niet actief"
 
 #. 0: minutes
 #: src/routes/(admin)/streams/camera-history.svelte
@@ -2869,8 +2869,8 @@ msgid "Update automatically"
 msgstr "Automatisch bijwerken"
 
 #: src/lib/components/detector-editor.svelte
-msgid "When a newer model is published for this preset, this detector takes it by itself, at start and once a day."
-msgstr "Komt er voor deze voorinstelling een nieuwer model uit, dan neemt deze detector dat vanzelf over, bij het starten en één keer per dag."
+msgid "When a newer model is published for this preset, this detector takes it automatically, at start and once a day."
+msgstr "Komt er voor deze voorinstelling een nieuwer model uit, dan neemt deze detector het automatisch over, bij het starten en één keer per dag."
 
 #: src/lib/server/runtime-status.ts
 msgid "A recording could not be saved. Check free disk space and the storage folder."
@@ -3112,7 +3112,7 @@ msgstr "De foto’s ervan zijn verwijderd. Wacht tot het kader het opnieuw toont
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Tap one in the picture to say who it is. It can be named a few seconds after it appears."
-msgstr "Tik er een aan in het beeld om te zeggen wie het is. Een paar seconden nadat het in beeld komt, kan het een naam krijgen."
+msgstr "Tik een individu aan in het beeld om aan te geven wie het is. Dat kan een paar seconden nadat het in beeld komt."
 
 #. 0: camera.name; 1: host
 #: src/lib/server/cameras/relocation.ts
@@ -3124,8 +3124,8 @@ msgid "Tip: give your cameras a fixed address in your router (a DHCP reservation
 msgstr "Tip: geef je camera’s een vast adres in je router (een DHCP-reservering), zodat ze hun adres houden."
 
 #: src/lib/components/camera-settings.svelte
-msgid "Tip: give this camera a fixed address in your router (a DHCP reservation). When its address changes anyway, AI Detector looks for it on the network by itself."
-msgstr "Tip: geef deze camera een vast adres in je router (een DHCP-reservering). Verandert het adres toch, dan zoekt AI Detector de camera zelf op het netwerk."
+msgid "Tip: give this camera a fixed address in your router (a DHCP reservation). When its address changes anyway, AI Detector looks for it on the network automatically."
+msgstr "Tip: geef deze camera een vast adres in je router (een DHCP-reservering). Verandert het adres toch, dan zoekt AI Detector de camera automatisch op het netwerk."
 
 #: src/lib/server/ntfy.ts
 msgid "Could not reach ntfy. Check the internet connection of this computer."
@@ -3164,7 +3164,7 @@ msgstr "Het telefoonalarm kon niet worden verwijderd."
 
 #: src/routes/(admin)/notifications/alarm/+page.svelte
 msgid "A loud alarm on your phone for each detection, also at night. It comes next to the Telegram alert, through the free ntfy app."
-msgstr "Een hard alarm op je telefoon bij elke detectie, ook ’s nachts. Het komt naast de Telegram-melding, via de gratis ntfy-app."
+msgstr "Een luid alarm op je telefoon bij elke detectie, ook ’s nachts. Het komt naast de Telegram-melding, via de gratis ntfy-app."
 
 #: src/lib/components/phone-alarm-editor.svelte
 msgid "Install the ntfy app on your phone."
@@ -3244,7 +3244,7 @@ msgstr "Telefoonalarm laten afgaan"
 
 #: src/lib/components/detector-editor.svelte
 msgid "A loud alarm through the ntfy app."
-msgstr "Een hard alarm via de ntfy-app."
+msgstr "Een luid alarm via de ntfy-app."
 
 #: src/routes/(admin)/notifications/+page.svelte
 msgid "No Telegram recipients yet"
@@ -3267,7 +3267,7 @@ msgstr "ntfy koppelen"
 
 #: src/lib/components/detector-editor.svelte
 msgid "A loud alarm on your phone for each detection, also at night. Your detector changes stay here until you save the detector."
-msgstr "Een hard alarm op je telefoon bij elke detectie, ook ’s nachts. Je wijzigingen aan de detector blijven staan tot je de detector opslaat."
+msgstr "Een luid alarm op je telefoon bij elke detectie, ook ’s nachts. Je wijzigingen aan de detector blijven staan tot je de detector opslaat."
 
 #. 0: response.status
 #: src/lib/server/ntfy.ts
@@ -3288,11 +3288,11 @@ msgstr "Alarm <0>(optioneel)</0>"
 
 #: src/lib/components/detector-editor.svelte
 msgid "Ring your phone loudly through the free ntfy app, also at night, with a picture."
-msgstr "Laat je telefoon hard afgaan via de gratis ntfy-app, ook ’s nachts, met een foto."
+msgstr "Laat je telefoon luid afgaan via de gratis ntfy-app, ook ’s nachts, met een foto."
 
 #: src/routes/(admin)/notifications/+page.svelte
 msgid "Choose how you hear about what a detector sees: a message with the footage, a loud alarm on your phone, or both."
-msgstr "Kies hoe je hoort wat een detector ziet: een bericht met de beelden, een hard alarm op je telefoon, of allebei."
+msgstr "Kies hoe je hoort wat een detector ziet: een bericht met de beelden, een luid alarm op je telefoon, of beide."
 
 #: src/lib/components/setup-finish.svelte
 #: src/routes/(admin)/notifications/+page.svelte
@@ -3310,7 +3310,7 @@ msgstr "Alarm"
 
 #: src/routes/(admin)/notifications/+page.svelte
 msgid "Through the free ntfy app, your phone rings loudly, also at night, with a picture of what the detector saw."
-msgstr "Via de gratis ntfy-app gaat je telefoon hard af, ook ’s nachts, met een foto van wat de detector zag."
+msgstr "Via de gratis ntfy-app gaat je telefoon luid af, ook ’s nachts, met een foto van wat de detector zag."
 
 #: src/routes/(admin)/notifications/+page.svelte
 msgid "After five minutes without monitoring, and when monitoring resumes. A normal notification in ntfy, without the alarm sound."
@@ -3322,7 +3322,7 @@ msgstr "Nog geen telefoonalarm"
 
 #: src/routes/(admin)/notifications/+page.svelte
 msgid "Connect ntfy to wake up for a detection with a loud alarm."
-msgstr "Koppel ntfy om bij een detectie wakker te worden van een hard alarm."
+msgstr "Koppel ntfy om bij een detectie gewekt te worden door een luid alarm."
 
 #. 0: alarm.topic
 #: src/lib/components/phone-alarm-editor.svelte
@@ -3364,7 +3364,7 @@ msgstr "Detectiegebied · {0}"
 
 #: src/lib/components/detection-area.svelte
 msgid "Tap the corners of the area to watch. A detection counts when the middle of its box is inside it."
-msgstr "Tik de hoeken aan van het gebied dat bewaakt moet worden. Een detectie telt als het midden van het vak erbinnen valt."
+msgstr "Tik de hoeken aan van het gebied dat bewaakt moet worden. Een detectie telt als het midden van het kader erbinnen valt."
 
 #: src/lib/components/detection-area.svelte
 msgid "Add a corner here"
@@ -3388,7 +3388,7 @@ msgstr "Heel beeld bewaken"
 
 #: src/lib/navigation.ts
 msgid "A message with the footage, a loud alarm on your phone, or both."
-msgstr "Een bericht met de beelden, een hard alarm op je telefoon, of allebei."
+msgstr "Een bericht met de beelden, een luid alarm op je telefoon, of beide."
 
 #: src/lib/server/diagnostics.ts
 msgid ""
@@ -3487,15 +3487,15 @@ msgstr "Agrigate"
 msgid "Not connected."
 msgstr "Niet gekoppeld."
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/server/providers/agrigate.ts
 msgid "Milking robot"
 msgstr "Melkrobot"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/server/providers/agrigate.ts
 msgid "Feeding station"
 msgstr "Voerstation"
 
-#: src/routes/(admin)/identities/identity-provider.svelte
+#: src/lib/server/providers/agrigate.ts
 msgid "Gate"
 msgstr "Poort"
 
@@ -3517,7 +3517,7 @@ msgstr "Aan, zoals ingesteld in config.json."
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "No model recognises them yet. One has the name it is given for as long as a camera follows it, and its pictures are kept under that name."
-msgstr "Er is nog geen model dat ze herkent. Een identiteit heeft de naam die ze krijgt zolang een camera haar volgt, en haar foto’s worden onder die naam bewaard."
+msgstr "Er is nog geen model dat individuen herkent. Een individu houdt de naam die het krijgt zolang een camera het volgt, en de foto’s worden onder die naam bewaard."
 
 #: src/lib/components/live-naming.svelte
 msgid "Give it a name or number."
@@ -3537,7 +3537,7 @@ msgstr "Nog geen camera volgt ze."
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "The identity provider does not answer, so its places name nobody."
-msgstr "De identiteitsprovider antwoordt niet, dus zijn plekken geven niemand een naam."
+msgstr "De identiteitsprovider antwoordt niet, dus de plekken ervan geven nu geen namen door."
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Still to do"
@@ -3545,16 +3545,16 @@ msgstr "Nog te doen"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Agrigate does not hear from it now."
-msgstr "Agrigate hoort er nu niets van."
+msgstr "Agrigate ontvangt er nu niets van."
 
 #. 0: place.last.name; 1: recentMoment(place.last.at)
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Last identified {0}, {1}"
-msgstr "Laatst hier: {0}, {1}"
+msgstr "Laatst geïdentificeerd: {0}, {1}"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Has identified nobody yet."
-msgstr "Hier is nog niemand gemeld."
+msgstr "Nog niemand geïdentificeerd."
 
 #: src/lib/server/configuration/presets.ts
 msgid "The models of this preset cannot be downloaded now. Try again later."
@@ -3570,7 +3570,7 @@ msgstr "Kies een voorinstelling. Die bevat alles wat nodig is om ze te volgen en
 
 #: src/routes/(admin)/identities/+page.svelte
 msgid "Nobody is followed or recognised."
-msgstr "Niemand wordt gevolgd of herkend."
+msgstr "Er worden geen individuen gevolgd of herkend."
 
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "There is no preset to turn on yet."
@@ -3582,8 +3582,8 @@ msgid "Followed on {0}"
 msgstr "Gevolgd op {0}"
 
 #: src/routes/(admin)/identities/kind-identities.svelte
-msgid "On. Newer settings of this preset are taken by themselves."
-msgstr "Aan. Nieuwere instellingen van deze voorinstelling worden vanzelf overgenomen."
+msgid "On. Newer settings of this preset are taken automatically."
+msgstr "Aan. Nieuwere instellingen van deze voorinstelling worden automatisch overgenomen."
 
 #: src/routes/(admin)/detectors/+page.svelte
 msgid "<0/> Follows individuals for identities"
@@ -3630,8 +3630,8 @@ msgid "This detector follows individuals for identities. Its preset and cameras 
 msgstr "Deze detector volgt individuen voor identiteiten. Zijn voorinstelling en camera’s kies je onder Identiteiten."
 
 #: src/routes/(admin)/identities/setup/+page.svelte
-msgid "When this preset gets newer settings, such as a newer model, identities take them by themselves, at start and once a day."
-msgstr "Krijgt deze voorinstelling nieuwere instellingen, zoals een nieuwer model, dan nemen identiteiten die vanzelf over, bij het starten en één keer per dag."
+msgid "When this preset gets newer settings, such as a newer model, identities take them automatically, at start and once a day."
+msgstr "Krijgt deze voorinstelling nieuwere instellingen, zoals een nieuwer model, dan worden die automatisch overgenomen, bij het starten en één keer per dag."
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "On. Newer settings of this preset are not taken."
@@ -3639,7 +3639,7 @@ msgstr "Aan. Nieuwere instellingen van deze voorinstelling worden niet overgenom
 
 #: src/lib/server/configuration/preset-files.ts
 msgid "An identity preset holds \"individuals\" and, when it brings one, \"detector\"."
-msgstr "Een voorinstelling voor identiteiten bevat \"individuals\" en, als ze er een meebrengt, \"detector\"."
+msgstr "Een voorinstelling voor identiteiten bevat \"individuals\" en, als er een detector bij hoort, \"detector\"."
 
 #: src/lib/components/live-naming.svelte
 msgid "This name was read from this picture."
@@ -3661,8 +3661,8 @@ msgstr "Dit punt aanwijzen"
 
 #: src/routes/(admin)/identities/place-exit.svelte
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "Find it by itself"
-msgstr "Vanzelf laten vinden"
+msgid "Find automatically"
+msgstr "Automatisch zoeken"
 
 #: src/routes/(admin)/identities/named-identities.svelte
 msgid "Delete…"
@@ -3713,8 +3713,8 @@ msgstr[1] "# zonder naam"
 #: src/routes/(admin)/identities/place-exit.svelte
 msgid "# let-out"
 msgid_plural "# let-outs"
-msgstr[0] "# keer uitgelaten"
-msgstr[1] "# keer uitgelaten"
+msgstr[0] "# bezoek"
+msgstr[1] "# bezoeken"
 
 #: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Check these names"
@@ -3722,7 +3722,7 @@ msgstr "Controleer deze namen"
 
 #: src/routes/(admin)/identities/suspect-names.svelte
 msgid "These automatic names look like another individual."
-msgstr "Deze automatische namen lijken op een ander dier."
+msgstr "Deze automatisch gegeven namen lijken bij een ander individu te horen."
 
 #. 0: given; 1: suggested
 #: src/routes/(admin)/identities/suspect-names.svelte
@@ -3737,7 +3737,7 @@ msgstr "Wijzigen naar {0}"
 #. 0: given
 #: src/routes/(admin)/identities/suspect-names.svelte
 msgid "Keep as {0}"
-msgstr "Houden als {0}"
+msgstr "{0} behouden"
 
 #: src/lib/components/live-naming.svelte
 #: src/routes/(admin)/identities/suspect-names.svelte
@@ -3769,7 +3769,7 @@ msgstr "Opnieuw zoeken"
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "An identity named on fewer than three days is recognised less often and can get the name of one that looks like it. Tap it in the live picture or on a recording."
-msgstr "Een identiteit met namen van minder dan drie dagen wordt minder vaak herkend en kan de naam krijgen van een die erop lijkt. Tik die aan in het livebeeld of in een opname."
+msgstr "Een identiteit die op minder dan drie dagen is benoemd, wordt minder vaak herkend en kan de naam krijgen van een die erop lijkt. Tik de identiteit aan in het livebeeld of in een opname."
 
 #: src/routes/(admin)/identities/named-identities.svelte
 msgid "Rename…"
@@ -3777,11 +3777,11 @@ msgstr "Hernoemen…"
 
 #: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Both become one identity with all their pictures. Recordings made before keep the old name."
-msgstr "Beide worden één identiteit met al hun foto’s. Eerdere opnames behouden de oude naam."
+msgstr "Beide worden één identiteit met al hun foto’s. Eerdere opnamen behouden de oude naam."
 
 #: src/routes/(admin)/identities/rename-identity-dialog.svelte
 msgid "Recordings made before keep the old name."
-msgstr "Eerdere opnames behouden de oude naam."
+msgstr "Eerdere opnamen behouden de oude naam."
 
 #. 0: identity.name
 #: src/routes/(admin)/identities/rename-identity-dialog.svelte
@@ -3811,7 +3811,7 @@ msgstr "Meldingen doen voorlopig alleen suggesties. De benoemde foto’s ondersc
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "At night, alerts only suggest names for now. Naming some at night helps."
-msgstr "’s Nachts doen meldingen voorlopig alleen suggesties. Enkele dieren ’s nachts benoemen helpt."
+msgstr "’s Nachts doen meldingen voorlopig alleen suggesties. Het helpt om er enkele ’s nachts te benoemen."
 
 #: src/routes/(admin)/detections/+page.svelte
 msgid "Individual"
@@ -3844,8 +3844,8 @@ msgid "Not on this camera"
 msgstr "Niet op deze camera"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
-msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one, then choose which camera sees each place and mark its exit or let it be found by itself there. An individual that leaves the place then gets the name it gave, and pictures of it are saved under that name."
-msgstr "Een identiteitsprovider weet wie er op een plek staat, zoals een melkrobot of een voerstation. Koppel er een, kies welke camera elke plek ziet en wijs de uitgang aan of laat die daar vanzelf vinden. Een individu dat de plek verlaat, krijgt dan de naam die de plek het gaf, en de foto’s ervan worden onder die naam bewaard."
+msgid "An identity provider knows who is at a place, such as a milking robot or a feeding station. Connect one, then choose which camera sees each place and mark its exit or let it be found automatically. An individual that leaves the place then gets the name it gave, and pictures of it are saved under that name."
+msgstr "Een identiteitsprovider weet wie er op een plek staat, zoals een melkrobot of een voerstation. Koppel er een, kies welke camera elke plek ziet en wijs de uitgang aan, of laat die automatisch zoeken. Een individu dat de plek verlaat, krijgt dan de naam die de plek doorgaf, en de foto’s ervan worden onder die naam bewaard."
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Not used yet. Choose the camera that sees individuals come out of it."
@@ -3858,8 +3858,8 @@ msgstr "{0}: zelf aangewezen"
 
 #. 0: camera.name
 #: src/routes/(admin)/identities/identity-provider.svelte
-msgid "{0}: found by itself"
-msgstr "{0}: vanzelf gevonden"
+msgid "{0}: found automatically"
+msgstr "{0}: automatisch gevonden"
 
 #. 0: camera.name; 1: plural(counted, ['# let-out', '# let-outs'])
 #: src/routes/(admin)/identities/identity-provider.svelte
@@ -3868,13 +3868,13 @@ msgstr "{0}: zoeken, tot nu toe {1}"
 
 #. 0: place.name
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "{0} is not used on this camera yet. Tap where an individual comes out of it, just outside its gate, or let it be found by itself on this camera."
-msgstr "{0} wordt nog niet op deze camera gebruikt. Tik aan waar een individu eruit komt, net buiten het hek, of laat het vanzelf vinden op deze camera."
+msgid "{0} is not used on this camera yet. Tap where an individual comes out of it, just outside its gate, or let it be found automatically on this camera."
+msgstr "{0} wordt nog niet op deze camera gebruikt. Tik aan waar een individu eruit komt, net buiten het hek, of laat die plek automatisch zoeken."
 
 #. 0: place.name
 #: src/routes/(admin)/identities/place-exit.svelte
-msgid "This point was found by itself, from where the individuals {0} let out were first seen."
-msgstr "Dit punt is vanzelf gevonden, uit waar de individuen die {0} uitliet voor het eerst werden gezien."
+msgid "This point was found automatically, from where the individuals {0} let out were first seen."
+msgstr "Dit punt is automatisch gevonden, op basis van waar de individuen uit {0} voor het eerst in beeld kwamen."
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "No place of the identity provider is on a camera yet. Choose a camera for each place below."
@@ -3882,7 +3882,7 @@ msgstr "Nog geen enkele plek van de identiteitsprovider staat op een camera. Kie
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "By day, alerts only suggest names for now. Naming some in daylight helps."
-msgstr "Overdag doen meldingen voorlopig alleen suggesties. Enkele dieren bij daglicht benoemen helpt."
+msgstr "Overdag doen meldingen voorlopig alleen suggesties. Het helpt om er enkele bij daglicht te benoemen."
 
 #. 0: place.name; 1: plural(used.counted, ['# let-out', '# let-outs'])
 #: src/routes/(admin)/identities/place-exit.svelte
@@ -3912,7 +3912,7 @@ msgstr "Deze computer"
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "Asks for its token."
-msgstr "Vraagt om zijn token."
+msgstr "Vraagt om een token."
 
 #: src/routes/(admin)/identities/identity-provider.svelte
 msgid "No Agrigate found on this computer or its network. Enter its address below."
@@ -4011,7 +4011,7 @@ msgstr "Het model voorbereiden voor deze computer. Dit is maar één keer nodig�
 
 #: src/lib/server/status-words.ts
 msgid "Making the model faster for this graphics card. This takes several minutes, only once…"
-msgstr "Het model sneller maken voor deze videokaart. Dit duurt enkele minuten, maar één keer…"
+msgstr "Het model sneller maken voor deze videokaart. Dit duurt enkele minuten en is maar één keer nodig…"
 
 #: src/lib/server/status-words.ts
 msgid "Loading the detection model…"
@@ -4036,7 +4036,7 @@ msgstr "Een model uit de instellingen staat niet op deze computer. Controleer he
 
 #: src/lib/server/status-words.ts
 msgid "DirectML does not work on this computer. Detection goes on without it."
-msgstr "DirectML werkt niet op deze computer. De detectie gaat zonder verder."
+msgstr "DirectML werkt niet op deze computer. De detectie gaat verder zonder DirectML."
 
 #: src/lib/server/status-words.ts
 msgid "Not all hardware acceleration could be prepared. Detection uses what Windows itself has."
@@ -4052,7 +4052,7 @@ msgstr "De camera is niet bereikbaar. Opnieuw verbinden…"
 
 #: src/lib/server/status-words.ts
 msgid "The connection with the camera was lost. Reconnecting…"
-msgstr "De verbinding met de camera is weggevallen. Opnieuw verbinden…"
+msgstr "De verbinding met de camera is verbroken. Opnieuw verbinden…"
 
 #: src/routes/(admin)/settings/+page.svelte
 msgid "Backup"
@@ -4072,7 +4072,7 @@ msgstr "Er zijn hier geen eerdere instellingen om naar terug te gaan. Zet een ba
 
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Setting up again? A backup of your settings brings everything back."
-msgstr "Opnieuw aan het instellen? Een back-up van je instellingen brengt alles terug."
+msgstr "Stel je AI Detector opnieuw in? Met een back-up van je instellingen zet je alles terug."
 
 #: src/lib/server/settings-backup.ts
 msgid ""
@@ -4095,7 +4095,7 @@ msgstr ""
 "Kies om hem terug te zetten Back-up terugzetten in Instellingen, of in de eerste\n"
 "stap van een nieuwe installatie.\n"
 "\n"
-"Opnamen, modellen, eigen presets en verbonden apparaten zitten er niet in.\n"
+"Opnamen, modellen, eigen voorinstellingen en verbonden apparaten zitten er niet in.\n"
 ""
 
 #: src/lib/server/settings-backup.ts
@@ -4108,11 +4108,11 @@ msgstr "Klopt deze detectie?"
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Connect an identity provider below, or give one a name in the live picture."
-msgstr "Koppel hieronder een identiteitsprovider, of geef er één een naam in het livebeeld."
+msgstr "Koppel hieronder een identiteitsprovider, of geef een individu een naam in het livebeeld."
 
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "Give one a name in the live picture."
-msgstr "Geef er één een naam in het livebeeld."
+msgstr "Geef een individu een naam in het livebeeld."
 
 #: src/lib/components/restore-backup.svelte
 msgid "The backup could not be restored. Try again."
@@ -4124,7 +4124,7 @@ msgstr "Back-up terugzetten"
 
 #: src/lib/components/restore-backup.svelte
 msgid "The cameras, detectors and alert settings in the backup replace those here. Recordings stay."
-msgstr "De camera’s, detectoren en meldingsinstellingen uit de back-up vervangen die van hier. Opnamen blijven."
+msgstr "De camera’s, detectoren en meldingsinstellingen uit de back-up vervangen de huidige. De opnamen blijven bewaard."
 
 #: src/lib/components/restore-backup.svelte
 msgid "Backup file"
@@ -4144,11 +4144,11 @@ msgstr "<0/>Back-up terugzetten"
 
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Tick what each camera should watch for; everything else is set for you. A camera without a tick is for live viewing only."
-msgstr "Vink aan waar elke camera op moet letten; de rest wordt voor je ingesteld. Een camera zonder vinkje is alleen om live te kijken."
+msgstr "Vink aan waar elke camera op moet letten; de rest wordt voor je ingesteld. Een camera zonder vinkje is alleen voor livebeeld."
 
 #: src/routes/(admin)/setup/+page.svelte
 msgid "Choose who gets the alerts, then start. Monitoring keeps running in the background, also when this page is closed."
-msgstr "Kies wie de meldingen krijgt en start. De bewaking loopt op de achtergrond door, ook als deze pagina dicht is."
+msgstr "Kies wie de meldingen krijgt en start. De bewaking loopt op de achtergrond door, ook als deze pagina gesloten is."
 
 #: src/lib/components/setup-detection.svelte
 msgid "No camera"
@@ -4316,3 +4316,7 @@ msgstr "Nog geen namen."
 #: src/routes/(admin)/identities/kind-identities.svelte
 msgid "No names yet. <0/>"
 msgstr "Nog geen namen. <0/>"
+
+#: src/lib/server/nvidia-runtime.ts
+msgid "Removing NVIDIA packages of an earlier version…"
+msgstr "NVIDIA-pakketten van een eerdere versie verwijderen…"

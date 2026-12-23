@@ -13,6 +13,15 @@ from tests.support.settings import watching
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def presets(folder: str) -> list[Path]:
+    """The whole ones: a mode, `<preset>.<mode>.json`, holds only what it changes."""
+    return [
+        path
+        for path in sorted((ROOT / "config" / folder).glob("*.json"))
+        if "." not in path.stem
+    ]
+
+
 def test_schema_validates_offline_template():
     schema = schemas()["config.schema.json"]
     Draft202012Validator.check_schema(schema)
@@ -23,7 +32,7 @@ def test_schema_validates_offline_template():
 
 @pytest.mark.parametrize(
     "path",
-    sorted((ROOT / "config" / "detector").glob("*.json")),
+    presets("detector"),
     ids=lambda path: path.stem,
 )
 def test_detector_presets_satisfy_the_canonical_contract_after_binding(path):
@@ -40,7 +49,7 @@ def test_detector_presets_satisfy_the_canonical_contract_after_binding(path):
 
 @pytest.mark.parametrize(
     "path",
-    sorted((ROOT / "config" / "identity").glob("*.json")),
+    presets("identity"),
     ids=lambda path: path.stem,
 )
 def test_identity_presets_say_themselves_which_pictures_are_kept(path):

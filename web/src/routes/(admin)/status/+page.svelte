@@ -99,7 +99,7 @@
 
 	<p class="text-sm leading-relaxed text-muted-foreground">
 		Monitoring keeps running when you close this page. If AI Detector opens when you log in, it
-		resumes by itself — unless you paused it here.
+		resumes automatically, unless you paused it here.
 	</p>
 
 	<Collapsible.Root class="panel">

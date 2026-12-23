@@ -90,7 +90,7 @@
 						{#if watching.length}
 							Followed on {watching.map(({ name }) => name).join(', ')}
 						{:else if preset.followed?.autoUpdate}
-							On. Newer settings of this preset are taken by themselves.
+							On. Newer settings of this preset are taken automatically.
 						{:else}
 							On. Newer settings of this preset are not taken.
 						{/if}

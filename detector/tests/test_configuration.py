@@ -373,10 +373,8 @@ def test_a_camera_sees_the_exits_of_a_providers_places():
 
 def test_individuals_are_followed_with_or_without_a_model():
     assert IndividualsConfig(**cow(model=None)).model is None
-    assert IndividualsConfig(**cow()).model == (
-        "https://github.com/jh1410/koe-reid-model/releases/download/v5/"
-        "koe_reid_v5_cls768_b1_lb127.onnx"
-    )
+    model = "https://example.invalid/herd.onnx"
+    assert IndividualsConfig(**cow(model=model)).model == model
 
 
 @pytest.mark.parametrize(

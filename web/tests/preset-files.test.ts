@@ -4,13 +4,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, type TestContext } from 'node:test';
 import {
-	bundledPresets,
 	identityFromFile,
 	loadPresets,
+	presetsFromFiles,
 	readPresetChoices
 } from '../src/lib/server/configuration/preset-files.ts';
 import { presetFile } from '../src/lib/server/configuration/followed-presets.ts';
-import type { DetectorConfig } from '../src/lib/schema.ts';
 import { cowIndividuals, readerRules, readTestPresets } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
 import './support/kinds.ts';
@@ -83,6 +82,8 @@ test('bundled preset files preserve their models, options and recording destinat
 		]
 	);
 	for (const preset of presets) {
+		// A mode's file holds only what the mode changes.
+		if (preset.id === 'calving-catcher.low-power') continue;
 		const raw = JSON.parse(await readFile(path.join(directory, `${preset.id}.json`), 'utf8'));
 		assert.deepEqual(preset.detector.yolo, raw.yolo);
 		// No bundled preset checks events locally until a trained model is measured.
@@ -104,29 +105,24 @@ test('bundled preset files preserve their models, options and recording destinat
 	);
 });
 
-test('the low-power mode differs from its preset only in how often it looks and how much it needs to see', async () => {
+test('a mode is its preset with what the mode’s file changes', async () => {
 	const presets = await readTestPresets();
-	const modes = presets.flatMap((preset) => {
-		const lowPower = presets.find(
-			({ id }) => id === presetFile({ id: preset.id, mode: 'low-power' })
-		);
-		if (lowPower) assert.deepEqual(lowPower.telegram, preset.telegram);
-		return lowPower ? [[preset.detector, lowPower.detector]] : [];
+	const calving = presets.find(({ id }) => id === 'calving-catcher')!;
+	const lowPower = presets.find(({ id }) => id === 'calving-catcher.low-power')!;
+	assert.deepEqual(
+		[calving.detector.detection.interval, calving.detector.yolo?.frames_min],
+		[1, 10]
+	);
+	assert.deepEqual(lowPower, {
+		...calving,
+		id: 'calving-catcher.low-power',
+		name: 'Calving Catcher Low Power',
+		detector: {
+			...calving.detector,
+			detection: { ...calving.detector.detection, interval: 5 },
+			yolo: { ...calving.detector.yolo, frames_min: 5 }
+		}
 	});
-	assert.equal(modes.length, 1);
-	// A newer model, another question, a changed threshold or Telegram setting must reach both.
-	const shared = (detector: DetectorConfig) => ({
-		...detector,
-		detection: { ...detector.detection, interval: undefined },
-		yolo: { ...detector.yolo, frames_min: undefined }
-	});
-	for (const [byDefault, lowPower] of modes) {
-		assert.deepEqual(shared(lowPower), shared(byDefault));
-		assert.ok(lowPower.detection.interval! > byDefault.detection.interval!);
-	}
-	const [[byDefault, lowPower]] = modes;
-	assert.deepEqual([byDefault.detection.interval, byDefault.yolo?.frames_min], [1, 10]);
-	assert.deepEqual([lowPower.detection.interval, lowPower.yolo?.frames_min], [5, 5]);
 });
 
 test('a preset’s Telegram object sets part of its alerts, never the recipient', async (t) => {
@@ -202,7 +198,7 @@ test('bundled presets are named after their files, in file order, and leave the 
 	};
 	const before = structuredClone(bundled);
 	assert.deepEqual(
-		bundledPresets(bundled).map(({ id, name }) => ({ id, name })),
+		presetsFromFiles(bundled).map(({ id, name }) => ({ id, name })),
 		[
 			{ id: 'entry', name: 'Entry' },
 			{ id: 'yard-watch', name: 'Yard Watch' }
@@ -227,13 +223,8 @@ test('the bundled identities bring a detector that follows and outlines cows, an
 			['cow.low-power', 'Cow Low Power', ['cow'], 'yolo26s-seg.pt']
 		]
 	);
-	// A mode differs from its preset only in the model its detector follows them with.
-	const [, cow] = presets;
-	const settings = ({ individuals, detector }: (typeof presets)[number]) => ({
-		individuals,
-		detector: { ...detector, yolo: { ...detector?.yolo, model: '' } }
-	});
-	for (const mode of presets) assert.deepEqual(settings(mode), settings(cow));
+	const [highPower, cow] = presets;
+	assert.deepEqual(highPower.individuals, cow.individuals);
 	// Their reader reads the cameras that a person switches it on for.
 	assert.deepEqual(Object.keys(cow.individuals.readers ?? {}), ['ear-tag']);
 });
@@ -247,7 +238,7 @@ test('an identity preset is named after its file and says what individuals are r
 	const presets = [{ id: 'dairy-cow', name: 'Dairy Cow', kind: 'cow', individuals: cow }];
 	assert.deepEqual(await loadPresets(directory, identityFromFile), presets);
 	assert.deepEqual(
-		bundledPresets({ 'config/identity/dairy-cow.json': file }, identityFromFile),
+		presetsFromFiles({ 'config/identity/dairy-cow.json': file }, identityFromFile),
 		presets
 	);
 	// Without a model, individuals are followed and named, and not recognised.

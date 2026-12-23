@@ -223,6 +223,7 @@ test(
 	posixOnly,
 	async (t) => {
 		const { bundle, data, messages, options } = await fixture(t);
+		await writeFile(path.join(bundle, 'pylock.cuda.toml'), 'torch==2.15.0 idna==3.10');
 		const first = await prepareNvidiaRuntime(options);
 		assert.ok(first.file.startsWith(data));
 		assert.deepEqual(first.args, ['-I', '-u', path.join(bundle, 'run.py'), '--prefer-tensorrt']);
@@ -252,10 +253,18 @@ test(
 			await readJson(path.join(path.dirname(path.dirname(first.file)), 'ready.json')),
 			{ python: '3.12.14' }
 		);
-		await writeFile(path.join(bundle, 'pylock.cuda.toml'), 'new pinned dependencies');
+		// A version with other packages takes away what only the one before it used.
+		await writeFile(path.join(bundle, 'pylock.cuda.toml'), 'torch==2.16.0 idna==3.10');
 		const changed = await prepareNvidiaRuntime(options);
 		assert.notEqual(changed.file, first.file);
-		assert.equal((await readdir(path.join(data, 'runtimes/nvidia'))).length, 2);
+		const [environment, ...others] = await readdir(path.join(data, 'runtimes/nvidia'));
+		assert.ok(changed.file.includes(environment));
+		assert.deepEqual(others, []);
+		const last = (await readFile(path.join(bundle, 'commands.jsonl'), 'utf8'))
+			.trim()
+			.split('\n')
+			.at(-1);
+		assert.deepEqual(JSON.parse(last!).args, ['cache', 'clean', '--no-config', 'torch']);
 	}
 );
 

@@ -78,6 +78,20 @@ function fertility(reproduction: string): string {
 	}
 }
 
+/** What people call a machine of this kind; nothing for one there is no word for. */
+function machine(kind: string): string {
+	switch (kind) {
+		case 'milkingRobot':
+			return 'Milking robot';
+		case 'feedingStation':
+			return 'Feeding station';
+		case 'gate':
+			return 'Gate';
+		default:
+			return '';
+	}
+}
+
 /**
  * What Agrigate reads a place through, where that is not the machine itself: by the name of the
  * driver, which numbers a second one of the same.
@@ -115,7 +129,7 @@ export class Agrigate implements Provider {
 			.filter(({ identifies }) => identifies)
 			.map(({ name, kind, online, animal, sources }) => ({
 				name,
-				kind,
+				kind: machine(kind),
 				program: program(sources),
 				connected: online,
 				last:

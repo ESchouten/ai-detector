@@ -32,7 +32,7 @@
 	<Dialog.Description>
 		{#if !used && !tapped}
 			{place.name} is not used on this camera yet. Tap where an individual comes out of it, just outside
-			its gate, or let it be found by itself on this camera.
+			its gate, or let it be found automatically on this camera.
 		{:else if used && !used.exit && !tapped}
 			Looking for where individuals come out of {place.name} on this camera:
 			{plural(used.counted, ['# let-out', '# let-outs'])} so far. Tap where one comes out to mark it yourself.
@@ -40,7 +40,8 @@
 			Tap where an individual comes out of {place.name}, just outside its gate. The one the camera
 			first sees there gets the name {place.name} gave.
 			{#if used?.exit && !used.marked && !tapped}
-				This point was found by itself, from where the individuals {place.name} let out were first seen.
+				This point was found automatically, from where the individuals {place.name} let out were first
+				seen.
 			{/if}
 		{/if}
 	</Dialog.Description>
@@ -104,7 +105,7 @@
 	<div class="flex flex-wrap gap-2">
 		{#if used ? used.exit : tapped}
 			<Button variant="outline" disabled={saving} onclick={() => onDone('auto')}>
-				{used && !used.marked ? 'Find again' : 'Find it by itself'}
+				{used && !used.marked ? 'Find again' : 'Find automatically'}
 			</Button>
 		{/if}
 		{#if used}
@@ -115,7 +116,7 @@
 	</div>
 	{#if !used && !tapped}
 		<Button disabled={saving} onclick={() => onDone('auto')}>
-			{saving ? 'Saving…' : 'Find it by itself'}
+			{saving ? 'Saving…' : 'Find automatically'}
 		</Button>
 	{:else}
 		<Button disabled={saving || !tapped} onclick={() => onDone(point ?? null)}>

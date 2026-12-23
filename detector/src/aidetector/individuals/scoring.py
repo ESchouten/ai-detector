@@ -11,8 +11,8 @@ less readily.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
 from functools import cached_property
 from itertools import accumulate, groupby, pairwise
 
@@ -85,6 +85,11 @@ def spread(rows: Vectors, most: int) -> Vectors:
 def unit(vectors: NDArray[np.floating]) -> Vectors:
     norms = np.sqrt(np.einsum("ij,ij->i", vectors, vectors))
     return (vectors / np.maximum(norms, 1e-12)[:, None]).astype(np.float32, copy=False)
+
+
+def nearest(pictures: Sequence[Vectors], one: Vectors) -> float:
+    """How like the most alike of the pictures it is."""
+    return max((float((known @ one[0]).max()) for known in pictures), default=-1.0)
 
 
 def centre_of(sightings: Sequence[NamedSighting]) -> NDArray[np.float64]:
@@ -284,3 +289,38 @@ def runner_up_margin(similarities: Vectors) -> Vectors:
         return similarities
     second, best = np.partition(similarities, -2)[-2:]
     return similarities - MARGIN * np.where(similarities >= best, second, best)
+
+
+@dataclass(frozen=True)
+class Compared:
+    """The named individuals in one light, and from which score on a track is
+    recognised as one of them."""
+
+    gallery: Gallery = field(default_factory=lambda: Gallery.of(()))
+    threshold: float | None = None
+    # The provided sightings that contradict their name, each with whom it
+    # looks like: the first are left out of the gallery, the others only look
+    # like someone else.
+    outliers: Mapping[str, str] = field(default_factory=dict)
+    suspects: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Known:
+    """What there is to compare with. Infrared is None until it is wanted."""
+
+    colour: Compared = field(default_factory=Compared)
+    infrared: Compared | None = None
+
+    @property
+    def outliers(self) -> dict[str, str]:
+        infrared = {} if self.infrared is None else self.infrared.outliers
+        return {**self.colour.outliers, **infrared}
+
+    @property
+    def suspects(self) -> dict[str, str]:
+        infrared = {} if self.infrared is None else self.infrared.suspects
+        return {**self.colour.suspects, **infrared}
+
+
+NOTHING = Known()

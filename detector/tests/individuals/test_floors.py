@@ -6,9 +6,9 @@ from random import Random
 import numpy as np
 import pytest
 
-from aidetector.adapters.individuals.floors import Floors, Found, fitted
-from aidetector.adapters.individuals.tracks import Track
 from aidetector.configuration.individuals import FloorConfig
+from aidetector.individuals.floors import Floors, Found, fitted
+from aidetector.individuals.tracks import Track
 from tests.support.individuals import cow
 
 START = datetime(2026, 10, 1, 12)

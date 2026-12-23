@@ -8,28 +8,23 @@ how alike its pictures are to everyone, belongs to all tracks that show it.
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Collection
-from concurrent.futures import Future
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from math import hypot
 
 import numpy as np
 
-from aidetector.adapters.individuals.crops import Seen, area, cut, edges, small, under
-from aidetector.adapters.individuals.readers import Readings
-from aidetector.adapters.individuals.scoring import (
-    QUERY_PICTURES,
-    Gallery,
-    Vectors,
-)
-from aidetector.adapters.individuals.visits import Visit, Word
 from aidetector.configuration.individuals import VisitConfig
-from aidetector.domain.models import BoundingBox, Observation, Place
+from aidetector.domain.models import Place, Point, place_at
+from aidetector.individuals.names import Word
+from aidetector.individuals.scoring import Gallery, Vectors
 
-Point = tuple[float, float]
+# Seconds of source time out of sight after which a track has gone: its number
+# shows another from then on.
+GONE = 10.0
 # Where a track was is kept every PLACED seconds of source time, PLACES_MAX
-# times at most, for the events of detectors that follow nobody themselves.
+# times at most, to say later who was in an event.
 PLACED = 0.5
 PLACES_MAX = 1200
 # Two tracks are different individuals once they were seen in one picture for so
@@ -39,6 +34,13 @@ TOGETHER = 10.0
 # How much more alike a new track must be to the lost one it goes on with than
 # to any other, and than any other new track is.
 LEAD = 0.1
+# A track was in an event when at least INSIDE of its box was inside the event's
+# boxes on half or more of the event's pictures with boxes that it was there
+# for, and on OFTEN of them at least, or on half of them all in a shorter event.
+# So a track that was only there for a part of a long event counts too: the
+# tracker may follow the same individual under a new number halfway.
+INSIDE = 0.5
+OFTEN = 3
 
 
 @dataclass(frozen=True)
@@ -65,51 +67,6 @@ class Evidence:
     looks: int
 
 
-class Pictures:
-    """A track's best pictures so far, cut out as they come, so no frame is kept.
-
-    Whole pictures, away from the frame's edge and with little of another in
-    front, come first, largest first and spread over time so they show
-    different moments; others only make up the number.
-    """
-
-    def __init__(self) -> None:
-        self._whole: list[Seen] = []
-        self._other: list[Seen] = []
-
-    def add(
-        self, observation: Observation, box: BoundingBox, rules: VisitConfig
-    ) -> None:
-        if small(box):
-            return
-        whole = (
-            not edges(observation, box)
-            and under(box, observation.boxes) <= rules.covered_max
-        )
-        kept, room = (
-            (self._whole, 2 * QUERY_PICTURES)
-            if whole
-            else (self._other, QUERY_PICTURES)
-        )
-        # Only the best `room` can be chosen, so only those are cut out.
-        if len(kept) == room and area(box) <= kept[-1].area:
-            return
-        kept.append(cut(observation, box))
-        kept.sort(key=lambda seen: seen.area, reverse=True)
-        del kept[room:]
-
-    @property
-    def whole(self) -> bool:
-        return bool(self._whole)
-
-    def chosen(self) -> list[Seen]:
-        whole = sorted(self._whole, key=lambda seen: seen.moment)
-        most = min(QUERY_PICTURES, len(whole))
-        picks = np.linspace(0, len(whole) - 1, most).round().astype(int)
-        chosen = [whole[index] for index in picks]
-        return chosen + self._other[: QUERY_PICTURES - len(chosen)]
-
-
 @dataclass
 class Met:
     """Since when a track was seen in one picture with another, and for how
@@ -124,8 +81,7 @@ class Track:
 
     def __init__(self, camera: str, number: int, label: str, seen: datetime):
         self.camera = camera
-        # Its numbers and since when it had each, the present one last.
-        self.numbers = [(seen, number)]
+        self.number = number
         self.label = label
         self.first = self.last = seen
         # Where it was and when, oldest first.
@@ -138,42 +94,23 @@ class Track:
         # The tracks that were seen in one picture with it.
         self.met: dict[Track, Met] = {}
         self.someone = Someone(self)
-        # Its pictures until they are saved as its sighting, and that.
-        self.pictures = Pictures()
-        self.saving: Future[None] | None = None
         self.sighting: Sighting | None = None
-        # When it was last looked at since, and all its pictures as the model
-        # that recognises sees them, which are all of colour or all infrared.
-        self.looked = seen
+        # All its pictures as the model that recognises sees them, which are
+        # all of colour or all infrared.
         self.looks: list[Vectors] = []
+        self.infrared: bool | None = None
         # When it was last looked at and seen to be itself, and when since then
         # it looked like a neighbour.
         self.sure = seen
         self.strange: list[datetime] = []
-        self.infrared: bool | None = None
         self.evidence: Evidence | None = None
-        self.visit: Visit | None = None
-        # What each reader read on its pictures, and what an identity provider
-        # or reader last called this very track.
-        self.readings: dict[str, Readings] = {}
+        # What an identity provider or reader last called this very track.
         self.provided: Word | None = None
-
-    @property
-    def number(self) -> int:
-        return self.numbers[-1][1]
 
     @property
     def beside(self) -> list[Track]:
         """The tracks that show other individuals."""
         return [other for other, met in self.met.items() if met.seconds >= TOGETHER]
-
-    def went_by(self, number: int, start: datetime, end: datetime) -> bool:
-        """Whether it was there under a number between two moments."""
-        ends = [*(since for since, _ in self.numbers[1:]), self.last]
-        return any(
-            one == number and since <= end and start <= until
-            for (since, one), until in zip(self.numbers, ends, strict=True)
-        )
 
 
 class Someone:
@@ -301,3 +238,31 @@ def _may_go_on(new: Track, lost: Track, rules: VisitConfig) -> bool:
             for other in lost.someone.tracks
         )
     )
+
+
+def inside_boxes(
+    tracks: Mapping[Track, Sequence[tuple[datetime, Place]]],
+    boxes: Sequence[tuple[datetime, Sequence[Place]]],
+) -> list[Track]:
+    """The tracks that were inside the boxes of an event's pictures, by where
+    each was about then, those most often inside first."""
+    often = max(1, min(OFTEN, (len(boxes) + 1) // 2))
+    inside = {}
+    for track, places in tracks.items():
+        shares = [
+            max(_share(place, box) for box in then)
+            for moment, then in boxes
+            if (place := place_at(places, moment)) is not None
+        ]
+        times = sum(share >= INSIDE for share in shares)
+        if times >= often and 2 * times >= len(shares):
+            inside[track] = times
+    return sorted(inside, key=inside.__getitem__, reverse=True)
+
+
+def _share(place: Place, box: Place) -> float:
+    """How much of a place lies inside a box."""
+    width = min(place[2], box[2]) - max(place[0], box[0])
+    height = min(place[3], box[3]) - max(place[1], box[1])
+    area = (place[2] - place[0]) * (place[3] - place[1])
+    return width * height / area if width > 0 and height > 0 and area > 0 else 0.0

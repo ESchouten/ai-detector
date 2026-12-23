@@ -5,9 +5,9 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from aidetector.adapters.individuals.outliers import find_outliers, find_suspects
-from aidetector.adapters.individuals.scoring import Gallery
-from tests.adapters.individuals.helpers import direction, embedded
+from aidetector.individuals.outliers import find_outliers, find_suspects
+from aidetector.individuals.scoring import Gallery
+from tests.individuals.helpers import direction, embedded
 
 AXES = np.eye(16)
 # What all pictures of the place share.

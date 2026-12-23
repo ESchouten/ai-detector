@@ -27,11 +27,10 @@ from operator import itemgetter
 import numpy as np
 from numpy.typing import NDArray
 
-from aidetector.adapters.individuals.records import Floor
-from aidetector.adapters.individuals.scoring import Vectors, unit
-from aidetector.adapters.individuals.tracks import Track
 from aidetector.configuration.individuals import FloorConfig
 from aidetector.domain.models import Place
+from aidetector.individuals.scoring import Vectors, unit
+from aidetector.individuals.tracks import GONE, Track
 
 Numbers = NDArray[np.floating]
 Centres = Mapping[bool | None, Vectors]
@@ -40,9 +39,8 @@ logger = logging.getLogger(__name__)
 # Cameras are compared once in so many seconds: by the first picture that each
 # shows in them.
 EVERY = 2.0
-# Seconds out of sight after which a track has gone, and how many of those that
-# have a camera's floors are still looked for with.
-GONE = 10.0
+# How many of the tracks that have gone a camera's floors are still looked for
+# with.
 KEPT = 600
 # How far its middle has to go for a track to be at another place. Distances
 # are in sizes of the box that is there, the square root of its area: what is
@@ -404,14 +402,15 @@ class _Shared:
 
 
 class Floors:
-    """The floors that the cameras of one detector share, two by two, found
-    by themselves and `kept` from one run to the next."""
+    """The floors that cameras share, two by two, found by themselves and `kept`
+    from one run to the next: per two cameras the map from the first picture to
+    the second and the one back, row after row."""
 
     def __init__(
         self,
         rules: FloorConfig,
         sources: Collection[str],
-        kept: Mapping[str, Mapping[str, Floor | None]],
+        kept: Mapping[str, Mapping[str, Sequence[float] | None]],
     ):
         self.rules = rules
         self._cameras = {source: _Camera() for source in sources}
@@ -533,7 +532,7 @@ class Floors:
 
     def learn(
         self, sources: tuple[str, str], found: Found | None
-    ) -> tuple[str, str, Floor | None] | None:
+    ) -> tuple[str, str, list[float] | None] | None:
         """Take in what came of looking for a floor; what to keep of it from
         now on, where that is something else."""
         shared = self._shared[sources]

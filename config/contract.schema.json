@@ -636,7 +636,7 @@
     },
     "FloorMap": {
       "additionalProperties": false,
-      "description": "A floor that some cameras of one detector see, from above.",
+      "description": "A floor that some cameras see, from above.",
       "properties": {
         "cameras": {
           "patternProperties": {

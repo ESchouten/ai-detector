@@ -756,7 +756,7 @@
     },
     "FloorConfig": {
       "additionalProperties": false,
-      "description": "When tracks on two cameras of one detector that both see the same floor\nshow the same individual: they are at the same places there, and look\nalike. Where that floor lies in the two pictures is found from the tracks\nthat look most alike.",
+      "description": "When tracks on two cameras that both see the same floor show the same\nindividual: they are at the same places there, and look alike. Where that\nfloor lies in the two pictures is found from the tracks that look most\nalike.",
       "properties": {
         "near_max": {
           "description": "How far from the one a track on the other camera may be to be at the same place, in sizes of its box: the square root of its area.",
@@ -979,7 +979,7 @@
             }
           ],
           "default": null,
-          "description": "Go on with an individual from one camera of a detector to another where both see the same floor, which is found by itself."
+          "description": "Go on with an individual from one camera to another where both see the same floor, which is found by itself."
         },
         "places": {
           "anyOf": [

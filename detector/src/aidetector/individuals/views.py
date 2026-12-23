@@ -1,5 +1,5 @@
-"""How the cameras of a detector hang above the floor they share, worked out
-from the individuals they show.
+"""How cameras hang above the floor they share, worked out from the individuals
+they show.
 
 Individuals of one kind are about as large, so how large one is in a picture
 says how far it is from the camera, and how that changes over the picture says

@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from aidetector.adapters.individuals.views import (
+from aidetector.individuals.views import (
     FOCAL,
     ROLL,
     TILT,

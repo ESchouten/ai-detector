@@ -395,7 +395,7 @@ export interface IndividualsConfig {
 	 */
 	precision?: number;
 	/**
-	 * Go on with an individual from one camera of a detector to another where both see the same floor, which is found by itself.
+	 * Go on with an individual from one camera to another where both see the same floor, which is found by itself.
 	 */
 	floor?: FloorConfig | null;
 	/**
@@ -430,10 +430,10 @@ export interface IdentityPresetConfig {
 	detector?: string | null;
 }
 /**
- * When tracks on two cameras of one detector that both see the same floor
- * show the same individual: they are at the same places there, and look
- * alike. Where that floor lies in the two pictures is found from the tracks
- * that look most alike.
+ * When tracks on two cameras that both see the same floor show the same
+ * individual: they are at the same places there, and look alike. Where that
+ * floor lies in the two pictures is found from the tracks that look most
+ * alike.
  */
 export interface FloorConfig {
 	/**

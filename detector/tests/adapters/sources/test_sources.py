@@ -20,7 +20,7 @@ from tests.support.settings import watching
 def source_of(settings, directory):
     """The source of its first detector."""
     config = Config.model_validate(settings)
-    detector = next(iter(config.detectors.values()))
+    detector = next(iter(config.detectors))
     return build_source(config, detector, directory, StreamPool())
 
 
@@ -199,7 +199,7 @@ def test_a_detector_gets_whole_pictures_of_the_cameras_a_reader_reads(
         )
         return [
             set(build_source(config, detector, tmp_path, StreamPool()).whole)
-            for detector in config.detectors.values()
+            for detector in config.detectors
         ]
 
     assert whole([], ["ear-tag"]) == [{"yard"}, set()]

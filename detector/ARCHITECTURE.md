@@ -8,12 +8,14 @@ It is a small hexagonal application. Event decisions are isolated from I/O, and 
 
 ```text
 cli -> bootstrap -> runtime + concrete adapters
-                       |
-                       v
-                  application -> domain
-                       ^            ^
                        |            |
-        adapters -> contract -------+
+                       |            v
+                       |       individuals
+                       |            |
+                       v            v
+                  application    contract
+                       |            |
+                       +-> domain <-+
 ```
 
 | Package | Owns |
@@ -21,11 +23,12 @@ cli -> bootstrap -> runtime + concrete adapters
 | `domain` | Frozen observation and event records, confidence rules, event windows, cooldown, verification outcomes. No I/O; time comes from the caller. |
 | `application` | The order of inference, event assembly, verification and export, through narrow protocols. |
 | `contract` | What the detector and the web application tell each other, apart from the settings: every shared file and message, defined once. |
-| `adapters` | Video input, YOLO, DINO, VLM requests, recognising individuals, image and video encoding, event files, HTTP and Telegram, health pings, platform inference setup. |
+| `individuals` | Who is who: the tracks of all cameras, which of them show the same [individual](#individuals), and what each is called. No pictures, files, models or threads; time comes from the caller. |
+| `adapters` | Video input, YOLO, DINO, VLM requests, the pictures and files of individuals, image and video encoding, event files, HTTP and Telegram, health pings, platform inference setup. |
 | `configuration` | Pydantic input models, normalization, file loading and schema production. Models do not inspect hardware or read files at import. |
 | `runtime` | Execution and supervision: one aggregation owner and one ordered delivery worker per detector, plus the optional health monitor. |
 | `bootstrap` | Turning validated configuration into policies and concrete integrations, and their cleanup scopes. |
-| `following` | The part of that for [individuals](#individuals): their models, the register, the places that name them, and who follows them on each camera. |
+| `following` | The part of that for [individuals](#individuals): their models and register, the places and readers that name them, and which detector follows them on each camera. |
 | `cli` | Arguments, logging scope, configuration errors, signals and exit status. Importing it is safe. |
 
 `EventAssembler` and `Cooldown` hold deterministic state, so the domain is not stateless; it still performs no I/O. Image fields are annotated `NDArray[np.uint8]` under `TYPE_CHECKING`: the domain keeps useful types without loading NumPy or touching pixels. That annotation in `domain.models` is the only third-party dependency the core is allowed. To avoid keeping gigabytes of raw frames in an open window without importing a codec, `EventAssembler` accepts an optional image-compression callback: it keeps only the current highest-scoring observation raw and stores other window observations as compressed bytes.
@@ -37,7 +40,7 @@ adapters/
 ├── exporters/     disk, metadata, telegram, webhook
 ├── sources/       files, streams
 ├── inference/     model assets, ONNX providers, YOLO, prepared models and engines
-├── individuals/   who the tracked individuals are: tracks, names, places, readers, shared floors, matching
+├── individuals/   following individuals: pictures, models, readers of tags, files, the map of a floor
 ├── media/         images, video, event attachments
 ├── files.py       files that are replaced whole
 ├── health.py      periodic pings, supervised by runtime
@@ -65,12 +68,12 @@ flowchart LR
     Delivery --> Checks["VerificationPipeline"]
     Checks --> Local["DinoValidator (optional)"]
     Checks --> External["VlmValidator (optional)"]
-    Delivery --> Identifier["EventIdentifier<br/>Optional: TrackIdentifier"]
+    Delivery --> Identifier["EventIdentifier<br/>Optional: Following"]
     Delivery --> Destinations["Destination<br/>Exporter and ExportPolicy"]
     Delivery --> Cooldown["Cooldown"]
 ```
 
-Tests mirror the `domain`, `application` and `adapters` packages.
+Tests mirror the `domain`, `application`, `individuals` and `adapters` packages.
 
 | Change | Implementation | Tests to start with |
 | --- | --- | --- |
@@ -93,12 +96,15 @@ Tests mirror the `domain`, `application` and `adapters` packages.
 | Automatic direct TensorRT | [GPU engine cache and background preparation](src/aidetector/adapters/inference/prepared_engines.py), [export worker](src/aidetector/adapters/inference/tensorrt_worker.py), [desktop preparation](../web/src/lib/server/nvidia-runtime.ts) | [preparation, concurrent monitoring, cancellation and fallback](tests/adapters/inference/test_prepared_engines.py), [runtime installation](../web/tests/nvidia-runtime.test.ts), [planned restart and shutdown](../web/tests/runtime-recovery.test.ts) |
 | Windows ML compiled models | [compilation, test and cache](src/aidetector/adapters/inference/compiled_models.py), [session selection](src/aidetector/adapters/inference/onnx.py) | [helper, deferral and cancellation](tests/adapters/inference/test_compiled_models.py), [DirectML until compiled](tests/adapters/inference/test_onnx.py) |
 | Cropping, annotations, or encoded media | [media adapters](src/aidetector/adapters/media/) | [media](tests/adapters/media/test_media.py) |
-| What is opened to follow individuals, and on which cameras | [following](src/aidetector/following.py) | [places](tests/adapters/individuals/test_places.py), [sources](tests/adapters/sources/test_sources.py), [YOLO](tests/adapters/inference/test_yolo.py) |
-| Following individuals, their names or their pictures | [tracking](src/aidetector/adapters/individuals/tracking.py), [tracks](src/aidetector/adapters/individuals/tracks.py), [visits](src/aidetector/adapters/individuals/visits.py) | [tracking](tests/adapters/individuals/test_tracking.py), [names given](tests/adapters/individuals/test_words.py), [register](tests/adapters/individuals/test_register.py) |
-| Names from a place or a tag | [places](src/aidetector/adapters/individuals/places.py), [exits](src/aidetector/adapters/individuals/exits.py), [outside systems](src/aidetector/adapters/individuals/outside.py), [readers](src/aidetector/adapters/individuals/readers.py) | [places](tests/adapters/individuals/test_places.py), [exits](tests/adapters/individuals/test_exits.py), [outside systems](tests/adapters/individuals/test_outside.py), [readers](tests/adapters/individuals/test_readers.py) |
-| Recognising individuals or the naming threshold | [scoring](src/aidetector/adapters/individuals/scoring.py), [calibration](src/aidetector/adapters/individuals/calibration.py), [outliers](src/aidetector/adapters/individuals/outliers.py), [galleries](src/aidetector/adapters/individuals/galleries.py) | [scoring](tests/adapters/individuals/test_scoring.py), [calibration](tests/adapters/individuals/test_calibration.py), [outliers](tests/adapters/individuals/test_outliers.py), [galleries](tests/adapters/individuals/test_galleries.py) |
-| Following individuals from camera to camera | [floors](src/aidetector/adapters/individuals/floors.py) | [floors](tests/adapters/individuals/test_floors.py) |
-| The map of a floor that cameras share | [maps](src/aidetector/adapters/individuals/maps.py), [views](src/aidetector/adapters/individuals/views.py), [who is where on it](../web/src/lib/barn-map.ts) | [maps](tests/adapters/individuals/test_maps.py), [views](tests/adapters/individuals/test_views.py), [who is where on it](../web/tests/barn-map.test.ts) |
+| What is opened to follow individuals, and on which cameras | [following](src/aidetector/following.py) | [following](tests/test_following.py), [sources](tests/adapters/sources/test_sources.py), [YOLO](tests/adapters/inference/test_yolo.py) |
+| Which tracks show the same individual, and what it is called | [scene](src/aidetector/individuals/scene.py), [tracks](src/aidetector/individuals/tracks.py), [naming](src/aidetector/individuals/naming.py) | [scene](tests/individuals/test_scene.py), [follower](tests/adapters/individuals/test_follower.py), [names given](tests/adapters/individuals/test_words.py) |
+| Which pictures of an individual are taken and kept | [follower](src/aidetector/adapters/individuals/follower.py), [collecting](src/aidetector/adapters/individuals/collecting.py), [crops](src/aidetector/adapters/individuals/crops.py) | [follower](tests/adapters/individuals/test_follower.py), [names given](tests/adapters/individuals/test_words.py) |
+| The folder of a kind of individual | [register](src/aidetector/adapters/individuals/register.py), [sightings](src/aidetector/adapters/individuals/sightings.py), [notes](src/aidetector/adapters/individuals/notes.py) | [register](tests/adapters/individuals/test_register.py), [sightings](tests/adapters/individuals/test_sightings.py), [notes](tests/adapters/individuals/test_notes.py) |
+| Names from a place | [places](src/aidetector/individuals/places.py), [exits](src/aidetector/individuals/exits.py), [outside systems](src/aidetector/adapters/individuals/outside.py) | [places](tests/individuals/test_places.py), [exits](tests/individuals/test_exits.py), [outside systems](tests/adapters/individuals/test_outside.py) |
+| Names read from the picture | [reading](src/aidetector/adapters/individuals/reading.py), [readers](src/aidetector/adapters/individuals/readers.py) | [reading](tests/adapters/individuals/test_reading.py), [readers](tests/adapters/individuals/test_readers.py) |
+| Recognising individuals or the naming threshold | [scoring](src/aidetector/individuals/scoring.py), [calibration](src/aidetector/individuals/calibration.py), [outliers](src/aidetector/individuals/outliers.py), [galleries](src/aidetector/adapters/individuals/galleries.py) | [scoring](tests/individuals/test_scoring.py), [calibration](tests/individuals/test_calibration.py), [outliers](tests/individuals/test_outliers.py), [galleries](tests/adapters/individuals/test_galleries.py) |
+| Following individuals from camera to camera | [floors](src/aidetector/individuals/floors.py) | [floors](tests/individuals/test_floors.py) |
+| The map of a floor that cameras share | [maps](src/aidetector/adapters/individuals/maps.py), [views](src/aidetector/individuals/views.py), [who is where on it](../web/src/lib/barn-map.ts) | [maps](tests/adapters/individuals/test_maps.py), [views](tests/individuals/test_views.py), [who is where on it](../web/tests/barn-map.test.ts) |
 | Local event checks: trained model and reviews | [DINO adapter](src/aidetector/adapters/dino.py), [embedding model](src/aidetector/adapters/individuals/embedding.py) |
 | VLM responses, fallback or connection check | [VLM adapter](src/aidetector/adapters/vlm.py) | [VLM validation and connection check](tests/adapters/test_vlm.py) |
 | What is said of an event, and its archive | [metadata](src/aidetector/adapters/exporters/metadata.py), [disk](src/aidetector/adapters/exporters/disk.py), [recording](src/aidetector/contract/recordings.py) | [disk](tests/adapters/exporters/test_disk.py), [reference flow](tests/test_reference_flow.py), [schemas](tests/test_schemas.py) |
@@ -221,7 +227,7 @@ flowchart TB
 
 When `yolo.tracking` is a class map, the YOLO adapter calls `predict` once for the active sources. A separate ByteTrack instance per source receives only the classes set to `true`. The Ultralytics Tracker returns only what it follows, which would hold back the classes that start events. It advances on empty detections and pauses when that source is absent. Its IDs refer back to the original detections through the filtered indices, preserving the correspondence with masks. This mode uses boxes for association and omits the tracker's feature-map export. With `"tracking": true`, every class goes through the Ultralytics Tracker described under resource ownership.
 
-`DetectionPipeline` publishes the complete observation to live view and the identity follower. Before event assembly it removes the followed classes from scores and boxes, including context. This keeps tracks out of event crops, cooldowns and delivery. Bootstrap gives the delivery worker an `InsideIdentifier` backed by that same follower. The existing spatial rule can identify individuals inside a large event box. Small details do not inherit an identity just because an animal is nearby.
+`DetectionPipeline` publishes the complete observation to live view and the identity follower. Before event assembly it removes the followed classes from scores and boxes, including context. This keeps tracks out of event crops, cooldowns and delivery. Who was in an event is told by [where the tracks were](#events), so a large event box carries the individuals inside it. Small details do not inherit an identity just because an animal is nearby.
 
 ## Verification and delivery
 
@@ -262,7 +268,9 @@ Annotated media are drawn by `annotation.py`, the same for the picture, the cut-
 
 ## Individuals
 
-`individuals` in `config.json` has a part for each kind of individual that is followed, such as `cow`: the classes whose tracked objects are of that kind, and how to tell them apart. A kind has its own register, models and folder, and a name is always a name of a kind: number 412 of one is nobody of another. A kind needs a detector that tracks those classes with a segmentation model: an individual is named per track, not per picture, and its outline keeps neighbours in its box out of its pictures. Nothing about a species is built in. Every number that depends on one is a required setting, which an identity preset states.
+`individuals` in `config.json` has a part for each kind of individual that is followed, such as `cow`: the classes whose tracked objects are of that kind, and how to tell them apart. A kind has its own models and folder and one `Follower` for all cameras, and a name is always a name of a kind: number 412 of one is nobody of another. A kind needs a detector that tracks those classes with a segmentation model: an individual is named per track, not per picture, and its outline keeps neighbours in its box out of its pictures. Nothing about a species is built in. Every number that depends on one is a required setting, which an identity preset states.
+
+Individuals belong to the installation, not to a detector: they are followed on every camera that such a detector watches, and go from one to the next whichever detector watches it. Where several do, the first in the settings follows them, since the numbers of two trackers say nothing to each other. Every detector's events on that camera say who was in them, also of a detector that follows nobody.
 
 An individual is known by what someone said of it and by what it looks like:
 
@@ -278,19 +286,30 @@ flowchart LR
     Folder -->|named ones| Looks
 ```
 
+Deciding is kept apart from doing. The package `individuals` only decides: it is told what was seen, how that looks to a model and when, and so can be tried with a few made-up tracks.
+
+| Module of `individuals/` | Owns |
+| --- | --- |
+| `scene.py` | `Scene`: the tracks of all cameras together, and what everything that is seen or said of them changes. |
+| `tracks.py`, `names.py` | A track, the individual it shows (`Someone`), when two tracks show the same one, and what someone said it is called (`Word`). |
+| `naming.py` | Who the individuals on one camera are, decided together. |
+| `scoring.py`, `calibration.py`, `outliers.py` | How alike two are, from which score on it is a name, and which given names the pictures contradict. |
+| `places.py`, `exits.py` | Names from a place such as a milking robot, and finding where it lets individuals out. |
+| `floors.py`, `views.py` | The floor two cameras share and who is who on it, and how each camera hangs above it. |
+
+What takes pictures, models, files and threads is around it:
+
 | Module of `adapters/individuals/` | Owns |
 | --- | --- |
-| `tracking.py` | `TrackIdentifier`: what every observation sets in motion, and who the tracks of a live picture or an event are. `InsideIdentifier`: the same for a detector that follows nobody itself. |
-| `tracks.py` | A track, the individual it shows (`Someone`), and when two tracks show the same one. |
-| `visits.py` | Which pictures of an individual that came by a name are kept. |
-| `naming.py` | Who the individuals on one camera are, decided together. |
-| `places.py`, `exits.py`, `outside.py` | Names from a place such as a milking robot, finding where it lets individuals out, and what the application passes on from the systems that know who is there. |
-| `readers.py` | Names read from the picture, such as the number on an ear tag. |
-| `floors.py` | The floor two cameras share, and who is who on it. |
-| `maps.py`, `views.py` | That floor from above, for the web application to show who is where, and how each camera hangs above it. |
-| `register.py`, `records.py` | The folder shared with the web application, and what the detector keeps there for itself. |
-| `galleries.py`, `scoring.py`, `calibration.py`, `outliers.py` | What tracks are compared with, how, from which score on it is a name, and which given names the pictures contradict. |
-| `crops.py`, `embedding.py`, `work.py` | Cutting an individual out, running an ONNX image model, and threads for work that detection does not wait for. |
+| `follower.py` | `Follower`: what every observation sets in motion, and who the tracks of a live picture or an event are. |
+| `crops.py`, `collecting.py` | Cutting an individual out, and which of its pictures are saved and kept. |
+| `register.py` | `Register`: what a kind's sightings are called and which are kept, in the folder shared with the web application. |
+| `sightings.py`, `notes.py`, `folder.py`, `records.py` | The files in it: the saved sightings, what is written of how it goes, and what the detector keeps there for itself. |
+| `galleries.py` | What tracks are compared with, kept up to date. |
+| `readers.py`, `reading.py` | Names read from the picture, such as the number on an ear tag. |
+| `outside.py` | What the application passes on from the systems that know who is at a place. |
+| `maps.py` | The shared floor from above, for the web application to show who is where. |
+| `embedding.py`, `work.py` | Running an ONNX image model, and threads for work that detection does not wait for. |
 
 ### Tracks and individuals
 
@@ -333,7 +352,7 @@ With `"auto"` the exit is found: the cell where tracks are first seen in at leas
 
 A track seen for 4 seconds, or gone sooner, is saved as a sighting with its four best pictures, which a person can name. An individual that comes by a name is followed for up to `visit.time_max` seconds, and a picture is kept under the name when the likeness model finds it under `alike_max` like every picture kept there. Another side, another light or another place teaches a model most, so nothing asks which side a picture shows, and a name whose looks are all kept keeps no more. The likeness model is a plain one: a model trained to recognise finds one individual's pictures alike, and so says little about how they differ.
 
-A picture is judged by what of it others fill: no more than `visit.covered_max` of the box may lie inside others' outlines. By the boxes alone, a cow whose neighbour waited beside her for her whole visit kept no picture. And a tracker's number can move to a neighbour: a picture that looks more like another individual seen beside the track than like the track itself counts for nobody. After three of those in a row the number is taken to be on that neighbour, unless the neighbour is in the picture itself and looks like itself: two cows that lie side by side fill each other's boxes. Then the two change numbers: the number goes on as the neighbour, under its name, and the tracker often finds the first one again under the neighbour's. Who was seen beside the number since it moved was not beside the first. An event from before the move still finds who had the number then.
+A picture is judged by what of it others fill: no more than `visit.covered_max` of the box may lie inside others' outlines. By the boxes alone, a cow whose neighbour waited beside her for her whole visit kept no picture. And a tracker's number can move to a neighbour: a picture that looks more like another individual seen beside the track than like the track itself counts for nobody. After three of those in a row the number is taken to be on that neighbour, unless the neighbour is in the picture itself and looks like itself: two cows that lie side by side fill each other's boxes. Then the two change numbers: the number goes on as the neighbour, under its name, and the tracker often finds the first one again under the neighbour's. Who was seen beside the number since it moved was not beside the first, and where it was since is where the neighbour was, so an event from before or after the move finds the right one.
 
 A sighting without a name is kept for half an hour after its individual was last seen, or as long as a recording shows it.
 
@@ -350,7 +369,7 @@ A herd grows and names keep coming, so nothing waits for a new gallery: it is ma
 
 ### Events
 
-Delivery asks the `EventIdentifier` port who an event's tracks are, after verification and before the destinations, and waits for the latest names. A detector that follows nobody itself, such as one that finds a mounting as one box, gets an `InsideIdentifier` when another detector follows individuals on the same camera: the event then carries those whose box was inside the event's on at least half of its pictures. Names are extra. When they cannot be given, for whatever reason, the event is delivered without them and with the reason in `individuals_error`.
+Delivery asks the `EventIdentifier` port who was in an event, after verification and before the destinations, and waits for the latest names. They are the individuals whose box was inside the event's on at least half of its pictures, whatever detector found it: one that finds a mounting as one box needs to follow nobody itself. Names are extra. When they cannot be given, for whatever reason, the event is delivered without them and with the reason in `individuals_error`.
 
 ### Files
 
@@ -413,4 +432,4 @@ Logs are for people and are a separate concern: the diagnostics adapter writes t
 
 [`LiveView`](src/aidetector/adapters/live_view.py) sends what someone looks at and nothing else: of each watched camera a picture of 960 pixels wide and, per detector, the boxes of the newest picture it looked at, both at most eight times a second. The pictures are those of the connection that detection has already, since some cameras allow no second one and each decodes the whole stream again; `cameras` says which the detector reads. The web application connects to any other camera itself.
 
-`DetectionPipeline` calls its `PublishObservation` callback after inference and before event assembly, with the observation and, where its source kept that for a reader, the frame's picture as the camera gave it. With [individuals](#individuals), bootstrap sends the same observations to `TrackIdentifier`. Publishing creates no event, changes no score and does not depend on what is recorded or alerted. A frame says how long it holds when nothing newer comes (`valid_for`), and its boxes are in pixels of the picture it gives the size of, so they can be laid over any other size of the same view.
+`DetectionPipeline` calls its `PublishObservation` callback after inference and before event assembly, with the observation and, where its source kept that for a reader, the frame's picture as the camera gave it. With [individuals](#individuals), the same observations go to those who follow them. Publishing creates no event, changes no score and does not depend on what is recorded or alerted. A frame says how long it holds when nothing newer comes (`valid_for`), and its boxes are in pixels of the picture it gives the size of, so they can be laid over any other size of the same view.

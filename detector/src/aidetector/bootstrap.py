@@ -45,11 +45,10 @@ from aidetector.domain.models import Observation
 from aidetector.domain.policy import Cooldown, EventPolicy, ExportPolicy
 from aidetector.following import (
     Embeddings,
-    Followers,
     Following,
     IdentityModels,
     OpenFinder,
-    follow,
+    open_following,
     read_cameras,
 )
 from aidetector.runtime import DetectorWorker, RunStats, run_detectors
@@ -90,15 +89,16 @@ def _addresses(
 
 def build_source(
     config: Config,
-    settings: DetectorConfig,
+    name: str,
     directory: Path,
     streams: StreamPool,
     report_status: ReportStatus = ignore_status,
 ) -> FileSource | StreamSource:
     """The pictures of the detector's cameras: all of them live, or all files."""
+    settings = config.detectors[name]
     cameras = _addresses(config, settings, directory)
     detection = settings.detection
-    whole = read_cameras(config, settings)
+    whole = read_cameras(config, name)
     if not any(config.cameras[camera].live for camera in cameras):
         return FileSource(
             cameras,
@@ -164,16 +164,16 @@ def _publisher(
     view: LiveView | None,
     detector: str,
     interval: float,
-    followers: Followers | None,
+    following: Following | None,
 ) -> PublishObservation:
     """Live pictures for viewers, and every track for recognising individuals."""
-    show = view.observer(detector, interval, followers) if view is not None else None
-    if followers is None and show is None:
+    show = view.observer(detector, interval, following) if view is not None else None
+    if following is None and show is None:
         return ignore_observation
 
     def publish(camera: str, observation: Observation, original: Image | None) -> None:
-        if followers is not None:
-            followers.observe(camera, observation, original)
+        if following is not None:
+            following.observe(camera, observation, original)
         if show is not None:
             show(camera, observation)
 
@@ -399,10 +399,9 @@ def run_application(
             report_status=report_status,
             engines=engines,
         )
-        following = [
-            Following(kind, one, config, data_directory, find, outside, resources)
-            for kind, one in individuals.items()
-        ]
+        following = open_following(
+            individuals, config, data_directory, find, outside, resources
+        )
         streams = StreamPool(report_status, view)
         workers: list[DetectorWorker] = []
         for name, settings in config.detectors.items():
@@ -415,7 +414,7 @@ def run_application(
             )
             detector_status = _reporter(report_status, name)
             source = build_source(
-                config, settings, config_directory, streams, report_status
+                config, name, config_directory, streams, report_status
             )
             resources.callback(source.close)
             detector: ObjectDetector | None = None
@@ -451,7 +450,7 @@ def run_application(
                         report_status=detector_status,
                         engines=engines,
                         outlined=frozenset().union(
-                            *(kind.register.labels for kind in following)
+                            *(rules.labels for rules in config.individuals.values())
                         ),
                         areas={
                             camera: watched.area
@@ -466,7 +465,6 @@ def run_application(
             verification = _verification(
                 config, settings, media, embeddings, data_directory, event_labels
             )
-            follower, identifier = follow(following, settings)
             destinations = build_destinations(config, name, data_directory, media)
             # A live detector without destinations or validation (such as the
             # identities follower) has nothing to deliver, so do not retain full
@@ -479,7 +477,7 @@ def run_application(
                     view,
                     name,
                     settings.detection.interval,
-                    follower,
+                    following.get(name),
                 ),
                 assemble_events=bool(
                     destinations
@@ -501,7 +499,7 @@ def run_application(
                 ),
                 verification,
                 detector_status,
-                identifier,
+                following.get(name),
             )
             logger.info(
                 "%s ready: validation %s; destinations: %s",

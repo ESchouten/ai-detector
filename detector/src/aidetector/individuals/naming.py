@@ -9,21 +9,68 @@ stranger likelier.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
+from itertools import groupby
 
 import numpy as np
 
-from aidetector.adapters.individuals.galleries import NOTHING, Known
-from aidetector.adapters.individuals.scoring import Vectors, runner_up_margin
-from aidetector.adapters.individuals.tracks import Someone, Track
 from aidetector.domain.models import Candidate, Individual
+from aidetector.individuals.scoring import NOTHING, Known, Vectors, runner_up_margin
+from aidetector.individuals.tracks import Evidence, Someone, Track
 
 # How far below the threshold a name recognised before stays while it is still
 # the likeliest one, so it does not flicker.
 HOLD = 0.04
 # The most names an unknown individual may be.
 CANDIDATES = 3
+
+
+@dataclass(frozen=True)
+class Unanswered:
+    """Pictures of a track that are not compared yet with the named individuals,
+    beside how alike those `before` are."""
+
+    track: Track
+    before: Evidence
+    looks: Sequence[Vectors]
+
+
+def unanswered(tracks: Iterable[Track], known: Known) -> list[Unanswered]:
+    """What is new of these tracks since they were last compared."""
+    found = []
+    for track in tracks:
+        light = known.infrared if track.infrared else known.colour
+        if light is None or not light.gallery.names:
+            continue
+        before = track.evidence
+        if before is None or before.gallery is not light.gallery:
+            before = Evidence(light.gallery, 0, 0, 0)
+        if new := track.looks[before.looks :]:
+            found.append(Unanswered(track, before, new))
+    return found
+
+
+def answer(waiting: Iterable[Unanswered]) -> dict[Track, Evidence]:
+    """Compare them, those of one gallery at once, which can take long."""
+    answers = {}
+    for _, those in groupby(
+        sorted(waiting, key=lambda one: id(one.before.gallery)),
+        key=lambda one: id(one.before.gallery),
+    ):
+        each = list(those)
+        gallery = each[0].before.gallery
+        pictures = [np.concatenate(one.looks) for one in each]
+        for one, own, alike in zip(
+            each, pictures, gallery.similarities(pictures), strict=True
+        ):
+            answers[one.track] = Evidence(
+                gallery,
+                one.before.alike + alike * len(own),
+                one.before.pictures + len(own),
+                one.before.looks + len(one.looks),
+            )
+    return answers
 
 
 @dataclass(eq=False)

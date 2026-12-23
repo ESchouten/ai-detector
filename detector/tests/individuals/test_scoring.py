@@ -3,8 +3,8 @@
 import numpy as np
 import pytest
 
-from aidetector.adapters.individuals import scoring
-from aidetector.adapters.individuals.scoring import (
+from aidetector.individuals import scoring
+from aidetector.individuals.scoring import (
     DAMPING,
     Adaptation,
     Gallery,
@@ -12,7 +12,7 @@ from aidetector.adapters.individuals.scoring import (
     runner_up_margin,
     usable,
 )
-from tests.adapters.individuals.helpers import direction, embedded
+from tests.individuals.helpers import direction, embedded
 
 
 def best(gallery, query):

@@ -16,14 +16,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol
 
-from aidetector.adapters.individuals.exits import ExitFinder, Point
-from aidetector.adapters.individuals.visits import Word
 from aidetector.configuration.individuals import DepartureConfig
 from aidetector.contract.individuals import Given
-from aidetector.domain.models import Area, inside
+from aidetector.domain.models import Area, Place, Point, inside
+from aidetector.individuals.exits import ExitFinder
+from aidetector.individuals.names import Word
 
-# A box by its corners, as fractions of the picture's width and height.
-Box = tuple[float, float, float, float]
 # When a place let an individual out, who, empty when it did not say, and
 # whether it had served or refused it.
 Out = tuple[datetime, str, str]
@@ -105,7 +103,7 @@ class ProviderPlace[T: Hashable]:
         self._refused: _Refused | None = None
 
     def departures(
-        self, now: datetime, boxes: Mapping[T, Box], outlines: Mapping[T, Area]
+        self, now: datetime, boxes: Mapping[T, Place], outlines: Mapping[T, Area]
     ) -> tuple[dict[T, Word], Word | None]:
         """What the tracks are called that have just come out at the place's
         exit, and what no longer holds of what one was called before. `boxes`
@@ -145,14 +143,14 @@ class ProviderPlace[T: Hashable]:
         self._named += [now] * len(words)
         return words, withdrawn
 
-    def over(self, box: Box) -> bool:
+    def over(self, box: Place) -> bool:
         """Whether a box lies over the exit."""
         if self.exit is None:
             return False
         (x, y), (left, top, right, bottom) = self.exit, box
         return left <= x <= right and top <= y <= bottom
 
-    def _watch(self, now: datetime, boxes: Mapping[T, Box], over: set[T]) -> None:
+    def _watch(self, now: datetime, boxes: Mapping[T, Place], over: set[T]) -> None:
         for track, stay in list(self._stays.items()):
             if (now - stay.seen).total_seconds() >= FORGOTTEN:
                 del self._stays[track]

@@ -13,7 +13,7 @@ from itertools import accumulate, groupby, pairwise
 
 import numpy as np
 
-from aidetector.adapters.individuals.scoring import (
+from aidetector.individuals.scoring import (
     Gallery,
     NamedSighting,
     Vectors,

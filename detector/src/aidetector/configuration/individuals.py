@@ -26,10 +26,10 @@ from aidetector.configuration.common import (
 
 
 class FloorConfig(ConfigModel):
-    """When tracks on two cameras of one detector that both see the same floor
-    show the same individual: they are at the same places there, and look
-    alike. Where that floor lies in the two pictures is found from the tracks
-    that look most alike."""
+    """When tracks on two cameras that both see the same floor show the same
+    individual: they are at the same places there, and look alike. Where that
+    floor lies in the two pictures is found from the tracks that look most
+    alike."""
 
     near_max: Annotated[float, Field(gt=0)] = Field(
         description="How far from the one a track on the other camera may be "
@@ -303,8 +303,8 @@ class IndividualsConfig(ConfigModel):
     )
     floor: FloorConfig | None = Field(
         default=None,
-        description="Go on with an individual from one camera of a detector to "
-        "another where both see the same floor, which is found by itself.",
+        description="Go on with an individual from one camera to another where "
+        "both see the same floor, which is found by itself.",
     )
     places: PlacesConfig | None = Field(
         default=None,

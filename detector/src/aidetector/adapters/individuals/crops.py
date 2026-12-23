@@ -6,16 +6,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import cached_property
-from pathlib import Path
 
 import cv2
 import numpy as np
 from numpy.typing import NDArray
 
 from aidetector.adapters.media.images import observation_image
-from aidetector.application.ports import IdentificationUnavailable
 from aidetector.configuration.individuals import VisitConfig
-from aidetector.contract.individuals import SightingFile
 from aidetector.domain.models import BoundingBox, Observation
 
 Image = NDArray[np.uint8]
@@ -211,25 +208,3 @@ def cut(observation: Observation, box: BoundingBox) -> Seen:
     simple = cv2.approxPolyDP(points, OUTLINE_TOLERANCE, closed=True).reshape(-1, 2)
     outline = tuple((int(x), int(y)) for x, y in simple)
     return Seen(observation.date, crop, outline, area(box))
-
-
-def kept_pictures(folder: Path, record: SightingFile) -> list[Image]:
-    """A saved sighting's pictures, whole."""
-    images: list[Image] = []
-    for index in range(1, record.crops + 1):
-        image = cv2.imread(str(folder / f"crop-{index}.jpg"))
-        if image is None:
-            raise IdentificationUnavailable(
-                f"Pictures of sighting {record.id} cannot be read"
-            )
-        images.append(np.asarray(image, np.uint8))
-    return images
-
-
-def shown(folder: Path, record: SightingFile) -> list[Image]:
-    """A saved sighting's pictures as the models see them."""
-    images = kept_pictures(folder, record)
-    outlines = record.outlines or [[]] * record.crops
-    return [
-        masked(image, outline) for image, outline in zip(images, outlines, strict=True)
-    ]

@@ -195,7 +195,7 @@ class CameraView(Shape):
 
 
 class FloorMap(Shape):
-    """A floor that some cameras of one detector see, from above."""
+    """A floor that some cameras see, from above."""
 
     cameras: dict[Id, CameraView]
     width: float

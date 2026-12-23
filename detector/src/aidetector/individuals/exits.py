@@ -19,8 +19,7 @@ from typing import Protocol
 
 from aidetector.configuration.individuals import FindingConfig
 from aidetector.contract.individuals import Finding, LetOut
-
-Point = tuple[float, float]
+from aidetector.domain.models import Point
 
 # Seconds between two pictures from which the camera was not watched in
 # between.

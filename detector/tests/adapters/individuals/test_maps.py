@@ -8,9 +8,9 @@ import numpy as np
 import pytest
 
 from aidetector.adapters.individuals.maps import Maps
-from aidetector.adapters.individuals.views import FOCAL, HEIGHT, in_picture, on_floor
 from aidetector.configuration.individuals import FloorConfig
 from aidetector.domain.models import BoundingBox, Observation
+from aidetector.individuals.views import FOCAL, HEIGHT, in_picture, on_floor
 from tests.support.barn import (
     FLOOR,
     LEVEL,

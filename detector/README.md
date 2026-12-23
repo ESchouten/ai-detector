@@ -166,7 +166,7 @@ Every exporter accepts `confidence`, `crop_padding` (`0.1`) and `export_rejected
 
 ### Individuals
 
-`individuals` says who each tracked individual is, in every detector that has `yolo.tracking` on and a segmentation model (`"task": "segment"`). It holds one part per kind of individual, under an ID such as `cow`: each kind has its own models, names and folder, and a name belongs to its kind. Nobody is followed without it. An [identity preset](../config/README.md#identity-presets) fills it in: [cow.json](../config/identity/cow.json) states every number, and the [schema](../config/config.schema.json) says what each means.
+`individuals` says who each tracked individual is, on every camera of a detector that has `yolo.tracking` on and a segmentation model (`"task": "segment"`); of several such detectors on one camera the first counts. It holds one part per kind of individual, under an ID such as `cow`: each kind has its own models, names and folder, and a name belongs to its kind. Nobody is followed without it. An [identity preset](../config/README.md#identity-presets) fills it in: [cow.json](../config/identity/cow.json) states every number, and the [schema](../config/config.schema.json) says what each means.
 
 | Field | Default | Meaning |
 | --- | --- | --- |
@@ -183,7 +183,7 @@ What depends on the installation stands beside it: a camera's `exits` says where
 - A track is saved as a sighting a few seconds after it appears, under `individuals/<kind>/sightings/` in the data folder. People name sightings in the web application, on the live picture, a recording or the Identities page. Sightings without a name go after half an hour, unless a recording shows them.
 - An individual that comes by a name, from a person, a place or a reader, is followed for two minutes, and the pictures that differ from those already kept under the name are kept. A person's name stands above the others.
 - Recognition starts by itself once two individuals are named on two days, the least from which the installation can check its own threshold. Until then, and for an individual it is not sure of, it only suggests names.
-- Alerts show `412` for a known individual and `412, 233 or 87?` for suggestions. `metadata.json` lists them under `individuals`, or the reason there are none under `individuals_error`. A detector that follows nobody itself, such as one that finds a mounting, gets the individuals inside its boxes from a detector that does on the same camera.
+- Alerts show `412` for a known individual and `412, 233 or 87?` for suggestions. `metadata.json` lists them under `individuals`, or the reason there are none under `individuals_error`. They are those who were inside the event's boxes, so a detector that follows nobody itself, such as one that finds a mounting, names them too when another detector follows them on the same camera.
 - A place's exit is a point, `"exits": {"agrigate": {"Robot 1": [0.45, 0.4]}}` as fractions of the picture's width and height, or `"auto"` to find it from where individuals are first seen when the place lets one out. Only the places listed for a camera are watched there.
 - A reader needs individuals close by: a tag about 40 pixels high, its digits about 11. It reads the camera's own picture, not the one shrunk to `detection.frames_width`. `pattern` says what a name looks like; with a system connected that knows them all, such as Agrigate, a read only counts when one of them carries it, such as a cow her work number or the end of her life number. The Cow presets have a reader of ear tags, `ear-tag`, that reads no camera until one is switched on on the Identities page.
 
@@ -206,7 +206,7 @@ That test follows one event from a temporary video to a real archive, with deter
 1. [CLI](src/aidetector/cli.py) and [bootstrap](src/aidetector/bootstrap.py): arguments, configuration, and construction of sources, models and destinations.
 2. [Runtime](src/aidetector/runtime.py): supervises processing and delivery, including failure and shutdown.
 3. [Pipeline](src/aidetector/application/pipeline.py) and [event assembler](src/aidetector/domain/events.py): batches become observations and events.
-4. [Delivery](src/aidetector/application/delivery.py): cooldown, [local DINO checks](src/aidetector/adapters/dino.py), verification, [individuals](src/aidetector/adapters/individuals/register.py) and destinations.
+4. [Delivery](src/aidetector/application/delivery.py): cooldown, [local DINO checks](src/aidetector/adapters/dino.py), verification, [individuals](src/aidetector/adapters/individuals/follower.py) and destinations.
 5. [Disk archive](src/aidetector/adapters/exporters/disk.py): the files the web application reads.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) has the structure, the ownership rules and a table of [where each kind of change belongs](ARCHITECTURE.md#where-a-change-belongs). Read [AGENTS.md](AGENTS.md) before editing. A change to configuration or to a file shared with the web application needs regenerated schemas, and a note in [MIGRATION.md](MIGRATION.md) when someone upgrading must act.

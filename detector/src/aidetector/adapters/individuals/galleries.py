@@ -11,19 +11,27 @@ threshold stands meanwhile, also from one run to the next.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import Future
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from functools import partial
 from operator import is_
 from threading import Lock
 from time import monotonic
 
-from aidetector.adapters.individuals.calibration import calibrate
-from aidetector.adapters.individuals.outliers import find_outliers, find_suspects
-from aidetector.adapters.individuals.records import Names
-from aidetector.adapters.individuals.scoring import Gallery, NamedSighting
+from aidetector.adapters.individuals.folder import Folder
+from aidetector.adapters.individuals.records import ThresholdsFile
 from aidetector.adapters.individuals.work import Worker
+from aidetector.individuals.calibration import calibrate
+from aidetector.individuals.names import Names
+from aidetector.individuals.outliers import find_outliers, find_suspects
+from aidetector.individuals.scoring import (
+    NOTHING,
+    Compared,
+    Gallery,
+    Known,
+    NamedSighting,
+)
 
 logger = logging.getLogger(__name__)
 # Above this many named sightings a gallery is large.
@@ -36,41 +44,6 @@ GROWN = 0.1
 RESTING = 10
 # Seconds an event waits for galleries that hold the latest names.
 PATIENCE = 10.0
-
-
-@dataclass(frozen=True)
-class Compared:
-    """The named individuals in one light, and from which score on a track is
-    recognised as one of them."""
-
-    gallery: Gallery = field(default_factory=lambda: Gallery.of(()))
-    threshold: float | None = None
-    # The provided sightings that contradict their name, each with whom it
-    # looks like: the first are left out of the gallery, the others only look
-    # like someone else.
-    outliers: Mapping[str, str] = field(default_factory=dict)
-    suspects: Mapping[str, str] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
-class Known:
-    """What there is to compare with. Infrared is None until it is wanted."""
-
-    colour: Compared = field(default_factory=Compared)
-    infrared: Compared | None = None
-
-    @property
-    def outliers(self) -> dict[str, str]:
-        infrared = {} if self.infrared is None else self.infrared.outliers
-        return {**self.colour.outliers, **infrared}
-
-    @property
-    def suspects(self) -> dict[str, str]:
-        infrared = {} if self.infrared is None else self.infrared.suspects
-        return {**self.colour.suspects, **infrared}
-
-
-NOTHING = Known()
 
 
 @dataclass
@@ -93,20 +66,25 @@ class _Light:
 class Galleries:
     """`named` gives the named sightings to compare in colour, or with True
     those to compare in grey, the same objects again while nothing about them
-    changed. `thresholds` are those an earlier run set, which `keep` keeps."""
+    changed. The thresholds an earlier run set with this `model` and precision
+    are in the `folder`."""
 
     def __init__(
         self,
         named: Callable[[Names, bool], Sequence[NamedSighting]],
+        folder: Folder,
+        model: str,
         precision: float,
-        thresholds: tuple[float | None, float | None],
-        keep: Callable[[float | None, float | None], None],
     ):
         self._named = named
+        self._folder = folder
+        self._model = model
         self._precision = precision
-        self._keep = keep
-        self._colour = _Light("colour", thresholds[0])
-        self._infrared = _Light("infrared", thresholds[1])
+        kept = folder.noted(ThresholdsFile, "thresholds.json")
+        if (kept.model, kept.precision) != (model, precision):
+            kept = ThresholdsFile()
+        self._colour = _Light("colour", kept.colour)
+        self._infrared = _Light("infrared", kept.infrared)
         self._making = Worker("individuals-gallery", "Comparing named sightings")
         self._setting = Worker("individuals-threshold", "Setting a threshold")
         self._lock = Lock()
@@ -216,14 +194,15 @@ class Galleries:
             return
         names, sightings, gallery = waiting
         count = len(sightings)
-        if names.said != light.said or abs(count - light.count) >= GROWN * light.count:
+        grown = abs(count - light.count) >= GROWN * light.count
+        due = names.said != light.said or grown
+        if due:
             light.said, light.count = names.said, count
             self._set(
                 light,
                 sightings,
                 lambda: self._closing or self._asked.said != names.said,
             )
-            self._keep(self._colour.threshold, self._infrared.threshold)
         suspects = find_suspects(sightings, gallery, light.threshold)
         with self._lock:
             compared = replace(
@@ -232,6 +211,16 @@ class Galleries:
                 suspects=suspects,
             )
             self._known = replace(self._known, **{light.name: compared})
+        if due:
+            self._folder.write(
+                "thresholds.json",
+                ThresholdsFile(
+                    model=self._model,
+                    precision=self._precision,
+                    colour=self._colour.threshold,
+                    infrared=self._infrared.threshold,
+                ),
+            )
 
     def flush(self) -> None:
         """Wait for the galleries and thresholds in the making."""

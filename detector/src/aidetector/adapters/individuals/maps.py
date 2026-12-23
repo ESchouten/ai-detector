@@ -1,5 +1,5 @@
-"""Draw the floor that a detector's cameras share from above, as the cameras
-see it while nobody is there."""
+"""Draw the floor that cameras share from above, as they see it while nobody is
+there."""
 
 from __future__ import annotations
 
@@ -11,7 +11,11 @@ import cv2
 import numpy as np
 
 from aidetector.adapters.individuals.crops import Image, is_monochrome
-from aidetector.adapters.individuals.views import (
+from aidetector.adapters.media.images import shrink_image
+from aidetector.configuration.individuals import FloorConfig
+from aidetector.contract.individuals import CameraView, FloorMap
+from aidetector.domain.models import Observation
+from aidetector.individuals.views import (
     FOCAL,
     HEIGHT,
     MIDDLE,
@@ -25,10 +29,6 @@ from aidetector.adapters.individuals.views import (
     turned,
     views,
 )
-from aidetector.adapters.media.images import shrink_image
-from aidetector.configuration.individuals import FloorConfig
-from aidetector.contract.individuals import CameraView, FloorMap
-from aidetector.domain.models import Observation
 
 logger = logging.getLogger(__name__)
 # Seconds between two pictures from which the empty floor is kept, how wide,
@@ -111,9 +111,8 @@ class EmptyFloor:
 
 
 class Maps:
-    """The maps of the floors that a detector's cameras share, and the empty
-    floor that each sees. `kept` are the maps as they were drawn before, with
-    their pictures."""
+    """The maps of the floors that cameras share, and the empty floor that each
+    sees. `kept` are the maps as they were drawn before, with their pictures."""
 
     def __init__(
         self,

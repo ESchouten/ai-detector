@@ -44,6 +44,8 @@ class BoundingBox:
         )
 
 
+Point = tuple[float, float]
+
 Area = Sequence[Sequence[float]]
 """Polygon corners as x, y fractions of a picture's width and height."""
 

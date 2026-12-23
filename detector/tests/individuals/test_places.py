@@ -1,12 +1,7 @@
 from datetime import datetime, timedelta
-from types import SimpleNamespace
 
-from aidetector.adapters.individuals.outside import OutsideSystems
-from aidetector.adapters.individuals.places import ProviderPlace
-from aidetector.configuration.individuals import DepartureConfig, IndividualsConfig
-from aidetector.configuration.settings import Config
-from aidetector.contract.individuals import Finding
-from aidetector.following import open_places
+from aidetector.configuration.individuals import DepartureConfig
+from aidetector.individuals.places import ProviderPlace
 from tests.support.individuals import cow
 
 START = datetime(2026, 10, 1, 12, 0, 0)
@@ -305,55 +300,6 @@ def test_it_is_a_tracks_outline_that_comes_over_the_exit():
     assert named([miss] * 14 + [hit] * 3) == {1: "45"}
     away = [COMING] * 2 + [OUTSIDE] * 11 + [COMING] * 4
     assert named([miss] * 13 + [hit] * 4, away) == {}
-
-
-CONNECTED = {"agrigate": {"url": "http://localhost:8099"}}
-
-
-def test_places_are_opened_on_the_cameras_they_are_marked_on(tmp_path):
-    kept = {
-        "cam-1": {"Robot 1": Finding(exit=(0.4, 0.4))},
-        "cam-2": {"Robot 2": Finding(exit=(0.6, 0.2))},
-    }
-
-    register = SimpleNamespace(findings=lambda: kept, kind="cow")
-    outside = OutsideSystems(tmp_path)
-
-    def opened(exits, outside=outside, providers=CONNECTED):
-        config = Config.model_validate(
-            {
-                "cameras": {
-                    camera: {"source": source, "exits": {"agrigate": exits[camera]}}
-                    if camera in exits
-                    else {"source": source}
-                    for camera, source in (("cam-1", "0"), ("cam-2", "1"))
-                },
-                "detectors": {"people": {"cameras": {"cam-1": {}}}},
-                "providers": providers,
-            }
-        )
-        rules = IndividualsConfig(**cow())
-        return {
-            camera: [
-                # Whether its exit is still to be found.
-                (place.name, place.exit, place.finding is not None)
-                for place in open_places(camera, config, rules, register, outside)
-            ]
-            for camera in ("cam-1", "cam-2")
-        }
-
-    assert opened({}) == {"cam-1": [], "cam-2": []}
-    exits = {
-        "cam-1": {"Robot 1": "auto", "Robot 2": "auto"},
-        "cam-2": {"Robot 1": (0.7, 0.3)},
-    }
-    assert opened(exits) == {
-        "cam-1": [("Robot 1", (0.4, 0.4), False), ("Robot 2", None, True)],
-        "cam-2": [("Robot 1", (0.7, 0.3), False)],
-    }
-    # Nobody says who is there without the application, or once it is turned off.
-    nobody = {"cam-1": [], "cam-2": []}
-    assert opened(exits, outside=None) == opened(exits, providers={}) == nobody
 
 
 def test_unnamed_departure_blocks_earlier_and_later_namings_and_breaks_refusal():

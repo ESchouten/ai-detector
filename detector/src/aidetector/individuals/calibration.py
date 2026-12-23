@@ -11,7 +11,7 @@ from functools import cached_property
 import numpy as np
 from numpy.typing import NDArray
 
-from aidetector.adapters.individuals.scoring import (
+from aidetector.individuals.scoring import (
     QUERY_PICTURES,
     Gallery,
     NamedSighting,

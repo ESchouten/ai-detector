@@ -5,8 +5,8 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from aidetector.adapters.individuals import calibration as calibration_module
-from aidetector.adapters.individuals.calibration import (
+from aidetector.individuals import calibration as calibration_module
+from aidetector.individuals.calibration import (
     ANSWERS,
     ASKED_MAX,
     INFRARED_MIN,
@@ -14,8 +14,8 @@ from aidetector.adapters.individuals.calibration import (
     Calibration,
     calibrate,
 )
-from aidetector.adapters.individuals.scoring import Gallery
-from tests.adapters.individuals.helpers import direction, embedded
+from aidetector.individuals.scoring import Gallery
+from tests.individuals.helpers import direction, embedded
 
 
 def answer(score, right=True):

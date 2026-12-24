@@ -43,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-distribution
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: frozen
         with:
           path: native-build.tar
@@ -56,6 +56,12 @@ jobs:
           uv run --no-sync python -m tests.support.smoke_package "../$DETECTOR_PROGRAM"
           cd ..
           COPYFILE_DISABLE=1 tar -cf native-build.tar "$DETECTOR"
+      # Also when what comes after it fails.
+      - uses: actions/cache/save@v4
+        if: steps.frozen.outputs.cache-hit != 'true'
+        with:
+          path: native-build.tar
+          key: ${{ steps.frozen.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v7
         with:
           name: native-build-${{ env.PLATFORM }}
@@ -66,7 +72,7 @@ jobs:
         with:
           signing-key: nWGxne/9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A=
       - name: The lists of updates with Sparkle's real tools
-        if: runner.os == 'macOS'
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
         env:
           SPARKLE_SDK: ${{ runner.temp }}/sparkle
         run: cd distribution && python -m unittest -v test_updates

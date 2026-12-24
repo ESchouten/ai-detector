@@ -38,6 +38,8 @@ runs:
           macos-arm64)
             hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/download" application-dist/*.dmg
             ditto "$RUNNER_TEMP/download/AI Detector.app" '/Applications/AI Detector.app'
+            # Sparkle's tools open it too.
+            hdiutil detach -force "$RUNNER_TEMP/download"
             screen=()
             app='/Applications/AI Detector.app/Contents/MacOS/AI Detector' ;;
           windows-x64)

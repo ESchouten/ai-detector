@@ -32,12 +32,24 @@ YELLOW = (255, 196, 0)
 
 @dataclass(frozen=True)
 class Tag:
-    """Who an animal in the picture is, or the names it resembles as a guess,
-    and where its middle is."""
+    """Who an individual in the picture is, or the names it resembles as a
+    guess, and the left, top, right and bottom of what it takes up there."""
 
-    at: tuple[int, int]
+    around: tuple[int, int, int, int]
     text: str
     sure: bool
+
+    @property
+    def dot(self) -> np.ndarray:
+        """Where the line to its name begins: on its back, where it is mostly
+        itself and the line is short."""
+        left, top, right, bottom = self.around
+        return np.array([(left + right) / 2, top + 0.3 * (bottom - top)])
+
+
+type Sides = dict[str, int]
+"""On which side of each individual its name was last, by that name. Kept
+through a video, so that names do not jump from one side to another."""
 
 
 def sizes(width: int) -> tuple[int, int]:
@@ -59,10 +71,10 @@ def _sprite(layer: Image.Image) -> Pixels:
 
 
 @lru_cache(maxsize=256)
-def _ear_tag(text: str, sure: bool, height: int) -> Pixels:
-    """A name beside the hole of an ear tag: on yellow with a check mark in the
-    hole, or on white with a question mark in it while it is a guess. Its
-    measures are in those of its letters, the same as in the app."""
+def _name_tag(text: str, sure: bool, height: int) -> Pixels:
+    """A name with a check mark behind it on yellow, or with a question mark on
+    white while it is a guess. Its measures are in those of its letters, the
+    same as in the app."""
     em = height * _SMOOTH / 1.37
     font = _font(round(em))
     size = (round(font.getlength(text) + 1.49 * em), height * _SMOOTH)
@@ -75,8 +87,12 @@ def _ear_tag(text: str, sure: bool, height: int) -> Pixels:
         outline=None if sure else INK,
         width=round(0.09 * em),
     )
-    x, middle, hole = 0.6 * em, size[1] / 2, 0.39 * em
-    draw.ellipse((x - hole, middle - hole, x + hole, middle + hole), fill=INK)
+    middle = size[1] / 2
+    # Numbers have no part below their line, so they stand in the middle by
+    # their own height.
+    draw.text((0.4 * em, middle + 0.35 * em), text, INK, font, anchor="ls")
+    x = size[0] - 0.6 * em
+    draw.circle((x, middle), 0.39 * em, INK)
     if sure:
         check = [(-0.18, 0.01), (-0.05, 0.14), (0.18, -0.13)]
         line = [(x + right * em, middle + down * em) for right, down in check]
@@ -86,9 +102,6 @@ def _ear_tag(text: str, sure: bool, height: int) -> Pixels:
     else:
         mark = (x, middle + 0.35 * 0.72 * em)
         draw.text(mark, "?", WHITE, _font(round(0.72 * em)), anchor="ms")
-    # Numbers have no part below their line, so they stand in the middle by
-    # their own height.
-    draw.text((1.09 * em, middle + 0.35 * em), text, INK, font, anchor="ls")
     return _sprite(layer)
 
 
@@ -154,16 +167,65 @@ def draw_box(image: Pixels, box: BoundingBox) -> None:
     _frame(image, box, reach, BOX)
 
 
+# Between an individual and its name, in the height of a name. What counts
+# against a side: covering another name as much as so many times covering an
+# individual, a line of one name's height, and moving there from another side.
+_GAP = 0.25
+_TAKEN = 3
+_FAR = 0.2
+_MOVED = 0.6
+
+
+def _shared(name: np.ndarray, other: np.ndarray) -> float:
+    """How much of a name's place another one takes, as a part of it."""
+    both = np.minimum(name[2:], other[2:]) - np.maximum(name[:2], other[:2])
+    return float(np.prod(np.maximum(both, 0)) / np.prod(name[2:] - name[:2]))
+
+
+def _beside(
+    tags: Sequence[Tag], extents: np.ndarray, picture: Pixels, sides: Sides
+) -> np.ndarray:
+    """The middle of each name: above, right, left or below its individual,
+    where it covers the least of anybody. The first ones choose first."""
+    limit = np.array((picture.shape[1], picture.shape[0]))
+    around = [np.array(tag.around, float) for tag in tags]
+    taken: list[np.ndarray] = []
+    for tag, size, place in zip(tags, extents, around, strict=True):
+        half, (x, y) = size / 2, tag.dot
+        gap = _GAP * size[1] + half
+        found = []
+        for side, middle in enumerate(
+            (
+                (x, place[1] - gap[1]),
+                (place[2] + gap[0], y),
+                (place[0] - gap[0], y),
+                (x, place[3] + gap[1]),
+            )
+        ):
+            at = np.maximum(np.minimum(middle, limit - half), half)
+            name = np.concatenate((at - half, at + half))
+            against = (
+                sum(_shared(name, other) for other in around)
+                + _TAKEN * sum(_shared(name, other) for other in taken)
+                + _FAR * float(np.hypot(*(at - tag.dot))) / size[1]
+                + _MOVED * (sides.get(tag.text, side) != side)
+            )
+            found.append((against, side, name))
+        _, sides[tag.text], name = min(found, key=lambda one: one[0])
+        taken.append(name)
+    return np.array([(name[:2] + name[2:]) / 2 for name in taken])
+
+
 # Rounds in which tags that lie apart do so. A crowd without room for everybody
 # stays as it is.
 _ROUNDS = 200
 
 
-def _apart(tags: Sequence[Pixels], middles: np.ndarray, picture: Pixels) -> np.ndarray:
-    """The middles of the tags, on those of their animals or as little beside
-    them as keeps the tags in the picture and from covering each other."""
+def _apart(extents: np.ndarray, middles: np.ndarray, picture: Pixels) -> np.ndarray:
+    """The middles of the tags, where they are or as little beside that as keeps
+    them in the picture and from covering each other."""
     _, gap = sizes(picture.shape[1])
-    half = np.array([(tag.shape[1] / 2, tag.shape[0] / 2) for tag in tags]) + gap
+    half = extents / 2 + gap
     size = np.array((picture.shape[1], picture.shape[0]))
 
     def within(at: np.ndarray, one: int) -> np.ndarray:
@@ -172,7 +234,7 @@ def _apart(tags: Sequence[Pixels], middles: np.ndarray, picture: Pixels) -> np.n
     places = np.array([within(at, one) for one, at in enumerate(middles)])
     for turn in range(_ROUNDS):
         moved = False
-        for other, one in combinations(range(len(tags)), 2):
+        for other, one in combinations(range(len(middles)), 2):
             way = places[one] - places[other]
             over = half[one] + half[other] - np.abs(way)
             if over.min() < 0.01:
@@ -192,22 +254,35 @@ def _apart(tags: Sequence[Pixels], middles: np.ndarray, picture: Pixels) -> np.n
     return places
 
 
-def draw_tags(image: Pixels, tags: Sequence[Tag]) -> None:
-    """The ear tag of each animal on it, the nearest animal's, which is lowest
-    in the picture, on top."""
+def draw_tags(image: Pixels, tags: Sequence[Tag], sides: Sides) -> None:
+    """The tag of each individual beside it, with a line to a dot on it, so that
+    one can still see who it is."""
     if not tags:
         return
     height = round(sizes(image.shape[1])[0] * 1.45)
-    tags = sorted(tags, key=lambda tag: tag.at[1])
-    drawn = [_ear_tag(tag.text, tag.sure, height) for tag in tags]
-    places = _apart(drawn, np.array([tag.at for tag in tags], float), image)
+    # The nearest is lowest in the picture, and chooses first.
+    tags = sorted(tags, key=lambda tag: -tag.around[3])
+    drawn = [_name_tag(tag.text, tag.sure, height) for tag in tags]
+    extents = np.array([(tag.shape[1], tag.shape[0]) for tag in drawn])
+    places = _apart(extents, _beside(tags, extents, image, sides), image)
+    em = height / 1.37
+    for tag, place in zip(tags, places, strict=True):
+        dot = (round(tag.dot[0]), round(tag.dot[1]))
+        name = (round(place[0]), round(place[1]))
+        on = YELLOW if tag.sure else WHITE
+        for colour, line, reach in ((INK, 0.2, 0.27), (on, 0.08, 0.19)):
+            colour, line, reach = colour[::-1], round(line * em), round(reach * em)
+            cv2.line(image, name, dot, colour, max(1, line), cv2.LINE_AA)
+            cv2.circle(image, dot, max(1, reach), colour, -1, cv2.LINE_AA)
     for sprite, (x, y) in zip(drawn, places, strict=True):
         high, wide = sprite.shape[:2]
         _paste(image, sprite, round(x - wide / 2), round(y - high / 2))
 
 
-def annotate(image: Pixels, boxes: Sequence[BoundingBox], tags: Sequence[Tag]) -> None:
+def annotate(
+    image: Pixels, boxes: Sequence[BoundingBox], tags: Sequence[Tag], sides: Sides
+) -> None:
     """Draw on the picture itself: the boxes, then the names over them."""
     for box in boxes:
         draw_box(image, box)
-    draw_tags(image, tags)
+    draw_tags(image, tags, sides)

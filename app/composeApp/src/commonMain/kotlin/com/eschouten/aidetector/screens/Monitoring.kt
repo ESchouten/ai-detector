@@ -91,7 +91,7 @@ fun concerns(status: Status, snapshot: Snapshot): List<Concern> = buildList {
   fun name(detector: String) = snapshot.detector(detector)?.let(snapshot::called) ?: detector
   status.cameras.forEach { camera ->
     val name = snapshot.camera(camera.id)?.name ?: return@forEach
-    if (camera.state == CameraStatus.State.Offline) add(Concern("$name: ${offline(camera.offline)}", Route.Barn(View.Camera(camera.id)), camera.id))
+    if (camera.state == CameraStatus.State.Offline) add(Concern("$name: ${offline(camera.offline)}", Route.Site(View.Camera(camera.id)), camera.id))
     if (camera.notRecording.isNotEmpty()) {
       add(Concern(t("Recordings of {camera} cannot be saved.", "camera" to name), Route.Setting(SettingsPage.Storage), camera.id))
     }
@@ -181,7 +181,7 @@ fun MonitoringSheet(onClose: () -> Unit) {
         val (tone, words) = health(camera, status)
         val seen = status.camera(camera.id)?.seen?.takeIf { tone != Tone.Good }
         val last = seen?.let { t("Last picture {time}", "time" to ago(it)) }
-        Line(camera.name, last, onClick = { go(Route.Barn(View.Camera(camera.id))) }) {
+        Line(camera.name, last, onClick = { go(Route.Site(View.Camera(camera.id))) }) {
           Text(words, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
           Dot(tone)
         }

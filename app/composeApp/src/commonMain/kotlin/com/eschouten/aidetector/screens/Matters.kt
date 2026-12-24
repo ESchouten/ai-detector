@@ -42,11 +42,11 @@ import com.eschouten.aidetector.texts.here
 import com.eschouten.aidetector.texts.instant
 import com.eschouten.aidetector.texts.moment
 import com.eschouten.aidetector.texts.t
-import com.eschouten.aidetector.ui.EarTag
 import com.eschouten.aidetector.ui.Field
 import com.eschouten.aidetector.ui.Loaded
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.MainButton
+import com.eschouten.aidetector.ui.NameTag
 import com.eschouten.aidetector.ui.ProblemNote
 import com.eschouten.aidetector.ui.QuietButton
 import com.eschouten.aidetector.ui.SideButton
@@ -74,8 +74,8 @@ fun attention(): Loaded<Attention> {
 fun Tagged(matter: Matter, size: TextUnit) {
   val pages = LocalPages.current
   val sure = matter.who.size == 1
-  matter.who.forEach { who -> EarTag(who.name, size, sure = sure) { pages.go(Route.One(matter.kind.orEmpty(), who.name)) } }
-  if (matter.who.isEmpty()) matter.unnamed.firstOrNull()?.resembles?.firstOrNull()?.let { EarTag(it, size, sure = false) }
+  matter.who.forEach { who -> NameTag(who.name, size, sure = sure) { pages.go(Route.One(matter.kind.orEmpty(), who.name)) } }
+  if (matter.who.isEmpty()) matter.unnamed.firstOrNull()?.resembles?.firstOrNull()?.let { NameTag(it, size, sure = false) }
 }
 
 /** What the connected system knows that matters here, and of whom when that is a question. */
@@ -178,7 +178,7 @@ fun MatterButtons(matter: Matter, modifier: Modifier = Modifier, onSaid: (Attent
     when (question) {
       Question.Who -> Asking(t("Which one?")) {
         matter.who.forEach { one ->
-          EarTag(one.name, MaterialTheme.typography.titleLarge.fontSize) {
+          NameTag(one.name, MaterialTheme.typography.titleLarge.fontSize) {
             who = one.name
             did()
           }

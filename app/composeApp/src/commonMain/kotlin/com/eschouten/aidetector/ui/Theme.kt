@@ -1,4 +1,4 @@
-// The look: black on white, with the yellow of an ear tag for who it is about and when it is best
+// The look: black on white, with yellow for who it is about and when it is best
 // done. Red is only for what happens now. A colour never says something alone: a word or an icon
 // says it too.
 package com.eschouten.aidetector.ui
@@ -63,7 +63,7 @@ val Tone.shade: Shade
     Tone.Quiet -> LocalShades.current.quiet
   }
 
-/** An ear tag, and what lies on a picture, are the same in the light and the dark. */
+/** The tag with a name, and what lies on a picture, are the same in the light and the dark. */
 object Fixed {
   val yellow = Color(0xFFFFC400)
   val ink = Color(0xFF141412)

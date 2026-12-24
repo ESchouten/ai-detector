@@ -160,7 +160,7 @@ private fun Recorded(listed: Listed, names: Map<String, String>) {
         Text(capital(day(date)), Modifier.padding(top = Space.m, bottom = Space.xs).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
       }
       items(recordings, { it.id }) { recording ->
-        RecordingCard(recording, names.of(recording), { pages.go(Route.Barn(View.Moment(recording.id))) }, listed::take)
+        RecordingCard(recording, names.of(recording), { pages.go(Route.Site(View.Moment(recording.id))) }, listed::take)
       }
     }
   }

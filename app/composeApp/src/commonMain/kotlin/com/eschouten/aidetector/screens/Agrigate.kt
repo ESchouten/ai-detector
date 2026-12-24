@@ -24,7 +24,6 @@ import com.eschouten.aidetector.api.Place
 import com.eschouten.aidetector.api.Snapshot
 import com.eschouten.aidetector.app.Session
 import com.eschouten.aidetector.texts.ago
-import com.eschouten.aidetector.texts.kind
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.ui.AskedButton
 import com.eschouten.aidetector.ui.Block
@@ -195,7 +194,7 @@ private fun Places(kind: Kind, agrigate: AgrigateAt, onEdit: () -> Unit) {
   if (state != null && trouble == null && state.places.isEmpty()) Block { Quiet(t("Agrigate has no place yet where it knows who is there.")) }
   state?.places.orEmpty().forEach { place ->
     val about = buildList {
-      val what = listOfNotNull(kind(place), place.through)
+      val what = listOfNotNull(place.kind, place.through)
       if (what.isNotEmpty()) add(what.joinToString(", "))
       if (place.connected == null && trouble == null) add(t("Agrigate has no place of this name any more."))
       place.last?.let { add(t("Last: {name}, {time}", "name" to kind.called(it.name), "time" to ago(it.at))) }

@@ -15,14 +15,15 @@ from collections.abc import (
     Mapping,
 )
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from functools import cache
 from pathlib import Path
 
 import httpx
 from pydantic import BaseModel
 
 from aidetector.configuration.settings import DeviceConfig
-from aidetector.contract.messages import Happened, Known, Words
+from aidetector.contract.messages import KnownIndividual, Words
 from aidetector.server.access import Access
 from aidetector.server.awake import awake
 from aidetector.server.cameras.checks import CameraChecks
@@ -54,9 +55,11 @@ from aidetector.server.ntfy import publish
 from aidetector.server.paths import Paths
 from aidetector.server.problems import Problem
 from aidetector.server.providers import following as outside
+from aidetector.server.providers.provider import Individual
 from aidetector.server.recordings import Archive, Event
 from aidetector.server.settings.cameras import Move, move, remember_device
 from aidetector.server.settings.following import follow, newer
+from aidetector.server.settings.kinds import Fields, Teller
 from aidetector.server.settings.model import (
     Settings,
     for_detector,
@@ -76,6 +79,9 @@ logger = logging.getLogger(__name__)
 SAMPLE_EVERY = 10.0
 CALL_EVERY = 10.0
 HOUR = 60 * 60.0
+
+type FactsOf = Callable[[str | None, str, Iterable[str]], list[str]]
+"""Of somebody, by kind and name."""
 
 
 class Revisions(BaseModel):
@@ -129,7 +135,7 @@ class Installation(Around):
         self._watching_with: Settings | None = None
         """What the detector was last started with."""
         self._told: Words | None = None
-        self._facts: dict[str, dict[str, dict[str, str]]] = {}
+        self._fields: dict[str, dict[str, Fields]] = {}
         """What the connected systems told last of everyone they know, by kind
         and name."""
 
@@ -192,17 +198,9 @@ class Installation(Around):
         return await self._nvidia.prepare(settings, command, report)
 
     async def beside(self, settings: Settings, tell: Tell) -> None:
-        def noted(message: Happened | Known) -> None:
-            if isinstance(message, Known):
-                known = {one.name: one.facts for one in message.individuals}
-                self._facts[message.kind] = known
-            tell(message)
-
         self._tell_words(tell)
         with awake(), self.live.detector(tell):
-            following = outside.follow(
-                self.client, settings, lambda: self.settings.language, noted
-            )
+            following = outside.follow(self.client, settings, self._introduce, tell)
             async with while_running(following):
                 await asyncio.Event().wait()
 
@@ -230,6 +228,44 @@ class Installation(Around):
         self._told = self._words()
         tell(self._told)
 
+    # ---- what the connected systems know of one -------------------------------------------
+
+    def teller(self, kind: str, language: str | None = None) -> Teller | None:
+        """Tells that; none for a kind without a file. `language` is that of
+        an app; None for what everyone gets."""
+        if not (known := self.presets.kinds.valid().get(kind)):
+            return None
+        return Teller(known, language or self.settings.language, date.today())
+
+    def _introduce(
+        self, kind: str, everyone: list[Individual]
+    ) -> list[KnownIndividual]:
+        self._fields[kind] = {one.name: one.fields for one in everyone}
+        teller = self.teller(kind)
+        return [
+            KnownIndividual(
+                name=one.name,
+                numbers=one.numbers,
+                long_numbers=one.long_numbers,
+                facts=teller.facts(one.fields) if teller else {},
+            )
+            for one in everyone
+        ]
+
+    def facts(self, language: str | None) -> FactsOf:
+        """Which of the facts that are asked for are known of one, as alerts
+        tell them."""
+        teller = cache(lambda kind: self.teller(kind, language))
+
+        def of(kind: str | None, name: str, asked: Iterable[str]) -> list[str]:
+            fields = self._fields.get(kind or "", {}).get(name)
+            if not fields or not (tells := teller(kind)):
+                return []
+            told = tells.facts(fields)
+            return [told[fact] for fact in asked if fact in told]
+
+        return of
+
     # ---- what asks for a person ----------------------------------------------------------
 
     def asked(self, language: str | None = None) -> Callable[[Event], Asked]:
@@ -241,11 +277,6 @@ class Installation(Around):
         now = datetime.now().astimezone()
         events, name_of = self.archive.events(now - since), self.individuals.name_of()
         return matters(events, self.asked(language), name_of, now)
-
-    def facts(self, kind: str | None, name: str, wanted: Iterable[str]) -> list[str]:
-        """Those of these facts that are known of one, as alerts tell them."""
-        known = self._facts.get(kind or "", {}).get(name, {})
-        return [known[fact] for fact in wanted if fact in known]
 
     async def call_again(self) -> None:
         """Rings for what somebody wanted to be called for again, once that is

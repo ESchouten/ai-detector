@@ -130,11 +130,41 @@ An installation's own files go in `presets/identity/` in the data folder and rep
 
 ## Kinds
 
-Each JSON file in [kind/](kind/) tells the app about one kind of individual. Its name is the ID that `individuals` and a detector's `kind` use, such as `cow`. A kind without a file works too, without a word of its own. The file holds:
+Each JSON file in [kind/](kind/) tells the app about one kind of individual. Its name is the ID that `individuals` and a detector's `kind` use, such as `cow`. A kind without a file works too, without a word of its own. Only `presets` and `words` have to be there. The file holds:
 
-- `presets`: the detector presets that are about this kind, by ID, each with the facts its alerts on Telegram tell of an individual, or of each that a doubtful one resembles, in that order, such as `inseminated`. The plug-in of the connected system names these; Agrigate's are `production` (dry, young stock or days in milk), `fertility`, `inseminated`, `expected_calving` and `lactation`. A fact it does not know is left out. A detector made from one of these presets, or from one of its modes, gets the kind and the facts.
-- `go`, which may be left out: those of its presets for which somebody has to go and look at once, also at night, such as a calving.
-- `best`, which may be left out: for a preset, from and until how many hours after it began it is best to do what it asks for.
-- `words`: per language, English at least, what `one` and what `many` of them are called, as a dictionary has it and as it stands within a sentence, and `a` for one that is chosen or tapped, with its article and case. The app's own sentences take these in: cow 412, Recognise cows, Choose a cow. `tasks` has the detector presets that setup offers to tick per camera, each with what it detects, which is also what the detector is then called, and its recordings with it. Setup offers the identity preset of a kind by itself. These may be left out: `place` is where they are, as the title of that part of the app; `now` has for a preset what one is when it finds her, `done` what she is once a person did what that asks for, and `ask` what there is to know of that. So 412 is in heat, then inseminated, with which bull? Without `now` and `done`, an event is called as its detector, and there is only to look at it.
+- `presets`: the detector presets that are about this kind, by ID, each with the facts that its alerts on Telegram tell of an individual, or of each that a doubtful one resembles, in that order. A detector made from one of these presets, or from one of its modes, gets the kind and the facts.
+- `go`: those of its presets for which somebody has to go and look at once, also at night, such as a calving.
+- `best`: for a preset, from and until how many hours after it began it is best to do what it asks for.
+- `tag`: the shape of what they wear with their name on it, such as an ear tag, a medal or a number plate. The page of one of them shows the name on it. It is the `d` of a `<path>` in an SVG of 160 by 150, with room for the name between 54 and 134 from the top, 16 from the sides. Without it the name stands on a plain card.
+- `facts`, `page`, `moments` and `since`: [what there is to tell of one](#what-there-is-to-tell-of-one).
+- `words`: per language, English at least, what `one` and what `many` of them are called, as a dictionary has it and as it stands within a sentence, and `a` for one that is chosen or tapped, with its article and case. The app's own sentences take these in: cow 412, Recognise cows, Choose a cow. `tasks` has the detector presets that setup offers to tick per camera, each with what it detects, which is also what the detector is then called, and its recordings with it. Setup offers the identity preset of a kind by itself. `place` is where they are, as the title of that part of the app; `now` has for a preset what one is when it finds her, `done` what she is once a person did what that asks for, and `ask` what there is to know of that. So 412 is in heat, then inseminated, with which bull? Without `now` and `done`, an event is called as its detector, and there is only to look at it. `texts`, `values` and `places` are for what there is to tell.
+
+### What there is to tell of one
+
+A connected system can know more of somebody than a name. The file says what of that is told, in texts of its own with the fields of that system in them. For cows these are the fields that [Agrigate](https://github.com/ESchouten/agrigate/blob/main/api/openapi.yaml) gives of an animal:
+
+```json
+"texts": {
+    "in_milk": "{daysInMilk:days} in milk",
+    "inseminated_ago": "Inseminated {daysSinceInsemination:ago}"
+}
+```
+
+**A text with a field that the system does not give of somebody is left out**, so the same file is right for a farm whose program knows less. A field is written as it is, or for a day and for a number of days alike, in one of these ways:
+
+| In a text | Becomes |
+| --- | --- |
+| `{lactation}` | 3 |
+| `{daysInMilk:days}` | 62 days |
+| `{daysSinceInsemination:ago}` | 21 days ago, or for a day to come, in 9 days |
+| `{expectedCalving:date}` | 2 January 2027 |
+| `{expectedCalving:day}` | Sat 2 Jan |
+
+- `texts`, per language: these texts by a key of your own. A language without one tells it in English.
+- `values`, per language: what a field says with a word of its own, such as `"reproduction": { "pregnant": "Pregnant" }`. A word that is not there counts as not known.
+- `places`, per language: what the places are called where the system knows who is there, such as `milkingRobot`.
+- `facts`: what alerts can tell, by the names that `presets` uses. Each is a list of keys, and the first that can be told is. Instead of a key it can hold the text itself when that is the same in every language, such as `{reproduction}`, or `{ "when": { "reproduction": "open" }, "say": "not_inseminated" }` for those of whom that is so. Without `say`, nothing is told of them.
+- `page`: what the page of one shows, in that order: the key of what it is called, with the text for its value.
+- `moments`: what the line on that page shows, besides what was detected: the key of what happened, with the field that has the day, or how many days ago it was. The line begins at the first of these, and `since` is the key of what it is then called: since calving.
 
 A new kind, such as goats, is therefore a file here, with its detector preset in `detector/` or its identity preset in `identity/`. An installation's own files go in `presets/kind/` in the data folder, and replace the others.

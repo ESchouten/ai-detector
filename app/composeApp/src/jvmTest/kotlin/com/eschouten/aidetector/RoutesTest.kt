@@ -15,7 +15,7 @@ class RoutesTest {
     val day = LocalDate(2026, 12, 23)
     val filter = Filter("cows", Stage.Wrong, "barn", "cow", "412 & 7/8", day, day)
     val routes = listOf(Route.Today, Route.Search, Route.Days, Route.Recordings(), Route.Recordings(filter), Route.Settings, Route.One("cow", "Klara 7/8 #1?")) +
-      listOf(null, View.Camera("barn"), View.Plan, View.Moment("cows/approved/2026-12-23T14-05-00")).map(Route::Barn) +
+      listOf(null, View.Camera("barn"), View.Plan, View.Moment("cows/approved/2026-12-23T14-05-00")).map(Route::Site) +
       SettingsPage.entries.map(Route::Setting) + SetupStep.entries.map(Route::Setup) +
       Editable.entries.flatMap { listOf(Route.Edit(it), Route.Edit(it, "barn")) }
     routes.forEach { assertEquals(it, routeAt(it.address())) }
@@ -36,7 +36,7 @@ class RoutesTest {
   }
 
   private fun pages(vararg open: Route) = Pages(mutableStateListOf(*open))
-  private fun seen(recording: String) = Route.Barn(View.Moment(recording))
+  private fun seen(recording: String) = Route.Site(View.Moment(recording))
 
   @Test
   fun eachPartIsThereOnceSoThatBackLeadsOutOfIt() {
@@ -59,7 +59,7 @@ class RoutesTest {
 
   @Test
   fun whatIsChosenAmongRecordingsLeadsBackToThem() {
-    val pages = pages(Route.Today, Route.Barn(), Route.Recordings())
+    val pages = pages(Route.Today, Route.Site(), Route.Recordings())
     pages.go(seen("cows/approved/1"))
     assertEquals(listOf(Route.Today, Route.Recordings(), seen("cows/approved/1")), pages.open.toList())
   }
@@ -67,8 +67,8 @@ class RoutesTest {
   @Test
   fun aPartThatIsBegunWithStandsOverTheFirst() {
     val pages = pages(Route.Today, Route.Settings, Route.Setting(SettingsPage.Cameras))
-    pages.start(Route.Barn())
-    assertEquals(listOf(Route.Today, Route.Barn()), pages.open.toList())
+    pages.start(Route.Site())
+    assertEquals(listOf(Route.Today, Route.Site()), pages.open.toList())
     pages.start(Route.Today)
     assertEquals(listOf<Route>(Route.Today), pages.open.toList())
   }

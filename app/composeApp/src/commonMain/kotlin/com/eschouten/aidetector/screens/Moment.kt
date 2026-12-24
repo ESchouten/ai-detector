@@ -45,12 +45,12 @@ import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.ui.Ask
 import com.eschouten.aidetector.ui.Chips
 import com.eschouten.aidetector.ui.Clip
-import com.eschouten.aidetector.ui.EarTag
 import com.eschouten.aidetector.ui.IconAction
 import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.LocalPlatform
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.MoreMenu
+import com.eschouten.aidetector.ui.NameTag
 import com.eschouten.aidetector.ui.Note
 import com.eschouten.aidetector.ui.Picture
 import com.eschouten.aidetector.ui.ProblemNote
@@ -74,7 +74,7 @@ fun MomentView(id: String, listed: Listed) {
   val (newer, older) = listed.beside(id, -1) to listed.beside(id, 1)
   LaunchedEffect(older) { if (older == null || older == listed.items?.lastOrNull()) listed.more() }
   fun go(to: Recording?) {
-    if (to != null) pages.go(Route.Barn(View.Moment(to.id)))
+    if (to != null) pages.go(Route.Site(View.Moment(to.id)))
   }
   val focus = remember { FocusRequester() }
   LaunchedEffect(Unit) { focus.requestFocus() }
@@ -180,9 +180,9 @@ private fun Present(recording: Recording) {
     val size = MaterialTheme.typography.titleLarge.fontSize
     recording.individuals.forEach { one ->
       val name = one.name
-      if (name != null) EarTag(name, size, sure = true) { pages.go(Route.One(kind, name)) }
+      if (name != null) NameTag(name, size, sure = true) { pages.go(Route.One(kind, name)) }
       else if (one.names.isEmpty()) SideButton(t("Who is this?"), { naming = one })
-      else EarTag(one.names.joinToString(" / "), size, sure = false) { naming = one }
+      else NameTag(one.names.joinToString(" / "), size, sure = false) { naming = one }
     }
   }
   naming?.let { NamingSheet(kind!!, it) { naming = null } }

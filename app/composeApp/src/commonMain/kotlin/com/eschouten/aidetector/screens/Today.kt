@@ -52,7 +52,6 @@ import com.eschouten.aidetector.texts.moment
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.texts.today
 import com.eschouten.aidetector.texts.wholeDay
-import com.eschouten.aidetector.ui.EarTag
 import com.eschouten.aidetector.ui.Failed
 import com.eschouten.aidetector.ui.IconAction
 import com.eschouten.aidetector.ui.Icons
@@ -60,6 +59,7 @@ import com.eschouten.aidetector.ui.LivePicture
 import com.eschouten.aidetector.ui.LocalPlatform
 import com.eschouten.aidetector.ui.LocalRoom
 import com.eschouten.aidetector.ui.LocalSession
+import com.eschouten.aidetector.ui.NameTag
 import com.eschouten.aidetector.ui.Picture
 import com.eschouten.aidetector.ui.ProblemNote
 import com.eschouten.aidetector.ui.QuietButton
@@ -207,7 +207,7 @@ private fun Shown(matter: Matter, modifier: Modifier, small: Boolean = false) {
   val pages = LocalPages.current
   val camera = session.snapshot.camera(matter.latest.camera).takeIf { matter.live }
   val to = camera?.let { View.Camera(it.id) } ?: View.Moment(matter.latest.id)
-  val tapped = modifier.clickable(onClickLabel = t("Look")) { pages.go(Route.Barn(to)) }
+  val tapped = modifier.clickable(onClickLabel = t("Look")) { pages.go(Route.Site(to)) }
   if (camera != null) {
     LivePicture(camera, tapped, marks = !small) { if (!small) OnPicture { Sign(t("Now, {camera}", "camera" to camera.name), live = true) } }
     return
@@ -219,14 +219,14 @@ private fun Shown(matter: Matter, modifier: Modifier, small: Boolean = false) {
   }
 }
 
-/** The barn as it is, for who has nothing to do. */
+/** The cameras as they are, for who has nothing to do. */
 @Composable
 private fun Quiet(camera: String) {
   val session = LocalSession.current
   val pages = LocalPages.current
   val shown = session.snapshot.camera(camera) ?: return
   LivePicture(
-    shown, Modifier.fillMaxWidth().aspectRatio(4f / 5).clip(MaterialTheme.shapes.large).clickable(onClickLabel = t("Look")) { pages.go(Route.Barn(View.Camera(camera))) },
+    shown, Modifier.fillMaxWidth().aspectRatio(4f / 5).clip(MaterialTheme.shapes.large).clickable(onClickLabel = t("Look")) { pages.go(Route.Site(View.Camera(camera))) },
   ) { OnPicture { Sign(shown.name, live = true) } }
 }
 
@@ -276,7 +276,7 @@ private fun Asked(question: Asking, onUnknown: () -> Unit) {
       Text(if (question.given == null) t("Who is this?") else t("Who is this really?"), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
       FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s), itemVerticalAlignment = Alignment.CenterVertically) {
         question.names.forEach { name ->
-          EarTag(name, MaterialTheme.typography.titleLarge.fontSize, sure = false) {
+          NameTag(name, MaterialTheme.typography.titleLarge.fontSize, sure = false) {
             work.start { session.api.name(question.kind, Naming(listOf(question.sighting), name, confirmed = question.given == null)) }
           }
         }
@@ -320,13 +320,13 @@ private fun Past(matter: Matter, onSaid: (Attention) -> Unit) {
   HorizontalDivider()
   Row(
     Modifier.fillMaxWidth().clickable {
-      pages.go(if (one != null) Route.One(matter.kind.orEmpty(), one.name) else Route.Barn(View.Moment(matter.latest.id)))
+      pages.go(if (one != null) Route.One(matter.kind.orEmpty(), one.name) else Route.Site(View.Moment(matter.latest.id)))
     }.heightIn(min = 60.dp).padding(vertical = Space.s),
     Arrangement.spacedBy(14.dp),
     Alignment.CenterVertically,
   ) {
     if (matter.who.isNotEmpty()) FlowRow(Modifier.widthIn(max = 160.dp), Arrangement.spacedBy(Space.xs), Arrangement.spacedBy(Space.xs)) {
-      matter.who.forEach { EarTag(it.name, MaterialTheme.typography.titleLarge.fontSize * 0.85f, sure = one != null) }
+      matter.who.forEach { NameTag(it.name, MaterialTheme.typography.titleLarge.fontSize * 0.85f, sure = one != null) }
     }
     Text(outcome(matter), Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
     val at = matter.at?.here() ?: matter.last

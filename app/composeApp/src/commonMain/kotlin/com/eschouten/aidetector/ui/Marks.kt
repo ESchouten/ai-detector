@@ -1,5 +1,5 @@
 // Who is where on a picture, as the detector draws it on the pictures that it sends
-// (adapters/media/annotation.py): their ear tag, on them.
+// (adapters/media/annotation.py): a dot on them, and a line from it to the tag with their name.
 package com.eschouten.aidetector.ui
 
 import androidx.compose.foundation.Canvas
@@ -40,22 +40,21 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.eschouten.aidetector.api.LiveIdentity
 import com.eschouten.aidetector.texts.t
-import kotlin.math.abs
-import kotlin.math.min
 
-/** Somebody on a picture. Who resembles nobody has no [tag], and shows as a dot. Where one sees them
- *  large, there is an [outline] of them too. */
-data class Mark(val identity: LiveIdentity?, val at: Offset, val tag: Tag?, val outline: Path? = null) {
+/** Somebody on a picture: the dot [at] them, what they take up [around] it, and the [tag] with the middle
+ *  of it at [name]. Who resembles nobody has no tag. Where one sees them large, there is an [outline] of
+ *  them too. */
+data class Mark(val identity: LiveIdentity?, val at: Offset, val around: Rect, val tag: Tag?, val outline: Path? = null, val name: Offset = at) {
   private val body by lazy { outline?.let(::PathHitTester) }
-  val place get() = (tag?.size ?: Size.Zero).let { Rect(at - it.center, it) }
+  val place get() = (tag?.size ?: Size.Zero).let { Rect(name - it.center, it) }
 
   fun isOn(spot: Offset) = body?.contains(spot) == true
 }
 
 fun Tags.of(identity: LiveIdentity?): Tag? = identity?.takeIf { it.names.isNotEmpty() }?.let { of(it.names.joinToString(" / "), sure = it.name != null) }
 
-/** Shows [marks] on top of [content]. [onSeen] is told of who is tapped: on their tag, or anywhere in
- *  their outline. Around the [chosen] sightings is a line. */
+/** Shows [marks] on top of [content]. [onSeen] is told of who is tapped: on their tag or their dot, or
+ *  anywhere in their outline. Around the [chosen] sightings is a line. */
 @Composable
 fun Marks(
   marks: () -> List<Mark>,
@@ -70,7 +69,7 @@ fun Marks(
   var pointed by remember { mutableStateOf<String?>(null) }
   val reach = with(LocalDensity.current) { 8.dp.toPx() }
   fun somebody(at: Offset): LiveIdentity? = now().let { marks ->
-    (marks.lastOrNull { at in it.place.inflate(reach) } ?: marks.lastOrNull { it.isOn(at) })?.identity
+    (marks.lastOrNull { at in it.place.inflate(reach) || (at - it.at).getDistance() < reach } ?: marks.lastOrNull { it.isOn(at) })?.identity
   }
   Box(
     modifier
@@ -104,7 +103,13 @@ fun Marks(
     Canvas(Modifier.fillMaxSize()) {
       val shown = marks()
       shown.filter { it.identity != null && (it.identity.sighting in chosen || it.identity.sighting == pointed) }.forEach { drawAround(it) }
-      shown.forEach { mark -> if (mark.tag == null) drawDot(mark.at) else with(mark.tag) { draw(mark.place.topLeft) } }
+      shown.forEach { mark ->
+        val color = mark.tag?.color ?: Color.White
+        if (mark.tag != null) listOf(Fixed.ink to 5.dp, color to 2.dp).forEach { (color, width) -> drawLine(color, mark.at, mark.name, width.toPx()) }
+        drawCircle(Fixed.ink, 6.5.dp.toPx(), mark.at)
+        drawCircle(color, 4.5.dp.toPx(), mark.at)
+      }
+      shown.forEach { mark -> mark.tag?.run { draw(mark.place.topLeft) } }
     }
   }
 }
@@ -114,43 +119,4 @@ private fun DrawScope.drawAround(mark: Mark) {
   drawPath(around, Color.White.copy(alpha = 0.18f))
   drawPath(around, Fixed.ink, style = Stroke(6.dp.toPx(), join = StrokeJoin.Round))
   drawPath(around, Color.White, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round))
-}
-
-private fun DrawScope.drawDot(at: Offset) {
-  drawCircle(Fixed.ink, 7.dp.toPx(), at)
-  drawCircle(Color.White, 5.5.dp.toPx(), at)
-}
-
-/** Rounds in which names that lie apart do so. A crowd without room for everybody stays as it is. */
-private const val ROUNDS = 200
-
-/** Where to draw names: on their place, or as little beside it as keeps them within [size] and from
- *  covering another. */
-fun apart(names: List<Rect>, size: Size): List<Rect> {
-  fun Rect.within() = Rect(Offset(left.coerceIn(0f, maxOf(0f, size.width - width)), top.coerceIn(0f, maxOf(0f, size.height - height))), this.size)
-  val places = names.map { it.within() }.toMutableList()
-  repeat(ROUNDS) { round ->
-    var moved = false
-    for (one in places.indices) for (other in 0..<one) {
-      val (from, to) = places[other] to places[one]
-      val (right, down) = to.center - from.center
-      val across = (from.width + to.width) / 2 - abs(right)
-      val along = (from.height + to.height) / 2 - abs(down)
-      if (min(across, along) < 0.01f) continue
-      // The shortest way, which is mostly up or down. What does not fit above each other goes beside.
-      val push = if (across < along || round > ROUNDS / 2) Offset(if (right < 0) -across else across, 0f) else Offset(0f, if (down < 0) -along else along)
-      // Both go half the way, or the other the rest of it at the side of the map.
-      places[one] = to.translate(push / 2f).within()
-      places[other] = from.translate(places[one].topLeft - to.topLeft - push).within()
-      moved = true
-    }
-    if (!moved) return places
-  }
-  return places
-}
-
-/** The marks with their tags [apart] from each other, a few pixels [between] them. */
-fun apart(marks: List<Mark>, size: Size, between: Float): List<Mark> {
-  val free = apart(marks.filter { it.tag != null }.map { it.place.inflate(between) }, size).iterator()
-  return marks.map { if (it.tag == null) it else it.copy(at = free.next().center) }
 }

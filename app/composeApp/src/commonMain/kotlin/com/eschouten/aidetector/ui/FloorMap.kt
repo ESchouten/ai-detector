@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -100,21 +101,22 @@ private fun BoxWithConstraintsScope.moving(everybody: List<Whereabouts>, floor: 
   val size = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
   // There are more of them than on a picture of one camera, so their tags are small.
   val tags = rememberTags(18.sp)
-  val between = with(LocalDensity.current) { 1.dp.toPx() }
+  val (between, room) = with(LocalDensity.current) { 1.dp.toPx() to 7.dp.toPx() }
   fun Whereabouts.isChosen() = box.identity?.sighting in chosen
   // The chosen ones lie on top. The others stay in one order, so that they make way in the same one.
   val shown = everybody.sortedWith(compareBy({ it.isChosen() }, { it.key }))
   val quiet = alone && shown.any { it.isChosen() }
   val marks = shown.map { who ->
     val place = Offset((who.at.x / floor.width).toFloat() * size.width, (who.at.y / floor.height).toFloat() * size.height)
-    Mark(who.box.identity, place, if (quiet && !who.isChosen()) null else tags.of(who.box.identity))
+    Mark(who.box.identity, place, Rect(place, room), if (quiet && !who.isChosen()) null else tags.of(who.box.identity))
   }
-  val places = apart(marks, size, between)
+  val places = remember { Beside() }.of(marks, size, between)
   val pace = tween<Offset>(STEP, easing = LinearEasing)
   return shown.indices.map { index ->
     key(shown[index].key) {
       val at = animateOffsetAsState(places[index].at, pace)
-      val now = { places[index].copy(at = at.value) }
+      val name = animateOffsetAsState(places[index].name, pace)
+      val now = { places[index].copy(at = at.value, name = name.value) }
       now
     }
   }

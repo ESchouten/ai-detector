@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from aidetector.configuration.services import AgrigateConfig
-from aidetector.contract.messages import Happened, Known
+from aidetector.contract.messages import Happened, Known, KnownIndividual
 from aidetector.server.providers import agrigate as module
 from aidetector.server.providers import following
 from aidetector.server.providers.agrigate import Agrigate, find_agrigate
@@ -150,14 +150,14 @@ async def test_agrigate_tells_of_its_places_what_happens_there_and_its_herd():
     assert places == [
         {
             "name": "Robot 2",
-            "kind": "Milking robot",
+            "kind": "milkingRobot",
             "through": "T4C / Horizon",
             "connected": True,
             "last": {"name": "73", "at": "2026-12-21T18:28:51.042000Z"},
         },
         {
             "name": "Robot 3",
-            "kind": "Milking robot",
+            "kind": "milkingRobot",
             "through": None,
             "connected": False,
             "last": None,
@@ -174,93 +174,36 @@ async def test_agrigate_tells_of_its_places_what_happens_there_and_its_herd():
     ]
     await provider.happened()
     assert asked[-2:] == ["/api/events?after=0&wait=30", "/api/events?after=9&wait=30"]
-    known = [one.model_dump() for one in await provider.individuals("nl")]
-    assert known == [
-        {
-            "name": "45",
-            "numbers": [],
-            "long_numbers": ["NL673122467"],
-            "facts": {
-                "inseminated": "Geïnsemineerd 21 dagen geleden",
-                "production": "83 dagen in lactatie",
-                "lactation": "Lactatie 3",
-            },
-        },
-        {
-            "name": "87",
-            "numbers": ["7"],
-            "long_numbers": [],
-            "facts": {
-                "fertility": "Drachtig",
-                "expected_calving": "Verwacht te kalven op 2 januari 2027",
-            },
-        },
-    ]
-
-
-@pytest.mark.anyio
-async def test_an_alert_can_tell_where_a_cow_is_between_two_calvings():
-    cows = [
-        {
-            "production": "dry",
-            "daysInMilk": 340,
-            "reproduction": "pregnant",
-            "pregnantDays": 258,
-            "daysSinceInsemination": 258,
-            "expectedCalving": "2027-01-15",
-        },
-        # She was inseminated for the calf she has now.
-        {
-            "production": "milking",
-            "daysInMilk": 4,
-            "reproduction": "open",
-            "daysSinceInsemination": 284,
-            "inseminationsThisLactation": 0,
-        },
-        {
-            "production": "milking",
-            "daysInMilk": 90,
-            "reproduction": "open",
-            "daysSinceInsemination": 40,
-            "inseminationsThisLactation": 1,
-        },
-        {"production": "young", "reproduction": "inseminated"},
-        {"production": "unknown", "reproduction": "unknown"},
-    ]
-    herd = [{"number": f"{number}", **cow} for number, cow in enumerate(cows)]
-    provider = agrigate(farm({"/api/animals": {"animals": herd}}))
-    assert [one.facts for one in await provider.individuals("en")] == [
-        {
-            "production": "Dry",
-            "fertility": "258 days pregnant",
-            "expected_calving": "Expected to calve on 15 January 2027",
-        },
-        {"production": "4 days in milk", "fertility": "Not inseminated"},
-        {
-            "production": "90 days in milk",
-            "fertility": "Not pregnant",
-            "inseminated": "Inseminated 40 days ago",
-        },
-        {"production": "Young stock", "fertility": "Inseminated"},
-        {},
-    ]
+    [first, second] = await provider.individuals()
+    assert (first.name, first.numbers, first.long_numbers) == (
+        "45",
+        [],
+        ["NL673122467"],
+    )
+    assert (second.name, second.numbers, second.long_numbers) == ("87", ["7"], [])
+    # All it knows goes along as it calls that itself.
+    assert (first.fields["daysInMilk"], first.fields["reproduction"]) == (
+        83,
+        "inseminated",
+    )
 
 
 @pytest.mark.anyio
 async def test_what_agrigate_knows_of_a_cow_is_read_as_the_cow_has_it():
     provider = agrigate(farm())
-    facts = await provider.facts("73")
-    assert [(fact.name, fact.type, fact.value) for fact in facts] == [
-        ("Name", "text", "JANNA 4"),
-        ("Lactation number", "number", 3),
-        ("Last calving", "date", "2026-11-12"),
-        ("Since calving", "days", 41),
-        ("Fertility", "word", "Inseminated"),
-        ("Since last insemination", "days", 1),
-    ]
-    assert await provider.facts("1000073") == []
+    assert await provider.fields("73") == {
+        "number": "73",
+        "name": "JANNA 4",
+        "responder": "1000073",
+        "lactation": 3,
+        "calvingDate": "2026-11-12",
+        "daysInMilk": 41,
+        "reproduction": "inseminated",
+        "daysSinceInsemination": 1,
+    }
+    assert await provider.fields("1000073") == {}
     with pytest.raises(Unanswered, match="status 404"):
-        await provider.facts("412")
+        await provider.fields("412")
 
 
 @pytest.mark.anyio
@@ -324,6 +267,18 @@ async def until(condition):
     raise AssertionError("it did not happen")
 
 
+def introduce(kind, everyone):
+    return [
+        KnownIndividual(
+            name=one.name,
+            numbers=one.numbers,
+            long_numbers=one.long_numbers,
+            facts={"reproduction": f"{kind} {one.fields['reproduction']}"},
+        )
+        for one in everyone
+    ]
+
+
 @pytest.mark.anyio
 async def test_a_detector_is_told_whom_a_connected_system_knows_and_what_happens_there(
     caplog,
@@ -339,7 +294,7 @@ async def test_a_detector_is_told_whom_a_connected_system_knows_and_what_happens
     clock = Clock()
     settings = connected_to(url="http://farm", token=TOKEN)
     task = asyncio.create_task(
-        follow(farm(events), settings, lambda: "nl", told.append, clock.pause)
+        follow(farm(events), settings, introduce, told.append, clock.pause)
     )
     await until(lambda: len(told) >= 3)
     # Before the first answer nobody is known, so what is read is nobody's name.
@@ -348,7 +303,7 @@ async def test_a_detector_is_told_whom_a_connected_system_knows_and_what_happens
     assert len(happened.events) == 3
     known = [message for message in told if isinstance(message, Known)][-1]
     assert [individual.name for individual in known.individuals] == ["45", "87"]
-    assert known.individuals[1].facts["fertility"] == "Drachtig"
+    assert known.individuals[1].facts == {"reproduction": "cow pregnant"}
     # Whom it knows is asked again after ten minutes.
     assert KNOWN_FOR in clock.waits
     task.cancel()
@@ -361,7 +316,7 @@ async def test_a_detector_is_told_whom_a_connected_system_knows_and_what_happens
         "Agrigate says who there are",
     ]
     told.clear()
-    await follow(farm(), read({"cameras": {}}), lambda: None, told.append, clock.pause)
+    await follow(farm(), read({"cameras": {}}), introduce, told.append, clock.pause)
     assert told == []
 
 
@@ -388,7 +343,7 @@ async def test_a_system_that_stops_answering_is_asked_again_and_that_is_said_onc
         follow(
             client,
             connected_to(url="http://farm"),
-            lambda: None,
+            introduce,
             lambda m: None,
             clock.pause,
         )

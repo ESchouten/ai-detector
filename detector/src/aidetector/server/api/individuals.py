@@ -4,6 +4,7 @@ known of them."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from typing import Annotated
 
 from fastapi import APIRouter
@@ -16,12 +17,14 @@ from aidetector.contract.shape import SightingId
 from aidetector.server.api.access import VERSION
 from aidetector.server.api.common import Server, saved_as, shown
 from aidetector.server.api.recognition import exits
+from aidetector.server.api.snapshot import Edit
 from aidetector.server.downloads.exports import named_pictures
 from aidetector.server.individuals import Overview, SightingDetail
 from aidetector.server.problems import Problem
 from aidetector.server.providers.agrigate import Agrigate
 from aidetector.server.providers.following import connected
-from aidetector.server.providers.provider import Fact, Unanswered
+from aidetector.server.providers.provider import Unanswered
+from aidetector.server.settings.kinds import Fact, Milestone, Value
 
 router = APIRouter()
 
@@ -40,17 +43,30 @@ def names(kind: str, server: Server) -> list[str]:
     return server.individuals.of(kind).names()
 
 
+class Facts(BaseModel):
+    """What the connected systems know of one, in the texts of its kind."""
+
+    facts: list[Fact]
+    moments: list[Milestone]
+    since: str | None
+    """Since when these are, when the first of them is where that begins."""
+
+
 @router.get("/individuals/{kind}/facts/{name}")
-async def facts(kind: str, name: str, server: Server) -> list[Fact]:
-    """What the connected systems know of one."""
-    found: list[Fact] = []
+async def facts(kind: str, name: str, server: Server, edit: Edit) -> Facts:
+    fields: dict[str, Value] = {}
     for system in connected(server.client, server.settings).values():
         if system.kind == kind:
-            try:
-                found += await system.facts(name)
-            except Unanswered:
-                continue  # Where it is connected says why.
-    return found
+            # Where it is connected says why one does not answer.
+            with contextlib.suppress(Unanswered):
+                fields |= await system.fields(name)
+    if not (teller := server.teller(kind, edit.language)):
+        return Facts(facts=[], moments=[], since=None)
+    return Facts(
+        facts=teller.page(fields),
+        moments=teller.moments(fields),
+        since=teller.since(fields),
+    )
 
 
 # ---- naming -----------------------------------------------------------------------------

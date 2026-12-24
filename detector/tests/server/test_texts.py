@@ -12,6 +12,8 @@ from aidetector.server.texts import (
     days_ago,
     language_of,
     moment,
+    number,
+    short_day,
     text,
 )
 
@@ -47,11 +49,26 @@ def test_a_moment_today_is_its_time_and_on_another_day_the_day_too():
 
 
 def test_days_are_told_as_a_person_would():
-    told = [days_ago(days, "en") for days in (0, 1, 2, 21, 400)]
-    assert told == ["today", "yesterday", "2 days ago", "21 days ago", "400 days ago"]
+    told = [days_ago(days, "en") for days in (0, 1, 2, 400, -1, -9)]
+    assert told == [
+        *("today", "yesterday", "2 days ago", "400 days ago"),
+        *("tomorrow", "in 9 days"),
+    ]
     assert days_ago(21, "ru") == "21 день назад"
     assert (days(1, "en"), days(258, "ru")) == ("1 day", "258 дней")
     assert (day(date(2027, 1, 2), "en"), day(date(2027, 1, 2), "zh")) == (
         "2 January 2027",
         "2027年1月2日",
+    )
+    today = date(2026, 12, 24)
+    near = [date(2026, 12, 23), date(2026, 12, 26), date(2025, 12, 26)]
+    assert [short_day(on, "en", today) for on in near] == [
+        *("yesterday", "Sat 26 Dec", "26 Dec 2025"),
+    ]
+
+
+def test_a_number_is_written_as_the_language_does():
+    assert (number(3.0, "nl"), number(31.46, "nl"), number(31.46, "en")) == (
+        *("3", "31,5"),
+        "31.5",
     )

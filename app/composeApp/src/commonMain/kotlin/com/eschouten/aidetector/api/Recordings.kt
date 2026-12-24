@@ -6,7 +6,6 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonPrimitive
 
 /** What a person made of a recording, or else the AI that looked at it. */
 @Serializable
@@ -165,19 +164,20 @@ data class SightingDetail(
 @Serializable
 data class Reading(val reader: String, val name: String, val box: List<Int>)
 
-/** Something that another system knows of an individual. */
+/** What the connected systems know of somebody, in the words of their kind. */
 @Serializable
-data class Fact(val name: String, val type: Type, val value: JsonPrimitive) {
-  @Serializable
-  enum class Type {
-    @SerialName("text") Text,
-    @SerialName("number") Number,
-    @SerialName("days") Days,
-    @SerialName("date") Date,
-    /** One of a few English words, which the app translates. */
-    @SerialName("word") Word,
-  }
-}
+data class Facts(
+  val facts: List<Fact>,
+  val moments: List<Milestone>,
+  /** Since when these are, when the first of them is where that begins: since calving. */
+  val since: String?,
+)
+
+@Serializable
+data class Fact(val name: String, val value: String)
+
+@Serializable
+data class Milestone(val name: String, val on: LocalDate)
 
 @Serializable
 data class Naming(

@@ -49,6 +49,7 @@ import com.eschouten.aidetector.LocalPages
 import com.eschouten.aidetector.Route
 import com.eschouten.aidetector.View
 import com.eschouten.aidetector.api.Fact
+import com.eschouten.aidetector.api.Facts
 import com.eschouten.aidetector.api.Filter
 import com.eschouten.aidetector.api.Individual
 import com.eschouten.aidetector.api.Matter
@@ -62,10 +63,8 @@ import com.eschouten.aidetector.texts.counted
 import com.eschouten.aidetector.texts.day
 import com.eschouten.aidetector.texts.here
 import com.eschouten.aidetector.texts.moment
-import com.eschouten.aidetector.texts.name
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.texts.today
-import com.eschouten.aidetector.texts.value
 import com.eschouten.aidetector.ui.Ask
 import com.eschouten.aidetector.ui.Buttons
 import com.eschouten.aidetector.ui.Empty
@@ -91,7 +90,7 @@ import com.eschouten.aidetector.ui.Sign
 import com.eschouten.aidetector.ui.SoftIcon
 import com.eschouten.aidetector.ui.Space
 import com.eschouten.aidetector.ui.Tone
-import com.eschouten.aidetector.ui.WholeTag
+import com.eschouten.aidetector.ui.WornTag
 import com.eschouten.aidetector.ui.even
 import com.eschouten.aidetector.ui.loaded
 import com.eschouten.aidetector.ui.margin
@@ -102,7 +101,6 @@ import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
-import kotlinx.serialization.json.intOrNull
 
 /** From so many days on, somebody is recognised well: in other light, and from other sides. */
 private const val WELL_KNOWN = 3
@@ -123,8 +121,8 @@ fun OnePart(id: String, name: String) {
       // Who is in a recording can have left no other picture.
       val one = it.individuals.find { one -> one.name == name } ?: Individual(name, emptyList(), emptyList(), 0, provided = false, last = null)
       if (one.sightings.isEmpty() && one.last == null && matters.value?.isEmpty() == true) return@Show Empty(Icons.Names, t("This name no longer exists"), t("It was changed or removed."))
-      val facts = if (session.snapshot.agrigate == null || kind?.agrigate != true) emptyList()
-      else loaded("facts/$id/$name") { session.api.facts(id, name) }.value.orEmpty()
+      val known = if (session.snapshot.agrigate == null || kind?.agrigate != true) null
+      else loaded("facts/$id/$name") { session.api.facts(id, name) }.value
       Column(Modifier.widthIn(max = PageWidth.form).fillMaxWidth(), Arrangement.spacedBy(26.dp)) {
         val seen = seen(id, name)
         Top(id, one, matters.value.orEmpty().firstOrNull(), seen, overview)
@@ -139,8 +137,8 @@ fun OnePart(id: String, name: String) {
             }
           }
         }
-        Since(matters.value.orEmpty(), facts)
-        Facts(facts)
+        Since(matters.value.orEmpty(), known)
+        known?.let { Known(it.facts) }
         Recorded(id, name)
         if (one.shown.isNotEmpty()) Portraits(id, one)
       }
@@ -184,7 +182,7 @@ private fun Top(kind: String, one: Individual, matter: Matter?, seen: Live.Sight
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.m)) {
       if (!above && back != null) SoftIcon(Icons.Back, t("Back"), back)
       Row(Modifier.weight(1f), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
-        WholeTag(one.name)
+        WornTag(one.name, session.snapshot.kind(kind)?.tag)
         Column(Modifier.weight(1f), Arrangement.spacedBy(Space.xs)) {
           val where = when {
             seen != null -> session.snapshot.cameraName(seen.camera)?.let { t("Now on {camera}.", "camera" to it) }
@@ -215,7 +213,7 @@ private fun Following(kind: String, one: Individual, seen: Live.Sight?) {
   val square = Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.large)
   val camera = session.snapshot.camera(seen?.camera)
   if (seen != null && camera != null) LivePicture(
-    camera, square.clickable(onClickLabel = t("Open")) { pages.go(Route.Barn(View.Camera(camera.id))) },
+    camera, square.clickable(onClickLabel = t("Open")) { pages.go(Route.Site(View.Camera(camera.id))) },
     marks = false, follow = seen.image to seen.box,
   ) { OnPicture { Sign(t("Follows {name}, live", "name" to one.name), live = true) } }
   else one.shown.firstOrNull()?.let { last ->
@@ -225,27 +223,25 @@ private fun Following(kind: String, one: Individual, seen: Live.Sight?) {
 
 // ---- what there was ---------------------------------------------------------------------
 
-/** Something on the line since the last calving, or since the first there is to tell. */
 private class Point(val on: LocalDate, val called: String, val color: Color)
 
-private const val CALVED = "Last calving"
 private const val LINE = 400
 
+/** What there was of them on a line, since the other system says that it begins, or since the first
+ *  there is to tell. */
 @Composable
-private fun Since(matters: List<Matter>, facts: List<Fact>) {
-  fun fact(name: String) = facts.find { it.name == name }?.value
-  val calved = fact(CALVED)?.content?.let(LocalDate.Formats.ISO::parseOrNull)
+private fun Since(matters: List<Matter>, known: Facts?) {
+  val begins = known?.moments?.firstOrNull()?.takeIf { known.since != null }
   val points = buildList {
-    if (calved != null) add(Point(calved, t("Last calving"), Color.White))
-    fact("Since last insemination")?.intOrNull?.let { add(Point(today().minus(DatePeriod(days = it)), t("Inseminated"), Fixed.ink)) }
+    known?.moments?.forEach { add(Point(it.on, it.name, if (it == begins) Color.White else Fixed.ink)) }
     matters.filter { it.state != Matter.State.Wrong }.forEach { matter ->
       add(Point(matter.since.date, matter.called, Fixed.yellow))
       val act = matter.act
       if (act != null && matter.state == Matter.State.Done) add(Point(matter.at?.here()?.date ?: matter.last.date, act, Fixed.ink))
     }
-  }.filter { it.on >= (calved ?: today().minus(DatePeriod(days = LINE))) }.distinctBy { it.on to it.called }.sortedBy { it.on }
+  }.filter { it.on >= (begins?.on ?: today().minus(DatePeriod(days = LINE))) }.distinctBy { it.on to it.called }.sortedBy { it.on }
   if (points.size < 2) return
-  Section(if (calved != null) t("Since calving") else t("So far")) { TimeLine(points) }
+  Section(known?.since ?: t("So far")) { TimeLine(points) }
 }
 
 /** Every point has its mark, and its words where there is room for them. */
@@ -265,7 +261,8 @@ private fun TimeLine(points: List<Point>) = BoxWithConstraints(Modifier.fillMaxW
     val left = (place(point) + mark / 2 - word / 2).coerceIn(0.dp, maxWidth - word)
     val align = if (point == points.first()) TextAlign.Start else if (point == points.last()) TextAlign.End else TextAlign.Center
     Column(Modifier.offset(left, 27.dp).width(word)) {
-      Text(point.called, Modifier.fillMaxWidth(), textAlign = align, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+      val style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+      Text(point.called, Modifier.fillMaxWidth(), textAlign = align, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(8.sp, style.fontSize, 0.5.sp), style = style)
       Text(day(point.on), Modifier.fillMaxWidth(), MaterialTheme.colorScheme.onSurfaceVariant, textAlign = align, maxLines = 1, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal))
     }
   }
@@ -275,7 +272,7 @@ private const val FACTS = 6
 
 /** What the connected system knows, the first of it at a glance. */
 @Composable
-private fun Facts(facts: List<Fact>) {
+private fun Known(facts: List<Fact>) {
   var all by remember { mutableStateOf(false) }
   if (facts.isEmpty()) return
   Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
@@ -284,7 +281,7 @@ private fun Facts(facts: List<Fact>) {
       Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
         (if (all) facts else facts.take(FACTS)).chunked(across).forEach { row ->
           Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-            row.forEach { Known(it, Modifier.weight(1f)) }
+            row.forEach { Told(it, Modifier.weight(1f)) }
             repeat(across - row.size) { Box(Modifier.weight(1f)) }
           }
         }
@@ -295,10 +292,10 @@ private fun Facts(facts: List<Fact>) {
 }
 
 @Composable
-private fun Known(fact: Fact, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(2.dp)) {
+private fun Told(fact: Fact, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(2.dp)) {
   val style = MaterialTheme.typography.headlineMedium
-  Text(value(fact), maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(18.sp, style.fontSize, 1.sp), style = style)
-  Text(name(fact), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+  Text(fact.value, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(18.sp, style.fontSize, 1.sp), style = style)
+  Text(fact.name, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 }
 
 private const val RECORDED = 5
@@ -315,7 +312,7 @@ private fun Recorded(kind: String, name: String) {
       items.take(RECORDED).forEach { recording ->
         HorizontalDivider()
         Row(
-          Modifier.fillMaxWidth().clickable { pages.go(Route.Barn(View.Moment(recording.id))) }.heightIn(min = 58.dp).padding(vertical = Space.s),
+          Modifier.fillMaxWidth().clickable { pages.go(Route.Site(View.Moment(recording.id))) }.heightIn(min = 58.dp).padding(vertical = Space.s),
           Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
         ) {
           Column(Modifier.weight(1f)) {

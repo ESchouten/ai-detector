@@ -10,9 +10,14 @@ from collections.abc import Awaitable, Callable
 import httpx
 
 from aidetector.configuration import services
-from aidetector.contract.messages import Happened, Known
+from aidetector.contract.messages import Happened, Known, KnownIndividual
 from aidetector.server.providers.agrigate import Agrigate
-from aidetector.server.providers.provider import Provider, Trouble, Unanswered
+from aidetector.server.providers.provider import (
+    Individual,
+    Provider,
+    Trouble,
+    Unanswered,
+)
 from aidetector.server.settings.model import Settings
 
 logger = logging.getLogger(__name__)
@@ -23,6 +28,8 @@ KNOWN_FOR = 10 * 60.0
 type Pause = Callable[[float], Awaitable[None]]
 type Ask = Callable[[], Awaitable[float]]
 """Asks a system something, and says how many seconds that holds."""
+type Introduce = Callable[[str, list[Individual]], list[KnownIndividual]]
+"""How the detector is told of those of a kind that a system knows."""
 
 
 def connected(
@@ -38,17 +45,16 @@ def connected(
 async def follow(
     client: httpx.AsyncClient,
     settings: Settings,
-    language: Callable[[], str | None],
+    introduce: Introduce,
     tell: Callable[[Happened | Known], None],
     pause: Pause = asyncio.sleep,
 ) -> None:
-    """`language` is what alerts are in, which a person can change meanwhile."""
     async with asyncio.TaskGroup() as group:
         for id, provider in connected(client, settings).items():
             # Until it answers it knows nobody, so no name that is read counts yet.
             tell(Known(provider=id, kind=provider.kind, individuals=[]))
             events = _events(id, provider, tell)
-            herd = _herd(id, provider, language, tell)
+            herd = _herd(id, provider, introduce, tell)
             who, where = "who there are", "who is at which place"
             group.create_task(_repeat(events, provider.name, where, pause))
             group.create_task(_repeat(herd, provider.name, who, pause))
@@ -68,12 +74,12 @@ def _events(
 def _herd(
     id: services.Provider,
     provider: Provider,
-    language: Callable[[], str | None],
+    introduce: Introduce,
     tell: Callable[[Known], None],
 ) -> Ask:
     async def ask() -> float:
-        individuals = await provider.individuals(language())
-        tell(Known(provider=id, kind=provider.kind, individuals=individuals))
+        everyone = introduce(provider.kind, await provider.individuals())
+        tell(Known(provider=id, kind=provider.kind, individuals=everyone))
         return KNOWN_FOR
 
     return ask

@@ -30,14 +30,7 @@ from pathlib import Path
 from typing import Any, Self
 
 import httpx
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    ValidationError,
-    field_validator,
-    model_validator,
-)
+from pydantic import Field, ValidationError, field_validator, model_validator
 
 from aidetector.configuration.common import (
     ConfigModel,
@@ -57,6 +50,7 @@ from aidetector.configuration.detectors import (
 )
 from aidetector.configuration.individuals import IndividualsConfig
 from aidetector.server.problems import Problem
+from aidetector.server.settings.kinds import Kind
 from aidetector.server.settings.model import Json, changed, faults, version, written
 
 logger = logging.getLogger(__name__)
@@ -187,54 +181,6 @@ def detector_models(detector: DetectorConfig | PresetDetector) -> list[str]:
 
 
 # ---- kinds ------------------------------------------------------------------------------
-
-
-class FileModel(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="ignore")
-    """A newer file may tell more than this version asks."""
-
-
-class KindWords(FileModel):
-    """What a language calls them, as a dictionary has it and as it stands
-    within a sentence. The app's own sentences take these in."""
-
-    one: str
-    a: str
-    """One of them, as what is chosen or tapped: a cow."""
-    many: str
-    place: str | None = None
-    """Where they are, as the title of that part of the app: the barn."""
-    tasks: dict[str, str] = {}
-    """What the detector presets that setup offers detect, by preset."""
-    now: dict[str, str] = {}
-    """What one is when such a preset finds her, by preset: in heat."""
-    done: dict[str, str] = {}
-    """What she is once a person did what that asks for: inseminated."""
-    ask: dict[str, str] = {}
-    """What there is to know of what was done: with which bull."""
-
-
-class Kind(FileModel):
-    presets: dict[str, tuple[str, ...]]
-    """The detector presets that are about them, each with the facts that its
-    alerts tell of one that is recognised."""
-    go: frozenset[str] = frozenset()
-    """Those for which somebody has to go and look at once, also at night."""
-    best: dict[str, tuple[float, float]] = {}
-    """When it is best to do what a preset asks for: from and until so many
-    hours after it began."""
-    words: dict[str, KindWords]
-
-    @field_validator("words")
-    @classmethod
-    def in_english(cls, words: dict[str, KindWords]) -> dict[str, KindWords]:
-        """The words for a language that the file does not have."""
-        if "en" not in words:
-            raise ValueError("it needs words in English")
-        return words
-
-    def called(self, language: str | None) -> KindWords:
-        return self.words.get(language or "en", self.words["en"])
 
 
 def name_of(preset: str) -> str:

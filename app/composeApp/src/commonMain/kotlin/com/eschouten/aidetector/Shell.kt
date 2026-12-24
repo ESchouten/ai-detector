@@ -48,15 +48,15 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import com.eschouten.aidetector.screens.BarnPart
 import com.eschouten.aidetector.screens.MonitoringSheet
 import com.eschouten.aidetector.screens.NightAlarm
 import com.eschouten.aidetector.screens.OnePart
 import com.eschouten.aidetector.screens.SearchPart
+import com.eschouten.aidetector.screens.SitePart
 import com.eschouten.aidetector.screens.TodayPart
 import com.eschouten.aidetector.screens.attention
-import com.eschouten.aidetector.screens.barn
 import com.eschouten.aidetector.screens.shownKinds
+import com.eschouten.aidetector.screens.site
 import com.eschouten.aidetector.texts.capital
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.ui.Ask
@@ -96,7 +96,7 @@ fun Shell(pages: Pages) = BoxWithConstraints(Modifier.fillMaxSize().background(M
   }
 }
 
-/** What asks for a person, the barn, and one of those in it. The ones without room for them are where
+/** What asks for a person, the site, and one of those in it. The ones without room for them are where
  *  the bar at the bottom, or somebody who is tapped, leads to. */
 @Composable
 private fun Parts(pages: Pages, onMonitoring: () -> Unit) {
@@ -113,16 +113,16 @@ private fun Parts(pages: Pages, onMonitoring: () -> Unit) {
     val from = pages.open.getOrNull(pages.open.indexOf(part) - 1)
     val back = from != null && (from !is Route.Part || part is Route.One && !room.wide)
     CompositionLocalProvider(LocalBack provides if (back) pages::back else null) {
-      kept.SaveableStateProvider(if (part is Route.Barn) "barn" else part.address()) {
+      kept.SaveableStateProvider(if (part is Route.Site) "site" else part.address()) {
         when (part) {
           Route.Today -> TodayPart(onMonitoring)
-          is Route.Barn -> BarnPart(part.view)
+          is Route.Site -> SitePart(part.view)
           is Route.One -> OnePart(part.kind, part.name)
         }
       }
     }
   }
-  val barn = parts.filterIsInstance<Route.Barn>().lastOrNull() ?: Route.Barn()
+  val site = parts.filterIsInstance<Route.Site>().lastOrNull() ?: Route.Site()
   Column(Modifier.safeDrawingPadding()) {
     when {
       room.phone -> {
@@ -132,7 +132,7 @@ private fun Parts(pages: Pages, onMonitoring: () -> Unit) {
       room.wide -> Row {
         Part(Route.Today, Modifier.width(392.dp))
         VerticalDivider()
-        Part(barn, Modifier.weight(1f))
+        Part(site, Modifier.weight(1f))
         if (names) {
           VerticalDivider()
           Box(Modifier.width(384.dp)) { (parts.filterIsInstance<Route.One>().lastOrNull() ?: first())?.let { Part(it) } ?: SearchPart() }
@@ -141,7 +141,7 @@ private fun Parts(pages: Pages, onMonitoring: () -> Unit) {
       else -> Row {
         Part(Route.Today, Modifier.width(380.dp))
         VerticalDivider()
-        Part(if (current == Route.Today) barn else current, Modifier.weight(1f))
+        Part(if (current == Route.Today) site else current, Modifier.weight(1f))
       }
     }
   }
@@ -170,10 +170,11 @@ private fun Bar(pages: Pages, open: Route.Part, names: Boolean) {
       )
     }
     if (names) To(session.snapshot.shownKinds.singleOrNull()?.let { capital(it.one) } ?: t("Search"), open is Route.One, { pages.go(Route.Search) }, Modifier.weight(1f), Icons.Search)
-    To(session.snapshot.barn, open is Route.Barn, { pages.start(Route.Barn()) }, if (names) Modifier else Modifier.weight(1f))
+    To(session.snapshot.site, open is Route.Site, { pages.start(Route.Site()) }, if (names) Modifier else Modifier.weight(1f))
   }
 }
 
+/** With an [icon], that says it alone where there is no room for the text. */
 @Composable
 private fun To(text: String, chosen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, more: @Composable RowScope.() -> Unit = {}) {
   val colors = MaterialTheme.colorScheme
@@ -184,9 +185,13 @@ private fun To(text: String, chosen: Boolean, onClick: () -> Unit, modifier: Mod
       Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
       Alignment.CenterVertically,
     ) {
-      if (icon != null) Icon(icon, null, Modifier.size(24.dp))
+      var fits by remember(text) { mutableStateOf(true) }
+      if (icon != null) Icon(icon, text.takeUnless { fits }, Modifier.size(24.dp))
       val style = MaterialTheme.typography.labelLarge
-      Text(text, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(12.sp, style.fontSize, 1.sp), style = style)
+      if (fits) Text(
+        text, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        onTextLayout = { fits = icon == null || !it.hasVisualOverflow }, autoSize = TextAutoSize.StepBased(12.sp, style.fontSize, 1.sp), style = style,
+      )
       more()
     }
   }

@@ -20,8 +20,8 @@ from typing import Literal
 from aidetector.contract.recordings import Handling, IndividualMetadata
 from aidetector.server.individuals import natural
 from aidetector.server.recordings import Event, NameOf
+from aidetector.server.settings.kinds import Kind
 from aidetector.server.settings.model import Settings, called
-from aidetector.server.settings.presets import Kind
 
 LASTS = timedelta(hours=24)
 """So long after its last event a matter still asks for a person, and an event

@@ -127,7 +127,7 @@ private fun Line(title: String, history: History, camera: String, hours: Int) {
       detectTapGestures { at ->
         its.recordings.minByOrNull { abs(place(it.at) * size.width - at.x) }
           ?.takeIf { abs(place(it.at) * size.width - at.x) < 16.dp.toPx() }
-          ?.let { pages.go(Route.Barn(View.Moment(it.recording))) }
+          ?.let { pages.go(Route.Site(View.Moment(it.recording))) }
       }
     },
   ) {

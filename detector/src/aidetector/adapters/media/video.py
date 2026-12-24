@@ -16,6 +16,7 @@ import cv2
 from imageio_ffmpeg import get_ffmpeg_exe
 
 from aidetector.adapters.media import MediaError
+from aidetector.adapters.media.annotation import Sides
 from aidetector.adapters.media.images import (
     crop_observation,
     draw_boxes,
@@ -119,10 +120,11 @@ def _video_frames(
 ) -> Iterator[Pixels]:
     boxes = [box for observation in observations for box in observation.boxes]
     region = BoundingBox.enclosing(boxes)
+    sides: Sides = {}
     if region is None:
         for item in observations:
             yield (
-                draw_boxes(item, individuals=individuals)
+                draw_boxes(item, individuals=individuals, sides=sides)
                 if plot
                 else observation_image(item)
             )
@@ -143,6 +145,7 @@ def _video_frames(
             plot=plot,
             plot_boxes=plot_boxes,
             individuals=individuals,
+            sides=sides,
         )
         yield frame if frame is not None else raw
 

@@ -139,7 +139,7 @@ private fun RecognitionForm(kind: Kind) {
 private fun ReadingChoice(kind: Kind, recognition: Recognition, reading: List<String>) {
   val session = LocalSession.current
   val work = rememberWork()
-  Group(t("Read their numbers"), t("Such as the number on an ear tag, which gives them their name. It has to be large in the picture: choose cameras that are close by or very sharp.")) {
+  Group(t("Read their numbers"), t("The number they wear gives them their name. It has to be large in the picture: choose cameras that are close by or very sharp.")) {
     session.snapshot.cameras.filter { it.id in recognition.cameras }.forEach { camera ->
       CheckLine(camera.name, camera.id in reading, { on ->
         val cameras = if (on) reading + camera.id else reading - camera.id

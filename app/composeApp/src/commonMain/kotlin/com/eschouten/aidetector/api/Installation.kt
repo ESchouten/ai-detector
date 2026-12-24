@@ -234,6 +234,8 @@ data class Kind(
   val many: String,
   /** Where they are, as a title: the barn. */
   val place: String?,
+  /** The shape of what they wear with their name on it, as the path of an SVG. */
+  val tag: String?,
   /** How they are told apart; not at all without it. */
   val recognition: Recognition?,
   /** There are pictures or names of them. */
@@ -280,7 +282,7 @@ enum class AgrigateTrouble { @SerialName("unreachable") Unreachable, @SerialName
 @Serializable
 data class Place(
   val name: String,
-  /** What such a place is called, in English. */
+  /** What such a place is called: a milking robot. */
   val kind: String?,
   /** The program that Agrigate asks, when it does not ask the place itself. */
   val through: String?,

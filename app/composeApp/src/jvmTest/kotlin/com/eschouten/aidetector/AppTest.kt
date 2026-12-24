@@ -40,6 +40,8 @@ import com.eschouten.aidetector.api.Check
 import com.eschouten.aidetector.api.Detector
 import com.eschouten.aidetector.api.DetectorPreset
 import com.eschouten.aidetector.api.Doing
+import com.eschouten.aidetector.api.Fact
+import com.eschouten.aidetector.api.Facts
 import com.eschouten.aidetector.api.Filter
 import com.eschouten.aidetector.api.Floor
 import com.eschouten.aidetector.api.FoundAgrigate
@@ -53,6 +55,7 @@ import com.eschouten.aidetector.api.LiveFrame
 import com.eschouten.aidetector.api.LiveIdentity
 import com.eschouten.aidetector.api.LiveImage
 import com.eschouten.aidetector.api.MapCamera
+import com.eschouten.aidetector.api.Milestone
 import com.eschouten.aidetector.api.Matter
 import com.eschouten.aidetector.api.Named
 import com.eschouten.aidetector.api.Naming
@@ -85,6 +88,7 @@ import com.eschouten.aidetector.api.Watched
 import com.eschouten.aidetector.api.Who
 import com.eschouten.aidetector.api.json
 import com.eschouten.aidetector.texts.clock
+import com.eschouten.aidetector.texts.today
 import java.util.TimeZone
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -95,9 +99,11 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone.Companion.UTC
 import kotlinx.datetime.TimeZone.Companion.currentSystemDefault
+import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonObject
 
@@ -115,7 +121,7 @@ class AppTest {
     "heat", "Heat", "cow", PresetChoice("cow-catcher"), brought = false, mapOf("barn" to Watched()), emptyList(), alarm = false, connection = null, asks = false,
   )
 
-  private val cow = Kind("cow", "cow", "a cow", "cows", "The barn", Recognition(PresetChoice("cow"), recognises = true, listOf("barn"), null), kept = true, agrigate = true)
+  private val cow = Kind("cow", "cow", "a cow", "cows", "The barn", null, Recognition(PresetChoice("cow"), recognises = true, listOf("barn"), null), kept = true, agrigate = true)
 
   private val watching = Status(Status.State.Watching, on = true, cameras = listOf(CameraStatus("barn", CameraStatus.State.Watched)))
 
@@ -293,7 +299,7 @@ class AppTest {
         recording.copy(stage = Stage.Right, review = Review(true, Review.Reviewer.App)).also { checked -> recordings = recordings.map { if (it.id == checked.id) checked else it } }
       }
     }
-    fun moment(id: Int) = Route.Barn(View.Moment("mounts/unvalidated/$id"))
+    fun moment(id: Int) = Route.Site(View.Moment("mounts/unvalidated/$id"))
     val pages = Pages(mutableStateListOf(Route.Today, Route.Recordings(Filter(stage = Stage.Unchecked)), moment(3)))
     shown(app = { App(device, Server(server.address), pages) }) {
       // It is called as the detector that records there, and not as the folder.
@@ -352,6 +358,25 @@ class AppTest {
       press("The barn")
       pressOn("412", 0.2f, 1f / 3)
       see("Follows 412, live")
+    }
+  }
+
+  @Test
+  fun thePageOfOneShowsWhatAnotherSystemKnowsInTheWordsOfTheirKind() {
+    server.watches()
+    server.snapshot = server.snapshot.copy(agrigate = AgrigateAt("http://farm:8099"), kinds = listOf(cow))
+    server.answer("GET individuals/cow") { Overview(listOf(Individual("412", listOf("41"), emptyList(), days = 5, provided = true, last = null)), emptyList(), emptyList(), onlySuggested = null) }
+    val calved = today().minus(DatePeriod(days = 72))
+    server.answer("GET individuals/cow/facts/412") {
+      Facts(listOf(Fact("Lactation number", "3")), listOf(Milestone("Last calving", calved), Milestone("Inseminated", today())), since = "Since calving")
+    }
+    shown(wide = false) {
+      press("Cow")
+      press("412")
+      see("Lactation number")
+      see("Since calving")
+      see("Last calving")
+      see("Inseminated")
     }
   }
 

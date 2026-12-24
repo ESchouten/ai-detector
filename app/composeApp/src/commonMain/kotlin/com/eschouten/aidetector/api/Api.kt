@@ -237,7 +237,7 @@ class Api(private val server: Server, private val language: String? = null) : Au
 
   suspend fun overview(kind: String): Overview = ask(Get, "individuals", kind)
   suspend fun names(kind: String): List<String> = ask(Get, "individuals", kind, "names")
-  suspend fun facts(kind: String, name: String): List<Fact> = ask(Get, "individuals", kind, "facts", name)
+  suspend fun facts(kind: String, name: String): Facts = ask(Get, "individuals", kind, "facts", name)
   suspend fun sighting(kind: String, id: String): SightingDetail = ask(Get, "individuals", kind, "sightings", id)
   suspend fun name(kind: String, naming: Naming): Named = ask(Post, "individuals", kind, "name", body = told(naming))
   suspend fun unname(kind: String, sightings: List<String>): Unit =

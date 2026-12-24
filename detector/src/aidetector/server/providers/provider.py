@@ -7,7 +7,8 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel
 
-from aidetector.contract.messages import KnownIndividual, PlaceEvent
+from aidetector.contract.messages import PlaceEvent
+from aidetector.server.settings.kinds import Fields
 
 Trouble = Literal["unreachable", "token"]
 
@@ -30,22 +31,21 @@ class Place(BaseModel):
     """Where a system knows who is there."""
 
     name: str
-    kind: str | None
-    """What people call such a place, in English, which the app translates;
-    None for one there is no word for."""
+    kind: str
+    """As the system calls such a place. The kind has a word for it."""
     through: str | None
     """The program the system asks, when it does not ask the place itself."""
     connected: bool
     last: Visitor | None
 
 
-class Fact(BaseModel):
-    """Something a system knows of an individual besides who it is."""
-
+class Individual(BaseModel):
     name: str
-    """In English, as `value` is when it is a `word`. The app translates both."""
-    type: Literal["text", "number", "days", "date", "word"]
-    value: str | float
+    numbers: list[str]
+    """Numbers it carries on itself, as they are read."""
+    long_numbers: list[str]
+    """Numbers it carries of which only the end is large enough to read."""
+    fields: Fields
 
 
 class Provider(Protocol):
@@ -60,11 +60,10 @@ class Provider(Protocol):
         all it remembers. It can wait for something to happen."""
         ...
 
-    async def individuals(self, language: str | None) -> list[KnownIndividual]:
-        """Everyone it knows, with what alerts can tell of each in this
-        language."""
+    async def individuals(self) -> list[Individual]:
+        """Everyone it knows."""
         ...
 
-    async def facts(self, name: str) -> list[Fact]:
-        """What it knows of one, if it knows that one."""
+    async def fields(self, name: str) -> Fields:
+        """What it knows of one; nothing of one that it does not know."""
         ...

@@ -126,6 +126,9 @@ class KindOf(BaseModel):
     a: str
     many: str
     place: str | None
+    tag: str | None
+    """The shape of what they wear with their name on it, as the path of an
+    SVG of 160 by 150."""
     recognition: Recognition | None
     """How they are followed, if they are."""
     kept: bool
@@ -293,6 +296,7 @@ def _kinds(server: Installation, presets: _Presets, language: str) -> list[KindO
                 a=words.a if words else id,
                 many=words.many if words else id,
                 place=words.place if words else None,
+                tag=known.tag if known else None,
                 recognition=_recognition(settings, id),
                 kept=id in kept,
                 agrigate=id == Agrigate.kind,

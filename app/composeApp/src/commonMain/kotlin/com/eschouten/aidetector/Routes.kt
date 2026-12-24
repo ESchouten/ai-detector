@@ -32,7 +32,7 @@ sealed interface Route {
   data object Today : Part
 
   /** What the cameras show and recorded; at first the first camera. */
-  data class Barn(val view: View? = null) : Part
+  data class Site(val view: View? = null) : Part
 
   /** Somebody with a name. */
   data class One(val kind: String, val name: String) : Part
@@ -50,7 +50,7 @@ sealed interface Route {
   data class Setup(val step: SetupStep) : Route
 }
 
-/** What there is to see of the barn. */
+/** What there is to see of the site. */
 sealed interface View {
   /** A camera as it is now. */
   data class Camera(val id: String) : View
@@ -82,7 +82,7 @@ private fun part(text: String) = text.encodeURLPathPart()
 /** Where a page is, for the address of a browser and to find it again later. */
 fun Route.address(): String = when (this) {
   Route.Today -> "today"
-  is Route.Barn -> when (view) {
+  is Route.Site -> when (view) {
     null -> "live"
     is View.Camera -> "camera/${part(view.id)}"
     View.Plan -> "plan"
@@ -107,10 +107,10 @@ fun routeAt(address: String): Route? {
   val second = parts.getOrNull(1)
   return when (parts[0]) {
     "today" -> Route.Today
-    "live" -> Route.Barn()
-    "camera" -> second?.let { Route.Barn(View.Camera(it)) }
-    "plan" -> Route.Barn(View.Plan)
-    "recording" -> second?.let { Route.Barn(View.Moment(parts.drop(1).joinToString("/"))) }
+    "live" -> Route.Site()
+    "camera" -> second?.let { Route.Site(View.Camera(it)) }
+    "plan" -> Route.Site(View.Plan)
+    "recording" -> second?.let { Route.Site(View.Moment(parts.drop(1).joinToString("/"))) }
     "one" -> parts.getOrNull(2)?.let { Route.One(parts[1], it) }
     "search" -> Route.Search
     "days" -> Route.Days

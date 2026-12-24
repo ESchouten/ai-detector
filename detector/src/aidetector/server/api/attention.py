@@ -109,12 +109,13 @@ def _local(at: datetime) -> str:
 class _Shown:
     """Turns what is found into what the app shows, for the one that asks."""
 
-    def __init__(self, server: Installation, device: str | None):
+    def __init__(self, server: Installation, device: str | None, language: str):
         self.server = server
         self.device = device
         self.devices = {d.id: d.name for d in server.access.devices()}
         self.name_of = server.individuals.name_of()
         self.asking = server.individuals.unnamed()
+        self.facts_of = server.facts(language)
 
     def matter(self, found: matters.Matter) -> Matter | None:
         asks, archive, handling = found.asked, self.server.archive, found.handling
@@ -130,7 +131,7 @@ class _Shown:
             called=asks.called,
             kind=asks.kind,
             who=[
-                Who(name=name, facts=self.server.facts(asks.kind, name, asks.facts))
+                Who(name=name, facts=self.facts_of(asks.kind, name, asks.facts))
                 for name in found.names
             ],
             unnamed=self._unnamed(found.events),
@@ -184,7 +185,7 @@ class _Shown:
 
 
 def _attention(server: Installation, device: str | None, language: str) -> Attention:
-    shown = _Shown(server, device)
+    shown = _Shown(server, device, language)
     now, earlier = [], []
     for found in server.matters(RECENT, language):
         asks = found.state in {"open", "going", "later"}
@@ -212,7 +213,7 @@ async def about(
     """All there was about one, the latest first."""
 
     def read() -> list[Matter]:
-        shown = _Shown(server, device)
+        shown = _Shown(server, device, edit.language)
         hers = [
             found
             for found in server.matters(CYCLE, edit.language)

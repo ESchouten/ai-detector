@@ -32,7 +32,7 @@ When nothing is watched, or something is wrong, the first lines say so, with wha
 
 ### The barn
 
-A camera, large, with an ear tag on whoever is recognised: yellow with a check mark when it is sure of the name, white with a question mark while it is a guess. Tap somebody without a name to say who it is; from then on they are recognised. At first names are only suggested, until enough cows were seen on several days.
+A camera, large, with the name of whoever is recognised beside them, and a line to a dot on them: yellow with a check mark when it is sure of the name, white with a question mark while it is a guess. Tap somebody without a name to say who it is; from then on they are recognised. At first names are only suggested, until enough cows were seen on several days.
 
 Below it is what was recorded last. Tap one to see it in the same place, and go to the next one with a swipe or an arrow key. **Correct** and **False alarm** are your own review of it.
 
@@ -44,7 +44,7 @@ Below it is what was recorded last. Tap one to see it in the same place, and go 
 
 ### One cow
 
-Type a number or name to find her. Her page has a picture that follows her while a camera sees her, or else where and when she was last seen, what asks for you now, what happened since she calved, what Agrigate knows, and her recordings. The pictures that she is recognised by are at the bottom: tap one that shows another cow to say who that is. The menu gives her another name, or forgets her.
+Type a number or name to find her. Her page has a picture that follows her while a camera sees her, or else where and when she was last seen, what asks for you now, what happened since she calved, what Agrigate knows, and her recordings. [The file of her kind](../config/README.md#what-there-is-to-tell-of-one) says which of what Agrigate knows is shown, and in which words. The pictures that she is recognised by are at the bottom: tap one that shows another cow to say who that is. The menu gives her another name, or forgets her.
 
 ## Settings
 

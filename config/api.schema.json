@@ -1486,7 +1486,6 @@
     "/api/v1/individuals/{kind}/facts/{name}": {
       "get": {
         "summary": "Facts",
-        "description": "What the connected systems know of one.",
         "operationId": "facts_api_v1_individuals__kind__facts__name__get",
         "parameters": [
           {
@@ -1514,11 +1513,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Fact"
-                  },
-                  "title": "Response Facts Api V1 Individuals  Kind  Facts  Name  Get"
+                  "$ref": "#/components/schemas/Facts"
                 }
               }
             }
@@ -4484,37 +4479,54 @@
             "type": "string",
             "title": "Name"
           },
-          "type": {
-            "type": "string",
-            "enum": [
-              "text",
-              "number",
-              "days",
-              "date",
-              "word"
-            ],
-            "title": "Type"
-          },
           "value": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
-              }
-            ],
+            "type": "string",
             "title": "Value"
           }
         },
         "type": "object",
         "required": [
           "name",
-          "type",
           "value"
         ],
-        "title": "Fact",
-        "description": "Something a system knows of an individual besides who it is."
+        "title": "Fact"
+      },
+      "Facts": {
+        "properties": {
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/Fact"
+            },
+            "type": "array",
+            "title": "Facts"
+          },
+          "moments": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Moments"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          }
+        },
+        "type": "object",
+        "required": [
+          "facts",
+          "moments",
+          "since"
+        ],
+        "title": "Facts",
+        "description": "What the connected systems know of one, in the texts of its kind."
       },
       "Floor": {
         "properties": {
@@ -4944,6 +4956,17 @@
             ],
             "title": "Place"
           },
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
           "recognition": {
             "anyOf": [
               {
@@ -4970,6 +4993,7 @@
           "a",
           "many",
           "place",
+          "tag",
           "recognition",
           "kept",
           "agrigate"
@@ -5273,6 +5297,25 @@
         ],
         "title": "Matter",
         "description": "What asks for a person: events that belong together."
+      },
+      "Milestone": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "on": {
+            "type": "string",
+            "format": "date",
+            "title": "On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "on"
+        ],
+        "title": "Milestone"
       },
       "Moment": {
         "properties": {

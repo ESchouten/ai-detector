@@ -18,6 +18,7 @@ from babel.dates import (
     format_timedelta,
     get_relative_name,
 )
+from babel.numbers import format_decimal
 from babel.units import format_unit
 
 LANGUAGES = ("en", "nl", "de", "fr", "es", "it", "pt", "pl", "ru", "uk", "tr", "zh")
@@ -52,19 +53,38 @@ def day(on: date, language: str | None) -> str:
     return format_date(on, "long", "en_GB" if language == "en" else language)
 
 
-def days(count: float, language: str | None) -> str:
+def _named(days: int, language: str) -> str | None:
+    """Yesterday, today or tomorrow."""
+    return get_relative_name("day", days, locale=language) if abs(days) < 2 else None
+
+
+def short_day(on: date, language: str | None, today: date) -> str:
+    """Sat 3 Oct, or yesterday, and of another year 3 Oct 2025."""
+    language = language_of(language)
+    if named := _named((on - today).days, language):
+        return named
+    skeleton = "MMMEd" if on.year == today.year else "yMMMd"
+    locale = "en_GB" if language == "en" else language
+    return format_skeleton(skeleton, on, locale=locale)
+
+
+def number(value: float, language: str | None) -> str:
+    """3, or 31.5."""
+    return format_decimal(value, "#,##0.#", locale=language_of(language))
+
+
+def days(count: int, language: str | None) -> str:
     """62 days."""
-    return format_unit(round(count), "duration-day", locale=language_of(language))
+    return format_unit(count, "duration-day", locale=language_of(language))
 
 
-def days_ago(days: float, language: str | None) -> str:
-    """21 days ago, yesterday or today."""
-    days, language = round(days), language_of(language)
-    named = get_relative_name("day", -days, locale=language) if days < 2 else None
-    return named or format_timedelta(
+def days_ago(days: int, language: str | None) -> str:
+    """21 days ago, yesterday, or in 9 days."""
+    language = language_of(language)
+    return _named(-days, language) or format_timedelta(
         timedelta(days=-days),
         granularity="day",
-        threshold=days + 1,
+        threshold=abs(days) + 1,
         add_direction=True,
         locale=language,
     )

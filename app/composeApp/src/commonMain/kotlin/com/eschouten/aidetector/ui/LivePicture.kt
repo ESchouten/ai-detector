@@ -1,5 +1,5 @@
 // A camera as it is now, with what the detectors find drawn on it as they draw it on the pictures
-// they send (adapters/media/annotation.py): a box around a thing, and the ear tag of who is followed.
+// they send (adapters/media/annotation.py): a box around a thing, and the tag of who is followed.
 package com.eschouten.aidetector.ui
 
 import androidx.compose.animation.core.LinearEasing
@@ -144,9 +144,10 @@ private fun Found(frames: List<LiveFrame>, view: Size, part: Rect, chosen: Set<S
   val boxes = places.filterNot { it.box.followed }.map(chips::of)
   // Whoever is nearest is lowest in the picture, and lies on top.
   val marks = places.filter { it.box.followed && it.middle.x in 0f..view.width && it.middle.y in 0f..view.height }.sortedBy { it.middle.y }
-    .map { Mark(it.box.identity, it.middle, tags.of(it.box.identity), it.outline()) }
-  val free = remember(marks.map { it.place }, view) { apart(marks, view, between = with(density) { 1.dp.toPx() }).map { it.at } }
-  val shown = marks.zip(free) { mark, at -> mark.copy(at = at) }
+    .map { Mark(it.box.identity, it.dot, it.around, tags.of(it.box.identity), it.outline()) }
+  val beside = remember { Beside() }
+  val names = remember(marks.map { it.around to it.tag?.size }, view) { beside.of(marks, view, between = with(density) { 1.dp.toPx() }).map { it.name } }
+  val shown = marks.zip(names) { mark, name -> mark.copy(name = name) }
   Marks({ shown }, frames.flatMap { it.boxes }.mapNotNull(::words).joinToString(), chosen, onSeen, Modifier.fillMaxSize()) {
     Canvas(Modifier.fillMaxSize()) { boxes.forEach { draw(it) } }
   }
@@ -159,6 +160,8 @@ private class Placed(val box: LiveBox, private val image: LiveImage, private val
 
   val around = Rect(at(box.x1.toDouble(), box.y1.toDouble()), at(box.x2.toDouble(), box.y2.toDouble()))
   val middle = around.center
+  /** On their back, where they are mostly themselves and the line to their name is short. */
+  val dot = Offset(middle.x, around.top + 0.3f * around.height)
 
   fun outline() = Path().apply {
     if (box.outline.size > 2) {

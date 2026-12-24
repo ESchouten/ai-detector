@@ -246,6 +246,7 @@ def test_setup_asks_per_camera_what_to_look_for_in_the_words_of_the_kind(local):
     [cow] = snapshot["kinds"]
     words = (cow["one"], cow["a"], cow["many"], cow["place"])
     assert words == ("koe", "een koe", "koeien", "De stal")
+    assert cow["tag"].startswith("M")
     assert cow["recognition"] is None
     offered = [(task["preset"], task["recognises"]) for task in snapshot["tasks"]]
     assert offered == [
@@ -384,9 +385,16 @@ def test_agrigate_says_who_is_at_its_places_and_what_it_knows_of_a_cow(local, fa
     robot, *_ = ok(local.get("/agrigate"))["places"]
     assert robot["cameras"][farm] == {**exit, "at": None, "marked": False}
 
-    facts = ok(local.get("/individuals/cow/facts/73"))
-    assert {"name": "Name", "type": "text", "value": "JANNA 4"} in facts
-    assert ok(local.get("/individuals/cow/facts/999")) == []
+    assert robot["kind"] == "Milking robot"
+
+    local.headers["Accept-Language"] = "nl"
+    known = ok(local.get("/individuals/cow/facts/73"))
+    assert known["facts"][0] == {"name": "Naam", "value": "JANNA 4"}
+    assert known["since"] == "Sinds afkalven"
+    assert known["moments"][0] == {"name": "Laatst gekalfd", "on": "2026-11-12"}
+    nothing = {"facts": [], "moments": [], "since": None}
+    assert ok(local.get("/individuals/cow/facts/999")) == nothing
+    assert ok(local.get("/individuals/goat/facts/73")) == nothing
 
     ok(local.put("/agrigate", json={"url": "http://farm", "token": "old"}))
     state = ok(local.get("/agrigate"))

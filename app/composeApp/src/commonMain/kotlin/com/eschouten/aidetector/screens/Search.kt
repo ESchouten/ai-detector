@@ -51,12 +51,12 @@ import com.eschouten.aidetector.api.Overview
 import com.eschouten.aidetector.texts.ago
 import com.eschouten.aidetector.texts.capital
 import com.eschouten.aidetector.texts.t
-import com.eschouten.aidetector.ui.EarTag
 import com.eschouten.aidetector.ui.Empty
 import com.eschouten.aidetector.ui.Failed
 import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.Loaded
 import com.eschouten.aidetector.ui.LocalSession
+import com.eschouten.aidetector.ui.NameTag
 import com.eschouten.aidetector.ui.Note
 import com.eschouten.aidetector.ui.PageWidth
 import com.eschouten.aidetector.ui.Picture
@@ -149,7 +149,7 @@ private fun Result(found: Found, onClick: () -> Unit) = Column {
   val session = LocalSession.current
   Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = Space.m), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
     Picture(found.one.shown.firstOrNull()?.let { session.api.picture(found.kind.id, it.id) }, null, Modifier.size(76.dp).clip(MaterialTheme.shapes.medium))
-    EarTag(found.one.name, 30.sp)
+    NameTag(found.one.name, 30.sp)
     Column(Modifier.weight(1f)) {
       val last = found.one.last
       Text(session.snapshot.cameraName(last?.camera) ?: t("Not seen recently"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
@@ -173,7 +173,7 @@ private fun Before(kind: Kind, overview: Overview) {
     }
     return Empty(Icons.Names, t("No names yet."), how) {
       if (recognition == null) SideButton(t("How they are recognised"), { pages.go(Route.Setting(SettingsPage.Recognising)) })
-      else SideButton(t("Look at the cameras"), { pages.go(Route.Barn()) }, icon = Icons.Live)
+      else SideButton(t("Look at the cameras"), { pages.go(Route.Site()) }, icon = Icons.Live)
     }
   }
   if (recognition?.recognises == true) overview.onlySuggested?.let { Note(suggested(it, kind), modifier = Modifier.padding(bottom = Space.s)) }

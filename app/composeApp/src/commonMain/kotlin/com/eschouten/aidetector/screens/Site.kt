@@ -96,7 +96,7 @@ import com.eschouten.aidetector.ui.margin
 import com.eschouten.aidetector.ui.rememberWork
 
 @Composable
-fun BarnPart(asked: View?) {
+fun SitePart(asked: View?) {
   val session = LocalSession.current
   val pages = LocalPages.current
   val cameras = session.snapshot.cameras
@@ -124,7 +124,7 @@ fun BarnPart(asked: View?) {
         }
         View.Plan -> {
           Head(t("Floor plan"), floors.flatMap { it.cameras.keys }.mapNotNull(session.snapshot::cameraName).joinToString())
-          Large { floors.forEach { FloorMap(it, large().heightIn(max = 620.dp), setOfNotNull(naming?.sighting), onSeen = ::see) { id -> pages.go(Route.Barn(View.Camera(id))) } } }
+          Large { floors.forEach { FloorMap(it, large().heightIn(max = 620.dp), setOfNotNull(naming?.sighting), onSeen = ::see) { id -> pages.go(Route.Site(View.Camera(id))) } } }
         }
         is View.Moment -> MomentView(view.recording, listed)
       }
@@ -285,12 +285,12 @@ private fun Strip(view: View, listed: Listed) {
   LazyRow(Modifier.fillMaxWidth(), state, PaddingValues(horizontal = margin), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
     item("now") {
       val now = view is View.Camera
-      Thing(t("Now"), t("Live"), now, { pages.go(Route.Barn(View.Camera(camera.id))) }) { LivePicture(camera, it, marks = false) }
+      Thing(t("Now"), t("Live"), now, { pages.go(Route.Site(View.Camera(camera.id))) }) { LivePicture(camera, it, marks = false) }
     }
     itemsIndexed(items, { _, it -> it.id }) { index, recording ->
       LaunchedEffect(Unit) { if (index > items.size - 6) listed.more() }
       val who = recording.individuals.orEmpty().mapNotNull { it.label }.joinToString().ifEmpty { null }
-      Thing(at(recording), who ?: names.of(recording), index == chosen, { pages.go(Route.Barn(View.Moment(recording.id))) }) {
+      Thing(at(recording), who ?: names.of(recording), index == chosen, { pages.go(Route.Site(View.Moment(recording.id))) }) {
         Picture(recording.picture?.let { file -> session.api.media(recording, file) }, null, it)
       }
     }
@@ -327,13 +327,13 @@ private fun Tiles(view: View, floors: List<Floor>) {
         key(camera.id) {
           val (tone, words) = health(camera, session.status)
           val name = if (tone == Tone.Bad) "${camera.name}: $words" else camera.name
-          Tile(name, view == View.Camera(camera.id), modifier, camera.id in busy, { pages.go(Route.Barn(View.Camera(camera.id))) }) { LivePicture(camera, it, marks = false) }
+          Tile(name, view == View.Camera(camera.id), modifier, camera.id in busy, { pages.go(Route.Site(View.Camera(camera.id))) }) { LivePicture(camera, it, marks = false) }
         }
       }
     }
     floors.firstOrNull()?.let { floor ->
       add { modifier ->
-        Tile(t("Floor plan"), view == View.Plan, modifier, false, { pages.go(Route.Barn(View.Plan)) }) { Picture(session.api.picture(floor), null, it) }
+        Tile(t("Floor plan"), view == View.Plan, modifier, false, { pages.go(Route.Site(View.Plan)) }) { Picture(session.api.picture(floor), null, it) }
       }
     }
     add { modifier -> Way(t("All recordings"), modifier) { pages.go(Route.Recordings()) } }

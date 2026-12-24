@@ -8,18 +8,29 @@ from __future__ import annotations
 import asyncio
 import re
 from collections.abc import Awaitable, Callable
-from datetime import date, datetime
+from datetime import datetime
 from typing import Annotated, Any
 from urllib.parse import quote
 
 import httpx
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ValidationError
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    ValidationError,
+)
 
 from aidetector.configuration.services import AgrigateConfig
-from aidetector.contract.messages import Happening, KnownIndividual, PlaceEvent
+from aidetector.contract.messages import Happening, PlaceEvent
 from aidetector.server.cameras.network import everyone, is_open
-from aidetector.server.providers.provider import Fact, Place, Unanswered, Visitor
-from aidetector.server.texts import day, days, days_ago, text
+from aidetector.server.providers.provider import (
+    Individual,
+    Place,
+    Unanswered,
+    Visitor,
+)
+from aidetector.server.settings.kinds import Fields
 
 PORT = 8099
 """Where it answers, unless a person chose another."""
@@ -31,36 +42,18 @@ HAPPENINGS: dict[str, Happening] = {
     "visitEnded": "visit_ended",
     "refused": "refused",
 }
-PLACES = {
-    "milkingRobot": "Milking robot",
-    "feedingStation": "Feeding station",
-    "gate": "Gate",
-}
 PROGRAMS = {"t4c": "T4C / Horizon", "fullsense": "FULLSENSE"}
-FERTILITY = {
-    "open": "Not pregnant",
-    "inseminated": "Inseminated",
-    "pregnant": "Pregnant",
-    "doNotBreed": "Do not inseminate",
-}
 
 
 # ---- its answers, as far as they are used -----------------------------------------------
 
 
-def _or_nothing(*kinds: type) -> BeforeValidator:
-    """What another version tells differently is as good as not told."""
-
-    def read(value: Any) -> Any:
-        return value if isinstance(value, kinds) and value is not True else None
-
-    return BeforeValidator(read)
-
-
 Text = Annotated[
-    str | None, _or_nothing(str), AfterValidator(lambda v: v and v.strip())
+    str | None,
+    # What another version tells differently is as good as not told.
+    BeforeValidator(lambda value: value if isinstance(value, str) else None),
+    AfterValidator(lambda value: value and value.strip()),
 ]
-Number = Annotated[float | None, _or_nothing(int, float)]
 
 
 class _Animal(BaseModel):
@@ -103,23 +96,13 @@ class _Events(BaseModel):
 
 
 class _Cow(BaseModel):
+    """All else it tells of her is for the texts of her kind."""
+
+    model_config = ConfigDict(extra="allow")
+
     number: Text = None
-    name: Text = None
     workNumber: Text = None
     lifeNumber: Text = None
-    group: Text = None
-    lactation: Number = None
-    calvingDate: Text = None
-    daysInMilk: Number = None
-    production: Text = None
-    reproduction: Text = None
-    pregnantDays: Number = None
-    daysSinceHeat: Number = None
-    daysSinceInsemination: Number = None
-    inseminationsThisLactation: Number = None
-    expectedCalving: Text = None
-    dryOffDate: Text = None
-    birthDate: Text = None
 
 
 class _Herd(BaseModel):
@@ -163,7 +146,7 @@ class Agrigate:
         return [
             Place(
                 name=machine.name,
-                kind=PLACES.get(machine.kind),
+                kind=machine.kind,
                 through=_programs(machine.sources),
                 connected=machine.online,
                 last=_visitor(machine.animal),
@@ -178,28 +161,37 @@ class Agrigate:
         self._after = answer.last
         return [event for each in answer.events if (event := _event(each))]
 
-    async def individuals(self, language: str | None) -> list[KnownIndividual]:
+    async def individuals(self) -> list[Individual]:
         """A place calls a cow by her number. Of the life number on a Dutch ear
         tag, only the last four digits before the check digit are large enough
         to read; a tag of the farm's own has the work number."""
         herd = await self._ask(_Herd, "/api/animals", 10)
         return [
-            KnownIndividual(
+            Individual(
                 name=cow.number,
                 numbers=[cow.workNumber] if cow.workNumber else [],
                 long_numbers=[re.sub(r"[\W_]", "", cow.lifeNumber)[:-1]]
                 if cow.lifeNumber
                 else [],
-                facts=_told(cow, language),
+                fields=_fields(cow),
             )
             for cow in herd.animals
             if cow.number
         ]
 
-    async def facts(self, name: str) -> list[Fact]:
+    async def fields(self, name: str) -> Fields:
         cow = await self._ask(_Cow, f"/api/animals/{quote(name, safe='')}", 3)
         # It also answers with the cow whose transponder has this number.
-        return _facts(cow) if cow.number == name else []
+        return _fields(cow) if cow.number == name else {}
+
+
+def _fields(cow: _Cow) -> Fields:
+    """Its lists, such as all her inseminations, go in no text."""
+    return {
+        field: value
+        for field, value in cow.model_dump().items()
+        if isinstance(value, str | int | float) and value != ""
+    }
 
 
 def _programs(sources: list[_Source]) -> str | None:
@@ -228,77 +220,6 @@ def _event(told: Any) -> PlaceEvent | None:
         )
     except (ValidationError, KeyError):
         return None
-
-
-def _day(text: str | None) -> date | None:
-    try:
-        return date.fromisoformat(text[:10]) if text else None
-    except ValueError:
-        return None
-
-
-def _facts(cow: _Cow) -> list[Fact]:
-    """In the order people read them."""
-    known = [
-        ("Name", "text", cow.name),
-        ("Group", "text", cow.group),
-        ("Lactation number", "number", cow.lactation),
-        ("Last calving", "date", _day(cow.calvingDate)),
-        ("Since calving", "days", cow.daysInMilk),
-        ("Fertility", "word", FERTILITY.get(cow.reproduction or "")),
-        ("Since last heat", "days", cow.daysSinceHeat),
-        ("Since last insemination", "days", cow.daysSinceInsemination),
-        ("Inseminations this lactation", "number", cow.inseminationsThisLactation),
-        ("Expected to calve", "date", _day(cow.expectedCalving)),
-        ("Dry off", "date", _day(cow.dryOffDate)),
-        ("Born", "date", _day(cow.birthDate)),
-        ("Life number", "text", cow.lifeNumber),
-    ]
-    return [
-        Fact.model_validate(
-            {
-                "name": name,
-                "type": type,
-                "value": str(value) if type == "date" else value,
-            }
-        )
-        for name, type, value in known
-        if value not in {None, ""}
-    ]
-
-
-def _told(cow: _Cow, language: str | None) -> dict[str, str]:
-    """What an alert can tell of her, by the IDs that the `facts` of a
-    detector have."""
-    told = {}
-    if cow.production in {"dry", "young"}:
-        told["production"] = text(language, f"agrigate.{cow.production}")
-    elif cow.daysInMilk is not None:
-        milked = days(cow.daysInMilk, language)
-        told["production"] = text(language, "agrigate.in_milk", days=milked)
-    # Since she last calved: an insemination before that says nothing any more.
-    never = cow.inseminationsThisLactation == 0
-    inseminated = None if never else cow.daysSinceInsemination
-    if cow.reproduction == "pregnant" and cow.pregnantDays is not None:
-        carried = days(cow.pregnantDays, language)
-        told["fertility"] = text(language, "agrigate.pregnant_for", days=carried)
-        inseminated = None
-    elif cow.reproduction == "open" and never:
-        told["fertility"] = text(language, "agrigate.not_inseminated")
-    elif cow.reproduction in FERTILITY and (
-        cow.reproduction != "inseminated" or inseminated is None
-    ):
-        told["fertility"] = text(language, f"agrigate.{cow.reproduction}")
-    if inseminated is not None:
-        ago = days_ago(inseminated, language)
-        told["inseminated"] = text(language, "agrigate.inseminated_ago", ago=ago)
-    if calves := _day(cow.expectedCalving):
-        on = day(calves, language)
-        told["expected_calving"] = text(language, "agrigate.expected_calving", day=on)
-    if cow.lactation is not None:
-        number = f"{cow.lactation:g}"
-        told["lactation"] = text(language, "agrigate.lactation", number=number)
-    return told
 
 
 # ---- finding it -------------------------------------------------------------------------

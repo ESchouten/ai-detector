@@ -20,6 +20,7 @@ from aidetector.server.problems import gone
 from aidetector.server.providers.agrigate import Agrigate, Found, find_agrigate
 from aidetector.server.providers.provider import Place, Trouble, Unanswered, Visitor
 from aidetector.server.settings.following import stop_following
+from aidetector.server.settings.kinds import Teller
 from aidetector.server.settings.model import Settings
 from aidetector.server.settings.presets import identity_models
 from aidetector.server.settings.recognition import mark_place, read_on, save_following
@@ -86,6 +87,7 @@ class Exit(BaseModel):
 class AgrigatePlace(BaseModel):
     name: str
     kind: str | None
+    """What people call such a place: a milking robot."""
     through: str | None
     connected: bool | None
     """None when Agrigate tells of no such place, though a camera is marked for it."""
@@ -116,10 +118,17 @@ def exits(settings: Settings, folder: KindFolder) -> dict[str, dict[str, Exit]]:
 
 
 def _places(
-    known: Sequence[Place], marked: dict[str, dict[str, Exit]]
+    known: Sequence[Place], marked: dict[str, dict[str, Exit]], teller: Teller | None
 ) -> list[AgrigatePlace]:
     there = [
-        AgrigatePlace(**place.model_dump(), cameras=marked.get(place.name, {}))
+        AgrigatePlace(
+            name=place.name,
+            kind=teller.place(place.kind) if teller else None,
+            through=place.through,
+            connected=place.connected,
+            last=place.last,
+            cameras=marked.get(place.name, {}),
+        )
         for place in known
     ]
     names = {place.name for place in known}
@@ -138,7 +147,7 @@ def _places(
 
 
 @router.get("/agrigate")
-async def agrigate(server: Server) -> AgrigateState:
+async def agrigate(server: Server, edit: Edit) -> AgrigateState:
     settings = server.settings
     known: list[Place] = []
     trouble: Trouble | None = None
@@ -148,7 +157,8 @@ async def agrigate(server: Server) -> AgrigateState:
         except Unanswered as unanswered:
             trouble = unanswered.trouble
     marked = exits(settings, server.individuals.of(Agrigate.kind))
-    return AgrigateState(trouble=trouble, places=_places(known, marked))
+    teller = server.teller(Agrigate.kind, edit.language)
+    return AgrigateState(trouble=trouble, places=_places(known, marked, teller))
 
 
 @router.post("/agrigate/search")

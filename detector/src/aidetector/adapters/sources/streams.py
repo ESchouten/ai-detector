@@ -12,6 +12,7 @@ import cv2
 
 from aidetector.adapters.diagnostics import resource_label
 from aidetector.adapters.media.images import even_width, shrink_image
+from aidetector.adapters.sources.fisheye import FromAbove
 from aidetector.application.ports import (
     ReportStatus,
     SourceBatch,
@@ -259,6 +260,7 @@ class StreamPool:
 
     def _capture(self, index: int, camera: str) -> None:
         source = self._addresses[camera]
+        from_above = FromAbove(camera)
         attempt = 0
         while not self._stop.is_set():
             capture = None
@@ -303,7 +305,7 @@ class StreamPool:
                         monotonic() - started,
                     )
                 else:
-                    self._read(index, camera, capture, started)
+                    self._read(index, camera, capture, from_above, started)
             except cv2.error as error:
                 self.report_status(StatusEvent("offline", camera, "disconnected"))
                 logger.warning(
@@ -325,6 +327,7 @@ class StreamPool:
         index: int,
         camera: str,
         capture: cv2.VideoCapture,
+        from_above: FromAbove,
         started: float,
     ) -> None:
         """Decode every frame, but convert only the frames a subscription keeps.
@@ -377,7 +380,7 @@ class StreamPool:
                     image.dtype,
                 )
                 first_frame = False
-            frame = CapturedFrame(Frame(datetime.now(), image))
+            frame = CapturedFrame(from_above(Frame(datetime.now(), image)))
             for subscriber in subscribers:
                 subscriber.publish(camera, frame, sampled_at)
             if viewer is not None:

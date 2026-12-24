@@ -9,6 +9,7 @@ import cv2
 
 from aidetector.adapters.diagnostics import resource_label
 from aidetector.adapters.media.images import shrink_image
+from aidetector.adapters.sources.fisheye import FromAbove
 from aidetector.application.ports import (
     ReportStatus,
     SourceBatch,
@@ -17,7 +18,7 @@ from aidetector.application.ports import (
     ignore_status,
 )
 from aidetector.configuration.common import source_kind
-from aidetector.domain.models import Frame, Pixels
+from aidetector.domain.models import Frame
 
 logger = logging.getLogger(__name__)
 
@@ -59,17 +60,17 @@ class FileSource:
                 if image is None:
                     raise SourceError(f"Cannot read image source {index + 1}")
                 self.report_status(StatusEvent("frame", camera))
-                yield self._batch(camera, started_at, image)
+                yield self._batch(camera, FromAbove(camera)(Frame(started_at, image)))
             else:
                 yield from self._video(camera, source, index, started_at)
             logger.info("Finished file source %d/%d", index + 1, len(self.cameras))
             yield SourceBatch({}, finished=(camera,))
 
-    def _batch(self, camera: str, date: datetime, image: Pixels) -> SourceBatch:
-        frame = Frame(date, shrink_image(image, self.width))
+    def _batch(self, camera: str, frame: Frame) -> SourceBatch:
+        shrunk = Frame(frame.date, shrink_image(frame.image, self.width))
         return SourceBatch(
-            {camera: (frame,)},
-            originals={camera: image} if camera in self.whole else {},
+            {camera: (shrunk,)},
+            originals={camera: frame.image} if camera in self.whole else {},
         )
 
     def _video(
@@ -95,6 +96,7 @@ class FileSource:
             fps = capture.get(cv2.CAP_PROP_FPS)
             if not math.isfinite(fps) or fps <= 0:
                 raise SourceError(f"Video source {index + 1} has no valid frame rate")
+            from_above = FromAbove(camera)
             frame_index = 0
             next_sample = timedelta(0)
             while not self._stop.is_set():
@@ -107,7 +109,9 @@ class FileSource:
                     continue
                 next_sample = elapsed + timedelta(seconds=self.interval)
                 self.report_status(StatusEvent("frame", camera))
-                yield self._batch(camera, started_at + elapsed, image)
+                yield self._batch(
+                    camera, from_above(Frame(started_at + elapsed, image))
+                )
         finally:
             capture.release()
 

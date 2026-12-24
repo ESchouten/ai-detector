@@ -40,7 +40,7 @@ from aidetector.server.monitoring.outages import (
     Outages,
     notices_topic,
 )
-from aidetector.server.monitoring.status import CameraState, Status
+from aidetector.server.monitoring.status import CameraState, OutOfReach, Status
 from aidetector.server.monitoring.supervisor import (
     Around,
     DetectorCommand,
@@ -135,6 +135,8 @@ class Installation(Around):
         self._watching_with: Settings | None = None
         """What the detector was last started with."""
         self._told: Words | None = None
+        self._out_of_reach: list[OutOfReach] = []
+        """Of the connected systems, while the detector runs."""
         self._fields: dict[str, dict[str, Fields]] = {}
         """What the connected systems told last of everyone they know, by kind
         and name."""
@@ -201,8 +203,12 @@ class Installation(Around):
         self._tell_words(tell)
         with awake(), self.live.detector(tell):
             following = outside.follow(self.client, settings, self._introduce, tell)
-            async with while_running(following):
-                await asyncio.Event().wait()
+            watching = outside.watch(self.client, settings, self._miss)
+            try:
+                async with while_running(following, watching):
+                    await asyncio.Event().wait()
+            finally:
+                self._miss([])
 
     def heard(self, message: Shown) -> None:
         self.live.heard(message)
@@ -236,6 +242,9 @@ class Installation(Around):
         if not (known := self.presets.kinds.valid().get(kind)):
             return None
         return Teller(known, language or self.settings.language, date.today())
+
+    def _miss(self, gone: list[OutOfReach]) -> None:
+        self._out_of_reach = gone
 
     def _introduce(
         self, kind: str, everyone: list[Individual]
@@ -309,8 +318,15 @@ class Installation(Around):
     def status(self) -> Status:
         space = space_for(self.paths.detections)
         status = self.supervisor.status()
+        storage_low = space.free if space.low else None
+        lacking = storage_low is not None or self._out_of_reach
+        degraded = status.state == "watching" and lacking
         return status.model_copy(
-            update={"storage_low": space.free if space.low else None}
+            update={
+                "state": "degraded" if degraded else status.state,
+                "storage_low": storage_low,
+                "out_of_reach": self._out_of_reach,
+            }
         )
 
     def camera_states(self) -> Mapping[str, CameraState] | None:

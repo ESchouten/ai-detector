@@ -3111,6 +3111,13 @@
             ],
             "title": "Trouble"
           },
+          "upstreams": {
+            "items": {
+              "$ref": "#/components/schemas/Upstream"
+            },
+            "type": "array",
+            "title": "Upstreams"
+          },
           "places": {
             "items": {
               "$ref": "#/components/schemas/AgrigatePlace"
@@ -3122,6 +3129,7 @@
         "type": "object",
         "required": [
           "trouble",
+          "upstreams",
           "places"
         ],
         "title": "AgrigateState"
@@ -5498,6 +5506,34 @@
         "title": "OnvifConfig",
         "description": "Where a camera answers ONVIF, the language most cameras tell their\nstream addresses in."
       },
+      "OutOfReach": {
+        "description": "What tells who individuals are, and has not been there for a while: a\nconnected system, or what that has it from itself.",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None for the connected system.",
+            "title": "Name"
+          },
+          "refused": {
+            "description": "It is there, but does not accept the login.",
+            "title": "Refused",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "refused"
+        ],
+        "title": "OutOfReach",
+        "type": "object"
+      },
       "Overview": {
         "properties": {
           "individuals": {
@@ -6745,6 +6781,14 @@
             "title": "Undelivered",
             "type": "array"
           },
+          "out_of_reach": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OutOfReach"
+            },
+            "title": "Out Of Reach",
+            "type": "array"
+          },
           "engines": {
             "additionalProperties": {
               "type": "string"
@@ -7099,6 +7143,54 @@
         ],
         "title": "Unnamed",
         "description": "Someone in it whose name is not known."
+      },
+      "Upstream": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "connected": {
+            "type": "boolean",
+            "title": "Connected"
+          },
+          "fault": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "unreachable",
+                  "refused",
+                  "unexpected"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fault"
+          },
+          "said": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Said"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "connected",
+          "fault",
+          "said"
+        ],
+        "title": "Upstream",
+        "description": "What the system has it from itself."
       },
       "Used": {
         "properties": {

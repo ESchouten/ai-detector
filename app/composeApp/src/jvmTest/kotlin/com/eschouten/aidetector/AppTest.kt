@@ -55,11 +55,12 @@ import com.eschouten.aidetector.api.LiveFrame
 import com.eschouten.aidetector.api.LiveIdentity
 import com.eschouten.aidetector.api.LiveImage
 import com.eschouten.aidetector.api.MapCamera
-import com.eschouten.aidetector.api.Milestone
 import com.eschouten.aidetector.api.Matter
+import com.eschouten.aidetector.api.Milestone
 import com.eschouten.aidetector.api.Named
 import com.eschouten.aidetector.api.Naming
 import com.eschouten.aidetector.api.NewRecipient
+import com.eschouten.aidetector.api.OutOfReach
 import com.eschouten.aidetector.api.Overview
 import com.eschouten.aidetector.api.Page
 import com.eschouten.aidetector.api.Paired
@@ -84,6 +85,7 @@ import com.eschouten.aidetector.api.StatusTold
 import com.eschouten.aidetector.api.Task
 import com.eschouten.aidetector.api.TaskChoice
 import com.eschouten.aidetector.api.Trouble
+import com.eschouten.aidetector.api.Upstream
 import com.eschouten.aidetector.api.Watched
 import com.eschouten.aidetector.api.Who
 import com.eschouten.aidetector.api.json
@@ -381,6 +383,27 @@ class AppTest {
   }
 
   @Test
+  fun whatAgrigateLostIsSaidAtTheStartAndShowsAmongItsConnections() {
+    server.watches()
+    server.snapshot = server.snapshot.copy(agrigate = AgrigateAt("http://farm:8099"), kinds = listOf(cow))
+    server.status = watching.copy(state = Status.State.Degraded, outOfReach = listOf(OutOfReach("Lely T4C", refused = true)))
+    server.answer("GET agrigate") {
+      val t4c = Upstream("Lely T4C", connected = false, Upstream.Fault.Refused, "HTTP 401")
+      AgrigateState(null, listOf(t4c, Upstream("Robot 1", connected = true, fault = null, said = null)), emptyList())
+    }
+    val lost = "Agrigate cannot connect to Lely T4C. The login is not accepted. Change it in Agrigate."
+    shown(wide = false) {
+      see(lost)
+      press("More about this")
+      see("What needs attention")
+      press(lost)
+      see("The login is not accepted. Change it in Agrigate.\nHTTP 401")
+      see("Works.")
+      see("Agrigate has no place yet where it knows who is there.")
+    }
+  }
+
+  @Test
   fun theFloorPlanIsThereOnceCamerasSeeTheSameFloor() {
     server.watches()
     val above = MapCamera(CameraView(focal = 1.2, bend = 0.0, tilt = 1.5, roll = 0.0, height = 4.0, x = 4.0, y = 4.0, turn = 0.0), emptyList())
@@ -507,7 +530,7 @@ class AppTest {
       server.snapshot = server.snapshot.copy(agrigate = AgrigateAt("http://192.168.1.30:8099"))
       Changed(null, server.snapshot)
     }
-    server.answer("GET agrigate") { AgrigateState(null, listOf(Place("Robot 1", "Milking robot", null, connected = true, last = null, cameras = emptyMap()))) }
+    server.answer("GET agrigate") { AgrigateState(null, emptyList(), listOf(Place("Robot 1", "Milking robot", null, connected = true, last = null, cameras = emptyMap()))) }
     server.answer("POST monitoring/start") { watching }
     shown {
       see("Welcome. Which cameras are there?")

@@ -11,6 +11,9 @@ from aidetector.contract.messages import PlaceEvent
 from aidetector.server.settings.kinds import Fields
 
 Trouble = Literal["unreachable", "token"]
+Fault = Literal["unreachable", "refused", "unexpected"]
+"""`refused`: it does not accept the login. `unexpected`: it answers, but not all
+of that is understood."""
 
 
 class Unanswered(Exception):
@@ -20,6 +23,21 @@ class Unanswered(Exception):
     def __init__(self, reason: str, trouble: Trouble = "unreachable"):
         super().__init__(reason)
         self.trouble: Trouble = trouble
+
+
+class Upstream(BaseModel):
+    """What the system has it from itself."""
+
+    name: str
+    connected: bool
+    fault: Fault | None
+    """None while it is not connected either: it is still connecting."""
+    said: str | None
+    """What the system says of it, in its own words."""
+
+    @property
+    def lost(self) -> bool:
+        return not self.connected and self.fault is not None
 
 
 class Visitor(BaseModel):
@@ -52,6 +70,10 @@ class Provider(Protocol):
     name: str
     kind: str
     """The kind of individual it knows."""
+
+    async def upstreams(self) -> list[Upstream]:
+        """What it knows individuals, or their whereabouts, from."""
+        ...
 
     async def places(self) -> list[Place]: ...
 

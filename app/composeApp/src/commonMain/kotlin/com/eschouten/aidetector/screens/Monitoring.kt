@@ -77,7 +77,7 @@ fun health(status: Status, snapshot: Snapshot): Health {
       }
       Status.State.Degraded -> {
         val concerns = concerns(status, snapshot)
-        Health(Tone.Warning, t("Needs attention"), concerns.firstOrNull()?.text ?: t("Not everything works as it should."), Health.Next.Pause)
+        Health(Tone.Warning, t("Not everything works"), concerns.firstOrNull()?.text ?: t("Not everything works as it should."), Health.Next.Pause)
       }
       else -> Health(Tone.Quiet, t("Getting ready…"), step(status.preparing?.step.orEmpty()), Health.Next.Pause)
     }
@@ -104,6 +104,17 @@ fun concerns(status: Status, snapshot: Snapshot): List<Concern> = buildList {
   status.undelivered.forEach {
     if (it.to == "ai") add(Concern(t("The AI did not check what {detector} found.", "detector" to name(it.detector)), Route.Setting(SettingsPage.Ai)))
     else add(Concern(t("The last alert of {detector} did not arrive.", "detector" to name(it.detector)), Route.Setting(SettingsPage.Alerts)))
+  }
+  // Who lets nobody in asks for something else than who is not there.
+  status.outOfReach.groupBy { it.refused }.forEach { (refused, gone) ->
+    val names = gone.mapNotNull { it.name }
+    val what = when {
+      names.isNotEmpty() -> t("Agrigate cannot connect to {names}.", "names" to names.joinToString())
+      refused -> t("Agrigate refuses the token.")
+      else -> t("Agrigate does not answer at {address}.", "address" to hostOf(snapshot.agrigate?.url.orEmpty()))
+    }
+    val then = if (refused && names.isNotEmpty()) t("The login is not accepted. Change it in Agrigate.") else t("Names and data may be missing or out of date.")
+    add(Concern("$what $then", Route.Setting(SettingsPage.Agrigate)))
   }
   status.storageLow?.let {
     add(Concern(t("The disk is almost full: there is {size} left for recordings.", "size" to bytes(it)), Route.Setting(SettingsPage.Storage)))

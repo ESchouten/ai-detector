@@ -11,7 +11,7 @@ from aidetector.contract.messages import Happened, Known, KnownIndividual
 from aidetector.server.providers import agrigate as module
 from aidetector.server.providers import following
 from aidetector.server.providers.agrigate import Agrigate, find_agrigate
-from aidetector.server.providers.following import KNOWN_FOR, follow
+from aidetector.server.providers.following import KNOWN_FOR, follow, watch
 from aidetector.server.providers.provider import Unanswered
 from aidetector.server.settings.model import read
 
@@ -115,6 +115,47 @@ FARM = {
         "expectedCalving": None,
         "heats": [],
     },
+    "/api/sources": {
+        "sources": [
+            {
+                "id": "t4c",
+                "name": None,
+                "make": "Lely T4C",
+                "online": False,
+                "error": "loginRejected",
+                "message": "/t4capi/login/secure: HTTP 401",
+                "reads": {"machines": {}, "animals": {}, "presence": {}},
+            },
+            {
+                "id": "astronaut-2",
+                "name": "Robot 3",
+                "make": "Lely Astronaut",
+                "online": True,
+                "error": None,
+                "message": None,
+                "reads": {"presence": {}},
+            },
+            {
+                "id": "icar",
+                "name": None,
+                "make": "ICAR ADE",
+                "online": True,
+                "error": "aWordOfLater",
+                "message": "herds: HTTP 500",
+                "reads": {"animals": {}},
+            },
+            {
+                "id": "discovery",
+                "name": "Barn",
+                "make": "Lely Discovery",
+                "online": False,
+                "error": "unreachable",
+                "message": "out of reach",
+                "reads": {"machines": {}},
+            },
+        ],
+        "tag": "5f0c2a9e",
+    },
     # Nobody is called that; it is the transponder of 73.
     "/api/animals/1000073": {"number": "73", "lactation": 3},
 }
@@ -186,6 +227,21 @@ async def test_agrigate_tells_of_its_places_what_happens_there_and_its_herd():
         83,
         "inseminated",
     )
+
+
+@pytest.mark.anyio
+async def test_agrigate_tells_how_it_goes_with_what_it_knows_cows_from():
+    upstreams = [
+        (each.name, each.connected, each.fault, each.said, each.lost)
+        for each in await agrigate(farm()).upstreams()
+    ]
+    refused = "/t4capi/login/secure: HTTP 401"
+    # Not the manure robot, which tells of no cow.
+    assert upstreams == [
+        ("Lely T4C", False, "refused", refused, True),
+        ("Robot 3", True, None, None, False),
+        ("ICAR ADE", True, "unexpected", "herds: HTTP 500", False),
+    ]
 
 
 @pytest.mark.anyio
@@ -371,6 +427,44 @@ async def test_a_system_that_stops_answering_is_asked_again_and_that_is_said_onc
         "Agrigate does not say who is at which place (it refuses the token)",
         "Agrigate says who is at which place",
     ]
+
+
+@pytest.mark.anyio
+async def test_who_was_out_of_reach_for_five_minutes_is_told_until_it_is_back():
+    t4c, robot, *_ = FARM["/api/sources"]["sources"]
+    works = {"online": True, "error": None}
+    gone = {"online": False, "error": "unreachable"}
+    connecting = {"online": False, "error": None}
+    has, told, waits = {}, [], []
+
+    def looked(*sources):
+        has["/api/sources"] = {"sources": list(sources)}
+
+    async def pause(seconds):
+        waits.append(seconds)
+        minutes = len(waits)
+        if minutes == 3:
+            # Back for a moment, and gone again: the five minutes start again.
+            looked({**t4c, **works}, {**robot, **connecting})
+        if minutes == 4:
+            looked(t4c, {**robot, **gone})
+        if minutes == 12:
+            looked({**t4c, **works}, {**robot, **gone})
+        if minutes == 14:
+            has.clear()
+        if minutes == 22:
+            raise asyncio.CancelledError
+
+    looked(t4c, robot)
+    settings = connected_to(url="http://farm", token=TOKEN)
+    with pytest.raises(asyncio.CancelledError):
+        await watch(farm(has), settings, told.append, pause)
+    assert set(waits) == {60}
+    said = [[(each.name, each.refused) for each in gone] for gone in told]
+    both = [("Lely T4C", True), ("Robot 3", False)]
+    assert said[:14] == [[]] * 9 + [both] * 3 + [[("Robot 3", False)]] * 2
+    # Agrigate itself does not answer either.
+    assert said[14:] == [[]] * 5 + [[(None, False)]] * 3
 
 
 @pytest.mark.anyio

@@ -16,6 +16,7 @@ from starlette.websockets import WebSocketDisconnect
 from aidetector.adapters.ai import Failure
 from aidetector.server.api.app import openapi
 from aidetector.server.problems import Code
+from aidetector.server.providers import following
 from tests.server.test_individuals import id as sighting_id
 from tests.server.test_individuals import sighting
 from tests.server.test_providers import FARM, TOKEN
@@ -46,11 +47,17 @@ def add_detector(app, camera, preset="cow-catcher", **more):
     return ok(app.post("/detectors", json=choice))["id"]
 
 
-def gets_ready(installation):
-    """The detector that is started tells that it is ready."""
-    ready = {"event": "ready", "at": datetime.now().astimezone().isoformat()}
+def gets_ready(installation, *cameras):
+    """The detector that is started tells that it is ready, and watches these
+    cameras."""
+    at = datetime.now().astimezone().isoformat()
+    told = [{"event": "ready", "at": at}] + [
+        {"event": event, "at": at, "camera": camera, "detector": "detector-1"}
+        for camera in cameras
+        for event in ("frame", "inference")
+    ]
     options = installation.paths.data / "fixture-options.json"
-    options.write_text(json.dumps({"status": [ready]}))
+    options.write_text(json.dumps({"status": told}))
 
 
 def until(condition, seconds=10):
@@ -376,6 +383,12 @@ def test_agrigate_says_who_is_at_its_places_and_what_it_knows_of_a_cow(local, fa
     assert state["trouble"] is None
     robot, *_ = state["places"]
     assert (robot["name"], robot["last"]["name"]) == ("Robot 2", "73")
+    assert state["upstreams"][0] == {
+        "name": "Lely T4C",
+        "connected": False,
+        "fault": "refused",
+        "said": "/t4capi/login/secure: HTTP 401",
+    }
     mark = {"place": "Robot 2", "camera": farm, "exit": [0.2, 0.8]}
     ok(local.put("/agrigate/places", json=mark))
     robot, *_ = ok(local.get("/agrigate"))["places"]
@@ -398,11 +411,25 @@ def test_agrigate_says_who_is_at_its_places_and_what_it_knows_of_a_cow(local, fa
 
     ok(local.put("/agrigate", json={"url": "http://farm", "token": "old"}))
     state = ok(local.get("/agrigate"))
-    assert state["trouble"] == "token"
+    assert (state["trouble"], state["upstreams"]) == ("token", [])
     # A place that is marked stays, to see that it no longer works.
     [robot] = state["places"]
     assert (robot["name"], robot["kind"]) == ("Robot 2", None)
     assert ok(local.delete("/agrigate"))["snapshot"]["agrigate"] is None
+
+
+def test_who_watches_hears_that_agrigate_lost_a_connection(
+    local, farm, installation, monkeypatch
+):
+    monkeypatch.setattr(following, "LOOK_EVERY", 0.01)
+    gets_ready(installation, farm)
+    ok(local.post("/monitoring/start"))
+    until(lambda: ok(local.get("/monitoring"))["state"] == "degraded")
+    lost = {"name": "Lely T4C", "refused": True}
+    assert ok(local.get("/monitoring"))["out_of_reach"] == [lost]
+    ok(local.post("/monitoring/stop"))
+    until(lambda: ok(local.get("/monitoring"))["state"] == "paused")
+    assert ok(local.get("/monitoring"))["out_of_reach"] == []
 
 
 def test_the_floor_that_cameras_share_shows_with_its_picture_and_exits(

@@ -273,10 +273,24 @@ data class ReadingChange(val cameras: List<String>)
 data class AgrigateAt(val url: String, val token: String? = null)
 
 @Serializable
-data class AgrigateState(val trouble: AgrigateTrouble?, val places: List<Place>)
+data class AgrigateState(val trouble: AgrigateTrouble?, val upstreams: List<Upstream>, val places: List<Place>)
 
 @Serializable
 enum class AgrigateTrouble { @SerialName("unreachable") Unreachable, @SerialName("token") Token }
+
+/** What Agrigate has it from itself, such as the program that manages the herd. */
+@Serializable
+data class Upstream(
+  val name: String,
+  val connected: Boolean,
+  /** Null while it is not connected either: it is still connecting. */
+  val fault: Fault?,
+  /** What Agrigate says of it, in its own words. */
+  val said: String?,
+) {
+  @Serializable
+  enum class Fault { @SerialName("unreachable") Unreachable, @SerialName("refused") Refused, @SerialName("unexpected") Unexpected }
+}
 
 /** Where Agrigate knows who is there, such as a milking robot. */
 @Serializable

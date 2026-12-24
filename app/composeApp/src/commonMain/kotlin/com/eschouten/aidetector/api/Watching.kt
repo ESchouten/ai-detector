@@ -24,6 +24,7 @@ data class Status(
   val notice: String? = null,
   val cameras: List<CameraStatus> = emptyList(),
   val undelivered: List<Undelivered> = emptyList(),
+  @SerialName("out_of_reach") val outOfReach: List<OutOfReach> = emptyList(),
   /** What runs the model of each detector. */
   val engines: Map<String, String> = emptyMap(),
   /** The bytes left for recordings, when that is almost nothing. */
@@ -72,6 +73,11 @@ data class Behind(val detector: String, val waiting: Boolean)
 
 @Serializable
 data class Undelivered(val detector: String, val to: String)
+
+/** What tells who individuals are, and has not been there for a while: Agrigate, or by its [name] what
+ *  that has it from itself. When [refused], it is there but does not accept the login. */
+@Serializable
+data class OutOfReach(val name: String?, val refused: Boolean)
 
 /** Another text when that part changed. */
 @Serializable

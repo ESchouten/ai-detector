@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.eschouten.aidetector.api.AgrigateAt
+import com.eschouten.aidetector.api.AgrigateState
 import com.eschouten.aidetector.api.AgrigateTrouble
 import com.eschouten.aidetector.api.Camera
 import com.eschouten.aidetector.api.Changed
@@ -22,6 +23,7 @@ import com.eschouten.aidetector.api.FoundAgrigate
 import com.eschouten.aidetector.api.Kind
 import com.eschouten.aidetector.api.Place
 import com.eschouten.aidetector.api.Snapshot
+import com.eschouten.aidetector.api.Upstream
 import com.eschouten.aidetector.app.Session
 import com.eschouten.aidetector.texts.ago
 import com.eschouten.aidetector.texts.t
@@ -67,19 +69,13 @@ fun AgrigatePage() {
  *  there is, and is looked for on the network as long as none is connected. */
 @Composable
 fun IdentityProviders(kind: Kind) {
-  val session = LocalSession.current
-  val agrigate = session.snapshot.agrigate
+  val agrigate = LocalSession.current.snapshot.agrigate
   var editing by remember { mutableStateOf(false) }
-  Group(
-    t("Identity providers"),
-    if (agrigate == null) t("Agrigate knows who is at a milking robot or a feeding station, so {many} get their name automatically.", "many" to kind.many)
-    else t("Show on which cameras they can be seen leaving a place. They get their name there."),
-  ) {
-    when {
-      editing -> Connection(kind, agrigate) { editing = false }
-      agrigate == null -> NotConnected { editing = true }
-      else -> Places(kind, agrigate) { editing = true }
-    }
+  val about = t("Agrigate knows who is at a milking robot or a feeding station, so {many} get their name automatically.", "many" to kind.many)
+  when {
+    editing -> Group(t("Identity providers")) { Connection(kind, agrigate) { editing = false } }
+    agrigate == null -> Group(t("Identity providers"), about) { NotConnected { editing = true } }
+    else -> Connected(kind, agrigate) { editing = true }
   }
 }
 
@@ -166,6 +162,37 @@ private fun Connection(kind: Kind, agrigate: AgrigateAt?, onDone: () -> Unit) {
   }
 }
 
+// ---- how it goes ------------------------------------------------------------------------
+
+@Composable
+private fun Connected(kind: Kind, agrigate: AgrigateAt, onEdit: () -> Unit) {
+  val session = LocalSession.current
+  // Who was somewhere last changes all day.
+  val state = loaded("agrigate", session.snapshot, every = 5.seconds) { session.api.agrigate() }.value
+  val trouble = when (state?.trouble) {
+    AgrigateTrouble.Unreachable -> t("Agrigate does not answer at {address}.", "address" to hostOf(agrigate.url))
+    AgrigateTrouble.Token -> t("Agrigate refuses the token.")
+    null -> null
+  }
+  Group(t("Identity providers")) {
+    Line("Agrigate", trouble ?: computerAt(agrigate.url), Icons.Agrigate, tone = trouble?.let { Tone.Bad }) { QuietButton(t("Change"), onEdit) }
+    state?.upstreams.orEmpty().forEach { upstream ->
+      val (tone, words) = health(upstream)
+      Line(upstream.name, listOfNotNull(words, upstream.said).joinToString("\n"), Icons.Storage, tone.takeIf { it == Tone.Bad || it == Tone.Warning }) { Dot(tone) }
+    }
+  }
+  if (state != null && (state.places.isNotEmpty() || trouble == null)) {
+    Group(t("Places"), t("Show on which cameras they can be seen leaving a place. They get their name there.")) { Places(kind, state) }
+  }
+}
+
+private fun health(upstream: Upstream): Pair<Tone, String> = when (upstream.fault) {
+  Upstream.Fault.Refused -> Tone.Bad to t("The login is not accepted. Change it in Agrigate.")
+  Upstream.Fault.Unreachable -> Tone.Bad to t("Does not answer.")
+  Upstream.Fault.Unexpected -> Tone.Warning to t("Answers, but Agrigate cannot read everything.")
+  null -> if (upstream.connected) Tone.Good to t("Works.") else Tone.Quiet to t("Agrigate is connecting.")
+}
+
 // ---- its places -------------------------------------------------------------------------
 
 /** How it goes with the names of those who come out in the picture of a camera. */
@@ -180,23 +207,15 @@ private fun words(exit: Exit): String {
 }
 
 @Composable
-private fun Places(kind: Kind, agrigate: AgrigateAt, onEdit: () -> Unit) {
+private fun Places(kind: Kind, state: AgrigateState) {
   val session = LocalSession.current
-  // Who was somewhere last changes all day.
-  val state = loaded("agrigate", session.snapshot, every = 5.seconds) { session.api.agrigate() }.value
   var open by remember { mutableStateOf<String?>(null) }
-  val trouble = when (state?.trouble) {
-    AgrigateTrouble.Unreachable -> t("Agrigate does not answer at {address}.", "address" to hostOf(agrigate.url))
-    AgrigateTrouble.Token -> t("Agrigate refuses this token.")
-    null -> null
-  }
-  Line("Agrigate", trouble ?: computerAt(agrigate.url), Icons.Agrigate, tone = trouble?.let { Tone.Bad }) { QuietButton(t("Change"), onEdit) }
-  if (state != null && trouble == null && state.places.isEmpty()) Block { Quiet(t("Agrigate has no place yet where it knows who is there.")) }
-  state?.places.orEmpty().forEach { place ->
+  if (state.places.isEmpty()) Block { Quiet(t("Agrigate has no place yet where it knows who is there.")) }
+  state.places.forEach { place ->
     val about = buildList {
       val what = listOfNotNull(place.kind, place.through)
       if (what.isNotEmpty()) add(what.joinToString(", "))
-      if (place.connected == null && trouble == null) add(t("Agrigate has no place of this name any more."))
+      if (place.connected == null && state.trouble == null) add(t("Agrigate has no place of this name any more."))
       place.last?.let { add(t("Last: {name}, {time}", "name" to kind.called(it.name), "time" to ago(it.at))) }
       if (place.cameras.isEmpty()) add(t("No camera chosen"))
       place.cameras.forEach { (camera, exit) -> add("${session.snapshot.cameraName(camera) ?: camera}: ${words(exit)}") }
@@ -206,7 +225,7 @@ private fun Places(kind: Kind, agrigate: AgrigateAt, onEdit: () -> Unit) {
       Glyph(Icons.Next)
     }
   }
-  state?.places?.find { it.name == open }?.let { PlaceSheet(it, kind) { open = null } }
+  state.places.find { it.name == open }?.let { PlaceSheet(it, kind) { open = null } }
 }
 
 /** On which cameras they come out of a place, and where in the picture. */

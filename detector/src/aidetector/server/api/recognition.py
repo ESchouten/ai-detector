@@ -18,7 +18,13 @@ from aidetector.server.api.snapshot import Changed, Edit, PresetChoice
 from aidetector.server.individuals import KindFolder
 from aidetector.server.problems import gone
 from aidetector.server.providers.agrigate import Agrigate, Found, find_agrigate
-from aidetector.server.providers.provider import Place, Trouble, Unanswered, Visitor
+from aidetector.server.providers.provider import (
+    Place,
+    Trouble,
+    Unanswered,
+    Upstream,
+    Visitor,
+)
 from aidetector.server.settings.following import stop_following
 from aidetector.server.settings.kinds import Teller
 from aidetector.server.settings.model import Settings
@@ -97,6 +103,7 @@ class AgrigatePlace(BaseModel):
 
 class AgrigateState(BaseModel):
     trouble: Trouble | None
+    upstreams: list[Upstream]
     places: list[AgrigatePlace]
 
 
@@ -150,15 +157,22 @@ def _places(
 async def agrigate(server: Server, edit: Edit) -> AgrigateState:
     settings = server.settings
     known: list[Place] = []
+    upstreams: list[Upstream] = []
     trouble: Trouble | None = None
     if connection := settings.providers.agrigate:
         try:
-            known = await Agrigate(server.client, connection).places()
+            system = Agrigate(server.client, connection)
+            known = await system.places()
+            upstreams = await system.upstreams()
         except Unanswered as unanswered:
             trouble = unanswered.trouble
     marked = exits(settings, server.individuals.of(Agrigate.kind))
     teller = server.teller(Agrigate.kind, edit.language)
-    return AgrigateState(trouble=trouble, places=_places(known, marked, teller))
+    return AgrigateState(
+        trouble=trouble,
+        upstreams=upstreams,
+        places=_places(known, marked, teller),
+    )
 
 
 @router.post("/agrigate/search")

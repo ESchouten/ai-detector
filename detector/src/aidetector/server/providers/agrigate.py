@@ -25,9 +25,11 @@ from aidetector.configuration.services import AgrigateConfig
 from aidetector.contract.messages import Happening, PlaceEvent
 from aidetector.server.cameras.network import everyone, is_open
 from aidetector.server.providers.provider import (
+    Fault,
     Individual,
     Place,
     Unanswered,
+    Upstream,
     Visitor,
 )
 from aidetector.server.settings.kinds import Fields
@@ -43,6 +45,10 @@ HAPPENINGS: dict[str, Happening] = {
     "refused": "refused",
 }
 PROGRAMS = {"t4c": "T4C / Horizon", "fullsense": "FULLSENSE"}
+FAULTS: dict[str, Fault] = {"unreachable": "unreachable", "loginRejected": "refused"}
+COUNTS = {"animals", "presence"}
+"""What it has to read from a source before that matters here. Of a manure robot
+it only reads the machine."""
 
 
 # ---- its answers, as far as they are used -----------------------------------------------
@@ -63,6 +69,19 @@ class _Animal(BaseModel):
 
 
 class _Source(BaseModel):
+    name: Text = None
+    make: str
+    online: bool
+    error: Text = None
+    message: Text = None
+    reads: dict[str, Any]
+
+
+class _Sources(BaseModel):
+    sources: list[_Source]
+
+
+class _MachineSource(BaseModel):
     source: str
 
 
@@ -72,7 +91,7 @@ class _Machine(BaseModel):
     identifies: bool
     online: bool
     animal: _Animal | None = None
-    sources: list[_Source]
+    sources: list[_MachineSource]
 
 
 class _Machines(BaseModel):
@@ -141,6 +160,19 @@ class Agrigate:
         except ValidationError:
             raise Unanswered("not understood") from None
 
+    async def upstreams(self) -> list[Upstream]:
+        answer = await self._ask(_Sources, "/api/sources", 3)
+        return [
+            Upstream(
+                name=source.name or source.make,
+                connected=source.online,
+                fault=FAULTS.get(source.error, "unexpected") if source.error else None,
+                said=source.message,
+            )
+            for source in answer.sources
+            if COUNTS & source.reads.keys()
+        ]
+
     async def places(self) -> list[Place]:
         answer = await self._ask(_Machines, "/api/machines", 3)
         return [
@@ -194,7 +226,7 @@ def _fields(cow: _Cow) -> Fields:
     }
 
 
-def _programs(sources: list[_Source]) -> str | None:
+def _programs(sources: list[_MachineSource]) -> str | None:
     """A second driver of the same program has a number behind its name."""
     known = [PROGRAMS.get(re.sub(r"-\d+$", "", each.source)) for each in sources]
     programs = [program for program in known if program]

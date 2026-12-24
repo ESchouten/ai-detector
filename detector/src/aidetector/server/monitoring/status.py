@@ -53,6 +53,16 @@ class Undelivered(Told):
     """`telegram-1`, `webhook-2`, `alarm`, or `ai`."""
 
 
+class OutOfReach(Told):
+    """What tells who individuals are, and has not been there for a while: a
+    connected system, or what that has it from itself."""
+
+    name: str | None
+    """None for the connected system."""
+    refused: bool
+    """It is there, but does not accept the login."""
+
+
 class Preparing(Told):
     step: str
     """A reason of the detector, or `nvidia_...` for a step of the server's own."""
@@ -73,6 +83,7 @@ class Status(Told):
     """What detection goes on without, such as acceleration."""
     cameras: list[CameraStatus] = []
     undelivered: list[Undelivered] = []
+    out_of_reach: list[OutOfReach] = []
     engines: dict[str, str] = {}
     """What runs the model of each detector."""
     storage_low: int | None = None

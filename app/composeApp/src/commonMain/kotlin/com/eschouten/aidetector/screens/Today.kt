@@ -126,9 +126,9 @@ private fun Head(matters: List<Matter>, onMonitoring: () -> Unit) = Column(verti
       val quiet = if (matters.isEmpty()) t("There is nothing for you to do.") else t("The rest is quiet.")
       "$quiet ${counted(session.status.watched, "{count} camera is watching.", "{count} cameras are watching.")}"
     }
-    matters.isNotEmpty() -> health.title
-    // A note below says the rest of what is wrong.
+    // A note below says what is wrong.
     health.alarming || health.next == Health.Next.Choose -> null
+    matters.isNotEmpty() -> health.title
     else -> health.detail
   }
   if (rest != null) Text(

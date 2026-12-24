@@ -4409,3 +4409,7 @@ msgstr "Не осіменена"
 #: src/lib/server/providers/agrigate.ts
 msgid "{0} pregnant"
 msgstr "{0} тільності"
+
+#: src/lib/components/identity-provider.svelte
+msgid "No Agrigate yet? <0>Download it here</0>."
+msgstr "Ще немає Agrigate? <0>Завантажте тут</0>."

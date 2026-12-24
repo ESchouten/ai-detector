@@ -4392,3 +4392,7 @@ msgstr "No inseminada"
 #: src/lib/server/providers/agrigate.ts
 msgid "{0} pregnant"
 msgstr "{0} de gestación"
+
+#: src/lib/components/identity-provider.svelte
+msgid "No Agrigate yet? <0>Download it here</0>."
+msgstr "¿Aún no tiene Agrigate? <0>Descárguelo aquí</0>."

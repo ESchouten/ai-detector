@@ -4353,3 +4353,7 @@ msgstr "未配种"
 #: src/lib/server/providers/agrigate.ts
 msgid "{0} pregnant"
 msgstr "怀孕{0}"
+
+#: src/lib/components/identity-provider.svelte
+msgid "No Agrigate yet? <0>Download it here</0>."
+msgstr "还没有 Agrigate？<0>在此下载</0>。"

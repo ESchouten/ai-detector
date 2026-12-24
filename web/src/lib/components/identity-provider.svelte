@@ -42,6 +42,8 @@
 	let found = $state<FoundProvider[]>();
 	/** The only one there is: that is the one meant. */
 	const only = $derived(!saved && found?.length === 1 ? found[0] : undefined);
+	/** Whether there may be no Agrigate yet: none connected, and none found when it was looked for. */
+	const missing = $derived(!saved && (found ? !found.length : !searching));
 	const host = $derived.by(() => {
 		try {
 			return new URL((saved ?? only)?.url ?? '').host;
@@ -83,6 +85,21 @@
 		marking = undefined;
 	}
 </script>
+
+{#snippet download()}
+	{#if missing}
+		<p class="text-sm text-muted-foreground">
+			No Agrigate yet? <a
+				href="https://github.com/ESchouten/agrigate/releases/latest"
+				target="_blank"
+				rel="noreferrer"
+				class="underline underline-offset-4"
+			>
+				Download it here
+			</a>.
+		</p>
+	{/if}
+{/snippet}
 
 <section class="flex flex-col gap-3" aria-labelledby="identity-providers">
 	<div class="flex flex-col gap-1">
@@ -150,6 +167,7 @@
 						<p role="status" class="text-sm text-muted-foreground">
 							No Agrigate found on this computer or its network. Enter its address below.
 						</p>
+						{@render download()}
 					{/if}
 				</div>
 				<Field.Field>
@@ -197,6 +215,7 @@
 								Not connected.
 							{/if}
 						</p>
+						{@render download()}
 					{:else}
 						<p class="text-sm font-medium break-words">Agrigate at {host}</p>
 						{#if saved.problem === 'token'}

@@ -4396,3 +4396,7 @@ msgstr "{0} di gravidanza"
 #: src/routes/(admin)/streams/+page.svelte
 msgid "<0/>Floor plan"
 msgstr "<0/>Planimetria"
+
+#: src/lib/components/identity-provider.svelte
+msgid "No Agrigate yet? <0>Download it here</0>."
+msgstr "Non hai ancora Agrigate? <0>Scaricalo qui</0>."

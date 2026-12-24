@@ -4329,11 +4329,6 @@ msgstr "Önceki sürümün NVIDIA paketleri kaldırılıyor…"
 msgid "Inseminated {0}"
 msgstr "Tohumlama: {0}"
 
-#. 0: daysAgo(daysInMilk)
-#: src/lib/server/providers/agrigate.ts
-msgid "Calved {0}"
-msgstr "Buzağılama: {0}"
-
 #. 0: calendarDate(expectedCalving)
 #: src/lib/server/providers/agrigate.ts
 msgid "Expected to calve on {0}"
@@ -4356,3 +4351,25 @@ msgstr "Bu kameraların giriş bilgileri nedir?"
 #: src/lib/components/identity-provider.svelte
 msgid "Found at {0}."
 msgstr "{0} adresinde bulundu."
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Dry"
+msgstr "Kuruda"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Young stock"
+msgstr "Genç hayvan"
+
+#. 0: days
+#: src/lib/server/providers/agrigate.ts
+msgid "{0} in milk"
+msgstr "Laktasyonda {0}"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Not inseminated"
+msgstr "Tohumlanmadı"
+
+#. 0: days
+#: src/lib/server/providers/agrigate.ts
+msgid "{0} pregnant"
+msgstr "Gebelik: {0}"

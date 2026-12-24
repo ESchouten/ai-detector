@@ -100,7 +100,7 @@ export interface DetectorConfig {
 	 */
 	kind?: string | null;
 	/**
-	 * What a message on Telegram tells of an individual that is recognised, in this order: IDs of the connected system, such as inseminated. What that system does not know is left out.
+	 * What a message on Telegram tells of an individual, and of each that a doubtful one resembles, in this order: IDs of the connected system, such as inseminated. What that system does not know is left out.
 	 */
 	facts?: string[];
 	/**

@@ -4309,11 +4309,6 @@ msgstr "正在移除旧版本的 NVIDIA 软件包…"
 msgid "Inseminated {0}"
 msgstr "{0}配种"
 
-#. 0: daysAgo(daysInMilk)
-#: src/lib/server/providers/agrigate.ts
-msgid "Calved {0}"
-msgstr "{0}产犊"
-
 #. 0: calendarDate(expectedCalving)
 #: src/lib/server/providers/agrigate.ts
 msgid "Expected to calve on {0}"
@@ -4336,3 +4331,25 @@ msgstr "这些摄像头的登录信息是什么？"
 #: src/lib/components/identity-provider.svelte
 msgid "Found at {0}."
 msgstr "已在 {0} 找到。"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Dry"
+msgstr "干奶期"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Young stock"
+msgstr "后备牛"
+
+#. 0: days
+#: src/lib/server/providers/agrigate.ts
+msgid "{0} in milk"
+msgstr "泌乳{0}"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Not inseminated"
+msgstr "未配种"
+
+#. 0: days
+#: src/lib/server/providers/agrigate.ts
+msgid "{0} pregnant"
+msgstr "怀孕{0}"

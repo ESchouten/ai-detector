@@ -29,7 +29,7 @@ Everything is told once, under an ID, and used by that ID:
 | `recipients` | A bot and chat on Telegram, with its quiet hours | `exporters.telegram[].recipient` |
 | `ai_connections` | An AI model and how to reach it | `vlm[].connection`; a question without one waits |
 | `alarm` | The phone alarm's ntfy topic | `exporters.alarm: true` |
-| `detectors` | What each detector watches, looks for, asks and sends, the `kind` of individual its detections are about, such as `cow`, and the `facts` its alerts tell of one that is recognised | |
+| `detectors` | What each detector watches, looks for, asks and sends, the `kind` of individual its detections are about, such as `cow`, and the `facts` its alerts tell of them | |
 | `individuals` | How the individuals of each kind are told apart, under the kind's ID, such as `cow` | |
 | `providers` | The systems that know individuals, such as Agrigate | |
 
@@ -125,7 +125,7 @@ An installation's own files go in `presets/identity/` in the data folder and rep
 
 Each JSON file in [kind/](kind/) tells the application about one kind of individual. Its name is the ID that `individuals` and a detector's `kind` use, such as `cow`. A kind without a file works too, without a word of its own. The file holds:
 
-- `presets`: the detector presets that are about this kind, by ID, each with the facts its alerts on Telegram tell of an individual that is recognised, in that order, such as `inseminated`. The plug-in of the connected system names these; Agrigate's are `fertility`, `inseminated`, `calved`, `expected_calving` and `lactation`. A fact it does not know is left out. A detector made from one of these presets, or from one of its modes, gets the kind and the facts.
+- `presets`: the detector presets that are about this kind, by ID, each with the facts its alerts on Telegram tell of an individual, or of each that a doubtful one resembles, in that order, such as `inseminated`. The plug-in of the connected system names these; Agrigate's are `production` (dry, young stock or days in milk), `fertility`, `inseminated`, `expected_calving` and `lactation`. A fact it does not know is left out. A detector made from one of these presets, or from one of its modes, gets the kind and the facts.
 - `words`: per language, English at least, what `one` and what `many` of them are called, as a dictionary has it and as it stands within a sentence. The application's own sentences take these in: cow 412, Recognise cows. `tasks` has the detector presets that setup offers to tick per camera, each with what it detects, which is also what the detector is then called, and its recordings with it. Setup offers the identity preset of a kind by itself.
 
 A new kind, such as goats, is therefore a file here, with its detector preset in `detector/` or its identity preset in `identity/`. An installation's own files go in `presets/kind/` in the data folder, replace the others, and are read when the application starts.

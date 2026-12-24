@@ -279,20 +279,26 @@ private fun Facts(facts: List<Fact>) {
   var all by remember { mutableStateOf(false) }
   if (facts.isEmpty()) return
   Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
-    (if (all) facts else facts.take(FACTS)).chunked(3).forEach { row ->
-      Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-        row.forEach { fact ->
-          Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            val style = MaterialTheme.typography.headlineMedium
-            Text(value(fact), maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(18.sp, style.fontSize, 1.sp), style = style)
-            Text(name(fact), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    BoxWithConstraints {
+      val across = if (maxWidth < 340.dp) 2 else 3
+      Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
+        (if (all) facts else facts.take(FACTS)).chunked(across).forEach { row ->
+          Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+            row.forEach { Known(it, Modifier.weight(1f)) }
+            repeat(across - row.size) { Box(Modifier.weight(1f)) }
           }
         }
-        repeat(3 - row.size) { Box(Modifier.weight(1f)) }
       }
     }
     if (facts.size > FACTS && !all) QuietButton(t("Show everything"), { all = true })
   }
+}
+
+@Composable
+private fun Known(fact: Fact, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(2.dp)) {
+  val style = MaterialTheme.typography.headlineMedium
+  Text(value(fact), maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(18.sp, style.fontSize, 1.sp), style = style)
+  Text(name(fact), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 }
 
 private const val RECORDED = 5

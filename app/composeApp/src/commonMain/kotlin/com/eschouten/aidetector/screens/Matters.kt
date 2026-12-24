@@ -84,7 +84,7 @@ fun Tagged(matter: Matter, size: TextUnit) {
 @Composable
 fun MatterFacts(matter: Matter, modifier: Modifier = Modifier) = Column(modifier) {
   matter.who.filter { it.facts.isNotEmpty() }.forEach { who ->
-    val facts = who.facts.joinToString(", ")
+    val facts = who.facts.joinToString(" · ")
     Text(
       if (matter.who.size == 1) facts else "${who.name}: $facts", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
     )

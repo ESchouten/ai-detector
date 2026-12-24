@@ -77,16 +77,14 @@ fun overview(kind: String): Loaded<Overview> {
 @Composable
 fun SearchPage() {
   val pages = LocalPages.current
-  val focus = remember { FocusRequester() }
-  LaunchedEffect(Unit) { focus.requestFocus() }
-  SearchPart(Modifier.focusRequester(focus)) { SideButton(t("Close"), pages::back, Modifier.height(76.dp)) }
+  SearchPart(focused = true) { SideButton(t("Close"), pages::back, Modifier.height(76.dp)) }
 }
 
 /** Somebody who can be found. [asks] is what goes on with them now. */
 private class Found(val kind: Kind, val one: Individual, val asks: String?, val now: Boolean)
 
 @Composable
-fun SearchPart(field: Modifier = Modifier, action: @Composable () -> Unit = {}) {
+fun SearchPart(focused: Boolean = false, action: @Composable () -> Unit = {}) {
   val session = LocalSession.current
   val pages = LocalPages.current
   var typed by rememberSaveable { mutableStateOf("") }
@@ -109,7 +107,7 @@ fun SearchPart(field: Modifier = Modifier, action: @Composable () -> Unit = {}) 
     Column(Modifier.widthIn(max = PageWidth.form + margin * 2).fillMaxWidth().padding(horizontal = margin).padding(top = 20.dp), Arrangement.spacedBy(14.dp)) {
       if (everyone.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         val numbers = everyone.all { it.one.name.all(Char::isDigit) }
-        Large(typed, { typed = it }, numbers, field.weight(1f)) { shown.firstOrNull()?.takeIf { part.isNotEmpty() }?.let { pages.go(Route.One(it.kind.id, it.one.name)) } }
+        Large(typed, { typed = it }, numbers, focused, Modifier.weight(1f)) { shown.firstOrNull()?.takeIf { part.isNotEmpty() }?.let { pages.go(Route.One(it.kind.id, it.one.name)) } }
         action()
       } else Row(Modifier.fillMaxWidth(), Arrangement.End) { action() }
       LazyColumn(Modifier.weight(1f)) {
@@ -126,13 +124,15 @@ fun SearchPart(field: Modifier = Modifier, action: @Composable () -> Unit = {}) 
 
 /** Large enough to type a number in with gloves on. */
 @Composable
-private fun Large(value: String, onChange: (String) -> Unit, numbers: Boolean, modifier: Modifier, onDone: () -> Unit) {
+private fun Large(value: String, onChange: (String) -> Unit, numbers: Boolean, focused: Boolean, modifier: Modifier, onDone: () -> Unit) {
+  val focus = remember { FocusRequester() }
+  LaunchedEffect(Unit) { if (focused) focus.requestFocus() }
   val colors = MaterialTheme.colorScheme
   val style = MaterialTheme.typography.displaySmall
   val hint = if (numbers) t("Number") else t("Name")
   BasicTextField(
     value, { onChange(it.take(40)) },
-    modifier.height(76.dp).clip(MaterialTheme.shapes.large).background(colors.secondaryContainer).semantics { contentDescription = hint },
+    modifier.focusRequester(focus).height(76.dp).clip(MaterialTheme.shapes.large).background(colors.secondaryContainer).semantics { contentDescription = hint },
     textStyle = style.copy(colors.onSecondaryContainer), singleLine = true, cursorBrush = SolidColor(colors.onSecondaryContainer),
     keyboardOptions = KeyboardOptions(keyboardType = if (numbers) KeyboardType.Number else KeyboardType.Text, imeAction = ImeAction.Search),
     keyboardActions = KeyboardActions { onDone() },

@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -119,12 +121,12 @@ private fun Alarm(matter: Matter, isSaid: Boolean, onSaid: (Matter) -> Unit, onL
             { say(Doing.What.Going) { t("You are going to look. Everybody sees that.") } }, Modifier.fillMaxWidth().heightIn(min = 68.dp),
             !work.busy, MaterialTheme.shapes.medium, ButtonDefaults.buttonColors(Fixed.yellow, Fixed.ink),
           ) { Text(t("I am going to look"), style = MaterialTheme.typography.titleMedium.copy(fontSize = 21.sp, lineHeight = 26.sp)) }
-          Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
             SideButton(
               t("Again in 15 min"), { say(Doing.What.Later) { it?.again?.let { at -> t("It rings again at {time}.", "time" to clock(at.here().time)) }.orEmpty() } },
-              Modifier.weight(1f), enabled = !work.busy,
+              Modifier.weight(1f).fillMaxHeight(), enabled = !work.busy,
             )
-            SideButton(t("Not right"), { say(Doing.What.Wrong) { t("This was a false alarm.") } }, Modifier.weight(1f), enabled = !work.busy)
+            SideButton(t("Not right"), { say(Doing.What.Wrong) { t("This was a false alarm.") } }, Modifier.weight(1f).fillMaxHeight(), enabled = !work.busy)
           }
         }
       }

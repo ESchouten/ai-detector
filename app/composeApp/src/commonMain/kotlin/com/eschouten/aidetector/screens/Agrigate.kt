@@ -38,6 +38,7 @@ import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.Line
 import com.eschouten.aidetector.ui.LivePicture
 import com.eschouten.aidetector.ui.Loaded
+import com.eschouten.aidetector.ui.LocalPlatform
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.MainButton
 import com.eschouten.aidetector.ui.Over
@@ -51,6 +52,8 @@ import com.eschouten.aidetector.ui.Tone
 import com.eschouten.aidetector.ui.loaded
 import com.eschouten.aidetector.ui.rememberWork
 import kotlin.time.Duration.Companion.seconds
+
+private const val DOWNLOAD = "https://github.com/ESchouten/agrigate/releases/latest"
 
 /** The kind that Agrigate can name. */
 val Snapshot.agrigated: Kind? get() = kinds.find { it.agrigate && it.recognition != null }
@@ -115,6 +118,14 @@ private fun NotConnected(onEdit: () -> Unit) {
     SideButton(t("Connect"), connect, busy = work.busy || (search.busy && found.isEmpty()))
   }
   if (work.problem != null) Block { ProblemNote(work.problem) }
+  if (found.isEmpty() && !search.busy) Block { NoneYet() }
+}
+
+/** For who does not have Agrigate. */
+@Composable
+private fun NoneYet() {
+  val platform = LocalPlatform.current
+  QuietButton(t("No Agrigate yet? Download it here"), { platform.open(DOWNLOAD) }, icon = Icons.Link)
 }
 
 @Composable
@@ -133,7 +144,10 @@ private fun Connection(kind: Kind, agrigate: AgrigateAt?, onDone: () -> Unit) {
   }
   found.forEach { each -> ChoiceLine(computerAt(each.url), each.url == address, { address = each.url }, if (each.token) t("Asks for a token") else null) }
   Block {
-    if (found.isEmpty() && !search.busy) Quiet(t("It was not found on this network. Fill in its address."))
+    if (found.isEmpty() && !search.busy) {
+      Quiet(t("It was not found on this network. Fill in its address."))
+      if (agrigate == null) NoneYet()
+    }
     ProblemNote(search.problem)
     SideButton(t("Look for it on the network"), search::reload, icon = Icons.Search, busy = search.busy)
     Field(t("Address"), address, { address = it }, example = "http://192.168.1.10:8099", keyboard = KeyboardType.Uri)

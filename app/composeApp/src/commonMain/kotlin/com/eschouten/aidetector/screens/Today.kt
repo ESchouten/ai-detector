@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -280,8 +281,8 @@ private fun Asked(question: Asking, onUnknown: () -> Unit) {
           }
         }
         QuietButton(if (question.names.isEmpty()) t("Give a name") else t("Somebody else"), { other = true }, enabled = !work.busy)
+        QuietButton(t("I do not know"), onUnknown, enabled = !work.busy)
       }
-      QuietButton(t("I do not know"), onUnknown, enabled = !work.busy)
       ProblemNote(work.problem)
     }
   }
@@ -324,10 +325,10 @@ private fun Past(matter: Matter, onSaid: (Attention) -> Unit) {
     Arrangement.spacedBy(14.dp),
     Alignment.CenterVertically,
   ) {
-    if (matter.who.isNotEmpty()) FlowRow(Modifier.weight(1f, fill = false), Arrangement.spacedBy(Space.xs), Arrangement.spacedBy(Space.xs)) {
+    if (matter.who.isNotEmpty()) FlowRow(Modifier.widthIn(max = 160.dp), Arrangement.spacedBy(Space.xs), Arrangement.spacedBy(Space.xs)) {
       matter.who.forEach { EarTag(it.name, MaterialTheme.typography.titleLarge.fontSize * 0.85f, sure = one != null) }
     }
-    Text(outcome(matter), Modifier.weight(2f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+    Text(outcome(matter), Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
     val at = matter.at?.here() ?: matter.last
     Text(
       if (at.date == today()) clock(at.time) else day(at.date), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium.even,

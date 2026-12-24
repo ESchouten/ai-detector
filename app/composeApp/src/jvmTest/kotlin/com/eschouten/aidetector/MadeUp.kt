@@ -153,11 +153,15 @@ class MadeUp : AutoCloseable {
 /** A device to show the app on, which remembers what the app did with it. */
 class Device(private val picked: ByteArray? = null) : Platform {
   val saved = CopyOnWriteArrayList<String>()
+  val opened = CopyOnWriteArrayList<String>()
   private val kept = ConcurrentHashMap<String, String>()
   override val deviceName = "Phone"
   override val languages = listOf("en")
 
-  override fun open(url: String) = Unit
+  override fun open(url: String) {
+    opened += url
+  }
+
   override suspend fun save(api: Api, url: String, name: String) {
     saved += name
   }

@@ -439,6 +439,25 @@ class AppTest {
   }
 
   @Test
+  fun whoHasNoAgrigateIsShownWhereToGetIt() {
+    server.watches()
+    server.snapshot = server.snapshot.copy(kinds = listOf(cow))
+    server.answer("POST agrigate/search") { emptyList<FoundAgrigate>() }
+    shown {
+      press("Settings")
+      press("Agrigate")
+      press("No Agrigate yet? Download it here")
+      waitUntil { device.opened.isNotEmpty() }
+      assertEquals(listOf("https://github.com/ESchouten/agrigate/releases/latest"), device.opened.toList())
+      press("Connect")
+      server.answer("POST agrigate/search") { listOf(FoundAgrigate("http://192.168.1.30:8099", token = false)) }
+      press("Look for it on the network")
+      see("192.168.1.30")
+      isGone("No Agrigate yet? Download it here")
+    }
+  }
+
+  @Test
   fun theFirstTimeEndsWithADetectorThatWatches() {
     server.snapshot = server.snapshot.copy(
       detectorPresets = listOf(DetectorPreset("cow-catcher", "Heat", emptyList(), "cow", asks = false)),

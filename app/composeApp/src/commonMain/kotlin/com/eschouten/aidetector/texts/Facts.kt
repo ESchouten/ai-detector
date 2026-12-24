@@ -6,7 +6,6 @@ import com.eschouten.aidetector.api.Place
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.intOrNull
 
 fun name(fact: Fact): String = when (fact.name) {
   "Name" -> t("Name")
@@ -29,7 +28,7 @@ fun value(fact: Fact): String {
   val value = fact.value
   return when (fact.type) {
     Fact.Type.Number -> value.doubleOrNull?.let { number(it, if (it % 1 == 0.0) 0 else 1) }
-    Fact.Type.Days -> value.intOrNull?.let { counted(it, "{count} day", "{count} days") }
+    Fact.Type.Days -> value.doubleOrNull?.let { counted(it.toInt(), "{count} day", "{count} days") }
     Fact.Type.Date -> value.contentOrNull?.let(LocalDate.Formats.ISO::parseOrNull)?.let { capital(day(it)) }
     Fact.Type.Word -> word(value.content)
     Fact.Type.Text -> null

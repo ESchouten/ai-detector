@@ -3,6 +3,7 @@ package com.eschouten.aidetector.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -164,6 +165,7 @@ fun <T> OneOf(options: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit, 
         option == chosen,
         { onChoose(option) },
         SegmentedButtonDefaults.itemShape(index, options.size),
+        contentPadding = PaddingValues(Space.xs),
         icon = {},
         label = { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
       )

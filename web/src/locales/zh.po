@@ -1367,6 +1367,7 @@ msgid "The request could not be completed. Check that AI Detector is still open.
 msgstr "无法完成请求。请检查 AI Detector 是否仍处于打开状态。"
 
 #: src/lib/components/monitoring-banner.svelte
+#: src/lib/components/provider-banner.svelte
 msgid "Details"
 msgstr "详细信息"
 
@@ -4361,3 +4362,51 @@ msgstr "<0/>平面图"
 #: src/lib/components/identity-provider.svelte
 msgid "No Agrigate yet? <0>Download it here</0>."
 msgstr "还没有 Agrigate？<0>在此下载</0>。"
+
+#: src/lib/server/providers/watch.ts
+msgid "Names and data may be missing or out of date."
+msgstr "名称和数据可能缺失或已过时。"
+
+#. 0: name; 1: [...systems].join(', ')
+#: src/lib/server/providers/watch.ts
+msgid "{0} cannot connect to {1}"
+msgstr "{0} 无法连接 {1}"
+
+#. 0: name
+#: src/lib/server/providers/watch.ts
+msgid "The login is not accepted. Change it in {0}."
+msgstr "登录信息未被接受。请在 {0} 中修改。"
+
+#. 0: name
+#: src/lib/server/providers/watch.ts
+msgid "{0} does not accept the token"
+msgstr "{0} 不接受这个令牌"
+
+#. 0: name
+#: src/lib/server/providers/watch.ts
+msgid "{0} does not answer"
+msgstr "{0} 没有响应"
+
+#: src/lib/components/identity-provider.svelte
+msgid "What Agrigate reads"
+msgstr "Agrigate 读取的来源"
+
+#: src/lib/components/identity-provider.svelte
+msgid "The login is not accepted. Change it in Agrigate."
+msgstr "登录信息未被接受。请在 Agrigate 中修改。"
+
+#: src/lib/components/identity-provider.svelte
+msgid "Does not answer."
+msgstr "没有响应。"
+
+#: src/lib/components/identity-provider.svelte
+msgid "Answers, but Agrigate cannot read everything."
+msgstr "有响应，但 Agrigate 无法读取全部内容。"
+
+#: src/lib/components/identity-provider.svelte
+msgid "Works."
+msgstr "正常。"
+
+#: src/lib/components/identity-provider.svelte
+msgid "Agrigate is connecting."
+msgstr "Agrigate 正在连接。"

@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import type { IncomingMessage } from 'node:http';
 import os from 'node:os';
 import { test, type TestContext } from 'node:test';
+import type { Config } from '../src/lib/generated/config.ts';
 import type { Contract } from '../src/lib/generated/contract.ts';
 import { readable } from '../src/lib/facts.ts';
 import { Agrigate, findAgrigate, hostsToAsk } from '../src/lib/server/providers/agrigate.ts';
 import { followProviders } from '../src/lib/server/providers/following.ts';
+import { ProviderWatch } from '../src/lib/server/providers/watch.ts';
+import { cowIndividuals, settings } from './support/configuration.ts';
 import { server } from './support/http.ts';
 
 const token = 'farm-secret';
@@ -324,6 +327,138 @@ test('a system that stops answering is asked again, and that is said once', asyn
 		'Agrigate does not say who is at which place (it refuses the token)',
 		'Agrigate says who is at which place'
 	]);
+});
+
+/** A system that Agrigate reads, as it tells of it. */
+const source = (id: string, told: object = {}) => ({
+	id,
+	name: null,
+	make: 'Lely T4C',
+	online: true,
+	error: null,
+	message: null,
+	reads: { animals: {}, presence: {} },
+	...told
+});
+const refused = { online: false, error: 'loginRejected', message: 'POST /login: HTTP 401' };
+const away = { online: false, error: 'unreachable', message: 'no answer from http://farm' };
+
+test('Agrigate tells how the systems it reads go, of those that say who is where', async (t) => {
+	const { url } = await agrigate(t, {
+		'/api/sources': () => ({
+			sources: [
+				source('t4c', { name: ' ' }),
+				source('t4c-2', { name: 'Old barn', ...refused }),
+				source('fullsense', { online: false }),
+				// It answers, but no longer as it did.
+				source('icar', { error: 'unexpected', message: 'GET /herds: not JSON' }),
+				source('another', { error: 'of a newer version' }),
+				source('discovery', { ...away, reads: { machines: {} } })
+			]
+		})
+	});
+	assert.deepEqual(await new Agrigate({ url, token }).connections(), [
+		{ id: 't4c', name: 'Lely T4C', online: true, problem: null, said: '' },
+		{
+			id: 't4c-2',
+			name: 'Old barn',
+			online: false,
+			problem: 'login',
+			said: 'POST /login: HTTP 401'
+		},
+		{ id: 'fullsense', name: 'Lely T4C', online: false, problem: null, said: '' },
+		{
+			id: 'icar',
+			name: 'Lely T4C',
+			online: true,
+			problem: 'unexpected',
+			said: 'GET /herds: not JSON'
+		},
+		{ id: 'another', name: 'Lely T4C', online: true, problem: 'unexpected', said: '' }
+	]);
+});
+
+test('people hear of a connection that has been away for five minutes, until it is back', async (t) => {
+	let sources: object[] = [];
+	const farm = await agrigate(t, { '/api/sources': () => ({ sources }) });
+	const config = settings({
+		providers: { agrigate: { url: farm.url, token } },
+		individuals: { cow: cowIndividuals() }
+	});
+	const watch = new ProviderWatch();
+	let now = 0;
+	/** It looks every ten seconds, as the application does. */
+	const pass = async (minutes: number) => {
+		for (const until = now + minutes * 60_000; now < until; now += 10_000)
+			await watch.look(config, now);
+	};
+	const titles = () => watch.notices().map(({ title }) => title);
+
+	sources = [source('t4c', away), source('robot', { name: 'Robot 1' })];
+	await pass(5);
+	assert.equal(farm.asked.length, 5);
+	assert.deepEqual(titles(), []);
+	await pass(1);
+	assert.deepEqual(watch.notices(), [
+		{
+			kind: 'cow',
+			title: 'Agrigate cannot connect to Lely T4C',
+			detail: 'Names and data may be missing or out of date.'
+		}
+	]);
+	// Another that is away is told of with it, and one that refuses the login by itself.
+	sources = [
+		source('t4c', away),
+		source('robot', { name: 'Robot 1', ...away }),
+		source('icar', { name: 'Herd', ...refused })
+	];
+	await pass(5);
+	assert.deepEqual(titles(), ['Agrigate cannot connect to Lely T4C']);
+	await pass(1);
+	assert.deepEqual(watch.notices().slice(0, 1), [
+		{
+			kind: 'cow',
+			title: 'Agrigate cannot connect to Lely T4C, Robot 1',
+			detail: 'Names and data may be missing or out of date.'
+		}
+	]);
+	assert.deepEqual(watch.notices().slice(1), [
+		{
+			kind: 'cow',
+			title: 'Agrigate cannot connect to Herd',
+			detail: 'The login is not accepted. Change it in Agrigate.'
+		}
+	]);
+	// One that comes and goes starts anew, and one that answers with less is not away.
+	sources = [source('t4c'), source('icar', { error: 'unexpected' })];
+	await pass(1);
+	assert.deepEqual(titles(), []);
+	sources = [source('t4c', away)];
+	await pass(5);
+	assert.deepEqual(titles(), []);
+});
+
+test('people also hear that Agrigate itself is away, and no more once its settings changed', async (t) => {
+	const { url } = await agrigate(t, { '/api/sources': () => ({ sources: [] }) });
+	const watch = new ProviderWatch();
+	let now = 0;
+	const look = async (
+		times: number,
+		agrigate: { url: string; token?: string },
+		followed = true
+	) => {
+		const individuals: Config['individuals'] = followed ? { cow: cowIndividuals() } : {};
+		for (let time = 0; time < times; time++)
+			await watch.look(settings({ providers: { agrigate }, individuals }), (now += 60_000));
+		return watch.notices().map(({ title }) => title);
+	};
+	const wrong = { url, token: 'the one before' };
+	assert.deepEqual(await look(6, { url: 'http://127.0.0.1:1' }), ['Agrigate does not answer']);
+	assert.deepEqual(await look(5, wrong), []);
+	assert.deepEqual(await look(1, wrong), ['Agrigate does not accept the token']);
+	// Nobody misses its names while cows are not followed.
+	assert.deepEqual(await look(6, wrong, false), []);
+	assert.deepEqual(await look(6, { url, token }), []);
 });
 
 test('Agrigate on the network is found by what it says of itself, also when it asks for a token', async (t) => {

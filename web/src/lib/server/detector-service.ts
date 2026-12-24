@@ -5,6 +5,7 @@ import { installationNotes, noteOutages } from './installation-notes';
 import type { RuntimeStatus } from '../runtime';
 import type { Config } from '../schema';
 import { CameraRelocation, type RelocationWatch } from './cameras/relocation';
+import { ProviderWatch } from './providers/watch';
 import { outageWatch } from './outage-alerts';
 import { diskSpace } from './storage';
 import { recordings } from './recordings';
@@ -21,6 +22,7 @@ let initialization: Promise<void> | undefined;
 let storageCheckedAt = 0;
 let storageWarning: string | undefined;
 export const watchHistory = new WatchHistory(path.join(DATA_DIRECTORY, 'history'));
+export const providerWatch = new ProviderWatch();
 
 /** How the settings follow a camera to a new address; the settings store does it. */
 type CameraMoves = Pick<RelocationWatch, 'remember' | 'relocate'>;
@@ -46,7 +48,8 @@ function keepHistory(): Promise<void> {
 
 /**
  * Looks every ten seconds at what the detector watches: the history keeps it, the people who get
- * a camera's alarm hear when it is not watched, and a camera is followed to a new address.
+ * a camera's alarm hear when it is not watched, a camera is followed to a new address, and it is
+ * noted when a connected system goes away.
  * `known` are the settings as read at the start.
  */
 async function followMonitoring(
@@ -88,7 +91,16 @@ async function followMonitoring(
 	});
 	looks.push(
 		['tell of cameras that are not watched', outages],
-		['follow cameras to a new address', () => relocation.sample()]
+		['follow cameras to a new address', () => relocation.sample()],
+		[
+			'ask the connected systems how they do',
+			() =>
+				settings().then(
+					(latest) => providerWatch.look(latest),
+					// Unreadable settings are reported on every page.
+					() => undefined
+				)
+		]
 	);
 	setInterval(() => {
 		for (const [what, look] of looks)

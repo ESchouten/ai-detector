@@ -93,6 +93,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone.Companion.UTC
@@ -259,7 +260,8 @@ class AppTest {
     try {
       server.watches()
       val now = Clock.System.now()
-      val at = now.toLocalDateTime(currentSystemDefault())
+      // By the clock of the computer, which is a little ahead of the phone's.
+      val at = (now + 40.seconds).toLocalDateTime(currentSystemDefault())
       val calving = heatOf412.copy(
         called = "Is calving", who = listOf(Who("87", emptyList())), go = true, act = null, ask = null, notes = emptyList(), since = at, last = at, latest = recording(2, at = at),
       )

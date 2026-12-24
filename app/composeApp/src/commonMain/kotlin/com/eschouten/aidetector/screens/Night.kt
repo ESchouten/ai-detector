@@ -56,13 +56,11 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 
 /** It calls somebody now, or does so again. */
-private fun Matter.calls(now: Instant): Boolean {
-  val since = when (state) {
-    Matter.State.Open -> last.toInstant(TimeZone.currentSystemDefault())
-    Matter.State.Later -> again ?: return false
-    else -> return false
-  }
-  return go && now - since in 0.hours..1.hours
+private fun Matter.calls(now: Instant): Boolean = go && when (state) {
+  // Also just after [now], which moves on with the minute and by another clock.
+  Matter.State.Open -> now - last.toInstant(TimeZone.currentSystemDefault()) < 1.hours
+  Matter.State.Later -> again?.let { now - it in 0.hours..1.hours } == true
+  else -> false
 }
 
 /** On a phone at night, over everything else, until somebody said what they do about it. */

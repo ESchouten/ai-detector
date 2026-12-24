@@ -183,7 +183,7 @@ export function providerPlaces(
 export type ProviderProblem = 'unreachable' | 'token';
 
 /** Where Agrigate answers when it runs on this computer. */
-export const AGRIGATE_ADDRESS = 'http://localhost:8080';
+export const AGRIGATE_ADDRESS = 'http://localhost:8099';
 
 /** Agrigate found on the network, and whether it asks for a token. */
 export type FoundProvider = { url: string; token: boolean };

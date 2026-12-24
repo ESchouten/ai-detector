@@ -6,8 +6,8 @@ import type { FoundProvider } from '../../individuals.ts';
 import { localAddresses, neighbours, open } from '../cameras/discovery.ts';
 import { Unanswered, type KnownPlace, type Provider } from './provider.ts';
 
-/** The ports Agrigate answers on by default; one that was there before version 2.0 keeps 8099. */
-const PORTS = [8080, 8099];
+/** The port Agrigate answers on by default. */
+const PORT = 8099;
 /** How many seconds it may wait for something to happen before it answers. */
 const WAIT = 30;
 
@@ -250,10 +250,10 @@ export class Agrigate implements Provider {
 }
 
 /**
- * Agrigate on this computer and on the others of its network, asked on the ports it answers on by
+ * Agrigate on this computer and on the others of its network, asked on the port it answers on by
  * default, as cameras are asked when they do not announce themselves.
  */
-export async function findAgrigate(hosts = hostsToAsk(), ports = PORTS): Promise<FoundProvider[]> {
+export async function findAgrigate(hosts = hostsToAsk(), ports = [PORT]): Promise<FoundProvider[]> {
 	const found = await Promise.all(
 		hosts.flatMap((host) =>
 			ports.map(async (port) => ((await open(host, port)) ? recognised(host, port) : undefined))

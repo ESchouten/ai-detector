@@ -82,12 +82,12 @@
 {/snippet}
 
 <div
-	class="@container-[size] flex aspect-video max-h-[60svh] w-full items-center justify-center overflow-hidden rounded-xl bg-media text-media-foreground"
+	class="@container flex w-full justify-center overflow-hidden rounded-xl bg-media text-media-foreground"
 >
 	<div
 		class="relative"
 		bind:clientWidth={width}
-		style:width="min(100cqw, {(100 * map.width) / map.height}cqh)"
+		style:width="min(100%, {(60 * map.width) / map.height}svh)"
 		style:aspect-ratio="{map.width} / {map.height}"
 	>
 		<img

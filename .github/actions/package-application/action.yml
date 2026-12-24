@@ -40,6 +40,7 @@ runs:
             ditto "$RUNNER_TEMP/download/AI Detector.app" '/Applications/AI Detector.app'
             # Sparkle's tools open it too.
             hdiutil detach -force "$RUNNER_TEMP/download"
+            codesign --verify --deep --strict '/Applications/AI Detector.app'
             screen=()
             app='/Applications/AI Detector.app/Contents/MacOS/AI Detector' ;;
           windows-x64)

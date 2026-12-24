@@ -165,7 +165,7 @@ class MacTest(UpdatesTest):
             return
         app = output / "app/AI Detector.app"
         (app / "Contents/MacOS").mkdir(parents=True)
-        shutil.copy2("/usr/bin/true", app / "Contents/MacOS/AI Detector")
+        shutil.copy("/usr/bin/true", app / "Contents/MacOS/AI Detector")
         about = {
             "CFBundleIdentifier": "io.github.eschouten.ai-detector",
             "CFBundleExecutable": "AI Detector",

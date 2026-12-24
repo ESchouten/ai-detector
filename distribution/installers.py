@@ -75,7 +75,6 @@ def macos(app: Path, version: str, output: Path) -> Path:
             "format": "UDZO",
             "files": [str(sealed)],
             "symlinks": {"Applications": "/Applications"},
-            "hide_extensions": [sealed.name],
             "icon": str(ICONS / "AI Detector.icns"),
             "background": str(ASSETS / "macos/background.png"),
             "window_rect": ((180, 180), (660, 420)),

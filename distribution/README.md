@@ -73,7 +73,7 @@ The Windows installer carries no GPU binaries. When automatic inference finds an
 
 ## Local builds and tests
 
-Install uv and a JDK 21; Python is pinned in [`detector/.python-version`](../detector/.python-version). For Windows and the Mac also install the .NET SDK in `toolchain.json`, and Velopack's tool with `dotnet tool restore --tool-manifest distribution/dotnet-tools.json`.
+Install uv and a JDK 21 (on a Mac not Homebrew's, which Compose refuses to package). Python is pinned in [`detector/.python-version`](../detector/.python-version). For Windows and the Mac also install the .NET SDK in `toolchain.json`, and Velopack's tool with `dotnet tool restore --tool-manifest distribution/dotnet-tools.json`.
 
 One command builds the download for the computer it runs on, in `application-dist/`:
 

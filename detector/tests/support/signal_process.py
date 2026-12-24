@@ -3,7 +3,7 @@
 import sys
 from datetime import datetime
 from pathlib import Path
-from threading import Event
+from threading import Barrier, Event
 
 import numpy as np
 
@@ -16,6 +16,9 @@ from aidetector.domain.models import Frame, Observation
 from aidetector.domain.policy import Cooldown, EventPolicy, ExportPolicy
 from aidetector.runtime import DetectorWorker, run_detectors
 
+# The test may ask it to stop once the source and the health monitor both run.
+running = Barrier(2)
+
 
 class HoldingSource:
     def __init__(self):
@@ -25,6 +28,7 @@ class HoldingSource:
         yield SourceBatch(
             {"camera": (Frame(datetime.now(), np.zeros((8, 8, 3), dtype=np.uint8)),)}
         )
+        running.wait(10)
         Path("ready").touch()
         if not self.stopped.wait(10):
             raise TimeoutError("The test did not request shutdown")
@@ -51,6 +55,7 @@ class Health:
         self.stopped = Event()
 
     def run(self):
+        running.wait(10)
         assert self.stopped.wait(10), "Health monitor was not stopped by the signal"
         Path("health-stopped").touch()
 

@@ -13,7 +13,8 @@ from aidetector.server.providers import following
 from aidetector.server.providers.agrigate import Agrigate, find_agrigate
 from aidetector.server.providers.following import KNOWN_FOR, follow, watch
 from aidetector.server.providers.provider import Unanswered
-from aidetector.server.settings.model import read
+from aidetector.server.settings.model import read, written
+from tests.support.individuals import cow
 
 TOKEN = "farm-secret"
 AT = "2026-12-21T18:28:51.042Z"
@@ -290,6 +291,17 @@ def connected_to(**agrigate):
     return read({"cameras": {}, "providers": {"agrigate": agrigate}})
 
 
+def follows_cows(settings):
+    """The same settings, with cows followed on a camera."""
+    yolo = {"model": "a.pt", "task": "segment", "tracking": True}
+    follows = {
+        "cameras": {"pen": {"source": "rtsp://pen.local"}},
+        "detectors": {"herd": {"cameras": {"pen": {}}, "yolo": yolo}},
+        "individuals": {"cow": cow()},
+    }
+    return read({**written(settings), **follows})
+
+
 class Clock:
     """Waits that pass when the test says so."""
 
@@ -458,13 +470,20 @@ async def test_who_was_out_of_reach_for_five_minutes_is_told_until_it_is_back():
     looked(t4c, robot)
     settings = connected_to(url="http://farm", token=TOKEN)
     with pytest.raises(asyncio.CancelledError):
-        await watch(farm(has), settings, told.append, pause)
+        await watch(farm(has), follows_cows(settings), told.append, pause)
     assert set(waits) == {60}
     said = [[(each.name, each.refused) for each in gone] for gone in told]
     both = [("Lely T4C", True), ("Robot 3", False)]
     assert said[:14] == [[]] * 9 + [both] * 3 + [[("Robot 3", False)]] * 2
     # Agrigate itself does not answer either.
     assert said[14:] == [[]] * 5 + [[(None, False)]] * 3
+
+    # Without cows to follow nobody misses it.
+    told.clear()
+    waits.clear()
+    with pytest.raises(asyncio.CancelledError):
+        await watch(farm({}), settings, told.append, pause)
+    assert told == [[]] * 22
 
 
 @pytest.mark.anyio

@@ -96,11 +96,14 @@ async def watch(
     miss: Callable[[list[OutOfReach]], None],
     pause: Pause = asyncio.sleep,
 ) -> None:
-    """Says what has been out of reach for a while, each time it looked."""
+    """Says what has been out of reach for a while, each time it looked. A
+    system of a kind that is not followed is not missed."""
+    systems = connected(client, settings).values()
+    missed = [system for system in systems if system.kind in settings.individuals]
     looks: dict[str | None, int] = {}
     while True:
         gone: dict[str | None, bool] = {}
-        for provider in connected(client, settings).values():
+        for provider in missed:
             gone |= await _gone(provider)
         looks = {name: looks.get(name, 0) + 1 for name in gone}
         miss(

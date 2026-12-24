@@ -1367,6 +1367,7 @@ msgid "The request could not be completed. Check that AI Detector is still open.
 msgstr "La demande n’a pas pu aboutir. Vérifiez qu’AI Detector est toujours ouvert."
 
 #: src/lib/components/monitoring-banner.svelte
+#: src/lib/components/provider-banner.svelte
 msgid "Details"
 msgstr "Détails"
 
@@ -4400,3 +4401,51 @@ msgstr "<0/>Plan"
 #: src/lib/components/identity-provider.svelte
 msgid "No Agrigate yet? <0>Download it here</0>."
 msgstr "Vous n’avez pas encore Agrigate ? <0>Téléchargez-le ici</0>."
+
+#: src/lib/server/providers/watch.ts
+msgid "Names and data may be missing or out of date."
+msgstr "Des noms et des données peuvent manquer ou ne plus être à jour."
+
+#. 0: name; 1: [...systems].join(', ')
+#: src/lib/server/providers/watch.ts
+msgid "{0} cannot connect to {1}"
+msgstr "{0} ne parvient pas à se connecter à {1}"
+
+#. 0: name
+#: src/lib/server/providers/watch.ts
+msgid "The login is not accepted. Change it in {0}."
+msgstr "Les identifiants ne sont pas acceptés. Modifiez-les dans {0}."
+
+#. 0: name
+#: src/lib/server/providers/watch.ts
+msgid "{0} does not accept the token"
+msgstr "{0} n’accepte pas le jeton"
+
+#. 0: name
+#: src/lib/server/providers/watch.ts
+msgid "{0} does not answer"
+msgstr "{0} ne répond pas"
+
+#: src/lib/components/identity-provider.svelte
+msgid "What Agrigate reads"
+msgstr "Ce que lit Agrigate"
+
+#: src/lib/components/identity-provider.svelte
+msgid "The login is not accepted. Change it in Agrigate."
+msgstr "Les identifiants ne sont pas acceptés. Modifiez-les dans Agrigate."
+
+#: src/lib/components/identity-provider.svelte
+msgid "Does not answer."
+msgstr "Ne répond pas."
+
+#: src/lib/components/identity-provider.svelte
+msgid "Answers, but Agrigate cannot read everything."
+msgstr "Répond, mais Agrigate ne peut pas tout lire."
+
+#: src/lib/components/identity-provider.svelte
+msgid "Works."
+msgstr "Fonctionne."
+
+#: src/lib/components/identity-provider.svelte
+msgid "Agrigate is connecting."
+msgstr "Agrigate se connecte."

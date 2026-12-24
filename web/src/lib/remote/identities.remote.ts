@@ -24,6 +24,7 @@ import { identityDetector, presetFile } from '#lib/server/configuration/followed
 import { presetChoices, readableName } from '#lib/server/configuration/preset-files.ts';
 import { readIdentities, requireModels } from '#lib/server/configuration/presets.ts';
 import { readerCameras } from '#lib/server/configuration/readers.ts';
+import { providerWatch } from '#lib/server/detector-service.ts';
 import { individuals } from '#lib/server/individuals.ts';
 import { knownKinds } from '#lib/server/kinds.ts';
 import { Agrigate, findAgrigate } from '#lib/server/providers/agrigate.ts';
@@ -225,21 +226,26 @@ export const getIdentityProvider = query(async () => {
 	const provider = new Agrigate(agrigate);
 	const folder = individuals.of(provider.kind);
 	const [answer, found, tallies] = await Promise.all([
-		provider.places().catch((failure) => {
+		Promise.all([provider.places(), provider.connections()]).catch((failure) => {
 			if (failure instanceof Unanswered) return failure.problem;
 			throw failure;
 		}),
 		folder.exits(),
 		folder.tallies()
 	]);
-	const [known, problem] = typeof answer === 'string' ? [[], answer] : [answer, null];
+	const [known, connections, problem] =
+		typeof answer === 'string' ? [[], [], answer] : [...answer, null];
 	return {
 		url: agrigate.url,
 		token: agrigate.token ?? '',
 		problem,
+		connections,
 		places: providerPlaces(known, cameras, found, tallies)
 	};
 });
+
+/** What to say of connected systems that have been away for a while. */
+export const getProviderNotices = query(() => providerWatch.notices());
 
 /** Agrigate on this computer and its network, to choose one from. */
 export const findIdentityProviders = command(() => findAgrigate());

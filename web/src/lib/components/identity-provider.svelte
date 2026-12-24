@@ -255,6 +255,35 @@
 					{/if}
 				</div>
 			</div>
+			{#if saved?.connections.length}
+				<!-- A password changed there stops the names as well. -->
+				<div class="flex flex-col gap-3 border-t pt-3">
+					<h3 id="agrigate-reads" class="text-sm text-muted-foreground">What Agrigate reads</h3>
+					<ul class="flex flex-col gap-3" aria-labelledby="agrigate-reads">
+						{#each saved.connections as { id, name, online, problem, said } (id)}
+							<li class="flex min-w-0 flex-col text-sm">
+								<p class="font-medium break-words">{name}</p>
+								<p class={problem ? 'text-danger-foreground' : 'text-muted-foreground'}>
+									{#if problem === 'login'}
+										The login is not accepted. Change it in Agrigate.
+									{:else if problem === 'unreachable'}
+										Does not answer.
+									{:else if problem}
+										Answers, but Agrigate cannot read everything.
+									{:else if online}
+										Works.
+									{:else}
+										Agrigate is connecting.
+									{/if}
+								</p>
+								{#if problem && said}
+									<p class="text-xs break-words text-muted-foreground">{said}</p>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
 			{#if saved?.places.length}
 				<ul class="flex flex-col divide-y border-t">
 					{#each saved.places as place (place.name)}

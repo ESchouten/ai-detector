@@ -30,6 +30,7 @@
 	import FilterChips from '#lib/components/filter-chips.svelte';
 	import MonitoringBanner from '#lib/components/monitoring-banner.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
+	import ProviderBanner from '#lib/components/provider-banner.svelte';
 	import { dayHeading, plural } from '#lib/format.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -297,6 +298,7 @@
 		{/snippet}
 	</PageHeader>
 	<MonitoringBanner />
+	<ProviderBanner />
 
 	{#if archiveWarnings}
 		<p role="status" class="flex flex-wrap items-center gap-3 text-sm text-danger-foreground">

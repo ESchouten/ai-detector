@@ -1367,6 +1367,7 @@ msgid "The request could not be completed. Check that AI Detector is still open.
 msgstr "Die Anfrage konnte nicht ausgeführt werden. Prüfen Sie, ob AI Detector noch geöffnet ist."
 
 #: src/lib/components/monitoring-banner.svelte
+#: src/lib/components/provider-banner.svelte
 msgid "Details"
 msgstr "Details"
 
@@ -4381,3 +4382,51 @@ msgstr "<0/>Grundriss"
 #: src/lib/components/identity-provider.svelte
 msgid "No Agrigate yet? <0>Download it here</0>."
 msgstr "Noch kein Agrigate? <0>Hier herunterladen</0>."
+
+#: src/lib/server/providers/watch.ts
+msgid "Names and data may be missing or out of date."
+msgstr "Namen und Daten können fehlen oder veraltet sein."
+
+#. 0: name; 1: [...systems].join(', ')
+#: src/lib/server/providers/watch.ts
+msgid "{0} cannot connect to {1}"
+msgstr "{0} bekommt keine Verbindung zu {1}"
+
+#. 0: name
+#: src/lib/server/providers/watch.ts
+msgid "The login is not accepted. Change it in {0}."
+msgstr "Die Zugangsdaten werden nicht akzeptiert. Ändern Sie sie in {0}."
+
+#. 0: name
+#: src/lib/server/providers/watch.ts
+msgid "{0} does not accept the token"
+msgstr "{0} akzeptiert das Token nicht"
+
+#. 0: name
+#: src/lib/server/providers/watch.ts
+msgid "{0} does not answer"
+msgstr "{0} antwortet nicht"
+
+#: src/lib/components/identity-provider.svelte
+msgid "What Agrigate reads"
+msgstr "Was Agrigate ausliest"
+
+#: src/lib/components/identity-provider.svelte
+msgid "The login is not accepted. Change it in Agrigate."
+msgstr "Die Zugangsdaten werden nicht akzeptiert. Ändern Sie sie in Agrigate."
+
+#: src/lib/components/identity-provider.svelte
+msgid "Does not answer."
+msgstr "Antwortet nicht."
+
+#: src/lib/components/identity-provider.svelte
+msgid "Answers, but Agrigate cannot read everything."
+msgstr "Antwortet, aber Agrigate kann nicht alles lesen."
+
+#: src/lib/components/identity-provider.svelte
+msgid "Works."
+msgstr "Funktioniert."
+
+#: src/lib/components/identity-provider.svelte
+msgid "Agrigate is connecting."
+msgstr "Agrigate stellt die Verbindung her."

@@ -182,6 +182,28 @@ export function providerPlaces(
 /** Why the provider's places are not listed: no answer that is understood, or a refused token. */
 export type ProviderProblem = 'unreachable' | 'token';
 
+/** A system that a provider reads itself, such as the program that manages a herd. */
+export interface ProviderConnection {
+	id: string;
+	name: string;
+	online: boolean;
+	/**
+	 * Its login is refused, it does not answer, or it does but not with all that is read of it. Not
+	 * online and nothing wrong: the provider is still connecting to it.
+	 */
+	problem: 'login' | 'unreachable' | 'unexpected' | null;
+	/** What the provider says of that, in its own words. */
+	said: string;
+}
+
+/** What people are told when a provider, or a system it reads, has been away for a while. */
+export interface ProviderNotice {
+	/** The kind of individuals that get no names from it now. */
+	kind: string;
+	title: string;
+	detail: string;
+}
+
 /** Where Agrigate answers when it runs on this computer. */
 export const AGRIGATE_ADDRESS = 'http://localhost:8099';
 

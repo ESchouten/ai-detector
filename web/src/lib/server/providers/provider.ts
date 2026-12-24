@@ -1,6 +1,6 @@
 import type { KnownIndividual, PlaceEvent } from '../../generated/contract.ts';
 import type { Fact } from '../../facts.ts';
-import type { ProviderPlace, ProviderProblem } from '../../individuals.ts';
+import type { ProviderConnection, ProviderPlace, ProviderProblem } from '../../individuals.ts';
 
 /** A place as its system tells of it. */
 export type KnownPlace = Omit<ProviderPlace, 'cameras'>;
@@ -18,6 +18,8 @@ export interface Provider {
 	readonly kind: string;
 	/** The places where it knows who is there, each with who it identified last. */
 	places(): Promise<KnownPlace[]>;
+	/** The systems it reads itself to know individuals and who is where, and how each goes. */
+	connections(): Promise<ProviderConnection[]>;
 	/**
 	 * What happened at its places since it was last asked, oldest first; at first all that it still
 	 * knows. It may wait for something to happen.

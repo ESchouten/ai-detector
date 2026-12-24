@@ -2,7 +2,7 @@ import * as v from 'valibot';
 import type { KnownIndividual, PlaceEvent } from '../../generated/contract.ts';
 import type { Fact } from '../../facts.ts';
 import { amount, calendarDate, daysAgo } from '../../format.ts';
-import type { FoundProvider } from '../../individuals.ts';
+import type { FoundProvider, ProviderConnection } from '../../individuals.ts';
 import { localAddresses, neighbours, open } from '../cameras/discovery.ts';
 import { Unanswered, type KnownPlace, type Provider } from './provider.ts';
 
@@ -43,6 +43,21 @@ const Machines = v.object({
 });
 
 const words = v.fallback(text, '');
+const Sources = v.object({
+	sources: v.array(
+		v.object({
+			id: v.string(),
+			name: words,
+			make: v.string(),
+			online: v.boolean(),
+			error: words,
+			message: words,
+			/** What is read from it, such as its animals. */
+			reads: v.record(v.string(), v.unknown())
+		})
+	)
+});
+
 const count = v.fallback(v.nullish(v.number()), null);
 const Animal = v.object({
 	number: text,
@@ -148,6 +163,19 @@ function program(sources: { source: string }[]): string | null {
 	return programs.length && programs.every(Boolean) ? programs.join(', ') : null;
 }
 
+function problem(error: string): ProviderConnection['problem'] {
+	switch (error) {
+		case '':
+			return null;
+		case 'loginRejected':
+			return 'login';
+		case 'unreachable':
+			return 'unreachable';
+		default:
+			return 'unexpected';
+	}
+}
+
 /** Agrigate, which reads a dairy farm's own systems, such as its milking robots. */
 export class Agrigate implements Provider {
 	static readonly kind = 'cow';
@@ -179,6 +207,22 @@ export class Agrigate implements Provider {
 						? { name: animal.number, at: Date.parse(animal.since) }
 						: null
 			}));
+	}
+
+	async connections(): Promise<ProviderConnection[]> {
+		const { sources } = await this.ask('/api/sources', Sources, AbortSignal.timeout(3000));
+		return (
+			sources
+				// The others, such as a manure robot, tell nothing that is used here.
+				.filter(({ reads }) => 'animals' in reads || 'presence' in reads)
+				.map(({ id, name, make, online, error, message }) => ({
+					id,
+					name: name || make,
+					online,
+					problem: problem(error),
+					said: message
+				}))
+		);
 	}
 
 	async happened(signal: AbortSignal): Promise<PlaceEvent[]> {

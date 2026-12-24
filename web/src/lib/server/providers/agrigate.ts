@@ -51,7 +51,9 @@ const Animal = v.object({
 	lactation: count,
 	calvingDate: words,
 	daysInMilk: count,
+	production: words,
 	reproduction: words,
+	pregnantDays: count,
 	daysSinceHeat: count,
 	daysSinceInsemination: count,
 	inseminationsThisLactation: count,
@@ -62,6 +64,7 @@ const Animal = v.object({
 	lifeNumber: words
 });
 const Animals = v.object({ animals: v.array(Animal) });
+type Cow = v.InferOutput<typeof Animal>;
 
 function fertility(reproduction: string): string {
 	switch (reproduction) {
@@ -78,15 +81,39 @@ function fertility(reproduction: string): string {
 	}
 }
 
+/** Whether she is dry or young stock, or for how long she gives milk. */
+function production({ production, daysInMilk }: Cow): string {
+	switch (production) {
+		case 'dry':
+			return 'Dry';
+		case 'young':
+			return 'Young stock';
+		default: {
+			const days = daysInMilk == null ? '' : amount(daysInMilk, 'day');
+			return days && /* @wc-include */ `${days} in milk`;
+		}
+	}
+}
+
 /** What an alert can tell of a cow, by the IDs that the `facts` of a detector have. */
-function told(cow: v.InferOutput<typeof Animal>): Record<string, string> {
-	const { reproduction, daysSinceInsemination, daysInMilk, expectedCalving, lactation } = cow;
-	const inseminated =
-		daysSinceInsemination == null ? '' : `Inseminated ${daysAgo(daysSinceInsemination)}`;
+function told(cow: Cow): Record<string, string> {
+	const { reproduction, pregnantDays, daysSinceInsemination, expectedCalving, lactation } = cow;
+	// Since her last calving; an insemination before it says nothing any more.
+	const never = cow.inseminationsThisLactation === 0;
+	let fertile = fertility(reproduction);
+	let inseminated =
+		daysSinceInsemination == null || never ? '' : `Inseminated ${daysAgo(daysSinceInsemination)}`;
+	if (reproduction === 'open' && never) fertile = 'Not inseminated';
+	if (reproduction === 'inseminated' && inseminated) fertile = '';
+	if (reproduction === 'pregnant' && pregnantDays != null) {
+		const days = amount(pregnantDays, 'day');
+		fertile = /* @wc-include */ `${days} pregnant`;
+		inseminated = '';
+	}
 	const facts = {
-		fertility: reproduction === 'inseminated' && inseminated ? '' : fertility(reproduction),
+		production: production(cow),
+		fertility: fertile,
 		inseminated,
-		calved: daysInMilk == null ? '' : `Calved ${daysAgo(daysInMilk)}`,
 		expected_calving: expectedCalving && `Expected to calve on ${calendarDate(expectedCalving)}`,
 		lactation: lactation == null ? '' : `Lactation ${amount(lactation)}`
 	};

@@ -99,7 +99,7 @@ const herd = [
 		long_numbers: ['NL673122467'],
 		facts: {
 			inseminated: 'Inseminated 21 days ago',
-			calved: 'Calved 62 days ago',
+			production: '62 days in milk',
 			lactation: 'Lactation 3'
 		}
 	},
@@ -182,6 +182,52 @@ test('what Agrigate knows of a cow is read in its order, without what is not kno
 	assert.deepEqual(await provider.facts('9'), []);
 	assert.deepEqual(await provider.facts('1000073'), []);
 	await assert.rejects(provider.facts('412'), { message: 'status 404' });
+});
+
+test('an alert can tell where a cow is between two calvings', async (t) => {
+	const calving = { expectedCalving: '2027-01-15', daysSinceInsemination: 258 };
+	const cows = [
+		{ production: 'dry', daysInMilk: 340, reproduction: 'pregnant', pregnantDays: 258, ...calving },
+		// She was inseminated for the calf she has now.
+		{
+			production: 'milking',
+			daysInMilk: 4,
+			reproduction: 'open',
+			daysSinceInsemination: 284,
+			inseminationsThisLactation: 0
+		},
+		{
+			production: 'milking',
+			daysInMilk: 90,
+			reproduction: 'open',
+			daysSinceInsemination: 40,
+			inseminationsThisLactation: 1
+		},
+		{ production: 'young', reproduction: 'inseminated' },
+		{ production: 'unknown', reproduction: 'unknown' }
+	];
+	const { url } = await agrigate(t, {
+		'/api/animals': () => ({ animals: cows.map((cow, index) => ({ number: `${index}`, ...cow })) })
+	});
+	const told = await new Agrigate({ url, token }).individuals(new AbortController().signal);
+	assert.deepEqual(
+		told.map(({ facts }) => facts),
+		[
+			{
+				production: 'Dry',
+				fertility: '258 days pregnant',
+				expected_calving: 'Expected to calve on January 15, 2027'
+			},
+			{ production: '4 days in milk', fertility: 'Not inseminated' },
+			{
+				production: '90 days in milk',
+				fertility: 'Not pregnant',
+				inseminated: 'Inseminated 40 days ago'
+			},
+			{ production: 'Young stock', fertility: 'Inseminated' },
+			{}
+		]
+	);
 });
 
 test('a detector is told whom a connected system knows and what happens there, until it stops', async (t) => {

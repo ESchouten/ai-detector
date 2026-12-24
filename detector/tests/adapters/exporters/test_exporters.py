@@ -487,21 +487,45 @@ def test_telegram_caption_names_recognised_individuals_and_asks_about_others(
     assert lines[2:] == names
 
 
-def test_telegram_messages_tell_the_facts_of_whom_is_recognised(result, requests_sent):
-    known = {"calved": "Calved 62 days ago", "inseminated": "Inseminated yesterday"}
+def test_telegram_messages_tell_the_facts_of_each_that_an_individual_can_be(
+    result, requests_sent
+):
+    known = {
+        "412": {
+            "production": "62 days in milk",
+            "inseminated": "Inseminated yesterday",
+        },
+        "47": {"production": "Dry"},
+        "36": {"production": "4 days in milk", "fertility": "Not inseminated"},
+        "233": {"lactation": "Lactation 3"},
+    }
     exporter = telegram(
-        wording=Wording(facts=lambda kind, name: {("cow", "412"): known}[kind, name]),
-        facts=("fertility", "inseminated", "calved"),
+        wording=Wording(
+            words=Words(individuals={"cow": "Cow {name}"}),
+            facts=lambda kind, name: known.get(name, {}) if kind == "cow" else {},
+        ),
+        facts=("fertility", "inseminated", "production"),
         include_video=False,
     )
-    [recognised] = NAMED.individuals
-    resembles = Individual(2, "cow", "cow", "1" * 32, (Candidate("233", 0.5),))
-    exporter.export(
-        replace(result, identification=Identification((recognised, resembles)))
+
+    def resembling(track, *names):
+        candidates = tuple(Candidate(name, 0.5) for name in names)
+        return Individual(track, "cow", "cow", str(track) * 32, candidates)
+
+    individuals = (
+        *NAMED.individuals,
+        resembling(2, "36"),
+        resembling(3, "47", "36", "105"),
+        resembling(4, "233", "47"),
     )
+    exporter.export(replace(result, identification=Identification(individuals)))
     assert requests_sent[0][2]["data"]["text"].splitlines()[2:] == [
-        "412 · Inseminated yesterday · Calved 62 days ago",
-        "233?",
+        "Cow 412 · Inseminated yesterday · 62 days in milk",
+        "Cow 36? · Not inseminated · 4 days in milk",
+        "Cow 47 / 36 / 105?",
+        "Cow 233 / 47?",
+        "47 · Dry",
+        "36 · Not inseminated · 4 days in milk",
     ]
 
 

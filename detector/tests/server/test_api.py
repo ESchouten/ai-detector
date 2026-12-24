@@ -244,7 +244,8 @@ def test_setup_asks_per_camera_what_to_look_for_in_the_words_of_the_kind(local):
     snapshot = ok(local.get("/snapshot"))
     assert (snapshot["language"], snapshot["chosen"]) == ("nl", False)
     [cow] = snapshot["kinds"]
-    assert (cow["one"], cow["a"], cow["many"]) == ("koe", "een koe", "koeien")
+    words = (cow["one"], cow["a"], cow["many"], cow["place"])
+    assert words == ("koe", "een koe", "koeien", "De stal")
     assert cow["recognition"] is None
     offered = [(task["preset"], task["recognises"]) for task in snapshot["tasks"]]
     assert offered == [
@@ -431,8 +432,6 @@ def test_individuals_are_named_thrown_away_and_removed(local, installation):
     naming = {"sightings": [first], "name": " Bella "}
     assert ok(local.post("/individuals/cow/name", json=naming)) == {"name": "Bella"}
     assert ok(local.get("/individuals/cow/names")) == ["Bella"]
-    everyone = [{"kind": "cow", "name": "Bella", "last": None}]
-    assert ok(local.get("/individuals")) == everyone
     again = {"sightings": [second], "name": "bella"}
     assert ok(local.post("/individuals/cow/name", json=again)) == {"name": "Bella"}
     [bella] = ok(local.get("/individuals/cow"))["individuals"]

@@ -235,7 +235,6 @@ class Api(private val server: Server, private val language: String? = null) : Au
 
   // ---- individuals ----------------------------------------------------------------------
 
-  suspend fun everyone(): List<Someone> = ask(Get, "individuals")
   suspend fun overview(kind: String): Overview = ask(Get, "individuals", kind)
   suspend fun names(kind: String): List<String> = ask(Get, "individuals", kind, "names")
   suspend fun facts(kind: String, name: String): List<Fact> = ask(Get, "individuals", kind, "facts", name)
@@ -257,6 +256,14 @@ class Api(private val server: Server, private val language: String? = null) : Au
   suspend fun floors(): List<Floor> = ask(Get, "maps")
   fun picture(floor: Floor): String =
     url("maps", floor.kind, floor.picture, query = mapOf("drawn" to floor.drawn.toString()))
+
+  // ---- what asks for a person -----------------------------------------------------------
+
+  suspend fun attention(): Attention = ask(Get, "attention")
+
+  /** All there was about one of them, the latest first. */
+  suspend fun attention(kind: String, name: String): List<Matter> = ask(Get, "attention", kind, name)
+  suspend fun say(doing: Doing): Attention = ask(Put, "attention", body = told(doing))
 
   // ---- recordings -----------------------------------------------------------------------
 

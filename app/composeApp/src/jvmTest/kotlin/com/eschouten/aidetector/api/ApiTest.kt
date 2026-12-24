@@ -151,7 +151,6 @@ class ApiTest {
     unmark("Robot 1", "barn")
     removeAgrigate()
 
-    everyone()
     overview("cow")
     names("cow")
     facts("cow", "412")
@@ -164,6 +163,11 @@ class ApiTest {
     removeIndividual("cow", null)
     countNamedPictures()
     floors()
+
+    attention()
+    attention("cow", "412")
+    say(Doing(listOf("cows/approved/1"), Doing.What.Done, "412", "Arend"))
+    say(Doing(listOf("cows/approved/1"), null))
 
     categories()
     val day = LocalDate(2026, 12, 23)

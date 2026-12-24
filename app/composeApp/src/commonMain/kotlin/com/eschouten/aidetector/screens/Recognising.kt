@@ -7,8 +7,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import com.eschouten.aidetector.LocalPages
-import com.eschouten.aidetector.Route
 import com.eschouten.aidetector.SettingsPage
 import com.eschouten.aidetector.Unsaved
 import com.eschouten.aidetector.api.Kind
@@ -17,6 +15,7 @@ import com.eschouten.aidetector.api.Recognition
 import com.eschouten.aidetector.api.RecognitionChange
 import com.eschouten.aidetector.api.Watched
 import com.eschouten.aidetector.texts.capital
+import com.eschouten.aidetector.texts.counted
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.ui.AskedButton
 import com.eschouten.aidetector.ui.Block
@@ -24,12 +23,15 @@ import com.eschouten.aidetector.ui.Buttons
 import com.eschouten.aidetector.ui.CheckLine
 import com.eschouten.aidetector.ui.ChoiceLine
 import com.eschouten.aidetector.ui.Group
+import com.eschouten.aidetector.ui.Icons
+import com.eschouten.aidetector.ui.LocalPlatform
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.MainButton
 import com.eschouten.aidetector.ui.Note
 import com.eschouten.aidetector.ui.Page
 import com.eschouten.aidetector.ui.ProblemNote
 import com.eschouten.aidetector.ui.Quiet
+import com.eschouten.aidetector.ui.Section
 import com.eschouten.aidetector.ui.SideButton
 import com.eschouten.aidetector.ui.rememberWork
 
@@ -51,7 +53,6 @@ fun RecognisingPage() {
 @Composable
 private fun RecognitionOf(kind: Kind) {
   val session = LocalSession.current
-  val pages = LocalPages.current
   val recognition = kind.recognition
   var own by remember { mutableStateOf(recognition != null && recognition.preset == null) }
   if (recognition == null) Quiet(
@@ -61,7 +62,6 @@ private fun RecognitionOf(kind: Kind) {
   else RecognitionForm(kind)
   if (recognition != null) {
     recognition.reading?.let { ReadingChoice(kind, recognition, it) }
-    if (kind.agrigate) IdentityProviders(kind)
     val work = rememberWork()
     ProblemNote(work.problem)
     AskedButton(
@@ -73,7 +73,30 @@ private fun RecognitionOf(kind: Kind) {
       aside = false,
     ) {
       session.take(session.api.stopRecognising(kind.id))
-      if (pages.current != Route.Setting(SettingsPage.Recognising)) pages.replace(Route.Setting(SettingsPage.Recognising))
+    }
+  }
+  if (kind.kept) Names(kind)
+}
+
+/** Everybody's names and pictures at once, to train a model with or to be rid of. */
+@Composable
+private fun Names(kind: Kind) {
+  val session = LocalSession.current
+  val platform = LocalPlatform.current
+  val overview = overview(kind.id)
+  val work = rememberWork()
+  if (overview.value?.individuals.isNullOrEmpty()) return
+  Section(t("Names"), counted(overview.value!!.individuals.size, "{count} with a name", "{count} with a name")) {
+    ProblemNote(work.problem)
+    Buttons {
+      SideButton(t("Save all their pictures"), { work.start { platform.save(session.api, session.api.namedPictures, "names.zip") } }, icon = Icons.Save, busy = work.busy)
+      AskedButton(
+        t("Forget them all"), t("Forget them all?"),
+        t("Their names and all their pictures are deleted permanently. Whoever is seen after that starts anew."), t("Forget them all"), work,
+      ) {
+        session.api.removeIndividual(kind.id, null)
+        overview.reload()
+      }
     }
   }
 }

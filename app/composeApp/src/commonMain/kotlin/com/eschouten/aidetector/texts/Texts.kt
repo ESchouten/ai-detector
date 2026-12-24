@@ -45,8 +45,10 @@ class Texts(val language: String, private val translated: Map<String, JsonElemen
   private fun filled(english: String, text: String, values: Array<out Pair<String, Any>>): String {
     val all = values.fold(text) { filled, (name, value) -> filled.replace("{$name}", value.toString()) }
     // The word for a kind has no capital of its own, which the sentences that begin with it need.
-    return if (text.startsWith('{') && (english.first().isUpperCase() || english.startsWith("{many}"))) capital(all) else all
+    return if (text.startsWith('{') && (english.first().isUpperCase() || begins.any(english::startsWith))) capital(all) else all
   }
+
+  private val begins = listOf("{many}", "{count}")
 
   fun capital(text: String): String =
     if (language == "tr" && text.startsWith('i')) "İ" + text.drop(1) else text.replaceFirstChar(Char::uppercase)

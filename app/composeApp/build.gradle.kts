@@ -39,7 +39,6 @@ kotlin {
       implementation(libs.compose.ui)
       implementation(libs.compose.video)
       implementation(libs.navigation3)
-      implementation(libs.navigation3.adaptive)
       implementation(libs.lifecycle)
       implementation(libs.coil)
       implementation(libs.coil.ktor)

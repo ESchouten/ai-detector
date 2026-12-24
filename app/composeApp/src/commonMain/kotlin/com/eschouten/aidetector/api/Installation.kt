@@ -232,6 +232,8 @@ data class Kind(
   /** One of them in a sentence, as what is chosen or tapped: a cow. */
   val a: String,
   val many: String,
+  /** Where they are, as a title: the barn. */
+  val place: String?,
   /** How they are told apart; not at all without it. */
   val recognition: Recognition?,
   /** There are pictures or names of them. */

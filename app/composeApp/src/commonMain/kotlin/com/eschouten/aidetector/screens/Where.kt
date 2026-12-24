@@ -36,13 +36,13 @@ import com.eschouten.aidetector.api.Watched
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.ui.Buttons
 import com.eschouten.aidetector.ui.CheckLine
+import com.eschouten.aidetector.ui.Fixed
 import com.eschouten.aidetector.ui.Group
 import com.eschouten.aidetector.ui.IconAction
 import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.LivePicture
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.MainButton
-import com.eschouten.aidetector.ui.OnPicture
 import com.eschouten.aidetector.ui.Over
 import com.eschouten.aidetector.ui.QuietButton
 import kotlin.math.hypot
@@ -81,7 +81,7 @@ private fun AreaSheet(camera: Camera, area: List<Point>?, onClose: () -> Unit, o
     camera.name, onClose, width = 900.dp,
     detail = t("Tap the corners of the part that counts, and drag a corner to move it. A detection counts when its middle is inside."),
   ) {
-    LivePicture(camera, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium), large = true) {
+    LivePicture(camera, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium), whole = true, marks = false) {
       Corners(corners, onHold = { before += corners }) { corners = it }
     }
     Buttons {
@@ -161,9 +161,9 @@ private fun Corners(corners: List<Point>, onHold: () -> Unit, onChange: (List<Po
 }
 
 private fun DrawScope.drawHandle(at: Offset) {
-  drawCircle(OnPicture.ink, 10.dp.toPx(), at)
+  drawCircle(Fixed.ink, 10.dp.toPx(), at)
   drawCircle(Color.White, 8.5.dp.toPx(), at)
-  drawCircle(OnPicture.sure, 5.dp.toPx(), at)
+  drawCircle(Fixed.yellow, 5.dp.toPx(), at)
 }
 
 /** One place in a picture, which a tap puts somewhere else. */

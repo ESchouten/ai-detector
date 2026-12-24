@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -40,13 +39,10 @@ import com.eschouten.aidetector.texts.t
 /** What fits in the window. */
 @Immutable
 data class Room(private val width: Dp) {
-  /** One hand, so what one goes to most is at the bottom. */
-  val phone get() = width < 640.dp
+  /** One part of the app at a time, and the way to the others below it for a thumb. */
+  val phone get() = width < 720.dp
 
-  /** A list, and beside it what is chosen in it. */
-  val both get() = width >= 960.dp
-
-  /** Words beside the icons of the pages, and beside the cameras what they recorded. */
+  /** All three beside each other. */
   val wide get() = width >= 1180.dp
 }
 
@@ -57,50 +53,43 @@ val LocalBack = compositionLocalOf<(() -> Unit)?> { null }
 
 object PageWidth {
   /** To read or fill in. */
-  val form = 720.dp
+  val form = 640.dp
 
-  /** To look at one thing. */
+  /** To look at. */
   val media = 1080.dp
 }
 
 /** The space beside what is on a page. */
-val margin: Dp @Composable get() = if (LocalRoom.current.phone) Space.l else Space.xl
+val margin: Dp @Composable get() = if (LocalRoom.current.phone) 20.dp else 28.dp
 
 /** The top of a page, above what it scrolls itself. */
 @Composable
 fun PageFrame(
   title: String,
   modifier: Modifier = Modifier,
+  width: Dp = Dp.Infinity,
   detail: String? = null,
   actions: @Composable RowScope.() -> Unit = {},
   content: @Composable BoxScope.() -> Unit,
-) = Column(modifier.fillMaxSize()) {
-  val back = LocalBack.current
-  val phone = LocalRoom.current.phone
+) = Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
   Row(
-    Modifier.fillMaxWidth().heightIn(min = if (phone) 60.dp else 76.dp)
-      .padding(start = if (back != null) Space.xs else margin, end = Space.s),
-    verticalAlignment = Alignment.CenterVertically,
+    Modifier.widthIn(max = width).fillMaxWidth().padding(horizontal = margin).padding(top = Space.l, bottom = Space.m),
+    Arrangement.spacedBy(Space.m),
+    Alignment.CenterVertically,
   ) {
-    if (back != null) IconAction(Icons.Back, t("Back"), back, Modifier.padding(end = Space.xs))
-    Column(Modifier.weight(1f)) {
-      Text(
-        title,
-        Modifier.semantics { heading() },
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        style = if (phone) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
-      )
-      if (detail != null) Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    LocalBack.current?.let { SoftIcon(Icons.Back, t("Back"), it) }
+    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+      Text(title, Modifier.semantics { heading() }, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineMedium)
+      if (detail != null) Quiet(detail)
     }
     actions()
   }
-  Box(Modifier.weight(1f).fillMaxWidth(), content = content)
+  Box(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter, content = content)
 }
 
 /** What a list on a page keeps free around it. */
 @Composable
-fun pagePadding() = PaddingValues(start = margin, end = margin, top = Space.xs, bottom = Space.xxl)
+fun pagePadding() = PaddingValues(start = margin, end = margin, top = Space.s, bottom = Space.xxl)
 
 /** A page that scrolls as a whole. */
 @Composable
@@ -110,9 +99,9 @@ fun Page(
   detail: String? = null,
   actions: @Composable RowScope.() -> Unit = {},
   content: @Composable ColumnScope.() -> Unit,
-) = PageFrame(title, detail = detail, actions = actions) {
-  Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
-    Column(Modifier.widthIn(max = width).fillMaxWidth().padding(pagePadding()), Arrangement.spacedBy(Space.xl), content = content)
+) = PageFrame(title, width = width + margin * 2, detail = detail, actions = actions) {
+  Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding(), Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = width + margin * 2).fillMaxWidth().padding(pagePadding()), Arrangement.spacedBy(Space.xl), content = content)
   }
 }
 

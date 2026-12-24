@@ -94,14 +94,6 @@ class Individual(BaseModel):
     """Where it was seen last."""
 
 
-class Someone(BaseModel):
-    """Someone with a name, and where it was seen last."""
-
-    kind: str
-    name: str
-    last: Last | None
-
-
 class OnCamera(BaseModel):
     camera: str
     names: list[str]
@@ -311,16 +303,18 @@ class KindFolder:
                 under[given.name].append((brief, id))
         for its in under.values():
             its.sort(key=lambda each: each[0].seen, reverse=True)
+        briefs = [brief for each in under.values() for brief, _ in each]
+        cameras = _now(seen, now)
+        there = {name for camera in cameras.values() for name in camera.names}
         individuals = [
             self._individual(name, under[name], names, seen)
-            for name in sorted(under, key=natural)
+            for name in sorted(under.keys() | there, key=natural)
         ]
-        briefs = [brief for each in under.values() for brief, _ in each]
         return Overview(
             individuals=individuals,
             cameras=[
                 OnCamera(camera=id, names=camera.names, unnamed=camera.unnamed)
-                for id, camera in _now(seen, now).items()
+                for id, camera in cameras.items()
             ],
             doubts=self._doubts(names, seen),
             only_suggested=_only_suggested(briefs, seen),
@@ -338,16 +332,6 @@ class KindFolder:
             provided=any(given and given.by != PERSON for given in came),
             last=_last(seen, name),
         )
-
-    def everyone(self) -> list[Someone]:
-        """Everyone with a name, also who has no pictures yet and is there now."""
-        seen, names = self.seen(), set(self.names())
-        for camera in _now(seen, datetime.now().astimezone()).values():
-            names.update(camera.names)
-        return [
-            Someone(kind=self.kind, name=name, last=_last(seen, name))
-            for name in sorted(names, key=natural)
-        ]
 
     def _doubts(self, names: _Names, seen: SeenFile) -> list[Doubt]:
         """Those that no person looked at yet."""

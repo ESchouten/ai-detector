@@ -144,10 +144,6 @@ data class Sighting(val id: String, val seen: Instant, val pictures: Int)
 @Serializable
 data class Last(val camera: String, val at: Instant)
 
-/** Someone with a name. */
-@Serializable
-data class Someone(val kind: String, val name: String, val last: Last?)
-
 @Serializable
 data class OnCamera(val camera: String, val names: List<String>, val unnamed: Int)
 

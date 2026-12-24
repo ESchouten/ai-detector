@@ -26,7 +26,6 @@ compose-video = "io.github.kdroidfilter:composemediaplayer:0.11.4"
 
 lifecycle = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 navigation3 = "org.jetbrains.androidx.navigation3:navigation3-ui:1.2.0"
-navigation3-adaptive = "org.jetbrains.compose.material3.adaptive:adaptive-navigation3:1.3.0"
 navigation3-browser = "com.github.terrakok:navigation3-browser:1.1.0"
 android-activity = "androidx.activity:activity-compose:1.12.2"
 

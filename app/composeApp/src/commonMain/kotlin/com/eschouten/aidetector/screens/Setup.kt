@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,8 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,13 +43,12 @@ import com.eschouten.aidetector.api.TaskChoice
 import com.eschouten.aidetector.texts.LANGUAGES
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.texts.words
-import com.eschouten.aidetector.ui.Block
 import com.eschouten.aidetector.ui.Buttons
 import com.eschouten.aidetector.ui.Card
-import com.eschouten.aidetector.ui.Chips
 import com.eschouten.aidetector.ui.Glyph
 import com.eschouten.aidetector.ui.Group
 import com.eschouten.aidetector.ui.Icons
+import com.eschouten.aidetector.ui.Inside
 import com.eschouten.aidetector.ui.Line
 import com.eschouten.aidetector.ui.LivePicture
 import com.eschouten.aidetector.ui.LocalRoom
@@ -63,6 +61,8 @@ import com.eschouten.aidetector.ui.ProblemNote
 import com.eschouten.aidetector.ui.Quiet
 import com.eschouten.aidetector.ui.QuietButton
 import com.eschouten.aidetector.ui.Space
+import com.eschouten.aidetector.ui.Toggle
+import com.eschouten.aidetector.ui.Toggles
 import com.eschouten.aidetector.ui.Tone
 import com.eschouten.aidetector.ui.margin
 import com.eschouten.aidetector.ui.rememberWork
@@ -118,7 +118,7 @@ private fun CamerasStep() {
     buttons = {
       Buttons {
         MainButton(t("Next"), { pages.reset(Route.Setup(SetupStep.Tasks)) }, enabled = cameras.isNotEmpty())
-        if (cameras.isEmpty()) RestoreButton(quiet = true) { pages.reset(Route.Live) }
+        if (cameras.isEmpty()) RestoreButton(quiet = true) { pages.reset(Route.Today) }
       }
     },
   ) {
@@ -131,7 +131,7 @@ private fun CamerasStep() {
 }
 
 /** What a task is called, which is what its detector is called then. */
-private fun Snapshot.called(task: Task): String = if (task.recognises) recognising(task.kind) else preset(task.preset)?.name ?: task.preset
+fun Snapshot.called(task: Task): String = if (task.recognises) recognising(task.kind) else preset(task.preset)?.name ?: task.preset
 
 @Composable
 private fun TasksStep() {
@@ -165,18 +165,15 @@ private fun TasksStep() {
       Row(horizontalArrangement = Arrangement.spacedBy(Space.l)) {
         cameras.forEach { camera ->
           Card(Modifier.weight(1f)) {
-            LivePicture(camera, Modifier.fillMaxWidth())
-            Block {
+            LivePicture(camera, Modifier.fillMaxWidth().aspectRatio(16f / 9), marks = false)
+            Inside {
               Text(camera.name, style = MaterialTheme.typography.titleMedium)
-              Chips {
+              Toggles {
                 snapshot.tasks.forEachIndexed { index, task ->
                   val on = camera.id in chosen[index]
-                  FilterChip(
-                    on,
-                    { chosen = chosen.mapIndexed { at, cameras -> if (at != index) cameras else if (on) cameras - camera.id else cameras + camera.id } },
-                    { Text(snapshot.called(task)) },
-                    leadingIcon = if (on) ({ Icon(Icons.Check, null) }) else null,
-                  )
+                  Toggle(snapshot.called(task), on, {
+                    chosen = chosen.mapIndexed { at, cameras -> if (at != index) cameras else if (on) cameras - camera.id else cameras + camera.id }
+                  })
                 }
               }
             }
@@ -201,7 +198,7 @@ private fun AlertsStep() {
   val looks = snapshot.detectors.isNotEmpty()
   // Whoever started it here wants to see it.
   var started by remember { mutableStateOf(false) }
-  LaunchedEffect(started, status.state) { if (started && status.state == Status.State.Watching) pages.reset(Route.Live) }
+  LaunchedEffect(started, status.state) { if (started && status.state == Status.State.Watching) pages.reset(Route.Today) }
   StepPage(
     SetupStep.Alerts,
     if (telling.isEmpty()) t("Ready to start") else t("Who gets the alerts?"),
@@ -209,8 +206,8 @@ private fun AlertsStep() {
     buttons = {
       Buttons {
         when {
-          !looks -> MainButton(t("Watch live"), { pages.reset(Route.Live) }, icon = Icons.Live)
-          status.on -> MainButton(t("Go to the cameras"), { pages.reset(Route.Live) }, icon = Icons.Live)
+          !looks -> MainButton(t("Watch live"), { pages.reset(Route.Today) }, icon = Icons.Live)
+          status.on -> MainButton(t("Go to the cameras"), { pages.reset(Route.Today) }, icon = Icons.Live)
           else -> MainButton(t("Start watching"), {
             work.start {
               session.take(session.api.start())
@@ -240,7 +237,7 @@ private fun AlertsStep() {
         ) { Glyph(Icons.Add) }
       }
     }
-    snapshot.kinds.find { it.agrigate && it.recognition != null }?.let { IdentityProviders(it) }
+    snapshot.agrigated?.let { IdentityProviders(it) }
     ProblemNote(work.problem)
     if (status.on) session.health.let { Note(it.detail, it.tone, title = it.title) }
   }

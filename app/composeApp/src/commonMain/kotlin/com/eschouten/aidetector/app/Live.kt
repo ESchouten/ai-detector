@@ -8,8 +8,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.decodeToImageBitmap
 import com.eschouten.aidetector.api.Cleared
+import com.eschouten.aidetector.api.LiveBox
 import com.eschouten.aidetector.api.LiveFrame
-import com.eschouten.aidetector.api.LiveIdentity
+import com.eschouten.aidetector.api.LiveImage
 import com.eschouten.aidetector.api.LiveMessage
 import com.eschouten.aidetector.api.Looking
 import com.eschouten.aidetector.api.Problem
@@ -70,13 +71,13 @@ class Live {
   fun frames(camera: String): List<LiveFrame> = found.values.filter { it.camera == camera }
 
   /** Somebody with a name, on a camera that shows it now. */
-  data class Sight(val camera: String, val identity: LiveIdentity)
+  data class Sight(val camera: String, val image: LiveImage, val box: LiveBox)
 
   /** On which cameras somebody is, first the one that shows it largest. */
   fun seen(kind: String, name: String): List<Sight> = found.values
-    .flatMap { frame -> frame.boxes.map { frame to it } }
-    .sortedByDescending { (frame, box) -> (box.x2 - box.x1).toDouble() / frame.image.width * (box.y2 - box.y1) / frame.image.height }
-    .mapNotNull { (frame, box) -> box.identity?.takeIf { it.kind == kind && it.name == name }?.let { Sight(frame.camera, it) } }
+    .flatMap { frame -> frame.boxes.map { Sight(frame.camera, frame.image, it) } }
+    .filter { it.box.identity?.kind == kind && it.box.identity.name == name }
+    .sortedByDescending { (_, image, box) -> (box.x2 - box.x1).toDouble() / image.width * (box.y2 - box.y1) / image.height }
 
   private fun forget(camera: String) {
     found.keys.filter { it.first == camera }.forEach(found::remove)

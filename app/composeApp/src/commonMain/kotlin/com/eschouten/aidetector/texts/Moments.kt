@@ -49,6 +49,16 @@ fun weekday(date: LocalDate): String = t("Mon Tue Wed Thu Fri Sat Sun").split(' 
 private fun month(date: LocalDate) =
   t("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec").split(' ')[date.month.number - 1]
 
+/** Wednesday 23 December */
+fun wholeDay(date: LocalDate): String = capital(
+  t(
+    "{weekday} {day} {month}",
+    "weekday" to t("Monday Tuesday Wednesday Thursday Friday Saturday Sunday").split(' ')[date.dayOfWeek.ordinal],
+    "day" to date.day,
+    "month" to t("January February March April May June July August September October November December").split(' ')[date.month.number - 1],
+  ),
+)
+
 /** today 14:05 */
 fun moment(at: LocalDateTime): String = "${day(at.date)} ${clock(at.time)}"
 

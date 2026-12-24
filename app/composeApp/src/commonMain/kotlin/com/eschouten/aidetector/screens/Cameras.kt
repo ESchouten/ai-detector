@@ -52,6 +52,7 @@ import com.eschouten.aidetector.ui.Field
 import com.eschouten.aidetector.ui.Group
 import com.eschouten.aidetector.ui.IconAction
 import com.eschouten.aidetector.ui.Icons
+import com.eschouten.aidetector.ui.Inside
 import com.eschouten.aidetector.ui.Line
 import com.eschouten.aidetector.ui.LivePicture
 import com.eschouten.aidetector.ui.LocalScope
@@ -280,7 +281,7 @@ private fun LoginQuestion(asking: List<Candidate>, onLeave: () -> Unit) = Card {
       it.look()
     }
   }
-  Block {
+  Inside {
     Text(
       if (asking.size == 1) t("What is the login of this camera?") else t("What is the login of these cameras?"),
       Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
@@ -308,7 +309,7 @@ private fun Looking(candidates: MutableList<Candidate>, onAdded: () -> Unit) {
   others.forEach { candidate ->
     Card {
       Shown(candidate)
-      Block {
+      Inside {
         val problem = candidate.work.problem
         if (problem != null) {
           ProblemNote(problem)
@@ -358,7 +359,7 @@ private fun OneCamera(camera: Camera) {
   Unsaved(name != camera.name || moved != null)
   Page(camera.name) {
     val place = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
-    if (other == null) LivePicture(camera, place, large = true) else Shown(other!!, place)
+    if (other == null) LivePicture(camera, place, whole = true, marks = false) else Shown(other!!, place)
     Field(t("Name"), name, { name = it.take(80) })
     Group(t("Connection")) {
       val candidate = other

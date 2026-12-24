@@ -30,6 +30,9 @@ val Kind.title: String get() = capital(many)
 /** The kinds that are told apart, or of which there still are names. */
 val Snapshot.shownKinds: List<Kind> get() = kinds.filter { it.recognition != null || it.kept }
 
+/** What the part of the app with the cameras is called: the place where they are who are watched. */
+val Snapshot.barn: String get() = detectors.map { kind(it.kind)?.place }.distinct().singleOrNull() ?: t("Cameras")
+
 fun Snapshot.called(kind: String?, seen: Seen): String? = seen.label?.let { kind(kind).called(it) }
 
 /** The detectors of a camera that people chose; the one that follows who is who came with that. */

@@ -32,9 +32,10 @@ import com.eschouten.aidetector.texts.day
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.texts.today
 import com.eschouten.aidetector.ui.AskedButton
-import com.eschouten.aidetector.ui.Block
 import com.eschouten.aidetector.ui.Card
+import com.eschouten.aidetector.ui.Fixed
 import com.eschouten.aidetector.ui.Icons
+import com.eschouten.aidetector.ui.Inside
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.Note
 import com.eschouten.aidetector.ui.Page
@@ -48,7 +49,6 @@ import com.eschouten.aidetector.ui.Tone
 import com.eschouten.aidetector.ui.even
 import com.eschouten.aidetector.ui.loaded
 import com.eschouten.aidetector.ui.rememberWork
-import com.eschouten.aidetector.ui.shade
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.minus
 
@@ -70,12 +70,12 @@ fun StoragePage() {
 /** How full the disk is, and with what. */
 @Composable
 private fun Disk(disk: Storage, used: Used?) = Card {
-  Block {
+  Inside {
     val ours = used?.let { listOf(it.recordings, it.individuals, it.models) } ?: listOf(0L, 0L, 0L)
     val parts = listOf(
       Triple(t("Recordings"), ours[0], MaterialTheme.colorScheme.primary),
-      Triple(t("Names and their pictures"), ours[1], MaterialTheme.colorScheme.tertiary),
-      Triple(t("Models"), ours[2], Tone.Warning.shade.ink),
+      Triple(t("Names and their pictures"), ours[1], Fixed.yellow),
+      Triple(t("Models"), ours[2], Fixed.box),
       Triple(t("Everything else on this disk"), maxOf(0, disk.total - disk.free - ours.sum()), MaterialTheme.colorScheme.outline),
       Triple(t("Free"), disk.free, MaterialTheme.colorScheme.surfaceContainerHighest),
     )

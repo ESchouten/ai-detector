@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import com.eschouten.aidetector.api.Candidate
 import com.eschouten.aidetector.api.Naming
 import com.eschouten.aidetector.api.Point
 import com.eschouten.aidetector.api.Reading
@@ -38,6 +39,11 @@ import com.eschouten.aidetector.ui.Space
 import com.eschouten.aidetector.ui.Work
 import com.eschouten.aidetector.ui.loaded
 import com.eschouten.aidetector.ui.rememberWork
+
+/** Somebody of whom there is no more than pictures, and perhaps names. */
+class Shown(override val sighting: String, override val name: String? = null, resembles: List<String> = emptyList()) : Seen {
+  override val candidates = resembles.map { Candidate(it, 0.0) }
+}
 
 private const val PICTURES = 4
 private const val SUGGESTED = 8

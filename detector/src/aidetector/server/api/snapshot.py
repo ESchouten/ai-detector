@@ -125,6 +125,7 @@ class KindOf(BaseModel):
     one: str
     a: str
     many: str
+    place: str | None
     recognition: Recognition | None
     """How they are followed, if they are."""
     kept: bool
@@ -291,6 +292,7 @@ def _kinds(server: Installation, presets: _Presets, language: str) -> list[KindO
                 one=words.one if words else id,
                 a=words.a if words else id,
                 many=words.many if words else id,
+                place=words.place if words else None,
                 recognition=_recognition(settings, id),
                 kept=id in kept,
                 agrigate=id == Agrigate.kind,

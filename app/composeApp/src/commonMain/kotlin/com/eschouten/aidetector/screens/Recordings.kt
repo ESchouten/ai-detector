@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -34,7 +33,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -48,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.eschouten.aidetector.LocalPages
 import com.eschouten.aidetector.Route
+import com.eschouten.aidetector.View
 import com.eschouten.aidetector.api.Filter
 import com.eschouten.aidetector.api.Recording
 import com.eschouten.aidetector.api.Snapshot
@@ -68,7 +67,6 @@ import com.eschouten.aidetector.ui.Group
 import com.eschouten.aidetector.ui.IconAction
 import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.LocalPlatform
-import com.eschouten.aidetector.ui.LocalRoom
 import com.eschouten.aidetector.ui.LocalScope
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.MainButton
@@ -108,19 +106,9 @@ fun listed(filter: Filter): Listed {
 @Composable
 fun RecordingsPage(filter: Filter) {
   val pages = LocalPages.current
-  val room = LocalRoom.current
   val listed = listed(filter)
   var saving by remember { mutableStateOf(false) }
   val names = categoryNames()
-  // Where there is room beside the list, the newest one is open to begin with.
-  var begun by rememberSaveable { mutableStateOf(false) }
-  val newest = listed.items?.firstOrNull()
-  LaunchedEffect(newest, room.both) {
-    if (room.both && !begun && newest != null) {
-      begun = true
-      if (pages.current is Route.Recordings) pages.go(Route.OneRecording(newest.id))
-    }
-  }
   PageFrame(
     t("Recordings"),
     detail = listed.items?.let { counted(listed.total, "{count} recording", "{count} recordings") },
@@ -128,14 +116,14 @@ fun RecordingsPage(filter: Filter) {
   ) {
     Column(Modifier.fillMaxSize()) {
       Filters(filter, names) { pages.replace(Route.Recordings(it)) }
-      Recorded(listed, names, compact = room.both)
+      Recorded(listed, names)
     }
   }
   if (saving) SaveSheet(filter, names) { saving = false }
 }
 
 @Composable
-private fun Recorded(listed: Listed, names: Map<String, String>, compact: Boolean) {
+private fun Recorded(listed: Listed, names: Map<String, String>) {
   val pages = LocalPages.current
   val items = listed.items
   val problem = listed.problem
@@ -150,19 +138,18 @@ private fun Recorded(listed: Listed, names: Map<String, String>, compact: Boolea
     }
     return
   }
-  val open = (pages.current as? Route.OneRecording)?.id.takeIf { compact }
   val grid = rememberLazyGridState()
   LaunchedEffect(listed) {
     snapshotFlow { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) to grid.layoutInfo.totalItemsCount }
       .collect { (last, count) -> if (last > count - 8) listed.more() }
   }
   LazyVerticalGrid(
-    if (compact) GridCells.Fixed(1) else GridCells.Adaptive(300.dp),
+    GridCells.Adaptive(300.dp),
     Modifier.fillMaxSize(),
     grid,
     pagePadding(),
     horizontalArrangement = Arrangement.spacedBy(Space.l),
-    verticalArrangement = Arrangement.spacedBy(if (compact) Space.xs else Space.l),
+    verticalArrangement = Arrangement.spacedBy(Space.l),
   ) {
     if (listed.unreadable > 0) item("unreadable", { GridItemSpan(maxLineSpan) }) {
       Note(counted(listed.unreadable, "{count} recording is damaged and cannot be shown.", "{count} recordings are damaged and cannot be shown."), Tone.Warning)
@@ -173,9 +160,7 @@ private fun Recorded(listed: Listed, names: Map<String, String>, compact: Boolea
         Text(capital(day(date)), Modifier.padding(top = Space.m, bottom = Space.xs).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
       }
       items(recordings, { it.id }) { recording ->
-        val go = { pages.go(Route.OneRecording(recording.id)) }
-        if (compact) RecordingLine(recording, names.of(recording), chosen = recording.id == open, onClick = go)
-        else RecordingCard(recording, names.of(recording), go, listed::take)
+        RecordingCard(recording, names.of(recording), { pages.go(Route.Barn(View.Moment(recording.id))) }, listed::take)
       }
     }
   }
@@ -185,11 +170,11 @@ private fun Recorded(listed: Listed, names: Map<String, String>, compact: Boolea
 
 /** Its picture, with how long it is. */
 @Composable
-private fun Still(recording: Recording, modifier: Modifier = Modifier, small: Boolean = false) {
+private fun Still(recording: Recording, modifier: Modifier = Modifier) {
   val session = LocalSession.current
   val dismissed = recording.stage == Stage.Wrong
   Picture(recording.picture?.let { session.api.media(recording, it) }, null, modifier.alpha(if (dismissed) 0.6f else 1f)) {
-    Box(Modifier.fillMaxSize().padding(if (small) Space.xs else Space.s), Alignment.BottomEnd) {
+    Box(Modifier.fillMaxSize().padding(Space.s), Alignment.BottomEnd) {
       Text(
         length(recording),
         Modifier.background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
@@ -207,40 +192,13 @@ val Recording.clip: String? get() = media.firstOrNull { it.endsWith(".mp4") }
 private fun Snapshot.who(recording: Recording): String? =
   recording.individuals.orEmpty().mapNotNull { called(recording.kind, it) }.joinToString().ifEmpty { null }
 
-/** In a list, beside which it opens. */
-@Composable
-fun RecordingLine(recording: Recording, name: String, chosen: Boolean = false, withDay: Boolean = false, onClick: () -> Unit) {
-  val snapshot = LocalSession.current.snapshot
-  Row(
-    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-      .background(if (chosen) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-      .clickable(onClick = onClick).padding(Space.s),
-    Arrangement.spacedBy(Space.m),
-    Alignment.CenterVertically,
-  ) {
-    Still(recording, Modifier.width(112.dp).aspectRatio(16f / 9).clip(MaterialTheme.shapes.small), small = true)
-    Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
-      Text(snapshot.who(recording) ?: name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-      val time = clock(recording.start.time)
-      Small(listOfNotNull(if (withDay) capital("${day(recording.start.date)} $time") else time, name.takeIf { snapshot.who(recording) != null }).joinToString(" · "))
-      snapshot.cameraName(recording.camera)?.let { Small(it) }
-    }
-    Verdict(recording.stage)
-  }
-}
-
 @Composable
 private fun Small(text: String) = Text(
   text, maxLines = 1, overflow = TextOverflow.Ellipsis,
   color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall.even,
 )
 
-@Composable
-private fun Verdict(stage: Stage) {
-  if (stage != Stage.Unchecked) Icon(if (stage == Stage.Right) Icons.RightFilled else Icons.WrongFilled, words(stage), Modifier.size(18.dp), stage.tone.shade.ink)
-}
-
-/** On its own, large enough to see what happens, and to say so at once. */
+/** Large enough to see what happens, and to say so at once. */
 @Composable
 private fun RecordingCard(recording: Recording, name: String, onClick: () -> Unit, onReviewed: (Recording) -> Unit) {
   val snapshot = LocalSession.current.snapshot
@@ -259,7 +217,7 @@ private fun RecordingCard(recording: Recording, name: String, onClick: () -> Uni
 
 /** Says whether the detector was right. The same button again takes it back. */
 @Composable
-fun ReviewButtons(recording: Recording, onReviewed: (Recording) -> Unit) {
+private fun ReviewButtons(recording: Recording, onReviewed: (Recording) -> Unit) {
   val api = LocalSession.current.api
   val work = rememberWork()
   val own = recording.review?.validated

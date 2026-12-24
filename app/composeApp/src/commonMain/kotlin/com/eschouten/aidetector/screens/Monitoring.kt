@@ -13,6 +13,7 @@ import com.eschouten.aidetector.LocalPages
 import com.eschouten.aidetector.Route
 import com.eschouten.aidetector.SettingsPage
 import com.eschouten.aidetector.SetupStep
+import com.eschouten.aidetector.View
 import com.eschouten.aidetector.api.Camera
 import com.eschouten.aidetector.api.CameraStatus
 import com.eschouten.aidetector.api.Problem
@@ -46,6 +47,9 @@ import com.eschouten.aidetector.ui.Space
 import com.eschouten.aidetector.ui.Tone
 import com.eschouten.aidetector.ui.rememberWork
 
+/** How many cameras are watched now. */
+val Status.watched get() = cameras.count { it.state == CameraStatus.State.Watched }
+
 /** In two words, in a sentence, and what a person can do about it. */
 data class Health(val tone: Tone, val title: String, val detail: String, val next: Next? = null) {
   enum class Next { Choose, Start, Retry, Pause }
@@ -69,8 +73,7 @@ fun health(status: Status, snapshot: Snapshot): Health {
     else -> when (status.state) {
       Status.State.Connecting -> Health(Tone.Quiet, t("Connecting…"), t("Waiting for the first pictures of the cameras."), Health.Next.Pause)
       Status.State.Watching -> {
-        val watched = status.cameras.count { it.state == CameraStatus.State.Watched }
-        Health(Tone.Good, t("Watching"), counted(watched, "{count} camera", "{count} cameras"), Health.Next.Pause)
+        Health(Tone.Good, t("Watching"), counted(status.watched, "{count} camera", "{count} cameras"), Health.Next.Pause)
       }
       Status.State.Degraded -> {
         val concerns = concerns(status, snapshot)
@@ -88,7 +91,7 @@ fun concerns(status: Status, snapshot: Snapshot): List<Concern> = buildList {
   fun name(detector: String) = snapshot.detector(detector)?.let(snapshot::called) ?: detector
   status.cameras.forEach { camera ->
     val name = snapshot.camera(camera.id)?.name ?: return@forEach
-    if (camera.state == CameraStatus.State.Offline) add(Concern("$name: ${offline(camera.offline)}", Route.OneCamera(camera.id), camera.id))
+    if (camera.state == CameraStatus.State.Offline) add(Concern("$name: ${offline(camera.offline)}", Route.Barn(View.Camera(camera.id)), camera.id))
     if (camera.notRecording.isNotEmpty()) {
       add(Concern(t("Recordings of {camera} cannot be saved.", "camera" to name), Route.Setting(SettingsPage.Storage), camera.id))
     }
@@ -178,7 +181,7 @@ fun MonitoringSheet(onClose: () -> Unit) {
         val (tone, words) = health(camera, status)
         val seen = status.camera(camera.id)?.seen?.takeIf { tone != Tone.Good }
         val last = seen?.let { t("Last picture {time}", "time" to ago(it)) }
-        Line(camera.name, last, onClick = { go(Route.OneCamera(camera.id)) }) {
+        Line(camera.name, last, onClick = { go(Route.Barn(View.Camera(camera.id))) }) {
           Text(words, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
           Dot(tone)
         }
@@ -189,6 +192,7 @@ fun MonitoringSheet(onClose: () -> Unit) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
       Quiet(t("Watching continues when you close the app, and after the computer restarts."))
+      if (snapshot.cameras.isNotEmpty()) QuietButton(t("The last days"), { go(Route.Days) }, icon = Icons.Time)
       QuietButton(t("Events (log)"), { go(Route.Setting(SettingsPage.Log)) }, icon = Icons.Log)
     }
   }

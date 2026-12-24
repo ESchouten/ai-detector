@@ -21,6 +21,7 @@ import com.eschouten.aidetector.api.Exit
 import com.eschouten.aidetector.api.FoundAgrigate
 import com.eschouten.aidetector.api.Kind
 import com.eschouten.aidetector.api.Place
+import com.eschouten.aidetector.api.Snapshot
 import com.eschouten.aidetector.app.Session
 import com.eschouten.aidetector.texts.ago
 import com.eschouten.aidetector.texts.kind
@@ -40,6 +41,7 @@ import com.eschouten.aidetector.ui.Loaded
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.MainButton
 import com.eschouten.aidetector.ui.Over
+import com.eschouten.aidetector.ui.Page
 import com.eschouten.aidetector.ui.ProblemNote
 import com.eschouten.aidetector.ui.Quiet
 import com.eschouten.aidetector.ui.QuietButton
@@ -49,6 +51,15 @@ import com.eschouten.aidetector.ui.Tone
 import com.eschouten.aidetector.ui.loaded
 import com.eschouten.aidetector.ui.rememberWork
 import kotlin.time.Duration.Companion.seconds
+
+/** The kind that Agrigate can name. */
+val Snapshot.agrigated: Kind? get() = kinds.find { it.agrigate && it.recognition != null }
+
+@Composable
+fun AgrigatePage() {
+  val kind = LocalSession.current.snapshot.agrigated ?: return
+  Page("Agrigate") { IdentityProviders(kind) }
+}
 
 /** Who knows where individuals are, so that nobody has to name them by hand. Agrigate is the one
  *  there is, and is looked for on the network as long as none is connected. */
@@ -207,7 +218,7 @@ private fun PlaceSheet(place: Place, kind: Kind, onClose: () -> Unit) {
 
 @Composable
 private fun ExitPicture(place: Place, camera: Camera, exit: Exit, change: (suspend Session.() -> Changed) -> Unit) {
-  LivePicture(camera, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium), large = true) {
+  LivePicture(camera, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium), whole = true, marks = false) {
     PlaceOnPicture(exit.at) { at -> change { api.mark(place.name, camera.id, at) } }
   }
   Quiet(if (exit.at == null) t("The exit is found automatically, from who is seen after they left. Or tap where they come out.") else t("Tap another place if this is not right."))

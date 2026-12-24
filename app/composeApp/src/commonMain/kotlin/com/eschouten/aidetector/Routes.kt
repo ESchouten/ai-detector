@@ -24,31 +24,46 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /** A page, and what it is about. */
 sealed interface Route {
-  /** One that can be gone to from anywhere. */
-  sealed interface Main : Route
+  /** One of the three parts of the app, which stand beside each other where there is room. Any other
+   *  page lies over them. */
+  sealed interface Part : Route
 
-  /** Chosen from the list of a main page, beside which it stands where there is room. */
-  sealed interface Detail : Route
+  /** What asks for a person. */
+  data object Today : Part
 
-  data object Live : Main
+  /** What the cameras show and recorded; at first the first camera. */
+  data class Barn(val view: View? = null) : Part
+
+  /** Somebody with a name. */
+  data class One(val kind: String, val name: String) : Part
+
+  data object Search : Route
+  data class Recordings(val filter: Filter = Filter()) : Route
 
   /** When every camera was watched. */
   data object Days : Route
-  data class OneCamera(val camera: String) : Route
-  data class Recordings(val filter: Filter = Filter()) : Main
-  data class OneRecording(val id: String) : Detail
-  data class Individuals(val kind: String) : Main
-  data class OneIndividual(val kind: String, val name: String) : Detail
-  data object Settings : Main
-  data class Setting(val page: SettingsPage) : Detail
+  data object Settings : Route
+  data class Setting(val page: SettingsPage) : Route
 
   /** One of a list on a page of settings, or a new one. */
-  data class Edit(val what: Editable, val id: String? = null) : Detail
+  data class Edit(val what: Editable, val id: String? = null) : Route
   data class Setup(val step: SetupStep) : Route
 }
 
+/** What there is to see of the barn. */
+sealed interface View {
+  /** A camera as it is now. */
+  data class Camera(val id: String) : View
+
+  /** The floor from above, as it is now. */
+  data object Plan : View
+
+  /** Something that was recorded. */
+  data class Moment(val recording: String) : View
+}
+
 enum class SettingsPage {
-  Cameras, Detectors, Alerts, Ai, Recognising, Devices, Storage, Backup, Language, Heartbeat, Log, Text, Computer, About
+  Alerts, Agrigate, Devices, Recognising, Ai, Language, Computer, Storage, Backup, Heartbeat, About, Cameras, Detectors, Log, Text
 }
 
 /** Something that is changed on a page of its own, and the page that it is listed on. */
@@ -66,16 +81,20 @@ private fun part(text: String) = text.encodeURLPathPart()
 
 /** Where a page is, for the address of a browser and to find it again later. */
 fun Route.address(): String = when (this) {
-  Route.Live -> "live"
+  Route.Today -> "today"
+  is Route.Barn -> when (view) {
+    null -> "live"
+    is View.Camera -> "camera/${part(view.id)}"
+    View.Plan -> "plan"
+    is View.Moment -> "recording/${view.recording.split('/').joinToString("/", transform = ::part)}"
+  }
+  is Route.One -> "one/${part(kind)}/${part(name)}"
+  Route.Search -> "search"
   Route.Days -> "days"
-  is Route.OneCamera -> "camera/${part(camera)}"
   is Route.Recordings -> {
     val asked = Parameters.build { filter.asked().forEach { (name, value) -> append(name, value) } }.formUrlEncode()
     if (asked.isEmpty()) "recordings" else "recordings?$asked"
   }
-  is Route.OneRecording -> "recording/${id.split('/').joinToString("/", transform = ::part)}"
-  is Route.Individuals -> "names/${part(kind)}"
-  is Route.OneIndividual -> "names/${part(kind)}/${part(name)}"
   Route.Settings -> "settings"
   is Route.Setting -> "settings/${page.name.lowercase()}"
   is Route.Edit -> "edit/${what.name.lowercase()}" + (id?.let { "/${part(it)}" } ?: "")
@@ -87,15 +106,18 @@ fun routeAt(address: String): Route? {
   val parts = address.substringBefore('?').split('/').map { it.decodeURLPart() }
   val second = parts.getOrNull(1)
   return when (parts[0]) {
-    "live" -> Route.Live
+    "today" -> Route.Today
+    "live" -> Route.Barn()
+    "camera" -> second?.let { Route.Barn(View.Camera(it)) }
+    "plan" -> Route.Barn(View.Plan)
+    "recording" -> second?.let { Route.Barn(View.Moment(parts.drop(1).joinToString("/"))) }
+    "one" -> parts.getOrNull(2)?.let { Route.One(parts[1], it) }
+    "search" -> Route.Search
     "days" -> Route.Days
-    "camera" -> second?.let(Route::OneCamera)
     "recordings" -> {
       val asked = parseQueryString(address.substringAfter('?', "")).entries().associate { it.key to JsonPrimitive(it.value.first()) }
       runCatching { Route.Recordings(json.decodeFromJsonElement(Filter.serializer(), JsonObject(asked))) }.getOrNull()
     }
-    "recording" -> Route.OneRecording(parts.drop(1).joinToString("/"))
-    "names" -> second?.let { kind -> parts.getOrNull(2)?.let { Route.OneIndividual(kind, it) } ?: Route.Individuals(kind) }
     "settings" -> if (second == null) Route.Settings else named<SettingsPage>(second)?.let(Route::Setting)
     "edit" -> named<Editable>(second)?.let { Route.Edit(it, parts.getOrNull(2)) }
     "setup" -> named<SetupStep>(second)?.let(Route::Setup)
@@ -105,17 +127,15 @@ fun routeAt(address: String): Route? {
 
 /** The page with those that one comes by to it, for an address that somebody typed. */
 fun wayTo(route: Route): List<Route> = when (route) {
-  Route.Live, is Route.Setup -> listOf(route)
-  is Route.OneRecording -> wayTo(Route.Recordings()) + route
-  is Route.OneIndividual -> wayTo(Route.Individuals(route.kind)) + route
+  Route.Today, is Route.Setup -> listOf(route)
   is Route.Setting -> wayTo(Route.Settings) + route
   is Route.Edit -> wayTo(Route.Setting(route.what.page)) + route
-  else -> listOf(Route.Live, route)
+  else -> listOf(Route.Today, route)
 }
 
 private inline fun <reified T : Enum<T>> named(name: String?) = enumValues<T>().find { it.name.equals(name, ignoreCase = true) }
 
-/** The pages that are open, each over the one before it. */
+/** The pages that are open, each over the one before it. The first is what asks for a person. */
 @Stable
 class Pages(val open: SnapshotStateList<Route>) {
   val current get() = open.last()
@@ -138,26 +158,23 @@ class Pages(val open: SnapshotStateList<Route>) {
     }
   }
 
-  /** Opens a page over this one. What was chosen from a list takes the place of what was before. */
+  /** Opens a page over this one. Each of the parts is there once, so going from one to the other and
+   *  back does not pile them up. A search ends with what was found. */
   fun go(route: Route) = leave {
-    val same = current is Route.Detail && current::class == route::class && route !is Route.Edit
-    if (same) open[open.lastIndex] = route else if (route != current) open += route
-  }
-
-  /** Goes to one of the main pages, from which back leads to the first. */
-  fun start(route: Route) = leave {
-    val first = open.first()
-    open.clear()
-    open += if (first is Route.Setup) Route.Live else first
-    if (route != open.first()) open += route
-  }
-
-  /** Shows another page instead of this one, and of what was chosen from its list. */
-  fun replace(route: Route) = leave {
-    val at = open.indexOfLast { it::class == route::class }
-    if (at >= 0) open.removeRange(at, open.size)
+    if (route == current) return@leave
+    if (route is Route.Part) open.removeAll { it::class == route::class || it == Route.Search }
     open += route
   }
+
+  /** Goes to one of the parts from which back leads to the first. */
+  fun start(route: Route.Part) = leave {
+    open.clear()
+    open += Route.Today
+    if (route != Route.Today) open += route
+  }
+
+  /** Shows another page of the same sort instead of this one. */
+  fun replace(route: Route) = leave { open[open.lastIndex] = route }
 
   fun back() = leave { if (open.size > 1) open.removeAt(open.lastIndex) }
 
@@ -166,13 +183,6 @@ class Pages(val open: SnapshotStateList<Route>) {
     unsaved = false
     back()
   }
-
-  /** The page that this one was opened over. */
-  fun under(route: Route): Route? = open.getOrNull(open.lastIndexOf(route) - 1)
-
-  /** It was chosen from a list that is still under it. */
-  fun hasList(route: Route): Boolean =
-    route is Route.Detail && open.take(open.lastIndexOf(route)).lastOrNull { it !is Route.Detail }.let { it is Route.Main && it != Route.Live }
 
   /** Begins anew. */
   fun reset(route: Route) {
@@ -188,7 +198,7 @@ private val saver = listSaver<Pages, String>(
 )
 
 @Composable
-fun rememberPages(): Pages = rememberSaveable(saver = saver) { Pages(mutableStateListOf(Route.Live)) }
+fun rememberPages(): Pages = rememberSaveable(saver = saver) { Pages(mutableStateListOf(Route.Today)) }
 
 val LocalPages = staticCompositionLocalOf<Pages> { error("No pages") }
 

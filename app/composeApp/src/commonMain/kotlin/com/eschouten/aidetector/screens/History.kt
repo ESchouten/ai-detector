@@ -37,6 +37,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.eschouten.aidetector.LocalPages
 import com.eschouten.aidetector.Route
+import com.eschouten.aidetector.View
 import com.eschouten.aidetector.api.CameraHistory
 import com.eschouten.aidetector.api.History
 import com.eschouten.aidetector.api.Stage
@@ -97,17 +98,9 @@ fun DaysPage() {
   }
 }
 
-/** Of one camera, on its own page. */
+/** The last day of one camera. */
 @Composable
-fun LastDays(camera: String) {
-  var hours by rememberSaveable { mutableStateOf(DAY) }
-  Card {
-    Column(Modifier.padding(Space.l), Arrangement.spacedBy(Space.m)) {
-      history(hours).Show { history -> Column { Line(t("The last days"), history, camera, hours) } }
-      OneOf(periods(), hours, { hours = it }, Modifier.fillMaxWidth())
-    }
-  }
-}
+fun LastDay(camera: String) = history(DAY).Show { history -> Column { Line(t("The last 24 hours"), history, camera, DAY) } }
 
 private fun watched(history: CameraHistory): Duration =
   history.watched.filter { it.state == Stretch.State.Watched }.fold(Duration.ZERO) { sum, it -> sum + (it.until - it.since) }
@@ -135,7 +128,7 @@ private fun Line(title: String, history: History, camera: String, hours: Int) {
       detectTapGestures { at ->
         its.recordings.minByOrNull { abs(place(it.at) * size.width - at.x) }
           ?.takeIf { abs(place(it.at) * size.width - at.x) < 16.dp.toPx() }
-          ?.let { pages.go(Route.OneRecording(it.recording)) }
+          ?.let { pages.go(Route.Barn(View.Moment(it.recording))) }
       }
     },
   ) {
@@ -176,12 +169,12 @@ private fun DrawScope.drawStriped(color: Color, left: Float, wide: Float, high: 
   }
 }
 
-/** Every ten minutes of an hour, three hours of a day, and midnight in a week. */
+/** Every ten minutes of an hour, three or six hours of a day, and midnight in a week. */
 private fun DrawScope.drawTimes(history: History, hours: Int, high: Float, measurer: TextMeasurer, style: TextStyle, place: (Instant) -> Float) {
   val zone = TimeZone.currentSystemDefault()
   val step = when (hours) {
     HOUR -> 10.minutes
-    DAY -> 3.hours
+    DAY -> if (size.width < 480.dp.toPx()) 6.hours else 3.hours
     else -> 24.hours
   }
   var at = LocalDateTime(history.since.here().date, LocalTime(0, 0)).toInstant(zone)

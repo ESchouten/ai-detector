@@ -31,7 +31,6 @@ import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.Line
 import com.eschouten.aidetector.ui.LocalLook
 import com.eschouten.aidetector.ui.LocalPlatform
-import com.eschouten.aidetector.ui.LocalRoom
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.Look
 import com.eschouten.aidetector.ui.MainButton
@@ -55,6 +54,7 @@ fun SettingPage(page: SettingsPage) = when (page) {
   SettingsPage.Detectors -> DetectorsPage()
   SettingsPage.Recognising -> RecognisingPage()
   SettingsPage.Alerts -> AlertsPage()
+  SettingsPage.Agrigate -> AgrigatePage()
   SettingsPage.Ai -> AiPage()
   SettingsPage.Devices -> DevicesPage()
   SettingsPage.Storage -> StoragePage()
@@ -84,14 +84,15 @@ val SettingsPage.title: String
     SettingsPage.Cameras -> t("Cameras")
     SettingsPage.Detectors -> t("What to look for")
     SettingsPage.Recognising -> t("Recognise {many}", "many" to (LocalSession.current.snapshot.recognisable.singleOrNull()?.many ?: t("individuals")))
-    SettingsPage.Alerts -> t("Alerts")
+    SettingsPage.Alerts -> t("Who gets the alerts")
+    SettingsPage.Agrigate -> "Agrigate"
     SettingsPage.Ai -> t("Check by an AI")
     SettingsPage.Devices -> t("Phones and computers")
     SettingsPage.Storage -> t("Storage")
     SettingsPage.Backup -> t("Backup")
     SettingsPage.Language -> t("Language and appearance")
     SettingsPage.Heartbeat -> t("Warning when it stops")
-    SettingsPage.Computer -> t("This computer")
+    SettingsPage.Computer -> t("Updates and starting up")
     SettingsPage.Log -> t("Log and diagnostics")
     SettingsPage.Text -> t("Settings as text")
     SettingsPage.About -> t("About AI Detector")
@@ -103,6 +104,7 @@ private val SettingsPage.icon: ImageVector
     SettingsPage.Detectors -> Icons.Detector
     SettingsPage.Recognising -> Icons.Names
     SettingsPage.Alerts -> Icons.Alerts
+    SettingsPage.Agrigate -> Icons.Agrigate
     SettingsPage.Ai -> Icons.Ai
     SettingsPage.Devices -> Icons.Devices
     SettingsPage.Storage -> Icons.Storage
@@ -129,6 +131,7 @@ private fun SettingsPage.now(): String? {
       if (snapshot.kinds.none { it.recognition != null }) t("Off") else counted(cameras, "On {count} camera", "On {count} cameras")
     }
     SettingsPage.Alerts -> all(snapshot.recipients.map { it.name } + listOfNotNull(snapshot.alarm?.let { t("Phone alarm") }), t("Nobody gets an alert"))
+    SettingsPage.Agrigate -> snapshot.agrigate?.let { hostOf(it.url) } ?: t("Not connected")
     SettingsPage.Ai -> all(snapshot.connections.map { it.name ?: it.model.first() }, t("Off"))
     SettingsPage.Storage -> loaded("storage", session.revisions?.recordings) { session.api.storage() }.value?.let { t("{size} free", "size" to bytes(it.free)) }
     SettingsPage.Language -> LANGUAGES[snapshot.language]
@@ -142,37 +145,23 @@ fun SettingsList() {
   val pages = LocalPages.current
   val snapshot = LocalSession.current.snapshot
   val computer = LocalPlatform.current.computer
-  val open = pages.open.filterIsInstance<Route.Setting>().lastOrNull()?.page
-    ?: SettingsPage.entries.first().takeIf { LocalRoom.current.both }
   @Composable
-  fun Pages(title: String, vararg shown: SettingsPage) = Group(title) {
-    shown.forEach { page ->
-      Line(page.title, page.now(), page.icon, chosen = page == open, onClick = { pages.replace(Route.Setting(page)) })
-    }
+  fun Pages(title: String?, vararg shown: SettingsPage?) = Group(title) {
+    shown.filterNotNull().forEach { page -> Line(page.title, page.now(), page.icon, onClick = { pages.go(Route.Setting(page)) }) }
   }
   Page(t("Settings")) {
     Pages(
-      t("Watching"),
-      *listOfNotNull(
-        SettingsPage.Cameras,
-        SettingsPage.Detectors,
-        SettingsPage.Recognising.takeIf { snapshot.recognisable.isNotEmpty() },
-        SettingsPage.Alerts,
-        SettingsPage.Ai,
-      ).toTypedArray(),
+      null,
+      SettingsPage.Alerts,
+      SettingsPage.Agrigate.takeIf { snapshot.agrigated != null },
+      SettingsPage.Devices,
+      SettingsPage.Recognising.takeIf { snapshot.recognisable.isNotEmpty() },
+      SettingsPage.Ai,
+      SettingsPage.Language,
     )
-    Pages(
-      t("Installation"),
-      *listOfNotNull(
-        SettingsPage.Devices,
-        SettingsPage.Computer.takeIf { computer != null },
-        SettingsPage.Language,
-        SettingsPage.Storage,
-        SettingsPage.Backup,
-        SettingsPage.Heartbeat,
-      ).toTypedArray(),
-    )
-    Pages(t("Help"), SettingsPage.Log, SettingsPage.Text, SettingsPage.About)
+    Pages(t("This computer"), SettingsPage.Computer.takeIf { computer != null }, SettingsPage.Storage, SettingsPage.Backup, SettingsPage.Heartbeat, SettingsPage.About)
+    Pages(t("More"), SettingsPage.Cameras, SettingsPage.Detectors, SettingsPage.Log, SettingsPage.Text)
+    Quiet(t("What a camera looks for is set at that camera."))
   }
 }
 

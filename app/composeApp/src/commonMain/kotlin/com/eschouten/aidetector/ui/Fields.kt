@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -44,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -110,21 +108,6 @@ fun Field(
     textObfuscationMode = if (shown) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = action),
     onKeyboardAction = done, shape = MaterialTheme.shapes.medium,
-  )
-}
-
-/** Looks for what is typed, while it is typed. */
-@Composable
-fun SearchField(hint: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, numbers: Boolean = false) {
-  val focus = LocalFocusManager.current
-  OutlinedTextField(
-    typed(value, onChange), modifier, placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-    leadingIcon = { Glyph(Icons.Search) },
-    trailingIcon = if (value.isEmpty()) null else { { IconAction(Icons.Close, t("Clear"), { onChange("") }) } },
-    keyboardOptions = KeyboardOptions(
-      autoCorrectEnabled = false, keyboardType = if (numbers) KeyboardType.Number else KeyboardType.Text, imeAction = ImeAction.Search,
-    ),
-    onKeyboardAction = { focus.clearFocus() }, lineLimits = TextFieldLineLimits.SingleLine, shape = CircleShape,
   )
 }
 

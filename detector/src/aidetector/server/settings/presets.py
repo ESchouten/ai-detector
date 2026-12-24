@@ -202,6 +202,8 @@ class KindWords(FileModel):
     a: str
     """One of them, as what is chosen or tapped: a cow."""
     many: str
+    place: str | None = None
+    """Where they are, as the title of that part of the app: the barn."""
     tasks: dict[str, str] = {}
     """What the detector presets that setup offers detect, by preset."""
     now: dict[str, str] = {}

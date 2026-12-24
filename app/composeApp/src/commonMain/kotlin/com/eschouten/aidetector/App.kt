@@ -22,25 +22,18 @@ import coil3.compose.LocalPlatformContext
 import com.eschouten.aidetector.api.Api
 import com.eschouten.aidetector.api.Server
 import com.eschouten.aidetector.app.Session
-import com.eschouten.aidetector.screens.CameraPage
 import com.eschouten.aidetector.screens.ConnectPage
 import com.eschouten.aidetector.screens.DaysPage
 import com.eschouten.aidetector.screens.EditPage
-import com.eschouten.aidetector.screens.IndividualPage
-import com.eschouten.aidetector.screens.IndividualsPage
-import com.eschouten.aidetector.screens.LivePage
-import com.eschouten.aidetector.screens.RecordingPage
 import com.eschouten.aidetector.screens.RecordingsPage
 import com.eschouten.aidetector.screens.RecoveryPage
+import com.eschouten.aidetector.screens.SearchPage
 import com.eschouten.aidetector.screens.SettingPage
 import com.eschouten.aidetector.screens.SettingsList
 import com.eschouten.aidetector.screens.SetupPage
 import com.eschouten.aidetector.screens.UnreachablePage
 import com.eschouten.aidetector.texts.speak
 import com.eschouten.aidetector.texts.spoken
-import com.eschouten.aidetector.texts.t
-import com.eschouten.aidetector.ui.Empty
-import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.LocalImages
 import com.eschouten.aidetector.ui.LocalLook
 import com.eschouten.aidetector.ui.LocalPlatform
@@ -111,34 +104,27 @@ private fun AppAt(server: Server, code: String, onServer: ((Server?) -> Unit)?) 
       is Session.State.Damaged -> RecoveryPage(state.problem)
       Session.State.Open -> {
         val language = session.snapshot.language
+        var begun by remember { mutableStateOf(false) }
         LaunchedEffect(language) { speak(language) }
-        LaunchedEffect(Unit) { if (session.snapshot.cameras.isEmpty()) pages.reset(Route.Setup(SetupStep.Cameras)) }
-        Shell(pages)
+        LaunchedEffect(Unit) {
+          if (session.snapshot.cameras.isEmpty()) pages.reset(Route.Setup(SetupStep.Cameras))
+          begun = true
+        }
+        if (begun) Shell(pages)
       }
     }
   }
 }
 
+/** A page that lies over the parts. */
 @Composable
-internal fun Show(route: Route, onMonitoring: () -> Unit) = when (route) {
-  Route.Live -> LivePage(onMonitoring)
-  Route.Days -> DaysPage()
-  is Route.OneCamera -> CameraPage(route.camera)
+internal fun Show(route: Route) = when (route) {
+  is Route.Part -> {}
+  Route.Search -> SearchPage()
   is Route.Recordings -> RecordingsPage(route.filter)
-  is Route.OneRecording -> RecordingPage(route.id)
-  is Route.Individuals -> IndividualsPage(route.kind)
-  is Route.OneIndividual -> IndividualPage(route.kind, route.name)
+  Route.Days -> DaysPage()
   Route.Settings -> SettingsList()
   is Route.Setting -> SettingPage(route.page)
   is Route.Edit -> EditPage(route.what, route.id)
   is Route.Setup -> SetupPage(route.step)
-}
-
-/** What stands beside a list while nothing in it is chosen. */
-@Composable
-internal fun Unchosen(list: Route.Main) = when (list) {
-  is Route.Recordings -> Empty(Icons.Recordings, t("Choose a recording"), t("Its clip and pictures show here."))
-  is Route.Individuals -> Empty(Icons.Names, t("Choose {a}", "a" to LocalSession.current.snapshot.kind(list.kind)?.a.orEmpty()), t("What is known shows here."))
-  Route.Settings -> SettingPage(SettingsPage.entries.first())
-  Route.Live -> {}
 }

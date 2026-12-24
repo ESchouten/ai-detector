@@ -36,7 +36,7 @@ fun OutlinedPicture(url: String, outline: List<Point>, description: String?, mod
         close()
       }
       drawPath(around, Color.Black.copy(alpha = 0.6f), style = Stroke(4.dp.toPx(), join = StrokeJoin.Round))
-      drawPath(around, OnPicture.guess, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
+      drawPath(around, Fixed.yellow, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
     }
   }
 }

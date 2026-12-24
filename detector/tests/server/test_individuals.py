@@ -281,46 +281,29 @@ def test_the_overview_tells_who_is_where_now_and_who_was_seen_where_last(cows):
     seen = {
         "threshold": 0.24,
         "cameras": {
-            "barn": {"updated": "2026-12-06T09:30:00", "names": ["15"], "unnamed": 2},
-            "yard": {"updated": "2026-12-06T09:00:00", "names": ["15"], "unnamed": 0},
+            "barn": {
+                "updated": "2026-12-06T09:30:00",
+                "names": ["15", "9"],
+                "unnamed": 2,
+            },
+            "yard": {"updated": "2026-12-06T09:00:00", "names": ["7"], "unnamed": 0},
         },
-        "last": {"15": {"camera": "barn", "seen": "2026-12-06T09:30:00"}},
+        "last": {
+            "7": {"camera": "yard", "seen": "2026-12-06T09:00:00"},
+            "9": {"camera": "barn", "seen": "2026-12-06T09:30:00"},
+            "15": {"camera": "barn", "seen": "2026-12-06T09:30:00"},
+        },
     }
     (cows.directory / "seen.json").write_text(json.dumps(seen))
     overview = cows.overview(datetime(2026, 12, 6, 9, 31).astimezone())
     assert [camera.model_dump() for camera in overview.cameras] == [
-        {"camera": "barn", "names": ["15"], "unnamed": 2}
+        {"camera": "barn", "names": ["15", "9"], "unnamed": 2}
     ]
-    [one] = overview.individuals
-    assert (one.last.camera, one.last.at.hour) == ("barn", 9)
+    # Somebody can have a name and be there before there is a picture.
+    there, one = overview.individuals
+    assert (there.name, there.sightings, there.last.camera) == ("9", [], "barn")
+    assert (one.name, len(one.sightings), one.last.at.hour) == ("15", 1, 9)
     assert overview.only_suggested is None
-
-
-def test_everyone_with_a_name_can_be_looked_for_also_without_pictures(cows):
-    assert cows.everyone() == []
-    for digit, wanted in [("1", "15"), ("2", "9"), ("3", "Bella")]:
-        sighting(cows, id(digit), "2026-12-06T08:00:00")
-        name(cows, digit, wanted)
-    now = datetime.now().isoformat()
-    seen = {
-        "cameras": {
-            "barn": {"updated": now, "names": ["15", "412"]},
-            "yard": {"updated": "2026-12-06T09:00:00", "names": ["233"]},
-        },
-        "last": {
-            "9": {"camera": "yard", "seen": "2026-12-06T09:00:00"},
-            "15": {"camera": "barn", "seen": now},
-            "233": {"camera": "yard", "seen": "2026-12-06T09:00:00"},
-            "412": {"camera": "barn", "seen": now},
-        },
-    }
-    (cows.directory / "seen.json").write_text(json.dumps(seen))
-    assert [(o.name, o.last and o.last.camera) for o in cows.everyone()] == [
-        ("9", "yard"),
-        ("15", "barn"),
-        ("412", "barn"),
-        ("Bella", None),
-    ]
 
 
 def test_names_are_only_suggested_until_there_are_pictures_enough(cows):

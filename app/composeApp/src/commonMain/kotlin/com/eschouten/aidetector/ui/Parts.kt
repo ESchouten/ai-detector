@@ -1,7 +1,6 @@
 // What pages are made of.
 package com.eschouten.aidetector.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -26,10 +26,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,7 +47,10 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.eschouten.aidetector.api.Problem
@@ -54,14 +59,18 @@ import io.github.alexzhirkevich.qrose.rememberQrCodePainter
 
 // ---- groups and lines -------------------------------------------------------------------
 
+/** Something apart from the rest of the page. */
 @Composable
 fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-  val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-  val color = MaterialTheme.colorScheme.surfaceContainerLow
+  val color = MaterialTheme.colorScheme.surfaceContainerHigh
   val shape = MaterialTheme.shapes.large
-  if (onClick == null) Surface(modifier, shape, color, border = border) { Column(content = content) }
-  else Surface(onClick, modifier, shape = shape, color = color, border = border) { Column(content = content) }
+  if (onClick == null) Surface(modifier, shape, color) { Column(content = content) }
+  else Surface(onClick, modifier, shape = shape, color = color) { Column(content = content) }
 }
+
+/** What is in a card, as far from its edge as it looks well. */
+@Composable
+fun Inside(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(Space.l), Arrangement.spacedBy(Space.m), content = content)
 
 /** A part of a page, under a title of its own. */
 @Composable
@@ -91,11 +100,8 @@ fun Group(
   action: @Composable RowScope.() -> Unit = {},
   content: @Composable ColumnScope.() -> Unit,
 ) = Section(title, about, modifier, action) {
-  // The colour of the borders shows between the lines.
-  val border = MaterialTheme.colorScheme.outlineVariant
-  Surface(shape = MaterialTheme.shapes.large, color = border, border = BorderStroke(1.dp, border)) {
-    Column(verticalArrangement = Arrangement.spacedBy(1.dp), content = content)
-  }
+  // The colour behind the lines shows above each of them.
+  Column(Modifier.background(MaterialTheme.colorScheme.outlineVariant).padding(top = 1.dp), Arrangement.spacedBy(1.dp), content = content)
 }
 
 /** One line of a group: what it is, what there is to say of it, and what can be done. */
@@ -105,31 +111,27 @@ fun Line(
   detail: String? = null,
   icon: ImageVector? = null,
   tone: Tone? = null,
-  chosen: Boolean = false,
   onClick: (() -> Unit)? = null,
   trailing: @Composable RowScope.() -> Unit = { if (onClick != null) Glyph(Icons.Next) },
+) = Row(
+  Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+    .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    .heightIn(min = 64.dp).padding(vertical = Space.m),
+  horizontalArrangement = Arrangement.spacedBy(Space.l),
+  verticalAlignment = Alignment.CenterVertically,
 ) {
-  val color = if (chosen) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
-  Row(
-    Modifier.fillMaxWidth().background(color)
-      .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-      .heightIn(min = 60.dp).padding(horizontal = Space.l, vertical = Space.m),
-    horizontalArrangement = Arrangement.spacedBy(Space.m),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    if (icon != null) Glyph(icon, tone)
-    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-      Text(title, style = MaterialTheme.typography.labelLarge)
-      if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = (tone ?: Tone.Quiet).shade.ink)
-    }
-    trailing()
+  if (icon != null) Glyph(icon, tone)
+  Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+    Text(title, style = MaterialTheme.typography.labelLarge)
+    if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = (tone ?: Tone.Quiet).shade.ink)
   }
+  trailing()
 }
 
 /** Anything else in a group. */
 @Composable
 fun Block(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(
-  modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(Space.l),
+  modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(vertical = Space.l),
   Arrangement.spacedBy(Space.m),
   content = content,
 )
@@ -137,7 +139,7 @@ fun Block(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
 /** One of the things to do, in their order. */
 @Composable
 fun Step(number: Int, title: String, content: @Composable ColumnScope.() -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-  Box(Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) {
+  Box(Modifier.size(30.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) {
     Text("$number", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelMedium)
   }
   Column(Modifier.weight(1f).padding(top = Space.xs), Arrangement.spacedBy(Space.s)) {
@@ -155,10 +157,16 @@ fun ScanCode(text: String, description: String, modifier: Modifier = Modifier) =
 
 /** Small things to tap, beside and close under each other. */
 @Composable
-fun Chips(modifier: Modifier = Modifier, content: @Composable FlowRowScope.() -> Unit) =
+fun Chips(content: @Composable FlowRowScope.() -> Unit) =
   CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {
-    FlowRow(modifier, Arrangement.spacedBy(Space.s), itemVerticalAlignment = Alignment.CenterVertically, content = content)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), itemVerticalAlignment = Alignment.CenterVertically, content = content)
   }
+
+/** What can be on or off, beside and under each other. */
+@Composable
+fun Toggles(content: @Composable FlowRowScope.() -> Unit) = FlowRow(
+  horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s), content = content,
+)
 
 // ---- words and signs --------------------------------------------------------------------
 
@@ -258,6 +266,9 @@ fun Waiting(text: String? = null, modifier: Modifier = Modifier) = Column(
 
 // ---- buttons ----------------------------------------------------------------------------
 
+private val high = Modifier.heightIn(min = 54.dp)
+private val inside = PaddingValues(horizontal = 20.dp, vertical = Space.m)
+
 /** What a person most likely wants to do here; there is one of these on a page. */
 @Composable
 fun MainButton(
@@ -267,7 +278,7 @@ fun MainButton(
   icon: ImageVector? = null,
   busy: Boolean = false,
   enabled: Boolean = true,
-) = Button(onClick, modifier.heightIn(min = 44.dp), enabled = enabled && !busy) { Label(text, icon, busy) }
+) = Button(onClick, modifier.then(high), enabled && !busy, MaterialTheme.shapes.medium, contentPadding = inside) { Label(text, icon, busy) }
 
 @Composable
 fun SideButton(
@@ -280,10 +291,12 @@ fun SideButton(
   tone: Tone? = null,
 ) = FilledTonalButton(
   onClick,
-  modifier.heightIn(min = 44.dp),
-  enabled = enabled && !busy,
-  colors = if (tone == null) ButtonDefaults.filledTonalButtonColors()
+  modifier.then(high),
+  enabled && !busy,
+  MaterialTheme.shapes.medium,
+  if (tone == null) ButtonDefaults.filledTonalButtonColors()
   else ButtonDefaults.filledTonalButtonColors(tone.shade.soft, tone.shade.ink),
+  contentPadding = inside,
 ) { Label(text, icon, busy) }
 
 @Composable
@@ -298,16 +311,33 @@ fun QuietButton(
 ) = TextButton(
   onClick,
   modifier,
-  enabled = enabled && !busy,
-  colors = if (tone == null) ButtonDefaults.textButtonColors() else ButtonDefaults.textButtonColors(contentColor = tone.shade.ink),
-) { Label(text, icon, busy) }
+  enabled && !busy,
+  MaterialTheme.shapes.extraSmall,
+  ButtonDefaults.textButtonColors(contentColor = tone?.shade?.ink ?: MaterialTheme.colorScheme.onSurface),
+  contentPadding = PaddingValues(horizontal = Space.xs, vertical = Space.s),
+) { Label(text, icon, busy, MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)) }
 
 @Composable
-private fun Label(text: String, icon: ImageVector?, busy: Boolean) {
+private fun Label(text: String, icon: ImageVector?, busy: Boolean, style: TextStyle = LocalTextStyle.current) {
   if (busy) CircularProgressIndicator(Modifier.size(18.dp), LocalContentColor.current, strokeWidth = 2.dp)
-  else if (icon != null) Icon(icon, null, Modifier.size(20.dp))
+  else if (icon != null) Icon(icon, null, Modifier.size(22.dp))
   if (busy || icon != null) Spacer(Modifier.width(Space.s))
-  Text(text)
+  Text(text, textAlign = TextAlign.Center, style = style)
+}
+
+/** Something that is on or off, or one of a few, beside the others. */
+@Composable
+fun Toggle(text: String, on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+  val colors = MaterialTheme.colorScheme
+  Surface(
+    on, onChange, modifier.then(high), enabled, MaterialTheme.shapes.medium,
+    if (on) colors.primary else colors.secondaryContainer, if (on) colors.onPrimary else colors.onSecondaryContainer,
+  ) {
+    Row(Modifier.padding(inside), Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
+      if (on) Icon(Icons.Check, null, Modifier.size(20.dp))
+      Text(text, style = MaterialTheme.typography.labelLarge)
+    }
+  }
 }
 
 /** Only an icon, so its words are for a screen reader. */
@@ -315,11 +345,16 @@ private fun Label(text: String, icon: ImageVector?, busy: Boolean) {
 fun IconAction(icon: ImageVector, text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) =
   IconButton(onClick, modifier, enabled) { Icon(icon, text) }
 
+/** The same as a button that one sees. */
+@Composable
+fun SoftIcon(icon: ImageVector, text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) =
+  FilledTonalIconButton(onClick, modifier.size(48.dp), enabled, MaterialTheme.shapes.medium) { Icon(icon, text) }
+
 /** The buttons under a form. */
 @Composable
 fun Buttons(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) = FlowRow(
   modifier.fillMaxWidth(),
-  Arrangement.spacedBy(Space.s),
-  Arrangement.spacedBy(Space.s),
+  Arrangement.spacedBy(10.dp),
+  Arrangement.spacedBy(10.dp),
   itemVerticalAlignment = Alignment.CenterVertically,
 ) { content() }

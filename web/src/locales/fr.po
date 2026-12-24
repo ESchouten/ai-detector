@@ -4393,6 +4393,10 @@ msgstr "Non inséminée"
 msgid "{0} pregnant"
 msgstr "Gestante de {0}"
 
+#: src/routes/(admin)/streams/+page.svelte
+msgid "<0/>Floor plan"
+msgstr "<0/>Plan"
+
 #: src/lib/components/identity-provider.svelte
 msgid "No Agrigate yet? <0>Download it here</0>."
 msgstr "Vous n’avez pas encore Agrigate ? <0>Téléchargez-le ici</0>."

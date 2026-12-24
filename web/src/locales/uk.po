@@ -4410,6 +4410,10 @@ msgstr "Не осіменена"
 msgid "{0} pregnant"
 msgstr "{0} тільності"
 
+#: src/routes/(admin)/streams/+page.svelte
+msgid "<0/>Floor plan"
+msgstr "<0/>План"
+
 #: src/lib/components/identity-provider.svelte
 msgid "No Agrigate yet? <0>Download it here</0>."
 msgstr "Ще немає Agrigate? <0>Завантажте тут</0>."

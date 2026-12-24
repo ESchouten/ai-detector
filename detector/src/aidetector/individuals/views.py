@@ -5,9 +5,10 @@ Individuals of one kind are about as large, so how large one is in a picture
 says how far it is from the camera, and how that changes over the picture says
 how the camera looks at the floor. Where two cameras show the same individual
 says how they hang to each other. And most of what is straight in a barn, such
-as a slat, a rail or a post, runs along one of its walls or upright. The eight
-numbers of each camera are those that fit all of this best, for all cameras
-together.
+as a slat, a rail or a post, runs along one of its walls or upright. What
+repeats evenly on a floor, such as its slats, is as far apart everywhere. The
+eight numbers of each camera are those that fit all of this best, for all
+cameras together.
 
 Points of a picture are measured from its middle, in halves of its width, with
 y down; places on the floor in metres, seen from above, with y down too.
@@ -15,7 +16,7 @@ y down; places on the floor in metres, seen from above, with y down too.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from itertools import count
 
 import numpy as np
@@ -37,10 +38,16 @@ USUAL_SPREAD = np.array([0.2, 0.4, 0.26, 0.26])
 # is much further off counts for less.
 SIZE_SPREAD = 0.3
 PLACE_SPREAD = 0.3
-# How far what runs along a wall or upright is off that, in radians, and how far
-# the picture shows each end of it from where it is.
+# How far what runs along a wall or upright is turned from that as the camera
+# sees it, in radians, and how far the picture shows each end of it from where
+# it is.
 WALL_SPREAD = 0.01
 END_SPREAD = 0.0015
+# How much longer or shorter than elsewhere what repeats evenly is found to be,
+# as a logarithm. Where it repeats is seen better the better it is known how the
+# cameras hang, so both are worked out so many times, in turn.
+EVEN_SPREAD = 0.02
+EVEN_ROUNDS = 3
 # So many places say as much as any larger number: they are of few individuals.
 # So do as many straight things, which are parts of few.
 PLACES_COUNT = 60
@@ -123,13 +130,16 @@ def views(
     places: Mapping[str, Numbers],
     met: Mapping[tuple[str, str], Numbers],
     straight: Mapping[str, Numbers],
+    even: Callable[[str, Numbers], Numbers],
     size: float,
 ) -> dict[str, Numbers]:
     """The numbers of each camera, from rows of where its individuals were and
     how large, rows of where two cameras showed the same one, and rows of where
-    both ends of straight things are in its picture. `met` holds enough of the
-    cameras' pairs to get from each to every other. If anything is straight, the
-    walls run along x and y."""
+    both ends of straight things are in its picture. `even` finds what repeats
+    evenly along x or y on the floor of a camera that hangs like this, as rows
+    of where both ends of so many steps are in its picture. `met` holds enough
+    of the cameras' pairs to get from each to every other. If anything is
+    straight, the walls run along x and y."""
     names = list(places)
     level = MIDDLE * size
 
@@ -168,6 +178,17 @@ def views(
             best,
             turning.T,
         )
+        for _ in range(EVEN_ROUNDS):
+            steps = [even(name, view) for name, view in zip(names, best, strict=True)]
+            if not any(map(len, steps)):
+                break
+            best = _least(
+                lambda now, steps=steps: np.concatenate(
+                    [misfit(now), off_walls(now), _uneven(now, steps)]
+                ),
+                best,
+                turning.T,
+            )
     return dict(zip(names, best, strict=True))
 
 
@@ -180,16 +201,33 @@ def _turned_by(all_views: Numbers, turn: float) -> Numbers:
 
 
 def _off_walls(view: Numbers, straight: Numbers) -> Numbers:
-    """How far straight things are off running along x, along y or upright,
-    whichever is least, from rows of where a camera shows both their ends."""
+    """How far straight things are turned from running along x, along y or
+    upright, whichever is least, from rows of where a camera shows both their
+    ends."""
     ends = _towards(view, straight.reshape(-1, 2, 2))
     ends /= np.linalg.norm(ends, axis=-1, keepdims=True)
-    # Across the plane through the camera and both ends, and as long as they
-    # are apart.
+    middle = ends.sum(1)
+    middle /= np.linalg.norm(middle, axis=1, keepdims=True)
+    # Across the plane through the camera and both ends. What nearly points at
+    # the camera, such as a post right below it, is never far out of any such
+    # plane, so that says less of how it is turned.
     across = np.cross(ends[:, 0], ends[:, 1])
-    length = np.linalg.norm(across, axis=1)
-    spread = np.hypot(length * WALL_SPREAD, END_SPREAD / np.exp(view[FOCAL]))
-    return _counted((np.abs(across).min(1) / spread)[:, None])
+    across /= np.linalg.norm(across, axis=1, keepdims=True)
+    turned_by = np.abs(across) / np.sqrt(np.maximum(1 - middle**2, 1e-6))
+    shown = np.linalg.norm(straight[:, 2:] - straight[:, :2], axis=1)
+    spread = np.hypot(WALL_SPREAD, END_SPREAD / shown)
+    return _counted((turned_by.min(1) / spread)[:, None])
+
+
+def _uneven(all_views: Numbers, steps: Sequence[Numbers]) -> Numbers:
+    """How much longer or shorter than usual the steps are of what repeats
+    evenly on each camera's floor."""
+    lengths = []
+    for view, rows in zip(all_views, steps, strict=True):
+        ends, _ = on_floor(view, rows.reshape(-1, 2, 2), 0.0)
+        lengths.append(np.log(np.linalg.norm(ends[:, 1] - ends[:, 0], axis=1)))
+    length = np.concatenate(lengths)
+    return _counted((length - np.median(length))[:, None] / EVEN_SPREAD)
 
 
 def _counted(off: Numbers) -> Numbers:

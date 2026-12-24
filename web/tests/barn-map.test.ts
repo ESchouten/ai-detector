@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { LiveBox, LiveFrame } from '../src/lib/generated/contract.ts';
-import { Facings, onMap, whereabouts, type BarnMap, type Point } from '../src/lib/barn-map.ts';
+import { apart, onMap, whereabouts, type BarnMap, type Point } from '../src/lib/barn-map.ts';
 
 const degrees = (angle: number) => (angle * Math.PI) / 180;
 const image = { width: 1000, height: 600 };
@@ -67,8 +67,8 @@ test('a named individual that two cameras show is on the map once, between both'
 		frame('right', box(8, 270, 300, '412'))
 	]);
 	assert.deepEqual(
-		shown.map(({ key, name }) => ({ key, name })),
-		[{ key: '412', name: '412' }]
+		shown.map(({ key }) => key),
+		['412']
 	);
 	near(shown[0].at, [4.65, 4], 0.02);
 });
@@ -92,15 +92,31 @@ test('what only a detector that follows nobody draws is not on the map', () => {
 	assert.deepEqual(whereabouts(map, [frame('left', mounting)]), []);
 });
 
-test('an individual faces where it went, turning the short way round', () => {
-	const facings = new Facings();
-	assert.equal(facings.of('412', [5, 5], 1.6), null);
-	assert.equal(facings.of('412', [5.2, 5], 1.6), null);
-	// To the left and a little up, and then to the left and a little down.
-	const first = facings.of('412', [4, 4.9], 1.6)!;
-	assert.ok(first < -3);
-	assert.equal(facings.of('412', [4.1, 4.9], 1.6), first);
-	const second = facings.of('412', [3, 5], 1.6)!;
-	assert.ok(Math.abs(second - first) < 0.3);
-	assert.equal(facings.of('233', [3, 5], 1.6), null);
+test('names of individuals close together are drawn beside each other, as near as they can', () => {
+	const size: Point = [2, 0.5];
+	const drawn = [
+		{ at: [5, 4] as Point, size },
+		{ at: [5.5, 4.2] as Point, size },
+		{ at: [2, 7] as Point, size }
+	];
+	const places = apart(map, drawn);
+	near(places[0], [5, 3.85]);
+	near(places[1], [5.5, 4.35]);
+	assert.deepEqual(places[2], [2, 7]);
+});
+
+test('a name is drawn whole at the side of the map, also when another is pushed there', () => {
+	const size: Point = [2, 0.5];
+	const drawn = [
+		{ at: [9.9, 7.9] as Point, size },
+		{ at: [9.9, 7.8] as Point, size }
+	];
+	const places = apart(map, drawn).sort((a, b) => a[1] - b[1]);
+	near(places[0], [9, 7.25], 0.01);
+	near(places[1], [9, 7.75], 0.01);
+});
+
+test('a crowd that does not fit on the map stays on it', () => {
+	const crowd = Array.from({ length: 40 }, () => ({ at: [5, 4] as Point, size: [4, 2] as Point }));
+	for (const [x, y] of apart(map, crowd)) assert.ok(x >= 2 && x <= 8 && y >= 1 && y <= 7);
 });

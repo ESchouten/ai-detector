@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { Check } from '@lucide/svelte';
-	import type { LiveBox, LiveFrame } from '#lib/generated/contract.ts';
+	import type { LiveBox, LiveFrame, LiveIdentity } from '#lib/generated/contract.ts';
 	import {
 		detectionBoxLabel,
-		identityNames,
+		identityLabel,
 		isIndividual,
 		nameOnLeft,
 		pictureFit
 	} from '#lib/live-boxes.ts';
+	import IdentityPill from './identity-pill.svelte';
 	// The individuals the detector follows, as it draws them on the pictures it sends: a dot on
 	// each, and a line from it to its name once it has one or resembles someone.
 	let {
@@ -52,38 +52,9 @@
 	}
 </script>
 
-{#snippet name(box: LiveBox, names: string[], index: number)}
-	<!-- Recognised or given a name, or only guessed from a likeness. -->
-	{const sure = $derived(box.identity?.name != null)}
-	<span
-		bind:clientWidth={widths[index]}
-		class={[
-			'flex flex-none overflow-hidden rounded-full leading-none font-semibold drop-shadow-md',
-			small ? 'h-5 text-[0.6875rem]' : 'h-7 text-sm',
-			box.identity?.sighting === selected && 'ring-2 ring-white'
-		]}
-	>
-		<span
-			class={[
-				'flex items-center bg-white whitespace-nowrap text-neutral-800',
-				small ? 'px-1.5' : 'px-2.5'
-			]}
-		>
-			{names.join(' / ')}
-		</span>
-		<span
-			class={[
-				'flex items-center justify-center',
-				small ? 'w-5' : 'w-7',
-				sure ? 'bg-blue-600 text-white' : 'bg-amber-400 text-neutral-900'
-			]}
-		>
-			{#if sure}
-				<Check class={small ? 'size-3' : 'size-4'} strokeWidth={3} />
-			{:else}
-				<span class="font-bold">?</span>
-			{/if}
-		</span>
+{#snippet pillOf(identity: LiveIdentity, index: number)}
+	<span class="flex flex-none" bind:clientWidth={widths[index]}>
+		<IdentityPill {identity} {small} selected={identity.sighting === selected} />
 	</span>
 {/snippet}
 
@@ -121,8 +92,7 @@
 	</svg>
 {/if}
 {#each individuals as box, index (index)}
-	{const names = $derived(box.identity ? identityNames(box.identity) : [])}
-	{const sure = $derived(box.identity?.name != null)}
+	{const named = $derived(identityLabel(box.identity) !== null)}
 	{const x = $derived(((box.x1 + box.x2) / 2) * fit.scale)}
 	{const middle = $derived(((box.y1 + box.y2) / 2) * fit.scale)}
 	{const y = $derived(
@@ -139,9 +109,9 @@
 		style:height="{pill}px"
 		title={detectionBoxLabel(box)}
 	>
-		{#if names.length}
+		{#if box.identity && named}
 			<span class="min-w-0 flex-auto"></span>
-			{#if box.identity && onselect}
+			{#if onselect}
 				<!-- While naming, the individual itself is the button people reach by keyboard and
 					its name a bigger target. Otherwise its name is the only button. -->
 				<button
@@ -152,10 +122,10 @@
 					class="pointer-events-auto z-20 flex flex-none cursor-pointer"
 					onclick={() => onselect(box)}
 				>
-					{@render name(box, names, index)}
+					{@render pillOf(box.identity, index)}
 				</button>
 			{:else}
-				{@render name(box, names, index)}
+				{@render pillOf(box.identity, index)}
 			{/if}
 			<span
 				class="h-0.75 min-w-0 bg-white shadow-[0_0_0_1px_var(--color-neutral-900)]"
@@ -169,7 +139,7 @@
 				'flex-none rounded-full shadow-[0_0_0_2px_white,0_0_0_3px_var(--color-neutral-900)]',
 				small ? 'size-2' : 'size-2.5',
 				onLeft ? '-mr-1' : '-ml-1',
-				!names.length ? 'bg-white' : sure ? 'bg-blue-600' : 'bg-amber-400'
+				!named ? 'bg-white' : box.identity?.name != null ? 'bg-blue-600' : 'bg-amber-400'
 			]}
 		></span>
 	</div>

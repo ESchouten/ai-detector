@@ -22,14 +22,11 @@ export type Point = [number, number];
 
 /** Two cameras show one individual when that puts them no further apart than this, in its sizes. */
 const SAME = 0.75;
-/** How far one has to go, in its sizes, to tell which way it faces. */
-const WENT = 0.4;
 
 /** One individual on the map, on however many cameras it is seen. */
 export interface Whereabouts {
 	/** Its name, or while it has none its track. */
 	key: string;
-	name: string | null;
 	at: Point;
 	/** Its box on the camera that is nearest. */
 	box: LiveBox;
@@ -96,7 +93,6 @@ export function whereabouts(map: BarnMap, frames: LiveFrame[]): Whereabouts[] {
 			places.reduce((sum, { at }, index) => sum + at[axis] * weights[index], 0) / total;
 		shown.push({
 			key: name!,
-			name,
 			at: [mean(0), mean(1)],
 			box: places[0].box,
 			ids: places.map(({ id }) => id)
@@ -106,28 +102,44 @@ export function whereabouts(map: BarnMap, frames: LiveFrame[]): Whereabouts[] {
 		const taken = shown.some(
 			(other) => !other.ids.includes(id) && distance(other.at, at) < SAME * map.size
 		);
-		if (!taken) shown.push({ key, name: null, at, box, ids: [id] });
+		if (!taken) shown.push({ key, at, box, ids: [id] });
 	}
-	return shown.map(({ key, name, at, box }) => ({ key, name, at, box }));
+	return shown.map(({ key, at, box }) => ({ key, at, box }));
 }
 
-/** Which way individuals face, by where they went since they were last asked for. */
-export class Facings {
-	#last = new Map<string, { from: Point; facing: number | null }>();
+/** Rounds in which all that lies apart does so; a crowd without room for everyone stays as it is. */
+const ROUNDS = 50;
 
-	/** An angle clockwise from the right, or null before it went anywhere. */
-	of(name: string, at: Point, size: number): number | null {
-		const last = this.#last.get(name) ?? { from: at, facing: null };
-		if (distance(last.from, at) >= WENT * size) {
-			const angle = Math.atan2(at[1] - last.from[1], at[0] - last.from[0]);
-			// The short way round from the one before.
-			const rounds = last.facing === null ? 0 : (last.facing - angle) / (2 * Math.PI);
-			last.facing = angle + 2 * Math.PI * Math.round(rounds);
-			last.from = at;
+/**
+ * Where to draw what is this wide and high, in metres: on its place, or as little beside it as
+ * keeps it on the map and from covering another.
+ */
+export function apart(map: BarnMap, drawn: { at: Point; size: Point }[]): Point[] {
+	const edges: Point = [map.width, map.height];
+	const inside = (place: number, size: number, edge: number) =>
+		Math.max(size / 2, Math.min(edge - size / 2, place));
+	const places = drawn.map(({ at, size }) =>
+		at.map((place, axis) => inside(place, size[axis], edges[axis]))
+	);
+	for (let round = 0; round < ROUNDS; round++) {
+		let moved = false;
+		for (const [index, one] of places.entries()) {
+			for (const [other, two] of places.slice(0, index).entries()) {
+				const over = one.map(
+					(place, axis) =>
+						(drawn[index].size[axis] + drawn[other].size[axis]) / 2 - Math.abs(place - two[axis])
+				);
+				if (Math.min(...over) < 1e-3) continue;
+				const axis = over[0] < over[1] ? 0 : 1;
+				const push = ((one[axis] < two[axis] ? -1 : 1) * over[axis]) / 2;
+				one[axis] = inside(one[axis] + push, drawn[index].size[axis], edges[axis]);
+				two[axis] = inside(two[axis] - push, drawn[other].size[axis], edges[axis]);
+				moved = true;
+			}
 		}
-		this.#last.set(name, last);
-		return last.facing;
+		if (!moved) break;
 	}
+	return places as Point[];
 }
 
 function distance([x, y]: Point, [u, v]: Point): number {

@@ -6,6 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { unzipSync } from 'fflate';
 import type { Finding } from '../src/lib/generated/contract.ts';
 import { providerPlaces, suggestsOnly, type PicturePoint } from '../src/lib/individuals.ts';
+import { cameraId } from '../src/lib/server/configuration/cameras.ts';
 import { exportIdentities } from '../src/lib/server/identities-export.ts';
 import { IndividualsFolders } from '../src/lib/server/individuals-folder.ts';
 import { readJson, writeJson } from '../src/lib/server/json-file.ts';
@@ -71,15 +72,15 @@ test('the floors that cameras share come with their pictures', async (t) => {
 	assert.deepEqual(await folder.maps(), []);
 
 	const view = { focal: 1, bend: 0, tilt: 1, roll: 0, height: 3, x: 1, y: 2, turn: 0 };
+	const name = cameraId('rtsp://barn/stream');
 	const map = {
-		cameras: { barn: view },
+		cameras: { [name]: view },
 		width: 12,
 		height: 8,
 		size: 1.6,
 		level: 0.8,
 		places: 40
 	};
-	const name = 'a'.repeat(64);
 	await writeFile(path.join(directory, `map-${name}.webp`), 'picture');
 	await writeJson(path.join(directory, 'maps.json'), { version: 1, maps: { [name]: map } });
 

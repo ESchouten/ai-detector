@@ -4329,11 +4329,6 @@ msgstr "NVIDIA-pakketten van een eerdere versie verwijderen…"
 msgid "Inseminated {0}"
 msgstr "Geïnsemineerd {0}"
 
-#. 0: daysAgo(daysInMilk)
-#: src/lib/server/providers/agrigate.ts
-msgid "Calved {0}"
-msgstr "Gekalfd {0}"
-
 #. 0: calendarDate(expectedCalving)
 #: src/lib/server/providers/agrigate.ts
 msgid "Expected to calve on {0}"
@@ -4356,3 +4351,25 @@ msgstr "Wat zijn de inloggegevens van deze camera’s?"
 #: src/lib/components/identity-provider.svelte
 msgid "Found at {0}."
 msgstr "Gevonden op {0}."
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Dry"
+msgstr "Droog"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Young stock"
+msgstr "Jongvee"
+
+#. 0: days
+#: src/lib/server/providers/agrigate.ts
+msgid "{0} in milk"
+msgstr "{0} in lactatie"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Not inseminated"
+msgstr "Niet geïnsemineerd"
+
+#. 0: days
+#: src/lib/server/providers/agrigate.ts
+msgid "{0} pregnant"
+msgstr "{0} drachtig"

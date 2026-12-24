@@ -30,19 +30,37 @@ class Wording:
         full = self.words.individuals.get(individual.kind, "{name}")
         return full.replace("{name}", names)
 
+    def told(self, kind: str, name: str, facts: tuple[str, ...]) -> list[str]:
+        """Those of these facts that are known of the individual with this name."""
+        known = self.facts(kind, name)
+        return [known[fact] for fact in facts if fact in known]
+
     def introduced(self, individual: Individual, facts: tuple[str, ...]) -> str:
-        """Its name, with these facts when it is known who it is."""
-        known = self.facts(individual.kind, individual.name) if individual.name else {}
-        told = (known[fact] for fact in facts if fact in known)
+        """Its name, with these facts when only one can be meant."""
+        names = individual.names
+        told = self.told(individual.kind, names[0], facts) if len(names) == 1 else []
         return " · ".join((self.called(individual), *told))
 
     def caption(self, result: EventResult, facts: tuple[str, ...]) -> str:
         validated = result.validation.validated
         status = " ✅" if validated is True else " ❌" if validated is False else ""
+        shown = [one for one in result.individuals if one.names]
+        # Each that a doubtful one resembles, below the names and once.
+        possible = dict.fromkeys(
+            (one.kind, name)
+            for one in shown
+            if len(one.names) > 1
+            for name in one.names
+        )
         lines = [
             f"{result.event.best.score:.0%}{status}",
             f"{round(result.event.duration)} s",
-            *(self.introduced(one, facts) for one in result.individuals if one.names),
+            *(self.introduced(one, facts) for one in shown),
+            *(
+                " · ".join((name, *told))
+                for kind, name in possible
+                if (told := self.told(kind, name, facts))
+            ),
         ]
         return "\n".join(lines)[:CAPTION_MAX]
 

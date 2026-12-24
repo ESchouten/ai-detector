@@ -12,8 +12,11 @@ import { kinds } from './support/kinds.ts';
 const [cow] = kinds;
 
 test('a preset is about the kind that names it, in each of its modes', () => {
-	const heat = { kind: 'cow', facts: ['fertility', 'inseminated', 'calved'] };
-	const calving = { kind: 'cow', facts: ['expected_calving', 'lactation'] };
+	const heat = { kind: 'cow', facts: ['fertility', 'inseminated', 'production'] };
+	const calving = {
+		kind: 'cow',
+		facts: ['production', 'fertility', 'inseminated', 'expected_calving', 'lactation']
+	};
 	assert.deepEqual(aboutPreset('cow-catcher'), heat);
 	assert.deepEqual(aboutPreset('calving-catcher.low-power'), calving);
 	assert.equal(aboutPreset('cow-catcher-yard'), undefined);

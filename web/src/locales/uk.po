@@ -4365,11 +4365,6 @@ msgstr "Видалення пакетів NVIDIA попередньої верс
 msgid "Inseminated {0}"
 msgstr "Осіменіння: {0}"
 
-#. 0: daysAgo(daysInMilk)
-#: src/lib/server/providers/agrigate.ts
-msgid "Calved {0}"
-msgstr "Отел: {0}"
-
 #. 0: calendarDate(expectedCalving)
 #: src/lib/server/providers/agrigate.ts
 msgid "Expected to calve on {0}"
@@ -4392,3 +4387,25 @@ msgstr "Які дані для входу в цих камер?"
 #: src/lib/components/identity-provider.svelte
 msgid "Found at {0}."
 msgstr "Знайдено за адресою {0}."
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Dry"
+msgstr "Сухостійна"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Young stock"
+msgstr "Молодняк"
+
+#. 0: days
+#: src/lib/server/providers/agrigate.ts
+msgid "{0} in milk"
+msgstr "{0} лактації"
+
+#: src/lib/server/providers/agrigate.ts
+msgid "Not inseminated"
+msgstr "Не осіменена"
+
+#. 0: days
+#: src/lib/server/providers/agrigate.ts
+msgid "{0} pregnant"
+msgstr "{0} тільності"

@@ -137,6 +137,23 @@ def test_what_is_on_a_dull_floor_stands_out_on_its_map():
     assert beside - slit > 1.2 * was
 
 
+def test_slats_are_as_far_apart_where_individuals_are_smaller():
+    def slats(places):
+        slit = places[..., 0] % 0.17 < 0.04
+        return painted(places) * np.where(slit, 0.4, 1)[..., None]
+
+    places, met = said(CAMERAS)
+    places[OTHER][:, 2] *= 0.6
+
+    [(drawn, _)] = looking(floor=slats).draw(places, met)
+
+    one, other = (
+        np.hypot(*(on_map(drawn, source, (7.5, 4)) - on_map(drawn, source, (6.5, 4))))
+        for source in CAMERAS
+    )
+    assert one == pytest.approx(other, 0.02)
+
+
 def test_what_is_straight_may_run_out_of_the_picture():
     [(drawn, _)] = looking(floor=slatted).draw(*said(CAMERAS))
 

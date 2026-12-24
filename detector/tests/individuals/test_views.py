@@ -55,6 +55,10 @@ def straight_on(view, seed=0, junk=0.4):
     return rows[(np.abs(rows) < (1, RATIO)).all((1, 2))].reshape(-1, 4)
 
 
+def nothing_even(name, view):
+    return np.empty((0, 4))
+
+
 def test_a_place_is_where_the_picture_shows_it():
     """The web application puts them on the map with the same sums: see
     `barn-map.test.ts`."""
@@ -87,6 +91,7 @@ def test_cameras_are_found_where_they_hang(seed):
             for one, other in pairs
         },
         dict.fromkeys(CAMERAS, np.empty((0, 4))),
+        nothing_even,
         SIZE,
     )
 
@@ -119,6 +124,7 @@ def test_what_is_straight_in_a_barn_says_how_a_camera_looks(seed):
         {name: halves(shown_on(view, cows, seed)) for name, view in cameras.items()},
         {("a", "b"): halves(met_on(*cameras.values(), cows, seed))},
         {name: straight_on(view, seed) for name, view in cameras.items()},
+        nothing_even,
         SIZE,
     )
 
@@ -146,6 +152,7 @@ def test_cameras_straight_above_a_floor_show_it_as_large_as_it_is(seed):
         {name: halves(shown_on(view, cows, seed)) for name, view in cameras.items()},
         {("a", "b"): halves(met_on(*cameras.values(), cows, seed))},
         {name: straight_on(view, seed) for name, view in cameras.items()},
+        nothing_even,
         SIZE,
     )
 
@@ -153,3 +160,34 @@ def test_cameras_straight_above_a_floor_show_it_as_large_as_it_is(seed):
         four_metres = view[5:7] + np.array([[-2, 0], [2, 0]])
         there, _ = on_floor(found[name], in_picture(view, four_metres, 0), 0)
         assert np.hypot(*(there[1] - there[0])) == pytest.approx(4, 0.07)
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_what_repeats_evenly_is_as_far_apart_on_every_camera(seed):
+    cameras = {name: CAMERAS[name] for name in ("a", "b")}
+    cows = standing(300, seed)
+    places = {
+        name: halves(shown_on(view, cows, seed)) for name, view in cameras.items()
+    }
+    # Smaller ones than elsewhere walk before this camera.
+    places["b"][:, 2] *= 0.6
+
+    def four_slats(name, view):
+        left = np.random.default_rng(seed).uniform((3, 2), (11, 7), (20, 2))
+        ends = np.stack([left, left + (0.7, 0)], 1)
+        return in_picture(cameras[name], ends, 0.0).reshape(-1, 4)
+
+    found = views(
+        places,
+        {("a", "b"): halves(met_on(*cameras.values(), cows, seed))},
+        {name: straight_on(view, seed) for name, view in cameras.items()},
+        four_slats,
+        SIZE,
+    )
+
+    wide = {}
+    for name, view in cameras.items():
+        metre = in_picture(view, np.array([[6.5, 4.5], [7.5, 4.5]]), 0.0)
+        [left, right], _ = on_floor(found[name], metre, 0.0)
+        wide[name] = np.hypot(*(right - left))
+    assert wide["a"] == pytest.approx(wide["b"], 0.02)

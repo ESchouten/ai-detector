@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import datetime
+from functools import partial
 
 import cv2
 import numpy as np
@@ -45,6 +46,15 @@ FREE = 30
 PLACES_MAX = 600
 # And its lens and angles by so many of the longest straight things it shows.
 STRAIGHT_MAX = 300
+# What repeats evenly on a floor, such as its slats, does so every so many sizes
+# of an individual at least and at most. It is looked for in patches of so many
+# metres wide, where individuals were. It is there when the patch is this much
+# more alike whole steps further, up to this many, than halfway between them: 1
+# would be just as light and dark, all of it.
+EVEN = 1 / 16, 1 / 7
+PATCH = 2
+EVEN_STEPS = 4
+EVEN_MIN = 0.25
 # A map is right when of the places that each two cameras share it puts at
 # least this share together: no further apart than `near_max`. It is made anew
 # with this many times the places it was made from, or when it is not right
@@ -184,7 +194,8 @@ class Maps:
                 straight = {
                     source: _straight(picture) for source, picture in empty.items()
                 }
-                found = views(here, shared, straight, self._size)
+                even = partial(_even, empty, here, self._size)
+                found = views(here, shared, straight, even, self._size)
                 if not self._right(found, shared, MIDDLE * self._size):
                     logger.info(
                         "No map of cameras %s: none fits what they show",
@@ -258,6 +269,48 @@ def _straight(picture: Pixels) -> Numbers:
     # Pixels are counted by their middles.
     ends = ends + 0.5 - np.array([width, height]) / 2
     return (ends / (width / 2)).reshape(-1, 4)
+
+
+def _even(
+    empty: Mapping[str, Pixels],
+    places: Mapping[str, Numbers],
+    size: float,
+    source: str,
+    view: Numbers,
+) -> Numbers:
+    """Rows of where a camera shows both ends of `EVEN_STEPS` steps of what
+    repeats evenly along x or y on the floor where individuals were, by its
+    picture while it is empty, measured as `_straight` does."""
+    side = PATCH * SCALE
+    beside = (np.arange(side) + 0.5) / SCALE - PATCH / 2
+    patch = np.stack(np.meshgrid(beside, beside), -1)
+    further = np.arange(side)
+    lengths = np.geomspace(EVEN[0] * size, EVEN[1] * size, 100)
+    steps = lengths[:, None] * np.arange(1, EVEN_STEPS + 1) * SCALE
+    halfway = steps - steps[:, :1] / 2
+    there, _ = on_floor(view, places[source][:, :2], 0.0)
+    rows = []
+    for spot in np.unique(there.round(), axis=0):
+        shown = _from_above(empty[source], view, patch + spot, 0.0)
+        if not shown[..., 3].all():
+            continue
+        grey = cv2.cvtColor(shown, cv2.COLOR_BGRA2GRAY).astype(np.float32)
+        grey -= cv2.GaussianBlur(grey, (0, 0), 0.2 * SCALE)
+        for way, lines in ([1, 0], grey), ([0, 1], grey.T):
+            power = (np.abs(np.fft.rfft(lines, 2 * side)) ** 2).sum(0)
+            alike = np.fft.irfft(power)[:side] / (side - further)
+            at_steps, between = (
+                np.interp(those, further, alike).mean(1) for those in (steps, halfway)
+            )
+            repeats = at_steps - between
+            best = repeats.argmax()
+            sure = repeats[best] > EVEN_MIN * alike[0]
+            if not sure or best in (0, len(lengths) - 1):
+                continue
+            out = np.array(way) * lengths[best] * EVEN_STEPS / 2
+            ends = in_picture(view, np.stack([spot - out, spot + out]), 0.0)
+            rows.append(ends)
+    return np.reshape(rows, (-1, 4))
 
 
 def _views(drawn: FloorMap, sources: Iterable[str]) -> dict[str, Numbers]:

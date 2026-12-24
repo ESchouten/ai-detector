@@ -4373,3 +4373,7 @@ msgstr "Tohumlanmadı"
 #: src/lib/server/providers/agrigate.ts
 msgid "{0} pregnant"
 msgstr "Gebelik: {0}"
+
+#: src/routes/(admin)/streams/+page.svelte
+msgid "<0/>Floor plan"
+msgstr "<0/>Yerleşim planı"

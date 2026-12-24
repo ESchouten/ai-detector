@@ -4353,3 +4353,7 @@ msgstr "未配种"
 #: src/lib/server/providers/agrigate.ts
 msgid "{0} pregnant"
 msgstr "怀孕{0}"
+
+#: src/routes/(admin)/streams/+page.svelte
+msgid "<0/>Floor plan"
+msgstr "<0/>平面图"

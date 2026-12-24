@@ -4409,3 +4409,7 @@ msgstr "Не осеменена"
 #: src/lib/server/providers/agrigate.ts
 msgid "{0} pregnant"
 msgstr "{0} стельности"
+
+#: src/routes/(admin)/streams/+page.svelte
+msgid "<0/>Floor plan"
+msgstr "<0/>План"

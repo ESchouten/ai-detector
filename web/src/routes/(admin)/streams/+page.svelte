@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { Cctv, Plus } from '@lucide/svelte';
+	import { Cctv, Map, Plus } from '@lucide/svelte';
 	import type { LiveIdentity } from '#lib/generated/contract.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Empty from '#lib/components/ui/empty/index.ts';
+	import { Toggle } from '#lib/components/ui/toggle/index.ts';
 	import BarnMap from '#lib/components/barn-map.svelte';
 	import CameraPicture from '#lib/components/camera-picture.svelte';
 	import FilterChips from '#lib/components/filter-chips.svelte';
@@ -28,6 +30,18 @@
 	const stale = $derived(monitor.stale);
 	const dots = { ok: 'ok', warn: 'warn', bad: 'bad', neutral: 'idle' } as const;
 	let view = $state<'live' | 'history'>('live');
+	// How useful a floor plan is depends on how the cameras hang, so a device shows it once asked to.
+	const FLOOR_PLAN = 'ai-detector.floor-plan';
+	let floorPlan = $state(false);
+	onMount(() => {
+		floorPlan = localStorage.getItem(FLOOR_PLAN) !== null;
+	});
+
+	function showFloorPlan(shown: boolean) {
+		floorPlan = shown;
+		if (shown) localStorage.setItem(FLOOR_PLAN, 'shown');
+		else localStorage.removeItem(FLOOR_PLAN);
+	}
 	// The individual whose pill was tapped, to say who it is.
 	let naming = $state<LiveIdentity | null>(null);
 	keepFresh(5, () =>
@@ -47,22 +61,34 @@
 	</PageHeader>
 	<MonitoringBanner />
 	{#if cameras.length}
-		<FilterChips
-			label="View"
-			required
-			value={view}
-			options={[
-				{ value: 'live', label: 'Live' },
-				{ value: 'history', label: 'History' }
-			]}
-			onChange={(value) => (view = value ?? 'live')}
-		/>
+		<div class="flex items-center justify-between gap-3">
+			<FilterChips
+				label="View"
+				required
+				value={view}
+				options={[
+					{ value: 'live', label: 'Live' },
+					{ value: 'history', label: 'History' }
+				]}
+				onChange={(value) => (view = value ?? 'live')}
+			/>
+			{#if view === 'live' && maps.length}
+				<Toggle
+					variant="outline"
+					size="sm"
+					class="px-3"
+					bind:pressed={() => floorPlan, showFloorPlan}
+				>
+					<Map aria-hidden="true" />Floor plan
+				</Toggle>
+			{/if}
+		</div>
 	{/if}
 	{#if cameras.length && view === 'history'}
 		<CameraHistory />
 	{:else if cameras.length}
 		<ul class="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
-			{#each maps as map (map.picture)}
+			{#each floorPlan ? maps : [] as map (map.picture)}
 				<li class="min-w-0 md:col-span-2 2xl:row-span-2">
 					<BarnMap {map} onpill={(box) => (naming = box.identity)} selected={naming?.sighting} />
 				</li>

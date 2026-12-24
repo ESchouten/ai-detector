@@ -38,7 +38,7 @@ Adapters are grouped by responsibility:
 ```text
 adapters/
 ├── exporters/     disk, metadata, telegram, webhook
-├── sources/       files, streams
+├── sources/       files, streams, the picture of a fisheye
 ├── inference/     model assets, ONNX providers, YOLO, prepared models and engines
 ├── individuals/   following individuals: pictures, models, readers of tags, files, the map of a floor
 ├── media/         images, video, event attachments
@@ -88,6 +88,7 @@ Tests mirror the `domain`, `application`, `individuals` and `adapters` packages.
 | What the detector and the application tell each other while it runs | [messages](src/aidetector/contract/messages.py), [pipe](src/aidetector/adapters/pipe.py) | [pipe](tests/adapters/test_pipe.py), [CLI](tests/test_cli.py), [shared capture](tests/adapters/sources/test_shared_streams.py) |
 | Live pictures and boxes | [live view](src/aidetector/adapters/live_view.py), [pipeline](src/aidetector/application/pipeline.py) | [live view](tests/adapters/test_live_view.py), [pipeline observations](tests/application/test_pipeline.py), [the application's side](../web/tests/live-view.test.ts) |
 | Camera sharing or file sampling | [streams](src/aidetector/adapters/sources/streams.py), [files](src/aidetector/adapters/sources/files.py) | [shared streams](tests/adapters/sources/test_shared_streams.py), [sources and file sampling](tests/adapters/sources/test_sources.py) |
+| The picture of a fisheye | [fisheye](src/aidetector/adapters/sources/fisheye.py) | [fisheye](tests/adapters/sources/test_fisheye.py) |
 | What runs the models: PyTorch, ONNX Runtime or Core ML | [runtime](src/aidetector/adapters/inference/runtime.py), [ONNX Runtime and its providers](src/aidetector/adapters/inference/onnx.py) | [providers](tests/adapters/inference/test_onnx.py), [model loading](tests/adapters/inference/test_model_loading.py) |
 | YOLO, or the file of a model | [YOLO](src/aidetector/adapters/inference/yolo.py), [opening a model](src/aidetector/adapters/inference/loading.py), [model files](src/aidetector/adapters/inference/model_assets.py) | [YOLO](tests/adapters/inference/test_yolo.py), [model loading](tests/adapters/inference/test_model_loading.py), [model files](tests/adapters/inference/test_model_assets.py) |
 | Inference timing logs | [YOLO adapter](src/aidetector/adapters/inference/yolo.py), [streams](src/aidetector/adapters/sources/streams.py), [measurement guide](PERFORMANCE.md) | [timing summary](tests/adapters/inference/test_yolo.py), [shared resize](tests/adapters/sources/test_shared_streams.py) |
@@ -224,6 +225,12 @@ flowchart TB
 - Cooldown is checked before verification, on the delivery worker, so two events cannot both pass. Delivery needs `frames_min` observations with at least one class outside its cooldown at that observation's timestamp. Each image counts once; unscored context and images containing only classes still in cooldown do not count. Unscored snapshot events bypass this minimum. Bootstrap gives the assembler and cooldown the same minimum.
 - Approved and deliberately unvalidated results consume cooldown for classes outside cooldown, using each class's highest-confidence eligible observation (ties keep the first). Eligibility is determined against the previous timers before any timer is updated. Classes still in cooldown keep their timers; rejection and failed verification do not consume cooldown. The complete event and its context remain available to verification, media and exporters.
 - Consuming cooldown, a destination's eligibility and a successful delivery are three separate decisions. A failed exporter does not undo acceptance, which keeps the alert cadence when a destination is down.
+
+### The picture of a fisheye
+
+A fisheye that looks straight down shows everything around it as a disc on black. `FromAbove` recognises such a camera by the edge of that disc and lays its picture out flat, before anything else gets the frame, so detection, the live view, recordings and the individuals know it as any other camera that hangs above the floor. What is straight there is straight in the picture, and everything on the floor is as large everywhere, so it is a map by itself, and the floors that two cameras share are found and drawn as with ordinary ones. It shows 130 degrees, which held 79% of the cows on 36 pictures of three such cameras in a public barn; cows at its sides are drawn out 2.4 times, at 140 degrees it would be 2.9, and what is outside is left to the next camera.
+
+A camera that hangs in the dark is recognised once there is light, and stays so. On 24 pictures of those three it was recognised in all of them, also cut off, at half the light and with text in the corners, and none of 128 pictures of other cameras was taken for one, dark ones and ones with black bars included. A fisheye on a wall cannot be told from one that looks down, and gets a picture that is of no use. Until detection has read a camera, the application shows its picture as the camera gives it, so an area is drawn on the right one only after that. Laying out a picture takes 25 ms on one processor core.
 
 ### Following some classes alongside events
 

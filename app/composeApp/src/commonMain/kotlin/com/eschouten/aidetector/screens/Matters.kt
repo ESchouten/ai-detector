@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -215,11 +218,16 @@ fun MatterButtons(matter: Matter, modifier: Modifier = Modifier, onSaid: (Attent
 }
 
 @Composable
-private fun Asking(question: String, answers: @Composable () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
-  Text(question, style = MaterialTheme.typography.titleMedium)
-  FlowRow(
-    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically,
-  ) { answers() }
+private fun Asking(question: String, answers: @Composable () -> Unit) {
+  // It is higher than the buttons that it takes the place of.
+  val view = remember { BringIntoViewRequester() }
+  LaunchedEffect(question) { view.bringIntoView() }
+  Column(Modifier.bringIntoViewRequester(view), Arrangement.spacedBy(Space.m)) {
+    Text(question, style = MaterialTheme.typography.titleMedium)
+    FlowRow(
+      horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically,
+    ) { answers() }
+  }
 }
 
 /** What came of it, in a few words. */

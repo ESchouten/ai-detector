@@ -105,15 +105,12 @@ def _tag(
         return None
     height, width = observation_image(observation).shape[:2]
     left, top, right, bottom = region
-    x1, y1 = round(place[0] * width), round(place[1] * height)
-    x2, y2 = round(place[2] * width), round(place[3] * height)
-    if not (left <= (x1 + x2) // 2 < right and top <= (y1 + y2) // 2 < bottom):
+    x = round((place[0] + place[2]) / 2 * width)
+    y = round((place[1] + place[3]) / 2 * height)
+    if not (left <= x < right and top <= y < bottom):
         return None
-    return Tag(
-        (x1 - left, y1 - top, x2 - left, y2 - top),
-        " / ".join(individual.names),
-        individual.recognised,
-    )
+    names = " / ".join(individual.names)
+    return Tag((x - left, y - top), names, individual.recognised)
 
 
 def draw_boxes(

@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from aidetector.adapters.media import MediaError
-from aidetector.adapters.media.annotation import BOX, GUESS, SURE, WHITE
+from aidetector.adapters.media.annotation import BOX, WHITE, YELLOW
 from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.media.images import (
     compress_jpeg,
@@ -127,7 +127,13 @@ def named(track, name, place, *others, sure=False, date=datetime(2026, 1, 1)):
     )
 
 
-def test_a_picture_names_each_individual_beside_a_dot_on_it():
+def middle(pixels):
+    """Of the first and the last on either axis, as (x, y)."""
+    (top, left), (bottom, right) = pixels.min(axis=0), pixels.max(axis=0)
+    return (left + right) / 2, (top + bottom) / 2
+
+
+def test_a_picture_shows_the_ear_tag_of_each_individual_on_it():
     original = observation(BoundingBox(10, 10, 150, 90, "mounting", 0.9))
     plain = draw_boxes(original)
     unnamed = Individual(
@@ -137,43 +143,45 @@ def test_a_picture_names_each_individual_beside_a_dot_on_it():
     # Nobody named yet, or not seen about then: nothing more is drawn.
     assert np.array_equal(draw_boxes(original, individuals=(unnamed, elsewhere)), plain)
 
-    # A name it has shows a blue dot in its middle, a guess an amber one.
-    sure = draw_boxes(
-        original, individuals=(named(2, "Dörte", (0.5, 0.1, 0.9, 0.7), sure=True),)
-    )
-    dot = coloured(sure, SURE)
-    assert (dot[:, 1] == 112).any() and (dot[:, 0] == 40).any()
-    assert not len(coloured(sure, GUESS))
+    # A name it has is on yellow in its middle, and a guess on white.
+    place = (0.3, 0.1, 0.7, 0.7)
+    sure = draw_boxes(original, individuals=(named(2, "Dörte", place, sure=True),))
+    assert middle(coloured(sure, YELLOW)) == pytest.approx((80, 40), abs=1)
     guess = draw_boxes(
-        original, individuals=(named(2, "412", (0.5, 0.1, 0.9, 0.7), "87", "233"),)
+        observation(), individuals=(named(2, "412", place, "87", "233"),)
     )
-    assert len(coloured(guess, GUESS)) and not len(coloured(guess, SURE))
-    # The name stands left of it, and every name it resembles takes more room.
-    left = np.argwhere(np.all(sure == WHITE, axis=2))[:, 1].min()
-    assert left < 80
-    assert np.argwhere(np.all(guess == WHITE, axis=2))[:, 1].min() < left
+    assert middle(coloured(guess, WHITE)) == pytest.approx((80, 40), abs=1)
+    assert not len(coloured(guess, YELLOW))
+    # Every name that it resembles takes more room.
+    one = draw_boxes(observation(), individuals=(named(2, "412", place),))
+    assert np.ptp(coloured(guess, WHITE)[:, 1]) > np.ptp(coloured(one, WHITE)[:, 1])
 
-    # Where the left has no room, the name stands on the right.
-    at_the_edge = draw_boxes(
-        observation(), individuals=(named(2, "Dörte", (0.0, 0.1, 0.3, 0.7)),)
-    )
-    assert np.argwhere(np.all(at_the_edge == WHITE, axis=2))[:, 1].max() > 48
+
+def test_ear_tags_stay_in_the_picture_and_do_not_cover_each_other():
+    # Who is mounted is in the same place as who mounts it.
+    pair = (named(1, "412", (0, 0, 1, 1), sure=True), named(2, "87", (0, 0, 1, 1.1)))
+    together = draw_boxes(observation(), individuals=pair)
+    alone = [draw_boxes(observation(), individuals=(one,)) for one in pair]
+    for colour, single in zip((YELLOW, WHITE), alone, strict=True):
+        assert len(coloured(together, colour)) == len(coloured(single, colour))
+    corner = named(1, "412", (-0.1, -0.1, 0.1, 0.1), sure=True)
+    tag = coloured(draw_boxes(observation(), individuals=(corner,)), YELLOW)
+    assert np.ptp(tag[:, 1]) == np.ptp(coloured(alone[0], YELLOW)[:, 1])
 
 
 def test_a_part_of_a_picture_shows_the_names_whose_middle_is_in_it():
     original = observation(BoundingBox(80, 20, 150, 90, "mounting", 0.9))
-    inside = named(1, "412", (0.6, 0.3, 0.9, 0.8), sure=True)
+    inside = named(1, "412", (0.6, 0.3, 0.8, 0.7), sure=True)
     outside = named(2, "87", (0.0, 0.3, 0.3, 0.8))
     part = draw_boxes(original, individuals=(inside, outside), region=(60, 0, 160, 100))
     assert part.shape == (100, 100, 3)
-    dot = coloured(part, SURE)
     # Where it is in the part, not in the whole picture.
-    assert (dot[:, 1] == 60).any() and (dot[:, 0] == 55).any()
-    assert not len(coloured(part, GUESS))
+    assert middle(coloured(part, YELLOW)) == pytest.approx((52, 50), abs=1)
+    assert not len(coloured(part, WHITE))
     # A crop is such a part, and one that is not drawn on shows no names.
     crop = crop_observation(original, padding=0, individuals=(inside, outside))
     assert crop.shape == (70, 124, 3)
-    assert len(coloured(crop, SURE)) and not len(coloured(crop, GUESS))
+    assert len(coloured(crop, YELLOW)) and not len(coloured(crop, WHITE))
     assert not np.any(
         crop_observation(original, padding=0, plot=False, individuals=(inside,))
     )
@@ -189,29 +197,24 @@ def test_a_name_follows_its_individual_between_the_moments_it_was_seen():
         (Candidate("412", 0.9),),
         True,
         (
-            (started, (0.5, 0.2, 0.7, 0.6)),
-            (started + timedelta(seconds=0.5), (0.7, 0.2, 0.9, 0.6)),
+            (started, (0.3, 0.2, 0.5, 0.6)),
+            (started + timedelta(seconds=0.5), (0.5, 0.2, 0.7, 0.6)),
         ),
     )
 
-    def dot(seconds):
+    def tag(seconds):
         picture = Observation(
             started + timedelta(seconds=seconds),
             np.zeros((100, 160, 3), dtype=np.uint8),
             {},
         )
-        found = coloured(draw_boxes(picture, individuals=(seen,)), SURE)
-        # The dot is right of the name, which ends in the same blue.
-        return int(found[:, 1].max()) if len(found) else None
+        found = coloured(draw_boxes(picture, individuals=(seen,)), YELLOW)
+        return middle(found)[0] if len(found) else None
 
-    first = dot(0)
-    assert first is not None and 96 <= first <= 100
-    assert [dot(0.25), dot(0.5), dot(1.5), dot(2)] == [
-        first + 16,
-        first + 32,
-        first + 32,
-        None,
-    ]
+    assert [tag(0), tag(0.25), tag(0.5), tag(1.5)] == pytest.approx(
+        [64, 80, 96, 96], abs=1
+    )
+    assert tag(2) is None
 
 
 def test_empty_reversed_and_fully_outside_boxes_leave_pixels_unchanged():

@@ -58,7 +58,6 @@ import com.eschouten.aidetector.ui.Ask
 import com.eschouten.aidetector.ui.Buttons
 import com.eschouten.aidetector.ui.Empty
 import com.eschouten.aidetector.ui.Failed
-import com.eschouten.aidetector.ui.Field
 import com.eschouten.aidetector.ui.Group
 import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.Line
@@ -74,6 +73,7 @@ import com.eschouten.aidetector.ui.Picture
 import com.eschouten.aidetector.ui.ProblemNote
 import com.eschouten.aidetector.ui.Quiet
 import com.eschouten.aidetector.ui.QuietButton
+import com.eschouten.aidetector.ui.SearchField
 import com.eschouten.aidetector.ui.Section
 import com.eschouten.aidetector.ui.Show
 import com.eschouten.aidetector.ui.SideButton
@@ -140,7 +140,7 @@ fun IndividualsPage(id: String) {
             Suggested(value, kind)
             Doubts(id, kind, value.doubts)
             HereNow(value.cameras)
-            if (everyone.size > 8) Field(t("Search a name or number"), sought, { sought = it })
+            if (everyone.size > 8) SearchField(t("Search a name or number"), sought, { sought = it }, Modifier.fillMaxWidth())
           }
         }
         if (everyone.isEmpty()) whole("nobody") { Nobody(kind) }
@@ -283,13 +283,13 @@ fun IndividualPage(id: String, name: String) {
   val work = rememberWork()
   PageFrame(
     kind.called(name),
-    detail = one?.let { last(it, session) },
     actions = { if (one != null) MoreMenu(t("Give another name") to { renaming = true }, t("Forget") to { removing = true }) },
   ) {
     overview.Show(Modifier.padding(pagePadding())) {
       if (one == null) return@Show Empty(Icons.Names, t("This name no longer exists"), t("It was changed or removed."))
       Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding()), Arrangement.spacedBy(Space.xl)) {
         ProblemNote(work.problem)
+        WhereNow(id, name, one.last)
         if (kind?.recognition?.recognises == true && one.days < WELL_KNOWN) Note(
           counted(
             one.days,

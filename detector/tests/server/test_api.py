@@ -396,6 +396,33 @@ def test_agrigate_says_who_is_at_its_places_and_what_it_knows_of_a_cow(local, fa
     assert ok(local.delete("/agrigate"))["snapshot"]["agrigate"] is None
 
 
+def test_the_floor_that_cameras_share_shows_with_its_picture_and_exits(
+    local, farm, installation
+):
+    other = add_camera(local, "Yard", "rtsp://192.168.1.21/live")
+    mark = {"place": "Robot 2", "camera": farm, "exit": [0.2, 0.8]}
+    ok(local.put("/agrigate/places", json=mark))
+    assert ok(local.get("/maps")) == []
+    angles = ("focal", "bend", "tilt", "roll", "height", "x", "y", "turn")
+    view = dict.fromkeys(angles, 1.0)
+    floor = {"width": 9.0, "height": 6.0, "size": 2.4, "level": 1.1, "places": 80}
+    maps = {farm: {**floor, "cameras": {farm: view, other: view, "gone": view}}}
+    folder = installation.individuals.of("cow").directory
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "maps.json").write_text(json.dumps({"version": 1, "maps": maps}))
+    (folder / f"map-{farm}.webp").write_bytes(b"picture")
+    [shown] = ok(local.get("/maps"))
+    robot = [{"name": "Robot 2", "at": [0.2, 0.8]}]
+    assert shown["cameras"] == {
+        farm: {"view": view, "exits": robot},
+        other: {"view": view, "exits": []},
+    }
+    picture = local.get(f"/maps/cow/{shown['picture']}")
+    assert picture.headers["content-type"] == "image/webp"
+    assert picture.content == b"picture"
+    problem(local.get("/maps/cow/maps.json"), 404, "map_gone")
+
+
 def test_individuals_are_named_thrown_away_and_removed(local, installation):
     folder = installation.individuals.of("cow")
     first, second, third = map(sighting_id, "123")
@@ -404,6 +431,8 @@ def test_individuals_are_named_thrown_away_and_removed(local, installation):
     naming = {"sightings": [first], "name": " Bella "}
     assert ok(local.post("/individuals/cow/name", json=naming)) == {"name": "Bella"}
     assert ok(local.get("/individuals/cow/names")) == ["Bella"]
+    everyone = [{"kind": "cow", "name": "Bella", "last": None}]
+    assert ok(local.get("/individuals")) == everyone
     again = {"sightings": [second], "name": "bella"}
     assert ok(local.post("/individuals/cow/name", json=again)) == {"name": "Bella"}
     [bella] = ok(local.get("/individuals/cow"))["individuals"]

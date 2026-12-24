@@ -1400,6 +1400,29 @@
         }
       }
     },
+    "/api/v1/individuals": {
+      "get": {
+        "summary": "Everyone",
+        "description": "Everyone with a name, to look for one of them.",
+        "operationId": "everyone_api_v1_individuals_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Someone"
+                  },
+                  "type": "array",
+                  "title": "Response Everyone Api V1 Individuals Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/individuals/{kind}": {
       "get": {
         "summary": "Overview",
@@ -6118,6 +6141,36 @@
           "trouble"
         ],
         "title": "Snapshot"
+      },
+      "Someone": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Last"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "last"
+        ],
+        "title": "Someone",
+        "description": "Someone with a name, and where it was seen last."
       },
       "Status": {
         "properties": {

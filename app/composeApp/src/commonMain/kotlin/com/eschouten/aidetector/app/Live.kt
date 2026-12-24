@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.decodeToImageBitmap
 import com.eschouten.aidetector.api.Cleared
 import com.eschouten.aidetector.api.LiveFrame
+import com.eschouten.aidetector.api.LiveIdentity
 import com.eschouten.aidetector.api.LiveMessage
 import com.eschouten.aidetector.api.Looking
 import com.eschouten.aidetector.api.Problem
@@ -67,6 +68,15 @@ class Live {
 
   /** What each detector found on a camera. */
   fun frames(camera: String): List<LiveFrame> = found.values.filter { it.camera == camera }
+
+  /** Somebody with a name, on a camera that shows it now. */
+  data class Sight(val camera: String, val identity: LiveIdentity)
+
+  /** On which cameras somebody is, first the one that shows it largest. */
+  fun seen(kind: String, name: String): List<Sight> = found.values
+    .flatMap { frame -> frame.boxes.map { frame to it } }
+    .sortedByDescending { (frame, box) -> (box.x2 - box.x1).toDouble() / frame.image.width * (box.y2 - box.y1) / frame.image.height }
+    .mapNotNull { (frame, box) -> box.identity?.takeIf { it.kind == kind && it.name == name }?.let { Sight(frame.camera, it) } }
 
   private fun forget(camera: String) {
     found.keys.filter { it.first == camera }.forEach(found::remove)

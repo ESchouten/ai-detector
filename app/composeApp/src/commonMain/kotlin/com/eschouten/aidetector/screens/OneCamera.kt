@@ -77,7 +77,7 @@ fun CameraPage(id: String) {
 @Composable
 private fun Large(camera: Camera, chosen: String?, onSeen: (LiveIdentity) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
   val session = LocalSession.current
-  LivePicture(camera, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large), large = true, chosen = chosen, onSeen = onSeen)
+  LivePicture(camera, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large), large = true, chosen = setOfNotNull(chosen), onSeen = onSeen)
   Here(camera, onSeen, everyone = true)
   val seen = session.live.frames(camera.id).flatMap { it.boxes }.mapNotNull { it.identity?.kind }.toSet()
   session.snapshot.kinds.filter { it.id in seen }.forEach { Quiet(t("Tap {a} in the picture to say who it is.", "a" to it.a)) }

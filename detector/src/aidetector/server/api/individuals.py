@@ -17,7 +17,7 @@ from aidetector.server.api.access import VERSION
 from aidetector.server.api.common import Server, saved_as, shown
 from aidetector.server.api.recognition import exits
 from aidetector.server.downloads.exports import named_pictures
-from aidetector.server.individuals import Overview, SightingDetail
+from aidetector.server.individuals import Overview, SightingDetail, Someone
 from aidetector.server.problems import Problem
 from aidetector.server.providers.agrigate import Agrigate
 from aidetector.server.providers.following import connected
@@ -27,6 +27,17 @@ router = APIRouter()
 
 DAY = 24 * 60 * 60
 Name = Annotated[str, Field(min_length=1, max_length=80, pattern=r"\S")]
+
+
+@router.get("/individuals")
+async def everyone(server: Server) -> list[Someone]:
+    """Everyone with a name, to look for one of them."""
+
+    def found() -> list[Someone]:
+        folders = server.individuals.all()
+        return [someone for folder in folders for someone in folder.everyone()]
+
+    return await asyncio.to_thread(found)
 
 
 @router.get("/individuals/{kind}")

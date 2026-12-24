@@ -63,7 +63,7 @@ import kotlinx.coroutines.delay
 private const val STEP = 1_000
 
 @Composable
-fun FloorMap(floor: Floor, modifier: Modifier = Modifier, chosen: String? = null, onSeen: (LiveIdentity) -> Unit, onCamera: (String) -> Unit) {
+fun FloorMap(floor: Floor, modifier: Modifier = Modifier, chosen: Set<String> = emptySet(), onSeen: (LiveIdentity) -> Unit, onCamera: (String) -> Unit) {
   val session = LocalSession.current
   val live = session.live
   floor.cameras.keys.forEach { key(it) { live.Look(it, frames = true, pictures = false) } }
@@ -94,12 +94,15 @@ fun FloorMap(floor: Floor, modifier: Modifier = Modifier, chosen: String? = null
         val name = session.snapshot.camera(id)?.name ?: return@forEach
         Sign(name, Icons.LiveFilled, Modifier.middleAt(Point(camera.view.x, camera.view.y), floor, this).clip(CircleShape).clickable { onCamera(id) })
       }
-      everybody.forEach { key(it.key) { Somebody(it, floor, chosen, onSeen) } }
+      // Who is looked for lies on top, and stands out from the others.
+      val (others, sought) = everybody.partition { it.box.identity?.sighting !in chosen }
+      others.forEach { key(it.key) { Somebody(it, floor, onSeen, faded = sought.isNotEmpty()) } }
+      sought.forEach { key(it.key) { Somebody(it, floor, onSeen, chosen = true) } }
     }
   }
 }
 
-/** Puts the middle of something at a place on the floor. */
+/** Puts the middle of something at a place on the floor, or as near as it is whole. */
 private fun Modifier.middleAt(at: Point, floor: Floor, on: BoxWithConstraintsScope): Modifier =
   middleAt { Offset((at.x / floor.width).toFloat() * on.constraints.maxWidth, (at.y / floor.height).toFloat() * on.constraints.maxHeight) }
 
@@ -107,7 +110,8 @@ private fun Modifier.middleAt(at: () -> Offset) = layout { measurable, constrain
   val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
   layout(0, 0) {
     val (x, y) = at()
-    placeable.place(IntOffset(x.toInt() - placeable.width / 2, y.toInt() - placeable.height / 2))
+    fun within(middle: Float, its: Int, all: Int) = (middle.toInt() - its / 2).coerceIn(0, maxOf(0, all - its))
+    placeable.place(IntOffset(within(x, placeable.width, constraints.maxWidth), within(y, placeable.height, constraints.maxHeight)))
   }
 }
 
@@ -122,24 +126,26 @@ private fun Sign(text: String, icon: ImageVector, modifier: Modifier) = Row(
 }
 
 @Composable
-private fun BoxWithConstraintsScope.Somebody(who: Whereabouts, floor: Floor, chosen: String?, onSeen: (LiveIdentity) -> Unit) {
+private fun BoxWithConstraintsScope.Somebody(
+  who: Whereabouts, floor: Floor, onSeen: (LiveIdentity) -> Unit, chosen: Boolean = false, faded: Boolean = false,
+) {
   val pace = tween<Offset>(STEP, easing = LinearEasing)
   val scale = constraints.maxWidth / floor.width.toFloat()
   val at by animateOffsetAsState(Offset(who.at.x.toFloat(), who.at.y.toFloat()) * scale, pace)
   val facing by animateFloatAsState(who.facing?.toFloat() ?: 0f, tween(STEP, easing = LinearEasing))
   val identity = who.box.identity
-  val ring = if (chosen != null && identity?.sighting == chosen) Color.White else Color.Black.copy(alpha = 0.6f)
+  val (ring, thick) = if (chosen) Color.White to 3.dp else Color.Black.copy(alpha = 0.6f) to 1.5.dp
   val name = who.name
   val size = maxOf(44.dp, maxWidth * (floor.size * 1.5 / floor.width).toFloat())
   Box(
-    Modifier.middleAt { at }.size(size).clip(CircleShape)
+    Modifier.middleAt { at }.size(size).alpha(if (faded) 0.45f else 1f).clip(CircleShape)
       .clickable(MutableInteractionSource(), null, identity != null, identity?.label ?: t("Unknown"), Role.Button) { identity?.let(onSeen) },
     Alignment.Center,
   ) {
     Canvas(Modifier.fillMaxSize()) {
       if (name == null) {
         drawCircle(Color.White.copy(alpha = 0.85f), 5.dp.toPx())
-        drawCircle(ring, 5.dp.toPx(), style = Stroke(1.5.dp.toPx()))
+        drawCircle(ring, 5.dp.toPx(), style = Stroke(thick.toPx()))
       } else {
         // As long as it is on the floor, seen from above: a body with a head in front.
         val long = maxOf(30.dp.toPx(), (floor.size * scale).toFloat())
@@ -152,7 +158,7 @@ private fun BoxWithConstraintsScope.Somebody(who: Whereabouts, floor: Floor, cho
         }
         rotateRad(facing) {
           drawPath(body, colorOf(name))
-          drawPath(body, ring, style = Stroke(1.5.dp.toPx()))
+          drawPath(body, ring, style = Stroke(thick.toPx()))
         }
       }
     }

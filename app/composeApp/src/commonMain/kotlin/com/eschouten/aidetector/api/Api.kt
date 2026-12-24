@@ -235,6 +235,7 @@ class Api(private val server: Server, private val language: String? = null) : Au
 
   // ---- individuals ----------------------------------------------------------------------
 
+  suspend fun everyone(): List<Someone> = ask(Get, "individuals")
   suspend fun overview(kind: String): Overview = ask(Get, "individuals", kind)
   suspend fun names(kind: String): List<String> = ask(Get, "individuals", kind, "names")
   suspend fun facts(kind: String, name: String): List<Fact> = ask(Get, "individuals", kind, "facts", name)

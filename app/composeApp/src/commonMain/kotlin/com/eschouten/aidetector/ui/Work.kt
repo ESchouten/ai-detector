@@ -16,7 +16,6 @@ import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.texts.words
 import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -81,19 +80,24 @@ class Loaded<T : Any>(private val scope: CoroutineScope, private val load: suspe
     private set
   var busy by mutableStateOf(false)
     private set
-  private var loading: Job? = null
+  private var changed = false
 
+  /** When this is already loading, it loads once more after that: what changes faster than it loads
+   *  would never be there otherwise. */
   fun reload() {
-    loading?.cancel()
+    changed = true
+    if (busy) return
     busy = true
-    loading = scope.launch {
-      try {
-        value = load()
-        problem = null
-      } catch (failed: Problem) {
-        problem = failed
+    scope.launch {
+      while (changed) {
+        changed = false
+        try {
+          value = load()
+          problem = null
+        } catch (failed: Problem) {
+          problem = failed
+        }
       }
-      // One that is loaded again before this was done is busy with that.
       busy = false
     }
   }

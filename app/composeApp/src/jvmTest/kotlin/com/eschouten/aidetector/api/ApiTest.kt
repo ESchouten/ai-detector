@@ -151,6 +151,7 @@ class ApiTest {
     unmark("Robot 1", "barn")
     removeAgrigate()
 
+    everyone()
     overview("cow")
     names("cow")
     facts("cow", "412")

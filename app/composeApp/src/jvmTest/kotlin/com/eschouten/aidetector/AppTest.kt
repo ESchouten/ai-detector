@@ -25,6 +25,7 @@ import com.eschouten.aidetector.api.Camera
 import com.eschouten.aidetector.api.CameraChange
 import com.eschouten.aidetector.api.CameraLogin
 import com.eschouten.aidetector.api.CameraStream
+import com.eschouten.aidetector.api.CameraView
 import com.eschouten.aidetector.api.Candidate
 import com.eschouten.aidetector.api.Category
 import com.eschouten.aidetector.api.Changed
@@ -32,14 +33,17 @@ import com.eschouten.aidetector.api.Check
 import com.eschouten.aidetector.api.Detector
 import com.eschouten.aidetector.api.DetectorPreset
 import com.eschouten.aidetector.api.Filter
+import com.eschouten.aidetector.api.Floor
 import com.eschouten.aidetector.api.FoundAgrigate
 import com.eschouten.aidetector.api.FoundCamera
 import com.eschouten.aidetector.api.FoundCameras
 import com.eschouten.aidetector.api.Kind
+import com.eschouten.aidetector.api.Last
 import com.eschouten.aidetector.api.LiveBox
 import com.eschouten.aidetector.api.LiveFrame
 import com.eschouten.aidetector.api.LiveIdentity
 import com.eschouten.aidetector.api.LiveImage
+import com.eschouten.aidetector.api.MapCamera
 import com.eschouten.aidetector.api.Named
 import com.eschouten.aidetector.api.Naming
 import com.eschouten.aidetector.api.NewRecipient
@@ -60,6 +64,7 @@ import com.eschouten.aidetector.api.Recovery
 import com.eschouten.aidetector.api.Review
 import com.eschouten.aidetector.api.Server
 import com.eschouten.aidetector.api.SightingDetail
+import com.eschouten.aidetector.api.Someone
 import com.eschouten.aidetector.api.Stage
 import com.eschouten.aidetector.api.Status
 import com.eschouten.aidetector.api.StatusTold
@@ -72,6 +77,8 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.json.JsonObject
@@ -221,6 +228,54 @@ class AppTest {
       press("Save")
       assertEquals(Naming(listOf(seen.sighting), "233", confirmed = false), sent("POST individuals/cow/name"))
     }
+  }
+
+  @Test
+  fun whoIsLookedForShowsOnItsCameraAndElseWhereItWasLast() {
+    server.watches()
+    val yard = Camera("yard", "Yard", "rtsp://192.168.1.21/stream", null, listOf("heat"))
+    server.snapshot = server.snapshot.copy(cameras = listOf(barn, yard), kinds = listOf(cow.copy(recognition = cow.recognition!!.copy(cameras = listOf("barn", "yard")))))
+    val yesterday = Clock.System.now() - 1.days
+    server.answer("GET individuals") {
+      listOf("41" to "yard", "412" to "yard", "87" to null).map { (name, camera) -> Someone("cow", name, camera?.let { Last(it, yesterday) }) }
+    }
+    shown {
+      type("Search a name or number", "41")
+      see("Last seen: yesterday")
+      press("Cow 412")
+      see("Yard")
+      val seen = LiveIdentity("cow", "a".repeat(32), "412", emptyList())
+      server.tell(LiveFrame("barn", "heat", 60.0, LiveImage(1000, 600), listOf(LiveBox(100, 100, 300, 300, "cow", 0.9, 1, emptyList(), seen))))
+      see("Now on camera")
+      see("Barn")
+      assertEquals(0, onAllNodes(hasText("Yard")).fetchSemanticsNodes().size)
+      type("412", "9")
+      see("Nobody has this name.")
+      press("Clear")
+      see("Yard")
+    }
+  }
+
+  @Test
+  fun theFloorPlanStaysFoldedInUntilSomebodyWantsItOnThisDevice() {
+    server.watches()
+    val above = MapCamera(CameraView(focal = 1.2, bend = 0.0, tilt = 1.5, roll = 0.0, height = 4.0, x = 4.0, y = 4.0, turn = 0.0), emptyList())
+    val picture = "The floor that these cameras see, from above"
+    shown {
+      see("Barn")
+      assertEquals(0, onAllNodes(hasText("Floor plan")).fetchSemanticsNodes().size)
+    }
+    server.answer("GET maps") { listOf(Floor("cow", "map.webp", 0.0, 8.0, 8.0, 1.6, 0.8, mapOf("barn" to above))) }
+    shown {
+      see("Floor plan")
+      assertEquals(0, onAllNodes(hasContentDescription(picture)).fetchSemanticsNodes().size)
+      press("Floor plan")
+      see(picture)
+      val seen = LiveIdentity("cow", "a".repeat(32), "412", emptyList())
+      server.tell(LiveFrame("barn", "heat", 60.0, LiveImage(1000, 600), listOf(LiveBox(400, 200, 600, 400, "cow", 0.9, 1, emptyList(), seen))))
+      see("412")
+    }
+    shown { see(picture) }
   }
 
   @Test

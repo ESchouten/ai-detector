@@ -22,10 +22,10 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from aidetector.configuration.common import Id
 from aidetector.contract.individuals import (
+    CameraSeen,
     ExitsFile,
     FloorMap,
     Given,
-    LastSeen,
     MapsFile,
     NamesFile,
     PlacesFile,
@@ -46,7 +46,6 @@ NOW_IS = timedelta(minutes=2)
 PERSON = "person"
 SIGHTING = re.compile(r"[a-f0-9]{32}")
 PICTURE = re.compile(r"(crop-[1-9]\d*|read-[a-z][a-z0-9-]*-(picture|found))\.jpg")
-MAP = re.compile(r"map-[a-f0-9]{64}\.webp")
 KIND = TypeAdapter(Id)
 
 
@@ -93,6 +92,14 @@ class Individual(BaseModel):
     """Another system or a reader gives this name, so changing it does not last."""
     last: Last | None
     """Where it was seen last."""
+
+
+class Someone(BaseModel):
+    """Someone with a name, and where it was seen last."""
+
+    kind: str
+    name: str
+    last: Last | None
 
 
 class OnCamera(BaseModel):
@@ -313,8 +320,7 @@ class KindFolder:
             individuals=individuals,
             cameras=[
                 OnCamera(camera=id, names=camera.names, unnamed=camera.unnamed)
-                for id, camera in seen.cameras.items()
-                if now - _moment(camera.updated) <= NOW_IS
+                for id, camera in _now(seen, now).items()
             ],
             doubts=self._doubts(names, seen),
             only_suggested=_only_suggested(briefs, seen),
@@ -323,7 +329,6 @@ class KindFolder:
     def _individual(
         self, name: str, its: list[tuple[_Brief, str]], names: _Names, seen: SeenFile
     ) -> Individual:
-        last: LastSeen | None = seen.last.get(name)
         came = [names.provided.get(id) for _, id in its if id not in names.by_people]
         return Individual(
             name=name,
@@ -331,8 +336,18 @@ class KindFolder:
             shown=[s for _, id in its[:PICTURES_SHOWN] if (s := self._shown(id))],
             days=len({brief.seen[:10] for brief, _ in its}),
             provided=any(given and given.by != PERSON for given in came),
-            last=Last(camera=last.camera, at=_moment(last.seen)) if last else None,
+            last=_last(seen, name),
         )
+
+    def everyone(self) -> list[Someone]:
+        """Everyone with a name, also who has no pictures yet and is there now."""
+        seen, names = self.seen(), set(self.names())
+        for camera in _now(seen, datetime.now().astimezone()).values():
+            names.update(camera.names)
+        return [
+            Someone(kind=self.kind, name=name, last=_last(seen, name))
+            for name in sorted(names, key=natural)
+        ]
 
     def _doubts(self, names: _Names, seen: SeenFile) -> list[Doubt]:
         """Those that no person looked at yet."""
@@ -464,15 +479,28 @@ class KindFolder:
         return found
 
     def map_picture(self, name: str) -> Path:
-        file = self.directory / name
-        if not MAP.fullmatch(name) or not file.is_file():
+        if name not in {floor.picture for floor in self.maps()}:
             raise gone("map_gone")
-        return file
+        return self.directory / name
 
 
 def _moment(text: str) -> datetime:
     """A time as the detector writes it, by this computer's clock."""
     return datetime.fromisoformat(text).astimezone()
+
+
+def _now(seen: SeenFile, now: datetime) -> dict[str, CameraSeen]:
+    """The cameras of which it is known who is there now."""
+    return {
+        id: camera
+        for id, camera in seen.cameras.items()
+        if now - _moment(camera.updated) <= NOW_IS
+    }
+
+
+def _last(seen: SeenFile, name: str) -> Last | None:
+    last = seen.last.get(name)
+    return Last(camera=last.camera, at=_moment(last.seen)) if last else None
 
 
 def _only_suggested(

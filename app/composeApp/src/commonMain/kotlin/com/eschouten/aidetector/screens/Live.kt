@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
@@ -26,10 +27,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
@@ -42,6 +45,7 @@ import com.eschouten.aidetector.Route
 import com.eschouten.aidetector.SetupStep
 import com.eschouten.aidetector.api.Camera
 import com.eschouten.aidetector.api.Filter
+import com.eschouten.aidetector.api.Floor
 import com.eschouten.aidetector.api.LiveIdentity
 import com.eschouten.aidetector.texts.counted
 import com.eschouten.aidetector.texts.t
@@ -49,15 +53,19 @@ import com.eschouten.aidetector.ui.Chips
 import com.eschouten.aidetector.ui.Dot
 import com.eschouten.aidetector.ui.Empty
 import com.eschouten.aidetector.ui.FloorMap
+import com.eschouten.aidetector.ui.Group
 import com.eschouten.aidetector.ui.IconAction
 import com.eschouten.aidetector.ui.Icons
+import com.eschouten.aidetector.ui.Line
 import com.eschouten.aidetector.ui.LivePicture
+import com.eschouten.aidetector.ui.LocalPlatform
 import com.eschouten.aidetector.ui.LocalRoom
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.MainButton
 import com.eschouten.aidetector.ui.PageFrame
 import com.eschouten.aidetector.ui.Quiet
 import com.eschouten.aidetector.ui.QuietButton
+import com.eschouten.aidetector.ui.SearchField
 import com.eschouten.aidetector.ui.Space
 import com.eschouten.aidetector.ui.Tone
 import com.eschouten.aidetector.ui.loaded
@@ -71,10 +79,18 @@ fun LivePage(onMonitoring: () -> Unit) {
   val cameras = session.snapshot.cameras
   val floors = loaded("floors", session.revisions?.individuals) { session.api.floors() }.value.orEmpty()
   var naming by remember { mutableStateOf<LiveIdentity?>(null) }
+  var typed by rememberSaveable { mutableStateOf("") }
+  // Everybody moves all the time, which only matters to who looks for one.
+  val everyone = loaded("everyone", session.revisions?.individuals.takeIf { typed.isNotBlank() }) { session.api.everyone() }.value.orEmpty()
+  val sought = Sought(everyone, typed)
+  val search = @Composable { modifier: Modifier ->
+    if (everyone.isNotEmpty()) SearchField(t("Search a name or number"), typed, { typed = it }, modifier, everyone.all { it.name.all(Char::isDigit) })
+  }
   PageFrame(
     t("Live"),
     actions = {
       if (!room.wide) StatusPill(onMonitoring)
+      if (!room.phone) search(Modifier.padding(horizontal = Space.s).width(300.dp))
       if (cameras.isNotEmpty()) IconAction(Icons.Time, t("The last days"), { pages.go(Route.Days) })
     },
   ) {
@@ -95,16 +111,16 @@ fun LivePage(onMonitoring: () -> Unit) {
         ) {
           fun whole(key: String, content: @Composable () -> Unit) = item(key, { GridItemSpan(maxLineSpan) }) { content() }
           whole("note") { AlarmingNote(onMore = onMonitoring) }
-          floors.forEach { floor ->
-            whole("floor/${floor.kind}/${floor.picture}") {
-              FloorMap(
-                floor, Modifier.fillMaxWidth().heightIn(max = 460.dp).clip(MaterialTheme.shapes.large), naming?.sighting,
-                onSeen = { naming = it }, onCamera = { pages.go(Route.OneCamera(it)) },
-              )
-            }
+          if (room.phone && everyone.isNotEmpty()) whole("search") { search(Modifier.fillMaxWidth()) }
+          if (typed.isNotBlank()) whole("found") { Found(sought) { typed = it } }
+          if (floors.isNotEmpty()) whole("floors") {
+            val found = sought.meant.flatMap { session.live.seen(it.kind, it.name) }.map { it.identity.sighting }
+            FloorPlan(floors, (found + listOfNotNull(naming?.sighting)).toSet()) { naming = it }
           }
-          items(cameras, { it.id }) { camera -> Tile(camera, naming?.sighting, { naming = it }) { pages.go(Route.OneCamera(camera.id)) } }
-          if (!room.wide) whole("latest") { Latest() }
+          if (typed.isBlank()) {
+            items(cameras, { it.id }) { camera -> Tile(camera, naming?.sighting, { naming = it }) { pages.go(Route.OneCamera(camera.id)) } }
+            if (!room.wide) whole("latest") { Latest() }
+          }
         }
       }
       if (room.wide) Box(Modifier.width(348.dp).padding(end = Space.l)) { Latest() }
@@ -120,6 +136,24 @@ private fun columns(cameras: Int, width: Float): Int = when {
   else -> (width / 400).toInt().coerceIn(2, 4)
 }
 
+/** The floors that more cameras see, for who folds them out on this device: only a person sees whether
+ *  they are right. */
+@Composable
+private fun FloorPlan(floors: List<Floor>, chosen: Set<String>, onSeen: (LiveIdentity) -> Unit) {
+  val platform = LocalPlatform.current
+  val pages = LocalPages.current
+  var open by remember { mutableStateOf(platform.kept("floor plan") != null) }
+  Group {
+    Line(t("Floor plan"), icon = Icons.Map, onClick = {
+      open = !open
+      platform.keep("floor plan", "open".takeIf { open })
+    }) { Icon(Icons.Expand, if (open) t("Hide") else t("Show"), Modifier.rotate(if (open) 180f else 0f)) }
+    if (open) floors.forEach { floor ->
+      FloorMap(floor, Modifier.fillMaxWidth().heightIn(max = 460.dp), chosen, onSeen) { pages.go(Route.OneCamera(it)) }
+    }
+  }
+}
+
 /** A camera among the others. */
 @Composable
 private fun Tile(camera: Camera, chosen: String?, onSeen: (LiveIdentity) -> Unit, onOpen: () -> Unit) {
@@ -128,7 +162,7 @@ private fun Tile(camera: Camera, chosen: String?, onSeen: (LiveIdentity) -> Unit
   Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
     LivePicture(
       camera, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).clickable(onClickLabel = t("Open"), onClick = onOpen),
-      chosen = chosen, onSeen = onSeen,
+      chosen = setOfNotNull(chosen), onSeen = onSeen,
     ) { Caption(camera, tone, words.takeIf { tone != Tone.Good }) }
     Here(camera, onSeen)
   }

@@ -18,6 +18,10 @@ Everything is under **Live**, **Recordings**, **Cows** (once they are recognised
 
 Every camera, with what is found drawn on it and who is who. Open one to see it large, what is looked for there and its latest recordings. When nothing is watched, or something needs attention, it says so above the cameras, with what you can do about it.
 
+**Where is 412?** Type a name or number at the top, once somebody has one. The camera that shows it now appears with a line around it, and otherwise where and when it was last seen.
+
+**Floor plan** unfolds the floor from above when cameras see the same floor, with the numbers of who walks there. The app draws it from how they go from one camera to the other, and cannot tell whether it is right everywhere, so compare it with the barn. Each device remembers whether it was open.
+
 **The last days**, behind the clock at the top, shows for each camera when it was really watched, with every recording on the same line. A gap says why: the camera was offline, somebody paused, or AI Detector was not running. A camera counts as watched only when every detector on it looks at fresh pictures. Thirty days are kept.
 
 **Pause** under the state of watching stops it, also after a restart, until somebody starts it again. A detector that stops by itself is started again. A camera that gets another address on the network is looked for after two minutes, and watched there when it is found; a fixed address in the router avoids the interruption.
@@ -28,7 +32,7 @@ Filter them by what was seen, the result, the camera and the days. In a recordin
 
 ### Cows
 
-Whoever is recognised, by name or number: where they are now, when they were last seen, their pictures, and what [Agrigate](https://github.com/ESchouten/agrigate) knows about them. Tap one in the picture of a camera to say who it is; from then on it is recognised. At first names are only suggested, until enough of them were seen on several days. When a picture shows another one, tap it to say who that is.
+Whoever is recognised, by name or number: where they are now, live, or when they were last seen, their pictures, and what [Agrigate](https://github.com/ESchouten/agrigate) knows about them. Tap one in the picture of a camera to say who it is; from then on it is recognised. At first names are only suggested, until enough of them were seen on several days. When a picture shows another one, tap it to say who that is.
 
 ## Settings
 

@@ -71,13 +71,15 @@ import com.eschouten.aidetector.texts.percent
 import com.eschouten.aidetector.texts.t
 import kotlin.math.min
 
-/** [onSeen] is told of somebody who is tapped: on their name, and when it is [large] anywhere on them. */
+/** [onSeen] is told of somebody who is tapped: on their name, and when it is [large] anywhere on them.
+ *  Around the [chosen] sightings is a line, and where they are looked for they are there [alone]. */
 @Composable
 fun LivePicture(
   camera: Camera,
   modifier: Modifier = Modifier,
   large: Boolean = false,
-  chosen: String? = null,
+  chosen: Set<String> = emptySet(),
+  alone: Boolean = false,
   onSeen: (LiveIdentity) -> Unit = {},
   over: @Composable BoxScope.() -> Unit = {},
 ) {
@@ -89,7 +91,8 @@ fun LivePicture(
   Box(modifier.aspectRatio(shape).background(OnPicture.empty), Alignment.Center) {
     if (image != null) {
       Image(image, t("{camera} live", "camera" to camera.name), Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-      Found(live.frames(camera.id), large, chosen, onSeen)
+      val frames = live.frames(camera.id)
+      Found(if (alone) frames.map { it.of(chosen) } else frames, large, chosen, onSeen)
     } else if (picture == null) {
       CircularProgressIndicator(Modifier.size(24.dp), OnPicture.quiet, strokeWidth = 2.dp)
     } else {
@@ -102,11 +105,14 @@ fun LivePicture(
   }
 }
 
+/** Without anybody who is followed but these. */
+private fun LiveFrame.of(sightings: Set<String>) = copy(boxes = boxes.filter { !it.followed || it.identity?.sighting in sightings })
+
 private fun words(box: LiveBox): String? =
   box.identity?.label ?: box.label?.let { label -> listOfNotNull(label, box.confidence?.let(::percent)).joinToString(" ") }
 
 @Composable
-private fun Found(frames: List<LiveFrame>, large: Boolean, chosen: String?, onSeen: (LiveIdentity) -> Unit) {
+private fun Found(frames: List<LiveFrame>, large: Boolean, chosen: Set<String>, onSeen: (LiveIdentity) -> Unit) {
   val measurer = rememberTextMeasurer(cacheSize = 64)
   val font = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, lineHeight = TextUnit.Unspecified)
   val density = LocalDensity.current
@@ -154,7 +160,7 @@ private fun Found(frames: List<LiveFrame>, large: Boolean, chosen: String?, onSe
       },
   ) {
     boxes.forEach { draw(it) }
-    if (large) marks.forEach { if (it.identity != null && it.identity.sighting in setOf(chosen, pointed)) drawAround(it) }
+    if (large) marks.forEach { if (it.identity != null && (it.identity.sighting in chosen || it.identity.sighting == pointed)) drawAround(it) }
     marks.forEach { drawDot(it) }
     marks.forEach { drawName(it) }
   }
@@ -263,6 +269,7 @@ private fun DrawScope.draw(boxed: Boxed) {
 
 private fun DrawScope.drawAround(mark: Mark) {
   drawPath(mark.around, Color.White.copy(alpha = 0.18f))
+  drawPath(mark.around, OnPicture.ink, style = Stroke(6.dp.toPx(), join = StrokeJoin.Round))
   drawPath(mark.around, Color.White, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round))
 }
 

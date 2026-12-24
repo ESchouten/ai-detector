@@ -71,8 +71,12 @@ class MadeUp : AutoCloseable {
       routing {
         webSocket("/api/v1/live") {
           listening += this
-          send(json.encodeToString<LiveMessage>(StatusTold(status)))
-          for (looking in incoming) Unit
+          try {
+            send(json.encodeToString<LiveMessage>(StatusTold(status)))
+            for (looking in incoming) Unit
+          } finally {
+            listening -= this
+          }
         }
         route("{...}") { handle { answer(call) } }
       }

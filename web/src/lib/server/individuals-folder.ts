@@ -26,7 +26,7 @@ import { serialQueue } from './serial.ts';
 const PICTURES_SHOWN = 12;
 const SUSPECTS_SHOWN = 24;
 const SIGHTING_ID = /^[a-f0-9]{32}$/;
-const MAP_PICTURE = /^map-[a-f0-9]{64}\.webp$/;
+const MAP_PICTURE = /^map-[a-z0-9][a-z0-9-]{0,31}\.webp$/;
 const PICTURE = /^(crop-[1-9]\d*|read-[a-z][a-z0-9-]*-(picture|found))\.jpg$/;
 
 /** What the sightings are called, as people and the detector left it. */

@@ -69,9 +69,9 @@ PAIRS_MIN = 10
 PLACES_MIN = 20
 APART_MIN = 5
 KNOWN_MIN = 3
-# A map of two cameras never shows the floor as in a mirror, nor makes anything
-# this many times larger or smaller than its boxes are: they shrink alike with
-# how far it is, but the floor is also seen aslant.
+# A map of two cameras never shows the floor as in a mirror. It hardly ever
+# makes anything this many times larger or smaller than its boxes are: both
+# shrink with how far it is, but the floor is also seen aslant.
 LARGER_MAX = 3.0
 # Two tracks are held to be one or not by the last places where they were both
 # seen. One where they rest counts again every minute, so many times.

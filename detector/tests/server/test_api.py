@@ -426,8 +426,8 @@ def test_the_floor_that_cameras_share_shows_with_its_picture_and_exits(
 
 def test_individuals_are_named_thrown_away_and_removed(local, installation):
     folder = installation.individuals.of("cow")
-    first, second, third = map(sighting_id, "123")
-    for id in (first, second, third):
+    first, second = map(sighting_id, "12")
+    for id in (first, second):
         sighting(folder, id, "2026-12-01T12:00:00")
     naming = {"sightings": [first], "name": " Bella "}
     assert ok(local.post("/individuals/cow/name", json=naming)) == {"name": "Bella"}
@@ -444,7 +444,6 @@ def test_individuals_are_named_thrown_away_and_removed(local, installation):
     files = zipfile.ZipFile(io.BytesIO(local.get("/named-pictures").content))
     assert "manifest.json" in files.namelist()
     ok(local.post("/individuals/cow/unname", json={"sightings": [second]}))
-    ok(local.post("/individuals/cow/discard", json={"sightings": [third]}))
     ok(local.post("/individuals/cow/remove", json={"name": "Bella"}))
     assert ok(local.get("/individuals/cow"))["individuals"] == []
     problem(local.get("/named-pictures"), 404, "nobody_named")

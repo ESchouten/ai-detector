@@ -242,8 +242,6 @@ class Api(private val server: Server, private val language: String? = null) : Au
   suspend fun name(kind: String, naming: Naming): Named = ask(Post, "individuals", kind, "name", body = told(naming))
   suspend fun unname(kind: String, sightings: List<String>): Unit =
     ask(Post, "individuals", kind, "unname", body = told(Sightings(sightings)))
-  suspend fun discard(kind: String, sightings: List<String>): Unit =
-    ask(Post, "individuals", kind, "discard", body = told(Sightings(sightings)))
 
   /** Removes one individual, or everyone of the kind. */
   suspend fun removeIndividual(kind: String, name: String?): Unit =

@@ -218,15 +218,6 @@ def test_a_deleted_individual_is_gone_with_every_sighting_under_its_name(cows):
     assert named(cows) == []
 
 
-def test_only_a_sighting_without_a_name_is_thrown_away(cows):
-    sighting(cows, id("1"), "2026-10-01T12:00:00")
-    sighting(cows, id("2"), "2026-10-01T12:00:00")
-    name(cows, "1", "412")
-    cows.discard([id("1"), id("2")])
-    assert written(cows)["discarded"] == [id("2")]
-    assert cows.counts() == (1, 1)
-
-
 def test_only_existing_sightings_are_shown_and_only_their_pictures(cows):
     sighting(cows, id("1"), "2026-10-01T12:00:00")
     for missing in ["../" + id("1"), id("2")]:

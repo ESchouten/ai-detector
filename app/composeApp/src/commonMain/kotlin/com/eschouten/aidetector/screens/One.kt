@@ -304,7 +304,7 @@ private fun Recorded(kind: String, name: String) {
   val filter = Filter(kind = kind, individual = name)
   val items = listed(filter).items.orEmpty()
   val names = categoryNames()
-  if (items.isNotEmpty()) Section(t("Recorded"), action = { if (items.size > RECORDED) QuietButton(t("All"), { pages.go(Route.Recordings(filter)) }) }) {
+  if (items.isNotEmpty()) Section(t("Recordings"), action = { if (items.size > RECORDED) QuietButton(t("All"), { pages.go(Route.Recordings(filter)) }) }) {
     Column {
       items.take(RECORDED).forEach { recording ->
         HorizontalDivider()

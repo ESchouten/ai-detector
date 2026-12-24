@@ -35,7 +35,6 @@ import com.eschouten.aidetector.LocalPages
 import com.eschouten.aidetector.Route
 import com.eschouten.aidetector.api.Attention
 import com.eschouten.aidetector.api.Best
-import com.eschouten.aidetector.api.By
 import com.eschouten.aidetector.api.Doing
 import com.eschouten.aidetector.api.Matter
 import com.eschouten.aidetector.texts.clock
@@ -148,18 +147,12 @@ private fun Modifier.at(place: Float, before: Float = 0.5f) = layout { measurabl
 
 // ---- what a person does -----------------------------------------------------------------
 
-private val By?.isYou get() = this?.you == true
-
-/** Who said something about it, as the first word of a sentence. */
-private fun By?.named(): String = when {
-  isYou -> t("You")
-  else -> this?.name ?: t("Somebody")
-}
-
 /** What has been said about it already. */
 @Composable
 fun matterState(matter: Matter): String? = when (matter.state) {
-  Matter.State.Going -> if (matter.by.isYou) t("You are going to look. Everybody sees that.") else t("{who} is going to look.", "who" to matter.by.named())
+  Matter.State.Going ->
+    if (matter.by?.you == true) t("You are going to look. Everybody sees that.")
+    else t("{who} is going to look.", "who" to (matter.by?.name ?: t("Somebody")))
   Matter.State.Later -> matter.again?.let { t("It rings again at {time}.", "time" to clock(it.here().time)) }
   else -> null
 }

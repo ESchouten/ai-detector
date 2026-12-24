@@ -73,6 +73,7 @@ class TextsTest {
     val texts = translated("nl")
     val english = said.first { it.startsWith("{many}") }
     assertTrue(Texts("nl", texts).text(english, arrayOf("many" to "koeien")).startsWith("Koeien "))
+    assertEquals("Eine Kuh suchen", Texts("de", translated("de")).text("Find {a}", arrayOf("a" to "eine Kuh")))
     assertEquals("İnek 412", Texts("tr", emptyMap()).capital("inek 412"))
   }
 

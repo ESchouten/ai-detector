@@ -430,8 +430,20 @@ What runs the models is chosen in the inference adapters; the domain and applica
 | [`telegram/`](src/aidetector/server/telegram/), [`ntfy.py`](src/aidetector/server/ntfy.py), [`texts.py`](src/aidetector/server/texts.py) | Connecting a chat and the reviews under alerts, the phone alarm, and the few words the server sends itself. |
 | [`providers/`](src/aidetector/server/providers/) | The systems that know individuals, such as Agrigate: each a module with a `Provider`. |
 | [`recordings.py`](src/aidetector/server/recordings.py), [`individuals.py`](src/aidetector/server/individuals.py), [`models.py`](src/aidetector/server/models.py), [`storage.py`](src/aidetector/server/storage.py) | What the detector wrote, as people look through it, name it and remove it. |
+| [`matters.py`](src/aidetector/server/matters.py) | [What asks for a person](#what-asks-for-a-person), made of the recordings each time that somebody looks. |
 | [`downloads/`](src/aidetector/server/downloads/), [`logs.py`](src/aidetector/server/logs.py) | Backups, recordings and diagnostics as a ZIP that is sent while it is made; the log, without secrets. |
 | [`access.py`](src/aidetector/server/access.py), [`notes.py`](src/aidetector/server/notes.py), [`awake.py`](src/aidetector/server/awake.py) | Which devices may use it: the app on this computer, and others once they gave a code. `app.json`. The computer not falling asleep while cameras are watched. |
+
+### What asks for a person
+
+The detector records one event at a time. To the people of a farm, all the times that a cow is mounted in a day are one matter: she is in heat. [`matters.py`](src/aidetector/server/matters.py) puts the events together as they are about somebody, and nothing of it is kept: a name that is given later, or a recording that is removed, changes it at once.
+
+- Events for the same detector preset that follow each other within 24 hours belong together when the same individual is in them. In a mounting there are two, and one recording does not tell which of them it is about, so a matter is about the one who is in more of them than anybody else. As long as there is no such one, it is about each of them, and the app asks before anything is noted.
+- Where nobody is recognised, those on one camera within an hour belong together.
+- What it is called, whether it can wait, what there is to do and when that is best come from the [kind](../config/README.md#kinds). An event without that is called as its detector.
+- 24 hours after its last event it no longer asks for anybody.
+
+What a person does about it is written into `metadata.json` of each of its recordings, as `handling`: who goes to look, when phones ring again, that it is done, about which individual and with what note. Done and wrong are also a review of the recordings, as from the buttons on Telegram, so whatever learns from reviews learns from this. For `later`, the server has the phone alarm ring again.
 
 Its tests, in [`tests/server/`](tests/server/), are of what the app asks and gets. Programs that stand in for the detector, FFmpeg and uv are in `programs/`, and requests to the outside are answered by the tests. [`tests/e2e/`](tests/e2e/) goes from setup to an alert on Telegram with the real detector.
 

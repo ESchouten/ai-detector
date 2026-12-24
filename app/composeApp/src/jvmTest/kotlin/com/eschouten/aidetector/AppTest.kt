@@ -1,0 +1,498 @@
+package com.eschouten.aidetector
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isOn
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import com.eschouten.aidetector.api.AgrigateAt
+import com.eschouten.aidetector.api.AgrigateState
+import com.eschouten.aidetector.api.Attention
+import com.eschouten.aidetector.api.By
+import com.eschouten.aidetector.api.Camera
+import com.eschouten.aidetector.api.CameraChange
+import com.eschouten.aidetector.api.CameraLogin
+import com.eschouten.aidetector.api.CameraStatus
+import com.eschouten.aidetector.api.CameraStream
+import com.eschouten.aidetector.api.CameraView
+import com.eschouten.aidetector.api.Candidate
+import com.eschouten.aidetector.api.Category
+import com.eschouten.aidetector.api.Changed
+import com.eschouten.aidetector.api.Check
+import com.eschouten.aidetector.api.Detector
+import com.eschouten.aidetector.api.DetectorPreset
+import com.eschouten.aidetector.api.Doing
+import com.eschouten.aidetector.api.Filter
+import com.eschouten.aidetector.api.Floor
+import com.eschouten.aidetector.api.FoundAgrigate
+import com.eschouten.aidetector.api.FoundCamera
+import com.eschouten.aidetector.api.FoundCameras
+import com.eschouten.aidetector.api.Individual
+import com.eschouten.aidetector.api.Kind
+import com.eschouten.aidetector.api.Last
+import com.eschouten.aidetector.api.LiveBox
+import com.eschouten.aidetector.api.LiveFrame
+import com.eschouten.aidetector.api.LiveIdentity
+import com.eschouten.aidetector.api.LiveImage
+import com.eschouten.aidetector.api.MapCamera
+import com.eschouten.aidetector.api.Matter
+import com.eschouten.aidetector.api.Named
+import com.eschouten.aidetector.api.Naming
+import com.eschouten.aidetector.api.NewRecipient
+import com.eschouten.aidetector.api.Overview
+import com.eschouten.aidetector.api.Page
+import com.eschouten.aidetector.api.Paired
+import com.eschouten.aidetector.api.PairedChat
+import com.eschouten.aidetector.api.PairingLink
+import com.eschouten.aidetector.api.PairingRequest
+import com.eschouten.aidetector.api.PairingState
+import com.eschouten.aidetector.api.Place
+import com.eschouten.aidetector.api.PresetChoice
+import com.eschouten.aidetector.api.Problem
+import com.eschouten.aidetector.api.Recipient
+import com.eschouten.aidetector.api.RecipientChange
+import com.eschouten.aidetector.api.Recognition
+import com.eschouten.aidetector.api.Recording
+import com.eschouten.aidetector.api.Recovery
+import com.eschouten.aidetector.api.Review
+import com.eschouten.aidetector.api.Server
+import com.eschouten.aidetector.api.SightingDetail
+import com.eschouten.aidetector.api.Stage
+import com.eschouten.aidetector.api.Status
+import com.eschouten.aidetector.api.StatusTold
+import com.eschouten.aidetector.api.Task
+import com.eschouten.aidetector.api.TaskChoice
+import com.eschouten.aidetector.api.Trouble
+import com.eschouten.aidetector.api.Watched
+import com.eschouten.aidetector.api.Who
+import com.eschouten.aidetector.api.json
+import com.eschouten.aidetector.texts.clock
+import java.util.TimeZone
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone.Companion.UTC
+import kotlinx.datetime.TimeZone.Companion.currentSystemDefault
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.json.JsonObject
+
+/** What a person does with the app, from the screen to the server and back. */
+@OptIn(ExperimentalTestApi::class)
+class AppTest {
+  private val server = MadeUp()
+  private val device = Device()
+
+  @AfterTest
+  fun close() = server.close()
+
+  private val barn = Camera("barn", "Barn", "rtsp://admin:secret@192.168.1.20/stream", null, listOf("heat"))
+  private val heat = Detector(
+    "heat", "Heat", "cow", PresetChoice("cow-catcher"), brought = false, mapOf("barn" to Watched()), emptyList(), alarm = false, connection = null, asks = false,
+  )
+
+  private val cow = Kind("cow", "cow", "a cow", "cows", "The barn", Recognition(PresetChoice("cow"), recognises = true, listOf("barn"), null), kept = true, agrigate = true)
+
+  private val watching = Status(Status.State.Watching, on = true, cameras = listOf(CameraStatus("barn", CameraStatus.State.Watched)))
+
+  private fun MadeUp.watches() {
+    snapshot = snapshot.copy(cameras = listOf(barn), detectors = listOf(heat))
+    status = watching
+  }
+
+  private fun shown(wide: Boolean = true, app: @Composable () -> Unit = { App(device, Server(server.address)) }, look: suspend ComposeUiTest.() -> Unit) =
+    runSkikoComposeUiTest(if (wide) Size(1280f, 900f) else Size(400f, 860f)) {
+      setContent(app)
+      look()
+    }
+
+  private fun ComposeUiTest.find(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+    waitUntil(matcher.description, 20_000) { onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+    return onAllNodes(matcher).onFirst()
+  }
+
+  private fun ComposeUiTest.see(text: String) = find(hasText(text, substring = true) or hasContentDescription(text))
+  private fun ComposeUiTest.press(text: String) {
+    val button = (hasText(text) or hasContentDescription(text)) and hasClickAction()
+    val it = find(button)
+    if (onAllNodes(button and hasAnyAncestor(hasScrollAction())).fetchSemanticsNodes().isNotEmpty()) it.performScrollTo()
+    it.performClick()
+  }
+
+  /** Somebody or something on a picture, in the parts of it that they are from its left and top. */
+  private fun ComposeUiTest.pressOn(what: String, x: Float, y: Float) = find(hasContentDescription(what)).performTouchInput { click(percentOffset(x, y)) }
+
+  private fun ComposeUiTest.isGone(text: String) = waitUntil("no $text", 20_000) { onAllNodes(hasText(text) or hasContentDescription(text)).fetchSemanticsNodes().isEmpty() }
+
+  private fun ComposeUiTest.type(field: String, text: String) = find((hasText(field) or hasContentDescription(field)) and hasSetTextAction()).performTextReplacement(text)
+
+  /** What was sent with the only such call, once it was made. */
+  private inline fun <reified T> ComposeUiTest.sent(call: String): T {
+    waitUntil("$call among ${server.asked.map { it.call }}", 20_000) { server.asked.any { it.call == call } }
+    return json.decodeFromString(server.asked.single { it.call == call }.body)
+  }
+
+  private fun seen(name: String?, vararg resembles: String) = LiveIdentity("cow", "a".repeat(32), name, resembles.map { Candidate(it, 0.8) })
+
+  /** Somebody in the picture of the barn, a fifth of it from the left and a third from the top. */
+  private fun inView(who: LiveIdentity) = LiveFrame("barn", "heat", 60.0, LiveImage(1000, 600), listOf(LiveBox(100, 100, 300, 300, "cow", 0.9, 1, emptyList(), who)))
+
+  private fun recording(id: Int, stage: Stage = Stage.Unchecked, at: LocalDateTime = LocalDateTime(2026, 12, 23, 14, id)) =
+    Recording("mounts/unvalidated/$id", "mounts", stage, at, 5.0, 0.8, camera = "barn", media = emptyList())
+
+  @Test
+  fun aPhoneGetsInWithACodeAndKeepsItsKey() {
+    server.watches()
+    server.answer("POST pair") { Paired("the-key") }
+    shown(wide = false, { PhoneApp(device) }) {
+      type("Address", server.address.removePrefix("http://"))
+      type("Code of six digits", "123 456")
+      press("Connect")
+      assertEquals(PairingRequest("123456", "Phone"), sent("POST pair"))
+      see("All is quiet")
+    }
+    assertEquals(server.address to "the-key", device.kept("address") to device.kept("key"))
+    assertEquals("the-key", server.asked.last { it.call == "GET snapshot" }.key)
+  }
+
+  @Test
+  fun damagedSettingsArePutRightFromWithinTheApp() {
+    server.watches()
+    server.refuse("GET snapshot", Problem.SETTINGS_DAMAGED)
+    server.answer("GET settings/recovery") { Recovery(possible = true) }
+    server.answer("POST settings/recover") {
+      server.answer("GET snapshot") { server.snapshot }
+      Changed(null, server.snapshot)
+    }
+    shown {
+      see("The settings cannot be read")
+      press("Go back to the last settings that worked")
+      see("All is quiet")
+    }
+  }
+
+  @Test
+  fun whatHappensMeanwhileShowsByItself() {
+    server.watches()
+    shown {
+      see("1 camera is watching.")
+      server.change(server.snapshot.copy(cameras = listOf(barn.copy(name = "Calving pen"))))
+      see("Calving pen")
+      server.tell(StatusTold(Status(Status.State.Failed, on = true, Trouble("detector_not_ready"), failing = true)))
+      see("Not watching")
+
+      server.status = watching
+      server.stop()
+      see("No connection")
+      server.start()
+      see("All is quiet")
+    }
+  }
+
+  // ---- what asks for a person -------------------------------------------------------------
+
+  private val heatOf412 = Matter(
+    "In heat", "cow", listOf(Who("412", listOf("Inseminated 21 days ago")), Who("87", emptyList())), emptyList(), Matter.State.Open, go = false,
+    act = "Inseminated", ask = "Which bull?", notes = listOf("Kian"), best = null, LocalDateTime(2026, 12, 23, 14, 1), LocalDateTime(2026, 12, 23, 14, 2),
+    listOf("mounts/unvalidated/2", "mounts/unvalidated/1"), recording(2), by = null, at = null, again = null, note = null,
+  )
+
+  @Test
+  fun whatIsDoneAboutSomebodyIsSaidWithAButtonAndCanBeTakenBack() {
+    server.watches()
+    server.snapshot = server.snapshot.copy(kinds = listOf(cow))
+    val open = Attention(listOf(heatOf412), emptyList(), heldBack = 0)
+    server.answer("GET attention") { open }
+    server.answer("PUT attention") {
+      val doing = json.decodeFromString<Doing>(it.body)
+      if (doing.state == null) open
+      else Attention(emptyList(), listOf(heatOf412.copy(who = listOf(Who("412", emptyList())), state = Matter.State.Done, by = By(you = true, null), at = Clock.System.now(), note = doing.note)), heldBack = 0)
+    }
+    fun said() = server.asked.filter { it.call == "PUT attention" }.map { json.decodeFromString<Doing>(it.body) }
+    shown(wide = false) {
+      see("1 cow needs attention")
+      see("412: Inseminated 21 days ago")
+      // Nobody can tell which of the two it was.
+      press("Inseminated")
+      see("Which one?")
+      press("412")
+      see("Which bull?")
+      press("Kian")
+      see("Inseminated, Kian")
+      see("All is quiet")
+      assertEquals(listOf(Doing(heatOf412.recordings, Doing.What.Done, "412", "Kian")), said())
+      press("Undo")
+      see("1 cow needs attention")
+      assertEquals(Doing(heatOf412.recordings, null), said().last())
+    }
+  }
+
+  @Test
+  fun whatCannotWaitComesOverEverythingAtNight() {
+    val here = TimeZone.getDefault()
+    // Where it is two o'clock at night now, at most twelve hours from Greenwich.
+    val offset = (38 - Clock.System.now().toLocalDateTime(UTC).hour) % 24 - 12
+    TimeZone.setDefault(TimeZone.getTimeZone("GMT%+03d:00".format(offset)))
+    try {
+      server.watches()
+      val now = Clock.System.now()
+      val at = now.toLocalDateTime(currentSystemDefault())
+      val calving = heatOf412.copy(
+        called = "Is calving", who = listOf(Who("87", emptyList())), go = true, act = null, ask = null, notes = emptyList(), since = at, last = at, latest = recording(2, at = at),
+      )
+      server.answer("GET attention") { Attention(listOf(calving), emptyList(), heldBack = 0) }
+      server.answer("PUT attention") { Attention(listOf(calving.copy(state = Matter.State.Later, again = now + 15.minutes)), emptyList(), heldBack = 0) }
+      shown(wide = false) {
+        see("Nobody is on the way yet.")
+        press("Again in 15 min")
+        see("It rings again at ${clock((now + 15.minutes).toLocalDateTime(currentSystemDefault()).time)}.")
+        assertEquals(Doing(calving.recordings, Doing.What.Later), sent("PUT attention"))
+        press("Back")
+        isGone("Back")
+        see("1 thing needs attention")
+      }
+    } finally {
+      TimeZone.setDefault(here)
+    }
+  }
+
+  @Test
+  fun whoChecksRecordingsGoesFromOneToTheNext() {
+    server.watches()
+    var recordings = (1..3).map { recording(it) }.reversed()
+    server.answer("GET recordings/categories") { listOf(Category("mounts", listOf("heat"))) }
+    server.answer("GET recordings") { Page(recordings, recordings.size, null, 0) }
+    recordings.forEach { recording ->
+      server.answer("GET recordings/${recording.id}") { recordings.first { it.id == recording.id } }
+      server.answer("PUT recordings/${recording.id}/review") {
+        recording.copy(stage = Stage.Right, review = Review(true, Review.Reviewer.App)).also { checked -> recordings = recordings.map { if (it.id == checked.id) checked else it } }
+      }
+    }
+    fun moment(id: Int) = Route.Barn(View.Moment("mounts/unvalidated/$id"))
+    val pages = Pages(mutableStateListOf(Route.Today, Route.Recordings(Filter(stage = Stage.Unchecked)), moment(3)))
+    shown(app = { App(device, Server(server.address), pages) }) {
+      // It is called as the detector that records there, and not as the folder.
+      see("Heat · ")
+      press("Correct")
+      assertEquals("""{"right":true}""", sent<JsonObject>("PUT recordings/mounts/unvalidated/3/review").toString())
+      waitUntil("the next one", 20_000) { pages.current == moment(2) }
+    }
+  }
+
+  // ---- who they are -----------------------------------------------------------------------
+
+  @Test
+  fun somebodyOnTheLivePictureGetsAName() {
+    server.watches()
+    server.snapshot = server.snapshot.copy(kinds = listOf(cow))
+    val who = seen(null, "412")
+    server.answer("GET individuals/cow/sightings/${who.sighting}") {
+      SightingDetail(who.sighting, Instant.parse("2026-12-23T13:05:00Z"), 0, null, emptyList(), emptyList())
+    }
+    server.answer("POST individuals/cow/name") { Named("233") }
+    server.tell(inView(who))
+    shown {
+      see("1 cow in view")
+      pressOn("412?", 0.2f, 1f / 3)
+      see("Is this cow 412?")
+      press("No")
+      type("Name or number", " 233 ")
+      press("Save")
+      assertEquals(Naming(listOf(who.sighting), "233", confirmed = false), sent("POST individuals/cow/name"))
+    }
+  }
+
+  @Test
+  fun whoIsLookedForShowsOnTheirCameraAndElseWhereTheyWereLast() {
+    server.watches()
+    val yard = Camera("yard", "Yard", "rtsp://192.168.1.21/stream", null, listOf("heat"))
+    server.snapshot = server.snapshot.copy(cameras = listOf(barn, yard), kinds = listOf(cow.copy(recognition = cow.recognition!!.copy(cameras = listOf("barn", "yard")))))
+    val yesterday = Clock.System.now() - 1.days
+    server.answer("GET individuals/cow") {
+      val all = listOf("41", "412", "87").map { Individual(it, listOf(it), emptyList(), days = 5, provided = false, Last("yard", yesterday)) }
+      Overview(all, emptyList(), emptyList(), onlySuggested = null)
+    }
+    shown(wide = false) {
+      press("Cow")
+      type("Number", "9")
+      see("Nobody has this name.")
+      type("Number", "41")
+      isGone("87")
+      press("412")
+      see("Last seen: yesterday ")
+      server.tell(inView(seen("412")))
+      see("Now on Barn.")
+      see("Follows 412, live")
+      press("Back")
+      press("The barn")
+      pressOn("412", 0.2f, 1f / 3)
+      see("Follows 412, live")
+    }
+  }
+
+  @Test
+  fun theFloorPlanIsThereOnceCamerasSeeTheSameFloor() {
+    server.watches()
+    val above = MapCamera(CameraView(focal = 1.2, bend = 0.0, tilt = 1.5, roll = 0.0, height = 4.0, x = 4.0, y = 4.0, turn = 0.0), emptyList())
+    shown {
+      see("All recordings")
+      isGone("Floor plan")
+    }
+    server.answer("GET maps") { listOf(Floor("cow", "map.webp", 0.0, 8.0, 8.0, 1.6, 0.8, mapOf("barn" to above))) }
+    val boxes = listOf(LiveBox(400, 200, 600, 400, "cow", 0.9, 1, emptyList(), seen("412")), LiveBox(100, 200, 300, 400, "cow", 0.9, 2, emptyList(), seen(null, "87").copy(sighting = "b".repeat(32))))
+    shown {
+      press("Floor plan")
+      see("The floor that these cameras see, from above")
+      server.tell(LiveFrame("barn", "heat", 60.0, LiveImage(1000, 600), boxes))
+      see("412, 87?")
+    }
+  }
+
+  // ---- how it is set up -------------------------------------------------------------------
+
+  @Test
+  fun whatACameraLooksForIsChosenAtThatCamera() {
+    server.watches()
+    val tasks = listOf(Task("cow", "cow-catcher", recognises = false, listOf("barn")), Task("cow", "cow", recognises = true, emptyList()))
+    server.snapshot = server.snapshot.copy(
+      detectorPresets = listOf(DetectorPreset("cow-catcher", "Heat", emptyList(), "cow", asks = false)), kinds = listOf(cow.copy(recognition = null)), tasks = tasks,
+    )
+    server.answer("PUT tasks") {
+      server.snapshot = server.snapshot.copy(kinds = listOf(cow), tasks = tasks.map { it.copy(cameras = listOf("barn")) })
+      Changed(null, server.snapshot)
+    }
+    shown {
+      press("Looks for: Heat")
+      find(hasText("Recognise cows") and isToggleable()).assertIsOff().performClick()
+      assertEquals(listOf(TaskChoice("cow", true, listOf("barn"))), sent("PUT tasks"))
+      find(hasText("Recognise cows") and isToggleable() and isOn())
+    }
+  }
+
+  @Test
+  fun whatWasTypedIsNotLostByLeavingThePage() {
+    server.watches()
+    val pages = Pages(mutableStateListOf(Route.Today, Route.Settings, Route.Setting(SettingsPage.Cameras), Route.Edit(Editable.Camera, "barn")))
+    shown(app = { App(device, Server(server.address), pages) }) {
+      type("Name", "Calving pen")
+      waitUntil("something to lose", 20_000) { pages.unsaved }
+      pages.back()
+      press("Cancel")
+      press("Save")
+      assertEquals("Calving pen", sent<CameraChange>("PUT cameras/barn").name)
+      waitUntil("the list again", 20_000) { pages.current == Route.Setting(SettingsPage.Cameras) }
+    }
+  }
+
+  @Test
+  fun theFirstPhoneGetsEveryAlertAndTheNextIsAsked() {
+    server.watches()
+    val chats = ArrayDeque(listOf(PairedChat("1", "Kim"), PairedChat("2", "Sam")))
+    server.answer("POST telegram/pairings") { PairingLink("pairing", "alerts_bot", "https://t.me/alerts_bot?start=1", 0.0) }
+    server.answer("POST telegram/pairings/pairing/poll") { PairingState(PairingState.Step.Connected, chats.removeFirst()) }
+    server.answer("POST recipients") {
+      val new = json.decodeFromString<RecipientChange>(it.body)
+      val id = "${server.snapshot.recipients.size + 1}"
+      server.snapshot = server.snapshot.copy(recipients = server.snapshot.recipients + Recipient(id, new.recipient.name, new.recipient.token, new.recipient.chat, new.recipient.quiet))
+      Changed(id, server.snapshot)
+    }
+    fun saved() = server.asked.filter { it.call == "POST recipients" }.map { json.decodeFromString<RecipientChange>(it.body) }
+    val pages = Pages(mutableStateListOf(Route.Today, Route.Settings, Route.Setting(SettingsPage.Alerts)))
+    shown(app = { App(device, Server(server.address), pages) }) {
+      press("Connect a phone, group or channel")
+      type("Token", "123:abc")
+      press("Connect")
+      waitUntil("the list again", 20_000) { pages.current == Route.Setting(SettingsPage.Alerts) }
+      assertEquals(listOf(RecipientChange(NewRecipient("Kim", "123:abc", "1"), listOf("heat"), received = true)), saved())
+
+      press("Connect a phone, group or channel")
+      press("Connect")
+      see("Alerts about")
+      find(hasText("Heat") and isToggleable()).performClick()
+      press("Save")
+      waitUntil("the list again", 20_000) { pages.current == Route.Setting(SettingsPage.Alerts) }
+      assertEquals(RecipientChange(NewRecipient("Sam", "123:abc", "2"), emptyList(), received = true), saved().last())
+    }
+  }
+
+  @Test
+  fun theFirstTimeEndsWithADetectorThatWatches() {
+    server.snapshot = server.snapshot.copy(
+      detectorPresets = listOf(DetectorPreset("cow-catcher", "Heat", emptyList(), "cow", asks = false)),
+      kinds = listOf(cow.copy(recognition = null)),
+      tasks = listOf(Task("cow", "cow-catcher", recognises = false, emptyList()), Task("cow", "cow", recognises = true, emptyList())),
+    )
+    server.answer("POST cameras/search") { FoundCameras(listOf(FoundCamera("http://192.168.1.20/onvif/device_service", "Bullet")), complete = true) }
+    server.refuse("POST cameras/connect", Problem.CAMERA_LOGIN_REFUSED)
+    server.answer("POST cameras/checks") { Check("1") }
+    server.answer("POST cameras") {
+      server.snapshot = server.snapshot.copy(cameras = listOf(barn.copy(detectors = emptyList())))
+      Changed("barn", server.snapshot)
+    }
+    server.answer("PUT tasks") {
+      server.snapshot = server.snapshot.copy(cameras = listOf(barn), detectors = listOf(heat), kinds = listOf(cow))
+      Changed(null, server.snapshot)
+    }
+    server.answer("POST agrigate/search") { listOf(FoundAgrigate("http://192.168.1.30:8099", token = false)) }
+    server.answer("PUT agrigate") {
+      server.snapshot = server.snapshot.copy(agrigate = AgrigateAt("http://192.168.1.30:8099"))
+      Changed(null, server.snapshot)
+    }
+    server.answer("GET agrigate") { AgrigateState(null, listOf(Place("Robot 1", "Milking robot", null, connected = true, last = null, cameras = emptyMap()))) }
+    server.answer("POST monitoring/start") { watching }
+    shown {
+      see("Welcome. Which cameras are there?")
+      // Every camera that is found is meant, and only one that wants a login is asked for it.
+      press("Connect 1 camera")
+      see("What is the login of this camera?")
+      server.answer("POST cameras/connect") { CameraStream("rtsp://192.168.1.20/stream", emptyList(), null) }
+      type("User name", "admin")
+      type("Password", "p@ss")
+      press("Connect")
+      type("Name", "Barn")
+      val asked = server.asked.filter { it.call == "POST cameras/connect" }.map { json.decodeFromString<CameraLogin>(it.body) }
+      assertEquals(listOf("" to "", "admin" to "p@ss"), asked.map { it.username to it.password })
+      press("Add 1 camera")
+      assertEquals(CameraChange("Barn", "rtsp://192.168.1.20/stream", check = "1"), sent("POST cameras"))
+      press("Next")
+      see("What should it look for?")
+      press("Heat")
+      press("Recognise cows")
+      press("Next")
+      assertEquals(listOf(TaskChoice("cow-catcher", false, listOf("barn")), TaskChoice("cow", true, listOf("barn"))), sent("PUT tasks"))
+      see("Identity providers")
+      see("Found: 192.168.1.30")
+      press("Connect")
+      assertEquals(AgrigateAt("http://192.168.1.30:8099"), sent("PUT agrigate"))
+      press("Robot 1")
+      see("On which cameras can they be seen coming out of here?")
+      press("Close")
+      press("Start watching")
+      see("All is quiet")
+    }
+    assertTrue(server.asked.any { it.call == "POST monitoring/start" })
+  }
+}

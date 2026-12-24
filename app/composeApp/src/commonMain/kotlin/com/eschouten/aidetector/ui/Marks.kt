@@ -16,8 +16,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Color
@@ -31,16 +33,20 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.eschouten.aidetector.api.LiveIdentity
+import com.eschouten.aidetector.texts.t
 import kotlin.math.abs
 import kotlin.math.min
 
-/** Somebody on a picture. Who resembles nobody has no [tag], and shows as a dot. */
-data class Mark(val identity: LiveIdentity?, val at: Offset, val tag: Tag?, val around: Path? = null) {
-  private val body by lazy { around?.let(::PathHitTester) }
+/** Somebody on a picture. Who resembles nobody has no [tag], and shows as a dot. Where one sees them
+ *  large, there is an [outline] of them too. */
+data class Mark(val identity: LiveIdentity?, val at: Offset, val tag: Tag?, val outline: Path? = null) {
+  private val body by lazy { outline?.let(::PathHitTester) }
   val place get() = (tag?.size ?: Size.Zero).let { Rect(at - it.center, it) }
 
   fun isOn(spot: Offset) = body?.contains(spot) == true
@@ -48,8 +54,8 @@ data class Mark(val identity: LiveIdentity?, val at: Offset, val tag: Tag?, val 
 
 fun Tags.of(identity: LiveIdentity?): Tag? = identity?.label?.let { of(it, sure = identity.name != null) }
 
-/** Shows [marks] on top of [content]. [onSeen] is told of who is tapped: on their tag, and where one
- *  sees them large anywhere on them. Around the [chosen] sightings is a line. */
+/** Shows [marks] on top of [content]. [onSeen] is told of who is tapped: on their tag, or anywhere in
+ *  their outline. Around the [chosen] sightings is a line. */
 @Composable
 fun Marks(
   marks: () -> List<Mark>,
@@ -68,7 +74,10 @@ fun Marks(
   }
   Box(
     modifier
-      .semantics { contentDescription = said }
+      .semantics {
+        contentDescription = said
+        customActions = now().mapNotNull { it.identity }.map { seen -> CustomAccessibilityAction(seen.label ?: t("Who is this?")) { tell(seen).let { true } } }
+      }
       .pointerHoverIcon(if (pointed == null) PointerIcon.Default else PointerIcon.Hand)
       .pointerInput(Unit) {
         awaitPointerEventScope {
@@ -101,7 +110,7 @@ fun Marks(
 }
 
 private fun DrawScope.drawAround(mark: Mark) {
-  val around = mark.around ?: return
+  val around = mark.outline ?: Path().apply { addRoundRect(RoundRect(mark.place.inflate(3.dp.toPx()), CornerRadius(6.dp.toPx()))) }
   drawPath(around, Color.White.copy(alpha = 0.18f))
   drawPath(around, Fixed.ink, style = Stroke(6.dp.toPx(), join = StrokeJoin.Round))
   drawPath(around, Color.White, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round))

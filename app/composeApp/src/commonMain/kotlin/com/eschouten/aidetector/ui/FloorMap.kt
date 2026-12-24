@@ -23,11 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -103,7 +100,7 @@ private fun BoxWithConstraintsScope.moving(everybody: List<Whereabouts>, floor: 
   val size = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
   // There are more of them than on a picture of one camera, so their tags are small.
   val tags = rememberTags(18.sp)
-  val (between, edge) = with(LocalDensity.current) { 1.dp.toPx() to 3.dp.toPx() }
+  val between = with(LocalDensity.current) { 1.dp.toPx() }
   fun Whereabouts.isChosen() = box.identity?.sighting in chosen
   // The chosen ones lie on top. The others stay in one order, so that they make way in the same one.
   val shown = everybody.sortedWith(compareBy({ it.isChosen() }, { it.key }))
@@ -116,11 +113,8 @@ private fun BoxWithConstraintsScope.moving(everybody: List<Whereabouts>, floor: 
   val pace = tween<Offset>(STEP, easing = LinearEasing)
   return shown.indices.map { index ->
     key(shown[index].key) {
-      val at by animateOffsetAsState(places[index].at, pace)
-      val now = {
-        val mark = places[index].copy(at = at)
-        mark.copy(around = Path().apply { addRoundRect(RoundRect(mark.place.inflate(edge), CornerRadius(edge * 2))) })
-      }
+      val at = animateOffsetAsState(places[index].at, pace)
+      val now = { places[index].copy(at = at.value) }
       now
     }
   }

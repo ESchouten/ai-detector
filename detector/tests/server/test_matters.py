@@ -1,6 +1,7 @@
 """What asks for a person, and what they do about it."""
 
 import itertools
+import shutil
 from datetime import datetime, timedelta
 
 import httpx
@@ -206,7 +207,7 @@ def test_a_name_that_is_given_brings_events_together(farm, installation):
     nobody, her = farm.now()
     assert (len(her["recordings"]), len(nobody["recordings"])) == (2, 1)
     # Whom nobody can name any more is not asked about.
-    farm.cows.discard([id("0")[:-1] + "3"])
+    shutil.rmtree(farm.cows.directory / "sightings" / (id("0")[:-1] + "3"))
     assert farm.now()[0]["unnamed"] == []
 
 

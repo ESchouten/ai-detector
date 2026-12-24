@@ -1,6 +1,6 @@
 # AI Detector app
 
-The app of AI Detector: live cameras, recordings, who is recognised, and all settings. It is the same app on the computer that watches, in a browser, and on a phone. The [README](../README.md) covers installing it and the first setup, and the [architecture guide](ARCHITECTURE.md) working on it.
+The app of AI Detector: what asks for you, the cameras and what they recorded, who is recognised, and all settings. It is the same app on the computer that watches, in a browser, and on a phone. The [README](../README.md) covers installing it and the first setup, and the [architecture guide](ARCHITECTURE.md) working on it.
 
 ## Where it runs
 
@@ -10,43 +10,58 @@ The app of AI Detector: live cameras, recordings, who is recognised, and all set
 
 Another device needs a code once, which that same page shows, also as a QR code. A code is valid for five minutes, for one device. Connected devices are listed there and can be removed. The connection is not encrypted, so use a network you trust.
 
-## The pages
+## The three parts
 
-Everything is under **Live**, **Recordings**, **Cows** (once they are recognised) and **Settings**.
+**Today**, **The barn** and one **Cow** are beside each other on a computer. A tablet shows two of them, and a phone one at a time, with the way to the others at the bottom. The words for who is watched and where come from [their kind](../config/README.md#kinds).
 
-### Live
+### Today
 
-Every camera, with what is found drawn on it and who is who. Open one to see it large, what is looked for there and its latest recordings. When nothing is watched, or something needs attention, it says so above the cameras, with what you can do about it.
+What asks for you now, and nothing else. All that was recorded of one cow in a day is one matter here: 412 is in heat, since 05:12, five times. Below it is what [Agrigate](https://github.com/ESchouten/agrigate) knows of her that matters for this, and when it is best done, by a rule of thumb.
 
-**Where is 412?** Type a name or number at the top, once somebody has one. The camera that shows it now appears with a line around it, and otherwise where and when it was last seen.
+- **Inseminated**, or whatever it asks for, says that it is done, and with which bull. While nobody can tell which of two cows it is about, the app asks that first. This is kept in AI Detector; the farm's own system still has to be told.
+- **I am going to look** is there for what cannot wait, such as a calving. Everybody sees that you go.
+- **Not right** says that nothing was going on. A detector that learns from reviews learns from this too, as from the buttons under an alert.
 
-**Floor plan** unfolds the floor from above when cameras see the same floor, with everybody who walks there marked as on the cameras: a tick after a name, or a question mark while it is a guess. The app draws it from how they go from one camera to the other, and cannot tell whether it is right everywhere, so compare it with the barn. Each device remembers whether it was open.
+**Earlier** has what was done in the last days, and what nobody did anything about within a day. A wrong tap can be undone there for an hour.
 
-**The last days**, behind the clock at the top, shows for each camera when it was really watched, with every recording on the same line. A gap says why: the camera was offline, somebody paused, or AI Detector was not running. A camera counts as watched only when every detector on it looks at fresh pictures. Thirty days are kept.
+**Who is this?** asks for a name when somebody who matters now has none, or when a name does not fit how a cow looks.
 
-**Pause** under the state of watching stops it, also after a restart, until somebody starts it again. A detector that stops by itself is started again. A camera that gets another address on the network is looked for after two minutes, and watched there when it is found; a fixed address in the router avoids the interruption.
+At night, a phone that has the app open shows what cannot wait over everything else, dark and with large buttons, until somebody says what they do about it. **Again in 15 min** has the phone alarm ring once more.
 
-### Recordings
+When nothing is watched, or something is wrong, the first lines say so, with what you can do about it. Tap them for more: **Pause** stops watching, also after a restart, until somebody starts it again. A detector that stops by itself is started again. A camera that gets another address on the network is looked for after two minutes, and watched there when it is found; a fixed address in the router avoids the interruption.
 
-Filter them by what was seen, the result, the camera and the days. In a recording, **Correct** or **False alarm** is your own review, and it says who is in it. **Save recordings** makes a ZIP of what the filter shows, or of only the photos, to improve a model with. Recordings are kept until you remove them, there or under **Settings → Storage**.
+### The barn
 
-### Cows
+A camera, large, with an ear tag on whoever is recognised: yellow with a name, white with a question mark while it is a guess. Tap somebody without a name to say who it is; from then on they are recognised. At first names are only suggested, until enough cows were seen on several days.
 
-Whoever is recognised, by name or number: where they are now, live, or when they were last seen, their pictures, and what [Agrigate](https://github.com/ESchouten/agrigate) knows about them. Tap one in the picture of a camera to say who it is; from then on it is recognised. At first names are only suggested, until enough of them were seen on several days. When a picture shows another one, tap it to say who that is.
+Below it is what was recorded last. Tap one to see it in the same place, and go to the next one with a swipe or an arrow key. **Correct** and **False alarm** are your own review of it.
+
+**Looks for**, beside the name of the camera, sets what that camera looks for, and leads to the rest of its settings. It also shows when the camera was really watched in the last 24 hours, with every recording on the same line. A gap says why: the camera was offline, somebody paused, or AI Detector was not running. A camera counts as watched only when every detector on it looks at fresh pictures. **The last days**, under the state of watching, has the same for all cameras, and thirty days are kept.
+
+**Floor plan** is there when cameras see the same floor: that floor from above, with everybody who walks there. The app draws it from how they go from one camera to the other, and cannot tell whether it is right everywhere, so compare it with the barn.
+
+**All recordings** filters them by what was seen, the result, the camera and the days. **Save recordings** makes a ZIP of what the filter shows, or of only the photos, to improve a model with. Recordings are kept until you remove them, there or under **Settings → Storage**.
+
+### One cow
+
+Type a number or name to find her. Her page has a picture that follows her while a camera sees her, or else where and when she was last seen, what asks for you now, what happened since she calved, what Agrigate knows, and her recordings. The pictures that she is recognised by are at the bottom: tap one that shows another cow to say who that is. The menu gives her another name, or forgets her.
 
 ## Settings
 
-- **Cameras** adds, renames and removes them. For a new address you see its picture first.
-- **What to look for** has a detector for each thing: on which cameras, in the whole picture or a part of it, who is told, and whether an AI checks it first. **Load on the computer** chooses a lighter or heavier variant. With **Use better models automatically**, it gets a newer model within a day.
-- **Recognise cows** turns recognising on for cameras that show them well, and has them named by the number on their ear tag. **Identity providers** are other systems that know who is somewhere: Agrigate gives cows their name as they leave a milking robot or a feeding station. The exit is found automatically, or tap it in the picture.
-- **Alerts** connects phones, groups and channels on Telegram, with quiet hours in which messages come without sound. Under an alert are buttons to review it. The **phone alarm** rings loudly, also at night, with the free ntfy app. Whoever knows the name of the alarm can hear it, so keep it to yourself.
-- **Check by an AI** connects a service that looks at a recording before anybody gets an alert.
+What a camera looks for is set at that camera. The rest is behind the gear on **Today**:
+
+- **Who gets the alerts** connects phones, groups and channels on Telegram, with quiet hours in which messages come without sound. Under an alert are buttons to review it. The **phone alarm** rings loudly, also at night, with the free ntfy app. Whoever knows the name of the alarm can hear it, so keep it to yourself.
+- **Agrigate** knows who is somewhere, so cows get their name as they leave a milking robot or a feeding station. The exit is found automatically, or tap it in the picture.
 - **Phones and computers** connects them.
+- **Recognise cows** turns recognising on for cameras that show them well, and has them named by the number on their ear tag.
+- **Check by an AI** connects a service that looks at a recording before anybody gets an alert.
 - **Language and appearance** sets the language for every device and the alerts, and light or dark for this one.
+- **Updates and starting up**, only on the computer itself, has new versions and opening at sign-in. **Previews too** also offers previews; turned off, a computer on a preview waits for the next official release.
 - **Storage** shows what takes space, and removes old recordings and unused models.
 - **Backup** saves all settings in one file, with the passwords of the cameras in it, and without recordings and names. It also restores one, also of version 1.0, which the first step of setup offers too.
 - **Warning when it stops** has a service such as Healthchecks.io or Uptime Kuma warn you when it hears nothing any more. Nothing else can warn you when the computer is off.
-- **This computer**, only on the computer itself, has opening at sign-in and new versions. **Previews too** also offers previews; turned off, a computer on a preview waits for the next official release.
+- **Cameras** adds, renames and removes them. For a new address you see its picture first.
+- **What to look for** has every detector: on which cameras, in the whole picture or a part of it, who is told, and whether an AI checks it first. **Load on the computer** chooses a lighter or heavier variant. With **Use better models automatically**, it gets a newer model within a day.
 - **Log and diagnostics** shows what the detector writes, and saves a file for whoever helps you, without passwords and keys.
 - **Settings as text** has everything, also what has no page of its own.
 

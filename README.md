@@ -20,15 +20,15 @@ Open **AI Detector**. Setup opens in its window, in English, Dutch, German, Fren
 
 1. **Which cameras are there?** The cameras on your network are found by themselves. A login that they ask for is asked once for all of them. You see a picture of each, and give it a name.
 2. **What should it look for?** Tick it under each camera, such as heat or calving, or recognising cows.
-3. **Who gets the alerts?** Connect Telegram, or an alarm that rings a phone loudly. When cows are recognised, connect [Agrigate](https://github.com/ESchouten/agrigate) here too: it knows who is at a milking robot or a gate, so cows get their name automatically. **Start watching** opens the cameras once they are really being watched.
+3. **Who gets the alerts?** Connect Telegram, or an alarm that rings a phone loudly. When cows are recognised, connect [Agrigate](https://github.com/ESchouten/agrigate) here too: it knows who is at a milking robot or a gate, so cows get their name automatically. **Start watching** opens the app once the cameras are really being watched.
 
 Watching goes on when you close the window: AI Detector stays beside the clock. While it watches, the computer does not go to sleep by itself. Closing a laptop's lid still puts it to sleep, and so can a Windows laptop on its battery. The [app guide](app/README.md) describes everything after setup.
 
 ## Good to know
 
 - **Other devices.** Under **Settings → Phones and computers** the app shows a code that you scan with a phone, or fill in at `http://aidetector.local/` or `http://<computer-IP>/` in a browser on the same network. If another program on the computer already uses port 80, the server moves to `:8070`, or the next number up; on Ubuntu it always does. The app shows the right address. The connection is not encrypted, so use a network you trust.
-- **Opening at sign-in.** AI Detector opens when you sign in to the computer, without its window. **Settings → This computer** turns that off.
-- **New versions.** On Windows and the Mac, AI Detector looks for one twice a day, and **Settings → This computer** installs it. Ubuntu updates it with the system's other software; if it was open then, it opens again. A detector made from a preset gets better models by itself.
+- **Opening at sign-in.** AI Detector opens when you sign in to the computer, without its window. **Settings → Updates and starting up** turns that off.
+- **New versions.** On Windows and the Mac, AI Detector looks for one twice a day, and **Settings → Updates and starting up** installs it. Ubuntu updates it with the system's other software; if it was open then, it opens again. A detector made from a preset gets better models by itself.
 - **Your data.** Settings, models and recordings live outside the program, and uninstalling leaves them in place. Back up the whole folder:
   - Windows: `%LOCALAPPDATA%\AI Detector`
   - macOS: `~/Library/Application Support/AI Detector`

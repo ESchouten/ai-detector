@@ -11,9 +11,9 @@ All of it is one Gradle module, [`composeApp`](composeApp/), in the package `com
 | [`api`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/api/) | The server's API: [`Api`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/api/Api.kt) has a function for each call, which answers or throws a `Problem`, and the types beside it |
 | [`app`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/app/) | What the app knows: [`Session`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/app/Session.kt) the settings and how watching goes, `Live` what the cameras show |
 | [`texts`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/texts/) | Languages, and dates and sizes as people write them |
-| [`ui`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/) | What pages are made of: the theme, buttons, fields, the live picture, the floor map |
-| [`screens`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/screens/) | The pages, one file for each part of the app |
-| [`Routes.kt`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/Routes.kt), [`Shell.kt`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/Shell.kt), [`App.kt`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/App.kt) | The way between the pages, what stands around them, and what comes before: connecting, or settings that cannot be read |
+| [`ui`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/) | What pages are made of: the theme, buttons, fields, the ear tag, the live picture, the floor map |
+| [`screens`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/screens/) | The parts and pages of the app: `Today` with `Matters`, `Barn` with `Moment`, and `One` are the three parts, and the others lie over them |
+| [`Routes.kt`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/Routes.kt), [`Shell.kt`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/Shell.kt), [`App.kt`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/App.kt) | The way between them, how many of the parts stand beside each other, and what comes before: connecting, or settings that cannot be read |
 | [`desktop`](composeApp/src/jvmMain/kotlin/com/eschouten/aidetector/desktop/), [`browser`](composeApp/src/wasmJsMain/kotlin/com/eschouten/aidetector/browser/), [`android`](composeApp/src/androidMain/kotlin/com/eschouten/aidetector/android/), [`ios`](composeApp/src/iosMain/kotlin/com/eschouten/aidetector/ios/) | Where it runs. Each fills in [`Platform`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/Platform.kt): links, files, and what is kept on the device |
 
 [`androidApp`](androidApp/) and [`iosApp`](iosApp/) are the shells that a phone installs. The first is only part of the build where there is an Android SDK (`ANDROID_HOME`), and `xcodegen` makes the Xcode project of the second.
@@ -26,6 +26,14 @@ The live connection carries the rest. The app says which cameras are on the scre
 
 A page starts what a person asks for as [`Work`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/Work.kt), which shows that it is busy, or the `Problem`, in one way everywhere. It goes on when the page closes.
 
+## Three parts
+
+The app is about those who need somebody, and not about its cameras or recordings. `GET /attention` has what asks for a person now, [bundled by whom it is about](../detector/ARCHITECTURE.md#what-asks-for-a-person), and each answer to what somebody does about it has it anew.
+
+- [`Route.Part`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/Routes.kt) is one of the three parts. All that are open are one page for the navigation, and `Shell` puts beside each other what there is room for: one below 720 dp, three from 1180 dp. Each part is in the list once, so going back leads out of it and not through everything one looked at.
+- What a camera shows now and what it recorded are one place, `Route.Barn`, with a `View` of which one. Its recordings are those of the list that one came from.
+- Who somebody is looks the same everywhere: [`EarTag`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/EarTag.kt), yellow with a name and white while that is a guess. The detector draws the same tag on the pictures that it sends (`adapters/media/annotation.py`): change both together. On a picture and on the floor plan, [`Marks`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/Marks.kt) keeps the tags apart, and tells who is tapped.
+
 ## Texts
 
 The English texts stand in the code, as `t("Search again")`, with `{name}` for a value and `counted(count, "{count} camera", "{count} cameras")` for a number. Those of the other languages are found by them, in [`texts/<language>.json`](composeApp/src/commonMain/composeResources/files/texts/). `TextsTest` fails when a language lacks a text, has one that is not used any more, or loses a value.
@@ -34,7 +42,7 @@ The English texts stand in the code, as `t("Search again")`, with `{name}` for a
 - Write for a farmer: short, everyday words, and neutral rather than chatty. Name a thing in one way everywhere.
 - Codes of what went wrong come from the server, and `texts/Problems.kt` says what each means and what to do about it.
 
-Inter is the app's typeface. A browser has none for Chinese, so that comes from Google Fonts when Chinese is chosen there.
+Sofia Sans is the app's typeface. A browser has none for Chinese, so that comes from Google Fonts when Chinese is chosen there.
 
 ## On the computer that watches
 

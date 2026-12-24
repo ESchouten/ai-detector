@@ -82,11 +82,6 @@ def take_name_off(kind: str, body: Sightings, server: Server) -> None:
     server.individuals.of(kind).unname(body.sightings)
 
 
-@router.post("/individuals/{kind}/discard", status_code=204)
-def discard(kind: str, body: Sightings, server: Server) -> None:
-    server.individuals.of(kind).discard(body.sightings)
-
-
 class Removal(BaseModel):
     name: str | None
     """None removes everyone."""

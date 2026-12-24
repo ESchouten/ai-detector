@@ -158,7 +158,6 @@ class ApiTest {
     val sightings = listOf("0".repeat(32))
     name("cow", Naming(sightings, "412", true))
     unname("cow", sightings)
-    discard("cow", sightings)
     removeIndividual("cow", "412")
     removeIndividual("cow", null)
     countNamedPictures()

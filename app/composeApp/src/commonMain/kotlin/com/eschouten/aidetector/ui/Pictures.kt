@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,7 +56,7 @@ fun Picture(
   var failed by remember(url) { mutableStateOf(url == null) }
   if (failed) Icon(Icons.Offline, description, tint = Fixed.quiet)
   else AsyncImage(
-    url, description, LocalImages.current, Modifier.fillMaxSize(), contentScale = scale,
+    url, description, LocalImages.current, Modifier.fillMaxSize(), contentScale = scale, filterQuality = FilterQuality.Medium,
     onSuccess = { onSize(it.painter.intrinsicSize) },
     onError = { failed = true },
   )

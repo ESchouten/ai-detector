@@ -421,14 +421,6 @@ class KindFolder:
 
         self._change(take_off)
 
-    def discard(self, sightings: Collection[str]) -> None:
-        """Throws away sightings that have no name."""
-
-        def throw(names: _Names, _: set[str]) -> None:
-            names.discarded.update(set(sightings) - names.given.keys())
-
-        self._change(throw)
-
     def remove(self, name: str | None) -> None:
         """Forgets an individual with its pictures; None forgets them all."""
 

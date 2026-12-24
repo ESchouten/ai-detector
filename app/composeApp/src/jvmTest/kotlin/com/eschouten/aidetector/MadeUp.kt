@@ -4,7 +4,9 @@ import com.eschouten.aidetector.api.Access
 import com.eschouten.aidetector.api.Api
 import com.eschouten.aidetector.api.Changed
 import com.eschouten.aidetector.api.Described
+import com.eschouten.aidetector.api.LiveFrame
 import com.eschouten.aidetector.api.LiveMessage
+import com.eschouten.aidetector.api.Looking
 import com.eschouten.aidetector.api.Revisions
 import com.eschouten.aidetector.api.RevisionsTold
 import com.eschouten.aidetector.api.Snapshot
@@ -30,11 +32,19 @@ import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.webSocket
+import io.ktor.websocket.Frame
 import io.ktor.websocket.WebSocketSession
+import io.ktor.websocket.readText
 import io.ktor.websocket.send
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import javax.imageio.ImageIO
 import kotlinx.coroutines.runBlocking
+
+/** What every camera shows. */
+private val GRAY = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(1000, 600, BufferedImage.TYPE_BYTE_GRAY), "jpeg", it) }.toByteArray()
 
 /** An installation whose server answers what a test says, and otherwise as little as the API's
  *  description allows. */
@@ -54,6 +64,9 @@ class MadeUp : AutoCloseable {
   val asked = CopyOnWriteArrayList<Asked>()
   private val answers = ConcurrentHashMap<String, (Asked) -> Pair<HttpStatusCode, String>>()
   private val listening = ConcurrentHashMap.newKeySet<WebSocketSession>()
+
+  /** What was found last on each camera, for who comes to look at it. */
+  private val found = ConcurrentHashMap<String, LiveFrame>()
   private var port = 0
   private var running: EmbeddedServer<*, *>? = null
   val address get() = "http://127.0.0.1:$port"
@@ -73,7 +86,11 @@ class MadeUp : AutoCloseable {
           listening += this
           try {
             send(json.encodeToString<LiveMessage>(StatusTold(status)))
-            for (looking in incoming) Unit
+            for (asked in incoming) {
+              val looking = json.decodeFromString<Looking>((asked as Frame.Text).readText())
+              looking.pictures.forEach { send("$it\n".encodeToByteArray() + GRAY) }
+              looking.frames.mapNotNull(found::get).forEach { send(json.encodeToString<LiveMessage>(it)) }
+            }
           } finally {
             listening -= this
           }
@@ -102,7 +119,10 @@ class MadeUp : AutoCloseable {
   }
 
   /** Tells it to every app that is open. */
-  fun tell(message: LiveMessage) = runBlocking { listening.forEach { it.send(json.encodeToString(message)) } }
+  fun tell(message: LiveMessage) = runBlocking {
+    if (message is LiveFrame) found[message.camera] = message
+    listening.forEach { it.send(json.encodeToString(message)) }
+  }
 
   /** Goes on with other settings, as after somebody changed them elsewhere. */
   fun change(to: Snapshot) {

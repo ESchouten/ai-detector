@@ -187,7 +187,7 @@ class Supervisor:
         self._wanted = "off"
         self.notes.note(monitoring=False)
         self.transcript.note("Monitoring was switched off")
-        self._state = "stopping" if self._process else "paused"
+        self._state = "stopping" if self._busy.locked() else "paused"
         self._again_at = self._trouble = None
         self._asked.set()
 
@@ -277,7 +277,7 @@ class Supervisor:
                 async with self._busy:
                     await self._monitor()
             except _Asked:
-                self._failures = 0
+                self._state, self._failures = "paused", 0
             except Problem as problem:
                 self._failed(Trouble(code=problem.code, params=problem.params))
             except Exception as error:
@@ -421,11 +421,9 @@ class Supervisor:
             process.kill()
             await process.wait()
             code = None
-        trouble = None
         if code is None:
-            trouble = Trouble(code="detector_stop_forced")
+            self._trouble = Trouble(code="detector_stop_forced")
         elif code != 0:
-            trouble = Trouble(code="detector_stop_failed", params={"exit": code})
-        self._state, self._trouble = "paused", trouble
+            self._trouble = Trouble(code="detector_stop_failed", params={"exit": code})
         self.transcript.note(f"The detector stopped: {code}")
         self.transcript.flush()

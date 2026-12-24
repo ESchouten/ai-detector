@@ -252,7 +252,7 @@ async def test_switching_off_does_not_wait_until_the_computer_is_made_ready(
     await data.preparing.wait()
     assert supervisor.status().preparing.step == "nvidia_download"
     supervisor.stop()
-    assert supervisor.status().state == "paused"
+    await until(lambda: supervisor.status().state == "paused")
     data.prepared.set()
     await asyncio.sleep(0.05)
     assert data.starts == 0

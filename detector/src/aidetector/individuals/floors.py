@@ -60,13 +60,19 @@ FINER = 12
 # A map puts two tracks together when they are at one place in this share of
 # those. It is a floor when it does so for so many of the pairs that are most
 # clearly more like each other than like anyone else, with so many places
-# between them: one place each says little of a map that is drawn from it. One
-# that is known is no longer when it does so for fewer.
+# between them: one place each says little of a map that is drawn from it. So
+# many of those have to be apart: there is a map that fits any four, wherever
+# they are. One that is known is no longer when it does so for fewer.
 TOGETHER = 0.7
 CLEAREST = 30
 PAIRS_MIN = 10
 PLACES_MIN = 20
+APART_MIN = 5
 KNOWN_MIN = 3
+# A map of two cameras never shows the floor as in a mirror, nor makes anything
+# this many times larger or smaller than its boxes are: they shrink alike with
+# how far it is, but the floor is also seen aslant.
+LARGER_MAX = 3.0
 # Two tracks are held to be one or not by the last places where they were both
 # seen. One where they rest counts again every minute, so many times.
 VOTES = 8
@@ -129,6 +135,15 @@ def _apart(floor: Numbers, here: Numbers, there: Numbers) -> Numbers:
 
     there_, back = way(floor[0], here, there), way(floor[1], there, here)
     return np.nan_to_num(np.maximum(there_, back), nan=np.inf)
+
+
+def _possible(floor: Numbers, here: Numbers, there: Numbers) -> NDArray[np.bool_]:
+    """Where a map from one picture to another can be of two cameras above one
+    floor, by rows of a middle and size in each."""
+    far = np.concatenate([here[:, :2] - 0.5, np.ones((len(here), 1))], 1) @ floor[2]
+    larger = np.linalg.det(floor) / np.where(far > 0, far, np.nan) ** 3
+    larger *= (here[:, 2] / there[:, 2]) ** 2
+    return (larger > LARGER_MAX**-2) & (larger < LARGER_MAX**2)
 
 
 @dataclass(frozen=True)
@@ -251,8 +266,12 @@ def _floor(
         return known
     floor = _best(clearest, near_max)
     stay = _stay(floor, clearest, near_max)
-    places = np.array([len(pair) for pair in clearest])
-    if stay.sum() >= PAIRS_MIN and places[stay].sum() >= PLACES_MIN:
+    places = np.concatenate([np.empty((0, 6)), *compress(clearest, stay)])
+    if (
+        stay.sum() >= PAIRS_MIN
+        and len(places) >= PLACES_MIN
+        and _count_apart(places, near_max) >= APART_MIN
+    ):
         floors = [floor] if known is None else [floor, known]
         finer = (_finer(one, pairs, near_max) for one in floors)
         return max(finer, key=itemgetter(1))[0]
@@ -260,6 +279,21 @@ def _floor(
         if _stay(known, clearest, near_max).sum() < KNOWN_MIN:
             return None
     return known
+
+
+def _count_apart(places: Numbers, near_max: float) -> int:
+    """How many of these places are apart from each other in both pictures,
+    each time the one that is furthest from those before."""
+    away = np.full((len(places), len(places)), np.inf)
+    for shown in (places[:, :3], places[:, 3:]):
+        size = (shown[:, None, 2] + shown[:, 2]) / 2
+        distance = np.linalg.norm(shown[:, None, :2] - shown[:, :2], axis=-1)
+        away = np.minimum(away, distance / size)
+    nearest, count = away[away.sum(1).argmax()], 1
+    while nearest.max() >= near_max:
+        nearest = np.minimum(nearest, away[nearest.argmax()])
+        count += 1
+    return count
 
 
 def _best(pairs: Sequence[Numbers], near_max: float) -> Numbers:
@@ -303,7 +337,9 @@ def _stay(
     """Which of these pairs of tracks a map puts together."""
     places = np.concatenate(pairs)
     times = np.array([len(pair) for pair in pairs])
-    near = _apart(floor, places[:, :3], places[:, 3:]) < near_max
+    here, there = places[:, :3], places[:, 3:]
+    near = _apart(floor, here, there) < near_max
+    near &= _possible(floor[0], here, there) & _possible(floor[1], there, here)
     pair = np.repeat(np.arange(len(pairs)), times)
     return np.bincount(pair, near, len(pairs)) >= TOGETHER * times
 

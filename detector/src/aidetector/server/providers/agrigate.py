@@ -21,8 +21,8 @@ from aidetector.server.cameras.network import everyone, is_open
 from aidetector.server.providers.provider import Fact, Place, Unanswered, Visitor
 from aidetector.server.texts import day, days_ago, text
 
-PORTS = (8080, 8099)
-"""Where it answers. One from before version 2.0 stays on the second."""
+PORT = 8099
+"""Where it answers, unless a person chose another."""
 WAITS = 30
 """Seconds it can wait for something to happen before it answers."""
 HAPPENINGS: dict[str, Happening] = {
@@ -303,10 +303,10 @@ async def find_agrigate(
     """Agrigate on this computer and its networks. `open` says whether
     something answers at an address."""
 
-    async def at(host: str, port: int) -> Found | None:
-        if not await open(host, port):
+    async def at(host: str) -> Found | None:
+        if not await open(host, PORT):
             return None
-        url = f"http://{host}:{port}"
+        url = f"http://{host}:{PORT}"
         try:
             response = await client.get(f"{url}/api", timeout=2)
             said = response.json()
@@ -319,5 +319,5 @@ async def find_agrigate(
             return Found(url=url, token=refused)
         return None
 
-    asked = [at(host, port) for host in ["localhost", *everyone()] for port in PORTS]
+    asked = [at(host) for host in ["localhost", *everyone()]]
     return [found for found in await asyncio.gather(*asked) if found]

@@ -3,7 +3,7 @@
 It listens at port 80, where people need not type one, or at the first of 8070
 to 8079 that is free, as when another program or the rights of an ordinary
 user keep it off that. It stays where it was before. Ports from 8080 on are
-left alone: Agrigate, often on the same computer, is found by those.
+left alone: Agrigate, often on the same computer, is at 8099 or 8080.
 """
 
 from __future__ import annotations

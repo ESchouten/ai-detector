@@ -139,7 +139,7 @@ def farm(has=FARM, asked=None):
 
 
 def agrigate(client, token=TOKEN):
-    return Agrigate(client, AgrigateConfig(url="http://farm:8080/", token=token))
+    return Agrigate(client, AgrigateConfig(url="http://farm:8099/", token=token))
 
 
 @pytest.mark.anyio
@@ -377,10 +377,10 @@ async def test_agrigate_on_the_network_is_found_by_what_it_says_also_when_it_ask
     others = [f"192.168.1.{number}" for number in range(1, 255)]
     monkeypatch.setattr(module, "everyone", lambda: others)
     said = {
-        "localhost:8080": (200, json.dumps({"service": "agrigate", "api": 3})),
+        "localhost:8099": (200, json.dumps({"service": "agrigate", "api": 3})),
         "192.168.1.30:8099": (401, json.dumps({"error": "unauthorized"})),
-        "192.168.1.40:8080": (200, "<html>A printer</html>"),
-        "192.168.1.50:8080": (401, json.dumps({"message": "Log in"})),
+        "192.168.1.40:8099": (200, "<html>A printer</html>"),
+        "192.168.1.50:8099": (401, json.dumps({"message": "Log in"})),
     }
     listening = {tuple(at.split(":")) for at in said}
 
@@ -395,6 +395,6 @@ async def test_agrigate_on_the_network_is_found_by_what_it_says_also_when_it_ask
         httpx.AsyncClient(transport=httpx.MockTransport(answer)), knock
     )
     assert [(system.url, system.token) for system in found] == [
-        ("http://localhost:8080", False),
+        ("http://localhost:8099", False),
         ("http://192.168.1.30:8099", True),
     ]

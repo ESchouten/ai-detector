@@ -57,7 +57,7 @@ The web app of version 1.0 is replaced by an app for the computer, the browser a
 
 - **Ubuntu**: the app is found at port 8070 instead of 80, so `http://<computer>:8070`. A bookmark or a phone's home-screen link to the old address needs the new one. Why is in the [distribution guide](../distribution/README.md#port-80-on-linux).
   Version 1.0 closes for an update and does not open again. Open AI Detector once after this one, and it goes on watching. Later updates open it again if it was open.
-- **A computer where version 1.0 was at port 8080 to 8089**, because another program had port 80: the app moves to 80 if that is free now, else to 8070 to 8079. Port 8080 is where Agrigate answers. Bookmarks need the new address, which **Settings → Phones and computers** shows.
+- **A computer where version 1.0 was at port 8080 to 8089**, because another program had port 80: the app moves to 80 if that is free now, else to 8070 to 8079. Agrigate can be at 8080. Bookmarks need the new address, which **Settings → Phones and computers** shows.
 - **Docker**: the image holds no Node any more. `PORT` is read as before. A Compose file that runs its own `command` or `entrypoint` runs `aidetector --serve --port "$PORT"` instead of `node /app/node-server.mjs`.
 - **From source**: the server's packages are the extra `server`, so `uv sync --extra default --extra server`; a detector that runs without the server needs only an inference extra.
 

@@ -294,9 +294,9 @@ class AppTest {
       server.snapshot = server.snapshot.copy(cameras = listOf(barn), detectors = listOf(heat), kinds = listOf(cow))
       Changed(null, server.snapshot)
     }
-    server.answer("POST agrigate/search") { listOf(FoundAgrigate("http://192.168.1.30:8080", token = false)) }
+    server.answer("POST agrigate/search") { listOf(FoundAgrigate("http://192.168.1.30:8099", token = false)) }
     server.answer("PUT agrigate") {
-      server.snapshot = server.snapshot.copy(agrigate = AgrigateAt("http://192.168.1.30:8080"))
+      server.snapshot = server.snapshot.copy(agrigate = AgrigateAt("http://192.168.1.30:8099"))
       Changed(null, server.snapshot)
     }
     server.answer("GET agrigate") { AgrigateState(null, listOf(Place("Robot 1", "Milking robot", null, connected = true, last = null, cameras = emptyMap()))) }
@@ -324,7 +324,7 @@ class AppTest {
       see("Identity providers")
       see("Found: 192.168.1.30")
       press("Connect")
-      assertEquals(AgrigateAt("http://192.168.1.30:8080"), sent("PUT agrigate"))
+      assertEquals(AgrigateAt("http://192.168.1.30:8099"), sent("PUT agrigate"))
       press("Robot 1")
       see("On which cameras can they be seen coming out of here?")
       press("Close")

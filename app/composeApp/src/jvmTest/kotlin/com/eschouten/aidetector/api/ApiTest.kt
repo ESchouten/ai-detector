@@ -145,7 +145,7 @@ class ApiTest {
 
     agrigate()
     searchAgrigate()
-    save(AgrigateAt("http://192.168.1.30:8080", "token"))
+    save(AgrigateAt("http://192.168.1.30:8099", "token"))
     mark("Robot 1", "barn", Point(0.5, 0.5))
     find("Robot 1", "barn")
     unmark("Robot 1", "barn")

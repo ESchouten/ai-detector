@@ -45,7 +45,7 @@ The app is the program people open; [the app's architecture](../app/ARCHITECTURE
 
 ## Port 80 on Linux
 
-The server takes port 80 when it may, else 8070 or the next free one up to 8079, which stays clear of Agrigate's 8080 and 8099. On Ubuntu a program needs root or a file capability for port 80, and a file capability would make Linux ignore the relative library paths the frozen detector loads its libraries by, so the Ubuntu package grants none: there it uses 8070. Version 1.0 granted the capability to its web server, which was another program.
+The server takes port 80 when it may, else 8070 or the next free one up to 8079, which stays clear of 8099 and 8080, where Agrigate can be. On Ubuntu a program needs root or a file capability for port 80, and a file capability would make Linux ignore the relative library paths the frozen detector loads its libraries by, so the Ubuntu package grants none: there it uses 8070. Version 1.0 granted the capability to its web server, which was another program.
 
 ## Windows NVIDIA runtime
 

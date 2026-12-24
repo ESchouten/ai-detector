@@ -125,7 +125,7 @@ private fun Connection(kind: Kind, agrigate: AgrigateAt?, onDone: () -> Unit) {
     if (found.isEmpty() && !search.busy) Quiet(t("It was not found on this network. Fill in its address."))
     ProblemNote(search.problem)
     SideButton(t("Look for it on the network"), search::reload, icon = Icons.Search, busy = search.busy)
-    Field(t("Address"), address, { address = it }, example = "http://192.168.1.10:8080", keyboard = KeyboardType.Uri)
+    Field(t("Address"), address, { address = it }, example = "http://192.168.1.10:8099", keyboard = KeyboardType.Uri)
     Field(t("Token"), token, { token = it }, secret = true, help = t("Only when Agrigate asks for one."), onDone = { if (address.isNotBlank()) save() })
     ProblemNote(work.problem)
     Buttons {

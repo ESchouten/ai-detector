@@ -132,3 +132,24 @@ def test_what_is_straight_in_a_barn_says_how_a_camera_looks(seed):
     # The walls run along x and y, whichever is which.
     assert turns[1] == pytest.approx(turns[0], abs=1.5)
     assert turns[0] / 90 == pytest.approx(round(turns[0] / 90), abs=0.02)
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_cameras_straight_above_a_floor_show_it_as_large_as_it_is(seed):
+    cameras = {
+        "a": camera(focal=0.75, bend=1, tilt=90, height=5, x=2, y=4),
+        "b": camera(focal=0.75, bend=1, tilt=87, roll=3, height=5, x=10, y=5, turn=95),
+    }
+    cows = standing(400, seed)
+
+    found = views(
+        {name: halves(shown_on(view, cows, seed)) for name, view in cameras.items()},
+        {("a", "b"): halves(met_on(*cameras.values(), cows, seed))},
+        {name: straight_on(view, seed) for name, view in cameras.items()},
+        SIZE,
+    )
+
+    for name, view in cameras.items():
+        four_metres = view[5:7] + np.array([[-2, 0], [2, 0]])
+        there, _ = on_floor(found[name], in_picture(view, four_metres, 0), 0)
+        assert np.hypot(*(there[1] - there[0])) == pytest.approx(4, 0.07)

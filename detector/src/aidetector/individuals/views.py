@@ -37,8 +37,9 @@ USUAL_SPREAD = np.array([0.2, 0.4, 0.26, 0.26])
 # is much further off counts for less.
 SIZE_SPREAD = 0.3
 PLACE_SPREAD = 0.3
-# How far what runs along a wall or upright is off that, in radians, and how far
-# the picture shows each end of it from where it is.
+# How far what runs along a wall or upright is turned from that as the camera
+# sees it, in radians, and how far the picture shows each end of it from where
+# it is.
 WALL_SPREAD = 0.01
 END_SPREAD = 0.0015
 # So many places say as much as any larger number: they are of few individuals.
@@ -180,16 +181,22 @@ def _turned_by(all_views: Numbers, turn: float) -> Numbers:
 
 
 def _off_walls(view: Numbers, straight: Numbers) -> Numbers:
-    """How far straight things are off running along x, along y or upright,
-    whichever is least, from rows of where a camera shows both their ends."""
+    """How far straight things are turned from running along x, along y or
+    upright, whichever is least, from rows of where a camera shows both their
+    ends."""
     ends = _towards(view, straight.reshape(-1, 2, 2))
     ends /= np.linalg.norm(ends, axis=-1, keepdims=True)
-    # Across the plane through the camera and both ends, and as long as they
-    # are apart.
+    middle = ends.sum(1)
+    middle /= np.linalg.norm(middle, axis=1, keepdims=True)
+    # Across the plane through the camera and both ends. What nearly points at
+    # the camera, such as a post right below it, is never far out of any such
+    # plane, so that says less of how it is turned.
     across = np.cross(ends[:, 0], ends[:, 1])
-    length = np.linalg.norm(across, axis=1)
-    spread = np.hypot(length * WALL_SPREAD, END_SPREAD / np.exp(view[FOCAL]))
-    return _counted((np.abs(across).min(1) / spread)[:, None])
+    across /= np.linalg.norm(across, axis=1, keepdims=True)
+    turned_by = np.abs(across) / np.sqrt(np.maximum(1 - middle**2, 1e-6))
+    shown = np.linalg.norm(straight[:, 2:] - straight[:, :2], axis=1)
+    spread = np.hypot(WALL_SPREAD, END_SPREAD / shown)
+    return _counted((turned_by.min(1) / spread)[:, None])
 
 
 def _counted(off: Numbers) -> Numbers:

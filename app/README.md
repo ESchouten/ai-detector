@@ -32,7 +32,7 @@ When nothing is watched, or something is wrong, the first lines say so, with wha
 
 ### The barn
 
-A camera, large, with an ear tag on whoever is recognised: yellow with a name, white with a question mark while it is a guess. Tap somebody without a name to say who it is; from then on they are recognised. At first names are only suggested, until enough cows were seen on several days.
+A camera, large, with an ear tag on whoever is recognised: yellow with a check mark when it is sure of the name, white with a question mark while it is a guess. Tap somebody without a name to say who it is; from then on they are recognised. At first names are only suggested, until enough cows were seen on several days.
 
 Below it is what was recorded last. Tap one to see it in the same place, and go to the next one with a swipe or an arrow key. **Correct** and **False alarm** are your own review of it.
 

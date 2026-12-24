@@ -180,7 +180,7 @@ private fun Present(recording: Recording) {
     val size = MaterialTheme.typography.titleLarge.fontSize
     recording.individuals.forEach { one ->
       val name = one.name
-      if (name != null) EarTag(name, size) { pages.go(Route.One(kind, name)) }
+      if (name != null) EarTag(name, size, sure = true) { pages.go(Route.One(kind, name)) }
       else if (one.names.isEmpty()) SideButton(t("Who is this?"), { naming = one })
       else EarTag(one.names.joinToString(" / "), size, sure = false) { naming = one }
     }

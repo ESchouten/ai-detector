@@ -32,7 +32,7 @@ The app is about those who need somebody, and not about its cameras or recording
 
 - [`Route.Part`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/Routes.kt) is one of the three parts. All that are open are one page for the navigation, and `Shell` puts beside each other what there is room for: one below 720 dp, three from 1180 dp. Each part is in the list once, so going back leads out of it and not through everything one looked at.
 - What a camera shows now and what it recorded are one place, `Route.Barn`, with a `View` of which one. Its recordings are those of the list that one came from.
-- Who somebody is looks the same everywhere: [`EarTag`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/EarTag.kt), yellow with a name and white while that is a guess. The detector draws the same tag on the pictures that it sends (`adapters/media/annotation.py`): change both together. On a picture and on the floor plan, [`Marks`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/Marks.kt) keeps the tags apart, and tells who is tapped.
+- Who somebody is looks the same everywhere: [`EarTag`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/EarTag.kt), yellow with a check mark in its hole, or white with a question mark while the name is a guess. The detector draws the same tag on the pictures that it sends (`adapters/media/annotation.py`): change both together. On a picture and on the floor plan, [`Marks`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/Marks.kt) keeps the tags apart, and tells who is tapped.
 
 ## Texts
 

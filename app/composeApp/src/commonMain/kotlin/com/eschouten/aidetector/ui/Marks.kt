@@ -52,7 +52,7 @@ data class Mark(val identity: LiveIdentity?, val at: Offset, val tag: Tag?, val 
   fun isOn(spot: Offset) = body?.contains(spot) == true
 }
 
-fun Tags.of(identity: LiveIdentity?): Tag? = identity?.label?.let { of(it, sure = identity.name != null) }
+fun Tags.of(identity: LiveIdentity?): Tag? = identity?.takeIf { it.names.isNotEmpty() }?.let { of(it.names.joinToString(" / "), sure = it.name != null) }
 
 /** Shows [marks] on top of [content]. [onSeen] is told of who is tapped: on their tag, or anywhere in
  *  their outline. Around the [chosen] sightings is a line. */

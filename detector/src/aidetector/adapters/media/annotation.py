@@ -60,12 +60,12 @@ def _sprite(layer: Image.Image) -> Pixels:
 
 @lru_cache(maxsize=256)
 def _ear_tag(text: str, sure: bool, height: int) -> Pixels:
-    """A name beside the hole of an ear tag: on yellow, or on white with a
-    question mark while it is a guess. Its measures are in those of its letters,
-    the same as in the app."""
+    """A name beside the hole of an ear tag: on yellow with a check mark in the
+    hole, or on white with a question mark in it while it is a guess. Its
+    measures are in those of its letters, the same as in the app."""
     em = height * _SMOOTH / 1.37
-    font, text = _font(round(em)), text if sure else f"{text}?"
-    size = (round(font.getlength(text) + 1.24 * em), height * _SMOOTH)
+    font = _font(round(em))
+    size = (round(font.getlength(text) + 1.49 * em), height * _SMOOTH)
     layer = Image.new("RGBA", size)
     draw = ImageDraw.Draw(layer)
     draw.rounded_rectangle(
@@ -75,12 +75,20 @@ def _ear_tag(text: str, sure: bool, height: int) -> Pixels:
         outline=None if sure else INK,
         width=round(0.09 * em),
     )
-    middle, hole = size[1] / 2, 0.13 * em
-    x = 0.45 * em
+    x, middle, hole = 0.6 * em, size[1] / 2, 0.39 * em
     draw.ellipse((x - hole, middle - hole, x + hole, middle + hole), fill=INK)
+    if sure:
+        check = [(-0.18, 0.01), (-0.05, 0.14), (0.18, -0.13)]
+        line = [(x + right * em, middle + down * em) for right, down in check]
+        draw.line(line, YELLOW, round(0.11 * em), joint="curve")
+        for end in line[::2]:
+            draw.circle(end, 0.055 * em, YELLOW)
+    else:
+        mark = (x, middle + 0.35 * 0.72 * em)
+        draw.text(mark, "?", WHITE, _font(round(0.72 * em)), anchor="ms")
     # Numbers have no part below their line, so they stand in the middle by
     # their own height.
-    draw.text((0.84 * em, middle + 0.35 * em), text, INK, font, anchor="ls")
+    draw.text((1.09 * em, middle + 0.35 * em), text, INK, font, anchor="ls")
     return _sprite(layer)
 
 

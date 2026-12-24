@@ -7,20 +7,14 @@ import com.eschouten.aidetector.api.LiveBox
 import com.eschouten.aidetector.api.LiveFrame
 import com.eschouten.aidetector.api.LiveImage
 import com.eschouten.aidetector.api.Point
-import kotlin.math.PI
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.min
-import kotlin.math.round
 import kotlin.math.sin
 import kotlin.math.tan
 
 /** Two cameras show the same one when that puts them no further apart than this, in its sizes. */
 private const val SAME = 0.75
-
-/** How far somebody has to go, in its sizes, to tell which way it faces. */
-private const val WENT = 0.4
 
 /** Somebody on a floor, on however many cameras it is seen. */
 data class Whereabouts(
@@ -29,11 +23,7 @@ data class Whereabouts(
   val at: Point,
   /** On the nearest of those cameras. */
   val box: LiveBox,
-  /** Clockwise from the right, once it is known. */
-  val facing: Double? = null,
-) {
-  val name get() = box.identity?.name
-}
+)
 
 private fun Point.turned(angle: Double) = Point(x * cos(angle) - y * sin(angle), x * sin(angle) + y * cos(angle))
 private fun Point.from(other: Point) = hypot(x - other.x, y - other.y)
@@ -81,21 +71,4 @@ fun Floor.everybody(frames: (camera: String) -> List<LiveFrame>): List<Whereabou
     if (!known) shown += Whereabouts(sight.key, sight.at, sight.box) to listOf(sight.camera)
   }
   return shown.map { it.first }
-}
-
-/** Which way everybody faces, by where they went since they were last asked for. */
-class Facings {
-  private class Last(val at: Point, val facing: Double?)
-  private val last = mutableMapOf<String, Last>()
-
-  fun of(somebody: Whereabouts, size: Double): Whereabouts {
-    val before = last.getOrPut(somebody.key) { Last(somebody.at, null) }
-    if (somebody.at.from(before.at) < WENT * size) return somebody.copy(facing = before.facing)
-    val angle = atan2(somebody.at.y - before.at.y, somebody.at.x - before.at.x)
-    // The short way round from the one before.
-    val rounds = before.facing?.let { round((it - angle) / (2 * PI)) } ?: 0.0
-    val facing = angle + 2 * PI * rounds
-    last[somebody.key] = Last(somebody.at, facing)
-    return somebody.copy(facing = facing)
-  }
 }

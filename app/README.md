@@ -20,7 +20,7 @@ Every camera, with what is found drawn on it and who is who. Open one to see it 
 
 **Where is 412?** Type a name or number at the top, once somebody has one. The camera that shows it now appears with a line around it, and otherwise where and when it was last seen.
 
-**Floor plan** unfolds the floor from above when cameras see the same floor, with the numbers of who walks there. The app draws it from how they go from one camera to the other, and cannot tell whether it is right everywhere, so compare it with the barn. Each device remembers whether it was open.
+**Floor plan** unfolds the floor from above when cameras see the same floor, with everybody who walks there marked as on the cameras: a tick after a name, or a question mark while it is a guess. The app draws it from how they go from one camera to the other, and cannot tell whether it is right everywhere, so compare it with the barn. Each device remembers whether it was open.
 
 **The last days**, behind the clock at the top, shows for each camera when it was really watched, with every recording on the same line. A gap says why: the camera was offline, somebody paused, or AI Detector was not running. A camera counts as watched only when every detector on it looks at fresh pictures. Thirty days are kept.
 

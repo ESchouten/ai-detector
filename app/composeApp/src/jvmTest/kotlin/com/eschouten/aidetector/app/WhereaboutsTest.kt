@@ -9,7 +9,6 @@ import com.eschouten.aidetector.api.LiveImage
 import com.eschouten.aidetector.api.MapCamera
 import com.eschouten.aidetector.api.Point
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,7 +54,7 @@ class WhereaboutsTest {
   @Test
   fun somebodyWithANameIsThereOnceBetweenWhereTheCamerasShowIt() {
     val (one) = seen("left" to listOf(box(1, 750, 300, "412")), "right" to listOf(box(8, 270, 300, "412"))).also { assertEquals(1, it.size) }
-    assertEquals("412" to "412", one.key to one.name)
+    assertEquals("412" to "412", one.key to one.box.identity?.name)
     near(Point(4.65, 4.0), one.at, 0.02)
   }
 
@@ -72,19 +71,5 @@ class WhereaboutsTest {
   @Test
   fun whatIsOnlyFoundAndNotFollowedIsNotOnTheFloor() {
     assertEquals(emptyList(), seen("left" to listOf(box(1, 500, 300, followed = false))))
-  }
-
-  @Test
-  fun somebodyFacesWhereItWentAndTurnsTheShortWayRound() {
-    val facings = Facings()
-    fun faces(x: Double, y: Double, name: String = "412") = facings.of(Whereabouts(name, Point(x, y), box(1, 0, 0)), size = 1.6).facing
-    assertNull(faces(5.0, 5.0))
-    assertNull(faces(5.2, 5.0), "a small step says nothing yet")
-    // To the left and a little up, and then to the left and a little down.
-    val first = faces(4.0, 4.9)!!
-    assertTrue(first < -3)
-    assertEquals(first, faces(4.1, 4.9))
-    assertTrue(abs(faces(3.0, 5.0)!! - first) < 0.3)
-    assertNull(faces(3.0, 5.0, "233"))
   }
 }

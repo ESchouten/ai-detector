@@ -115,7 +115,7 @@ fun LivePage(onMonitoring: () -> Unit) {
           if (typed.isNotBlank()) whole("found") { Found(sought) { typed = it } }
           if (floors.isNotEmpty()) whole("floors") {
             val found = sought.meant.flatMap { session.live.seen(it.kind, it.name) }.map { it.identity.sighting }
-            FloorPlan(floors, (found + listOfNotNull(naming?.sighting)).toSet()) { naming = it }
+            FloorPlan(floors, found.ifEmpty { listOfNotNull(naming?.sighting) }.toSet(), alone = found.isNotEmpty()) { naming = it }
           }
           if (typed.isBlank()) {
             items(cameras, { it.id }) { camera -> Tile(camera, naming?.sighting, { naming = it }) { pages.go(Route.OneCamera(camera.id)) } }
@@ -139,7 +139,7 @@ private fun columns(cameras: Int, width: Float): Int = when {
 /** The floors that more cameras see, for who folds them out on this device: only a person sees whether
  *  they are right. */
 @Composable
-private fun FloorPlan(floors: List<Floor>, chosen: Set<String>, onSeen: (LiveIdentity) -> Unit) {
+private fun FloorPlan(floors: List<Floor>, chosen: Set<String>, alone: Boolean, onSeen: (LiveIdentity) -> Unit) {
   val platform = LocalPlatform.current
   val pages = LocalPages.current
   var open by remember { mutableStateOf(platform.kept("floor plan") != null) }
@@ -149,7 +149,7 @@ private fun FloorPlan(floors: List<Floor>, chosen: Set<String>, onSeen: (LiveIde
       platform.keep("floor plan", "open".takeIf { open })
     }) { Icon(Icons.Expand, if (open) t("Hide") else t("Show"), Modifier.rotate(if (open) 180f else 0f)) }
     if (open) floors.forEach { floor ->
-      FloorMap(floor, Modifier.fillMaxWidth().heightIn(max = 460.dp), chosen, onSeen) { pages.go(Route.OneCamera(it)) }
+      FloorMap(floor, Modifier.fillMaxWidth().heightIn(max = 460.dp), chosen, alone, onSeen) { pages.go(Route.OneCamera(it)) }
     }
   }
 }

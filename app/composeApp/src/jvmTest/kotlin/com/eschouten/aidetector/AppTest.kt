@@ -272,8 +272,13 @@ class AppTest {
       press("Floor plan")
       see(picture)
       val seen = LiveIdentity("cow", "a".repeat(32), "412", emptyList())
-      server.tell(LiveFrame("barn", "heat", 60.0, LiveImage(1000, 600), listOf(LiveBox(400, 200, 600, 400, "cow", 0.9, 1, emptyList(), seen))))
-      see("412")
+      val guess = LiveIdentity("cow", "b".repeat(32), null, listOf(Candidate("87", 0.7)))
+      server.tell(
+        LiveFrame("barn", "heat", 60.0, LiveImage(1000, 600), listOf(
+          LiveBox(400, 200, 600, 400, "cow", 0.9, 1, emptyList(), seen), LiveBox(100, 200, 300, 400, "cow", 0.9, 2, emptyList(), guess),
+        )),
+      )
+      see("412, 87?")
     }
     shown { see(picture) }
   }

@@ -45,6 +45,7 @@ import com.eschouten.aidetector.api.Stretch
 import com.eschouten.aidetector.texts.clock
 import com.eschouten.aidetector.texts.duration
 import com.eschouten.aidetector.texts.here
+import com.eschouten.aidetector.texts.instant
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.texts.weekday
 import com.eschouten.aidetector.ui.Card
@@ -67,8 +68,6 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
 
 private const val HOUR = 1
 private const val DAY = 24
@@ -171,13 +170,12 @@ private fun DrawScope.drawStriped(color: Color, left: Float, wide: Float, high: 
 
 /** Every ten minutes of an hour, three or six hours of a day, and midnight in a week. */
 private fun DrawScope.drawTimes(history: History, hours: Int, high: Float, measurer: TextMeasurer, style: TextStyle, place: (Instant) -> Float) {
-  val zone = TimeZone.currentSystemDefault()
   val step = when (hours) {
     HOUR -> 10.minutes
     DAY -> if (size.width < 480.dp.toPx()) 6.hours else 3.hours
     else -> 24.hours
   }
-  var at = LocalDateTime(history.since.here().date, LocalTime(0, 0)).toInstant(zone)
+  var at = LocalDateTime(history.since.here().date, LocalTime(0, 0)).instant()
   while (at < history.until) {
     if (at > history.since) {
       val x = place(at) * size.width

@@ -39,6 +39,7 @@ import com.eschouten.aidetector.api.Doing
 import com.eschouten.aidetector.api.Matter
 import com.eschouten.aidetector.texts.clock
 import com.eschouten.aidetector.texts.here
+import com.eschouten.aidetector.texts.instant
 import com.eschouten.aidetector.texts.moment
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.ui.EarTag
@@ -60,9 +61,6 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.delay
-import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
 
 /** What asks for a person now, and what did. Some of it goes by itself after a day. */
 @Composable
@@ -92,8 +90,6 @@ fun MatterFacts(matter: Matter, modifier: Modifier = Modifier) = Column(modifier
 }
 
 // ---- when ------------------------------------------------------------------------------
-
-private fun LocalDateTime.instant() = toInstant(TimeZone.currentSystemDefault())
 
 /** The time, as it goes on. */
 @Composable

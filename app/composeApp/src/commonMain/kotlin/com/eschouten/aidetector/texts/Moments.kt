@@ -14,14 +14,20 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.minus
 import kotlinx.datetime.number
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
 
-fun Instant.here(): LocalDateTime = toLocalDateTime(TimeZone.currentSystemDefault())
+private val zone: TimeZone get() = TimeZoneContext.System.currentTimeZone()
 
-fun today(): LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault())
+fun Instant.here(): LocalDateTime = toLocalDateTime(zone)
+
+fun LocalDateTime.instant(): Instant = toInstant(zone)
+
+fun today(): LocalDate = Clock.System.todayIn(zone)
 
 private fun two(number: Int) = number.toString().padStart(2, '0')
 

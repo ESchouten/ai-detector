@@ -38,6 +38,7 @@ import com.eschouten.aidetector.api.Doing
 import com.eschouten.aidetector.api.Matter
 import com.eschouten.aidetector.texts.clock
 import com.eschouten.aidetector.texts.here
+import com.eschouten.aidetector.texts.instant
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.ui.Fixed
 import com.eschouten.aidetector.ui.LivePicture
@@ -52,13 +53,11 @@ import com.eschouten.aidetector.ui.Theme
 import com.eschouten.aidetector.ui.rememberWork
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
 
 /** It calls somebody now, or does so again. */
 private fun Matter.calls(now: Instant): Boolean = go && when (state) {
   // Also just after [now], which moves on with the minute and by another clock.
-  Matter.State.Open -> now - last.toInstant(TimeZone.currentSystemDefault()) < 1.hours
+  Matter.State.Open -> now - last.instant() < 1.hours
   Matter.State.Later -> again?.let { now - it in 0.hours..1.hours } == true
   else -> false
 }

@@ -234,7 +234,7 @@ def verify(
                 executable, config_path, root, timeout=180 if windows_ml else 120
             )
             if windows_ml:
-                assert "Checking hardware acceleration" in process.stdout, (
+                assert "checking_hardware" in process.stdout, (
                     process.stdout + process.stderr
                 )
                 assert "ONNX execution providers:" in process.stderr, process.stderr

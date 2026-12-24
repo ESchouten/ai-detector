@@ -161,6 +161,25 @@ def test_cameras_that_show_other_cows_share_no_floor(caplog, seed):
     assert "the same floor" not in caplog.text
 
 
+def test_no_camera_sees_the_floor_of_another_as_in_a_mirror(caplog):
+    caplog.set_level("INFO")
+    barn = Barn(between(), far=lambda place: (1 - place[0], place[1]))
+    assert barn.live(3 * LOOKING) == set()
+    assert "the same floor" not in caplog.text
+
+
+def test_cows_that_lie_in_three_places_do_not_say_how_a_floor_lies(caplog):
+    caplog.set_level("INFO")
+    barn = Barn(between())
+    for number, one in enumerate(barn.here):
+        one.place = [(0.2, 0.2), (0.7, 0.3), (0.4, 0.8)][number % 3]
+        one.goes_on = lambda: None
+    # Again and again they are lost for a while.
+    for _ in range(12):
+        assert barn.live(LOOKING // 6) == set()
+    assert "the same floor" not in caplog.text
+
+
 def test_the_floor_is_kept_for_the_next_run():
     barn = Barn(between())
     barn.live(LOOKING)
@@ -210,7 +229,7 @@ def test_a_floor_that_cameras_no_longer_share_is_forgotten(caplog):
 
 def test_the_floor_of_a_camera_that_was_turned_is_found_again():
     floors = between(known())
-    barn = Barn(floors, far=lambda place: (place[1], place[0]))
+    barn = Barn(floors, far=lambda place: (place[1], 1 - place[0]))
     assert barn.live(300) == set()
     barn.live(2 * LOOKING)
     assert barn.live(400) == {(number, number) for number in range(14)}

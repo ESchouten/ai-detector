@@ -18,6 +18,7 @@ from babel.dates import (
     format_timedelta,
     get_relative_name,
 )
+from babel.units import format_unit
 
 LANGUAGES = ("en", "nl", "de", "fr", "es", "it", "pt", "pl", "ru", "uk", "tr", "zh")
 
@@ -49,6 +50,11 @@ def day(on: date, language: str | None) -> str:
     """3 October 2026."""
     language = language_of(language)
     return format_date(on, "long", "en_GB" if language == "en" else language)
+
+
+def days(count: float, language: str | None) -> str:
+    """62 days."""
+    return format_unit(round(count), "duration-day", locale=language_of(language))
 
 
 def days_ago(days: float, language: str | None) -> str:

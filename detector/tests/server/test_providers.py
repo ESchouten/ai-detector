@@ -182,7 +182,7 @@ async def test_agrigate_tells_of_its_places_what_happens_there_and_its_herd():
             "long_numbers": ["NL673122467"],
             "facts": {
                 "inseminated": "Geïnsemineerd 21 dagen geleden",
-                "calved": "Gekalfd 83 dagen geleden",
+                "production": "83 dagen in lactatie",
                 "lactation": "Lactatie 3",
             },
         },
@@ -195,6 +195,54 @@ async def test_agrigate_tells_of_its_places_what_happens_there_and_its_herd():
                 "expected_calving": "Verwacht te kalven op 2 januari 2027",
             },
         },
+    ]
+
+
+@pytest.mark.anyio
+async def test_an_alert_can_tell_where_a_cow_is_between_two_calvings():
+    cows = [
+        {
+            "production": "dry",
+            "daysInMilk": 340,
+            "reproduction": "pregnant",
+            "pregnantDays": 258,
+            "daysSinceInsemination": 258,
+            "expectedCalving": "2027-01-15",
+        },
+        # She was inseminated for the calf she has now.
+        {
+            "production": "milking",
+            "daysInMilk": 4,
+            "reproduction": "open",
+            "daysSinceInsemination": 284,
+            "inseminationsThisLactation": 0,
+        },
+        {
+            "production": "milking",
+            "daysInMilk": 90,
+            "reproduction": "open",
+            "daysSinceInsemination": 40,
+            "inseminationsThisLactation": 1,
+        },
+        {"production": "young", "reproduction": "inseminated"},
+        {"production": "unknown", "reproduction": "unknown"},
+    ]
+    herd = [{"number": f"{number}", **cow} for number, cow in enumerate(cows)]
+    provider = agrigate(farm({"/api/animals": {"animals": herd}}))
+    assert [one.facts for one in await provider.individuals("en")] == [
+        {
+            "production": "Dry",
+            "fertility": "258 days pregnant",
+            "expected_calving": "Expected to calve on 15 January 2027",
+        },
+        {"production": "4 days in milk", "fertility": "Not inseminated"},
+        {
+            "production": "90 days in milk",
+            "fertility": "Not pregnant",
+            "inseminated": "Inseminated 40 days ago",
+        },
+        {"production": "Young stock", "fertility": "Inseminated"},
+        {},
     ]
 
 

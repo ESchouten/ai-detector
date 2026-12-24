@@ -1,8 +1,8 @@
 {
     "presets": {
-        "cow-catcher": ["fertility", "inseminated", "calved"],
-        "calving-catcher": ["expected_calving", "lactation"],
-        "calving-catcher-tailup": ["expected_calving", "lactation"]
+        "cow-catcher": ["fertility", "inseminated", "production"],
+        "calving-catcher": ["production", "fertility", "inseminated", "expected_calving", "lactation"],
+        "calving-catcher-tailup": ["production", "fertility", "inseminated", "expected_calving", "lactation"]
     },
     "words": {
         "en": { "one": "cow", "a": "a cow", "many": "cows", "tasks": { "cow-catcher": "Heat", "calving-catcher": "Calving" } },

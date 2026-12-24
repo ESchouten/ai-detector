@@ -71,8 +71,8 @@ def test_the_bundled_detector_presets_are_read_as_they_are_and_get_their_kind(pr
         # Version 1.0 reads these files too and refuses one that says its kind.
         assert "kind" not in raw("detector", id)
         assert preset.kind == (None if id == "general" else "cow")
-    # Its file says too what an alert tells of a cow that is recognised.
-    assert found["cow-catcher"].facts == ("fertility", "inseminated", "calved")
+    # Its file says too what an alert tells of a cow.
+    assert found["cow-catcher"].facts == ("fertility", "inseminated", "production")
     assert found["general"].facts == ()
     assert (
         detection_of(found["cow-catcher"])["yolo"]

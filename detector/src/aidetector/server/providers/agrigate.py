@@ -19,7 +19,7 @@ from aidetector.configuration.services import AgrigateConfig
 from aidetector.contract.messages import Happening, KnownIndividual, PlaceEvent
 from aidetector.server.cameras.network import everyone, is_open
 from aidetector.server.providers.provider import Fact, Place, Unanswered, Visitor
-from aidetector.server.texts import day, days_ago, text
+from aidetector.server.texts import day, days, days_ago, text
 
 PORT = 8099
 """Where it answers, unless a person chose another."""
@@ -111,7 +111,9 @@ class _Cow(BaseModel):
     lactation: Number = None
     calvingDate: Text = None
     daysInMilk: Number = None
+    production: Text = None
     reproduction: Text = None
+    pregnantDays: Number = None
     daysSinceHeat: Number = None
     daysSinceInsemination: Number = None
     inseminationsThisLactation: Number = None
@@ -269,17 +271,28 @@ def _told(cow: _Cow, language: str | None) -> dict[str, str]:
     """What an alert can tell of her, by the IDs that the `facts` of a
     detector have."""
     told = {}
-    inseminated, calves = cow.daysSinceInsemination, _day(cow.expectedCalving)
-    said = cow.reproduction == "inseminated" and inseminated is not None
-    if cow.reproduction in FERTILITY and not said:
+    if cow.production in {"dry", "young"}:
+        told["production"] = text(language, f"agrigate.{cow.production}")
+    elif cow.daysInMilk is not None:
+        milked = days(cow.daysInMilk, language)
+        told["production"] = text(language, "agrigate.in_milk", days=milked)
+    # Since she last calved: an insemination before that says nothing any more.
+    never = cow.inseminationsThisLactation == 0
+    inseminated = None if never else cow.daysSinceInsemination
+    if cow.reproduction == "pregnant" and cow.pregnantDays is not None:
+        carried = days(cow.pregnantDays, language)
+        told["fertility"] = text(language, "agrigate.pregnant_for", days=carried)
+        inseminated = None
+    elif cow.reproduction == "open" and never:
+        told["fertility"] = text(language, "agrigate.not_inseminated")
+    elif cow.reproduction in FERTILITY and (
+        cow.reproduction != "inseminated" or inseminated is None
+    ):
         told["fertility"] = text(language, f"agrigate.{cow.reproduction}")
     if inseminated is not None:
         ago = days_ago(inseminated, language)
         told["inseminated"] = text(language, "agrigate.inseminated_ago", ago=ago)
-    if cow.daysInMilk is not None:
-        ago = days_ago(cow.daysInMilk, language)
-        told["calved"] = text(language, "agrigate.calved", ago=ago)
-    if calves:
+    if calves := _day(cow.expectedCalving):
         on = day(calves, language)
         told["expected_calving"] = text(language, "agrigate.expected_calving", day=on)
     if cow.lactation is not None:

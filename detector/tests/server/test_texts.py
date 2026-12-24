@@ -8,6 +8,7 @@ from importlib import resources
 from aidetector.server.texts import (
     LANGUAGES,
     day,
+    days,
     days_ago,
     language_of,
     moment,
@@ -49,6 +50,7 @@ def test_days_are_told_as_a_person_would():
     told = [days_ago(days, "en") for days in (0, 1, 2, 21, 400)]
     assert told == ["today", "yesterday", "2 days ago", "21 days ago", "400 days ago"]
     assert days_ago(21, "ru") == "21 день назад"
+    assert (days(1, "en"), days(258, "ru")) == ("1 day", "258 дней")
     assert (day(date(2027, 1, 2), "en"), day(date(2027, 1, 2), "zh")) == (
         "2 January 2027",
         "2027年1月2日",

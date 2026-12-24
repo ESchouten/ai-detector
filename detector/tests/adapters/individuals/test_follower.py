@@ -251,6 +251,17 @@ def test_an_event_names_the_tracks_in_its_boxes(tmp_path):
     assert follower.identity("street", 1) is None
 
 
+def test_what_is_found_on_a_part_of_somebody_names_her(tmp_path):
+    """As the legs of a calf that is being born, which are a small box on the
+    cow, and as the calf that lies beside her afterwards."""
+    follower = follower_of(register_of(tmp_path))
+    watch(follower, 6, EVERYONE)
+    legs, calf = (70, 80, 90, 100), (82, 80, 98, 100)
+    individuals = follower.identify(mounting(range(2, 5), legs))
+    assert [individual.track_id for individual in individuals] == [1]
+    assert follower.identify(mounting(range(2, 5), calf)) == ()
+
+
 def test_a_long_event_names_a_track_that_was_inside_for_a_part_of_it(tmp_path):
     follower = follower_of(register_of(tmp_path))
     # The tracker follows the first cow under a new number after 4 seconds; the

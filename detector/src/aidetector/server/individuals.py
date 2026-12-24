@@ -379,6 +379,13 @@ class KindFolder:
 
         return name
 
+    def unnamed(self) -> Callable[[IndividualMetadata], bool]:
+        """Whether an individual in a recording has no name, and still has
+        pictures to give it one by."""
+        ids, names = self._ids(), self._names()
+        kept = ids - names.given.keys() - names.discarded
+        return lambda individual: individual.sighting in kept and not individual.name
+
     def counts(self) -> tuple[int, int]:
         """How many sightings have a name, and how many have none."""
         ids = self._ids()
@@ -545,6 +552,10 @@ class Individuals:
     def revision(self) -> str:
         """Another text once anything of what the app shows changed."""
         return str(max((folder.changed() for folder in self.all()), default=0))
+
+    def unnamed(self) -> Callable[[IndividualMetadata], bool]:
+        by_kind = {folder.kind: folder.unnamed() for folder in self.all()}
+        return lambda one: one.kind in by_kind and by_kind[one.kind](one)
 
     def name_of(self) -> Callable[[IndividualMetadata], str | None]:
         """What an individual in a recording is called now."""

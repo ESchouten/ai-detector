@@ -2470,6 +2470,114 @@
         }
       }
     },
+    "/api/v1/attention": {
+      "get": {
+        "summary": "Attention",
+        "operationId": "attention_api_v1_attention_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attention"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Do",
+        "description": "Says what a person does about a matter. That is also what they make of\nits recordings: right once it is done, and else wrong.",
+        "operationId": "do_api_v1_attention_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Doing"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attention"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/attention/{kind}/{name}": {
+      "get": {
+        "summary": "About",
+        "description": "All there was about one, the latest first.",
+        "operationId": "about_api_v1_attention__kind___name__get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Matter"
+                  },
+                  "title": "Response About Api V1 Attention  Kind   Name  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/monitoring": {
       "get": {
         "summary": "Status",
@@ -3229,6 +3337,35 @@
         "title": "AlarmConfig",
         "description": "The alarm that a detector can ring on phones, through ntfy."
       },
+      "Attention": {
+        "properties": {
+          "now": {
+            "items": {
+              "$ref": "#/components/schemas/Matter"
+            },
+            "type": "array",
+            "title": "Now"
+          },
+          "earlier": {
+            "items": {
+              "$ref": "#/components/schemas/Matter"
+            },
+            "type": "array",
+            "title": "Earlier"
+          },
+          "held_back": {
+            "type": "integer",
+            "title": "Held Back"
+          }
+        },
+        "type": "object",
+        "required": [
+          "now",
+          "earlier",
+          "held_back"
+        ],
+        "title": "Attention"
+      },
       "Before": {
         "properties": {
           "count": {
@@ -3266,6 +3403,27 @@
         "title": "Behind",
         "type": "object"
       },
+      "Best": {
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time-local",
+            "title": "Since"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time-local",
+            "title": "Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "since",
+          "until"
+        ],
+        "title": "Best",
+        "description": "When it is best done, by a rule of thumb."
+      },
       "Body_restore_api_v1_settings_restore_post": {
         "properties": {
           "file": {
@@ -3280,6 +3438,31 @@
           "file"
         ],
         "title": "Body_restore_api_v1_settings_restore_post"
+      },
+      "By": {
+        "properties": {
+          "you": {
+            "type": "boolean",
+            "title": "You"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "you",
+          "name"
+        ],
+        "title": "By"
       },
       "Camera": {
         "properties": {
@@ -4210,6 +4393,64 @@
         "title": "DinoSample",
         "description": "One box of a sampled observation, timed from the start of the event.\n\n`scores` are the model's for the classes it judges, empty when it cannot\njudge a box of this label. The similarities are to the camera's reviewed\nrecordings, absent when they were not compared."
       },
+      "Doing": {
+        "properties": {
+          "recordings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Recordings"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "going",
+                  "later",
+                  "done",
+                  "wrong"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "who": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Who"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recordings",
+          "state"
+        ],
+        "title": "Doing"
+      },
       "Doubt": {
         "properties": {
           "given": {
@@ -4461,6 +4702,84 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "Handling": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "going",
+              "later",
+              "done"
+            ],
+            "title": "State",
+            "description": "Somebody goes to look, wants to be called again, or did what it asked\nfor."
+          },
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By",
+            "description": "The device that said so, by its ID; None when it is not known."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "again": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Again",
+            "description": "When phones ring again for `later`."
+          },
+          "about": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "About",
+            "description": "Which one of its individuals it was about, when a person said that."
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "What there is to know of what was done, such as the name of a bull."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state",
+          "by",
+          "at"
+        ],
+        "title": "Handling",
+        "description": "What a person does about the event, which the server adds to its\nmetadata.json."
       },
       "Heartbeat": {
         "properties": {
@@ -4831,6 +5150,182 @@
           "at"
         ],
         "title": "MapExit"
+      },
+      "Matter": {
+        "properties": {
+          "called": {
+            "type": "string",
+            "title": "Called"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "who": {
+            "items": {
+              "$ref": "#/components/schemas/Who"
+            },
+            "type": "array",
+            "title": "Who"
+          },
+          "unnamed": {
+            "items": {
+              "$ref": "#/components/schemas/Unnamed"
+            },
+            "type": "array",
+            "title": "Unnamed"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "going",
+              "later",
+              "done",
+              "wrong",
+              "past"
+            ],
+            "title": "State"
+          },
+          "go": {
+            "type": "boolean",
+            "title": "Go"
+          },
+          "act": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Act"
+          },
+          "ask": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "best": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Best"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time-local",
+            "title": "Since"
+          },
+          "last": {
+            "type": "string",
+            "format": "date-time-local",
+            "title": "Last"
+          },
+          "recordings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recordings"
+          },
+          "latest": {
+            "$ref": "#/components/schemas/Recording"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/By"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "again": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Again"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "called",
+          "kind",
+          "who",
+          "unnamed",
+          "state",
+          "go",
+          "act",
+          "ask",
+          "notes",
+          "best",
+          "since",
+          "last",
+          "recordings",
+          "latest",
+          "by",
+          "at",
+          "again",
+          "note"
+        ],
+        "title": "Matter",
+        "description": "What asks for a person: events that belong together."
       },
       "Moment": {
         "properties": {
@@ -5809,6 +6304,16 @@
               }
             ]
           },
+          "handling": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Handling"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "title": "Id",
@@ -6607,6 +7112,34 @@
         "title": "Undelivered",
         "type": "object"
       },
+      "Unnamed": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "sighting": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Sighting"
+          },
+          "resembles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Resembles"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "sighting",
+          "resembles"
+        ],
+        "title": "Unnamed",
+        "description": "Someone in it whose name is not known."
+      },
       "Used": {
         "properties": {
           "recordings": {
@@ -6731,6 +7264,28 @@
         "type": "object",
         "title": "WatchedConfig",
         "description": "How a detector watches one of its cameras."
+      },
+      "Who": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "facts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Facts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "facts"
+        ],
+        "title": "Who",
+        "description": "Someone it is about, with what the connected system tells."
       },
       "Cleared": {
         "description": "What was seen on a camera no longer holds.",

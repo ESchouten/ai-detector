@@ -17,6 +17,7 @@ from pydantic.json_schema import models_json_schema
 from aidetector.server.api import (
     access,
     alerts,
+    attention,
     cameras,
     connections,
     detectors,
@@ -44,6 +45,7 @@ PARTS = (
     recognition,
     individuals,
     recordings,
+    attention,
     monitoring,
     storage,
     settings,

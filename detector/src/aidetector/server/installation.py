@@ -7,16 +7,22 @@ import asyncio
 import contextlib
 import logging
 import sys
-from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
+from collections.abc import (
+    AsyncGenerator,
+    Awaitable,
+    Callable,
+    Iterable,
+    Mapping,
+)
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import httpx
 from pydantic import BaseModel
 
 from aidetector.configuration.settings import DeviceConfig
-from aidetector.contract.messages import Words
+from aidetector.contract.messages import Happened, Known, Words
 from aidetector.server.access import Access
 from aidetector.server.awake import awake
 from aidetector.server.cameras.checks import CameraChecks
@@ -24,6 +30,7 @@ from aidetector.server.cameras.moving import Following, notice
 from aidetector.server.cameras.onvif import Search
 from aidetector.server.individuals import Individuals
 from aidetector.server.live import Live
+from aidetector.server.matters import LASTS, Asked, Matter, asked, matters
 from aidetector.server.models import Models
 from aidetector.server.monitoring.history import WatchHistory, WatchState
 from aidetector.server.monitoring.nvidia import NvidiaRuntime
@@ -47,7 +54,7 @@ from aidetector.server.ntfy import publish
 from aidetector.server.paths import Paths
 from aidetector.server.problems import Problem
 from aidetector.server.providers import following as outside
-from aidetector.server.recordings import Archive
+from aidetector.server.recordings import Archive, Event
 from aidetector.server.settings.cameras import Move, move, remember_device
 from aidetector.server.settings.following import follow, newer
 from aidetector.server.settings.model import (
@@ -67,6 +74,7 @@ from aidetector.version import PREVIEW
 logger = logging.getLogger(__name__)
 
 SAMPLE_EVERY = 10.0
+CALL_EVERY = 10.0
 HOUR = 60 * 60.0
 
 
@@ -121,6 +129,9 @@ class Installation(Around):
         self._watching_with: Settings | None = None
         """What the detector was last started with."""
         self._told: Words | None = None
+        self._facts: dict[str, dict[str, dict[str, str]]] = {}
+        """What the connected systems told last of everyone they know, by kind
+        and name."""
 
     def _sources(self) -> dict[str, str]:
         return {id: camera.source for id, camera in self.settings.cameras.items()}
@@ -181,10 +192,16 @@ class Installation(Around):
         return await self._nvidia.prepare(settings, command, report)
 
     async def beside(self, settings: Settings, tell: Tell) -> None:
+        def noted(message: Happened | Known) -> None:
+            if isinstance(message, Known):
+                known = {one.name: one.facts for one in message.individuals}
+                self._facts[message.kind] = known
+            tell(message)
+
         self._tell_words(tell)
         with awake(), self.live.detector(tell):
             following = outside.follow(
-                self.client, settings, lambda: self.settings.language, tell
+                self.client, settings, lambda: self.settings.language, noted
             )
             async with while_running(following):
                 await asyncio.Event().wait()
@@ -195,19 +212,66 @@ class Installation(Around):
     def _words(self) -> Words:
         """What the detector's alerts say, with the names of individuals as
         their kind is called."""
-        language, kinds = self.settings.language, self.presets.kinds.valid()
         return Words(
-            question=text(language, "question"),
+            question=text(self.settings.language, "question"),
             individuals={
-                kind: f"{capitalised(kinds[kind].called(language).one, language)} {{name}}"
-                for kind in self.settings.individuals
-                if kind in kinds
+                kind: self._called(kind, "{name}") for kind in self.settings.individuals
             },
         )
+
+    def _called(self, kind: str | None, name: str) -> str:
+        """Its name as messages have it: cow 412."""
+        language, known = self.settings.language, self.presets.kinds.valid()
+        if kind not in known:
+            return name
+        return f"{capitalised(known[kind].called(language).one, language)} {name}"
 
     def _tell_words(self, tell: Tell) -> None:
         self._told = self._words()
         tell(self._told)
+
+    # ---- what asks for a person ----------------------------------------------------------
+
+    def asked(self, language: str | None = None) -> Callable[[Event], Asked]:
+        """`language` is that of an app; None for what everyone gets."""
+        kinds = self.presets.kinds.valid()
+        return asked(self.settings, kinds, language or self.settings.language)
+
+    def matters(self, since: timedelta, language: str | None = None) -> list[Matter]:
+        now = datetime.now().astimezone()
+        events, name_of = self.archive.events(now - since), self.individuals.name_of()
+        return matters(events, self.asked(language), name_of, now)
+
+    def facts(self, kind: str | None, name: str, wanted: Iterable[str]) -> list[str]:
+        """Those of these facts that are known of one, as alerts tell them."""
+        known = self._facts.get(kind or "", {}).get(name, {})
+        return [known[fact] for fact in wanted if fact in known]
+
+    async def call_again(self) -> None:
+        """Rings for what somebody wanted to be called for again, once that is
+        due. What cannot be told now is told as soon as it can."""
+        now = datetime.now().astimezone()
+        found = await asyncio.to_thread(self.matters, 2 * LASTS)
+        for matter in found:
+            handling = matter.handling
+            if matter.state != "later" or not handling or not handling.again:
+                continue
+            if handling.again > now:
+                continue
+            if alarm := self.settings.alarm:
+                who = [self._called(matter.asked.kind, name) for name in matter.names]
+                said = " · ".join([*who, matter.asked.called])
+                await publish(self.client, alarm.topic, said, "alarm")
+            events = {event.address: None for event in matter.events}
+            await asyncio.to_thread(self.archive.handle, events)
+
+    async def _keep_calling(self) -> None:
+        while True:
+            await asyncio.sleep(CALL_EVERY)
+            try:
+                await self.call_again()
+            except (OSError, ValueError, Problem) as error:
+                logger.warning("Could not call again: %r", error)
 
     # ---- how it goes ---------------------------------------------------------------------
 
@@ -325,6 +389,7 @@ class Installation(Around):
                 self._outage_notices(last_ran).run(),
                 self._cameras.run(),
                 self.telegram.run(),
+                self._keep_calling(),
             ):
                 yield
         finally:

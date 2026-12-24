@@ -1,9 +1,10 @@
 """The recordings: detections/<category>/<stage>/<time>/.
 
 The detector makes each folder once, with metadata.json as the last file. The
-only thing written afterwards is a person's review, in that same file and
-beside the verdict of the AI. A review never moves a recording: its folder
-stays as the detector named it, and the stage people see follows the review.
+only things written afterwards are what a person makes of it and does about it,
+in that same file and beside the verdict of the AI. A review never moves a
+recording: its folder stays as the detector named it, and the stage people see
+follows the review.
 """
 
 from __future__ import annotations
@@ -14,9 +15,10 @@ import json
 import logging
 import shutil
 import threading
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from functools import cached_property
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
@@ -25,6 +27,7 @@ from pydantic import BaseModel, ValidationError
 from aidetector.adapters.files import replace_file
 from aidetector.contract.recordings import (
     EventMetadata,
+    Handling,
     IndividualMetadata,
     ManualReview,
 )
@@ -76,6 +79,7 @@ class Recording(EventMetadata):
     stage: Stage
     """What a person made of it, or else the detector."""
     review: ManualReview | None = None
+    handling: Handling | None = None
     media: list[str]
     """Its pictures and clips, by the names of their files."""
 
@@ -113,15 +117,28 @@ class _Known:
     """What a recording is found by. Of a damaged one, only its review."""
 
     review: ManualReview | None = None
-    event: str | None = None
-    camera: str | None = None
-    individuals: list[IndividualMetadata] = field(default_factory=list)
+    event: EventMetadata | None = None
 
 
 @dataclass(frozen=True)
 class Located:
     address: Address
     stage: Stage
+
+
+@dataclass(frozen=True)
+class Event(Located):
+    """A recording without its files, which is known without reading it anew."""
+
+    metadata: EventMetadata
+
+    @cached_property
+    def start(self) -> datetime:
+        return moment(self.metadata.start)
+
+    @cached_property
+    def end(self) -> datetime:
+        return moment(self.metadata.end)
 
 
 class Archive:
@@ -186,14 +203,15 @@ class Archive:
         found = []
         for address in self._addresses(filter.category, since, until):
             known = self._know(address)
-            stage = stage_of(address.folder, known.review)
+            event, stage = known.event, stage_of(address.folder, known.review)
+            there = event.individuals if event else None
             if filter.stage and filter.stage != stage:
                 continue
-            if filter.camera and filter.camera != known.camera:
+            if filter.camera and not (event and filter.camera == event.camera):
                 continue
             if filter.individual and not any(
                 filter.kind in {None, one.kind} and name_of(one) == filter.individual
-                for one in known.individuals
+                for one in there or []
             ):
                 continue
             found.append(Located(address, stage))
@@ -219,9 +237,7 @@ class Archive:
             metadata = self._metadata(address)
             with contextlib.suppress(ValidationError):
                 known.review = _review(metadata)
-            event = EventMetadata.model_validate(metadata)
-            known.event, known.camera = event.event_id, event.camera
-            known.individuals = event.individuals or []
+            known.event = EventMetadata.model_validate(metadata)
         except (OSError, ValueError):
             # It is damaged or being written, and read again next time.
             return known
@@ -242,6 +258,7 @@ class Archive:
                 "category": address.category,
                 "stage": stage_of(address.folder, review),
                 "review": review,
+                "handling": event.handling,
                 "media": sorted(self._media(address)),
             }
         )
@@ -295,20 +312,18 @@ class Archive:
             unreadable=len(self._damaged),
         )
 
-    def between(
-        self, since: datetime, until: datetime, name_of: NameOf = as_recorded
-    ) -> list[Recording]:
-        """Those that began between two moments, newest first."""
-        days = Filter(since=since.astimezone().date(), until=until.astimezone().date())
-        found = [located.address for located in self.find(days)]
-        read = (self._readable(address, name_of) for address in found)
-        return [
-            recording
-            for recording in read
-            if recording and since <= _moment(recording.start) <= until
+    def events(self, since: datetime) -> list[Event]:
+        """All that began since a moment, newest first, without what is
+        damaged."""
+        days = Filter(since=since.astimezone().date())
+        found = [
+            Event(located.address, located.stage, event)
+            for located in self.find(days)
+            if (event := self._know(located.address).event)
         ]
+        return [event for event in found if event.start >= since]
 
-    # ---- reviews -------------------------------------------------------------------------
+    # ---- what people make of them --------------------------------------------------------
 
     def review(
         self, address: Address, validated: bool | None, by: Reviewer
@@ -316,35 +331,53 @@ class Archive:
         """Says what a person makes of it; None takes that back. The same event
         in another category gets the same review."""
         with self._one_at_a_time:
-            event = self.read(address).event_id
-            same = self._of_event(event) if event else [address]
-            self._write(same, validated, by)
+            self._write(self._same(address), review=_verdict(validated, by))
             return self.read(address)
 
     def review_event(self, event: str, validated: bool, by: Reviewer) -> bool:
         """Whether there still is a recording of this event."""
         with self._one_at_a_time:
             found = self._of_event(event)
-            self._write(found, validated, by)
+            self._write(found, review=_verdict(validated, by))
             return bool(found)
+
+    def handle(
+        self,
+        handled: Mapping[Address, Handling | None],
+        validated: bool | None | Literal["as it was"] = "as it was",
+    ) -> None:
+        """Says what a person does about events, and with that what they make of
+        them. One that was removed meanwhile is passed over."""
+        parts: dict[str, ManualReview | None] = {}
+        if validated != "as it was":
+            parts["review"] = _verdict(validated, "web")
+        with self._one_at_a_time:
+            for address, handling in handled.items():
+                with contextlib.suppress(FileNotFoundError):
+                    self._write(self._same(address), **parts, handling=handling)
+
+    def _same(self, address: Address) -> list[Address]:
+        event = self.read(address).event_id
+        return self._of_event(event) if event else [address]
 
     def _of_event(self, event: str) -> list[Address]:
         found = self._addresses(None, "", "9999")
-        return [address for address in found if self._know(address).event == event]
+        return [
+            address
+            for address in found
+            if (known := self._know(address).event) and known.event_id == event
+        ]
 
     def _write(
-        self, addresses: list[Address], validated: bool | None, by: Reviewer
+        self, addresses: list[Address], **parts: Handling | ManualReview | None
     ) -> None:
-        review = None
-        if validated is not None:
-            now = datetime.now(UTC)
-            review = ManualReview(validated=validated, source=by, reviewed_at=now)
         for address in addresses:
             metadata = self._metadata(address)
             _review(metadata)  # One that is not understood is not written over.
-            metadata.pop("review", None)
-            if review:
-                metadata["review"] = review.model_dump(mode="json")
+            for name, part in parts.items():
+                metadata.pop(name, None)
+                if part:
+                    metadata[name] = part.model_dump(mode="json")
             # Who may read the file stays as the detector made it.
             replace_file(
                 self.path(*address, METADATA),
@@ -423,7 +456,13 @@ def _review(metadata: dict[str, Any]) -> ManualReview | None:
     return None if review is None else ManualReview.model_validate(review)
 
 
-def _moment(text: str) -> datetime:
+def _verdict(validated: bool | None, by: Reviewer) -> ManualReview | None:
+    if validated is None:
+        return None
+    return ManualReview(validated=validated, source=by, reviewed_at=datetime.now(UTC))
+
+
+def moment(text: str) -> datetime:
     """A time as the detector writes it, by this computer's clock."""
     return datetime.fromisoformat(text).astimezone()
 

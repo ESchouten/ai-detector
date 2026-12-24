@@ -54,6 +54,24 @@ class ManualReview(Shape):
     reviewed_at: AwareDatetime
 
 
+class Handling(Shape):
+    """What a person does about the event, which the server adds to its
+    metadata.json."""
+
+    state: Literal["going", "later", "done"]
+    """Somebody goes to look, wants to be called again, or did what it asked
+    for."""
+    by: str | None
+    """The device that said so, by its ID; None when it is not known."""
+    at: AwareDatetime
+    again: AwareDatetime | None = None
+    """When phones ring again for `later`."""
+    about: SightingId | None = None
+    """Which one of its individuals it was about, when a person said that."""
+    note: str | None = None
+    """What there is to know of what was done, such as the name of a bull."""
+
+
 class EventMetadata(Shape):
     """An event as the detector tells it: metadata.json of its recording, and
     what a webhook is sent."""
@@ -84,3 +102,4 @@ class EventMetadata(Shape):
     individuals_error: str | None = None
     review: ManualReview | None = Field(default=None, exclude=True)
     """Leaves `validated` as the validator's own result."""
+    handling: Handling | None = Field(default=None, exclude=True)

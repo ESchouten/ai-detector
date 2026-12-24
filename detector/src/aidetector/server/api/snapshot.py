@@ -362,10 +362,13 @@ class Edits:
         self.server = server
         self._asked = connection.headers.get("accept-language", "").split(",")[0]
 
+    @property
+    def language(self) -> str:
+        return self.server.settings.language or language_of(self._asked)
+
     def detects(self, preset: str) -> str:
         """What a new detector of this preset is called."""
-        language = self.server.settings.language or language_of(self._asked)
-        return detects(self.server.presets.kinds.valid(), preset, language)
+        return detects(self.server.presets.kinds.valid(), preset, self.language)
 
     def now(self, id: str | None = None) -> Changed:
         return Changed(id=id, snapshot=snapshot(self.server, self._asked))

@@ -163,17 +163,17 @@ async def history(
     until = datetime.now().astimezone()
     since = until - timedelta(hours=hours)
     watched = await asyncio.to_thread(server.history.read, since, until)
-    recorded = await asyncio.to_thread(server.archive.between, since, until)
+    events = await asyncio.to_thread(server.archive.events, since)
     recordings: defaultdict[str, list[Moment]] = defaultdict(list)
-    for each in recorded:
-        if each.camera:
+    for event in events:
+        if camera := event.metadata.camera:
             moment = Moment(
-                recording=each.id,
-                at=datetime.fromisoformat(each.start).astimezone(),
-                category=each.category,
-                stage=each.stage,
+                recording=str(event.address),
+                at=event.start,
+                category=event.address.category,
+                stage=event.stage,
             )
-            recordings[each.camera].append(moment)
+            recordings[camera].append(moment)
     cameras = {
         id: CameraHistory(watched=watched.get(id, []), recordings=recordings[id])
         for id in server.settings.cameras

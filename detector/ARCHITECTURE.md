@@ -234,7 +234,7 @@ flowchart TB
 
 When `yolo.tracking` is a class map, the YOLO adapter calls `predict` once for the active sources. `ClassTracker` then gives those of the classes set to `true` a track ID, with an Ultralytics Tracker of its own for each source. The SDK's `track` returns only what it follows, which would hold back the classes that start events. The IDs come by the position of a detection, so masks stay with their boxes. This mode tells neighbours apart by their boxes alone and omits the tracker's feature-map export. With `"tracking": true`, every class goes through the Ultralytics Tracker described under resource ownership.
 
-`DetectionPipeline` publishes the complete observation to live view and the identity follower. Before event assembly it removes the followed classes from scores and boxes, including context. This keeps tracks out of event crops, cooldowns and delivery. Who was in an event is told by [where the tracks were](#events), so a large event box carries the individuals inside it. Small details do not inherit an identity just because an animal is nearby.
+`DetectionPipeline` publishes the complete observation to live view and the identity follower. Before event assembly it removes the followed classes from scores and boxes, including context. This keeps tracks out of event crops, cooldowns and delivery. Who was in an event is told by [where the tracks were](#events), so a large event box carries the individuals inside it, and a small one the individual that it lies on. A detail does not inherit an identity just because an animal is nearby.
 
 ## Verification and delivery
 
@@ -378,7 +378,7 @@ A herd grows and names keep coming, so nothing waits for a new gallery: it is ma
 
 ### Events
 
-Delivery asks the `EventIdentifier` port who was in an event, after verification and before the destinations, and waits for the latest names. They are the individuals whose box was inside the event's on at least half of its pictures, whatever detector found it: one that finds a mounting as one box needs to follow nobody itself. Names are extra. When they cannot be given, for whatever reason, the event is delivered without them and with the reason in `individuals_error`.
+Delivery asks the `EventIdentifier` port who was in an event, after verification and before the destinations, and waits for the latest names. They are the individuals whose box was inside the event's on at least half of its pictures, or who had the event's box on them when that is a part of an individual, such as the legs of a calf that is being born. It does not matter what detector found it: one that finds a mounting as one box needs to follow nobody itself. Names are extra. When they cannot be given, for whatever reason, the event is delivered without them and with the reason in `individuals_error`.
 
 ### Files
 

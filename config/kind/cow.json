@@ -4,18 +4,92 @@
         "calving-catcher": ["production", "fertility", "inseminated", "expected_calving", "lactation"],
         "calving-catcher-tailup": ["production", "fertility", "inseminated", "expected_calving", "lactation"]
     },
+    "go": ["calving-catcher"],
+    "best": { "cow-catcher": [4, 16] },
     "words": {
-        "en": { "one": "cow", "a": "a cow", "many": "cows", "tasks": { "cow-catcher": "Heat", "calving-catcher": "Calving" } },
-        "nl": { "one": "koe", "a": "een koe", "many": "koeien", "tasks": { "cow-catcher": "Tochtigheid", "calving-catcher": "Afkalven" } },
-        "de": { "one": "Kuh", "a": "eine Kuh", "many": "Kühe", "tasks": { "cow-catcher": "Brunst", "calving-catcher": "Kalbung" } },
-        "fr": { "one": "vache", "a": "une vache", "many": "vaches", "tasks": { "cow-catcher": "Chaleurs", "calving-catcher": "Vêlage" } },
-        "es": { "one": "vaca", "a": "una vaca", "many": "vacas", "tasks": { "cow-catcher": "Celo", "calving-catcher": "Parto" } },
-        "it": { "one": "mucca", "a": "una mucca", "many": "mucche", "tasks": { "cow-catcher": "Calore", "calving-catcher": "Parto" } },
-        "pt": { "one": "vaca", "a": "uma vaca", "many": "vacas", "tasks": { "cow-catcher": "Cio", "calving-catcher": "Parto" } },
-        "pl": { "one": "krowa", "a": "krowę", "many": "krowy", "tasks": { "cow-catcher": "Ruja", "calving-catcher": "Wycielenie" } },
-        "ru": { "one": "корова", "a": "корову", "many": "коровы", "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отёл" } },
-        "uk": { "one": "корова", "a": "корову", "many": "корови", "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отелення" } },
-        "tr": { "one": "inek", "a": "bir inek", "many": "inekler", "tasks": { "cow-catcher": "Kızgınlık", "calving-catcher": "Buzağılama" } },
-        "zh": { "one": "奶牛", "a": "一头奶牛", "many": "奶牛", "tasks": { "cow-catcher": "发情", "calving-catcher": "产犊" } }
+        "en": {
+            "one": "cow", "a": "a cow", "many": "cows",
+            "tasks": { "cow-catcher": "Heat", "calving-catcher": "Calving" },
+            "now": { "cow-catcher": "In heat", "calving-catcher": "Calving" },
+            "done": { "cow-catcher": "Inseminated", "calving-catcher": "Calved" },
+            "ask": { "cow-catcher": "Which bull?" }
+        },
+        "nl": {
+            "one": "koe", "a": "een koe", "many": "koeien",
+            "tasks": { "cow-catcher": "Tochtigheid", "calving-catcher": "Afkalven" },
+            "now": { "cow-catcher": "Tochtig", "calving-catcher": "Kalft" },
+            "done": { "cow-catcher": "Geïnsemineerd", "calving-catcher": "Gekalfd" },
+            "ask": { "cow-catcher": "Met welke stier?" }
+        },
+        "de": {
+            "one": "Kuh", "a": "eine Kuh", "many": "Kühe",
+            "tasks": { "cow-catcher": "Brunst", "calving-catcher": "Kalbung" },
+            "now": { "cow-catcher": "Brünstig", "calving-catcher": "Kalbt" },
+            "done": { "cow-catcher": "Besamt", "calving-catcher": "Gekalbt" },
+            "ask": { "cow-catcher": "Mit welchem Bullen?" }
+        },
+        "fr": {
+            "one": "vache", "a": "une vache", "many": "vaches",
+            "tasks": { "cow-catcher": "Chaleurs", "calving-catcher": "Vêlage" },
+            "now": { "cow-catcher": "En chaleur", "calving-catcher": "En train de vêler" },
+            "done": { "cow-catcher": "Inséminée", "calving-catcher": "A vêlé" },
+            "ask": { "cow-catcher": "Avec quel taureau ?" }
+        },
+        "es": {
+            "one": "vaca", "a": "una vaca", "many": "vacas",
+            "tasks": { "cow-catcher": "Celo", "calving-catcher": "Parto" },
+            "now": { "cow-catcher": "En celo", "calving-catcher": "De parto" },
+            "done": { "cow-catcher": "Inseminada", "calving-catcher": "Ha parido" },
+            "ask": { "cow-catcher": "¿Con qué toro?" }
+        },
+        "it": {
+            "one": "mucca", "a": "una mucca", "many": "mucche",
+            "tasks": { "cow-catcher": "Calore", "calving-catcher": "Parto" },
+            "now": { "cow-catcher": "In calore", "calving-catcher": "Sta partorendo" },
+            "done": { "cow-catcher": "Inseminata", "calving-catcher": "Ha partorito" },
+            "ask": { "cow-catcher": "Con quale toro?" }
+        },
+        "pt": {
+            "one": "vaca", "a": "uma vaca", "many": "vacas",
+            "tasks": { "cow-catcher": "Cio", "calving-catcher": "Parto" },
+            "now": { "cow-catcher": "No cio", "calving-catcher": "Em trabalho de parto" },
+            "done": { "cow-catcher": "Inseminada", "calving-catcher": "Pariu" },
+            "ask": { "cow-catcher": "Com qual touro?" }
+        },
+        "pl": {
+            "one": "krowa", "a": "krowę", "many": "krowy",
+            "tasks": { "cow-catcher": "Ruja", "calving-catcher": "Wycielenie" },
+            "now": { "cow-catcher": "W rui", "calving-catcher": "Cieli się" },
+            "done": { "cow-catcher": "Zainseminowana", "calving-catcher": "Wycielona" },
+            "ask": { "cow-catcher": "Jakim buhajem?" }
+        },
+        "ru": {
+            "one": "корова", "a": "корову", "many": "коровы",
+            "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отёл" },
+            "now": { "cow-catcher": "В охоте", "calving-catcher": "Телится" },
+            "done": { "cow-catcher": "Осеменена", "calving-catcher": "Отелилась" },
+            "ask": { "cow-catcher": "Каким быком?" }
+        },
+        "uk": {
+            "one": "корова", "a": "корову", "many": "корови",
+            "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отелення" },
+            "now": { "cow-catcher": "В охоті", "calving-catcher": "Телиться" },
+            "done": { "cow-catcher": "Осіменена", "calving-catcher": "Отелилася" },
+            "ask": { "cow-catcher": "Яким бугаєм?" }
+        },
+        "tr": {
+            "one": "inek", "a": "bir inek", "many": "inekler",
+            "tasks": { "cow-catcher": "Kızgınlık", "calving-catcher": "Buzağılama" },
+            "now": { "cow-catcher": "Kızgınlıkta", "calving-catcher": "Buzağılıyor" },
+            "done": { "cow-catcher": "Tohumlandı", "calving-catcher": "Buzağıladı" },
+            "ask": { "cow-catcher": "Hangi boğayla?" }
+        },
+        "zh": {
+            "one": "奶牛", "a": "一头奶牛", "many": "奶牛",
+            "tasks": { "cow-catcher": "发情", "calving-catcher": "产犊" },
+            "now": { "cow-catcher": "发情中", "calving-catcher": "正在产犊" },
+            "done": { "cow-catcher": "已配种", "calving-catcher": "已产犊" },
+            "ask": { "cow-catcher": "用哪头公牛？" }
+        }
     }
 }

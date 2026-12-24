@@ -204,12 +204,23 @@ class KindWords(FileModel):
     many: str
     tasks: dict[str, str] = {}
     """What the detector presets that setup offers detect, by preset."""
+    now: dict[str, str] = {}
+    """What one is when such a preset finds her, by preset: in heat."""
+    done: dict[str, str] = {}
+    """What she is once a person did what that asks for: inseminated."""
+    ask: dict[str, str] = {}
+    """What there is to know of what was done: with which bull."""
 
 
 class Kind(FileModel):
     presets: dict[str, tuple[str, ...]]
     """The detector presets that are about them, each with the facts that its
     alerts tell of one that is recognised."""
+    go: frozenset[str] = frozenset()
+    """Those for which somebody has to go and look at once, also at night."""
+    best: dict[str, tuple[float, float]] = {}
+    """When it is best to do what a preset asks for: from and until so many
+    hours after it began."""
     words: dict[str, KindWords]
 
     @field_validator("words")

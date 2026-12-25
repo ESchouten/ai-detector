@@ -1,5 +1,8 @@
 import json
 import logging
+import re
+import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -7,6 +10,7 @@ from aidetector.adapters.diagnostics import (
     diagnostic_logging,
     log_detector_configuration,
     log_environment,
+    memory_in_use,
     resource_label,
 )
 from aidetector.configuration.settings import Config
@@ -196,3 +200,18 @@ def test_short_ordinary_header_values_stay_readable_in_the_log(
         logging.getLogger("aidetector.test").info("Read 2026 frames with t1")
     saved = (tmp_path / "logs/detector.log").read_text()
     assert "Read 2026 frames with [redacted]" in saved
+
+
+def test_the_memory_in_use_names_the_card_only_once_it_is_used(monkeypatch):
+    size = 2**20
+    card = SimpleNamespace(
+        is_initialized=lambda: False,
+        mem_get_info=lambda: (2000 * size, 8000 * size),
+        memory_reserved=lambda: 700 * size,
+    )
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=card))
+    assert re.fullmatch(
+        r"memory in MB: program \d+(, in swap \d+)?, computer \d+", memory_in_use()
+    )
+    card.is_initialized = lambda: True
+    assert memory_in_use().endswith(", card 6000, PyTorch 700")

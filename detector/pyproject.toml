@@ -15,6 +15,7 @@ dependencies = [
     "opencv-python>=5,<5.1",
     # Draws the labels on pictures, with the letters of every script.
     "pillow>=12",
+    "psutil>=7",
     "pydantic>=2.12.5",
     "requests>=2.32",
     # The tracker as rewritten in 8.4.244 loses who is who in a full barn: a

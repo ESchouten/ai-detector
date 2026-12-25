@@ -29,6 +29,7 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
+from aidetector.adapters.diagnostics import memory_in_use
 from aidetector.domain.models import Pixels
 
 logger = logging.getLogger(__name__)
@@ -106,6 +107,8 @@ def processor_session(path: str) -> Any:
     # Camera capture and the detectors need the processor between runs.
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")
     options.add_session_config_entry("session.inter_op.allow_spinning", "0")
+    # Both hold the memory of a run until the next, and make it no faster.
+    options.enable_mem_pattern = options.enable_cpu_mem_arena = False
     factory = getattr(ort.InferenceSession, "__wrapped__", ort.InferenceSession)
     try:
         return factory(path, sess_options=options, providers=["CPUExecutionProvider"])
@@ -184,11 +187,12 @@ class EmbeddingModel:
             )
         self._outputs = ["embedding", "scores"] if self.names else outputs[:1]
         logger.info(
-            "Embedding model %s ready (%dx%d, %s)",
+            "Embedding model %s ready (%dx%d, %s); %s",
             self.key,
             self._size[0],
             self._size[1],
             "stretched" if self._letterbox is None else f"letterbox={self._letterbox}",
+            memory_in_use(),
         )
         if self.names:
             # Find a model that breaks its contract now, not at the first event.

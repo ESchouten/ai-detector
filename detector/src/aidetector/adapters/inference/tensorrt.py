@@ -9,6 +9,8 @@ import os
 import platform
 import shutil
 import sys
+from collections.abc import Callable
+from importlib import import_module
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, cast
@@ -78,6 +80,8 @@ def _identity(task: str, arguments: dict[str, Any], gpu: Any) -> dict[str, Any]:
     return {
         "task": task,
         "export": arguments,
+        # Engines from before `_no_larger` hold memory for larger pictures.
+        "largest": arguments["imgsz"],
         "platform": [platform.system(), platform.machine()],
         "gpu": [gpu.name, gpu.major, gpu.minor, gpu.total_memory],
         "driver": os.environ.get("AI_DETECTOR_NVIDIA_DRIVER", ""),
@@ -89,10 +93,28 @@ def _identity(task: str, arguments: dict[str, Any], gpu: Any) -> dict[str, Any]:
     }
 
 
+def _no_larger(build: Callable[..., str]) -> Callable[..., str]:
+    """The SDK has an engine also take pictures twice as wide and high as was
+    asked, and TensorRT holds memory for the largest: four times what is needed."""
+
+    def onnx2engine(*arguments: Any, **settings: Any) -> str:
+        # As in the SDK, only once the ONNX model is written.
+        profile = import_module("tensorrt").IOptimizationProfile
+        set_shape = profile.set_shape
+        profile.set_shape = lambda self, name, min, opt, max: set_shape(
+            self, name, min, opt, opt
+        )
+        return build(*arguments, **settings)
+
+    return onnx2engine
+
+
 def build_and_test(checkpoint: str, task: str, arguments: dict[str, Any]) -> None:
     """Runs in a helper. The engine appears beside the checkpoint."""
     with cuda_libraries():
         logger.info("Building an engine of %s; settings=%s", checkpoint, arguments)
+        sdk: Any = import_module("ultralytics.utils.export.engine")
+        sdk.onnx2engine = _no_larger(sdk.onnx2engine)
         engine = YOLO(checkpoint, task=task).export(**arguments)
         model = YOLO(str(engine), task=task)
         size, batch = arguments["imgsz"], arguments["batch"]

@@ -187,6 +187,16 @@ def hidden(
     return None
 
 
+def shrunk(picture: Pixels) -> tuple[Pixels, float]:
+    """A picture no larger than those that are kept, and its scale."""
+    height, width = picture.shape[:2]
+    scale = min(1.0, SIDE_MAX / max(height, width))
+    if scale < 1:
+        size = max(1, round(width * scale)), max(1, round(height * scale))
+        picture = cv2.resize(picture, size, interpolation=cv2.INTER_AREA)
+    return picture, scale
+
+
 def cut(observation: Observation, box: BoundingBox) -> Seen:
     """The box's pixels, and the outline within them when a segmentation model
     gave one."""
@@ -194,13 +204,7 @@ def cut(observation: Observation, box: BoundingBox) -> Seen:
     height, width = image.shape[:2]
     top, left = max(0, box.y1), max(0, box.x1)
     crop = image[top : min(height, box.y2), left : min(width, box.x2)].copy()
-    scale = min(1.0, SIDE_MAX / max(crop.shape[:2]))
-    if scale < 1:
-        size = (
-            max(1, round(crop.shape[1] * scale)),
-            max(1, round(crop.shape[0] * scale)),
-        )
-        crop = cv2.resize(crop, size, interpolation=cv2.INTER_AREA)
+    crop, scale = shrunk(crop)
     if not box.outline:
         return Seen(observation.date, crop, (), area(box))
     points = np.rint((np.asarray(box.outline) - (left, top)) * scale).astype(np.int32)

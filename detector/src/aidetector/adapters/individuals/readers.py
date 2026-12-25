@@ -32,7 +32,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from aidetector.adapters.embedding import processor_session
-from aidetector.adapters.individuals.crops import SIDE_MAX
+from aidetector.adapters.individuals.crops import shrunk
 from aidetector.configuration.individuals import ReaderConfig
 from aidetector.contract.individuals import ReadCrop, ReadRecord
 from aidetector.domain.models import BoundingBox, Pixels
@@ -299,20 +299,11 @@ class Readings:
         if self.name is None:
             return ReadRecord(crops=crops), pictures
         sure = self.sure[self.name]
-        scale = min(1.0, SIDE_MAX / max(sure.picture.shape[:2]))
-        picture = sure.picture
-        if scale < 1:
-            size = (
-                max(1, round(picture.shape[1] * scale)),
-                max(1, round(picture.shape[0] * scale)),
-            )
-            picture = cv2.resize(picture, size, interpolation=cv2.INTER_AREA)
         pictures |= {
-            f"read-{reader}-picture.jpg": picture,
+            f"read-{reader}-picture.jpg": sure.picture,
             f"read-{reader}-found.jpg": sure.reading.crop,
         }
-        x1, y1, x2, y2 = (round(value * scale) for value in sure.reading.box)
-        return ReadRecord(name=self.name, box=(x1, y1, x2, y2), crops=crops), pictures
+        return ReadRecord(name=self.name, box=sure.reading.box, crops=crops), pictures
 
 
 def enlarged(box: BoundingBox, factor: float) -> BoundingBox:
@@ -334,15 +325,25 @@ def shown_with(
     image: Pixels, box: BoundingBox, readings: Sequence[Reading]
 ) -> tuple[Pixels, list[Reading]]:
     """An individual's picture, cut from a camera's so that it holds its box
-    and what was read on it, and the readings with their place in it."""
+    and what was read on it, as large as it is kept, and the readings with
+    their place in it."""
     height, width = image.shape[:2]
     boxes = [(box.x1, box.y1, box.x2, box.y2), *(reading.box for reading in readings)]
     left = max(0, min(x1 for x1, *_ in boxes))
     top = max(0, min(y1 for _, y1, *_ in boxes))
     right = min(width, max(x2 for *_, x2, _ in boxes))
     bottom = min(height, max(y2 for *_, y2 in boxes))
-    return image[top:bottom, left:right].copy(), [
-        replace(reading, box=(x1 - left, y1 - top, x2 - left, y2 - top))
+    picture, scale = shrunk(image[top:bottom, left:right].copy())
+    return picture, [
+        replace(
+            reading,
+            box=(
+                round((x1 - left) * scale),
+                round((y1 - top) * scale),
+                round((x2 - left) * scale),
+                round((y2 - top) * scale),
+            ),
+        )
         for reading, (x1, y1, x2, y2) in zip(readings, boxes[1:], strict=True)
     ]
 

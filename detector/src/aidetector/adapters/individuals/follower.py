@@ -24,7 +24,7 @@ from weakref import WeakKeyDictionary
 
 import numpy as np
 
-from aidetector.adapters.individuals.collecting import Collected, Visit
+from aidetector.adapters.individuals.collecting import Best, Collected, Visit
 from aidetector.adapters.individuals.crops import (
     Seen,
     cut,
@@ -262,6 +262,8 @@ class Follower:
                 )
             )
             collected.looked = track.last
+            # Its pictures are not held for as long as the track is known.
+            collected.best = Best()
 
     def _save_track(
         self, track: Track, pictures: Sequence[Seen], whole: bool, moment: datetime
@@ -330,6 +332,7 @@ class Follower:
                 )
                 visit.saved.append(saved)
                 visit.word.kept.append(saved)
+            visit.kept.clear()
 
         self._register.worker.submit(save)
 

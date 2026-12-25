@@ -1,16 +1,14 @@
-"""Convert a PyTorch checkpoint to ONNX or Core ML with the SDK."""
+"""Convert a PyTorch checkpoint to ONNX or Core ML in a helper process."""
 
+import json
 import logging
 import shutil
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
-import torch
-import ultralytics
-from ultralytics import YOLO
-
+from aidetector.adapters.inference.helper import run_helper
 from aidetector.adapters.inference.model_assets import ultralytics_path
 from aidetector.adapters.inference.prepared_models import PreparedModels, content_key
 from aidetector.application.ports import ReportStatus, StatusEvent
@@ -21,6 +19,8 @@ logger = logging.getLogger(__name__)
 # an Ultralytics upgrade cannot change it unnoticed: a model without suppression
 # is converted with this number built in.
 MAX_DETECTIONS = 300
+CONVERSION_TIMEOUT = 1800.0
+NAMES_TIMEOUT = 120.0
 
 # Height and width.
 type Shape = tuple[int, int]
@@ -78,6 +78,71 @@ def onnx_arguments(
     }
 
 
+def export_checkpoint(
+    source: str,
+    folder: str,
+    task: str,
+    arguments: dict[str, Any],
+    verify_onnx: bool = False,
+    half: bool = False,
+) -> None:
+    """Runs in a helper process so PyTorch, coremltools and ONNX exporter
+    allocations are reclaimed completely when conversion ends."""
+    from ultralytics import YOLO
+
+    target = Path(folder)
+    copy = target / "model.pt"
+    shutil.copyfile(source, copy)
+    try:
+        exported = Path(YOLO(ultralytics_path(copy), task=task).export(**arguments))
+        if verify_onnx:
+            import onnx
+
+            if half:
+                from onnxruntime.transformers.onnx_model import OnnxModel
+
+                # The conversion to FP16 on a processor appends input casts after
+                # their consumers. Its tensors may be in files beside the graph.
+                graph = onnx.load(exported, load_external_data=False)
+                OnnxModel(graph).topological_sort()
+                onnx.save(graph, exported)
+            onnx.checker.check_model(str(exported))
+    finally:
+        copy.unlink(missing_ok=True)
+
+
+def read_checkpoint_names(source: str, task: str) -> dict[str, str]:
+    """Runs in a helper process to inspect class names of a `.pt` checkpoint
+    without keeping PyTorch weights in the monitoring process."""
+    from ultralytics import YOLO
+
+    names = YOLO(ultralytics_path(Path(source)), task=task).names
+    return {str(int(index)): str(label) for index, label in names.items()}
+
+
+def checkpoint_names(source: Path, task: str, models: PreparedModels) -> dict[int, str]:
+    """Cached class names of a PyTorch checkpoint, extracted in a helper."""
+
+    def make(folder: Path) -> None:
+        names = run_helper(
+            read_checkpoint_names,
+            str(source),
+            task,
+            timeout=NAMES_TIMEOUT,
+            stop=models.stop,
+        )
+        (folder / "names.json").write_text(json.dumps(names), encoding="utf-8")
+
+    identity = {
+        "kind": "checkpoint-names",
+        "task": task,
+        "ultralytics": version("ultralytics"),
+    }
+    path = models.needed(content_key(identity, source), make) / "names.json"
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    return {int(index): str(label) for index, label in raw.items()}
+
+
 def to_onnx(
     checkpoint: Checkpoint,
     batch: int,
@@ -86,29 +151,15 @@ def to_onnx(
     models: PreparedModels,
     report_status: ReportStatus,
 ) -> Path:
-    # Opening a model needs neither of them, and neither does PyTorch.
-    import onnx
-    import onnxslim
-
-    def check(exported: Path) -> None:
-        if half:
-            from onnxruntime.transformers.onnx_model import OnnxModel
-
-            # The conversion to FP16 on a processor appends input casts after
-            # their consumers. Its tensors may be in files beside the graph.
-            graph = onnx.load(exported, load_external_data=False)
-            OnnxModel(graph).topological_sort()
-            onnx.save(graph, exported)
-        onnx.checker.check_model(str(exported))
-
     return _convert(
         checkpoint,
         onnx_arguments(checkpoint, batch, half, opset),
-        {"onnx": onnx.__version__, "onnxslim": onnxslim.__version__},
+        {"onnx": version("onnx"), "onnxslim": version("onnxslim")},
         "model.onnx",
-        check,
         models,
         report_status,
+        verify_onnx=True,
+        half=half,
     )
 
 
@@ -142,7 +193,6 @@ def to_core_ml(
         },
         {"coremltools": version("coremltools")},
         "model.mlpackage",
-        lambda exported: None,
         models,
         report_status,
     )
@@ -153,28 +203,35 @@ def _convert(
     arguments: dict[str, Any],
     tools: dict[str, str],
     name: str,
-    check: Callable[[Path], None],
     models: PreparedModels,
     report_status: ReportStatus,
+    *,
+    verify_onnx: bool = False,
+    half: bool = False,
 ) -> Path:
     source = Path(checkpoint.model)
 
     def make(folder: Path) -> None:
         report_status(StatusEvent("preparing", reason="converting_model"))
         logger.info("Converting %s; settings=%s", source.name, arguments)
-        # The SDK writes beside the checkpoint, which is not ours to change.
-        copy = folder / "model.pt"
-        shutil.copyfile(source, copy)
-        model = YOLO(ultralytics_path(copy), task=checkpoint.task)
-        check(Path(model.export(**arguments)))
-        copy.unlink()
+        run_helper(
+            export_checkpoint,
+            str(source),
+            str(folder),
+            checkpoint.task,
+            arguments,
+            verify_onnx,
+            half,
+            timeout=CONVERSION_TIMEOUT,
+            stop=models.stop,
+        )
 
     identity = {
         "task": checkpoint.task,
         "export": arguments,
         "libraries": {
-            "ultralytics": ultralytics.__version__,
-            "torch": torch.__version__,
+            "ultralytics": version("ultralytics"),
+            "torch": version("torch"),
             **tools,
         },
     }

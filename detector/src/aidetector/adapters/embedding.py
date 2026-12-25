@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -109,6 +110,8 @@ def processor_session(path: str) -> Any:
     options.add_session_config_entry("session.inter_op.allow_spinning", "0")
     # Both hold the memory of a run until the next, and make it no faster.
     options.enable_mem_pattern = options.enable_cpu_mem_arena = False
+    options.inter_op_num_threads = 1
+    options.intra_op_num_threads = min(4, max(2, (os.cpu_count() or 4) // 2))
     factory = getattr(ort.InferenceSession, "__wrapped__", ort.InferenceSession)
     try:
         return factory(path, sess_options=options, providers=["CPUExecutionProvider"])
@@ -118,24 +121,31 @@ def processor_session(path: str) -> Any:
 
 
 class EmbeddingModel:
-    """One ONNX Runtime session, shared by the delivery workers.
+    """One ONNX Runtime or TensorRT session, shared by the delivery workers.
 
     Create it inside the inference runtime's scope, which supplies execution
-    providers, or with `processor` anywhere, to run on the processor. When the
-    accelerator rejects the model, it falls back to the processor with a
-    warning. ONNX Runtime allows concurrent runs on one session. `size` is the
-    side of the pictures given to a model that takes any size; their embeddings
-    are kept apart from another size's.
+    providers, with an already-opened `session`, or with `processor` anywhere,
+    to run on the processor. When the accelerator rejects the model, it falls
+    back to the processor with a warning. ONNX Runtime allows concurrent runs
+    on one session. `size` is the side of the pictures given to a model that
+    takes any size; their embeddings are kept apart from another size's.
     """
 
     def __init__(
-        self, path: str, key: str, size: int | None = None, processor: bool = False
+        self,
+        path: str,
+        key: str,
+        size: int | None = None,
+        processor: bool = False,
+        session: Any = None,
     ):
-        import onnxruntime as ort
-
-        if processor:
-            self._session: Any = processor_session(path)
+        if session is not None:
+            self._session: Any = session
+        elif processor:
+            self._session = processor_session(path)
         else:
+            import onnxruntime as ort
+
             options = ort.SessionOptions()
             if "CoreMLExecutionProvider" in ort.get_available_providers() and (
                 open_batch := _open_batch(path)
@@ -174,6 +184,13 @@ class EmbeddingModel:
         metadata = self._session.get_modelmeta().custom_metadata_map
         self._mean = _triple(metadata, "mean", IMAGENET_MEAN)
         self._std = _triple(metadata, "std", IMAGENET_STD)
+        # Precomputed float32 lookup tables (RGB channel x 256 uint8 values) turn
+        # BGR uint8 -> normalised RGB float32 CHW into one allocation instead of six.
+        ramp = np.arange(256, dtype=np.float32) / np.float32(255.0)
+        self._lut = ((ramp[None, :] - self._mean[:, None]) / self._std[:, None]).astype(
+            np.float32
+        )
+        self._run_uint8 = getattr(self._session, "run_uint8", None)
         letterbox = metadata.get("letterbox")
         self._letterbox = None if letterbox is None else int(letterbox)
         self.names = _names(metadata)
@@ -198,7 +215,11 @@ class EmbeddingModel:
             # Find a model that breaks its contract now, not at the first event.
             self.infer([np.full((*self._size[::-1], 3), 114, np.uint8)])
 
-    def _pixels(self, image: Pixels) -> NDArray[np.float32]:
+    def close(self) -> None:
+        if (close := getattr(self._session, "close", None)) is not None:
+            close()
+
+    def _resized(self, image: Pixels) -> Pixels:
         height, width = image.shape[:2]
         size = self._size
         if self._letterbox is not None:
@@ -214,9 +235,19 @@ class EmbeddingModel:
             boxed = np.full((*self._size[::-1], 3), self._letterbox, np.uint8)
             left, top = (self._size[0] - size[0]) // 2, (self._size[1] - size[1]) // 2
             boxed[top : top + size[1], left : left + size[0]] = resized
-            resized = boxed
-        rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB).astype(np.float32) / 255
-        return ((rgb - self._mean) / self._std).transpose(2, 0, 1)
+            return boxed
+        return resized
+
+    def _pixels(self, image: Pixels) -> NDArray[np.float32]:
+        resized = self._resized(image)
+        h, w = resized.shape[:2]
+        out = np.empty((3, h, w), dtype=np.float32)
+        lut = self._lut
+        # BGR -> RGB while normalising through the 256-entry LUT.
+        np.take(lut[0], resized[:, :, 2], out=out[0])
+        np.take(lut[1], resized[:, :, 1], out=out[1])
+        np.take(lut[2], resized[:, :, 0], out=out[2])
+        return out
 
     def infer(
         self, images: Sequence[Pixels]
@@ -224,18 +255,34 @@ class EmbeddingModel:
         """L2-normalised embeddings of BGR pictures, one row each, and the
         probability of each of the model's names, for a model that has them.
         Raises a RuntimeError when the model fails."""
-        pixels = np.stack([self._pixels(image) for image in images])
-        size = self._batch or len(pixels)
-        try:
-            runs = [
-                self._session.run(
-                    self._outputs, {self._input: pixels[start : start + size]}
-                )
-                for start in range(0, len(pixels), size)
-            ]
-        except Exception as error:
-            # ONNX Runtime's own errors share no narrower base.
-            raise RuntimeError(f"Model {self.key} failed: {error}") from error
+        if self._run_uint8 is not None:
+            batch = np.stack([self._resized(image) for image in images])
+            size = self._batch or len(batch)
+            try:
+                runs = [
+                    self._run_uint8(
+                        self._outputs,
+                        batch[start : start + size],
+                        self._mean,
+                        self._std,
+                    )
+                    for start in range(0, len(batch), size)
+                ]
+            except Exception as error:
+                raise RuntimeError(f"Model {self.key} failed: {error}") from error
+        else:
+            pixels = np.stack([self._pixels(image) for image in images])
+            size = self._batch or len(pixels)
+            try:
+                runs = [
+                    self._session.run(
+                        self._outputs, {self._input: pixels[start : start + size]}
+                    )
+                    for start in range(0, len(pixels), size)
+                ]
+            except Exception as error:
+                # ONNX Runtime's own errors share no narrower base.
+                raise RuntimeError(f"Model {self.key} failed: {error}") from error
         vectors = np.concatenate([run[0] for run in runs]).astype(np.float32)
         if vectors.ndim == 3:
             vectors = vectors[:, 0]

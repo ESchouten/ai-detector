@@ -45,12 +45,11 @@ def test_text_detector_switches_to_rectangular_core_ml_for_widescreen_pictures(
         inference_runtime(onnx, models, "default", prepared) as runtime,
         open_finder(str(checkpoint), 128, 0.0, runtime) as finder,
     ):
-        [square] = finder.model.models.values()
-        assert square.predictor.model.imgsz == [128, 128]
+        assert finder.model.models == {}
         corners = finder(np.full((72, 128, 3), 90, np.uint8))
         assert corners.dtype == np.float32
         assert corners.shape[1:] == (4, 2)
         [wide] = finder.model.models.values()
-        assert square.predictor is None
         assert wide.predictor.model.imgsz == [96, 128]
+        assert len(list(prepared.folder.glob("*/model.mlpackage"))) == 1
     assert wide.predictor is None

@@ -134,11 +134,15 @@ def main(argv: list[str] | None = None) -> int:
     if certificates := os.environ.get("SSL_CERT_FILE"):
         # Requests has a variable of its own for the same.
         os.environ.setdefault("REQUESTS_CA_BUNDLE", certificates)
-    # NumPy's matrix library otherwise starts a thread per processor core: on a
-    # large computer the identities' threshold calculation then takes them all
-    # and the cameras wait. Two make it about 15% slower than four on four cores.
-    for variable in ("OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
+    # NumPy's matrix library and OpenMP otherwise start a thread per processor
+    # core: on a multi-camera host they oversubscribe the cameras and spin.
+    for variable in (
+        "OPENBLAS_NUM_THREADS",
+        "VECLIB_MAXIMUM_THREADS",
+        "OMP_NUM_THREADS",
+    ):
         os.environ.setdefault(variable, "2")
+    os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
     # Ultralytics would otherwise install packages that it misses.
     os.environ["ULTRALYTICS_SKIP_REQUIREMENTS_CHECKS"] = "1"
     os.environ["YOLO_AUTOINSTALL"] = "false"

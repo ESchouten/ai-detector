@@ -13,6 +13,7 @@ from aidetector.adapters.diagnostics import memory_in_use
 from aidetector.adapters.inference.conversion import (
     Checkpoint,
     Shape,
+    checkpoint_names,
     core_ml_shape,
     to_core_ml,
     to_onnx,
@@ -32,20 +33,27 @@ TRACKER = "ultralytics-tracker.yaml"
 
 
 class LoadedModel:
-    """An opened model. Core ML takes pictures of one shape, so there it is a
-    model for each shape the cameras give, which `open_shape` opens."""
+    """An opened model. Core ML takes pictures of one shape, so there it opens
+    only the shape each camera gives on its first frame via `open_shape`."""
 
     def __init__(
         self,
-        model: YOLO,
+        model: YOLO | None = None,
         size: int = 0,
         open_shape: Callable[[Shape], YOLO] | None = None,
+        *,
+        names: dict[int, str] | None = None,
     ):
-        self.names = model.names
         self._size = size
         self._open_shape = open_shape
-        self._used = False
-        self.models = {self._shape((size, size)): model}
+        if model is not None:
+            self.names = model.names
+            self._used = False
+            self.models: dict[Shape | None, YOLO] = {self._shape((size, size)): model}
+        else:
+            self.names = {} if names is None else dict(names)
+            self._used = True
+            self.models = {}
 
     def _shape(self, picture: Shape) -> Shape | None:
         return None if self._open_shape is None else core_ml_shape(picture, self._size)
@@ -68,6 +76,10 @@ class LoadedModel:
 
     def close(self) -> None:
         for model in self.models.values():
+            predictor = getattr(model, "predictor", None)
+            backend = getattr(getattr(predictor, "model", None), "backend", None)
+            if (release := getattr(backend, "_aidetector_release", None)) is not None:
+                release()
             model.predictor = None
 
 
@@ -77,6 +89,8 @@ def open_model(
     batch: int,
     runtime: Runtime,
     report_status: ReportStatus = ignore_status,
+    *,
+    need_names: bool = True,
 ) -> Generator[LoadedModel]:
     """Convert a checkpoint for what runs it here, once, and own the opened
     model until shutdown. Other models are opened as they are."""
@@ -87,11 +101,12 @@ def open_model(
 
     path, task = Path(checkpoint.model), checkpoint.task
     if path.suffix == ".pt" and runtime.checkpoints == "core-ml":
-        size = checkpoint.imgsz
-        square = core_ml_shape((size, size), size)
-        path = to_core_ml(checkpoint, square, runtime.models, report_status)
-        opened = _open(path, task, False, report_status)
-        loaded = LoadedModel(opened, size, open_shape)
+        # Avoid compiling and loading a throwaway square Core ML package at
+        # startup: inspect class names from the checkpoint once (in a helper)
+        # and compile only the exact shape each camera sends on its first frame.
+        names = checkpoint_names(path, task, runtime.models) if need_names else {}
+        report_status(StatusEvent("backend", detail="Core ML"))
+        loaded = LoadedModel(None, checkpoint.imgsz, open_shape, names=names)
     else:
         if path.suffix == ".pt" and runtime.checkpoints == "onnx":
             path = to_onnx(
@@ -148,9 +163,24 @@ def _open(path: Path, task: str, half: bool, report_status: ReportStatus) -> YOL
             overrides=overrides, _callbacks=model.callbacks
         )
         try:
-            model.predictor.setup_model(
-                model=model.model, verbose=logger.isEnabledFor(logging.DEBUG)
-            )
+            if path.suffix == ".engine":
+                from aidetector.adapters.inference.tensorrt import (
+                    shared_tensorrt_loading,
+                    wrap_tensorrt_backend,
+                )
+
+                with shared_tensorrt_loading():
+                    model.predictor.setup_model(
+                        model=model.model, verbose=logger.isEnabledFor(logging.DEBUG)
+                    )
+                if (
+                    backend := getattr(model.predictor.model, "backend", None)
+                ) is not None and model.predictor.model.format == "engine":
+                    wrap_tensorrt_backend(backend)
+            else:
+                model.predictor.setup_model(
+                    model=model.model, verbose=logger.isEnabledFor(logging.DEBUG)
+                )
         except BaseException:
             model.predictor = None
             raise

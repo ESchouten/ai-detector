@@ -855,9 +855,17 @@ def test_cuda_takes_no_more_memory_than_a_model_asks_for(
     with inference_runtime(OnnxConfig(), ONNX_MODELS, "cuda", prepared):
         ort.InferenceSession("model.onnx")
     assert opened[0]["providers"] == [
-        ("CUDAExecutionProvider", {"arena_extend_strategy": "kSameAsRequested"}),
+        (
+            "CUDAExecutionProvider",
+            {
+                "arena_extend_strategy": "kSameAsRequested",
+                "cudnn_conv_algo_search": "HEURISTIC",
+                "cudnn_conv_use_max_workspace": "0",
+            },
+        ),
         ("CPUExecutionProvider", {}),
     ]
+    assert opened[0]["sess_options"].enable_cpu_mem_arena is False
 
 
 @pytest.fixture

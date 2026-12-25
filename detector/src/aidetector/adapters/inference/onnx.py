@@ -326,6 +326,9 @@ def _install_sessions(
         # Planning a run's memory as one block keeps that block beside what the first
         # run took, twice as much, and is no faster. DirectML does not support it.
         wanted.enable_mem_pattern = False
+        if "CUDAExecutionProvider" in selection.names:
+            # Avoid retaining host staging arena slabs alongside GPU memory.
+            wanted.enable_cpu_mem_arena = False
         if "DmlExecutionProvider" in selection.names:
             # Nor parallel execution.
             wanted.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
@@ -371,8 +374,12 @@ def _device_options(
 
 def _provider_options(name: str, model: Any, cache: Path, ort: Any) -> dict[str, str]:
     if name == "CUDAExecutionProvider":
-        # It otherwise doubles what it takes each time it needs more.
-        return {"arena_extend_strategy": "kSameAsRequested"}
+        # Avoid doubling arena allocations and exhaustive cuDNN workspace spikes.
+        return {
+            "arena_extend_strategy": "kSameAsRequested",
+            "cudnn_conv_algo_search": "HEURISTIC",
+            "cudnn_conv_use_max_workspace": "0",
+        }
     if name != "CoreMLExecutionProvider":
         return {}
     options = {

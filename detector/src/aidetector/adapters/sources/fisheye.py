@@ -28,17 +28,25 @@ LOOKING = timedelta(seconds=10)
 ACROSS = 128
 THIN = np.ones((5, 5), np.uint8)
 # Black is no lighter than this, and along so much of the edge of a disc it is
-# lighter inside by more than this. So much of its edge is in the picture at
-# least, and it is so large in shorter sides of that.
+# lighter inside by more than this. There, a disc ends at once: it gets darker by so
+# many times as much as over the same distance further in, where what a camera
+# lights itself fades evenly. So much of its edge is in the picture at least, and it
+# is so large in shorter sides of that.
 DARK = 14
 EDGE_MIN = 0.75
+SHARP = 1.5
 SEEN_MIN = 0.15
 RADIUS_MIN = 0.45
+# A camera taken for a fisheye is not one after so many looks in a row that show no
+# disc while half of what is not black is at least this light: the edge of a real
+# one can be seen then.
+LOOKS = 3
+LIGHT = 60
 
 
 class FromAbove:
-    """The frames of one camera, laid out flat from the first that shows it to be
-    a fisheye."""
+    """The frames of one camera, laid out flat for as long as they show it to be a
+    fisheye."""
 
     def __init__(self, camera: str, width_max: int | None = WIDTH_MAX):
         self.camera = camera
@@ -46,21 +54,38 @@ class FromAbove:
         self._shape: tuple[int, ...] = ()
         self._places: tuple[Pixels, Pixels] | None = None
         self._looks_at = datetime.min
+        self._looks_without = 0
 
     def __call__(self, frame: Frame) -> Frame:
         if frame.image.shape != self._shape:
             self._shape = frame.image.shape
             self._places, self._looks_at = None, datetime.min
-        if self._places is None and frame.date >= self._looks_at:
+        if frame.date >= self._looks_at:
             self._looks_at = frame.date + LOOKING
-            if disc := _disc(frame.image):
-                logger.info("Camera %s is a fisheye: shown from above", self.camera)
-                self._places = _flat(*disc, self._width_max)
+            self._look(frame.image)
         if self._places is None:
             return frame
         return Frame(
             frame.date, cv2.remap(frame.image, *self._places, cv2.INTER_LINEAR)
         )
+
+    def _look(self, image: Pixels) -> None:
+        if disc := _disc(image):
+            self._looks_without = 0
+            if self._places is None:
+                logger.info("Camera %s is a fisheye: shown from above", self.camera)
+                self._places = _flat(*disc, self._width_max)
+        elif self._places is not None and _is_light(image):
+            self._looks_without += 1
+            if self._looks_without == LOOKS:
+                logger.info("Camera %s is no fisheye: shown as it is", self.camera)
+                self._places = None
+
+
+def _is_light(image: Pixels) -> bool:
+    light = image[::8, ::8].max(2)
+    lit = light[light > DARK]
+    return lit.size > 0 and bool(np.median(lit) >= LIGHT)
 
 
 def _disc(image: Pixels) -> tuple[float, float, float] | None:
@@ -78,12 +103,17 @@ def _disc(image: Pixels) -> tuple[float, float, float] | None:
         return None
     turn = np.radians(np.arange(360))
     edge = np.stack([np.cos(turn), np.sin(turn)], 1) * radius
-    inside, outside = (np.rint(middle + edge * way).astype(int) for way in (0.96, 1.03))
-    seen = ((outside >= 0) & (outside < size)).all(1)
+    rings = [np.rint(middle + edge * way).astype(int) for way in (0.89, 0.96, 1.03)]
+    seen = ((rings[-1] >= 0) & (rings[-1] < size)).all(1)
     if seen.mean() < SEEN_MIN:
         return None
-    (x, y), (out_x, out_y) = inside[seen].T, outside[seen].T
-    if (light[y, x] - light[out_y, out_x] > DARK).mean() < EDGE_MIN:
+    further_in, inside, outside = (
+        light[y, x] for x, y in (ring[seen].T for ring in rings)
+    )
+    ends = inside - outside
+    if (ends > DARK).mean() < EDGE_MIN:
+        return None
+    if np.median(ends) < SHARP * np.median(further_in - inside):
         return None
     return middle[0] * step, middle[1] * step, radius * step
 

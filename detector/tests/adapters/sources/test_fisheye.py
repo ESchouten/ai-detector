@@ -72,6 +72,13 @@ def lit_by_itself():
     return cv2.merge([cv2.normalize(fades @ fades.T, None, 0, 200, 32, cv2.CV_8U)] * 3)
 
 
+def lit_nearby():
+    """What is near is light all over, and it is black around it."""
+    down, across = np.mgrid[:360, :640]
+    away = np.hypot(across - 320, down - 180)
+    return cv2.merge([np.clip((290 - away) * 2, 0, 200).astype(np.uint8)] * 3)
+
+
 @pytest.mark.parametrize(
     "image",
     [
@@ -80,8 +87,9 @@ def lit_by_itself():
         cv2.circle(plain(light=0), (300, 200), 60, (255,) * 3, -1),
         cv2.copyMakeBorder(plain(), 80, 80, 0, 0, cv2.BORDER_CONSTANT),
         lit_by_itself(),
+        lit_nearby(),
     ],
-    ids=["filled", "black", "lamp", "bars", "own light"],
+    ids=["filled", "black", "lamp", "bars", "own light", "own light nearby"],
 )
 def test_the_picture_of_any_other_camera_stays_as_it_is(image):
     frame = Frame(START, image)
@@ -95,6 +103,17 @@ def test_a_fisheye_is_recognised_once_there_is_light_and_stays_so():
         frame = Frame(START + timedelta(minutes=minute), disc(light=light))
         laid_out.append(from_above(frame) is not frame)
     assert laid_out == [False, False, True, True]
+
+
+def test_a_camera_wrongly_taken_for_a_fisheye_is_soon_shown_as_it_is():
+    from_above = FromAbove("barn")
+    half_black = plain()
+    half_black[:, 400:] = 0
+    laid_out = []
+    for look, image in enumerate([disc(width=640), plain(5), *[half_black] * 4]):
+        frame = Frame(START + timedelta(seconds=10 * look), image)
+        laid_out.append(from_above(frame) is not frame)
+    assert laid_out == [True, True, True, True, False, False]
 
 
 def test_everything_after_a_live_camera_gets_the_picture_from_above(monkeypatch):

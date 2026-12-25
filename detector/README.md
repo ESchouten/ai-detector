@@ -173,7 +173,7 @@ Every exporter accepts `confidence`, `crop_padding` (`0.1`) and `export_rejected
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `labels` | required | Detection classes whose tracked objects are individuals |
+| `labels` | required | Detection classes whose tracked objects are individuals. An object of any of them has the first one, so the classes that a model takes such an individual for by mistake can follow it |
 | `model` | none | ONNX embedding model that recognises them, as a path or link; see [its contract](src/aidetector/adapters/embedding.py). Without one an individual only has the name someone gives it |
 | `precision` | `0.99` | Share of recognised names that must be right when the installation sets its threshold |
 | `pictures` | required | Which pictures are kept of an individual that came by a name, the model that says how alike two are, and when a new track goes on where another was lost |

@@ -48,9 +48,10 @@ test('camera readiness requires actual frames and processing; recordings remain 
 	assert.equal(state.snapshot(now).readiness, 'preparing');
 	record(state, 'ready');
 	assert.equal(state.snapshot(now).readiness, 'connecting');
-	record(state, 'frame');
+	record(state, 'frame', undefined, now, { detail: '640 × 360' });
 	assert.equal(state.snapshot(now).cameras[0].state, 'receiving');
 	record(state, 'inference');
+	assert.equal(state.snapshot(now).cameras[0].picture, '640 × 360');
 	const ready = state.snapshot(now);
 	assert.equal(ready.readiness, 'monitoring');
 	assert.equal(ready.cameras[0].id, 'barn');

@@ -1814,7 +1814,7 @@
             }
           ],
           "default": null,
-          "description": "What has a name in every language: what runs a model, or an HTTP status.",
+          "description": "What has a name in every language: what runs a model, an HTTP status, or\nhow large a camera's picture is.",
           "title": "Detail"
         },
         "detector": {

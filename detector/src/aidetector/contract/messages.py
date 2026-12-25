@@ -27,7 +27,8 @@ class StatusRecord(Shape):
     camera: Id | None = None
     reason: StatusReason | None = None
     detail: str | None = None
-    """What has a name in every language: what runs a model, or an HTTP status."""
+    """What has a name in every language: what runs a model, an HTTP status, or
+    how large a camera's picture is."""
     detector: Id | None = None
     destination: str | None = Field(
         default=None, pattern=r"^(?:alarm|(?:disk|telegram|webhook)-[1-9]\d*)$"

@@ -168,6 +168,21 @@ def test_what_is_read_is_written_now_and_then_and_only_the_tallest_kept(
     assert (len(kept.crops), shown) == (3, ["1.jpg", "2.jpg", "3.jpg"])
 
 
+def test_the_log_tells_how_high_the_words_stand_that_are_too_low_to_read(
+    tmp_path, monkeypatch, caplog
+):
+    monkeypatch.setattr(reading_module, "TELLING", 4)
+    follower = follower_of(register_of(tmp_path), readers=readers_of(tmp_path, "5359"))
+    # Her tag is 5 px high at first, as a camera's small stream shows it.
+    with caplog.at_level("INFO", reading_module.__name__):
+        tagged(follower, range(10), tag=(70, 50, 90, 55))
+        tagged(follower, range(10, 20))
+    small, *_, large = (record.getMessage() for record in caplog.records)
+    assert f"on camera {SOURCE}: 2 look(s) at who is there; 2 word(s)" in small
+    assert small.endswith("the highest 5 px (10 needed); 0 name(s) read")
+    assert large.endswith("the highest 20 px (10 needed); 1 name(s) read")
+
+
 def test_a_word_is_read_when_it_hangs_on_one_individual(tmp_path):
     x1, y1, x2, y2 = COW
     middle = (x1 + x2) // 2

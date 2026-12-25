@@ -395,7 +395,7 @@ export interface IndividualsConfig {
 	 */
 	model?: string | null;
 	/**
-	 * Detection classes whose tracked objects are individuals.
+	 * Detection classes whose tracked objects are individuals. An object of any of them has the first one, so the classes that a model takes such an individual for by mistake can follow it.
 	 */
 	labels: string | string[];
 	/**

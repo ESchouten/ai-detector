@@ -18,6 +18,7 @@ from aidetector.adapters.inference.onnx import ModelRequirements
 from aidetector.adapters.inference.runtime import inference_runtime
 from aidetector.adapters.inference.yolo import (
     InMemoryStreamBatch,
+    OneClass,
     YoloDetector,
     map_observations,
     open_detector,
@@ -117,6 +118,50 @@ def test_tracked_boxes_of_outlined_classes_carry_their_segmentation_outline():
     assert horse.outline == ()
     unrequested = map_observations(segmented, (frame(),), classes)[0].boxes
     assert all(box.outline == () for box in unrequested)
+
+
+def test_the_classes_of_one_kind_are_one_class_to_the_tracker(tmp_path, prepared):
+    path = tmp_path / "herd.onnx"
+    # The same animal as a dog and, less surely, as a cow.
+    write_detection_model(path, segment=True, detail=("dog", (10, 10, 41, 50)))
+    settings = YoloConfig(
+        model=str(path),
+        task="segment",
+        imgsz=64,
+        confidence={"cow": 0.5, "dog": 0.5},
+        tracking=True,
+    )
+    onnx = OnnxConfig(provider="CPUExecutionProvider")
+    models = (ModelRequirements(str(path), image_size=64, batch_size=1),)
+
+    def boxes(kinds):
+        with (
+            inference_runtime(onnx, models, "default", prepared) as runtime,
+            open_detector(settings, ("pen",), runtime, kinds=kinds) as detector,
+        ):
+            for second in range(3):
+                seen = detector.detect({"pen": (frame(second),)})
+            return seen["pen"][-1].boxes
+
+    assert {box.label for box in boxes([["cow"]])} == {"cow", "dog"}
+    [cow] = boxes([["cow", "dog", "sheep"]])
+    assert (cow.label, cow.confidence) == ("cow", pytest.approx(0.95))
+    assert cow.track_id is not None and cow.outline
+
+
+def test_neighbours_of_one_class_stay_two_and_a_doubtful_look_alike_does_not_count():
+    import torch
+
+    alike = OneClass({1: 0}, {1: 0.6})
+    near = [[10, 10, 40, 50, 0.7, 0], [11, 10, 41, 50, 0.6, 0]]
+    alone = [[50, 10, 60, 50, 0.9, 1]]
+    doubtful = [[0, 0, 9, 9, 0.5, 1]]
+    found = result()
+    found.update(boxes=torch.tensor(near + alone + doubtful))
+    merged = alike.merged(found)
+    assert merged.boxes.data.tolist() == [
+        pytest.approx(box) for box in [*near, [50, 10, 60, 50, 0.9, 0]]
+    ]
 
 
 def test_no_boxes_still_produce_unscored_observations_for_trailing_footage():
@@ -232,7 +277,7 @@ def test_mixed_segmentation_keeps_masks_for_identity_and_only_details_in_events(
             settings,
             ("pen",),
             runtime,
-            outlined=frozenset({"cow"}),
+            kinds=[["cow"]],
         ) as detector:
             pipeline = DetectionPipeline(
                 detector,

@@ -294,7 +294,9 @@ class IndividualsConfig(ConfigModel):
         "name a person or a provider gave it for as long as it is tracked.",
     )
     labels: Annotated[tuple[NonEmptyString, ...], Field(min_length=1)] = Field(
-        description="Detection classes whose tracked objects are individuals."
+        description="Detection classes whose tracked objects are individuals. An "
+        "object of any of them has the first one, so the classes that a model "
+        "takes such an individual for by mistake can follow it."
     )
     precision: Annotated[float, Field(gt=0, le=1)] = Field(
         default=0.99,

@@ -239,9 +239,12 @@ class TextReader:
         self._carrier = carrier
 
     def found(self, image: Pixels) -> list[Word]:
-        """The words in a BGR picture whose characters stand high enough to read."""
-        words = [word(corners) for corners in self._finder(image)]
-        return [found for found in words if found.height >= self.rules.height_min]
+        """The words in a BGR picture, also those too low to read."""
+        return [word(corners) for corners in self._finder(image)]
+
+    def readable(self, found: Word) -> bool:
+        """Whether a word's characters stand high enough to read."""
+        return found.height >= self.rules.height_min
 
     def _crop(self, image: Pixels, found: Word) -> Pixels:
         shown = found.corners

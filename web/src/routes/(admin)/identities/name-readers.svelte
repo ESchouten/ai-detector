@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
+	import { useRuntimeStatus } from '#lib/hooks/runtime-status.svelte.ts';
 	import { refresh } from '#lib/remote-calls.ts';
 	import { getReaderCameras, saveReaderCameras } from '#lib/remote/identities.remote.ts';
 
@@ -18,6 +20,16 @@
 	const changed = $derived(
 		!!saved && (reading.length !== saved.length || reading.some((id) => !saved.includes(id)))
 	);
+
+	// On recordings of a camera that names cows by their tags, a picture shrunk to this width
+	// already lost names; the small second stream of a camera is half of it.
+	const WIDTH_MIN = 1280;
+	const monitor = useRuntimeStatus();
+	/** How large a camera's picture is when that is too small to read in. */
+	const tooSmall = (id: string) => {
+		const picture = monitor.runtime.cameras.find((camera) => camera.id === id)?.picture;
+		return picture && parseInt(picture) < WIDTH_MIN ? picture : undefined;
+	};
 
 	const save = () =>
 		saving.run(async () => {
@@ -46,9 +58,19 @@
 		>
 			<Field.Group class="gap-4">
 				{#each cameras as camera (camera.id)}
+					{const small = $derived(reading.includes(camera.id) && tooSmall(camera.id))}
 					<Field.Field orientation="horizontal" data-disabled={saving.pending}>
 						<Field.Content>
 							<Field.Label for={`reader-${camera.id}`}>{camera.name}</Field.Label>
+							{#if small}
+								<p class="text-sm text-danger-foreground">
+									This camera gives a picture of {small}, usually too small to read a name or number
+									in.
+									<a class="underline" href={resolve(`streams/${encodeURIComponent(camera.id)}`)}>
+										Choose its largest stream
+									</a>.
+								</p>
+							{/if}
 						</Field.Content>
 						<Switch
 							id={`reader-${camera.id}`}

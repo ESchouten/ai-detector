@@ -160,6 +160,7 @@ export class RuntimeProgress {
 				for (const detector of camera.detectors.values()) detector.lastProcessedAt = null;
 			}
 			status.lastFrameAt = event.at;
+			status.picture = event.detail ?? status.picture;
 			status.error = undefined;
 			status.state = 'receiving';
 		} else if (event.event === 'offline') {

@@ -537,7 +537,8 @@ export interface StatusRecord {
 		  )
 		| null;
 	/**
-	 * What has a name in every language: what runs a model, or an HTTP status.
+	 * What has a name in every language: what runs a model, an HTTP status, or
+	 * how large a camera's picture is.
 	 */
 	detail: string | null;
 	detector: string | null;

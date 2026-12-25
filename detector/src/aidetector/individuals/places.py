@@ -32,6 +32,10 @@ logger = logging.getLogger(__name__)
 # which word of the provider is about it, are `individuals.places.departure` in the
 # configuration.
 FORGOTTEN = 30.0
+# Seconds in which one that walks through a place, such as a selection gate,
+# is at its exit. Its word is too old after that: it was about one that the
+# camera missed, and would go to the next, whose word would go to the one after.
+PASSING = 10.0
 
 
 class Provider(Protocol):
@@ -237,7 +241,12 @@ class ProviderPlace[T: Hashable]:
             self.name,
             max(self._named_until, came - timedelta(seconds=self.rules.named_max)),
         )
-        before = [out for out in outs if out[0] <= came]
+        before = [
+            out
+            for out in outs
+            if out[0] <= came
+            and not (self._passed(out) and (came - out[0]).total_seconds() > PASSING)
+        ]
         if before and self.provider.named(self.name, before[-1][0], came) is None:
             at, name, _ = before[-1]
             if not name or not self._went_elsewhere(name, at, came):
@@ -249,6 +258,11 @@ class ProviderPlace[T: Hashable]:
                 name,
             )
         return next((out for out in outs if came < out[0] <= late), None)
+
+    def _passed(self, out: Out) -> bool:
+        """Whether it walked through: let out the moment it was identified."""
+        at, name, _ = out
+        return self.provider.named(self.name, at - datetime.resolution, at) == name
 
     def _went_elsewhere(self, name: str, after: datetime, until: datetime) -> bool:
         return any(

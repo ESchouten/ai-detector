@@ -164,17 +164,7 @@ private fun Modifier.at(place: Float) = layout { measurable, constraints ->
 
 // ---- what a person does -----------------------------------------------------------------
 
-/** What has been said about it already. */
-@Composable
-fun matterState(matter: Matter): String? = when (matter.state) {
-  Matter.State.Going ->
-    if (matter.by?.you == true) t("You are going to look. Everybody sees that.")
-    else t("{who} is going to look.", "who" to (matter.by?.name ?: t("Somebody")))
-  Matter.State.Later -> matter.again?.let { t("It rings again at {time}.", "time" to clock(it.here().time)) }
-  else -> null
-}
-
-/** The buttons under it: to go and look when that cannot wait, and to say whether it is right. */
+/** The buttons under it, to say whether it is right. */
 @Composable
 fun MatterButtons(matter: Matter, onSaid: (Attention) -> Unit) {
   val api = LocalSession.current.api
@@ -182,13 +172,12 @@ fun MatterButtons(matter: Matter, onSaid: (Attention) -> Unit) {
   fun say(state: Doing.What) = work.start { onSaid(api.say(Doing(matter.recordings, state))) }
   Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
     ProblemNote(work.problem)
-    matterState(matter)?.let { Text(it, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)) }
-    val look = matter.go && matter.state != Matter.State.Going
-    if (look) MainButton(t("I am going to look"), { say(Doing.What.Going) }, Modifier.fillMaxWidth(), busy = work.busy)
+    matter.again?.let {
+      Text(t("It rings again at {time}.", "time" to clock(it.here().time)), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       val half = Modifier.weight(1f)
-      if (look) SideButton(t("Correct"), { say(Doing.What.Right) }, half, enabled = !work.busy)
-      else MainButton(t("Correct"), { say(Doing.What.Right) }, half, busy = work.busy)
+      MainButton(t("Correct"), { say(Doing.What.Right) }, half, busy = work.busy)
       SideButton(t("Not right"), { say(Doing.What.Wrong) }, half, enabled = !work.busy)
     }
   }

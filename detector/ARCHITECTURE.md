@@ -454,7 +454,7 @@ The detector records one event at a time. To the people of a farm, all the times
 - 24 hours after its last event it no longer asks for anybody.
 - Once a person reviewed one of its recordings, here or on Telegram, or said that they saw it, it asks for nobody either. What is [so for a while](../config/README.md#kinds), such as being in heat, goes on: what is seen of the same individual after that still belongs to it. Of an unknown one, or of anything else, that is a new matter.
 
-What a person does about it is written into `metadata.json` of each of its recordings, as `handling`: who goes to look, when phones ring again, or that somebody saw it. Right and wrong are the review of the recordings, as from the buttons on Telegram, so whatever learns from reviews learns from this. For `later`, the server has the phone alarm ring again.
+What a person does about it is written into `metadata.json` of each of its recordings, as `handling`: when phones ring again, or that somebody saw it. Right and wrong are the review of the recordings, as from the buttons on Telegram, so whatever learns from reviews learns from this. For `later`, the server has the phone alarm ring again.
 
 Nothing is kept about individuals that belongs in a farm's own system, such as an insemination.
 

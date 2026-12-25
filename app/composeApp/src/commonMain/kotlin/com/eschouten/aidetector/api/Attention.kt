@@ -51,7 +51,6 @@ data class Matter(
   @Serializable
   enum class State {
     @SerialName("open") Open,
-    @SerialName("going") Going,
     @SerialName("later") Later,
     @SerialName("done") Done,
     @SerialName("wrong") Wrong,
@@ -84,8 +83,6 @@ data class Doing(
 ) {
   @Serializable
   enum class What {
-    @SerialName("going") Going,
-
     /** Not now: it rings again after a while. */
     @SerialName("later") Later,
     @SerialName("right") Right,

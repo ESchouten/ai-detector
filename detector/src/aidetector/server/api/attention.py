@@ -203,7 +203,7 @@ async def about(
 class Doing(BaseModel):
     recordings: Annotated[list[str], Field(min_length=1)]
     """Those of the matter, as the app shows it."""
-    state: Literal["going", "later", "right", "wrong", "seen"] | None
+    state: Literal["later", "right", "wrong", "seen"] | None
     """What a person makes of it is `right` or `wrong`, and `seen` says neither.
     None takes back what was said."""
 
@@ -224,7 +224,7 @@ def _do(server: Installation, device: str | None, body: Doing) -> None:
     handling = None
     if body.state and body.state != "wrong":
         handling = Handling(
-            state=body.state if body.state in {"going", "later"} else "done",
+            state="later" if body.state == "later" else "done",
             by=device,
             at=now,
             again=now + AGAIN if body.state == "later" else None,

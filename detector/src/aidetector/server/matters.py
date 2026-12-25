@@ -30,8 +30,8 @@ OCCASION = timedelta(hours=1)
 """The same for events on a camera of which nobody knows who is in them: later
 ones can be about another."""
 
-State = Literal["open", "going", "later", "done", "wrong", "past"]
-ASKS = frozenset[State]({"open", "going", "later"})
+State = Literal["open", "later", "done", "wrong", "past"]
+ASKS = frozenset[State]({"open", "later"})
 """In these it still asks for a person."""
 
 

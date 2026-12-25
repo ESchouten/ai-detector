@@ -764,9 +764,8 @@
       "description": "What a person does about the event, which the server adds to its\nmetadata.json.",
       "properties": {
         "state": {
-          "description": "Somebody goes to look, wants to be called again, or has seen it.",
+          "description": "Somebody wants to be called again, or has seen it.",
           "enum": [
-            "going",
             "later",
             "done"
           ],

@@ -58,8 +58,8 @@ class Handling(Shape):
     """What a person does about the event, which the server adds to its
     metadata.json."""
 
-    state: Literal["going", "later", "done"]
-    """Somebody goes to look, wants to be called again, or has seen it."""
+    state: Literal["later", "done"]
+    """Somebody wants to be called again, or has seen it."""
     by: str | None
     """The device that said so, by its ID; None when it is not known."""
     at: AwareDatetime

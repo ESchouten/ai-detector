@@ -62,7 +62,8 @@ private fun Matter.calls(now: Instant): Boolean = go && when (state) {
   else -> false
 }
 
-/** On a phone at night, over everything else, until somebody said what they do about it. */
+/** On a phone at night, over everything else, until its owner saw it, or somebody said something
+ *  about it. */
 @Composable
 fun NightAlarm() {
   val attention = attention()
@@ -70,12 +71,13 @@ fun NightAlarm() {
   if (!LocalRoom.current.phone || now.here().hour in 6..21) return
   // What was said stays, for who wants to be sure of it.
   var said by remember { mutableStateOf<Matter?>(null) }
-  var left by remember { mutableStateOf(emptySet<String>()) }
-  val matter = said ?: attention.value?.now.orEmpty().firstOrNull { it.calls(now) && it.recordings.first() !in left } ?: return
+  // By their first recordings, as more can come.
+  var seen by remember { mutableStateOf(emptySet<String>()) }
+  val matter = said ?: attention.value?.now.orEmpty().firstOrNull { it.calls(now) && it.recordings.last() !in seen } ?: return
   Theme(Look.Dark) {
     Alarm(matter, said != null, { said = it }) {
+      if (said == null) seen = seen + matter.recordings.last()
       said = null
-      left = left + matter.recordings.first()
     }
   }
 }
@@ -113,11 +115,10 @@ private fun Alarm(matter: Matter, isSaid: Boolean, onSaid: (Matter) -> Unit, onL
           Text(answer, style = MaterialTheme.typography.titleLarge)
           SideButton(t("Back"), onLeave, Modifier.fillMaxWidth())
         } else {
-          Quiet(t("Nobody is on the way yet."))
           Button(
-            { say(Doing.What.Going) { t("You are going to look. Everybody sees that.") } }, Modifier.fillMaxWidth().heightIn(min = 68.dp),
+            onLeave, Modifier.fillMaxWidth().heightIn(min = 68.dp),
             !work.busy, MaterialTheme.shapes.medium, ButtonDefaults.buttonColors(Fixed.yellow, Fixed.ink),
-          ) { Text(t("I am going to look"), style = MaterialTheme.typography.titleMedium.copy(fontSize = 21.sp, lineHeight = 26.sp)) }
+          ) { Text(t("Seen"), style = MaterialTheme.typography.titleMedium.copy(fontSize = 21.sp, lineHeight = 26.sp)) }
           Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
             SideButton(
               t("Again in 15 min"), { say(Doing.What.Later) { it?.again?.let { at -> t("It rings again at {time}.", "time" to clock(at.here().time)) }.orEmpty() } },

@@ -148,7 +148,7 @@ def test_a_false_alarm_is_gone_until_something_new_happens(farm, local):
     assert len(matter["recordings"]) == 1
 
 
-def test_who_goes_to_look_shows_on_every_device(farm, local, phone):
+def test_what_somebody_says_shows_on_every_device(farm, local, phone):
     pairing = ok(local.post("/devices/pairing"))
     ok(phone.post("/pair", json={"code": pairing["code"], "name": "Kim"}))
     calving = add_detector(local, farm.camera, "calving-catcher")
@@ -156,11 +156,11 @@ def test_who_goes_to_look_shows_on_every_device(farm, local, phone):
     farm.happens(3, "951", detector=calving)
     calves, _ = farm.now()
     assert (names(calves), calves["called"], calves["go"]) == (["951"], "Calving", True)
-    doing = {"recordings": calves["recordings"], "state": "going"}
+    doing = {"recordings": calves["recordings"], "state": "later"}
     [there, _] = ok(phone.put("/attention", json=doing))["now"]
-    assert (there["state"], there["by"]) == ("going", {"you": True, "name": "Kim"})
+    assert (there["state"], there["by"]) == ("later", {"you": True, "name": "Kim"})
     [here, _] = farm.now()
-    assert (here["state"], here["by"]) == ("going", {"you": False, "name": "Kim"})
+    assert (here["state"], here["by"]) == ("later", {"you": False, "name": "Kim"})
     assert here["latest"]["review"] is None
 
 

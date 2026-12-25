@@ -129,7 +129,7 @@ fun OnePart(id: String, name: String) {
         Following(id, one, seen)
         if (matter != null) {
           val attention = attention()
-          if (matter.state != Matter.State.Going) matter.best?.let { best -> BestTime(best) }
+          matter.best?.let { best -> BestTime(best) }
           // Once a person confirmed it there is nothing more to say, but it still is so.
           if (matter.state != Matter.State.Done) MatterButtons(matter) { said ->
             attention.value = said

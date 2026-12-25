@@ -4359,7 +4359,6 @@
               {
                 "type": "string",
                 "enum": [
-                  "going",
                   "later",
                   "right",
                   "wrong",
@@ -4654,12 +4653,11 @@
           "state": {
             "type": "string",
             "enum": [
-              "going",
               "later",
               "done"
             ],
             "title": "State",
-            "description": "Somebody goes to look, wants to be called again, or has seen it."
+            "description": "Somebody wants to be called again, or has seen it."
           },
           "by": {
             "anyOf": [
@@ -5131,7 +5129,6 @@
             "type": "string",
             "enum": [
               "open",
-              "going",
               "later",
               "done",
               "wrong",

@@ -197,7 +197,7 @@ private fun Task(matter: Matter, onSaid: (Attention) -> Unit) = Column(verticalA
     }
     Shown(matter, Modifier.size(112.dp, 84.dp).clip(MaterialTheme.shapes.medium), small = true)
   }
-  if (matter.state != Matter.State.Going) matter.best?.let { BestTime(it) }
+  matter.best?.let { BestTime(it) }
   MatterButtons(matter, onSaid)
 }
 

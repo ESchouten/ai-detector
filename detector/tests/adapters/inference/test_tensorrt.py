@@ -24,6 +24,8 @@ from aidetector.adapters.inference.yolo import open_detector
 from aidetector.application.ports import ignore_status
 from aidetector.configuration.detectors import YoloConfig
 from aidetector.configuration.settings import Config
+from tests.support.individuals import READER_RULES, cow
+from tests.support.onnx_model import write_embedding_model
 
 
 @pytest.fixture
@@ -199,6 +201,47 @@ def test_monitoring_opens_every_detector_before_it_prepares_faster_models(
     assert not [kind for kind, _ in kinds[ready:] if kind == "preparing"]
     assert len(builder.built) == 2
     assert len(list((tmp_path / "models" / "prepared").glob(f"*/{ENGINE}"))) == 2
+
+
+def test_on_a_jetson_every_engine_is_built_before_the_first_model_opens(
+    tmp_path, builder, monkeypatch
+):
+    builder.gpu.is_integrated = True
+    config = monitoring(tmp_path, monkeypatch, builder, sizes=(64, 96), gpu=True)
+    write_embedding_model(tmp_path / "likeness.onnx")
+    reader = READER_RULES | {"finder": str(builder.source), "reader": "read.onnx"}
+    (tmp_path / "read.onnx").touch()
+    settings = config.model_dump(exclude_unset=True)
+    settings["cameras"]["barn"]["readers"] = ["ear-tag"]
+    settings["detectors"]["detector-64"]["yolo"] |= {
+        "tracking": True,
+        "task": "segment",
+    }
+    settings["individuals"] = {
+        "cow": cow(
+            model=None,
+            pictures={"model": "likeness.onnx"},
+            readers={"ear-tag": reader},
+        )
+    }
+
+    def report(event):
+        if event.reason == "opening_model":
+            raise LookupError
+
+    with pytest.raises(LookupError):
+        bootstrap.run_application(
+            Config.model_validate(settings),
+            tmp_path,
+            tmp_path,
+            report_status=report,
+            prefer_tensorrt=True,
+        )
+    assert [(task, arguments["imgsz"]) for task, arguments in builder.built] == [
+        ("segment", 64),
+        ("detect", 96),
+        ("obb", 1600),
+    ]
 
 
 def test_a_tensorrt_preference_without_a_gpu_detects_through_onnx_runtime(

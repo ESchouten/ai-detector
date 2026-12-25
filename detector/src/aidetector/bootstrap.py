@@ -237,6 +237,29 @@ def _open_recognising(runtime: Runtime, path: str) -> EmbeddingModel:
     return EmbeddingModel(file, model_key(path))
 
 
+def _prepare_engines(
+    config: Config,
+    yolo: Mapping[str, YoloConfig],
+    individuals: Mapping[str, IdentityModels],
+    runtime: Runtime,
+    report_status: ReportStatus,
+) -> None:
+    """Every engine before a model opens: on a Jetson the open models would take
+    the memory that building one needs."""
+    from aidetector.adapters.inference.tensorrt import prepare_engine
+    from aidetector.adapters.inference.text import TextCheckpoint
+
+    for name, one in yolo.items():
+        if one.model.endswith(".pt"):
+            cameras = len(config.detectors[name].cameras)
+            prepare_engine(one, cameras, runtime, _reporter(report_status, name))
+    for one in individuals.values():
+        for name, (finder, _) in one.readers.items():
+            if finder.endswith(".pt"):
+                checkpoint = TextCheckpoint(finder, one.rules.readers[name].size)
+                prepare_engine(checkpoint, 1, runtime, report_status)
+
+
 def _finder_opener(runtime: Runtime, report_status: ReportStatus) -> OpenFinder:
     """Opens the finder of a reader; only that takes PyTorch."""
 
@@ -430,6 +453,8 @@ def run_application(
                 config.onnx, required, TYPE, models, report_status, prefer_tensorrt
             )
         )
+        if runtime.tensorrt:
+            _prepare_engines(config, yolo, individuals, runtime, report_status)
         following = open_following(
             individuals,
             config,

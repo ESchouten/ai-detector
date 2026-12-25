@@ -60,7 +60,7 @@ from aidetector.following import (
     read_cameras,
 )
 from aidetector.runtime import DetectorWorker, RunStats, run_detectors
-from aidetector.version import TYPE
+from aidetector.version import REF_NAME, TYPE
 
 logger = logging.getLogger(__name__)
 
@@ -446,7 +446,9 @@ def run_application(
     if individuals and outside is None:
         logger.info("Without the web application no other system names individuals")
     with ExitStack() as resources:
-        models = PreparedModels(model_cache / "prepared", report_status, stop_requested)
+        models = PreparedModels(
+            model_cache / "prepared", report_status, stop_requested, REF_NAME
+        )
         resources.callback(models.close)
         runtime = resources.enter_context(
             inference_runtime(

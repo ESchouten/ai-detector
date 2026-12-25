@@ -47,7 +47,8 @@ class PairedDevice(BaseModel):
     name: str
     hash: str
     created: float
-    """In seconds since the epoch, as `expires`."""
+    """In milliseconds since the epoch, as version 1.0 noted it, and so is
+    `expires`."""
     expires: float
 
 

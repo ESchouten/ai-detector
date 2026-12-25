@@ -71,7 +71,7 @@ class Access:
         return self._valid(self.notes.read())
 
     def _valid(self, noted: Noted) -> list[PairedDevice]:
-        return [d for d in noted.devices or [] if d.expires > self.now()]
+        return [d for d in noted.devices or [] if d.expires > self.now() * 1000]
 
     def device(self, key: str | None) -> PairedDevice | None:
         """The device that has this key."""
@@ -104,8 +104,8 @@ class Access:
             id=uuid.uuid4().hex,
             name=name.strip() or "Device",
             hash=_hash(key),
-            created=self.now(),
-            expires=self.now() + YEAR,
+            created=self.now() * 1000,
+            expires=(self.now() + YEAR) * 1000,
         )
 
         def added(noted: Noted) -> dict[str, list[PairedDevice]]:

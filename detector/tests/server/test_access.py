@@ -1,10 +1,11 @@
 """Who may use the server: this computer, and devices that paired with a code."""
 
+import hashlib
 import json
 
 import pytest
 
-from aidetector.server.access import TRIES, Access, is_local
+from aidetector.server.access import TRIES, YEAR, Access, is_local
 from aidetector.server.notes import Notes
 from aidetector.server.problems import Problem
 
@@ -70,10 +71,28 @@ def test_a_code_expires_and_wrong_codes_use_up_a_bounded_number_of_tries(access,
 
 
 def test_a_paired_device_expires_after_a_year(access, clock):
-    key, device = paired(access)
-    clock.now = device.expires
+    key, _ = paired(access)
+    clock.now = YEAR
     assert access.device(key) is None
     assert access.devices() == []
+
+
+def test_a_device_of_version_1_0_stays_until_its_year_is_over(access, file, clock):
+    key = "its-key"
+    began = 1_798_000_000
+    device = {
+        "id": "a",
+        "name": "Phone",
+        "hash": hashlib.sha256(key.encode()).hexdigest(),
+        # What that version noted, in milliseconds.
+        "created": began * 1000,
+        "expires": (began + YEAR) * 1000,
+    }
+    file.write_text(json.dumps({"devices": [device]}))
+    clock.now = began + YEAR - 1
+    assert access.device(key).name == "Phone"
+    clock.now += 1
+    assert access.device(key) is None
 
 
 def test_notes_made_together_do_not_overwrite_each_other(access, file):

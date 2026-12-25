@@ -62,6 +62,7 @@ class PairedDevice(BaseModel):
     id: str
     name: str
     paired: float
+    """In seconds since the epoch."""
     this: bool
     """It is the one that asks."""
 
@@ -69,7 +70,7 @@ class PairedDevice(BaseModel):
 @router.get("/devices")
 def devices(server: Server, device: Device) -> list[PairedDevice]:
     return [
-        PairedDevice(id=d.id, name=d.name, paired=d.created, this=d.id == device)
+        PairedDevice(id=d.id, name=d.name, paired=d.created / 1000, this=d.id == device)
         for d in server.access.devices()
     ]
 

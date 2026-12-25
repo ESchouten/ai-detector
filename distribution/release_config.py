@@ -38,6 +38,8 @@ def release_config(
         "version": version,
         # What people read on the release page and in the application.
         "name": name,
+        # What the programs say they are. No other build says the same.
+        "reference": tag if channel == "stable" else name,
         # One sequence across both channels; display versions remain independent.
         "build_version": f"{run_number}.0.0",
         "tag": tag,

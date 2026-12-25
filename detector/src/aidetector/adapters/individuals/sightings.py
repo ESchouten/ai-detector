@@ -34,9 +34,10 @@ from aidetector.individuals.names import Names
 from aidetector.individuals.scoring import NamedSighting, Vectors, usable
 
 logger = logging.getLogger(__name__)
-# Pictures a model is given at once, so a long visit takes no more memory than
-# a short one.
-BATCH = 16
+# Pictures a model is given at once. A session on the processor keeps the memory
+# its largest batch took: 160 MB less than with 16 at once for the model that says
+# which pictures differ, and each picture takes a tenth more time.
+BATCH = 4
 # Seconds to wait before putting a sighting's folder in place again: Windows
 # refuses while another program, such as a virus scanner, reads a file just
 # written in it.

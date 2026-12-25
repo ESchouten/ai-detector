@@ -18,6 +18,7 @@ from aidetector.adapters.exporters.webhook import WebhookExporter, phone_alarm
 from aidetector.adapters.health import Healthcheck
 from aidetector.adapters.individuals.outside import OutsideSystems
 from aidetector.adapters.individuals.readers import Finder
+from aidetector.adapters.inference.half_precision import half_precision
 from aidetector.adapters.inference.model_assets import resolve_model_path
 from aidetector.adapters.inference.onnx import ModelRequirements
 from aidetector.adapters.inference.prepared_models import PreparedModels
@@ -59,7 +60,7 @@ from aidetector.following import (
     read_cameras,
 )
 from aidetector.runtime import DetectorWorker, RunStats, run_detectors
-from aidetector.version import TYPE
+from aidetector.version import REF_NAME, TYPE
 
 logger = logging.getLogger(__name__)
 
@@ -226,6 +227,37 @@ def _event_policy(settings: YoloConfig) -> PolicyOf:
         )
 
     return policy
+
+
+def _open_recognising(runtime: Runtime, path: str) -> EmbeddingModel:
+    """The model that recognises individuals, in half precision where the models
+    that detect are too. What it sees stays named after the original."""
+    lighter = runtime.half and runtime.checkpoints != "core-ml"
+    file = half_precision(path, runtime.models) if lighter else path
+    return EmbeddingModel(file, model_key(path))
+
+
+def _prepare_engines(
+    config: Config,
+    yolo: Mapping[str, YoloConfig],
+    individuals: Mapping[str, IdentityModels],
+    runtime: Runtime,
+    report_status: ReportStatus,
+) -> None:
+    """Every engine before a model opens: on a Jetson the open models would take
+    the memory that building one needs."""
+    from aidetector.adapters.inference.tensorrt import prepare_engine
+    from aidetector.adapters.inference.text import TextCheckpoint
+
+    for name, one in yolo.items():
+        if one.model.endswith(".pt"):
+            cameras = len(config.detectors[name].cameras)
+            prepare_engine(one, cameras, runtime, _reporter(report_status, name))
+    for one in individuals.values():
+        for name, (finder, _) in one.readers.items():
+            if finder.endswith(".pt"):
+                checkpoint = TextCheckpoint(finder, one.rules.readers[name].size)
+                prepare_engine(checkpoint, 1, runtime, report_status)
 
 
 def _finder_opener(runtime: Runtime, report_status: ReportStatus) -> OpenFinder:
@@ -414,17 +446,22 @@ def run_application(
     if individuals and outside is None:
         logger.info("Without the web application no other system names individuals")
     with ExitStack() as resources:
-        models = PreparedModels(model_cache / "prepared", report_status, stop_requested)
+        models = PreparedModels(
+            model_cache / "prepared", report_status, stop_requested, REF_NAME
+        )
         resources.callback(models.close)
         runtime = resources.enter_context(
             inference_runtime(
                 config.onnx, required, TYPE, models, report_status, prefer_tensorrt
             )
         )
+        if runtime.tensorrt:
+            _prepare_engines(config, yolo, individuals, runtime, report_status)
         following = open_following(
             individuals,
             config,
             data_directory,
+            partial(_open_recognising, runtime),
             _finder_opener(runtime, report_status),
             outside,
             resources,

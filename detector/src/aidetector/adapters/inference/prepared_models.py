@@ -42,10 +42,12 @@ class PreparedModels:
         folder: Path,
         report_status: ReportStatus = ignore_status,
         stop: Event | None = None,
+        version: str = "",
     ):
         self.folder = folder
         self.stop = stop if stop is not None else Event()
         self._report_status = report_status
+        self._version = version
         # By folder: detectors can share a model.
         self._waiting: dict[Path, Make] = {}
         self._worker = Thread(target=self._make_waiting, name="model-preparation")
@@ -62,15 +64,17 @@ class PreparedModels:
     def faster(self, key: str, make: Make, *, now: bool = False) -> Path | None:
         """The folder of a model that monitoring can do without, or None until it
         is made: `now`, or after `start`. A model that could not be made or used
-        is tried again after a day."""
+        is tried again after a day, or by another version of the application."""
         folder = self.folder / key
         failure = _failure(folder)
         if failure.is_file():
-            if time() - failure.stat().st_mtime < RETRY_DELAY:
+            version, _, reason = failure.read_text(encoding="utf-8").partition("\n")
+            recent = time() - failure.stat().st_mtime < RETRY_DELAY
+            if recent and version == self._version:
                 logger.warning(
                     "Monitoring goes on without %s, which failed less than a day ago: %s",
                     folder,
-                    failure.read_text(encoding="utf-8"),
+                    reason,
                 )
                 return None
             shutil.rmtree(folder, ignore_errors=True)
@@ -85,7 +89,10 @@ class PreparedModels:
     def reject(self, folder: Path, reason: str) -> None:
         """Do without a model that does not open here."""
         logger.warning("Monitoring goes on without %s: %s", folder, reason)
-        _failure(folder).write_text(reason, encoding="utf-8")
+        self._remember(folder, reason)
+
+    def _remember(self, folder: Path, reason: str) -> None:
+        _failure(folder).write_text(f"{self._version}\n{reason}", encoding="utf-8")
 
     def start(self) -> None:
         if self._waiting:
@@ -113,7 +120,7 @@ class PreparedModels:
         failure = _failure(folder)
         self.folder.mkdir(parents=True, exist_ok=True)
         # An attempt that ends this process is not repeated at every start.
-        failure.write_text("The last attempt did not end", encoding="utf-8")
+        self._remember(folder, "The last attempt did not end")
         try:
             self._make(folder, make)
         except KeyboardInterrupt:

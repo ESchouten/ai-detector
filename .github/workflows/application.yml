@@ -22,6 +22,7 @@ jobs:
     outputs:
       version: ${{ steps.release.outputs.version }}
       name: ${{ steps.release.outputs.name }}
+      reference: ${{ steps.release.outputs.reference }}
       build_version: ${{ steps.release.outputs.build_version }}
       tag: ${{ steps.release.outputs.tag }}
       channel: ${{ steps.release.outputs.channel }}
@@ -82,6 +83,7 @@ jobs:
         shell: bash
     env: &release-environment
       APP_VERSION: ${{ needs.configuration.outputs.version }}
+      REFERENCE: ${{ needs.configuration.outputs.reference }}
       APP_BUILD_VERSION: ${{ needs.configuration.outputs.build_version }}
       UPDATE_CHANNEL: ${{ needs.configuration.outputs.channel }}
       CHANNELS_URL: ${{ needs.configuration.outputs.channels_url }}
@@ -129,19 +131,19 @@ jobs:
           runner_temp=$(cd "$RUNNER_TEMP" && pwd)
           tar -xf "$runner_temp/earlier-build/native-build.tar" 'detector/dist/${{ env.DETECTOR_FOLDER }}'
           rm -rf "$runner_temp/earlier-build"
-          python distribution/build.py stamp-detector 'detector/dist/${{ env.DETECTOR_FOLDER }}' --ref "$GITHUB_REF_NAME"
+          python distribution/build.py stamp-detector 'detector/dist/${{ env.DETECTOR_FOLDER }}' --ref "$REFERENCE"
           executable="detector/dist/${{ env.DETECTOR_FOLDER }}/aidetector${{ env.EXE_SUFFIX }}"
           if [ '${{ runner.os }}' = macOS ]; then executable="detector/dist/${{ env.DETECTOR_FOLDER }}/Contents/MacOS/aidetector"; fi
           # The detector must start and report this build, or it is frozen again below.
           reported=$("$executable" --version)
           echo "$reported"
-          [[ "$reported" == *"$GITHUB_REF_NAME"* ]]
+          [[ "$reported" == *"$REFERENCE"* ]]
           echo "reused=true" >> "$GITHUB_OUTPUT"
       - name: Build detector
         if: steps.reuse.outputs.reused != 'true'
         run: |
           mkdir -p .reports
-          python distribution/build.py detector --ref "$GITHUB_REF_NAME" 2>&1 | tee .reports/detector-build.log
+          python distribution/build.py detector --ref "$REFERENCE" 2>&1 | tee .reports/detector-build.log
       - name: Smoke test packaged detector
         if: steps.reuse.outputs.reused != 'true'
         working-directory: detector
@@ -156,7 +158,7 @@ jobs:
       - name: Build web executable
         run: |
           mkdir -p .reports
-          python distribution/build.py web --version "$APP_VERSION" --ref "$GITHUB_REF_NAME" --channel "$UPDATE_CHANNEL" --skip-dependencies 2>&1 | tee .reports/web-build.log
+          python distribution/build.py web --version "$APP_VERSION" --ref "$REFERENCE" --channel "$UPDATE_CHANNEL" --skip-dependencies 2>&1 | tee .reports/web-build.log
       - name: Archive binaries for packaging and testing
         # Tar preserves executable permissions and macOS framework symlinks.
         run: |
@@ -478,7 +480,7 @@ jobs:
           context: .
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: REF_NAME=${{ github.ref_name }}
+          build-args: REF_NAME=${{ needs.configuration.outputs.reference }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }}
           cache-to: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }},mode=max

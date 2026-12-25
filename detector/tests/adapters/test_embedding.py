@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from aidetector.adapters.embedding import EmbeddingModel
+from aidetector.adapters.embedding import EmbeddingModel, processor_session
 from tests.support.onnx_model import write_embedding_model, write_event_model
 
 # BGR pictures of one colour each, of different sizes.
@@ -181,3 +181,78 @@ def test_a_judging_model_that_breaks_its_contract_is_refused_when_opened(
 
     with pytest.raises(ValueError, match=message):
         EmbeddingModel(path, "key", processor=True)
+
+
+def test_processor_session_disables_cpu_arena_and_mem_pattern(tmp_path):
+    path = str(tmp_path / "fixed.onnx")
+    write_embedding_model(path)
+    session = processor_session(path)
+    options = session.get_session_options()
+    assert options.enable_cpu_mem_arena is False
+    assert options.enable_mem_pattern is False
+    assert options.inter_op_num_threads == 1
+    assert options.get_session_config_entry("session.intra_op.allow_spinning") == "0"
+    assert options.get_session_config_entry("session.inter_op.allow_spinning") == "0"
+
+
+def test_lut_pixel_normalisation_matches_float_arithmetic(tmp_path):
+    path = str(tmp_path / "fixed.onnx")
+    mean, std = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
+    write_embedding_model(
+        path,
+        metadata={
+            "mean": ",".join(map(str, mean)),
+            "std": ",".join(map(str, std)),
+        },
+    )
+    model = EmbeddingModel(path, "key", processor=True)
+    # Every byte value 0..255 across all three BGR channels.
+    ramp = np.arange(256, dtype=np.uint8)
+    image = np.stack([ramp, np.roll(ramp, 85), np.roll(ramp, 170)], axis=-1)
+    image = np.broadcast_to(image[None, :, :], (224, 256, 3)).copy()
+    resized = model._resized(image)
+    expected = (
+        resized[:, :, ::-1].astype(np.float32) / 255.0 - np.array(mean, np.float32)
+    ) / np.array(std, np.float32)
+    expected = expected.transpose(2, 0, 1)
+    np.testing.assert_allclose(model._pixels(image), expected, atol=1e-6)
+
+
+def test_embedding_model_uses_session_run_uint8_and_closes_session(tmp_path):
+    from types import SimpleNamespace
+
+    calls, closed = [], []
+
+    class CustomSession:
+        def get_providers(self):
+            return ["TensorRT"]
+
+        def get_inputs(self):
+            return [SimpleNamespace(name="images", shape=(1, 3, 16, 16))]
+
+        def get_outputs(self):
+            return [SimpleNamespace(name="embedding", shape=(1, 3))]
+
+        def get_modelmeta(self):
+            return SimpleNamespace(
+                custom_metadata_map={"mean": "0,0,0", "std": "1,1,1"}
+            )
+
+        def run_uint8(self, outputs, images, mean, std):
+            calls.append((outputs, images.dtype, images.shape))
+            # Return RGB channel means.
+            return [images[:, :, :, ::-1].mean(axis=(1, 2)).astype(np.float32) / 255.0]
+
+        def close(self):
+            closed.append(True)
+
+    model = EmbeddingModel("unused.onnx", "key", session=CustomSession())
+    assert model.providers == ("TensorRT",)
+    vectors = model.embed([RED, GREEN])
+    assert len(calls) == 2
+    assert all(
+        dtype == np.uint8 and shape == (1, 16, 16, 3) for _, dtype, shape in calls
+    )
+    np.testing.assert_allclose(vectors, [[1, 0, 0], [0, 1, 0]], atol=1e-6)
+    model.close()
+    assert closed == [True]

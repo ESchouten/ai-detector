@@ -22,11 +22,15 @@ def release_config(
         raise ValueError("Use a tag like v1.2.3, v1.2.3-rc.0 or test-*, or a branch")
     official = release and not release["candidate"]
     version = release["version"] if official else f"0.0.{run_number}"
+    # A candidate has the number of a preview, and a name of its own.
+    name = tag.removeprefix("v") if release else version
     downloads = f"https://github.com/{repository}/releases/download"
     return {
         "version": version,
-        # What people read: a candidate has the number of a preview, and a name of its own.
-        "name": tag.removeprefix("v") if release else version,
+        # What people read.
+        "name": name,
+        # What the programs say they are. No other build says the same.
+        "reference": tag if official else name,
         # One numbering for releases and previews, by which apps know what is newer.
         "build_version": f"{run_number}.0.0",
         "channel": "stable" if official else "preview",

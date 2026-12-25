@@ -271,3 +271,14 @@ def test_a_map_of_more_cameras_stays_until_the_others_are_heard_of():
     look(again)
     [(drawn, _)] = again.draw(*said(CAMERAS))
     assert drawn.cameras.keys() == {ONE, OTHER}
+
+
+def test_kept_map_pictures_stay_compressed_in_memory():
+    kept = list(looking().draw(*said(CAMERAS)))
+    raw_bytes = kept[0][1].nbytes
+    maps = looking(kept=kept)
+    # Stored lossless WebP bytes are dramatically smaller than raw BGRA arrays.
+    assert len(maps._kept[0][1]) < raw_bytes // 5
+    [(drawn, picture)] = maps.draw(*said(CAMERAS))
+    assert drawn == kept[0][0]
+    assert picture.shape == kept[0][1].shape

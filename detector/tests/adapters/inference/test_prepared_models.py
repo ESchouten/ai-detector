@@ -146,6 +146,14 @@ def test_a_model_that_does_not_open_waits_a_day_and_is_made_again(workshop, capl
     assert (folder / "model").read_text() == "again"
 
 
+def test_another_version_of_the_application_tries_a_failed_model_at_once(workshop):
+    failing = workshop.make("a", RuntimeError("no memory\nleft"))
+    for version, tries in ("0.0.1", 1), ("0.0.1", 1), ("0.0.2", 2), ("0.0.2", 2):
+        models = PreparedModels(workshop.folder, version=version)
+        assert models.faster("a", failing, now=True) is None
+        assert len(workshop.made) == tries
+
+
 def test_a_key_names_the_contents_and_what_the_model_is_made_with(tmp_path):
     source = tmp_path / "model.pt"
     source.write_bytes(b"one")

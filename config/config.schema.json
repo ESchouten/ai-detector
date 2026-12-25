@@ -983,7 +983,7 @@
               "type": "array"
             }
           ],
-          "description": "Detection classes whose tracked objects are individuals.",
+          "description": "Detection classes whose tracked objects are individuals. An object of any of them has the first one, so the classes that a model takes such an individual for by mistake can follow it.",
           "title": "Labels"
         },
         "precision": {

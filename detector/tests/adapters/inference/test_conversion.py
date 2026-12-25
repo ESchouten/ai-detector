@@ -2,9 +2,11 @@ from pathlib import Path
 
 import onnx
 import pytest
+import ultralytics
 
 from aidetector.adapters.inference import conversion
 from aidetector.adapters.inference.conversion import (
+    checkpoint_names,
     core_ml_shape,
     to_core_ml,
     to_onnx,
@@ -27,6 +29,8 @@ def checkpoint(tmp_path, monkeypatch):
     calls = []
 
     class Model:
+        names = {0: "cow"}
+
         def __init__(self, path, task):
             self.path = Path(path)
             assert self.path.read_bytes().startswith(b"checkpoint-")
@@ -43,7 +47,12 @@ def checkpoint(tmp_path, monkeypatch):
             write_detection_model(output)
             return str(output)
 
-    monkeypatch.setattr("aidetector.adapters.inference.conversion.YOLO", Model)
+    monkeypatch.setattr(ultralytics, "YOLO", Model)
+    monkeypatch.setattr(
+        conversion,
+        "run_helper",
+        lambda task, *arguments, **_limits: task(*arguments),
+    )
     return source, calls
 
 
@@ -108,7 +117,14 @@ def test_changed_model_or_conversion_contract_never_reuses_an_incompatible_expor
     elif change == "task":
         config = config.model_copy(update={"task": "segment"})
     else:
-        monkeypatch.setattr(conversion.ultralytics, "__version__", "future-version")
+        real_version = conversion.version
+        monkeypatch.setattr(
+            conversion,
+            "version",
+            lambda name: (
+                "future-version" if name == "ultralytics" else real_version(name)
+            ),
+        )
     second = as_onnx(config, prepared, **settings)
     assert first != second
     assert first.is_file() and second.is_file()
@@ -119,18 +135,18 @@ def test_interrupted_export_is_not_published_and_can_be_retried(
     checkpoint, prepared, monkeypatch
 ):
     source, calls = checkpoint
-    export = conversion.YOLO.export
+    export = ultralytics.YOLO.export
 
     def fail(self, **arguments):
         self.path.with_suffix(".onnx").write_bytes(b"partial")
         raise OSError("Disk write interrupted")
 
-    monkeypatch.setattr(conversion.YOLO, "export", fail)
+    monkeypatch.setattr(ultralytics.YOLO, "export", fail)
     config = YoloConfig(model=str(source))
     with pytest.raises(OSError, match="interrupted"):
         as_onnx(config, prepared)
     assert list(prepared.folder.iterdir()) == []
-    monkeypatch.setattr(conversion.YOLO, "export", export)
+    monkeypatch.setattr(ultralytics.YOLO, "export", export)
     assert as_onnx(config, prepared).is_file()
     assert len(calls) == 1
 
@@ -140,7 +156,7 @@ def test_export_with_missing_input_is_rejected_without_publishing_cache(
     checkpoint, prepared, monkeypatch, half
 ):
     source, _ = checkpoint
-    export = conversion.YOLO.export
+    export = ultralytics.YOLO.export
 
     def broken_export(self, **arguments):
         output = export(self, **arguments)
@@ -151,7 +167,7 @@ def test_export_with_missing_input_is_rejected_without_publishing_cache(
         onnx.save(graph, output)
         return output
 
-    monkeypatch.setattr(conversion.YOLO, "export", broken_export)
+    monkeypatch.setattr(ultralytics.YOLO, "export", broken_export)
     with pytest.raises((onnx.checker.ValidationError, RuntimeError)):
         as_onnx(YoloConfig(model=str(source)), prepared, half=half)
     assert list(prepared.folder.iterdir()) == []
@@ -187,6 +203,25 @@ def test_core_ml_packages_are_kept_per_shape_and_converter(
     monkeypatch.setattr(conversion, "version", lambda _name: "9.1")
     assert convert((64, 64)) != first
     assert len(calls) == 4
+
+
+def test_checkpoint_names_are_cached_without_exporting(
+    checkpoint, prepared, monkeypatch
+):
+    source, calls = checkpoint
+    reads = []
+    real_read = conversion.read_checkpoint_names
+
+    def spy_helper(task, *arguments, **limits):
+        if task is real_read:
+            reads.append(arguments)
+        return task(*arguments)
+
+    monkeypatch.setattr(conversion, "run_helper", spy_helper)
+    assert checkpoint_names(source, "detect", prepared) == {0: "cow"}
+    assert checkpoint_names(source, "detect", prepared) == {0: "cow"}
+    assert len(reads) == 1
+    assert calls == []
 
 
 @pytest.mark.parametrize(

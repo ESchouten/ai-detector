@@ -12,6 +12,7 @@ import cv2
 
 from aidetector.adapters.diagnostics import resource_label
 from aidetector.adapters.media.images import even_width, shrink_image
+from aidetector.adapters.sources.fisheye import WIDTH_MAX as FISHEYE_WIDTH_MAX
 from aidetector.adapters.sources.fisheye import FromAbove
 from aidetector.application.ports import (
     ReportStatus,
@@ -260,7 +261,18 @@ class StreamPool:
 
     def _capture(self, index: int, camera: str) -> None:
         source = self._addresses[camera]
-        from_above = FromAbove(camera)
+        subscribers = self._subscribers[camera]
+        if any(camera in subscriber.whole for subscriber in subscribers):
+            fisheye_width = FISHEYE_WIDTH_MAX
+        else:
+            needed = max(
+                (even_width(subscriber.width) for subscriber in subscribers),
+                default=FISHEYE_WIDTH_MAX,
+            )
+            if self.viewer is not None:
+                needed = max(needed, 960)
+            fisheye_width = min(FISHEYE_WIDTH_MAX, needed)
+        from_above = FromAbove(camera, width_max=fisheye_width)
         attempt = 0
         while not self._stop.is_set():
             capture = None
@@ -339,6 +351,7 @@ class StreamPool:
         subscribers = self._subscribers[camera]
         viewer = self.viewer
         first_frame = True
+        size = None
         measured_at = monotonic()
         reads = converted = 0
         read_seconds = publish_seconds = 0.0
@@ -366,7 +379,7 @@ class StreamPool:
                 return
             reads += 1
             read_seconds += sampled_at - read_started
-            self.report_status(StatusEvent("frame", camera))
+            self.report_status(StatusEvent("frame", camera, detail=size))
             if image is None:
                 continue
             if first_frame:
@@ -380,6 +393,7 @@ class StreamPool:
                     image.dtype,
                 )
                 first_frame = False
+                size = f"{image.shape[1]} × {image.shape[0]}"
             frame = CapturedFrame(from_above(Frame(datetime.now(), image)))
             for subscriber in subscribers:
                 subscriber.publish(camera, frame, sampled_at)

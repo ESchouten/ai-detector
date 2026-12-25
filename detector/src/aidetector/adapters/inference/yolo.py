@@ -1,14 +1,16 @@
 """Detect and track objects with an Ultralytics model."""
 
 import logging
-from collections.abc import Generator, Iterable, Mapping
+from collections.abc import Collection, Generator, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from copy import copy
 from datetime import datetime
+from itertools import chain
 from time import perf_counter
 from types import SimpleNamespace
 from typing import Any, cast
 
+import cv2
 import numpy as np
 from ultralytics import YOLO
 from ultralytics.data.loaders import LoadStreams, SourceTypes
@@ -16,7 +18,9 @@ from ultralytics.engine.results import Boxes, Results
 from ultralytics.trackers.ultralytics_tracker import UltralyticsTracker
 from ultralytics.utils import YAML
 from ultralytics.utils.checks import check_yaml
+from ultralytics.utils.metrics import box_iou
 
+from aidetector.adapters.diagnostics import memory_in_use
 from aidetector.adapters.inference.conversion import MAX_DETECTIONS
 from aidetector.adapters.inference.loading import TRACKER, LoadedModel, open_model
 from aidetector.adapters.inference.runtime import Runtime
@@ -82,6 +86,85 @@ class ClassTracker:
         return {int(row[-1]): int(row[4]) for row in tracks}
 
 
+# Pixels a tracked box's outline may stray from the segmentation mask, matching
+# crops.OUTLINE_TOLERANCE so downstream overlap/polygon checks see ~4x fewer vertices.
+OUTLINE_TOLERANCE = 1.0
+
+
+# How much two boxes overlap to be one object that was found as two classes.
+SAME_OBJECT = 0.7
+
+
+class OneClass:
+    """Gives the classes of one kind of individual one class, before the tracker sees
+    them: a model takes a cow that is close by for a dog now and then, and to the
+    tracker another class is another animal. `one` is the class that each other one
+    counts as, and `sure` how sure the model must be of that other one."""
+
+    def __init__(self, one: Mapping[int, int], sure: Mapping[int, float]):
+        self.one = one
+        self.sure = sure
+
+    def __call__(self, predictor: Any) -> None:
+        predictor.results = [self.merged(result) for result in predictor.results]
+
+    def merged(self, result: Results) -> Results:
+        boxes = cast(Boxes, result.boxes)
+        found = [int(label) for label in boxes.cls.tolist()]
+        if self.one.keys().isdisjoint(found):
+            return result
+        classes = [self.one.get(label, label) for label in found]
+        confidences = boxes.conf.tolist()
+        places = cast(Any, boxes.xyxy)
+        overlaps = box_iou(places, places).tolist()
+        kept: list[int] = []
+        # The surest first: of an object found as two of the classes, that one stays.
+        for index in sorted(range(len(found)), key=lambda i: -confidences[i]):
+            twice = any(
+                classes[other] == classes[index]
+                and found[other] != found[index]
+                and overlaps[index][other] > SAME_OBJECT
+                for other in kept
+            )
+            if not twice and confidences[index] >= self.sure.get(found[index], 0):
+                kept.append(index)
+        kept.sort()
+        merged = result[kept]
+        data = cast(Any, merged.boxes).data.clone()
+        data[:, -1] = data.new_tensor([classes[index] for index in kept])
+        merged.update(boxes=data)
+        # What the tracker tells neighbours apart by, which the SDK leaves out here.
+        if (looks := vars(result).get("feats")) is not None:
+            vars(merged)["feats"] = looks[kept]
+        return merged
+
+
+def _simplify_outline(segment: np.ndarray) -> tuple[tuple[int, int], ...]:
+    if len(segment) == 0:
+        return ()
+    points = np.rint(segment).astype(np.int32)
+    if len(points) > 4:
+        points = cv2.approxPolyDP(points, OUTLINE_TOLERANCE, closed=True).reshape(-1, 2)
+    return tuple((int(x), int(y)) for x, y in points.tolist())
+
+
+def _extract_outlines(
+    masks: Any, indices: list[int]
+) -> dict[int, tuple[tuple[int, int], ...]]:
+    if not indices:
+        return {}
+    # Index only qualifying outlined boxes so filtered detections skip GPU->CPU
+    # transfer and contour extraction.
+    if hasattr(masks, "__getitem__") and hasattr(masks, "crops"):
+        segments = masks[indices].xy
+        return {
+            index: _simplify_outline(segment)
+            for index, segment in zip(indices, segments, strict=True)
+        }
+    all_segments = masks.xy
+    return {index: _simplify_outline(all_segments[index]) for index in indices}
+
+
 def map_observations(
     result: Results,
     frames: tuple[Frame, ...],
@@ -96,35 +179,64 @@ def map_observations(
     `ids` are the track IDs by position, when the result has none itself.
     """
     height, width = frames[-1].image.shape[:2]
-    boxes: list[BoundingBox] = []
     confidences: dict[str, float] = {}
-    # Tracing every mask costs time on each frame, so only when asked.
-    outlines = result.masks.xy if outlined and result.masks is not None else None
     # Detect and segment results always have boxes; the SDK annotation spans all tasks.
-    # Transfer once: reading individual GPU scalars repeatedly synchronizes MPS/CUDA.
+    # Transfer once and unpack to Python lists to avoid per-box Boxes wrapper slicing.
     detections = cast(Boxes, result.boxes).cpu()
-    for index, box in enumerate(detections):
-        class_id = int(box.cls.item())
-        configured = classes.get(class_id)
+    xyxy = detections.xyxy.tolist()
+    cls_ids = detections.cls.tolist()
+    confs = detections.conf.tolist()
+    track_ids = detections.id.tolist() if detections.id is not None else None
+    has_masks = bool(outlined) and result.masks is not None
+
+    kept: list[tuple[int, int, int, int, int, str, float, int | None, bool]] = []
+    outline_indices: list[int] = []
+    for index, (coords, raw_cls, raw_conf) in enumerate(
+        zip(xyxy, cls_ids, confs, strict=True)
+    ):
+        configured = classes.get(int(raw_cls))
         if configured is None:
             continue
         name, threshold = configured
-        score = float(box.conf.item())
+        score = float(raw_conf)
         if score < threshold:
             continue
-        x1, y1, x2, y2 = map(int, box.xyxy[0])
+        x1, y1, x2, y2 = (
+            int(coords[0]),
+            int(coords[1]),
+            int(coords[2]),
+            int(coords[3]),
+        )
         if area is not None and not inside(
             area, (x1 + x2) / 2 / width, (y1 + y2) / 2 / height
         ):
             continue
-        track_id = int(box.id.item()) if box.id is not None else (ids or {}).get(index)
-        outline: tuple[tuple[int, int], ...] = ()
-        if outlines is not None and track_id is not None and name in outlined:
-            points = np.rint(outlines[index]).astype(int).tolist()
-            outline = tuple((x, y) for x, y in points)
-        boxes.append(BoundingBox(x1, y1, x2, y2, name, score, track_id, outline))
-        confidences[name] = max(confidences.get(name, 0), score)
-    detected_boxes = tuple(boxes)
+        track_id = (
+            int(track_ids[index]) if track_ids is not None else (ids or {}).get(index)
+        )
+        need_outline = has_masks and track_id is not None and name in outlined
+        if need_outline:
+            outline_indices.append(index)
+        kept.append((index, x1, y1, x2, y2, name, score, track_id, need_outline))
+        if score > confidences.get(name, -1.0):
+            confidences[name] = score
+
+    outlines = (
+        _extract_outlines(result.masks, outline_indices) if outline_indices else {}
+    )
+    detected_boxes = tuple(
+        BoundingBox(
+            x1,
+            y1,
+            x2,
+            y2,
+            name,
+            score,
+            track_id,
+            outlines[index] if need_outline else (),
+        )
+        for index, x1, y1, x2, y2, name, score, track_id, need_outline in kept
+    )
     context = tuple(
         Observation(frame.date, frame.image, {}, boxes=detected_boxes)
         for frame in frames[:-1]
@@ -148,6 +260,9 @@ REPEATED = 999.0
 # model's, which takes more time on every frame.
 SDK_SETTINGS = {"iou": 0.7, "max_det": MAX_DETECTIONS, "retina_masks": False}
 
+# When a model has found what is in the pictures, and the SDK's tracker follows it.
+FOUND = "on_predict_postprocess_end"
+
 
 class YoloDetector:
     def __init__(
@@ -156,12 +271,10 @@ class YoloDetector:
         config: YoloConfig,
         cameras: tuple[str, ...],
         areas: Mapping[str, Area] | None = None,
-        outlined: frozenset[str] = frozenset(),
+        kinds: Collection[Sequence[str]] = (),
     ):
         self.model = model
         self.tracking = bool(config.tracking)
-        # Individuals are named per track, so only tracked boxes need outlines.
-        self.outlined = outlined if config.tracking else frozenset()
         self.cameras = cameras
         self.areas = areas or {}
         self.classes = resolve_classes(model.names, config.confidence)
@@ -178,6 +291,10 @@ class YoloDetector:
             for index, (name, _) in self.classes.items()
             if name in config.followed
         ]
+        # Individuals are named per track, so only tracked boxes need outlines.
+        tracked = config.followed or (self.labels if self.tracking else frozenset())
+        self.outlined = tracked.intersection(chain.from_iterable(kinds))
+        self.one_class = _one_class(self.classes, tracked, kinds)
         self.class_trackers = (
             {camera: ClassTracker(followed) for camera in cameras} if followed else {}
         )
@@ -267,6 +384,9 @@ class YoloDetector:
         rates: Mapping[str, float],
     ) -> list[Results]:
         images = [frames[camera][-1].image for camera in cameras]
+        if self.one_class and self.one_class not in model.callbacks[FOUND]:
+            # Before the SDK adds its tracker, which then comes after it.
+            model.add_callback(FOUND, self.one_class)
         if self.tracking and not self.class_trackers:
             return self._track(
                 model, cameras, images, [rates[camera] for camera in cameras]
@@ -324,18 +444,33 @@ class YoloDetector:
         if perf_counter() - self._summarised_at >= SUMMARY_SECONDS:
             logger.info(
                 "%s: %d frame(s) in %d batch(es) over %.0fs; %.1fms/frame on "
-                "average, slowest batch %.1fms",
+                "average, slowest batch %.1fms; %s",
                 "Tracking" if self.tracking else "Inference",
                 self._frames,
                 self._batches,
                 perf_counter() - self._summarised_at,
                 self._busy_ms / self._frames,
                 self._slowest_ms,
+                memory_in_use(),
             )
             self._summarised_at = perf_counter()
             self._batches = self._frames = 0
             self._busy_ms = self._slowest_ms = 0.0
         return mapped
+
+
+def _one_class(
+    classes: Mapping[int, tuple[str, float]],
+    tracked: Collection[str],
+    kinds: Iterable[Sequence[str]],
+) -> OneClass | None:
+    """Makes the tracked classes of each kind its first, if any has several."""
+    known = {name: index for index, (name, _) in classes.items() if name in tracked}
+    one: dict[int, int] = {}
+    for labels in kinds:
+        own = [known[label] for label in labels if label in known]
+        one |= dict.fromkeys(own[1:], own[0]) if own else {}
+    return OneClass(one, {index: classes[index][1] for index in one}) if one else None
 
 
 def _check_known(named: Iterable[str], available: Iterable[str]) -> None:
@@ -365,12 +500,13 @@ def open_detector(
     runtime: Runtime,
     report_status: ReportStatus = ignore_status,
     areas: Mapping[str, Area] | None = None,
-    outlined: frozenset[str] = frozenset(),
+    kinds: Collection[Sequence[str]] = (),
 ) -> Generator[YoloDetector]:
     """Prepare inference and own its model and tracking state until shutdown.
 
-    Tracked boxes of `outlined` classes carry their outline when the model
-    segments.
+    `kinds` has the classes of each kind of individual. Tracked boxes of those
+    carry their outline when the model segments, and have the first class of
+    their kind.
     """
     with open_model(config, len(cameras), runtime, report_status) as model:
-        yield YoloDetector(model, config, cameras, areas, outlined)
+        yield YoloDetector(model, config, cameras, areas, kinds)

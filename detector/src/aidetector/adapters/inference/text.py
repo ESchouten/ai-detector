@@ -20,7 +20,7 @@ from aidetector.domain.models import Pixels
 
 
 @dataclass(frozen=True)
-class _TextCheckpoint:
+class TextCheckpoint:
     model: str
     imgsz: int
     task: str = "obb"
@@ -58,5 +58,7 @@ def open_finder(
 ) -> Generator[TextFinder]:
     """Prepare a text detector and own its model until shutdown. It looks at
     one picture at a time."""
-    with open_model(_TextCheckpoint(model, size), 1, runtime, report_status) as loaded:
+    with open_model(
+        TextCheckpoint(model, size), 1, runtime, report_status, need_names=False
+    ) as loaded:
         yield TextFinder(loaded, size, confidence)

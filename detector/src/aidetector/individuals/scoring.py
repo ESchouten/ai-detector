@@ -30,9 +30,9 @@ DAMPING = 0.3
 # similarities, and how many others it takes before half of it counts.
 HUB_WEIGHT = 0.5
 HUB_SHRINK = 5
-# Similarities calculated at once, about 64 MB, and pictures adapted at once,
-# which then fit the processor's cache.
-SIMILARITIES_MAX = 16_000_000
+# Similarities calculated at once, about 8 MB (fits L2/L3 cache on Jetson and
+# avoids 64 MB peak RAM spikes), and pictures adapted at once.
+SIMILARITIES_MAX = 2_000_000
 ADAPTED_MAX = 2048
 
 
@@ -97,6 +97,125 @@ def centre_of(sightings: Sequence[NamedSighting]) -> NDArray[np.float64]:
     return np.mean([sighting.mean for sighting in sightings], axis=0)
 
 
+def helmert_contrasts(means: NDArray[np.float64]) -> NDArray[np.float64]:
+    """Orthonormal (k-1)xD Helmert contrasts whose Gram matrix H.T @ H equals
+    the centred within-individual scatter (means - mean).T @ (means - mean)."""
+    idx = np.arange(1, len(means), dtype=np.float64)
+    running = np.cumsum(means[:-1], axis=0) / idx[:, None]
+    scale = np.sqrt(idx / (idx + 1.0))[:, None]
+    return scale * (means[1:] - running)
+
+
+def _cholesky_whitening(
+    scatter: NDArray[np.float64],
+    count: int,
+    rank: int,
+    trace: float,
+    centre: NDArray[np.float64],
+) -> Adaptation:
+    dims = scatter.shape[0]
+    floor = DAMPING * trace / (count * rank)
+    scaled = scatter / (count * floor)
+    scaled.flat[:: dims + 1] += 1.0
+    chol = np.linalg.cholesky(scaled)
+    # R = L^{-T} satisfies R @ R.T == (A / floor + I)^{-1} == W^2.
+    inv_t = np.linalg.inv(chol).T
+    return Adaptation(centre.astype(np.float32), inv_t.astype(np.float32), None)
+
+
+def _from_scatter(
+    scatter: NDArray[np.float64],
+    count: int,
+    centre: NDArray[np.float64],
+    *,
+    symmetric: bool,
+    rank: int | None = None,
+) -> Adaptation | None:
+    """Build an Adaptation from a precomputed within-class scatter matrix
+    `rows.T @ rows` of `count` sightings. When `symmetric` is False
+    (inner-product invariant callers such as Gallery and calibration), use fast
+    Cholesky whitening whenever the exact nonzero rank is certified."""
+    dims = scatter.shape[0]
+    trace = float(np.trace(scatter))
+    if trace <= 0 or count <= 0:
+        return None
+    if not symmetric:
+        if rank is not None and rank > 0:
+            try:
+                return _cholesky_whitening(scatter, count, rank, trace, centre)
+            except np.linalg.LinAlgError:
+                pass
+        elif count >= dims:
+            try:
+                # Certify every eigenvalue > 1e-9 * trace >= 1e-9 * v_max > 1e-10 * v_max.
+                np.linalg.cholesky(
+                    scatter - (1e-9 * trace) * np.eye(dims, dtype=np.float64)
+                )
+                return _cholesky_whitening(scatter, count, dims, trace, centre)
+            except np.linalg.LinAlgError:
+                pass
+    values, axes = np.linalg.eigh(scatter)
+    kept = values > max(values[-1], 0) * 1e-10
+    if not kept.any():
+        return None
+    values, axes = values[kept], axes[:, kept]
+    variance = values / count
+    floor = DAMPING * variance.mean()
+    along = axes * (np.sqrt(floor / (variance + floor)) - 1)
+    if 2 * len(values) < dims:
+        return Adaptation(
+            centre.astype(np.float32),
+            along.astype(np.float32),
+            axes.T.astype(np.float32),
+        )
+    whole = np.eye(dims) + along @ axes.T
+    return Adaptation(centre.astype(np.float32), whole.astype(np.float32), None)
+
+
+def _from_contrasts(
+    rows: NDArray[np.float64],
+    count: int,
+    centre: NDArray[np.float64],
+    *,
+    symmetric: bool,
+    scatter: NDArray[np.float64] | None = None,
+) -> Adaptation | None:
+    df, dims = rows.shape
+    if df == 0 or count <= 0:
+        return None
+    if df >= dims:
+        mat = rows.T @ rows if scatter is None else scatter
+        return _from_scatter(mat, count, centre, symmetric=symmetric)
+    gram = rows @ rows.T
+    trace = float(np.trace(gram))
+    if trace <= 0:
+        return None
+    if not symmetric and df > 96:
+        try:
+            np.linalg.cholesky(gram - (1e-9 * trace) * np.eye(df, dtype=np.float64))
+            mat = rows.T @ rows if scatter is None else scatter
+            return _cholesky_whitening(mat, count, df, trace, centre)
+        except np.linalg.LinAlgError:
+            pass
+    values, axes = np.linalg.eigh(gram)
+    kept = values > max(values[-1], 0) * 1e-10
+    if not kept.any():
+        return None
+    values, axes = values[kept], axes[:, kept]
+    directions = (rows.T @ axes) / np.sqrt(values)
+    variance = values / count
+    floor = DAMPING * variance.mean()
+    along = directions * (np.sqrt(floor / (variance + floor)) - 1)
+    if 2 * len(values) < dims:
+        return Adaptation(
+            centre.astype(np.float32),
+            along.astype(np.float32),
+            directions.T.astype(np.float32),
+        )
+    whole = np.eye(dims) + along @ directions.T
+    return Adaptation(centre.astype(np.float32), whole.astype(np.float32), None)
+
+
 @dataclass(frozen=True)
 class Adaptation:
     """The embedding adapted to one installation, learnt from its sightings.
@@ -118,38 +237,65 @@ class Adaptation:
 
     @classmethod
     def of(
-        cls, sightings: Sequence[NamedSighting], centre: NDArray[np.float64]
+        cls,
+        sightings: Sequence[NamedSighting],
+        centre: NDArray[np.float64],
+        *,
+        symmetric: bool = True,
     ) -> Adaptation | None:
         """Learnt from the sightings, which are in the order of their names,
         around `centre`. None until an individual is named on two occasions
         that differ, the least there is to learn from."""
-        differing = []
+        contrasts = []
+        count = 0
         for _, own in groupby(sightings, key=lambda sighting: sighting.name):
             means = np.stack([sighting.mean for sighting in own])
             if len(means) > 1:
-                differing.append(means - means.mean(axis=0))
-        if not differing:
+                contrasts.append(helmert_contrasts(means))
+                count += len(means)
+        if not contrasts:
             return None
-        rows = np.concatenate(differing)
-        count, dims = rows.shape
-        # The directions and variances, from the smaller of the two products.
-        values, axes = np.linalg.eigh(rows.T @ rows if count >= dims else rows @ rows.T)
-        kept = values > max(values[-1], 0) * 1e-10
-        if not kept.any():
-            return None
-        values, axes = values[kept], axes[:, kept]
-        directions = axes if count >= dims else (rows.T @ axes) / np.sqrt(values)
-        variance = values / count
-        floor = DAMPING * variance.mean()
-        along = directions * (np.sqrt(floor / (variance + floor)) - 1)
-        if 2 * len(values) < dims:
-            return cls(
-                centre.astype(np.float32),
-                along.astype(np.float32),
-                directions.T.astype(np.float32),
+        return _from_contrasts(
+            np.concatenate(contrasts), count, centre, symmetric=symmetric
+        )
+
+    @classmethod
+    def from_scatter(
+        cls,
+        scatter: NDArray[np.float64],
+        count: int,
+        centre: NDArray[np.float64],
+        *,
+        symmetric: bool = False,
+        rank: int | None = None,
+    ) -> Adaptation | None:
+        return _from_scatter(scatter, count, centre, symmetric=symmetric, rank=rank)
+
+    @classmethod
+    def from_contrasts(
+        cls,
+        rows: NDArray[np.float64],
+        count: int,
+        centre: NDArray[np.float64],
+        *,
+        symmetric: bool = False,
+        scatter: NDArray[np.float64] | None = None,
+    ) -> Adaptation | None:
+        return _from_contrasts(
+            rows, count, centre, symmetric=symmetric, scatter=scatter
+        )
+
+    def apply_centered(self, moved: Vectors) -> Vectors:
+        """Adapt vectors that already have `self.centre` subtracted."""
+        adapted = np.empty_like(moved)
+        for start in range(0, len(moved), ADAPTED_MAX):
+            some = slice(start, start + ADAPTED_MAX)
+            chunk = moved[some]
+            damped = chunk @ self.along
+            adapted[some] = unit(
+                damped if self.back is None else chunk + damped @ self.back
             )
-        whole = np.eye(dims) + along @ directions.T
-        return cls(centre.astype(np.float32), whole.astype(np.float32), None)
+        return adapted
 
     def __call__(self, vectors: Vectors) -> Vectors:
         adapted = np.empty_like(vectors)
@@ -180,15 +326,28 @@ def _two_nearest(similarity: Vectors, offsets: Sequence[int]) -> Vectors:
     two `offsets`; the highest where a name has one left, and minus infinity
     where it has none. Overwrites `similarity`."""
     rows = np.arange(len(similarity))
-    first = np.empty((len(similarity), len(offsets) - 1), np.float32)
-    second = np.empty_like(first)
+    result = np.empty((len(similarity), len(offsets) - 1), np.float32)
     for name, (start, end) in enumerate(pairwise(offsets)):
+        width = end - start
+        if width == 1:
+            result[:, name] = similarity[:, start]
+            continue
+        if width == 2:
+            a, b = similarity[:, start], similarity[:, start + 1]
+            both = (a > -np.inf) & (b > -np.inf)
+            result[:, name] = np.where(
+                both, (a + b) * np.float32(0.5), np.maximum(a, b)
+            )
+            continue
         own = similarity[:, start:end]
         nearest = own.argmax(axis=1)
-        first[:, name] = own[rows, nearest]
+        first = own[rows, nearest]
         own[rows, nearest] = -np.inf
-        second[:, name] = own.max(axis=1)
-    return np.where(second > -np.inf, (first + second) / 2, first)
+        second = own.max(axis=1)
+        result[:, name] = np.where(
+            second > -np.inf, (first + second) * np.float32(0.5), first
+        )
+    return result
 
 
 def compare(
@@ -264,7 +423,9 @@ class Gallery:
             names.append(name)
             offsets.append(offsets[-1] + sum(len(s.vectors) for s in own))
         adaptation = Adaptation.of(
-            ordered, centre_of(ordered) if centre is None else centre
+            ordered,
+            centre_of(ordered) if centre is None else centre,
+            symmetric=False,
         )
         vectors = np.concatenate([sighting.vectors for sighting in ordered])
         if adaptation is not None:
@@ -279,7 +440,13 @@ class Gallery:
         if not self.names or not queries:
             return np.empty((len(queries), len(self.names)), np.float32)
         if self.adaptation is not None:
-            queries = [self.adaptation(query) for query in queries]
+            if len(queries) == 1:
+                queries = [self.adaptation(queries[0])]
+            else:
+                lengths = [len(query) for query in queries]
+                adapted = self.adaptation(np.concatenate(queries))
+                starts = list(accumulate(lengths, initial=0))
+                queries = [adapted[s:e] for s, e in pairwise(starts)]
         return compare(queries, self.vectors, self.offsets) - self.bias
 
 

@@ -1,7 +1,7 @@
 {
     "individuals": {
         "cow": {
-            "labels": ["cow"],
+            "labels": ["cow", "dog", "sheep", "horse"],
             "model": "https://github.com/jh1410/koe-reid-model/releases/download/v6/koe_reid_v6_336_cls768_b1_lb127.onnx",
             "pictures": {
                 "model": "https://huggingface.co/onnx-community/dinov2-small/resolve/ef1fb1005bfd7768839d18080f7038b403506f87/onnx/model.onnx",
@@ -67,11 +67,12 @@
         }
     },
     "detector": {
+        "detection": { "interval": 0.1, "frame_retention": 1 },
         "yolo": {
             "model": "yolo26l-seg.pt",
             "task": "segment",
             "tracking": true,
-            "confidence": 0.3
+            "confidence": { "cow": 0.3, "dog": 0.3, "sheep": 0.3, "horse": 0.3 }
         }
     }
 }

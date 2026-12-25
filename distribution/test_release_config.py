@@ -22,6 +22,7 @@ class ReleaseConfigTest(unittest.TestCase):
             {
                 "version": "1.2.3",
                 "name": "1.2.3",
+                "reference": "v1.2.3",
                 "build_version": "42.0.0",
                 "channel": "stable",
                 "tag": "v1.2.3",
@@ -43,6 +44,12 @@ class ReleaseConfigTest(unittest.TestCase):
                 self.assertEqual(preview["channel"], "preview")
                 self.assertEqual((preview["tag"], preview["name"]), (tag, name))
                 self.assertTrue(preview["release_url"].endswith(f"/{tag}"))
+
+    def test_no_two_builds_of_a_branch_say_they_are_the_same(self):
+        builds = [config("refs/heads/next", run_number=run) for run in (42, 43)]
+        self.assertEqual([one["reference"] for one in builds], ["0.0.42", "0.0.43"])
+        candidate = config("refs/tags/v1.0.0-rc.0")
+        self.assertEqual(candidate["reference"], "1.0.0-rc.0")
 
     def test_nothing_else_is_released(self):
         for ref in (

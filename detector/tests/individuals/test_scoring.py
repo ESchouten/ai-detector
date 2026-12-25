@@ -140,3 +140,51 @@ def test_a_gallery_of_nobody_is_alike_to_nobody():
 def test_only_pictures_a_model_gave_a_direction_can_be_compared():
     vectors = np.asarray([[1, 0], [0, 0], [np.nan, 1], [np.inf, 0], [0, 1]], np.float32)
     assert usable(vectors).tolist() == [[1, 0], [0, 1]]
+
+
+@pytest.mark.parametrize("rank_deficient", [False, True])
+def test_cholesky_gallery_matches_symmetric_eigendecomposition(rank_deficient):
+    rng = np.random.default_rng(7)
+    n_cows, dims = 12, 16
+    if rank_deficient:
+        centers = rng.standard_normal((n_cows, 4)) @ rng.standard_normal((4, dims))
+    else:
+        centers = rng.standard_normal((n_cows, dims))
+    centers = (centers / np.linalg.norm(centers, axis=1, keepdims=True)).astype(
+        np.float32
+    )
+    sightings = [
+        embedded(
+            f"cow-{i % n_cows}",
+            (i // n_cows) + 1,
+            *(
+                (lambda v: v / np.linalg.norm(v))(
+                    centers[i % n_cows]
+                    + 0.2 * rng.standard_normal(dims).astype(np.float32)
+                )
+                for _ in range(3)
+            ),
+        )
+        for i in range(n_cows * 4)
+    ]
+    gallery = Gallery.of(sightings)
+    ordered = sorted(sightings, key=lambda s: s.name)
+    sym = Adaptation.of(ordered, centre_of(ordered), symmetric=True)
+    assert sym is not None
+    sym_vecs = sym(np.concatenate([s.vectors for s in ordered]))
+    sym_gallery = Gallery(
+        gallery.names,
+        sym_vecs,
+        gallery.offsets,
+        sym,
+        scoring._bias(sym_vecs, gallery.offsets),
+    )
+    queries = [
+        (lambda x: (x / np.linalg.norm(x, axis=1, keepdims=True)).astype(np.float32))(
+            rng.standard_normal((3, dims))
+        )
+        for _ in range(5)
+    ]
+    np.testing.assert_allclose(
+        gallery.similarities(queries), sym_gallery.similarities(queries), atol=1e-5
+    )

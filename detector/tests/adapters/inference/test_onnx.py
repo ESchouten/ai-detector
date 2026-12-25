@@ -143,6 +143,7 @@ def test_real_sessions_disable_idle_spinning_and_preserve_caller_options(
         assert (
             options.get_session_config_entry("session.inter_op.allow_spinning") == "0"
         )
+        assert not options.enable_mem_pattern
         if supplied_options:
             assert options.intra_op_num_threads == 2
             assert options.logid == "caller-options"
@@ -223,6 +224,19 @@ def test_automatic_selection_excludes_webgpu_and_keeps_vendor_acceleration(
     expected = [devices[0], devices[1]]
     assert selection.devices == tuple(expected)
     assert selection.names == tuple(device.ep_name for device in expected)
+
+
+@pytest.mark.parametrize("requested", [None, "TensorrtExecutionProvider"])
+def test_tensorrt_in_onnx_runtime_builds_no_engine_at_every_start_unless_asked(
+    requested,
+):
+    available = [
+        "TensorrtExecutionProvider",
+        "CUDAExecutionProvider",
+        "CPUExecutionProvider",
+    ]
+    names = select_providers(available, [], requested).names
+    assert names == ((requested,) if requested else tuple(available[1:]))
 
 
 @pytest.mark.parametrize("explicit", [False, True])
@@ -826,6 +840,32 @@ def test_cuda_onnx_preloads_runtime_libraries(
     models = (ModelRequirements("model.onnx", image_size=640, batch_size=1),)
     with inference_runtime(OnnxConfig(), models, "cuda", prepared):
         assert calls == [{"directory": ""}]
+
+
+def test_cuda_takes_no_more_memory_than_a_model_asks_for(
+    monkeypatch, nvidia_gpu, prepared
+):
+    opened = []
+    cuda = ["CUDAExecutionProvider", "CPUExecutionProvider"]
+    monkeypatch.setattr(ort, "preload_dlls", lambda **kwargs: None)
+    monkeypatch.setattr(ort, "get_available_providers", lambda: cuda)
+    monkeypatch.setattr(
+        ort, "InferenceSession", lambda path, **kwargs: opened.append(kwargs)
+    )
+    with inference_runtime(OnnxConfig(), ONNX_MODELS, "cuda", prepared):
+        ort.InferenceSession("model.onnx")
+    assert opened[0]["providers"] == [
+        (
+            "CUDAExecutionProvider",
+            {
+                "arena_extend_strategy": "kSameAsRequested",
+                "cudnn_conv_algo_search": "HEURISTIC",
+                "cudnn_conv_use_max_workspace": "0",
+            },
+        ),
+        ("CPUExecutionProvider", {}),
+    ]
+    assert opened[0]["sess_options"].enable_cpu_mem_arena is False
 
 
 @pytest.fixture

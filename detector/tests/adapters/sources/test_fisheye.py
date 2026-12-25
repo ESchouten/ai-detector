@@ -72,6 +72,13 @@ def lit_by_itself():
     return cv2.merge([cv2.normalize(fades @ fades.T, None, 0, 200, 32, cv2.CV_8U)] * 3)
 
 
+def lit_nearby():
+    """What is near is light all over, and it is black around it."""
+    down, across = np.mgrid[:360, :640]
+    away = np.hypot(across - 320, down - 180)
+    return cv2.merge([np.clip((290 - away) * 2, 0, 200).astype(np.uint8)] * 3)
+
+
 @pytest.mark.parametrize(
     "image",
     [
@@ -80,8 +87,9 @@ def lit_by_itself():
         cv2.circle(plain(light=0), (300, 200), 60, (255,) * 3, -1),
         cv2.copyMakeBorder(plain(), 80, 80, 0, 0, cv2.BORDER_CONSTANT),
         lit_by_itself(),
+        lit_nearby(),
     ],
-    ids=["filled", "black", "lamp", "bars", "own light"],
+    ids=["filled", "black", "lamp", "bars", "own light", "own light nearby"],
 )
 def test_the_picture_of_any_other_camera_stays_as_it_is(image):
     frame = Frame(START, image)
@@ -95,6 +103,17 @@ def test_a_fisheye_is_recognised_once_there_is_light_and_stays_so():
         frame = Frame(START + timedelta(minutes=minute), disc(light=light))
         laid_out.append(from_above(frame) is not frame)
     assert laid_out == [False, False, True, True]
+
+
+def test_a_camera_wrongly_taken_for_a_fisheye_is_soon_shown_as_it_is():
+    from_above = FromAbove("barn")
+    half_black = plain()
+    half_black[:, 400:] = 0
+    laid_out = []
+    for look, image in enumerate([disc(width=640), plain(5), *[half_black] * 4]):
+        frame = Frame(START + timedelta(seconds=10 * look), image)
+        laid_out.append(from_above(frame) is not frame)
+    assert laid_out == [True, True, True, True, False, False]
 
 
 def test_everything_after_a_live_camera_gets_the_picture_from_above(monkeypatch):
@@ -127,3 +146,41 @@ def test_everything_after_a_file_gets_the_picture_from_above(tmp_path):
     batch = next(source.batches())
     assert batch.frames["barn"][0].image.shape == (240, 240, 3)
     assert batch.originals["barn"].shape[1] > 480
+
+
+def test_fisheye_caps_output_width_when_no_subscriber_asks_for_whole(monkeypatch):
+    above = FromAbove("barn", width_max=320)(Frame(START, disc(960, 960, 480))).image
+    assert above.shape == (320, 320, 3)
+    red, green = (place(above, colour) for colour in (RED, GREEN))
+    metre = 0.5 - red[1]
+    assert 4 < 1 / metre < 4.5
+    assert green == pytest.approx((0.5 + metre, 0.5), abs=0.015)
+
+    class Camera:
+        def isOpened(self):
+            return True
+
+        def grab(self):
+            return True
+
+        def retrieve(self):
+            return True, disc(960, 960, 480)
+
+        def release(self):
+            pass
+
+    requested_caps = []
+    real_from_above = streams.FromAbove
+
+    def spy_from_above(camera, *, width_max=None):
+        requested_caps.append((camera, width_max))
+        return real_from_above(camera, width_max=width_max)
+
+    monkeypatch.setattr(streams, "FromAbove", spy_from_above)
+    monkeypatch.setattr(streams.cv2, "VideoCapture", lambda *_: Camera())
+    pool = streams.StreamPool()
+    source = pool.subscribe({"barn": "0"}, 320, retention=1, interval=0)
+    with pool.open():
+        batch = next(batch for batch in source.batches() if batch.frames)
+    assert batch.frames["barn"][0].image.shape == (320, 320, 3)
+    assert requested_caps == [("barn", 320)]

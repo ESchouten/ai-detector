@@ -1,5 +1,6 @@
 """Put a run together out of its settings, and own what its detectors share."""
 
+import gc
 import logging
 from collections.abc import Mapping
 from contextlib import AbstractContextManager, ExitStack
@@ -18,6 +19,8 @@ from aidetector.adapters.exporters.webhook import WebhookExporter, phone_alarm
 from aidetector.adapters.health import Healthcheck
 from aidetector.adapters.individuals.outside import OutsideSystems
 from aidetector.adapters.individuals.readers import Finder
+from aidetector.adapters.inference import runtime as inference_mod
+from aidetector.adapters.inference.half_precision import half_precision
 from aidetector.adapters.inference.model_assets import resolve_model_path
 from aidetector.adapters.inference.onnx import ModelRequirements
 from aidetector.adapters.inference.prepared_models import PreparedModels
@@ -58,8 +61,9 @@ from aidetector.following import (
     open_following,
     read_cameras,
 )
+from aidetector.individuals.scoring import QUERY_PICTURES
 from aidetector.runtime import DetectorWorker, RunStats, run_detectors
-from aidetector.version import TYPE
+from aidetector.version import REF_NAME, TYPE
 
 logger = logging.getLogger(__name__)
 
@@ -174,27 +178,23 @@ def _publisher(
     return publish
 
 
-def _open_dino_models(
+def _resolve_dino_paths(
     config: Config,
     config_directory: Path,
     model_cache: Path,
-    embeddings: Embeddings,
     report_status: ReportStatus,
-) -> None:
-    """Add the models of the local checks. A detector goes on without one that
-    does not open."""
+) -> dict[tuple[str, int], str | None]:
+    """Resolve local check model files before opening or preparing engines."""
+    resolved: dict[tuple[str, int], str | None] = {}
     for settings in config.detectors.values():
         if settings.dino is None:
             continue
         key = (settings.dino.model, settings.dino.size)
-        if key in embeddings:
+        if key in resolved:
             continue
         try:
-            path = resolve_model_path(
+            resolved[key] = resolve_model_path(
                 settings.dino.model, config_directory, model_cache, report_status
-            )
-            embeddings[key] = EmbeddingModel(
-                path, model_key(path), settings.dino.size, processor=True
             )
         except (OSError, ValueError, RuntimeError) as error:
             logger.warning(
@@ -202,7 +202,93 @@ def _open_dino_models(
                 type(error).__name__,
                 error,
             )
-            embeddings[key] = None
+            resolved[key] = None
+    return resolved
+
+
+def _open_embedding(
+    runtime: Runtime,
+    resources: ExitStack,
+    report_status: ReportStatus,
+    path: str,
+    size: int | None,
+    max_batch: int,
+    *,
+    accelerator: bool,
+) -> EmbeddingModel:
+    """Open an ONNX embedding model on TensorRT when prepared, else on ONNX Runtime."""
+    key = model_key(path)
+    if runtime.tensorrt:
+        from aidetector.adapters.inference.tensorrt import open_onnx_engine
+
+        session = open_onnx_engine(path, size, max_batch, runtime, report_status)
+        if session is not None:
+            model = EmbeddingModel(path, key, size, session=session)
+            resources.callback(model.close)
+            return model
+    if accelerator:
+        lighter = runtime.half and runtime.checkpoints != "core-ml"
+        file = half_precision(path, runtime.models) if lighter else path
+        model = EmbeddingModel(file, key, size)
+    else:
+        model = EmbeddingModel(path, key, size, processor=True)
+    resources.callback(model.close)
+    return model
+
+
+def _open_likeness(
+    runtime: Runtime,
+    embeddings: Embeddings,
+    resources: ExitStack,
+    report_status: ReportStatus,
+    path: str,
+    size: int | None,
+) -> EmbeddingModel:
+    """Shared likeness model (deduplicated by resolved file and size)."""
+    cache_key = (path, size)
+    cached = embeddings.get(cache_key)
+    if cached is not None:
+        return cached
+    model = _open_embedding(
+        runtime, resources, report_status, path, size, 1, accelerator=False
+    )
+    embeddings[cache_key] = model
+    return model
+
+
+def _open_dino_models(
+    dino_paths: Mapping[tuple[str, int], str | None],
+    runtime: Runtime,
+    embeddings: Embeddings,
+    resources: ExitStack,
+    report_status: ReportStatus,
+) -> Embeddings:
+    """Open the models of the local checks. A detector goes on without one that
+    does not open."""
+    opened: Embeddings = {}
+    for (spec, size), path in dino_paths.items():
+        if path is None:
+            opened[spec, size] = None
+            continue
+        cache_key = (path, size)
+        if cache_key in embeddings:
+            opened[spec, size] = embeddings[cache_key]
+            continue
+        try:
+            model = _open_embedding(
+                runtime, resources, report_status, path, size, 4, accelerator=False
+            )
+            embeddings[cache_key] = model
+            opened[spec, size] = model
+        except (OSError, ValueError, RuntimeError) as error:
+            logger.warning(
+                "DINO could not start (%s: %s). Continuing with the configured detection rules.",
+                type(error).__name__,
+                error,
+            )
+            embeddings[cache_key] = None
+            opened[spec, size] = None
+    return opened
 
 
 def _per_class[T](value: T | dict[str, T], label: str, default: T) -> T:
@@ -226,6 +312,78 @@ def _event_policy(settings: YoloConfig) -> PolicyOf:
         )
 
     return policy
+
+
+def _open_recognising(
+    runtime: Runtime,
+    resources: ExitStack,
+    report_status: ReportStatus,
+    path: str,
+) -> EmbeddingModel:
+    """The model that recognises individuals: on TensorRT when prepared, else
+    in half precision on ONNX Runtime where the models that detect are too.
+    What it sees stays named after the original."""
+    return _open_embedding(
+        runtime,
+        resources,
+        report_status,
+        path,
+        None,
+        QUERY_PICTURES,
+        accelerator=True,
+    )
+
+
+def _onnx_engine_targets(
+    individuals: Mapping[str, IdentityModels],
+    dino_paths: Mapping[tuple[str, int], str | None],
+) -> list[tuple[str, int | None, int]]:
+    targets: dict[tuple[str, int | None], int] = {}
+    for one in individuals.values():
+        if one.recognising is not None:
+            targets[one.recognising, None] = max(
+                targets.get((one.recognising, None), 0), QUERY_PICTURES
+            )
+        targets[one.likeness_path, one.likeness_size] = max(
+            targets.get((one.likeness_path, one.likeness_size), 0), 1
+        )
+    for (_, size), path in dino_paths.items():
+        if path is not None:
+            targets[path, size] = max(targets.get((path, size), 0), 4)
+    return [(path, size, batch) for (path, size), batch in targets.items()]
+
+
+def _prepare_engines(
+    config: Config,
+    yolo: Mapping[str, YoloConfig],
+    individuals: Mapping[str, IdentityModels],
+    dino_paths: Mapping[tuple[str, int], str | None],
+    runtime: Runtime,
+    report_status: ReportStatus,
+) -> set[str]:
+    """Every engine before a model opens: on a Jetson the open models would take
+    the memory that building one needs. Returns ONNX paths that already have a
+    prepared TensorRT engine so ONNX Runtime CUDA need not be loaded for them."""
+    from aidetector.adapters.inference.tensorrt import (
+        prepare_engine,
+        prepare_onnx_engine,
+    )
+    from aidetector.adapters.inference.text import TextCheckpoint
+
+    for name, one in yolo.items():
+        if one.model.endswith(".pt"):
+            cameras = len(config.detectors[name].cameras)
+            prepare_engine(one, cameras, runtime, _reporter(report_status, name))
+    for one in individuals.values():
+        for name, (finder, _) in one.readers.items():
+            if finder.endswith(".pt"):
+                checkpoint = TextCheckpoint(finder, one.rules.readers[name].size)
+                prepare_engine(checkpoint, 1, runtime, report_status)
+    return {
+        path
+        for path, size, batch in _onnx_engine_targets(individuals, dino_paths)
+        if prepare_onnx_engine(path, size, batch, runtime, report_status) is not None
+    }
 
 
 def _finder_opener(runtime: Runtime, report_status: ReportStatus) -> OpenFinder:
@@ -310,9 +468,7 @@ def _open_worker(run: _Run, name: str) -> DetectorWorker:
                     for camera, watched in settings.cameras.items()
                     if watched.area is not None
                 },
-                outlined=frozenset().union(
-                    *(rules.labels for rules in config.individuals.values())
-                ),
+                kinds=[rules.labels for rules in config.individuals.values()],
             )
         )
         detector = opened
@@ -396,14 +552,15 @@ def run_application(
         for name, settings in config.detectors.items()
         if settings.yolo is not None
     }
-    embeddings: Embeddings = {}
     individuals = {
         kind: IdentityModels.resolve(
-            config, rules, config_directory, model_cache, report_status, embeddings
+            config, rules, config_directory, model_cache, report_status
         )
         for kind, rules in config.individuals.items()
     }
-    _open_dino_models(config, config_directory, model_cache, embeddings, report_status)
+    dino_paths = _resolve_dino_paths(
+        config, config_directory, model_cache, report_status
+    )
     required = (
         *(
             ModelRequirements(one.model, one.imgsz, len(config.detectors[name].cameras))
@@ -414,20 +571,52 @@ def run_application(
     if individuals and outside is None:
         logger.info("Without the server no other system names individuals")
     with ExitStack() as resources:
-        models = PreparedModels(model_cache / "prepared", report_status, stop_requested)
+        models = PreparedModels(
+            model_cache / "prepared", report_status, stop_requested, REF_NAME
+        )
         resources.callback(models.close)
+        prepared_onnx: set[str] = set()
+        if (
+            prefer_tensorrt
+            and TYPE == "cuda"
+            and required
+            and inference_mod.nvidia_gpu()
+        ):
+            from aidetector.adapters.inference.tensorrt import reset_workspace
+
+            resources.callback(reset_workspace)
+            pre_runtime = Runtime(
+                "torch", True, config.onnx.opset, models, tensorrt=True
+            )
+            prepared_onnx = _prepare_engines(
+                config, yolo, individuals, dino_paths, pre_runtime, report_status
+            )
+        runtime_required = tuple(
+            model for model in required if model.path not in prepared_onnx
+        )
         runtime = resources.enter_context(
             inference_runtime(
-                config.onnx, required, TYPE, models, report_status, prefer_tensorrt
+                config.onnx,
+                runtime_required,
+                TYPE,
+                models,
+                report_status,
+                prefer_tensorrt,
             )
         )
+        embeddings: Embeddings = {}
         following = open_following(
             individuals,
             config,
             data_directory,
+            partial(_open_recognising, runtime, resources, report_status),
+            partial(_open_likeness, runtime, embeddings, resources, report_status),
             _finder_opener(runtime, report_status),
             outside,
             resources,
+        )
+        dino_models = _open_dino_models(
+            dino_paths, runtime, embeddings, resources, report_status
         )
         streams = StreamPool(report_status, view)
         run = _Run(
@@ -437,7 +626,7 @@ def run_application(
             report_status,
             view,
             yolo,
-            embeddings,
+            dino_models,
             runtime,
             following,
             streams,
@@ -445,6 +634,12 @@ def run_application(
             resources,
         )
         workers = tuple(_open_worker(run, name) for name in config.detectors)
+        gc.collect()
+        if runtime.checkpoints == "torch":
+            import torch
+
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
         if view is not None:
             view.give(streams.cameras)
         resources.enter_context(streams.open())

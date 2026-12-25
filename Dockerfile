@@ -96,6 +96,13 @@ RUN apt-get update \
 COPY --from=app --chown=nonroot:nonroot /app/app/composeApp/build/dist/wasmJs/productionExecutable /app/app-web
 COPY --chown=nonroot:nonroot config /app/config
 
+# The detector's many threads otherwise each keep memory of their own that they no longer use.
+ENV MALLOC_ARENA_MAX=2
+# Load only used CUDA kernels, cap PyTorch allocator fragmentation on 8 GB Jetsons,
+# and stop OpenMP threads from busy-spinning while cameras decode.
+ENV CUDA_MODULE_LOADING=LAZY
+ENV PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:64,garbage_collection_threshold:0.6
+ENV OMP_WAIT_POLICY=PASSIVE
 # PORT as the container has always read it; the Compose example sets 80.
 ENV PORT=3000
 ENV AIDETECTOR_EXECUTABLE=/app/aidetector

@@ -14,7 +14,6 @@ from pathlib import Path
 from aidetector.adapters.embedding import (
     EmbeddingModel,
     input_size,
-    model_key,
 )
 from aidetector.adapters.exporters.metadata import recorded_sightings
 from aidetector.adapters.individuals.follower import Follower, Watched
@@ -38,19 +37,24 @@ logger = logging.getLogger(__name__)
 
 # Opens a reader's finder from its file, its pictures' size and its confidence.
 type OpenFinder = Callable[[str, int, float], AbstractContextManager[Finder]]
-# The embedding models on the processor, by their file and pictures' size, so
-# that one used in several places is opened once.
+# Opens the model that recognises from its file.
+type OpenRecognising = Callable[[str], EmbeddingModel]
+# Opens the likeness model from its file and configured picture size.
+type OpenLikeness = Callable[[str, int | None], EmbeddingModel]
+# Shared embedding models, by their resolved file and pictures' size, so that
+# one used in several places is opened once.
 type Embeddings = dict[tuple[str, int | None], EmbeddingModel | None]
 
 
 @dataclass(frozen=True)
 class IdentityModels:
-    """What one kind is recognised with: the model that says how alike pictures
-    are, the file of the one that recognises, when one is configured, and of
-    each reader its two files: its finder's and its reader's."""
+    """What one kind is recognised with: the file and size of the model that
+    says how alike pictures are, the file of the one that recognises when
+    configured, and of each reader its two files: its finder's and its reader's."""
 
     rules: IndividualsConfig
-    likeness: EmbeddingModel
+    likeness_path: str
+    likeness_size: int | None
     recognising: str | None
     readers: Mapping[str, tuple[str, str]]
 
@@ -62,23 +66,15 @@ class IdentityModels:
         directory: Path,
         cache: Path,
         report_status: ReportStatus,
-        embeddings: Embeddings,
     ) -> IdentityModels:
         def file(model: str) -> str:
             return resolve_model_path(model, directory, cache, report_status)
 
-        # Opened before the inference runtime: it runs on the processor.
         pictures = rules.pictures
-        likeness = embeddings.get((pictures.model, pictures.size))
-        if likeness is None:
-            path = file(pictures.model)
-            likeness = EmbeddingModel(
-                path, model_key(path), pictures.size, processor=True
-            )
-            embeddings[pictures.model, pictures.size] = likeness
         return cls(
             rules,
-            likeness,
+            file(pictures.model),
+            pictures.size,
             None if rules.model is None else file(rules.model),
             {
                 name: (file(reader.finder), file(reader.reader))
@@ -110,6 +106,8 @@ def open_follower(
     models: IdentityModels,
     config: Config,
     data_directory: Path,
+    open_recognising: OpenRecognising,
+    open_likeness: OpenLikeness,
     open_finder: OpenFinder,
     outside: OutsideSystems | None,
     resources: ExitStack,
@@ -117,11 +115,12 @@ def open_follower(
     """Who follows the individuals of one kind, on every camera where they are
     followed."""
     rules, floor, path = models.rules, models.rules.floor, models.recognising
-    model = None if path is None else EmbeddingModel(path, model_key(path))
+    likeness = open_likeness(models.likeness_path, models.likeness_size)
+    model = None if path is None else open_recognising(path)
     register = Register(
         data_directory / "individuals" / kind,
         model,
-        models.likeness,
+        likeness,
         rules.precision,
         recorded_sightings(data_directory / "detections"),
     )
@@ -150,13 +149,14 @@ def open_follower(
     resources.callback(follower.close)
     logger.info(
         "Following individuals of the kind %s, detected as %s; %s; model %s says "
-        "which pictures differ",
+        "which pictures differ on %s",
         kind,
         ", ".join(sorted(follower.labels)),
         "without a model that recognises them"
         if model is None
         else f"model {model.key} recognises them on {', '.join(model.providers)}",
-        models.likeness.key,
+        likeness.key,
+        ", ".join(likeness.providers),
     )
     return follower
 
@@ -190,6 +190,8 @@ def open_following(
     models: Mapping[str, IdentityModels],
     config: Config,
     data_directory: Path,
+    open_recognising: OpenRecognising,
+    open_likeness: OpenLikeness,
     open_finder: OpenFinder,
     outside: OutsideSystems | None,
     resources: ExitStack,
@@ -198,7 +200,15 @@ def open_following(
     they are followed."""
     kinds = [
         open_follower(
-            kind, one, config, data_directory, open_finder, outside, resources
+            kind,
+            one,
+            config,
+            data_directory,
+            open_recognising,
+            open_likeness,
+            open_finder,
+            outside,
+            resources,
         )
         for kind, one in models.items()
     ]

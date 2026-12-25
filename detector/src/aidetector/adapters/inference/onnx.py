@@ -23,6 +23,10 @@ from aidetector.configuration.settings import OnnxConfig
 
 logger = logging.getLogger(__name__)
 REGISTRATION_TRACE_DELAY = 150.0
+# Only used when asked for. WebGPU is experimental. TensorRT builds an engine of the
+# whole model in this process again at every start: over a minute for a model that
+# recognises individuals, and more memory than a Jetson has beside its detectors.
+ON_REQUEST = {WEBGPU_PROVIDER, "TensorrtExecutionProvider"}
 
 
 @dataclass(frozen=True)
@@ -123,8 +127,8 @@ def select_providers(
             raise ValueError(f"Configured ONNX provider is unavailable: {requested}")
         available = [requested]
     else:
-        available = [name for name in available if name != WEBGPU_PROVIDER]
-        devices = [device for device in devices if device.ep_name != WEBGPU_PROVIDER]
+        available = [name for name in available if name not in ON_REQUEST]
+        devices = [device for device in devices if device.ep_name not in ON_REQUEST]
     selected = select_devices(devices)
     names = [device.ep_name for device in selected] or available
     if "DmlExecutionProvider" in names:
@@ -319,9 +323,14 @@ def _install_sessions(
         # Camera capture and other detectors need the CPU while this session waits.
         wanted.add_session_config_entry("session.intra_op.allow_spinning", "0")
         wanted.add_session_config_entry("session.inter_op.allow_spinning", "0")
+        # Planning a run's memory as one block keeps that block beside what the first
+        # run took, twice as much, and is no faster. DirectML does not support it.
+        wanted.enable_mem_pattern = False
+        if "CUDAExecutionProvider" in selection.names:
+            # Avoid retaining host staging arena slabs alongside GPU memory.
+            wanted.enable_cpu_mem_arena = False
         if "DmlExecutionProvider" in selection.names:
-            # DirectML does not support memory patterns or parallel execution.
-            wanted.enable_mem_pattern = False
+            # Nor parallel execution.
             wanted.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         if selection.devices:
             for device in selection.devices:
@@ -364,6 +373,13 @@ def _device_options(
 
 
 def _provider_options(name: str, model: Any, cache: Path, ort: Any) -> dict[str, str]:
+    if name == "CUDAExecutionProvider":
+        # Avoid doubling arena allocations and exhaustive cuDNN workspace spikes.
+        return {
+            "arena_extend_strategy": "kSameAsRequested",
+            "cudnn_conv_algo_search": "HEURISTIC",
+            "cudnn_conv_use_max_workspace": "0",
+        }
     if name != "CoreMLExecutionProvider":
         return {}
     options = {

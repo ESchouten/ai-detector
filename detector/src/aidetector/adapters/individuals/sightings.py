@@ -34,9 +34,10 @@ from aidetector.individuals.names import Names
 from aidetector.individuals.scoring import NamedSighting, Vectors, usable
 
 logger = logging.getLogger(__name__)
-# Pictures a model is given at once, so a long visit takes no more memory than
-# a short one.
-BATCH = 16
+# Pictures a model is given at once. A session on the processor keeps the memory
+# its largest batch took: 160 MB less than with 16 at once for the model that says
+# which pictures differ, and each picture takes a tenth more time.
+BATCH = 4
 # Seconds to wait before putting a sighting's folder in place again: Windows
 # refuses while another program, such as a virus scanner, reads a file just
 # written in it.
@@ -59,6 +60,9 @@ class Sightings:
         self.likeness = likeness
         # The named sightings as last compared with, in colour and in grey.
         self._compared: tuple[dict[tuple, NamedSighting | None], ...] = ({}, {})
+        # Cached (monochrome, likeness vectors) per sighting ID to avoid repeated
+        # JSON + .npy disk reads whenever a named individual starts a visit.
+        self._likeness_cache: dict[str, tuple[bool, Vectors]] = {}
 
     # How pictures are seen, grey outside their outline
 
@@ -147,7 +151,9 @@ class Sightings:
             staging.mkdir(parents=True, exist_ok=True)
             (self.directory / sighting).rename(removed)
             shutil.rmtree(removed)
+            self._likeness_cache.pop(sighting, None)
         except FileNotFoundError:
+            self._likeness_cache.pop(sighting, None)
             return
         except OSError as error:
             raise IdentificationUnavailable(
@@ -201,10 +207,18 @@ class Sightings:
         in colour, as the likeness model sees them, per sighting."""
         seen = []
         for sighting in sightings:
+            cached = self._likeness_cache.get(sighting)
+            if cached is not None:
+                if cached[0] == infrared:
+                    seen.append(cached[1])
+                continue
             try:
                 record = self._record(sighting)
-                if self._infrared(record) == infrared:
-                    seen.append(self._vectors(record, "likeness"))
+                mono = self._infrared(record)
+                if mono == infrared:
+                    vectors = self._vectors(record, "likeness")
+                    self._likeness_cache[sighting] = (mono, vectors)
+                    seen.append(vectors)
             except (OSError, IdentificationUnavailable, ValidationError) as error:
                 logger.warning("Leaving out named sighting %s: %s", sighting, error)
         return seen
@@ -259,9 +273,12 @@ class Sightings:
 
 
 def _seen(model: EmbeddingModel, pictures: Sequence[Pixels]) -> Vectors:
+    # On CPU keep batch size at 1 so peak activation memory stays small;
+    # on GPU/TensorRT batch up to BATCH (the model splits fixed-b1 itself).
+    step = 1 if model.providers == ("CPUExecutionProvider",) else BATCH
     return np.concatenate(
         [
-            model.embed(pictures[start : start + BATCH])
-            for start in range(0, len(pictures), BATCH)
+            model.embed(pictures[start : start + step])
+            for start in range(0, len(pictures), step)
         ]
     )

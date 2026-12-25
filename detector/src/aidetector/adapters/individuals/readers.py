@@ -21,6 +21,7 @@ before, as CTC models are read.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -32,7 +33,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from aidetector.adapters.embedding import processor_session
-from aidetector.adapters.individuals.crops import SIDE_MAX
+from aidetector.adapters.individuals.crops import shrunk
 from aidetector.configuration.individuals import ReaderConfig
 from aidetector.contract.individuals import ReadCrop, ReadRecord
 from aidetector.domain.models import BoundingBox, Pixels
@@ -138,23 +139,33 @@ class Reading:
         return min(self.sure, default=0.0)
 
 
+OCR_BATCH_MAX = 8
+
+
 class _Text:
     def __init__(self, path: str):
         self._session: Any = processor_session(path)
-        self._input = self._session.get_inputs()[0].name
+        model_input = self._session.get_inputs()[0]
+        self._input = model_input.name
+        batch_dim = model_input.shape[0]
+        self._dynamic_batch = not isinstance(batch_dim, int) or batch_dim != 1
+        self._lut = (
+            np.arange(256, dtype=np.float32) / np.float32(127.5) - np.float32(1.0)
+        ).astype(np.float32)
         characters = self._session.get_modelmeta().custom_metadata_map.get("character")
         if not characters:
             raise ValueError("The reader's metadata needs its characters")
         # Nothing, the model's characters, then a space.
         self._characters = ["", *characters.split("\n"), " "]
 
-    def read(self, shown: Pixels) -> tuple[str, tuple[float, ...]]:
-        """The characters of a word cut out at the model's height, and how
-        sure the model is of each."""
+    def _fill(self, target: NDArray[np.float32], shown: Pixels) -> None:
         width = shown.shape[1]
-        pixels = np.zeros((1, 3, HEIGHT, max(width, WIDTH_MIN)), np.float32)
-        pixels[0, :, :, :width] = shown.transpose(2, 0, 1) / 127.5 - 1
-        likely = self._session.run(None, {self._input: pixels})[0][0]
+        lut = self._lut
+        np.take(lut, shown[:, :, 0], out=target[0, :, :width])
+        np.take(lut, shown[:, :, 1], out=target[1, :, :width])
+        np.take(lut, shown[:, :, 2], out=target[2, :, :width])
+
+    def _decode(self, likely: NDArray[np.float32]) -> tuple[str, tuple[float, ...]]:
         best = likely.argmax(axis=1)
         new = best != 0
         new[1:] &= best[1:] != best[:-1]
@@ -162,6 +173,48 @@ class _Text:
             "".join(self._characters[character] for character in best[new]),
             tuple(float(value) for value in likely[new, best[new]]),
         )
+
+    def read(self, shown: Pixels) -> tuple[str, tuple[float, ...]]:
+        """The characters of a word cut out at the model's height, and how
+        sure the model is of each."""
+        pixels = np.zeros((1, 3, HEIGHT, max(shown.shape[1], WIDTH_MIN)), np.float32)
+        self._fill(pixels[0], shown)
+        likely = self._session.run(None, {self._input: pixels})[0][0]
+        return self._decode(likely)
+
+    def read_many(self, crops: Sequence[Pixels]) -> list[tuple[str, tuple[float, ...]]]:
+        """Batch words of similar padded widths into fewer ONNX calls when the
+        recognition model accepts a dynamic batch dimension."""
+        if len(crops) <= 1 or not self._dynamic_batch:
+            return [self.read(crop) for crop in crops]
+        order = sorted(
+            range(len(crops)), key=lambda i: max(crops[i].shape[1], WIDTH_MIN)
+        )
+        results: list[tuple[str, tuple[float, ...]] | None] = [None] * len(crops)
+        bucket: list[int] = []
+        bucket_min = 0
+
+        def flush() -> None:
+            if not bucket:
+                return
+            width = max(max(crops[i].shape[1], WIDTH_MIN) for i in bucket)
+            pixels = np.zeros((len(bucket), 3, HEIGHT, width), np.float32)
+            for row, idx in enumerate(bucket):
+                self._fill(pixels[row], crops[idx])
+            likely = self._session.run(None, {self._input: pixels})[0]
+            for row, idx in enumerate(bucket):
+                results[idx] = self._decode(likely[row])
+            bucket.clear()
+
+        for idx in order:
+            padded = max(crops[idx].shape[1], WIDTH_MIN)
+            if bucket and (len(bucket) >= OCR_BATCH_MAX or padded > 2 * bucket_min):
+                flush()
+            if not bucket:
+                bucket_min = padded
+            bucket.append(idx)
+        flush()
+        return [item for item in results if item is not None]
 
 
 class TextReader:
@@ -186,26 +239,44 @@ class TextReader:
         self._carrier = carrier
 
     def found(self, image: Pixels) -> list[Word]:
-        """The words in a BGR picture whose characters stand high enough to read."""
-        words = [word(corners) for corners in self._finder(image)]
-        return [found for found in words if found.height >= self.rules.height_min]
+        """The words in a BGR picture, also those too low to read."""
+        return [word(corners) for corners in self._finder(image)]
 
-    def read(self, image: Pixels, found: Word) -> Reading:
-        """What a word found in a BGR picture says."""
+    def readable(self, found: Word) -> bool:
+        """Whether a word's characters stand high enough to read."""
+        return found.height >= self.rules.height_min
+
+    def _crop(self, image: Pixels, found: Word) -> Pixels:
         shown = found.corners
         across, down = np.linalg.norm(shown[1:] - shown[0], axis=1)
         width = min(WIDTH_MAX, max(1, round(HEIGHT * float(across / down))))
         # The turn, stretch and shift that put the word's corners on the crop's.
         corners = np.column_stack([shown, np.ones(3)])
         placed = np.linalg.solve(corners, [(0, 0), (width, 0), (0, HEIGHT)]).T
-        crop = cv2.warpAffine(
+        return cv2.warpAffine(
             image,
             placed,
             (width, HEIGHT),
             flags=cv2.INTER_LINEAR,
             borderMode=cv2.BORDER_REPLICATE,
         )
+
+    def read(self, image: Pixels, found: Word) -> Reading:
+        """What a word found in a BGR picture says."""
+        crop = self._crop(image, found)
         return Reading(found.box, found.height, crop, *self._text.read(crop))
+
+    def read_many(self, image: Pixels, words: Sequence[Word]) -> list[Reading]:
+        """Read several words from one BGR picture, batching recognition."""
+        if not words:
+            return []
+        crops = [self._crop(image, found) for found in words]
+        return [
+            Reading(found.box, found.height, crop, *decoded)
+            for found, crop, decoded in zip(
+                words, crops, self._text.read_many(crops), strict=True
+            )
+        ]
 
     def name(self, reading: Reading) -> tuple[str, float] | None:
         """The name a reading gives and how sure the reader is of it, when it
@@ -299,20 +370,11 @@ class Readings:
         if self.name is None:
             return ReadRecord(crops=crops), pictures
         sure = self.sure[self.name]
-        scale = min(1.0, SIDE_MAX / max(sure.picture.shape[:2]))
-        picture = sure.picture
-        if scale < 1:
-            size = (
-                max(1, round(picture.shape[1] * scale)),
-                max(1, round(picture.shape[0] * scale)),
-            )
-            picture = cv2.resize(picture, size, interpolation=cv2.INTER_AREA)
         pictures |= {
-            f"read-{reader}-picture.jpg": picture,
+            f"read-{reader}-picture.jpg": sure.picture,
             f"read-{reader}-found.jpg": sure.reading.crop,
         }
-        x1, y1, x2, y2 = (round(value * scale) for value in sure.reading.box)
-        return ReadRecord(name=self.name, box=(x1, y1, x2, y2), crops=crops), pictures
+        return ReadRecord(name=self.name, box=sure.reading.box, crops=crops), pictures
 
 
 def enlarged(box: BoundingBox, factor: float) -> BoundingBox:
@@ -334,17 +396,98 @@ def shown_with(
     image: Pixels, box: BoundingBox, readings: Sequence[Reading]
 ) -> tuple[Pixels, list[Reading]]:
     """An individual's picture, cut from a camera's so that it holds its box
-    and what was read on it, and the readings with their place in it."""
+    and what was read on it, as large as it is kept, and the readings with
+    their place in it."""
     height, width = image.shape[:2]
     boxes = [(box.x1, box.y1, box.x2, box.y2), *(reading.box for reading in readings)]
     left = max(0, min(x1 for x1, *_ in boxes))
     top = max(0, min(y1 for _, y1, *_ in boxes))
     right = min(width, max(x2 for *_, x2, _ in boxes))
     bottom = min(height, max(y2 for *_, y2 in boxes))
-    return image[top:bottom, left:right].copy(), [
-        replace(reading, box=(x1 - left, y1 - top, x2 - left, y2 - top))
+    picture, scale = shrunk(image[top:bottom, left:right].copy())
+    return picture, [
+        replace(
+            reading,
+            box=(
+                round((x1 - left) * scale),
+                round((y1 - top) * scale),
+                round((x2 - left) * scale),
+                round((y2 - top) * scale),
+            ),
+        )
         for reading, (x1, y1, x2, y2) in zip(readings, boxes[1:], strict=True)
     ]
+
+
+type PreparedOutline = tuple[BoundingBox, NDArray[np.int32], int, int, int, int]
+
+
+def prepare_outlines(everyone: Sequence[BoundingBox]) -> list[PreparedOutline]:
+    """Pre-convert individuals' outlines and tight bounds once per picture."""
+    prepared: list[PreparedOutline] = []
+    for box in everyone:
+        outline = np.asarray(box.outline, np.int32).reshape(-1, 2)
+        if len(outline) < 3:
+            outline = np.array(
+                [
+                    (box.x1, box.y1),
+                    (box.x2, box.y1),
+                    (box.x2, box.y2),
+                    (box.x1, box.y2),
+                ],
+                np.int32,
+            )
+            min_x, min_y, max_x, max_y = box.x1, box.y1, box.x2, box.y2
+        else:
+            min_xy = outline.min(axis=0)
+            max_xy = outline.max(axis=0)
+            min_x, min_y = int(min_xy[0]), int(min_xy[1])
+            max_x, max_y = int(max_xy[0]), int(max_xy[1])
+        prepared.append((box, outline, min_x, min_y, max_x, max_y))
+    return prepared
+
+
+def _box_distance(px: float, py: float, x1: int, y1: int, x2: int, y2: int) -> float:
+    dx = x1 - px if px < x1 else (px - x2 if px > x2 else 0.0)
+    dy = y1 - py if py < y1 else (py - y2 if py > y2 else 0.0)
+    return math.hypot(dx, dy)
+
+
+def wearer_prepared(
+    found: Word, prepared: Sequence[PreparedOutline], reach: float
+) -> BoundingBox | None:
+    """Exact same result as `wearer`, using pre-converted outlines and tight
+    bounding-box lower-bound pruning to avoid distant pointPolygonTest calls."""
+    if not prepared:
+        return None
+    px, py = found.middle
+    limit = reach * found.height
+    candidates = [
+        (_box_distance(px, py, x1, y1, x2, y2), box, outline)
+        for box, outline, x1, y1, x2, y2 in prepared
+    ]
+    candidates.sort(key=lambda item: item[0])
+    if candidates[0][0] > limit:
+        return None
+    nearest: BoundingBox | None = None
+    least = following = float("inf")
+    for lower_bound, box, outline in candidates:
+        # Only strictly positive box distances bound outside >= lower_bound;
+        # inside the box (lower_bound == 0), outside can be negative.
+        if (
+            lower_bound > 0
+            and least <= limit
+            and (lower_bound >= following or lower_bound > least + limit)
+        ):
+            break
+        outside = -cv2.pointPolygonTest(outline, found.middle, measureDist=True)
+        if outside < least:
+            nearest, least, following = box, outside, least
+        else:
+            following = min(following, outside)
+    if least > limit or following - least <= limit:
+        return None
+    return nearest
 
 
 def wearer(
@@ -359,28 +502,4 @@ def wearer(
     neighbour may be either's. An individual's box is its outline when it has
     none; beside an outline a box says nothing, since the box of one that
     stands askew holds much that is not its own."""
-    nearest: BoundingBox | None = None
-    # How far outside the nearest and the next individual the word's middle
-    # is; below zero within one.
-    least = following = float("inf")
-    for box in everyone:
-        outline = np.asarray(box.outline, np.int32).reshape(-1, 2)
-        if len(outline) < 3:
-            outline = np.array(
-                [
-                    (box.x1, box.y1),
-                    (box.x2, box.y1),
-                    (box.x2, box.y2),
-                    (box.x1, box.y2),
-                ],
-                np.int32,
-            )
-        outside = -cv2.pointPolygonTest(outline, found.middle, measureDist=True)
-        if outside < least:
-            nearest, least, following = box, outside, least
-        else:
-            following = min(following, outside)
-    limit = reach * found.height
-    if least > limit or following - least <= limit:
-        return None
-    return nearest
+    return wearer_prepared(found, prepare_outlines(everyone), reach)

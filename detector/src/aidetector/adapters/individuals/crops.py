@@ -56,15 +56,28 @@ class Seen:
         return is_monochrome(self.picture)
 
 
+def _channel_diff_exceeds(picture: Pixels, limit: int) -> bool:
+    b, g, r = cv2.split(picture)
+    if cv2.minMaxLoc(cv2.absdiff(b, g))[1] > limit:
+        return True
+    return cv2.minMaxLoc(cv2.absdiff(g, r))[1] > limit
+
+
 def is_monochrome(picture: Pixels) -> bool:
     """Whether a BGR picture carries no colour, such as night infrared."""
     if picture.size == 0 or picture.ndim != 3:
         return True
-    b, g, r = cv2.split(picture)
-    return (
-        int(cv2.absdiff(b, g).max()) <= MONOCHROME_DIFF
-        and int(cv2.absdiff(g, r).max()) <= MONOCHROME_DIFF
-    )
+    # Coarse strided check rejects colour pictures in microseconds without
+    # splitting the full frame; SIMD cv2.absdiff confirms monochrome frames.
+    if picture.shape[0] >= 32 and picture.shape[1] >= 32:
+        sample = picture[::16, ::16]
+        b, g, r = sample[:, :, 0], sample[:, :, 1], sample[:, :, 2]
+        if (
+            int((np.maximum(b, g) - np.minimum(b, g)).max()) > MONOCHROME_DIFF
+            or int((np.maximum(g, r) - np.minimum(g, r)).max()) > MONOCHROME_DIFF
+        ):
+            return False
+    return not _channel_diff_exceeds(picture, MONOCHROME_DIFF)
 
 
 def to_gray(picture: Pixels) -> Pixels:
@@ -73,21 +86,42 @@ def to_gray(picture: Pixels) -> Pixels:
     return np.asarray(cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR), np.uint8)
 
 
+def _uint8_percentile(pixels: NDArray[np.uint8], percentile: float) -> float:
+    """Exact linear-interpolated percentile on uint8 values via a 256-bin histogram."""
+    count = pixels.size
+    counts = np.bincount(pixels.ravel(), minlength=256)
+    cumsum = np.cumsum(counts)
+    position = (percentile / 100.0) * (count - 1)
+    low = int(position)
+    high = min(low + 1, count - 1)
+    v_low = int(np.searchsorted(cumsum, low + 1))
+    if high == low:
+        return float(v_low)
+    v_high = int(np.searchsorted(cumsum, high + 1))
+    return v_low + (position - low) * (v_high - v_low)
+
+
 def ir_gain(picture: Pixels, mask: Pixels | None) -> Pixels:
     """Brighten a dark infrared picture by what is inside `mask`."""
     gray = cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
     pixels = gray if mask is None else gray[mask > 0]
     if pixels.size == 0:
         return picture
-    p95 = float(np.percentile(pixels, IR_PERCENTILE))
+    p95 = _uint8_percentile(pixels, IR_PERCENTILE)
     if p95 >= IR_DARK_MAX:
         return picture
     gain = min(IR_GAIN_MAX, IR_TARGET / max(p95, IR_FLOOR))
-    lifted = np.clip(gray.astype(np.float32) * gain, 0, 255).astype(np.uint8)
+    lut = np.clip(np.arange(256, dtype=np.float32) * gain, 0, 255).astype(np.uint8)
+    lifted = cv2.LUT(gray, lut)
     return np.asarray(cv2.cvtColor(lifted, cv2.COLOR_GRAY2BGR), np.uint8)
 
 
-def masked(picture: Pixels, outline: Sequence[Sequence[int]]) -> Pixels:
+def masked(
+    picture: Pixels,
+    outline: Sequence[Sequence[int]],
+    *,
+    infrared: bool | None = None,
+) -> Pixels:
     """What the model sees: everything outside the outline grey, so neighbours
     in the box do not count towards this individual, and one in infrared light
     not too dark."""
@@ -95,7 +129,7 @@ def masked(picture: Pixels, outline: Sequence[Sequence[int]]) -> Pixels:
     if outline:
         inside = np.zeros(picture.shape[:2], np.uint8)
         cv2.drawContours(inside, [np.asarray(outline, np.int32)], -1, 255, cv2.FILLED)
-    if is_monochrome(picture):
+    if is_monochrome(picture) if infrared is None else infrared:
         picture = ir_gain(picture, inside)
     if inside is None:
         return picture
@@ -124,35 +158,51 @@ def small(box: BoundingBox) -> bool:
     return min(box.x2 - box.x1, box.y2 - box.y1) < SIDE_MIN
 
 
-def under(box: BoundingBox, others: Sequence[BoundingBox]) -> float:
+def under(
+    box: BoundingBox,
+    others: Sequence[BoundingBox],
+    *,
+    limit: float | None = None,
+) -> float:
     """The share of the box that lies inside the others' outlines: what of
     the picture another fills. One without an outline counts with its box.
     Boxes lie over each other long before the individuals in them do."""
-    width = box.x2 - box.x1
-    height = box.y2 - box.y1
+    bx1, by1, bx2, by2 = box.x1, box.y1, box.x2, box.y2
+    width = bx2 - bx1
+    height = by2 - by1
     if width <= 0 or height <= 0:
         return 0.0
-    overlapping = [
-        other
-        for other in others
-        if other is not box
-        and other.x2 + 1 >= box.x1
-        and other.x1 - 1 < box.x2
-        and other.y2 + 1 >= box.y1
-        and other.y1 - 1 < box.y2
-    ]
+    overlapping: list[BoundingBox] = []
+    upper_bound = 0
+    for other in others:
+        if (
+            other is not box
+            and other.x2 + 1 >= bx1
+            and other.x1 - 1 < bx2
+            and other.y2 + 1 >= by1
+            and other.y1 - 1 < by2
+        ):
+            overlapping.append(other)
+            if limit is not None:
+                ix = min(bx2, other.x2 + 1) - max(bx1, other.x1 - 1)
+                iy = min(by2, other.y2 + 1) - max(by1, other.y1 - 1)
+                if ix > 0 and iy > 0:
+                    upper_bound += ix * iy
     if not overlapping:
         return 0.0
+    total = width * height
+    if limit is not None and upper_bound <= limit * total:
+        return upper_bound / total
     filled = np.zeros((height, width), np.uint8)
     for other in overlapping:
         if other.outline:
-            points = np.asarray(other.outline, np.int32) - (box.x1, box.y1)
+            points = np.asarray(other.outline, np.int32) - (bx1, by1)
             cv2.drawContours(filled, [points], -1, 1, cv2.FILLED)
         else:
             cv2.rectangle(
                 filled,
-                (other.x1 - box.x1, other.y1 - box.y1),
-                (other.x2 - box.x1, other.y2 - box.y1),
+                (other.x1 - bx1, other.y1 - by1),
+                (other.x2 - bx1, other.y2 - by1),
                 1,
                 cv2.FILLED,
             )
@@ -182,9 +232,19 @@ def hidden(
     share = area(box) / (width * height)
     if share < (rules.edge_area_min if touched else rules.area_min) or small(box):
         return "too small"
-    if under(box, observation.boxes) > rules.covered_max:
+    if under(box, observation.boxes, limit=rules.covered_max) > rules.covered_max:
         return "partly under another"
     return None
+
+
+def shrunk(picture: Pixels) -> tuple[Pixels, float]:
+    """A picture no larger than those that are kept, and its scale."""
+    height, width = picture.shape[:2]
+    scale = min(1.0, SIDE_MAX / max(height, width))
+    if scale < 1:
+        size = max(1, round(width * scale)), max(1, round(height * scale))
+        picture = cv2.resize(picture, size, interpolation=cv2.INTER_AREA)
+    return picture, scale
 
 
 def cut(observation: Observation, box: BoundingBox) -> Seen:
@@ -194,13 +254,7 @@ def cut(observation: Observation, box: BoundingBox) -> Seen:
     height, width = image.shape[:2]
     top, left = max(0, box.y1), max(0, box.x1)
     crop = image[top : min(height, box.y2), left : min(width, box.x2)].copy()
-    scale = min(1.0, SIDE_MAX / max(crop.shape[:2]))
-    if scale < 1:
-        size = (
-            max(1, round(crop.shape[1] * scale)),
-            max(1, round(crop.shape[0] * scale)),
-        )
-        crop = cv2.resize(crop, size, interpolation=cv2.INTER_AREA)
+    crop, scale = shrunk(crop)
     if not box.outline:
         return Seen(observation.date, crop, (), area(box))
     points = np.rint((np.asarray(box.outline) - (left, top)) * scale).astype(np.int32)

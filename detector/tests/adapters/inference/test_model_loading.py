@@ -67,10 +67,19 @@ def test_core_ml_model_is_loaded_instead_of_the_checkpoint(
         return models.folder / "model.mlpackage"
 
     monkeypatch.setattr("aidetector.adapters.inference.loading.to_core_ml", to_core_ml)
+    monkeypatch.setattr(
+        "aidetector.adapters.inference.loading.checkpoint_names",
+        lambda path, task, models: {0: "cow"},
+    )
     runtime = Runtime("core-ml", True, 20, prepared)
     cameras = ("camera-1", "camera-2")
     with open_detector(YoloConfig(model="weights.pt"), cameras, runtime) as detector:
-        assert converted == [("weights.pt", (640, 640))]
+        # No throwaway square package is compiled or loaded before the first frame.
+        assert converted == []
+        assert model_sdk.created == []
+        assert detector.labels == frozenset({"cow"})
+        detector.model.by_shape([np.zeros((720, 1280, 3), dtype=np.uint8)])
+        assert converted == [("weights.pt", (384, 640))]
         assert model_sdk.created == [str(prepared.folder / "model.mlpackage")]
         # The model itself is half precision; the SDK picks Core ML's processors.
         assert opened(detector).predictor.args.device is None
@@ -99,15 +108,18 @@ def test_real_checkpoint_runs_on_core_ml_on_a_mac(tmp_path, tracking, prepared):
         open_detector(settings, ("0",), runtime) as detector,
     ):
         assert runtime.checkpoints == "core-ml"
-        predictor = opened(detector).predictor
-        assert predictor.model.format == "coreml"
+        assert detector.model.models == {}
         frame = Frame(datetime(2026, 1, 1), np.zeros((64, 64, 3), dtype=np.uint8))
         [observation] = detector.detect({"0": (frame,)})["0"]
-        assert opened(detector).predictor is predictor
+        predictor = opened(detector).predictor
+        assert predictor.model.format == "coreml"
         assert observation.date == frame.date
         assert observation.image is frame.image
-        assert [path.name for path in prepared.folder.glob("*/*")] == [
-            "model.mlpackage"
+        detector.detect({"0": (frame,)})
+        assert opened(detector).predictor is predictor
+        assert sorted(path.name for path in prepared.folder.glob("*/*")) == [
+            "model.mlpackage",
+            "names.json",
         ]
     assert opened(detector).predictor is None
 
@@ -127,14 +139,13 @@ def test_real_checkpoint_switches_to_rectangular_core_ml_for_widescreen_frames(
         inference_runtime(onnx, models, "default", prepared) as runtime,
         open_detector(settings, ("0",), runtime) as detector,
     ):
-        square_model = opened(detector)
-        assert square_model.predictor.model.imgsz == [128, 128]
+        assert detector.model.models == {}
         [observation] = detector.detect({"0": (wide_frame,)})["0"]
         assert observation.date == wide_frame.date
-        assert opened(detector) is not square_model
-        assert square_model.predictor is None
         assert opened(detector).predictor.model.format == "coreml"
         assert opened(detector).predictor.model.imgsz == [96, 128]
+        # Only the widescreen package was compiled; no throwaway square package.
+        assert len(list(prepared.folder.glob("*/model.mlpackage"))) == 1
     assert opened(detector).predictor is None
 
 

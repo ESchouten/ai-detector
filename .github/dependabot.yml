@@ -14,26 +14,17 @@ multi-ecosystem-groups:
       timezone: Europe/Amsterdam
 
 updates:
-  - package-ecosystem: npm
-    directory: /web
+  # The app's Kotlin, Compose and Ktor libraries and Gradle's plugins.
+  - package-ecosystem: gradle
+    directory: /app
     patterns: ["*"]
     multi-ecosystem-group: weekly
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # Follows the Bun version in distribution/toolchain.json.
-      - dependency-name: "@types/bun"
 
   - package-ecosystem: pip
     directory: /distribution
-    patterns: ["*"]
-    multi-ecosystem-group: weekly
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
-
-  - package-ecosystem: nuget
-    directory: /distribution/windows
     patterns: ["*"]
     multi-ecosystem-group: weekly
     ignore:

@@ -1,55 +1,55 @@
 # Application installers and updates
 
-One application release contains the browser application, the native detector and FFmpeg. People open **AI Detector** and set it up in their browser.
+One download holds the whole application: the desktop app with the Java runtime it needs, the frozen detector, which is also its server, the app for browsers, and FFmpeg. People open **AI Detector** and set it up in its window.
 
 ## Installation and data
 
-The [user guide](../README.md#install) lists the supported systems and the download for each. What each installer sets up:
+The [user guide](../README.md#install) lists the supported systems and the download for each. What each one sets up:
 
-- **macOS**: a menu-bar menu with Open dashboard, Open at login, Check for Updates and Quit.
-- **Windows**: the program for the current user, in `%LOCALAPPDATA%\AIDetector\current`, and a tray menu with the same entries.
-- **Ubuntu**: the program under `/opt/ai-detector`, with an Applications and a login entry.
+- **macOS**: `AI Detector.app`, dragged from the disk image to Applications.
+- **Windows**: the program for the current user, in `%LOCALAPPDATA%\AIDetector\current`, with shortcuts on the desktop and in the Start menu.
+- **Ubuntu**: a package with the program under `/opt/ai-detector`, an entry among the applications and one that opens it at sign-in. It also adds our apt index to the system, for updates.
 
-Login startup runs after login, under that user's account. It is not a service that monitors before anyone signs in.
+The app opens at sign-in, under that user's account, with its window hidden: by a LaunchAgent on macOS, the registry's Run key on Windows, and on Ubuntu an entry in `~/.config/autostart` that goes before the package's own in `/etc/xdg/autostart`. **Settings → This computer** turns it off. It is not a service that watches before anyone signs in. Where a desktop shows no icon beside the clock, as GNOME without an extension, the app goes on without one, and opening it again shows its window.
 
-Releases are not notarized by Apple or signed with a Windows publisher certificate, so macOS may ask for approval in Privacy & Security and Windows may show SmartScreen or block the installer under Smart App Control. The first download must therefore come from the official repository. Updates after that are verified against a key built into the installed copy; see [how updates are trusted](#how-updates-are-trusted).
+Releases are not notarized by Apple or signed with a Windows publisher certificate, so macOS may ask for approval in Privacy & Security, and Windows may show SmartScreen or block the installer under Smart App Control. The first download must therefore come from the official repository. Updates after that are checked with a key that is built into the installed copy; see [how updates are trusted](#how-updates-are-trusted).
 
-Settings, models and recordings live in the [data folder](../README.md#good-to-know), outside the installed program, and updates and uninstallers leave them alone. On Linux that folder follows `$XDG_DATA_HOME`, and `AIDETECTOR_DATA_DIR` selects another folder on every system.
+Settings, models and recordings are in the [data folder](../README.md#good-to-know), outside the installed program, and updates and uninstallers leave them alone. On Linux that folder follows `$XDG_DATA_HOME`, and `AIDETECTOR_DATA_DIR` selects another folder on every system.
 
 ## Updates
 
-[Sparkle](https://sparkle-project.org/documentation/) updates the Mac application and [Velopack](https://docs.velopack.io/integrating/overview) installs and updates the Windows one. Their versions are pinned in `macos/build-launcher.sh`, `windows/dotnet-tools.json`, `windows/Directory.Packages.props` and the lockfiles.
+[Velopack](https://docs.velopack.io/integrating/overview) installs and updates the app on Windows and the Mac. Its `vpk` tool is pinned in `dotnet-tools.json`, and the .NET SDK it runs on in `toolchain.json`.
 
-The native menu checks daily and on request, downloads after confirmation while monitoring keeps running, and then offers a restart. Nothing is installed or restarted silently. **Include preview updates** considers the newest build of either channel; it starts on for preview installations and off for official ones. Turning it off on Windows can install an older official release; the Mac keeps its preview until a newer official build exists, because Sparkle does not downgrade.
+One list per system, `releases.win.json` and `releases.osx.json` of the fixed GitHub release **app-update-channels**, offers the newest official release and the newest preview. The app reads it a minute after it starts and then every twelve hours, and says once in a notification when there is a newer version. That is installed under **Settings → This computer**, never silently: the app downloads the whole package, checks its size and SHA-256 by the signed list, stops the server, which lets the detector finish, and hands the package to Velopack's updater, which puts it in place and starts the new version. When a download or a check fails, the running version stays as it is. **Previews too** also offers previews; it starts on for an installed preview and off for an official release. Turned off, a computer on a preview waits for the next official release: an update never goes back.
 
-Before an update is applied the launcher asks the web process to stop and waits for it to drain the detector and exit successfully. A detector that fails to drain cancels the update restart rather than being cut off. A failed download leaves the running version in place.
+Packages are always whole. Velopack makes no deltas here, so what is installed is exactly what the signed list vouches for.
 
-Mac updates can be binary deltas against the previous releases, with a full download as fallback. Windows always downloads the full package: rebuilding a package from a delta re-compresses it, and the result would not match the size and hash that the signed feed vouches for.
+Ubuntu updates the package with the system's other software, from the signed apt index on the latest official release. The app quits before its files are replaced, and opens again for whoever had it open. A preview there is replaced by the next official release.
+
+### From version 1.0
+
+- **Windows**: 1.0 reads the same `releases.win.json`, signed the same way, and installs the new version as its next update.
+- **Mac**: 1.0 updates with Sparkle, so every Mac release also adds its disk image to `appcast.xml`, signed with the same key. Sparkle requires that the app in it carries that key (`SUPublicEDKey`) and the build version (`CFBundleVersion`). The new app then updates with Velopack.
 
 ## How updates are trusted
 
-Both platforms use one Ed25519 key pair. The public key is built into every installed application.
+One Ed25519 key pair vouches for updates on both systems. Every installed app has the public key in `release.json`, among its resources.
 
-- **Mac**: Sparkle verifies the signed feed and each archive before extracting it. Payloads carry ad-hoc code signatures, which satisfy local integrity checks without naming a publisher.
-- **Windows**: `release_signatures.py` signs the exact bytes of the Velopack feed, prefixed with `AI Detector Windows updates v1\n`. The published `releases.win.json` is an envelope holding that payload and its signature together, so they cannot be published out of step. In the launcher, `SignedFeed` verifies the signature before the release list is parsed, and `VerifiedUpdateManager` checks every cached package against the signed SHA-256 hashes, again immediately before shutting monitoring down.
+`release_signatures.py` signs the exact bytes of a list, with `AI Detector Windows updates v1\n` or `AI Detector macOS updates v1\n` before them, so that a list for one system is none for the other. What is published is an envelope with the list and its signature, which therefore cannot get out of step. The app checks the signature before it reads the list, and the package before it is put in place. The Python and the Kotlin side both check the same [example](fixtures/signed-update.json). Programs for the Mac carry ad-hoc code signatures, which seal them without naming a publisher.
 
-An unsigned feed, a wrong key or a changed package is refused; there is no unsigned fallback. This stops anyone without the private key from introducing an update. It does not stop a host from hiding updates or replaying an older signed feed, and it does not replace the operating system's publisher trust. Whoever controls the signing key or the release workflow controls updates.
+An unsigned list, another key or a changed package is refused. This stops anyone without the private key from bringing in an update. It does not stop a host from hiding updates or showing an older signed list, and it does not replace the operating system's trust in a publisher. Whoever controls the signing key or the release workflow controls updates.
 
-## Launchers
+## The desktop program
 
-The native launchers own the menu, login startup and updates. Everything about cameras and detection stays in the web application.
+The app is the program people open; [the app's architecture](../app/ARCHITECTURE.md) describes how it starts and watches the server, keeps one copy running, opens at sign-in and keeps the computer awake. `--background` starts it with its window hidden, and `--quit` asks a running copy to stop watching and quit. The frozen detector lies among the app's resources, just as PyInstaller made it: Gradle would lose the links and permissions in it, so `build.py` puts it there afterwards.
 
-- `web/desktop/runtime.ts` binds the dashboard port before SvelteKit starts. A second launch proves with a nonce-based HMAC exchange that the port belongs to AI Detector, then opens its dashboard; it cannot start a second detector. `--background` suppresses opening the browser and `--quit` requests an authenticated shutdown and waits for it.
-- Both launchers restart a web process that exits unexpectedly, after 2, 4, 8, 16 and then 30 seconds, without a limit; ten minutes of running resets the delay. Quit and update shutdown cancel that. This is recovery from an exit, not a watchdog for a hung process.
-- Losing the native menu leaves the web process and monitoring running. Opening the application again attaches a new menu to the running instance.
-- The web process reports a fatal problem as one bounded `AI_DETECTOR_ERROR ` line on stderr, which the launcher shows once.
-- The web process says `AI_DETECTOR_MONITORING on` or `off` on stderr, ten seconds after it starts and within ten seconds of monitoring being switched on or off. While it is on, the launcher asks the system not to go to sleep by itself: an activity with `idleSystemSleepDisabled` on a Mac, `SetThreadExecutionState` on Windows. The request stays while the web process restarts and ends with the launcher. A menu attached to an already running instance cannot hear that server, so it holds the request for as long as it is attached. A closed lid still puts a laptop to sleep, and a Windows laptop with Modern Standby honours the request for five minutes on battery. The Linux package has no launcher and leaves sleep to the system's own settings.
-- `windows/launcher` is a small .NET Framework 4.8 program, using the runtime that supported Windows versions already include.
-- The Mac bundle embeds PyInstaller's `aidetector.app` under `Contents/Helpers/Detector.app` and links to it, so no unsigned Python files sit in `Contents/MacOS`.
+## Port 80 on Linux
+
+The server takes port 80 when it may, else 8070 or the next free one up to 8079, which stays clear of 8099 and 8080, where Agrigate can be. On Ubuntu a program needs root or a file capability for port 80, and a file capability would make Linux ignore the relative library paths the frozen detector loads its libraries by, so the Ubuntu package grants none: there it uses 8070. Version 1.0 granted the capability to its web server, which was another program.
 
 ## Windows NVIDIA runtime
 
-The Windows installer carries no GPU binaries. When automatic inference finds an NVIDIA device with compute capability 7.5 or newer, the web application's process manager downloads a CUDA environment into the data folder and runs the same detector source in it. That environment uses CUDA 13.2, which needs driver branch 580 or newer. With an older driver starting stops with a request to update it, and does not fall back to Windows ML: every supported card has a newer driver. An explicit ONNX provider and a configuration without a YOLO model bypass the download; a computer without such a device uses the bundled Windows ML build.
+The Windows installer carries no GPU binaries. When automatic inference finds an NVIDIA device with compute capability 7.5 or newer, the server downloads a CUDA environment into the data folder and runs the same detector source in it. That environment uses CUDA 13.2, which needs driver branch 580 or newer. With an older driver starting stops with a request to update it, and does not fall back to Windows ML: every supported card has a newer driver. An explicit ONNX provider and a configuration without a YOLO model bypass the download; a computer without such a device uses the bundled Windows ML build.
 
 - The build stages `detector/nvidia-runtime/`: the detector source, an entry script, uv, a `runtime.json` naming the Python version, and two locks exported from the detector's lockfile: `pylock.cuda.toml` from the `nvidia` extra and `pylock.tensorrt.toml` from the optional TensorRT group. Every package is pinned by URL and SHA-256.
 - uv installs Python and the packages under `runtimes/nvidia/<hash>/`, with its cache in `cache/uv/`. The hash covers the Python version and the lock, not the application version, so an application update reuses the environment and runs its own newer detector source in it. An update with other packages gets an environment of its own; once that is ready, the earlier one is removed, and from the cache the packages only it used.
@@ -60,62 +60,48 @@ The Windows installer carries no GPU binaries. When automatic inference finds an
 
 ## Code map
 
-| Change | Owner |
+| What | Where |
 | --- | --- |
-| Port ownership, parent pipe, browser launch, graceful shutdown | `web/desktop/runtime.ts`, `host.ts`, `instance.ts`, `browser.ts` |
-| Data-folder rules | `web/desktop/paths.ts`, also used by the server |
-| Network discovery (`aidetector.local`) | `web/desktop/network.ts` |
-| Native menus and process ownership | `macos/Launcher.swift`, `macos/DesktopProcess.swift`, `windows/launcher/` |
-| Verified Windows updates | `windows/launcher/Updates/` |
-| Build stages | `build.py`; CI calls the same commands |
-| Payload layout per platform | `package.py` |
-| Installers | `installers.py` |
-| Update feeds, deltas and signatures | `updates.py`, `update_channels.py`, `release_signatures.py`, `sign_macos.py` |
+| The build: freezing the detector, the app around it | `build.py` |
+| The downloads: Velopack for Windows and the Mac, the disk image, the Ubuntu package | `installers.py`, `macos/`, `linux/` (the package's own files, as they are in it) |
+| The lists of updates and their signatures | `updates.py`, `release_signatures.py`, `macos/sparkle.sh` |
+| What a tag is released as | `release_config.py` |
+| Trying a build | `smoke.py` |
+| The Windows NVIDIA runtime | `nvidia_runtime.py`, `nvidia/` |
 | Reusing a frozen detector in CI | `tested_detector.py` |
-| Public test data | `fixtures/` |
+| Public test keys, and stand-ins for other programs | `fixtures/` |
 
 ## Local builds and tests
 
-Install uv, Node, pnpm and Bun. Python is pinned in [`detector/.python-version`](../detector/.python-version), other tools in `toolchain.json`, and pnpm in `web/package.json`. Windows launcher builds need the listed .NET SDK; Linux installer builds need `desktop-file-validate` and `dpkg-deb`.
+Install uv and a JDK 21 (on a Mac not Homebrew's, which Compose refuses to package). Python is pinned in [`detector/.python-version`](../detector/.python-version). For Windows and the Mac also install the .NET SDK in `toolchain.json`, and Velopack's tool with `dotnet tool restore --tool-manifest distribution/dotnet-tools.json`.
 
-One command builds a complete preview for the computer it runs on, checks setup, detection and graceful shutdown, and creates the installer:
+One command builds the download for the computer it runs on, in `application-dist/`:
 
 ```sh
-uv run --project detector --extra default --with-requirements distribution/requirements.txt python distribution/build.py all
+uv run --project detector --extra default --extra server --with-requirements distribution/requirements.txt python distribution/build.py all
 ```
 
-It checks the host, the tools and the output folder before compiling. Previews have version `0.0.0` and updates disabled, and the command never installs the result. Use `--output` for another empty folder and `--detector PATH` to reuse an already frozen detector. Run one build at a time per checkout.
+On Windows, take `--extra windowsml` instead of `--extra default`. Freezing the detector takes most of the time: `--detector PATH` takes one that was frozen before, from `detector/dist/`. The version is `0.0.0` and it looks for no updates. `python distribution/build.py all --help` lists what CI adds for a release. Build one at a time per checkout.
 
-CI runs the stages separately: `build.py detector`, `web` and `launcher --output DIRECTORY`. `--version` is the numeric application version, `--ref` the Git reference the programs report, and `--channel preview` makes a test build that keeps the presets it was built with. `build.py stamp-detector FOLDER --ref REF` writes a new reference into an already frozen detector, which CI uses to skip freezing when the detector's sources did not change.
+Nothing is installed by this. Once it is, or straight from the folder that Gradle made, this tries it with a data folder of its own: the app is served, a picture becomes an event, and all of it stops.
 
-Install one inference extra at a time: `default`, `nvidia` or `windowsml`. On Linux, `default` takes Torch from PyTorch's CPU index, which keeps several gigabytes of unused CUDA libraries out of the installer. Linux packages are compressed with Zstandard level 9 and Mac deltas with LZFSE: both give a slightly larger download for a much shorter build.
+```sh
+python distribution/smoke.py "/opt/ai-detector/bin/AI Detector" --background
+```
+
+Install one inference extra at a time: `default`, `nvidia` or `windowsml`, always with `server`. On Linux, `default` takes Torch from PyTorch's CPU index, which keeps several gigabytes of unused CUDA libraries out of the download.
 
 Fast checks:
 
 ```sh
-uv run --project detector --extra default --with-requirements distribution/requirements.txt python -m unittest discover -s distribution -p 'test_*.py'
-pnpm --dir web quality
-bun test ./web/desktop/host.test.ts
+uv run --project detector --extra default --extra server --with-requirements distribution/requirements.txt python -m unittest discover -s distribution -p 'test_*.py'
 ```
 
-Windows launcher checks; the last two, the portable update tests, also run on macOS and Linux:
+They use temporary folders and public test keys, and install nothing. Some need more and are skipped without it: the Ubuntu package `dpkg-deb` and `desktop-file-validate`, the Windows package the .NET SDK, and the NVIDIA installation Windows with `NVIDIA_RUNTIME_BUNDLE` set to a staged runtime. On a Mac with `SPARKLE_SDK` set to Sparkle's tools (`macos/sparkle.sh DIR`), those make the list for version 1.0 instead of a stand-in.
 
-```sh
-dotnet tool restore --tool-manifest distribution/windows/dotnet-tools.json
-dotnet restore distribution/windows/launcher-tests/Launcher.Tests.csproj --locked-mode
-dotnet build distribution/windows/launcher/Launcher.csproj --no-restore --configuration Release --warnaserror
-dotnet test distribution/windows/launcher-tests/Launcher.Tests.csproj --no-restore --configuration Release
-dotnet restore distribution/windows/update-tests/Update.Tests.csproj --locked-mode
-dotnet test distribution/windows/update-tests/Update.Tests.csproj --no-restore --configuration Release
-```
+What no check here establishes: an update from 1.0 or between two new versions on Windows and the Mac, opening at sign-in, and detection on real hardware.
 
-After changing NuGet dependencies, regenerate the lockfiles with `dotnet restore … --force-evaluate`.
-
-Some tests need a built artifact and are skipped without it: set `SPARKLE_SDK` to the extracted SDK for the Mac delta round trip, `WINDOWS_LAUNCHER` to the compiled launcher folder for the Velopack package test, and `DESKTOP_WEB_EXECUTABLE` to the built web executable for the shutdown and occupied-port tests. They use temporary data and public test keys and never install anything.
-
-What no test here establishes: installing a downloaded application on a clean machine, the update and relaunch dialogs, login startup, and inference on real hardware.
-
-Regenerate the artwork with `swift distribution/macos/render-artwork.swift` and `python distribution/windows/render-artwork.py`. The first also renders the home screen icons in `web/static/`, from the web application's favicon and `macos/home-screen-icon.svg`.
+Regenerate the artwork with `swift app/composeApp/icons/render-artwork.swift` and `python app/composeApp/icons/render-ico.py`. The first renders the Mac icon, the disk image's background and the icons of the browser, Android and iPhone apps from the SVGs beside it.
 
 ## GitHub Actions previews
 
@@ -126,7 +112,7 @@ git tag test-2026-09-25-1
 git push origin test-2026-09-25-1
 ```
 
-GitHub runs **Application download** from that commit. When every platform passes, the installers are on the resulting **prerelease**: a Windows ZIP holding the setup EXE, a Mac DMG and a Linux DEB. The `.nupkg` and `.delta` files beside them are for automatic updates. The container image is published under the tag's name, and as the branch whose newest commit was tagged, such as `rework-stars`. The run can also be started by hand for a branch, which publishes to the same preview channel and that branch's image.
+GitHub runs **Application download** from that commit. When every platform passes, the installers are on the resulting **prerelease**: a Windows ZIP holding the setup EXE, a Mac DMG and a Linux DEB. The `.nupkg` files beside them are for automatic updates. The container image is published under the tag's name, and as the branch whose newest commit was tagged, such as `rework-stars`. The run can also be started by hand for a branch, which publishes to the same preview channel and that branch's image.
 
 Previews show version `0.0.N`, where `N` is the workflow's run number. Every release also has an internal build version `N.0.0` that orders builds across both channels, so a preview can follow an official release with a higher display version. Keep the workflow's file name and its run-number sequence.
 
@@ -140,57 +126,51 @@ Prefer a pushed tag when the branch changes workflow files. Creating the release
 
 Push an increasing `vX.Y.Z` tag. A version with a build suffix is rejected.
 
-A version with a prerelease suffix, such as `v1.0.0-rc.0`, is a release candidate. It is published on the preview channel under that name, which the release page and the application's sidebar show. Windows, macOS and Linux show its preview version `0.0.N`, by which updaters order it among the previews, so test builds pushed after it still reach its installations. Its installations receive the official release as any preview installation does. Like any preview it keeps the presets it was built with. Its container image is published as `1.0.0-rc.0`, never as `latest`.
+A version with a prerelease suffix, such as `v1.0.0-rc.0`, is a release candidate. It is published on the preview channel under that name, which the release page and the app's settings show. Windows, macOS and Linux show its preview version `0.0.N`, by which updaters order it among the previews, so test builds pushed after it still reach its installations. Its installations receive the official release as any preview installation does. Like any preview it keeps the presets it was built with. Its container image is published as `1.0.0-rc.0`, never as `latest`.
 
-The workflow reads the signed history of the channel, builds the Mac deltas and the Windows packages, and combines both channels into one newly signed feed. When every platform has succeeded it publishes the versioned release and promotes the feeds to the fixed **app-update-channels** release, which the launchers read; **app-updates** and **app-preview-updates** hold each channel's own history, from which the Mac deltas and the combined feed are built. Release runs are serialized because both channels write the same feeds. Never edit or delete a published version: installed applications and retained deltas refer to it.
+The workflow builds, installs and tries every download. The new release takes the place of the one before it in the signed list of its system, where the other channel's newest stays. When every system has succeeded, the release is published with its downloads, and after that the lists are, which installed apps read from the fixed release **app-update-channels**. Runs wait for each other, because every release changes the same lists. Never edit or delete a published version: the lists refer to its packages.
 
 Two entries under **Settings → Secrets and variables → Actions** are required:
 
-- variable `SPARKLE_PUBLIC_KEY`: the base64 public Ed25519 key built into both launchers;
+- variable `SPARKLE_PUBLIC_KEY`: the base64 public Ed25519 key built into every installed app;
 - secret `SPARKLE_PRIVATE_KEY`: the 32-byte seed, base64-encoded, as exported by Sparkle's `generate_keys -x`.
 
 The production key is backed up in the maintainer's macOS login Keychain under account `io.github.eschouten.ai-detector`; `generate_keys --account io.github.eschouten.ai-detector -p` prints its public half. GitHub Secrets cannot be read back, so that Keychain entry is the backup. Never replace one half without the other: installed applications trust the public key they were built with. The public test keys in `fixtures/` must never sign a release.
 
-Before the first real pair of versions, try a signed update on a Mac and on Windows: leave monitoring running during the download, defer the restart, apply it, and confirm that monitoring resumes with the same settings, recordings and login preference. Also try an update that skips a version and one whose download was interrupted.
+Before the first release of the new app, try on a Mac and on Windows: an update from 1.0, and one between two new versions, while it watches; confirm that it goes on watching afterwards with the same settings, recordings and sign-in preference. Also try an update whose download was interrupted.
 
 ## CI workflows
 
 | Workflow | Runs on | Does |
 | --- | --- | --- |
-| [Application download](../.github/workflows/application.yml) | `v*`, `test-*`, manual | Checks all three systems, builds and tests the native applications, then publishes signed official or preview updates and the container image. |
-| [Detector Tests](../.github/workflows/detector-tests.yml) | Relevant pull requests and pushes to `main`, manual, and every application build | Lint, formatting and types; tests on three systems, with branch coverage on Linux; schemas and the wheel. |
-| [Web and setup tests](../.github/workflows/web-tests.yml) | The same | Unit tests on three systems; static checks, the production server and the Compose check on Linux. |
-| [Desktop distribution tests](../.github/workflows/distribution-tests.yml) | Relevant pull requests and pushes to `main`, manual | Native launchers, the compiled web process, installers and update packages. |
-| [Container image](../.github/workflows/container-tests.yml) | Pull requests and pushes to `main` that change the `Dockerfile`, its ignore file or the dependency files it installs from, manual | Builds the image for amd64 and arm64 without publishing it and runs the container smoke check. |
-| [End-to-end test](../.github/workflows/e2e-tests.yml) | Every pull request and push to `main`, manual | Sets up Cow Catcher in the browser, with a camera that plays the example clip, and receives its alerts. |
-| [Workflow syntax](../.github/workflows/workflow-tests.yml) | Every application build and distribution test run | Lints workflow files and their embedded scripts. |
+| [Application download](../.github/workflows/application.yml) | `v*`, `test-*`, manual | Runs the checks below, builds each download around a tested detector, installs it and tries it, then publishes the signed release and the container image. |
+| [Detector Tests](../.github/workflows/detector-tests.yml) | Relevant pull requests and pushes to `main`, manual, and every application build | Lint, formatting and types; tests, with branch coverage on Linux; schemas and the wheel. |
+| [App tests](../.github/workflows/app-tests.yml) | The same | The app's tests; the browser, Android and iPhone builds on Linux. |
+| [Desktop distribution tests](../.github/workflows/distribution-tests.yml) | The same | The build, the downloads, the lists of updates and their signatures. |
+| [Container image](../.github/workflows/container-tests.yml) | Pull requests and pushes to `main` that change the `Dockerfile`, its ignore file or the dependency files it installs from, manual | Builds the image for amd64 and arm64 without publishing it, and tries it. |
+| [End-to-end test](../.github/workflows/e2e-tests.yml) | Every pull request and push to `main`, manual | Sets up Cow Catcher over the app's API with the real server and detector, a camera that plays the example clip, and Telegram answered on the runner, until both recipients get the mounting. |
+| [Workflow syntax](../.github/workflows/workflow-tests.yml) | Every distribution test run, also in an application build | Lints workflow files and the scripts in them. |
 
-An application build runs the detector and web checks for the exact commit it releases. After the release configuration, these start together: native compilation per system, those checks, and a real installation of the Windows NVIDIA runtime. Each installer waits only for its own system's binaries, and the desktop tests for those binaries run beside packaging. Publication needs every installer, test and check to succeed. Runs are serialized across official and preview releases because both write the same update feeds.
+An application build runs the detector, app and distribution checks for the exact commit it releases. These start together: freezing the detector for each system, the checks, and a real installation of the Windows NVIDIA runtime. The download of a system waits only for its own detector. The release waits for all of it.
 
-Freezing the detector is the slowest step, and its result depends only on the detector's sources, its locked dependencies and the build scripts. A preview build therefore first looks for an earlier application build of this repository that froze and smoke-tested the same inputs, takes that build's binaries, and writes its own reference into `aidetector/version.py`, which the freeze keeps as a plain file for this purpose. If none is found, or anything on that path fails, it freezes and smoke-tests as usual. Official `v*` releases always freeze afresh. Editing `application.yml`, `build.py` or the PyInstaller hooks changes those inputs, so the next build freezes again. `tested_detector.py` accepts an earlier build only from this repository's own tag or manual runs, never from a pull request.
+Freezing the detector is the slowest step, and its result depends only on the detector's sources and presets, its locked dependencies and the build scripts. A preview therefore first looks for an earlier application build of this repository that froze and tried the same, takes that build's detector, and writes its own reference into `aidetector/version.py`, which stays a plain file in the frozen detector for this. If there is none, or anything on that path fails, it freezes and tries one as usual. Official `v*` releases always freeze afresh. `tested_detector.py` accepts an earlier build only from this repository's own tag or manual runs, never from a pull request.
 
 Artifacts of a run:
 
-- `native-build-PLATFORM`: the tested binaries, including the launcher, as a tar to keep executable permissions and macOS symlinks, kept seven days so a packaging retry can reuse them. A small `detector-PLATFORM-HASH` marker beside it names the detector inputs it contains.
-- `AI-Detector-PLATFORM`: one installer each, a Mac `.dmg`, a Windows setup `.exe` or a Linux `.deb`.
-- `update-files-PLATFORM` (Mac and Windows): update packages, deltas and signed feeds for the publishing job.
+- `native-build-PLATFORM`: the tested detector, as a tar to keep permissions and links, for seven days, so that packaging can be tried again. A small `detector-PLATFORM-HASH` beside it says from what it was made.
+- `AI-Detector-PLATFORM`: the download, and for Windows and the Mac the package by which installed apps update.
+- `update-feeds-PLATFORM`: for Windows and the Mac, the signed lists with this release in them.
 
-Every build also builds `ghcr.io/eschouten/ai-detector` for amd64 and arm64 on native runners, and publishes it only after both architectures pass the container smoke check and the detector, web and workflow checks succeed: an official release as `X.Y.Z` and `latest`, a release candidate as `X.Y.Z-rc.N`, and a test build as `0.0.N` and under its tag. Every build moves `preview`, which follows both channels as **Include preview updates** does. Every build also moves the image of each branch whose newest commit it was built from, such as `rework-stars` or `main`. The image and the desktop release do not wait for each other, but the next build waits for both.
+Every build also builds `ghcr.io/eschouten/ai-detector` for amd64 and arm64 on native runners, and publishes it only after both have been tried and the checks succeed: an official release as `X.Y.Z` and `latest`, a release candidate as `X.Y.Z-rc.N`, and a test build as `0.0.N` and under its tag. Every build moves `preview`, which follows both channels as **Previews too** does. Every build also moves the image of each branch whose newest commit it was built from, such as `rework-stars` or `main`. The image and the release do not wait for each other, but the next build waits for both.
 
-Python is pinned in [`detector/.python-version`](../detector/.python-version); the other tool versions are in `toolchain.json`, `web/package.json` and the lockfiles. The workflows call the same `build.py` stages as a local build, through these actions:
+Python is pinned in [`detector/.python-version`](../detector/.python-version); the other tool versions are in `toolchain.json`, `dotnet-tools.json`, the app's Gradle files and the lockfiles. The workflows call the same `build.py` as a local build, through these actions:
 
 | Action | Does |
 | --- | --- |
-| [setup-web](../.github/actions/setup-web/action.yml) | Node, pnpm, Bun, caches and the locked web installation |
 | [setup-detector](../.github/actions/setup-detector/action.yml) | uv, Python and the detector's locked dependencies |
-| [setup-distribution](../.github/actions/setup-distribution/action.yml) | Python and uv, the web setup, and on Windows .NET with the installer tool |
-| [build-launcher](../.github/actions/build-launcher/action.yml) | Compiles the native launcher |
-| [test-distribution](../.github/actions/test-distribution/action.yml) | Packaging and process lifecycle checks against the compiled web application, and the .NET tests on Windows |
-| [package-application](../.github/actions/package-application/action.yml) | Assembles tested binaries, smoke-tests the application, creates installers and update feeds |
+| [setup-app](../.github/actions/setup-app/action.yml) | The JDK and Gradle |
+| [setup-distribution](../.github/actions/setup-distribution/action.yml) | Python and uv, and .NET with Velopack's tool |
+| [package-application](../.github/actions/package-application/action.yml) | Builds the download around the tested detector, installs it, tries it, and adds it to the lists of updates |
 | [setup-container](../.github/actions/setup-container/action.yml) | Buildx and registry login |
 
-To debug a failure, open the first failing step, not the jobs skipped after it; `gh run view RUN_ID --log-failed` prints its log. Failure diagnostics are kept for seven days. Run the matching check locally: `actionlint` for the workflow files, and the [local checks](#local-builds-and-tests) for the rest.
-
-## Port 80 on Linux
-
-The Linux package grants `cap_net_bind_service` to `/opt/ai-detector/AI Detector` so that the dashboard can use port 80 without running as root. Without that permission the dashboard takes port 8080 or the next free one.
+To debug a failure, open the first failing step, not the jobs skipped after it; `gh run view RUN_ID --log-failed` prints its log. Diagnostics of a failure are kept for seven days. Run the same check locally: `actionlint` for the workflow files, and the [local checks](#local-builds-and-tests) for the rest.

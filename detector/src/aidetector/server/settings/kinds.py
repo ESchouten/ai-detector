@@ -1,0 +1,242 @@
+"""What a kind of individual is called, and what there is to tell of one.
+
+A system that knows them, such as Agrigate, passes on its own fields. The file
+of a kind has the texts those go in, such as `{daysInMilk:days} in milk`, so
+nothing else here has to know a field. A text with a field in it that the
+system does not have of somebody is left out.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import Any, Self
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
+
+from aidetector.server.texts import (
+    capitalised,
+    day,
+    days,
+    days_ago,
+    number,
+    short_day,
+)
+
+type Value = str | float
+type Fields = Mapping[str, Value]
+"""What a system knows of one, as it calls that itself."""
+
+FIELD = re.compile(r"\{(\w+)(?::(\w+))?\}")
+FORMATS = ("", "days", "ago", "date", "day")
+"""As it is, and for a day or a number of days: 62 days, 21 days ago or in 9
+days, 3 October 2026, and Sat 3 Oct."""
+
+
+class FileModel(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="ignore")
+    """A newer file may tell more than this version asks."""
+
+
+# ---- the file ---------------------------------------------------------------------------
+
+
+class KindWords(FileModel):
+    """What a language calls them, as a dictionary has it and as it stands
+    within a sentence. The app's own sentences take these in."""
+
+    one: str
+    a: str
+    """One of them, as what is chosen or tapped: a cow."""
+    many: str
+    place: str | None = None
+    """Where they are, as the title of that part of the app: the barn."""
+    tasks: dict[str, str] = {}
+    """What the detector presets that setup offers detect, by preset."""
+    now: dict[str, str] = {}
+    """What one is when such a preset finds her, by preset: in heat."""
+    texts: dict[str, str] = {}
+    """What there is to tell of one, with fields in it."""
+    values: dict[str, dict[str, str]] = {}
+    """What a field says in a word of its own, by field and word. One that is
+    not here is as good as not known."""
+    places: dict[str, str] = {}
+    """What a system calls the places where it knows who is there."""
+
+
+class Saying(FileModel):
+    """A text for those of whom this is so. In a file one for everybody is
+    only its text."""
+
+    when: dict[str, Value] = {}
+    say: str | None = None
+    """By its key in `texts`, or itself when it is the same in every language.
+    None when there is nothing to tell."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def for_everybody(cls, value: Any) -> Any:
+        return {"say": value} if isinstance(value, str) else value
+
+
+class Kind(FileModel):
+    presets: dict[str, tuple[str, ...]]
+    """The detector presets that are about them, each with the facts that its
+    alerts tell of one that is recognised."""
+    go: frozenset[str] = frozenset()
+    """Those for which somebody has to go and look at once, also at night."""
+    best: dict[str, tuple[float, float]] = {}
+    """When it is best to do something about what a preset finds: from and until
+    so many hours after it began."""
+    tag: str | None = Field(None, pattern=r"^M[\d\s,.+MmZzLlHhVvCcSsQqTtAa-]+$")
+    """The shape of what they wear with their name on it, as the path of an SVG
+    of 160 by 150, such as an ear tag. The name goes in its lower two thirds."""
+    facts: dict[str, tuple[Saying, ...]] = {}
+    """What alerts can tell of one: the first of these that can be said."""
+    page: dict[str, str] = {}
+    """What the page of one shows, in this order: a text, and what it is of."""
+    moments: dict[str, str] = {}
+    """What the page has a line of: a text, and the field with the day, or with
+    how many days ago it was. The line begins at the first."""
+    since: str | None = None
+    """The text that says since when that is."""
+    words: dict[str, KindWords]
+
+    @field_validator("words")
+    @classmethod
+    def in_english(cls, words: dict[str, KindWords]) -> dict[str, KindWords]:
+        """The words for a language that the file does not have."""
+        if "en" not in words:
+            raise ValueError("it needs words in English")
+        return words
+
+    @model_validator(mode="after")
+    def can_be_told(self) -> Self:
+        said = [s.say for sayings in self.facts.values() for s in sayings if s.say]
+        named = {*self.page, *self.moments, *([self.since] if self.since else [])}
+        named |= {key for key in said if not FIELD.search(key)}
+        if missing := named - self.words["en"].texts.keys():
+            raise ValueError(f"no text in English for {', '.join(sorted(missing))}")
+        texts = [text for words in self.words.values() for text in words.texts.values()]
+        for text in (*said, *self.page.values(), *texts):
+            for field, format in FIELD.findall(text):
+                if format not in FORMATS:
+                    raise ValueError(f"{field} cannot be told as {format}")
+        return self
+
+    def called(self, language: str | None) -> KindWords:
+        return self.words.get(language or "en", self.words["en"])
+
+
+# ---- telling ----------------------------------------------------------------------------
+
+
+class Fact(BaseModel):
+    name: str
+    value: str
+
+
+class Milestone(BaseModel):
+    name: str
+    on: date
+
+
+@dataclass(frozen=True)
+class Teller:
+    """Tells what a system knows of those of a kind."""
+
+    kind: Kind
+    language: str | None
+    today: date
+
+    def facts(self, fields: Fields) -> dict[str, str]:
+        """What alerts can tell of one, by fact."""
+        told = {fact: self._first(s, fields) for fact, s in self.kind.facts.items()}
+        return {fact: text for fact, text in told.items() if text}
+
+    def page(self, fields: Fields) -> list[Fact]:
+        told = [
+            (self._text(name, fields), self._filled(of, fields))
+            for name, of in self.kind.page.items()
+        ]
+        return [
+            Fact(name=name, value=capitalised(value, self.language))
+            for name, value in told
+            if name and value
+        ]
+
+    def moments(self, fields: Fields) -> list[Milestone]:
+        told = [
+            (self._text(name, fields), self._on(fields.get(field)))
+            for name, field in self.kind.moments.items()
+        ]
+        return [Milestone(name=name, on=on) for name, on in told if name and on]
+
+    def since(self, fields: Fields) -> str | None:
+        """What the time is called since the first of the moments."""
+        first = next(iter(self.kind.moments.values()), "")
+        known = self.kind.since and self._on(fields.get(first))
+        return self._text(self.kind.since, fields) if known else None
+
+    def place(self, called: str) -> str | None:
+        """What people call such a place where a system knows who is there."""
+        ours, english = self.kind.called(self.language), self.kind.words["en"]
+        return ours.places.get(called) or english.places.get(called)
+
+    def _first(self, sayings: tuple[Saying, ...], fields: Fields) -> str | None:
+        for saying in sayings:
+            if any(fields.get(field) != is_ for field, is_ in saying.when.items()):
+                continue
+            if saying.say is None:
+                return None
+            if text := self._text(saying.say, fields):
+                return text
+        return None
+
+    def _text(self, key: str, fields: Fields) -> str | None:
+        ours, english = self.kind.called(self.language), self.kind.words["en"]
+        return self._filled(ours.texts.get(key) or english.texts.get(key, key), fields)
+
+    def _filled(self, text: str, fields: Fields) -> str | None:
+        """None when it takes something in that is not known."""
+        told = {match[0]: self._told(match, fields) for match in FIELD.finditer(text)}
+        if None in told.values():
+            return None
+        return FIELD.sub(lambda match: told[match[0]] or "", text)
+
+    def _told(self, asked: re.Match[str], fields: Fields) -> str | None:
+        field, format = asked[1], asked[2]
+        value, language = fields.get(field), self.language
+        words = self.kind.called(language).values.get(field)
+        if words is not None:
+            return words.get(str(value))
+        if not format:
+            return number(value, language) if isinstance(value, float | int) else value
+        if not (on := self._on(value)):
+            return None
+        match format:
+            case "date":
+                return day(on, language)
+            case "day":
+                return short_day(on, language, self.today)
+            case "days":
+                return days(abs(self.today - on).days, language)
+            case _:
+                return days_ago((self.today - on).days, language)
+
+    def _on(self, value: Value | None) -> date | None:
+        """The day a field has, or that was so many days ago."""
+        if isinstance(value, float | int):
+            return self.today - timedelta(days=round(value))
+        try:
+            return date.fromisoformat(value[:10]) if value else None
+        except ValueError:
+            return None

@@ -4,18 +4,283 @@
         "calving-catcher": ["production", "fertility", "inseminated", "expected_calving", "lactation"],
         "calving-catcher-tailup": ["production", "fertility", "inseminated", "expected_calving", "lactation"]
     },
+    "go": ["calving-catcher"],
+    "best": { "cow-catcher": [4, 16] },
+    "tag": "M62 4h36a10 10 0 0 1 10 10v14c0 6 3 9 8 10l24 5a16 16 0 0 1 13 16v68a16 16 0 0 1-16 16H23a16 16 0 0 1-16-16V59a16 16 0 0 1 13-16l24-5c5-1 8-4 8-10V14A10 10 0 0 1 62 4zm18 10a8 8 0 1 0 0 16 8 8 0 0 0 0-16z",
+    "facts": {
+        "production": ["{production}", "in_milk"],
+        "fertility": [
+            "pregnant_for",
+            { "when": { "reproduction": "open", "inseminationsThisLactation": 0 }, "say": "not_inseminated" },
+            { "when": { "reproduction": "inseminated" } },
+            "{reproduction}"
+        ],
+        "inseminated": [
+            { "when": { "reproduction": "pregnant" } },
+            { "when": { "inseminationsThisLactation": 0 } },
+            "inseminated_ago",
+            { "when": { "reproduction": "inseminated" }, "say": "{reproduction}" }
+        ],
+        "expected_calving": ["expected_calving"],
+        "lactation": ["lactation"]
+    },
+    "page": {
+        "name": "{name}",
+        "group": "{group}",
+        "lactation_number": "{lactation}",
+        "last_calving": "{calvingDate:day}",
+        "since_calving": "{daysInMilk:days}",
+        "fertility": "{reproduction}",
+        "since_heat": "{daysSinceHeat:days}",
+        "since_insemination": "{daysSinceInsemination:days}",
+        "inseminations": "{inseminationsThisLactation}",
+        "expected_to_calve": "{expectedCalving:day}",
+        "dry_off": "{dryOffDate:day}",
+        "born": "{birthDate:day}",
+        "life_number": "{lifeNumber}"
+    },
+    "moments": { "last_calving": "calvingDate", "inseminated": "daysSinceInsemination" },
+    "since": "since_calving",
     "words": {
-        "en": { "one": "cow", "many": "cows", "tasks": { "cow-catcher": "Heat", "calving-catcher": "Calving" } },
-        "nl": { "one": "koe", "many": "koeien", "tasks": { "cow-catcher": "Tochtigheid", "calving-catcher": "Afkalven" } },
-        "de": { "one": "Kuh", "many": "Kühe", "tasks": { "cow-catcher": "Brunst", "calving-catcher": "Kalbung" } },
-        "fr": { "one": "vache", "many": "vaches", "tasks": { "cow-catcher": "Chaleurs", "calving-catcher": "Vêlage" } },
-        "es": { "one": "vaca", "many": "vacas", "tasks": { "cow-catcher": "Celo", "calving-catcher": "Parto" } },
-        "it": { "one": "mucca", "many": "mucche", "tasks": { "cow-catcher": "Calore", "calving-catcher": "Parto" } },
-        "pt": { "one": "vaca", "many": "vacas", "tasks": { "cow-catcher": "Cio", "calving-catcher": "Parto" } },
-        "pl": { "one": "krowa", "many": "krowy", "tasks": { "cow-catcher": "Ruja", "calving-catcher": "Wycielenie" } },
-        "ru": { "one": "корова", "many": "коровы", "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отёл" } },
-        "uk": { "one": "корова", "many": "корови", "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отелення" } },
-        "tr": { "one": "inek", "many": "inekler", "tasks": { "cow-catcher": "Kızgınlık", "calving-catcher": "Buzağılama" } },
-        "zh": { "one": "奶牛", "many": "奶牛", "tasks": { "cow-catcher": "发情", "calving-catcher": "产犊" } }
+        "en": {
+            "one": "cow", "a": "a cow", "many": "cows", "place": "The barn",
+            "tasks": { "cow-catcher": "Heat", "calving-catcher": "Calving" },
+            "now": { "cow-catcher": "In heat", "calving-catcher": "Calving" },
+            "texts": {
+                "in_milk": "{daysInMilk:days} in milk", "lactation": "Lactation {lactation}",
+                "not_inseminated": "Not inseminated", "inseminated_ago": "Inseminated {daysSinceInsemination:ago}",
+                "pregnant_for": "{pregnantDays:days} pregnant", "expected_calving": "Expected to calve on {expectedCalving:date}",
+                "name": "Name", "group": "Group", "born": "Born", "life_number": "Life number",
+                "lactation_number": "Lactation number", "last_calving": "Last calving", "since_calving": "Since calving",
+                "fertility": "Fertility", "since_heat": "Since last heat", "inseminated": "Inseminated",
+                "since_insemination": "Since last insemination", "inseminations": "Inseminations this lactation",
+                "expected_to_calve": "Expected to calve", "dry_off": "Dry off"
+            },
+            "values": {
+                "production": { "dry": "Dry", "young": "Young stock" },
+                "reproduction": { "open": "Not pregnant", "inseminated": "Inseminated", "pregnant": "Pregnant", "doNotBreed": "Do not inseminate" }
+            },
+            "places": { "milkingRobot": "Milking robot", "feedingStation": "Feeding station", "gate": "Gate" }
+        },
+        "nl": {
+            "one": "koe", "a": "een koe", "many": "koeien", "place": "De stal",
+            "tasks": { "cow-catcher": "Tochtigheid", "calving-catcher": "Afkalven" },
+            "now": { "cow-catcher": "Tochtig", "calving-catcher": "Kalft" },
+            "texts": {
+                "in_milk": "{daysInMilk:days} in lactatie", "lactation": "Lactatie {lactation}",
+                "not_inseminated": "Niet geïnsemineerd", "inseminated_ago": "Geïnsemineerd {daysSinceInsemination:ago}",
+                "pregnant_for": "{pregnantDays:days} drachtig", "expected_calving": "Verwacht te kalven op {expectedCalving:date}",
+                "name": "Naam", "group": "Groep", "born": "Geboren", "life_number": "Levensnummer",
+                "lactation_number": "Lactatienummer", "last_calving": "Laatst gekalfd", "since_calving": "Sinds afkalven",
+                "fertility": "Vruchtbaarheid", "since_heat": "Sinds laatste tochtigheid", "inseminated": "Geïnsemineerd",
+                "since_insemination": "Sinds laatste inseminatie", "inseminations": "Inseminaties deze lactatie",
+                "expected_to_calve": "Verwacht te kalven", "dry_off": "Droogzetten"
+            },
+            "values": {
+                "production": { "dry": "Droog", "young": "Jongvee" },
+                "reproduction": { "open": "Niet drachtig", "inseminated": "Geïnsemineerd", "pregnant": "Drachtig", "doNotBreed": "Niet insemineren" }
+            },
+            "places": { "milkingRobot": "Melkrobot", "feedingStation": "Voerstation", "gate": "Poort" }
+        },
+        "de": {
+            "one": "Kuh", "a": "eine Kuh", "many": "Kühe", "place": "Der Stall",
+            "tasks": { "cow-catcher": "Brunst", "calving-catcher": "Kalbung" },
+            "now": { "cow-catcher": "Brünstig", "calving-catcher": "Kalbt" },
+            "texts": {
+                "in_milk": "{daysInMilk:days} in Laktation", "lactation": "Laktation {lactation}",
+                "not_inseminated": "Nicht besamt", "inseminated_ago": "Besamt {daysSinceInsemination:ago}",
+                "pregnant_for": "{pregnantDays:days} trächtig", "expected_calving": "Voraussichtliche Kalbung: {expectedCalving:date}",
+                "name": "Name", "group": "Gruppe", "born": "Geboren", "life_number": "Lebensnummer",
+                "lactation_number": "Laktationsnummer", "last_calving": "Letzte Kalbung", "since_calving": "Seit der Kalbung",
+                "fertility": "Fruchtbarkeit", "since_heat": "Seit der letzten Brunst", "inseminated": "Besamt",
+                "since_insemination": "Seit der letzten Besamung", "inseminations": "Besamungen in dieser Laktation",
+                "expected_to_calve": "Erwartete Kalbung", "dry_off": "Trockenstellen"
+            },
+            "values": {
+                "production": { "dry": "Trockenstehend", "young": "Jungvieh" },
+                "reproduction": { "open": "Nicht trächtig", "inseminated": "Besamt", "pregnant": "Trächtig", "doNotBreed": "Nicht besamen" }
+            },
+            "places": { "milkingRobot": "Melkroboter", "feedingStation": "Futterstation", "gate": "Tor" }
+        },
+        "fr": {
+            "one": "vache", "a": "une vache", "many": "vaches", "place": "L’étable",
+            "tasks": { "cow-catcher": "Chaleurs", "calving-catcher": "Vêlage" },
+            "now": { "cow-catcher": "En chaleur", "calving-catcher": "En train de vêler" },
+            "texts": {
+                "in_milk": "{daysInMilk:days} de lactation", "lactation": "Lactation {lactation}",
+                "not_inseminated": "Non inséminée", "inseminated_ago": "Inséminée {daysSinceInsemination:ago}",
+                "pregnant_for": "Gestante de {pregnantDays:days}", "expected_calving": "Vêlage prévu le {expectedCalving:date}",
+                "name": "Nom", "group": "Groupe", "born": "Naissance", "life_number": "Numéro national",
+                "lactation_number": "Numéro de lactation", "last_calving": "Dernier vêlage", "since_calving": "Depuis le vêlage",
+                "fertility": "Reproduction", "since_heat": "Depuis les dernières chaleurs", "inseminated": "Inséminée",
+                "since_insemination": "Depuis la dernière insémination", "inseminations": "Inséminations pendant cette lactation",
+                "expected_to_calve": "Vêlage prévu", "dry_off": "Tarissement"
+            },
+            "values": {
+                "production": { "dry": "Tarie", "young": "Génisse" },
+                "reproduction": { "open": "Non gestante", "inseminated": "Inséminée", "pregnant": "Gestante", "doNotBreed": "Ne pas inséminer" }
+            },
+            "places": { "milkingRobot": "Robot de traite", "feedingStation": "Station d’alimentation", "gate": "Porte" }
+        },
+        "es": {
+            "one": "vaca", "a": "una vaca", "many": "vacas", "place": "El establo",
+            "tasks": { "cow-catcher": "Celo", "calving-catcher": "Parto" },
+            "now": { "cow-catcher": "En celo", "calving-catcher": "De parto" },
+            "texts": {
+                "in_milk": "{daysInMilk:days} de lactación", "lactation": "Lactación {lactation}",
+                "not_inseminated": "No inseminada", "inseminated_ago": "Inseminada {daysSinceInsemination:ago}",
+                "pregnant_for": "{pregnantDays:days} de gestación", "expected_calving": "Parto previsto: {expectedCalving:date}",
+                "name": "Nombre", "group": "Grupo", "born": "Nacimiento", "life_number": "Número de identificación",
+                "lactation_number": "Número de lactancia", "last_calving": "Último parto", "since_calving": "Desde el parto",
+                "fertility": "Reproducción", "since_heat": "Desde el último celo", "inseminated": "Inseminada",
+                "since_insemination": "Desde la última inseminación", "inseminations": "Inseminaciones en esta lactancia",
+                "expected_to_calve": "Parto previsto", "dry_off": "Secado"
+            },
+            "values": {
+                "production": { "dry": "Seca", "young": "Recría" },
+                "reproduction": { "open": "No gestante", "inseminated": "Inseminada", "pregnant": "Gestante", "doNotBreed": "No inseminar" }
+            },
+            "places": { "milkingRobot": "Robot de ordeño", "feedingStation": "Estación de alimentación", "gate": "Puerta" }
+        },
+        "it": {
+            "one": "mucca", "a": "una mucca", "many": "mucche", "place": "La stalla",
+            "tasks": { "cow-catcher": "Calore", "calving-catcher": "Parto" },
+            "now": { "cow-catcher": "In calore", "calving-catcher": "Sta partorendo" },
+            "texts": {
+                "in_milk": "{daysInMilk:days} di lattazione", "lactation": "Lattazione {lactation}",
+                "not_inseminated": "Non inseminata", "inseminated_ago": "Inseminata {daysSinceInsemination:ago}",
+                "pregnant_for": "{pregnantDays:days} di gravidanza", "expected_calving": "Parto previsto: {expectedCalving:date}",
+                "name": "Nome", "group": "Gruppo", "born": "Nascita", "life_number": "Matricola auricolare",
+                "lactation_number": "Numero di lattazione", "last_calving": "Ultimo parto", "since_calving": "Dal parto",
+                "fertility": "Riproduzione", "since_heat": "Dall’ultimo calore", "inseminated": "Inseminata",
+                "since_insemination": "Dall’ultima inseminazione", "inseminations": "Inseminazioni in questa lattazione",
+                "expected_to_calve": "Parto previsto", "dry_off": "Messa in asciutta"
+            },
+            "values": {
+                "production": { "dry": "In asciutta", "young": "Rimonta" },
+                "reproduction": { "open": "Non gravida", "inseminated": "Inseminata", "pregnant": "Gravida", "doNotBreed": "Non inseminare" }
+            },
+            "places": { "milkingRobot": "Robot di mungitura", "feedingStation": "Stazione di alimentazione", "gate": "Cancello" }
+        },
+        "pt": {
+            "one": "vaca", "a": "uma vaca", "many": "vacas", "place": "O estábulo",
+            "tasks": { "cow-catcher": "Cio", "calving-catcher": "Parto" },
+            "now": { "cow-catcher": "No cio", "calving-catcher": "Em trabalho de parto" },
+            "texts": {
+                "in_milk": "{daysInMilk:days} em lactação", "lactation": "Lactação {lactation}",
+                "not_inseminated": "Não inseminada", "inseminated_ago": "Inseminada {daysSinceInsemination:ago}",
+                "pregnant_for": "{pregnantDays:days} de prenhez", "expected_calving": "Parto previsto: {expectedCalving:date}",
+                "name": "Nome", "group": "Grupo", "born": "Nascimento", "life_number": "Número de identificação",
+                "lactation_number": "Número da lactação", "last_calving": "Último parto", "since_calving": "Desde o parto",
+                "fertility": "Reprodução", "since_heat": "Desde o último cio", "inseminated": "Inseminada",
+                "since_insemination": "Desde a última inseminação", "inseminations": "Inseminações nesta lactação",
+                "expected_to_calve": "Parto previsto", "dry_off": "Secagem"
+            },
+            "values": {
+                "production": { "dry": "Seca", "young": "Recria" },
+                "reproduction": { "open": "Não prenhe", "inseminated": "Inseminada", "pregnant": "Prenhe", "doNotBreed": "Não inseminar" }
+            },
+            "places": { "milkingRobot": "Robô de ordenha", "feedingStation": "Estação de alimentação", "gate": "Portão" }
+        },
+        "pl": {
+            "one": "krowa", "a": "krowę", "many": "krowy", "place": "Obora",
+            "tasks": { "cow-catcher": "Ruja", "calving-catcher": "Wycielenie" },
+            "now": { "cow-catcher": "W rui", "calving-catcher": "Cieli się" },
+            "texts": {
+                "in_milk": "{daysInMilk:days} laktacji", "lactation": "Laktacja {lactation}",
+                "not_inseminated": "Nieinseminowana", "inseminated_ago": "Inseminacja: {daysSinceInsemination:ago}",
+                "pregnant_for": "{pregnantDays:days} cielności", "expected_calving": "Przewidywane wycielenie: {expectedCalving:date}",
+                "name": "Nazwa", "group": "Grupa", "born": "Urodzenie", "life_number": "Numer identyfikacyjny",
+                "lactation_number": "Numer laktacji", "last_calving": "Ostatnie wycielenie", "since_calving": "Od wycielenia",
+                "fertility": "Rozród", "since_heat": "Od ostatniej rui", "inseminated": "Inseminowana",
+                "since_insemination": "Od ostatniej inseminacji", "inseminations": "Inseminacje w tej laktacji",
+                "expected_to_calve": "Przewidywane wycielenie", "dry_off": "Zasuszenie"
+            },
+            "values": {
+                "production": { "dry": "Zasuszona", "young": "Jałówka" },
+                "reproduction": { "open": "Niecielna", "inseminated": "Inseminowana", "pregnant": "Cielna", "doNotBreed": "Nie inseminować" }
+            },
+            "places": { "milkingRobot": "Robot udojowy", "feedingStation": "Stacja paszowa", "gate": "Bramka" }
+        },
+        "ru": {
+            "one": "корова", "a": "корову", "many": "коровы", "place": "Коровник",
+            "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отёл" },
+            "now": { "cow-catcher": "В охоте", "calving-catcher": "Телится" },
+            "texts": {
+                "in_milk": "{daysInMilk:days} лактации", "lactation": "Лактация {lactation}",
+                "not_inseminated": "Не осеменена", "inseminated_ago": "Осеменение: {daysSinceInsemination:ago}",
+                "pregnant_for": "{pregnantDays:days} стельности", "expected_calving": "Ожидаемый отёл: {expectedCalving:date}",
+                "name": "Имя", "group": "Группа", "born": "Дата рождения", "life_number": "Идентификационный номер",
+                "lactation_number": "Номер лактации", "last_calving": "Последний отёл", "since_calving": "С момента отёла",
+                "fertility": "Воспроизводство", "since_heat": "С последней охоты", "inseminated": "Осеменена",
+                "since_insemination": "С последнего осеменения", "inseminations": "Осеменений за эту лактацию",
+                "expected_to_calve": "Ожидаемый отёл", "dry_off": "Запуск"
+            },
+            "values": {
+                "production": { "dry": "Сухостойная", "young": "Молодняк" },
+                "reproduction": { "open": "Не стельная", "inseminated": "Осеменена", "pregnant": "Стельная", "doNotBreed": "Не осеменять" }
+            },
+            "places": { "milkingRobot": "Доильный робот", "feedingStation": "Кормовая станция", "gate": "Ворота" }
+        },
+        "uk": {
+            "one": "корова", "a": "корову", "many": "корови", "place": "Корівник",
+            "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отелення" },
+            "now": { "cow-catcher": "В охоті", "calving-catcher": "Телиться" },
+            "texts": {
+                "in_milk": "{daysInMilk:days} лактації", "lactation": "Лактація {lactation}",
+                "not_inseminated": "Не осіменена", "inseminated_ago": "Осіменіння: {daysSinceInsemination:ago}",
+                "pregnant_for": "{pregnantDays:days} тільності", "expected_calving": "Очікуваний отел: {expectedCalving:date}",
+                "name": "Ім’я", "group": "Група", "born": "Дата народження", "life_number": "Ідентифікаційний номер",
+                "lactation_number": "Номер лактації", "last_calving": "Останній отел", "since_calving": "Від отелу",
+                "fertility": "Відтворення", "since_heat": "Від останньої охоти", "inseminated": "Осіменена",
+                "since_insemination": "Від останнього осіменіння", "inseminations": "Осіменінь за цю лактацію",
+                "expected_to_calve": "Очікуваний отел", "dry_off": "Запуск"
+            },
+            "values": {
+                "production": { "dry": "Сухостійна", "young": "Молодняк" },
+                "reproduction": { "open": "Не тільна", "inseminated": "Осіменена", "pregnant": "Тільна", "doNotBreed": "Не осіменяти" }
+            },
+            "places": { "milkingRobot": "Доїльний робот", "feedingStation": "Станція годівлі", "gate": "Ворота" }
+        },
+        "tr": {
+            "one": "inek", "a": "bir inek", "many": "inekler", "place": "Ahır",
+            "tasks": { "cow-catcher": "Kızgınlık", "calving-catcher": "Buzağılama" },
+            "now": { "cow-catcher": "Kızgınlıkta", "calving-catcher": "Buzağılıyor" },
+            "texts": {
+                "in_milk": "Laktasyonda {daysInMilk:days}", "lactation": "Laktasyon {lactation}",
+                "not_inseminated": "Tohumlanmadı", "inseminated_ago": "Tohumlama: {daysSinceInsemination:ago}",
+                "pregnant_for": "Gebelik: {pregnantDays:days}", "expected_calving": "Beklenen buzağılama: {expectedCalving:date}",
+                "name": "Ad", "group": "Grup", "born": "Doğum", "life_number": "Küpe numarası",
+                "lactation_number": "Laktasyon sayısı", "last_calving": "Son buzağılama", "since_calving": "Buzağılamadan beri",
+                "fertility": "Üreme", "since_heat": "Son kızgınlıktan beri", "inseminated": "Tohumlandı",
+                "since_insemination": "Son tohumlamadan beri", "inseminations": "Bu laktasyondaki tohumlamalar",
+                "expected_to_calve": "Beklenen buzağılama", "dry_off": "Kuruya çıkarma"
+            },
+            "values": {
+                "production": { "dry": "Kuruda", "young": "Genç hayvan" },
+                "reproduction": { "open": "Gebe değil", "inseminated": "Tohumlandı", "pregnant": "Gebe", "doNotBreed": "Tohumlanmasın" }
+            },
+            "places": { "milkingRobot": "Sağım robotu", "feedingStation": "Yemleme istasyonu", "gate": "Kapı" }
+        },
+        "zh": {
+            "one": "奶牛", "a": "一头奶牛", "many": "奶牛", "place": "牛舍",
+            "tasks": { "cow-catcher": "发情", "calving-catcher": "产犊" },
+            "now": { "cow-catcher": "发情中", "calving-catcher": "正在产犊" },
+            "texts": {
+                "in_milk": "泌乳{daysInMilk:days}", "lactation": "第 {lactation} 胎次",
+                "not_inseminated": "未配种", "inseminated_ago": "{daysSinceInsemination:ago}配种",
+                "pregnant_for": "怀孕{pregnantDays:days}", "expected_calving": "预计{expectedCalving:date}产犊",
+                "name": "名称", "group": "牛群分组", "born": "出生日期", "life_number": "终身编号",
+                "lactation_number": "胎次", "last_calving": "上次产犊", "since_calving": "产犊至今",
+                "fertility": "繁殖", "since_heat": "上次发情至今", "inseminated": "已配种",
+                "since_insemination": "上次配种至今", "inseminations": "本胎配种次数",
+                "expected_to_calve": "预产期", "dry_off": "干奶"
+            },
+            "values": {
+                "production": { "dry": "干奶期", "young": "后备牛" },
+                "reproduction": { "open": "未怀孕", "inseminated": "已配种", "pregnant": "已怀孕", "doNotBreed": "不再配种" }
+            },
+            "places": { "milkingRobot": "挤奶机器人", "feedingStation": "饲喂站", "gate": "门" }
+        }
     }
 }

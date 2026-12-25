@@ -6,10 +6,9 @@ on:
     paths: &paths
       - 'Dockerfile'
       - '.dockerignore'
-      - 'web/package.json'
-      - 'web/pnpm-lock.yaml'
-      - 'web/pnpm-workspace.yaml'
-      - 'web/tests/container-smoke.mjs'
+      - 'app/**/*.gradle.kts'
+      - 'app/gradle/**'
+      - 'distribution/smoke.py'
       - 'detector/pyproject.toml'
       - '.github/workflows/container-tests.yml'
       - '.github/actions/setup-container/**'
@@ -55,6 +54,11 @@ jobs:
           tags: ai-detector:test
           load: true
           cache-from: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }}
-      - name: Check the container serves setup, has working FFmpeg and can run its detector
+      - name: Check the container's detector and the FFmpeg it uses
         timeout-minutes: 5
-        run: docker run --rm --entrypoint node --volume "$GITHUB_WORKSPACE/web/tests/container-smoke.mjs:/smoke.mjs:ro" ai-detector:test /smoke.mjs
+        run: |
+          docker run --rm --entrypoint sh ai-detector:test -c \
+            '/app/aidetector --version && "$(python3 -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")" -version'
+      - name: Check the container serves the app, records an event and stops gracefully
+        timeout-minutes: 5
+        run: docker run --rm --entrypoint python3 --volume "$GITHUB_WORKSPACE/distribution/smoke.py:/smoke.py:ro" ai-detector:test /smoke.py aidetector --serve --attached

@@ -82,13 +82,24 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
         action="store_true",
         help="Create an offline example configuration without overwriting a file",
     )
-    action.add_argument("--ffmpeg", action="store_true", help=argparse.SUPPRESS)
     action.add_argument("--helper", help=argparse.SUPPRESS)
+    action.add_argument(
+        "--serve",
+        action="store_true",
+        help="Serve the app, which starts and watches the detector (--data-dir, --host, --port)",
+    )
+    parser.add_argument(
+        "--attached",
+        action="store_true",
+        help="With --serve: stop on `quit` on standard input, or when it closes",
+    )
     action.add_argument(
         "--test-vlm",
         type=Path,
         help="Test a VLM connection JSON file with synthetic media",
     )
+    parser.add_argument("--host", default="0.0.0.0", help=argparse.SUPPRESS)
+    parser.add_argument("--port", type=int, help=argparse.SUPPRESS)
     return parser.parse_args(argv)
 
 
@@ -111,12 +122,11 @@ def _tool(args: argparse.Namespace) -> int | None:
         from aidetector.adapters.inference.helper import main as run_task
 
         return run_task(args.helper)
-    if args.ffmpeg:
-        # The application uses the one that comes with the detector too.
-        from imageio_ffmpeg import get_ffmpeg_exe
+    if args.serve:
+        from aidetector.server.main import serve
 
-        print(json.dumps(get_ffmpeg_exe()))
-        return 0
+        data = args.data_dir.expanduser().resolve() if args.data_dir else None
+        return serve(data, args.host, args.port, args.attached)
     if args.test_vlm is not None:
         from aidetector.adapters.vlm import run_check
 

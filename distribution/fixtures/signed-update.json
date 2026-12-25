@@ -1,5 +1,5 @@
 {
-	"description": "Public RFC 8032 test key. Never use for releases. Python signs; the Windows client verifies.",
+	"description": "Public RFC 8032 test key. Never use for releases. Python signs; the desktop app (and 1.0's Windows launcher) verifies.",
 	"publicKey": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
 	"package": "QUkgRGV0ZWN0b3IgcGFja2FnZSBmaXh0dXJlCg==",
 	"envelope": {

@@ -1,8 +1,8 @@
-"""Draw detections and names on a picture as the web application shows them live.
+"""Draw detections and names on a picture as the app shows them live.
 
 OpenCV draws the lines; Pillow draws what holds text, once per text and size,
-with the Inter font that comes with the detector, so the letters of a name
-show whichever alphabet it is written in that the font has.
+with the Sofia Sans that comes with the detector, so the letters of a name show
+whichever alphabet it is written in that the font has.
 """
 
 from __future__ import annotations
@@ -10,39 +10,51 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import combinations
 from pathlib import Path
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 from aidetector.domain.models import BoundingBox, Pixels
 
 Colour = tuple[int, int, int]
-_FONT = Path(__file__).with_name("Inter-SemiBold.ttf")
+_FONT = Path(__file__).with_name("SofiaSansCondensed-ExtraBold.ttf")
 # Text is drawn this many times too large and shrunk, for smooth edges.
 _SMOOTH = 4
-# Red, green and blue, as the web application's style sheet names them.
+# Red, green and blue, as the app names them.
 BOX = (228, 104, 38)
 WHITE = (255, 255, 255)
-INK = (23, 23, 23)
-NAME_INK = (38, 38, 38)
-SURE = (21, 93, 252)
-GUESS = (255, 185, 0)
+INK = (20, 20, 18)
+YELLOW = (255, 196, 0)
 
 
 @dataclass(frozen=True)
 class Tag:
-    """Who an animal in the picture is, or the names it resembles as a guess."""
+    """Who an individual in the picture is, or the names it resembles as a
+    guess, and the left, top, right and bottom of what it takes up there."""
 
-    box: tuple[int, int, int, int]
+    around: tuple[int, int, int, int]
     text: str
     sure: bool
 
+    @property
+    def dot(self) -> np.ndarray:
+        """Where the line to its name begins: on its back, where it is mostly
+        itself and the line is short."""
+        left, top, right, bottom = self.around
+        return np.array([(left + right) / 2, top + 0.3 * (bottom - top)])
+
+
+type Sides = dict[str, int]
+"""On which side of each individual its name was last, by that name. Kept
+through a video, so that names do not jump from one side to another."""
+
 
 def sizes(width: int) -> tuple[int, int]:
-    """How high a name is drawn, and how far a line reaches on either side of
-    its middle, for a picture this wide."""
+    """How high a line of text is drawn, and how far a line reaches on either
+    side of its middle, for a picture this wide."""
     height = max(18, round(width * 0.035))
     return height, max(1, round(height / 34))
 
@@ -52,61 +64,45 @@ def _font(size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(str(_FONT), size)
 
 
-def _sprite(layer: Image.Image, shadow: float = 0) -> Pixels:
-    """The drawing at its real size, as RGBA, over a soft shadow if any."""
-    if shadow:
-        blurred = layer.getchannel("A").filter(
-            ImageFilter.GaussianBlur(shadow * _SMOOTH)
-        )
-        under = Image.new("RGBA", layer.size)
-        under.paste(
-            (0, 0, 0),
-            (0, round(shadow * _SMOOTH * 0.6)),
-            blurred.point(lambda value: round(value * 0.45)),
-        )
-        layer = Image.alpha_composite(under, layer)
+def _sprite(layer: Image.Image) -> Pixels:
+    """The drawing at its real size, as RGBA."""
     size = (layer.width // _SMOOTH, layer.height // _SMOOTH)
     return np.asarray(layer.resize(size, Image.Resampling.LANCZOS))
 
 
 @lru_cache(maxsize=256)
-def _pill(text: str, sure: bool, height: int) -> tuple[Pixels, int]:
-    """A white pill with the text, ending in a blue tick or an amber question
-    mark, and the room around it that holds its shadow."""
-    scale = height * _SMOOTH
-    font = _font(round(height * 0.5) * _SMOOTH)
-    pad, room = round(scale * 0.36), round(height * 0.25) * _SMOOTH
-    mark = scale
-    width = pad + round(font.getlength(text)) + round(pad * 0.8) + mark
-    layer = Image.new("RGBA", (width + 2 * room, scale + 2 * room))
-    shape = (room, room, room + width, room + scale)
+def _name_tag(text: str, sure: bool, height: int) -> Pixels:
+    """A name with a check mark behind it on yellow, or with a question mark on
+    white while it is a guess. Its measures are in those of its letters, the
+    same as in the app."""
+    em = height * _SMOOTH / 1.37
+    font = _font(round(em))
+    size = (round(font.getlength(text) + 1.49 * em), height * _SMOOTH)
+    layer = Image.new("RGBA", size)
     draw = ImageDraw.Draw(layer)
-    draw.rounded_rectangle(shape, scale // 2, fill=WHITE)
-    end = Image.new("RGBA", layer.size)
-    ImageDraw.Draw(end).rounded_rectangle(
-        shape, scale // 2, fill=SURE if sure else GUESS
+    draw.rounded_rectangle(
+        (0, 0, size[0] - 1, size[1] - 1),
+        0.26 * em,
+        fill=YELLOW if sure else WHITE,
+        outline=None if sure else INK,
+        width=round(0.09 * em),
     )
-    left = room + width - mark
-    layer.paste(end.crop((left, 0, *layer.size)), (left, 0))
-    middle = room + scale / 2
-    draw.text((room + pad, middle), text, font=font, fill=NAME_INK, anchor="lm")
-    centre = left + mark / 2 - scale * 0.04
+    middle = size[1] / 2
+    # Numbers have no part below their line, so they stand in the middle by
+    # their own height.
+    draw.text((0.4 * em, middle + 0.35 * em), text, INK, font, anchor="ls")
+    x = size[0] - 0.6 * em
+    draw.circle((x, middle), 0.39 * em, INK)
     if sure:
-        unit = scale * 0.42 / 24
-        tick = [
-            (centre + (x - 12) * unit, middle + (y - 11.5) * unit)
-            for x, y in ((20, 6), (9, 17), (4, 12))
-        ]
-        draw.line(tick, fill=WHITE, width=round(3 * unit), joint="curve")
-        for x, y in (tick[0], tick[-1]):
-            end_cap = 1.5 * unit
-            draw.ellipse(
-                (x - end_cap, y - end_cap, x + end_cap, y + end_cap), fill=WHITE
-            )
+        check = [(-0.18, 0.01), (-0.05, 0.14), (0.18, -0.13)]
+        line = [(x + right * em, middle + down * em) for right, down in check]
+        draw.line(line, YELLOW, round(0.11 * em), joint="curve")
+        for end in line[::2]:
+            draw.circle(end, 0.055 * em, YELLOW)
     else:
-        question = _font(round(height * 0.56) * _SMOOTH)
-        draw.text((centre, middle), "?", font=question, fill=INK, anchor="mm")
-    return _sprite(layer, height * 0.08), room // _SMOOTH
+        mark = (x, middle + 0.35 * 0.72 * em)
+        draw.text(mark, "?", WHITE, _font(round(0.72 * em)), anchor="ms")
+    return _sprite(layer)
 
 
 @lru_cache(maxsize=256)
@@ -171,33 +167,122 @@ def draw_box(image: Pixels, box: BoundingBox) -> None:
     _frame(image, box, reach, BOX)
 
 
-def draw_tag(image: Pixels, tag: Tag) -> None:
-    """A dot on the animal and a line to its name beside it: on the left, or
-    on the right where the left has no room and the right has."""
-    height, reach = sizes(image.shape[1])
-    pill, room = _pill(tag.text, tag.sure, height)
-    wide, high = pill.shape[1] - 2 * room, pill.shape[0] - 2 * room
-    x1, y1, x2, y2 = tag.box
-    x = (x1 + x2) // 2
-    y = min(max((y1 + y2) // 2, high // 2), image.shape[0] - high // 2)
-    on_left = x1 >= wide or x2 + wide > image.shape[1]
-    left = max(0, x1 - wide) if on_left else x2
-    end = left + wide if on_left else left
-    if (end < x) == on_left:
-        _fill(image, (min(end, x), y - reach - 1, max(end, x), y + reach + 1), INK)
-        _fill(image, (min(end, x), y - reach, max(end, x), y + reach), WHITE)
-    dot = max(3, round(height * 0.17))
-    ring = dot + 2 * reach + 1
-    cv2.circle(image, (x, y), ring + 1, INK[::-1], -1, cv2.LINE_AA)
-    cv2.circle(image, (x, y), ring, WHITE, -1, cv2.LINE_AA)
-    cv2.circle(image, (x, y), dot, (SURE if tag.sure else GUESS)[::-1], -1, cv2.LINE_AA)
-    _paste(image, pill, left - room, y - high // 2 - room)
+# Between an individual and its name, in the height of a name. What counts
+# against a side: covering another name as much as so many times covering an
+# individual, a line of one name's height, and moving there from another side.
+_GAP = 0.25
+_TAKEN = 3
+_FAR = 0.2
+_MOVED = 0.6
 
 
-def annotate(image: Pixels, boxes: Sequence[BoundingBox], tags: Sequence[Tag]) -> None:
-    """Draw on the picture itself: the boxes, then the names over them, the
-    nearest animal's, which is lowest in the picture, on top."""
+def _shared(name: np.ndarray, other: np.ndarray) -> float:
+    """How much of a name's place another one takes, as a part of it."""
+    both = np.minimum(name[2:], other[2:]) - np.maximum(name[:2], other[:2])
+    return float(np.prod(np.maximum(both, 0)) / np.prod(name[2:] - name[:2]))
+
+
+def _beside(
+    tags: Sequence[Tag], extents: np.ndarray, picture: Pixels, sides: Sides
+) -> np.ndarray:
+    """The middle of each name: above, right, left or below its individual,
+    where it covers the least of anybody. The first ones choose first."""
+    limit = np.array((picture.shape[1], picture.shape[0]))
+    around = [np.array(tag.around, float) for tag in tags]
+    taken: list[np.ndarray] = []
+    for tag, size, place in zip(tags, extents, around, strict=True):
+        half, (x, y) = size / 2, tag.dot
+        gap = _GAP * size[1] + half
+        found = []
+        for side, middle in enumerate(
+            (
+                (x, place[1] - gap[1]),
+                (place[2] + gap[0], y),
+                (place[0] - gap[0], y),
+                (x, place[3] + gap[1]),
+            )
+        ):
+            at = np.maximum(np.minimum(middle, limit - half), half)
+            name = np.concatenate((at - half, at + half))
+            against = (
+                sum(_shared(name, other) for other in around)
+                + _TAKEN * sum(_shared(name, other) for other in taken)
+                + _FAR * float(np.hypot(*(at - tag.dot))) / size[1]
+                + _MOVED * (sides.get(tag.text, side) != side)
+            )
+            found.append((against, side, name))
+        _, sides[tag.text], name = min(found, key=lambda one: one[0])
+        taken.append(name)
+    return np.array([(name[:2] + name[2:]) / 2 for name in taken])
+
+
+# Rounds in which tags that lie apart do so. A crowd without room for everybody
+# stays as it is.
+_ROUNDS = 200
+
+
+def _apart(extents: np.ndarray, middles: np.ndarray, picture: Pixels) -> np.ndarray:
+    """The middles of the tags, where they are or as little beside that as keeps
+    them in the picture and from covering each other."""
+    _, gap = sizes(picture.shape[1])
+    half = extents / 2 + gap
+    size = np.array((picture.shape[1], picture.shape[0]))
+
+    def within(at: np.ndarray, one: int) -> np.ndarray:
+        return np.maximum(np.minimum(at, size - half[one]), half[one])
+
+    places = np.array([within(at, one) for one, at in enumerate(middles)])
+    for turn in range(_ROUNDS):
+        moved = False
+        for other, one in combinations(range(len(middles)), 2):
+            way = places[one] - places[other]
+            over = half[one] + half[other] - np.abs(way)
+            if over.min() < 0.01:
+                continue
+            # The shortest way, mostly up or down. What does not fit above each
+            # other goes beside.
+            axis = 0 if over[0] < over[1] or turn > _ROUNDS / 2 else 1
+            push = np.zeros(2)
+            push[axis] = over[axis] if way[axis] >= 0 else -over[axis]
+            # Both go half the way, or the other the rest of it at the side.
+            before = places[one].copy()
+            places[one] = within(before + push / 2, one)
+            places[other] = within(places[other] + places[one] - before - push, other)
+            moved = True
+        if not moved:
+            break
+    return places
+
+
+def draw_tags(image: Pixels, tags: Sequence[Tag], sides: Sides) -> None:
+    """The tag of each individual beside it, with a line to a dot on it, so that
+    one can still see who it is."""
+    if not tags:
+        return
+    height = round(sizes(image.shape[1])[0] * 1.45)
+    # The nearest is lowest in the picture, and chooses first.
+    tags = sorted(tags, key=lambda tag: -tag.around[3])
+    drawn = [_name_tag(tag.text, tag.sure, height) for tag in tags]
+    extents = np.array([(tag.shape[1], tag.shape[0]) for tag in drawn])
+    places = _apart(extents, _beside(tags, extents, image, sides), image)
+    em = height / 1.37
+    for tag, place in zip(tags, places, strict=True):
+        dot = (round(tag.dot[0]), round(tag.dot[1]))
+        name = (round(place[0]), round(place[1]))
+        on = YELLOW if tag.sure else WHITE
+        for colour, line, reach in ((INK, 0.2, 0.27), (on, 0.08, 0.19)):
+            colour, line, reach = colour[::-1], round(line * em), round(reach * em)
+            cv2.line(image, name, dot, colour, max(1, line), cv2.LINE_AA)
+            cv2.circle(image, dot, max(1, reach), colour, -1, cv2.LINE_AA)
+    for sprite, (x, y) in zip(drawn, places, strict=True):
+        high, wide = sprite.shape[:2]
+        _paste(image, sprite, round(x - wide / 2), round(y - high / 2))
+
+
+def annotate(
+    image: Pixels, boxes: Sequence[BoundingBox], tags: Sequence[Tag], sides: Sides
+) -> None:
+    """Draw on the picture itself: the boxes, then the names over them."""
     for box in boxes:
         draw_box(image, box)
-    for tag in sorted(tags, key=lambda tag: tag.box[1] + tag.box[3]):
-        draw_tag(image, tag)
+    draw_tags(image, tags, sides)

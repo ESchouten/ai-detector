@@ -354,6 +354,7 @@
       "description": "An event as the detector tells it: metadata.json of its recording, and\nwhat a webhook is sent.",
       "properties": {
         "timestamp": {
+          "format": "date-time-local",
           "title": "Timestamp",
           "type": "string"
         },
@@ -442,10 +443,12 @@
           "type": "integer"
         },
         "start": {
+          "format": "date-time-local",
           "title": "Start",
           "type": "string"
         },
         "end": {
+          "format": "date-time-local",
           "title": "End",
           "type": "string"
         },
@@ -527,6 +530,17 @@
           ],
           "default": null,
           "description": "Leaves `validated` as the validator's own result."
+        },
+        "handling": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Handling"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -544,7 +558,7 @@
     },
     "ExitsFile": {
       "additionalProperties": false,
-      "description": "exits.json: per camera and place, how far finding its exit is.\nThe web application takes one out to have it found again.",
+      "description": "exits.json: per camera and place, how far finding its exit is.\nThe server takes one out to have it found again.",
       "properties": {
         "version": {
           "const": 1,
@@ -743,6 +757,59 @@
         }
       },
       "title": "GraySeen",
+      "type": "object"
+    },
+    "Handling": {
+      "additionalProperties": false,
+      "description": "What a person does about the event, which the server adds to its\nmetadata.json.",
+      "properties": {
+        "state": {
+          "description": "Somebody wants to be called again, or has seen it.",
+          "enum": [
+            "later",
+            "done"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The device that said so, by its ID; None when it is not known.",
+          "title": "By"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "again": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When phones ring again for `later`.",
+          "title": "Again"
+        }
+      },
+      "required": [
+        "state",
+        "by",
+        "at"
+      ],
+      "title": "Handling",
       "type": "object"
     },
     "Happened": {
@@ -1265,7 +1332,7 @@
     },
     "ManualReview": {
       "additionalProperties": false,
-      "description": "A person's verdict on the event, which the web application adds to its\nmetadata.json.",
+      "description": "A person's verdict on the event, which the server adds to its\nmetadata.json.",
       "properties": {
         "validated": {
           "title": "Validated",
@@ -1979,7 +2046,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "What the detector and the web application tell each other.",
+  "description": "What the detector and the server tell each other.",
   "properties": {
     "recording": {
       "$ref": "#/$defs/EventMetadata"

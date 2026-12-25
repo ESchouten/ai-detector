@@ -1,0 +1,426 @@
+"""Preset files, and detectors and kinds that follow them."""
+
+import hashlib
+import json
+
+import httpx
+import pytest
+
+from aidetector.configuration.detectors import WatchedConfig
+from aidetector.configuration.services import AiConnectionConfig, RecipientConfig
+from aidetector.server.problems import Problem
+from aidetector.server.settings.alerts import save_connection, save_recipient
+from aidetector.server.settings.detectors import Chosen, save_detector
+from aidetector.server.settings.following import (
+    Choice,
+    follow,
+    follow_kind,
+    let_go,
+    newer,
+    refitted,
+)
+from aidetector.server.settings.model import read, version, written
+from aidetector.server.settings.presets import (
+    PresetDetector,
+    Presets,
+    bundled_directory,
+    detection_of,
+    detection_version,
+    with_modes,
+)
+
+CONFIG = bundled_directory()
+CAMERAS = {
+    "barn": {"name": "Barn", "source": "rtsp://camera.local/first"},
+    "pen": {"name": "Calving pen", "source": "rtsp://camera.local/second"},
+}
+WHOLE = WatchedConfig()
+
+
+@pytest.fixture
+def presets(tmp_path):
+    return Presets(tmp_path / "presets", preview=True)
+
+
+@pytest.fixture
+def settings():
+    return read({"cameras": CAMERAS})
+
+
+def raw(folder: str, id: str) -> dict:
+    return json.loads((CONFIG / folder / f"{id}.json").read_text())
+
+
+def write(folder, name, value):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / name).write_text(value if isinstance(value, str) else json.dumps(value))
+
+
+# ---- files ------------------------------------------------------------------------------
+
+
+def test_the_bundled_detector_presets_are_read_as_they_are_and_get_their_kind(presets):
+    found = presets.detectors.all()
+    assert with_modes(found) == {
+        "calving-catcher": ["low-power"],
+        "calving-catcher-tailup": [],
+        "cow-catcher": [],
+        "general": [],
+    }
+    for id, preset in found.items():
+        # Version 1.0 reads these files too and refuses one that says its kind.
+        assert "kind" not in raw("detector", id)
+        assert preset.kind == (None if id == "general" else "cow")
+    # Its file says too what an alert tells of a cow.
+    assert found["cow-catcher"].facts == ("fertility", "inseminated", "production")
+    assert found["general"].facts == ()
+    assert (
+        detection_of(found["cow-catcher"])["yolo"]
+        == raw("detector", "cow-catcher")["yolo"]
+    )
+
+
+def test_a_mode_of_an_identity_preset_changes_only_the_model_that_finds_them(presets):
+    found = presets.identities.all()
+    assert {id: p.detector.yolo.model for id, p in found.items()} == {
+        "cow": "yolo26l-seg.pt",
+        "cow.high-power": "yolo26x-seg.pt",
+        "cow.low-power": "yolo26s-seg.pt",
+    }
+    cow = found["cow"]
+    assert all(preset.individuals == cow.individuals for preset in found.values())
+    assert cow.kind == "cow" and list(cow.individuals.readers) == ["ear-tag"]
+
+
+def test_the_file_of_a_mode_says_only_what_the_mode_changes_in_its_preset(
+    presets, tmp_path
+):
+    own = tmp_path / "presets"
+    barn = {"yolo": {"model": "barn.pt", "confidence": 0.7, "frames_min": 9}}
+    write(own, "barn.json", {"detection": {"interval": 1}, **barn})
+    write(own, "barn.light.json", {"yolo": {"frames_min": 3, "imgsz": 640}})
+    light = written(presets.detectors.get("barn", "light"))
+    assert light["detection"]["interval"] == 1
+    assert light["yolo"] == {
+        **{"model": "barn.pt", "confidence": 0.7},
+        **{"frames_min": 3, "imgsz": 640},
+    }
+    # Without a preset of that name, it is a preset like any other.
+    write(own, "pen.light.json", barn)
+    assert with_modes(presets.detectors.all()) == {"barn": ["light"], "pen.light": []}
+
+
+def test_an_installations_own_presets_replace_the_bundled_ones_and_count_at_once(
+    presets, tmp_path
+):
+    own = tmp_path / "presets"
+    write(own, "barn.json", raw("detector", "cow-catcher"))
+    write(own, "barn.quiet.json", raw("detector", "general"))
+    write(own, "notes.txt", "not a preset")
+    assert with_modes(presets.detectors.all()) == {"barn": ["quiet"]}
+    assert presets.detectors.get("barn", "quiet").detection.interval == 1
+    (own / "barn.quiet.json").unlink()
+    with pytest.raises(Problem, match="preset_gone"):
+        presets.detectors.get("barn", "quiet")
+    # The other folders stay the bundled ones while it has none of its own.
+    assert "cow" in presets.identities.all()
+
+
+@pytest.mark.parametrize(
+    ("value", "detail"),
+    [
+        ("{not json", "not valid JSON"),
+        ([], "settings"),
+        ({"yolo": {"model": 5}}, "yolo.model"),
+        ({"exporters": {"telegram": {"recipient": "me"}}}, "exporters.telegram"),
+    ],
+)
+def test_an_invalid_preset_file_is_named_and_nothing_is_taken_in_its_place(
+    presets, tmp_path, value, detail
+):
+    write(tmp_path / "presets", "broken.json", value)
+    with pytest.raises(Problem) as refused:
+        presets.detectors.all()
+    assert refused.value.code == "invalid_preset"
+    assert refused.value.params["file"] == "broken.json"
+    assert detail in refused.value.params["detail"]
+    assert presets.detectors.valid() == {}
+
+
+def test_an_identity_preset_is_for_one_kind_and_its_detector_follows_and_outlines(
+    presets, tmp_path
+):
+    cow, own = raw("identity", "cow"), tmp_path / "presets" / "identity"
+    write(own, "barn.json", {"individuals": cow["individuals"]})
+    assert presets.identities.get("barn").detector is None
+    yolo = {**cow["detector"]["yolo"], "task": "detect"}
+    goat = {**cow["individuals"]["cow"], "labels": ["goat"]}
+    for value, detail in [
+        ({"individuals": {**cow["individuals"], "goat": goat}}, "individuals"),
+        ({**cow, "detector": {"yolo": yolo}}, "follows and outlines"),
+    ]:
+        write(own, "barn.json", value)
+        with pytest.raises(Problem) as refused:
+            presets.identities.all()
+        assert detail in refused.value.params["detail"]
+
+
+def github(folders: dict):
+    """GitHub with these folders of files, and nothing else."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        *_, folder, name = request.url.path.split("/")
+        if request.url.host == "api.github.com":
+            files = folders.get(name)
+            if files is None:
+                return httpx.Response(503)
+            return httpx.Response(
+                200,
+                json=[
+                    {"name": file, "download_url": f"https://raw.example/{name}/{file}"}
+                    for file in files
+                ],
+            )
+        return httpx.Response(200, json=folders[folder][name])
+
+    return httpx.AsyncClient(transport=httpx.MockTransport(answer))
+
+
+@pytest.mark.anyio
+async def test_what_is_published_replaces_the_bundled_preset_of_that_name_unless_it_is_unusable(
+    tmp_path, caplog
+):
+    presets = Presets(tmp_path / "presets", preview=False)
+    general = {**raw("detector", "general"), "detection": {"interval": 9}}
+    client = github(
+        {
+            "kind": {},
+            "detector": {
+                "general.light.json": {"yolo": {"model": "light.pt"}},
+                "general.json": general,
+                "cow-catcher.json": {**general, "yolo": {"model": 5}},
+                "README.md": "about the presets",
+            },
+            "identity": {},
+        }
+    )
+    await presets.fetch(client)
+    assert presets.detectors.get("general").detection.interval == 9
+    light = presets.detectors.get("general", "light")
+    assert (light.detection.interval, light.yolo.model) == (9, "light.pt")
+    assert presets.detectors.get("cow-catcher").yolo.confidence == 0.88
+    assert "cow-catcher.json" in caplog.text
+
+
+@pytest.mark.anyio
+async def test_a_published_folder_that_cannot_be_read_changes_nothing(tmp_path):
+    presets = Presets(tmp_path / "presets", preview=False)
+    before = presets.detectors.all()
+    with pytest.raises(httpx.HTTPStatusError):
+        await presets.fetch(github({}))
+    assert presets.detectors.all() == before
+
+
+# ---- detectors that follow a preset -----------------------------------------------------
+
+
+def watching(settings, presets, id, camera="barn", mode=None, **chosen):
+    choice = Chosen(id, Choice(id, mode), {camera: WHOLE}, **chosen)
+    return save_detector(settings, None, choice, presets.detectors.all())[0]
+
+
+def with_newer(presets, id, **changes):
+    """The presets once `id` gives something else."""
+    found = presets.detectors.all()
+    preset = PresetDetector.model_validate({**written(found[id]), **changes})
+    return {**found, id: preset}
+
+
+NEW_MODEL = {"model": "https://models.example.test/v18.pt", "imgsz": 800}
+
+
+def test_a_detector_takes_the_new_model_of_its_preset_and_keeps_what_was_chosen(
+    settings, presets
+):
+    settings, _ = save_recipient(
+        settings,
+        None,
+        RecipientConfig(name="Me", token="t", chat="1"),
+        None,
+        True,
+        {},
+    )
+    settings, _ = save_connection(settings, None, AiConnectionConfig(model=("m",)))
+    settings = watching(settings, presets, "calving-catcher", "pen")
+    choice = Chosen(
+        "Entrance",
+        Choice("cow-catcher"),
+        {
+            "barn": WHOLE,
+            "pen": WatchedConfig.model_validate({"area": [[0, 0], [1, 0], [1, 1]]}),
+        },
+        recipients=["recipient-1"],
+        connection="connection-1",
+    )
+    before, id = save_detector(settings, None, choice, presets.detectors.all())
+    released = with_newer(presets, "cow-catcher", yolo=NEW_MODEL)
+    assert list(newer(before, released, {})[0]) == ["cow-catcher"]
+
+    after = follow(before, released, {})
+    assert written(after.detectors[id].yolo) == NEW_MODEL
+    then, now = written(before.detectors[id]), written(after.detectors[id])
+    for changed in ("yolo", "preset"):
+        del then[changed], now[changed]
+    assert now == then
+    assert after.detectors["detector-1"] == before.detectors["detector-1"]
+    # There is nothing left to do then.
+    assert newer(after, released, {}) == ({}, {})
+    assert follow(after, released, {}) == after
+    assert let_go(after) == after
+
+
+def test_a_detector_gets_the_facts_that_its_preset_has_alerts_tell(settings, presets):
+    settings = watching(settings, presets, "cow-catcher")
+    told = with_newer(presets, "cow-catcher", facts=["lactation"])
+    [detector] = follow(settings, told, {}).detectors.values()
+    assert detector.facts == ("lactation",)
+    assert follow(settings, presets.detectors.all(), {}) == settings
+
+
+def test_a_detector_in_a_mode_of_its_preset_follows_that_mode(settings, presets):
+    settings = watching(settings, presets, "calving-catcher", mode="low-power")
+    # The preset itself looks more often, which is not something newer.
+    assert newer(settings, presets.detectors.all(), {}) == ({}, {})
+    released = with_newer(presets, "calving-catcher.low-power", yolo=NEW_MODEL)
+    [detector] = follow(settings, released, {}).detectors.values()
+    assert detector.yolo.imgsz == 800
+    assert (detector.preset.id, detector.preset.mode) == (
+        "calving-catcher",
+        "low-power",
+    )
+
+
+def test_the_alerts_of_a_detector_look_as_its_preset_says(settings, presets):
+    settings, me = save_recipient(
+        settings, None, RecipientConfig(name="Me", token="t", chat="1"), None, True, {}
+    )
+    settings = watching(settings, presets, "calving-catcher", recipients=[me])
+
+    def alert(settings):
+        [detector] = settings.detectors.values()
+        [alert] = detector.exporters.telegram
+        return written(alert)
+
+    look = raw("detector", "calving-catcher")["exporters"]["telegram"]
+    assert alert(settings) == {"recipient": me, **look}
+    exporters = {"disk": {}, "telegram": {"alert_every": 3}}
+    released = with_newer(presets, "calving-catcher", exporters=exporters)
+    assert alert(follow(settings, released, {})) == {
+        "recipient": me,
+        **look,
+        "alert_every": 3,
+    }
+
+
+def test_a_detector_with_automatic_updates_off_keeps_its_model_until_they_are_on(
+    settings, presets
+):
+    settings = watching(settings, presets, "cow-catcher")
+    released = with_newer(presets, "cow-catcher", yolo=NEW_MODEL)
+
+    def updating(settings, auto_update):
+        choice = Choice("cow-catcher", auto_update=auto_update)
+        chosen = Chosen("Cow Catcher", choice, {"barn": WHOLE})
+        return save_detector(settings, "detector-1", chosen, released)[0]
+
+    held = updating(settings, False)
+    assert follow(held, released, {}) == held
+    assert held.detectors["detector-1"].yolo.confidence == 0.88
+    [detector] = follow(updating(held, True), released, {}).detectors.values()
+    assert detector.yolo.imgsz == 800
+
+
+def test_a_detector_tuned_outside_the_app_stops_following_its_preset(settings, presets):
+    settings = watching(settings, presets, "cow-catcher")
+    tuned = written(settings)
+    tuned["detectors"]["detector-1"]["yolo"]["confidence"] = 0.7
+    kept = let_go(read(tuned))
+    assert kept.detectors["detector-1"].preset is None
+    released = with_newer(presets, "cow-catcher", yolo=NEW_MODEL)
+    assert follow(kept, released, {}) == kept
+
+
+@pytest.mark.parametrize(
+    "detector",
+    [
+        {
+            "yolo": {"model": "yolo11n.pt", "confidence": 0.5},
+            "detection": {"interval": 1},
+        },
+        {
+            "vlm": [{"prompt": "Is it there?", "strategy": "VIDEO"}],
+            "yolo": {"confidence": 0.50, "model": "yolo11n.pt"},
+            "detection": {"interval": 1.0},
+        },
+    ],
+)
+def test_the_version_of_a_preset_stays_that_of_earlier_releases(detector):
+    # Settings hold it: computed otherwise, every detector would stop following
+    # its preset at the next update.
+    assert (
+        detection_version(PresetDetector.model_validate(detector))
+        == "708de73ca71ea031e1d8231926fd04f8ee4e690b8ff75f85f944227793b982bd"
+    )
+
+
+def test_numbers_are_named_as_a_browser_writes_them():
+    numbers = [0.00001, 1e-7, 1.5e-7, 2.0, 1e21, 1e20, True, None]
+    text = "[0.00001,1e-7,1.5e-7,2,1e+21,100000000000000000000,true,null]"
+    assert version(numbers) == hashlib.sha256(text.encode()).hexdigest()
+
+
+# ---- kinds that follow a preset ---------------------------------------------------------
+
+
+@pytest.fixture
+def cows(settings, presets):
+    """Settings that follow cows in the barn."""
+    cow = presets.identities.get("cow")
+    return follow_kind(settings, Choice("cow"), cow, {"barn": WHOLE})
+
+
+def with_newer_identity(presets, **numbers):
+    """The identity presets once `cow` has other numbers."""
+    file = raw("identity", "cow")
+    file["individuals"]["cow"].update(numbers)
+    return {"cow": presets.identities.read("cow", file)}
+
+
+def test_a_kind_and_its_detector_move_on_with_their_preset(cows, presets):
+    released = with_newer_identity(presets, precision=0.95)
+    assert list(newer(cows, {}, released)[1]) == ["cow"]
+    after = follow(cows, {}, released)
+    assert after.individuals["cow"].precision == 0.95
+    assert after.detectors.keys() == cows.detectors.keys()
+    assert newer(after, {}, released) == ({}, {})
+    assert let_go(after) == after
+
+
+def test_a_kind_tuned_outside_the_app_stops_following_its_preset(cows):
+    tuned = written(cows)
+    tuned["individuals"]["cow"]["precision"] = 0.5
+    assert let_go(read(tuned)).individuals["cow"].preset is None
+
+
+def test_settings_from_before_a_number_was_asked_are_refitted_to_the_preset(
+    cows, presets
+):
+    saved = written(cows)
+    del saved["individuals"]["cow"]["pictures"]["visit"]
+    saved["individuals"]["cow"]["gone_by_now"] = 5
+    with pytest.raises(Problem):
+        read(saved)
+    assert refitted(saved, presets.identities.all()) == cows
+    # It helps with nothing else that is wrong.
+    assert refitted({**saved, "cameras": 5}, presets.identities.all()) is None
+    assert refitted({"individuals": {"cow": {}}}, presets.identities.all()) is None

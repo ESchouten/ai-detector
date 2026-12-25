@@ -93,30 +93,17 @@ class VlmValidator:
         return Media(JPEG, self.media.original(event) if crop is None else crop)
 
 
-# What a person can do about it.
-_GUIDANCE = {
-    Failure.KEY: "Check the API key and authentication headers.",
-    Failure.FORBIDDEN: "Check the project's permissions.",
-    Failure.MISSING: "Check the model's name and the URL.",
-    Failure.LIMIT: "Check your quota or try later.",
-    Failure.REJECTED: "Check that the model supports pictures and structured answers.",
-    Failure.BUSY: "Try again later.",
-    Failure.LATE: "Check the service's address and availability.",
-    Failure.UNREACHABLE: "Check the service's address and your connection.",
-    Failure.ANSWER: "Choose a model that supports structured answers.",
-    Failure.MEDIA: "Try again later.",
-}
-
-
 def run_check(path: Path) -> int:
     """Check a saved connection with a made-up picture, the way an event is
-    checked: never with a camera's or a recording's."""
+    checked: never with a camera's or a recording's. Prints `passed`,
+    `invalid` or why there was no answer, by the name of its `Failure`, which
+    the app puts into words."""
     try:
         connection = AiConnectionConfig.model_validate_json(
             path.read_text(encoding="utf-8")
         )
     except (OSError, ValidationError):
-        print("Check the AI model, endpoint and connection settings.")
+        print("invalid")
         return 2
     sample = np.zeros((64, 64, 3), dtype=np.uint8)
     sample[16:48, 16:48] = 255
@@ -133,8 +120,7 @@ def run_check(path: Path) -> int:
     try:
         VlmValidator(((question, connection),), EventMedia()).validate(event)
     except VlmUnavailable as error:
-        first = error.failures[0]
-        print(f"{first.capitalize()}. {_GUIDANCE[first]}")
+        print(error.failures[0].name.lower())
         return 1
-    print("AI connection check passed.")
+    print("passed")
     return 0

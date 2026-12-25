@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+# Whoever had the app open before an upgrade gets it back, beside the clock, so that it goes on
+# watching. Without a session to open it in, it opens when they sign in.
+if [ "$1" = configure ] && [ -f /run/ai-detector.open ]; then
+    while read -r user; do
+        systemd-run --quiet --collect --user --machine="$user@.host" \
+            '/opt/ai-detector/bin/AI Detector' --background < /dev/null || true
+    done < /run/ai-detector.open
+    rm /run/ai-detector.open
+fi

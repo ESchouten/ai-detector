@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Stands in for Sparkle's own: lists the disk images in a folder, of which each says its build."""
+
+import sys
+from pathlib import Path
+
+prefix, folder = sys.argv[-2], Path(sys.argv[-1])
+key = sys.stdin.read()
+items = "".join(
+    f"<item><sparkle:version>{image.read_text()}</sparkle:version>"
+    f'<enclosure url="{prefix}{image.name}" sparkle:edSignature="by {key[:4]}"/></item>'
+    for image in folder.glob("*.dmg")
+)
+(folder / "appcast.xml").write_text(
+    '<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">'
+    f"<channel>{items}</channel></rss>"
+)

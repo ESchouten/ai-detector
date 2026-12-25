@@ -1169,7 +1169,7 @@
     },
     "PresetConfig": {
       "additionalProperties": false,
-      "description": "The preset that settings come from. The web application gives them its\nnewer settings, for as long as they are still the ones it gave.",
+      "description": "The preset that settings come from. The server gives them its\nnewer settings, for as long as they are still the ones it gave.",
       "properties": {
         "id": {
           "minLength": 1,
@@ -2047,7 +2047,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "All that a person sets. What only the web application uses, such as names\nand presets, is here too, so that nothing has to be kept in step.",
+  "description": "All that a person sets. What only the server and the app use, such as names\nand presets, is here too, so that nothing has to be kept in step.",
   "properties": {
     "$schema": {
       "anyOf": [
@@ -2073,7 +2073,7 @@
         }
       ],
       "default": null,
-      "description": "Language of the web application, such as nl.",
+      "description": "Language of the app and the alerts, such as nl.",
       "title": "Language"
     },
     "cameras": {
@@ -2133,7 +2133,7 @@
     },
     "providers": {
       "$ref": "#/$defs/ProvidersConfig",
-      "description": "What else knows the individuals, such as who is at the places marked on a camera (`exits`). It takes the web application."
+      "description": "What else knows the individuals, such as who is at the places marked on a camera (`exits`). It takes the server."
     },
     "individuals": {
       "additionalProperties": false,

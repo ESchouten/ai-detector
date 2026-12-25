@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=AI Detector
+Comment=Watch cameras and keep recordings
+Exec="/opt/ai-detector/bin/AI Detector"
+TryExec=/opt/ai-detector/bin/AI Detector
+Icon=/opt/ai-detector/lib/AI Detector.png
+Terminal=false
+Categories=AudioVideo;Video;
+StartupNotify=false
+StartupWMClass=com-eschouten-aidetector-desktop-MainKt
+Actions=Quit;
+
+[Desktop Action Quit]
+Name=Quit AI Detector
+Exec="/opt/ai-detector/bin/AI Detector" --quit

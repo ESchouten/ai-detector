@@ -38,8 +38,12 @@ LEAD = 0.1
 # boxes on half or more of the event's pictures with boxes that it was there
 # for, and on OFTEN of them at least, or on half of them all in a shorter event.
 # So a track that was only there for a part of a long event counts too: the
-# tracker may follow the same individual under a new number halfway.
+# tracker may follow the same individual under a new number halfway. What an
+# event finds can also be a part of an individual, such as the legs of a calf
+# that is being born: a box of at most PART of the track's then has to be inside
+# the track's own.
 INSIDE = 0.5
+PART = 0.5
 OFTEN = 3
 
 
@@ -244,25 +248,33 @@ def inside_boxes(
     tracks: Mapping[Track, Sequence[tuple[datetime, Place]]],
     boxes: Sequence[tuple[datetime, Sequence[Place]]],
 ) -> list[Track]:
-    """The tracks that were inside the boxes of an event's pictures, by where
-    each was about then, those most often inside first."""
+    """The tracks that were inside the boxes of an event's pictures, or had
+    them on their own body, by where each was about then, those most often so
+    first."""
     often = max(1, min(OFTEN, (len(boxes) + 1) // 2))
     inside = {}
     for track, places in tracks.items():
-        shares = [
-            max(_share(place, box) for box in then)
+        there = [
+            any(_together(place, box) for box in then)
             for moment, then in boxes
             if (place := place_at(places, moment)) is not None
         ]
-        times = sum(share >= INSIDE for share in shares)
-        if times >= often and 2 * times >= len(shares):
+        times = sum(there)
+        if times >= often and 2 * times >= len(there):
             inside[track] = times
     return sorted(inside, key=inside.__getitem__, reverse=True)
 
 
-def _share(place: Place, box: Place) -> float:
-    """How much of a place lies inside a box."""
+def _together(place: Place, box: Place) -> bool:
+    """Whether a place lies inside a box, or a box that is a part of it on it."""
+    whole, part = _area(place), _area(box)
     width = min(place[2], box[2]) - max(place[0], box[0])
     height = min(place[3], box[3]) - max(place[1], box[1])
-    area = (place[2] - place[0]) * (place[3] - place[1])
-    return width * height / area if width > 0 and height > 0 and area > 0 else 0.0
+    shared = max(0.0, width) * max(0.0, height)
+    return shared > 0 and (
+        shared >= INSIDE * whole or (part <= PART * whole and shared >= INSIDE * part)
+    )
+
+
+def _area(place: Place) -> float:
+    return (place[2] - place[0]) * (place[3] - place[1])

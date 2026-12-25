@@ -4,9 +4,8 @@ config.**.json
 yolo11**
 yolo26**
 app.json
-!/web/tests/fixtures/version-1-0/*.json
+!/detector/tests/server/fixtures/version-1-0/*.json
 /application-dist/
-!web/src/routes/(admin)/detections
 
 # Local tooling and download caches
 .DS_Store
@@ -14,14 +13,8 @@ app.json
 .cache/
 .pytest_cache/
 .ruff_cache/
-.pnpm-store/
 __pycache__/
 .venv-test/
-
-# .NET build output of the Windows launcher and its tests
-/distribution/windows/**/bin/
-/distribution/windows/**/obj/
-/distribution/windows/**/TestResults/
 
 # Downloaded datasets and ordinary video recordings
 /datasets/
@@ -36,4 +29,5 @@ __pycache__/
 
 # Local research reports and generated evidence
 /reports/
+.reports/
 /detector/reports/

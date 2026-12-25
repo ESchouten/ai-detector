@@ -1,277 +1,230 @@
-"""Release feed contracts; all downloads use a temporary local HTTP server."""
+"""What a release adds to the published lists of updates, by updates.py as CI runs it.
 
-import hashlib
+The lists are on a server of the test's own. On a Mac with Sparkle's tools (SPARKLE_SDK) those make
+and check the list for version 1.0; elsewhere two stand-ins do.
+"""
+
 import http.server
 import json
+import os
+import plistlib
+import shutil
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
-import urllib.error
+import xml.etree.ElementTree as ET
 from functools import partial
 from pathlib import Path
 
 from fixtures.keys import PRIVATE_KEY, PUBLIC_KEY
-from release_config import release_config
 from release_signatures import sign_feed, verify_feed
-from updates import (
-    SPARKLE,
-    download,
-    mac_items,
-    newer_than,
-    numeric_version,
-    prepare,
-    windows,
-)
+
+SPARKLE = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
+RELEASES = "https://example.test/releases"
+STAND_INS = Path(__file__).parent / "fixtures/sparkle"
 
 
-class ReleaseHandler(http.server.SimpleHTTPRequestHandler):
+class Published(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
-        if self.path.startswith("/error/"):
-            self.send_error(int(self.path.rsplit("/", 1)[1]))
+        if self.path.startswith("/down/"):
+            self.send_error(503)
         else:
             super().do_GET()
 
+    def log_message(self, *_):
+        pass
 
-class UpdateFeedTest(unittest.TestCase):
+
+class UpdatesTest(unittest.TestCase):
+    platform: str
+    names: tuple[str, ...]
+
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory()
+        temporary = tempfile.TemporaryDirectory(prefix="ai-detector-updates-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.host = self.root / "host"
-        self.host.mkdir()
-        self.output = self.root / "output"
-        self.output.mkdir()
-        handler = partial(ReleaseHandler, directory=str(self.host))
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-        worker = threading.Thread(target=server.serve_forever, daemon=True)
-        worker.start()
+        self.published = self.root / "published"
+        self.published.mkdir()
+        files = partial(Published, directory=str(self.published))
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), files)
+        serving = threading.Thread(target=server.serve_forever)
+        serving.start()
         self.addCleanup(server.server_close)
-        self.addCleanup(worker.join)
+        self.addCleanup(serving.join)
         self.addCleanup(server.shutdown)
         self.url = f"http://127.0.0.1:{server.server_port}"
 
-    def host_appcast(self, host: Path, url: str, versions, available=None) -> str:
-        items = []
-        for version in versions:
-            name = f"AI-Detector-{version}.dmg"
-            if available is None or version in available:
-                (host / name).write_bytes(version.encode())
-            items.append(
-                f'<item><sparkle:version>{version}</sparkle:version><enclosure url="{url}/{name}" /></item>'
-            )
-        feed = (
-            f'<rss xmlns:sparkle="{SPARKLE}"><channel>{"".join(items)}</channel></rss>'
+    def make(self, output: Path, version: str, build: str) -> None:
+        """What the installers leave for the lists."""
+        name = f"AIDetector-{version}-full.nupkg"
+        package = {"Version": version, "Type": "Full", "FileName": name, "SHA256": "00"}
+        (output / "velopack").mkdir(parents=True)
+        (output / "velopack" / self.names[0]).write_text(
+            json.dumps({"Assets": [package]})
         )
-        (host / "appcast.xml").write_text(feed)
-        return feed
 
-    def test_numeric_versions_cannot_downgrade_or_promote_prereleases(self):
-        newer_than("1.10.0", ["1.9.0"])
-        for bad in ("1.0", "01.0.0", "1.0.0-rc.1", "1.0.0+test"):
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
-                numeric_version(bad)
-        for version in ("1.0.0", "0.9.0"):
-            with self.subTest(version=version), self.assertRaises(ValueError):
-                newer_than(version, ["1.0.0"])
-
-    def test_official_version_bump_cannot_reuse_an_older_build_number(self):
-        (self.output / "windows-updates").mkdir()
-        (self.output / "windows-updates/releases.win.json").write_text('{"Assets":[]}')
-        (self.output / "previous-windows-feed.json").write_text(
-            json.dumps({"Assets": [{"Version": "1.0.0", "BuildVersion": "43.0.0"}]})
-        )
-        with self.assertRaisesRegex(ValueError, "must be newer"):
-            windows(
-                self.output,
-                "2.0.0",
-                self.url,
-                PRIVATE_KEY,
-                PUBLIC_KEY,
-                "42.0.0",
-                "stable",
-            )
-
-    def test_first_release_has_no_delta_base(self):
-        prepare(self.output, "windows-x64", "1.0.0", self.url)
-        self.assertEqual(list((self.output / "windows-updates").iterdir()), [])
-
-    def test_download_failures_other_than_missing_archives_stop_the_build(self):
-        for code in (403, 429, 500, 503):
-            with (
-                self.subTest(code=code),
-                self.assertRaises(urllib.error.HTTPError) as error,
-            ):
-                download(f"{self.url}/error/{code}", self.output / "previous.dmg")
-            self.assertEqual(error.exception.code, code)
-            self.assertFalse((self.output / "previous.dmg").exists())
-
-    def test_windows_keeps_published_packages_and_stages_the_new_one(self):
-        content = b"previous full package"
-        (self.host / "old.nupkg").write_bytes(content)
-        previous = {
-            "PackageId": "AIDetector",
-            "Size": len(content),
-            "Version": "1.0.0",
-            "BuildVersion": "41.0.0",
-            "Type": "Full",
-            "FileName": self.url + "/old.nupkg",
-            "SHA256": hashlib.sha256(content).hexdigest(),
+    def release(
+        self, version: str, build: str, channel: str, feed: str = ""
+    ) -> str | None:
+        """Publishes one, or says why not."""
+        output = self.root / build / channel / version
+        self.make(output, version, build)
+        command = [sys.executable, Path(__file__).with_name("updates.py")]
+        command += ["--platform", self.platform, "--output", output]
+        command += ["--build-version", build, "--channel", channel]
+        command += ["--release-url", f"{RELEASES}/{version}"]
+        command += ["--feed-url", feed or self.url]
+        command += ["--sparkle", os.environ.get("SPARKLE_SDK", STAND_INS)]
+        env = {
+            **os.environ,
+            "SPARKLE_PRIVATE_KEY": PRIVATE_KEY,
+            "SPARKLE_PUBLIC_KEY": PUBLIC_KEY,
+            # Where Sparkle's tools keep what they unpacked.
+            "CFFIXED_USER_HOME": str(self.root),
         }
-        (self.host / "releases.win.json").write_bytes(
-            sign_feed(
-                json.dumps({"Assets": [previous]}).encode(), PRIVATE_KEY, PUBLIC_KEY
-            )
+        done = subprocess.run(command, env=env, capture_output=True, text=True)
+        if done.returncode != 0:
+            return done.stderr
+        made = output / "feeds"
+        self.assertEqual({file.name for file in made.iterdir()}, set(self.names))
+        shutil.copytree(made, self.published, dirs_exist_ok=True)
+        return None
+
+    def offered(self) -> list[dict]:
+        signed = (self.published / self.names[0]).read_bytes()
+        return json.loads(verify_feed(signed, PUBLIC_KEY, self.platform))["Assets"]
+
+
+class WindowsTest(UpdatesTest):
+    platform = "windows-x64"
+    names = ("releases.win.json",)
+
+    def test_the_newest_release_and_the_newest_preview_are_offered(self):
+        self.assertIsNone(self.release("1.0.0", "41.0.0", "stable"))
+        self.assertEqual(
+            self.offered(),
+            [
+                {
+                    "Version": "1.0.0",
+                    "Type": "Full",
+                    "FileName": f"{RELEASES}/1.0.0/AIDetector-1.0.0-full.nupkg",
+                    "SHA256": "00",
+                    "BuildVersion": "41.0.0",
+                    "ReleaseChannel": "stable",
+                }
+            ],
         )
-        prepare(self.output, "windows-x64", "1.0.1", self.url, PUBLIC_KEY)
-        folder = self.output / "windows-updates"
-        self.assertEqual(list(folder.iterdir()), [])
-        (folder / "1.0.1-Full.nupkg").write_bytes(b"Full")
-        current = {
-            "PackageId": "AIDetector",
-            "Version": "1.0.1",
-            "Type": "Full",
-            "FileName": "1.0.1-Full.nupkg",
-            "SHA256": hashlib.sha256(b"Full").hexdigest(),
-            "Size": len(b"Full"),
+        for version, build, channel, offered in (
+            ("0.0.42", "42.0.0", "preview", ["0.0.42", "1.0.0"]),
+            ("0.0.43", "43.0.0", "preview", ["0.0.43", "1.0.0"]),
+            ("1.0.1", "100.0.0", "stable", ["1.0.1", "0.0.43"]),
+        ):
+            with self.subTest(version=version):
+                self.assertIsNone(self.release(version, build, channel))
+                self.assertEqual([one["Version"] for one in self.offered()], offered)
+
+    def test_a_build_that_is_not_newer_than_all_that_is_offered_is_refused(self):
+        self.release("1.0.0", "41.0.0", "stable")
+        self.release("0.0.100", "100.0.0", "preview")
+        for build in ("9.0.0", "42.0.0", "100.0.0"):
+            with self.subTest(build=build):
+                refused = self.release("1.0.1", build, "stable")
+                self.assertIn(f"Build {build} has to be newer", refused)
+
+    def test_a_list_that_is_not_ours_is_not_signed_again(self):
+        ours = json.dumps({"Assets": []}).encode()
+        for found in (
+            sign_feed(ours, PRIVATE_KEY, PUBLIC_KEY, "macos-arm64"),
+            sign_feed(ours, PRIVATE_KEY, PUBLIC_KEY, self.platform).replace(
+                b'payload": "e', b'payload": "f'
+            ),
+        ):
+            (self.published / self.names[0]).write_bytes(found)
+            with self.subTest(found=found):
+                refused = self.release("1.0.0", "41.0.0", "stable")
+                self.assertIn("InvalidSignature", refused)
+                shutil.rmtree(self.root / "41.0.0")
+
+    def test_a_list_that_cannot_be_read_stops_the_release(self):
+        refused = self.release("1.0.0", "41.0.0", "stable", f"{self.url}/down")
+        self.assertIn("503", refused)
+
+
+@unittest.skipIf(os.name == "nt", "Sparkle's tools are for the Mac")
+class MacTest(UpdatesTest):
+    platform = "macos-arm64"
+    names = ("releases.osx.json", "appcast.xml")
+
+    def make(self, output: Path, version: str, build: str) -> None:
+        super().make(output, version, build)
+        image = output / f"AI-Detector-{version}-macos-arm64.dmg"
+        if "SPARKLE_SDK" not in os.environ:
+            image.write_text(build)
+            return
+        app = output / "app/AI Detector.app"
+        (app / "Contents/MacOS").mkdir(parents=True)
+        shutil.copy("/usr/bin/true", app / "Contents/MacOS/AI Detector")
+        about = {
+            "CFBundleIdentifier": "io.github.eschouten.ai-detector",
+            "CFBundleExecutable": "AI Detector",
+            "CFBundlePackageType": "APPL",
+            "CFBundleShortVersionString": version,
+            "CFBundleVersion": build,
+            "SUPublicEDKey": PUBLIC_KEY,
         }
-        (folder / "releases.win.json").write_text(
-            json.dumps({"Assets": [previous, current]})
-        )
-        windows(
-            self.output,
-            "1.0.1",
-            "https://github.com/example/app/releases/download/v1.0.1",
-            PRIVATE_KEY,
-            PUBLIC_KEY,
-            "42.0.0",
-        )
-        result = json.loads(
-            verify_feed((self.output / "releases.win.json").read_bytes(), PUBLIC_KEY)
-        )["Assets"]
-        self.assertEqual(result[0], previous)
-        self.assertTrue(
-            result[1]["FileName"].startswith(
-                "https://github.com/example/app/releases/download/v1.0.1/"
-            )
-        )
-        self.assertEqual((self.output / "1.0.1-Full.nupkg").read_bytes(), b"Full")
-
-    def test_preview_feed_advances_without_reading_or_changing_the_stable_feed(self):
-        stable = self.host / "app-updates"
-        preview = self.host / "app-preview-updates"
-        stable.mkdir()
-        preview.mkdir()
-        sentinel = b"Stable feed must not be read, replaced or used for delta inputs"
-        (stable / "releases.win.json").write_bytes(sentinel)
-        for number in (42, 43):
-            release = release_config(
-                f"refs/tags/test-{number}", "example/app", number, number
-            )
-            output = self.root / str(number)
-            output.mkdir()
-            prepare(
-                output,
-                "windows-x64",
-                release["version"],
-                self.url + "/" + release["feed_tag"],
-                PUBLIC_KEY,
-            )
-            folder = output / "windows-updates"
-            name = f"AIDetector-{release['version']}-full.nupkg"
-            content = f"preview {number}".encode()
-            (folder / name).write_bytes(content)
-            (folder / "releases.win.json").write_text(
-                json.dumps(
-                    {
-                        "Assets": [
-                            {
-                                "PackageId": "AIDetector",
-                                "Version": release["version"],
-                                "Type": "Full",
-                                "FileName": name,
-                                "SHA256": hashlib.sha256(content).hexdigest(),
-                                "Size": len(content),
-                            }
-                        ]
-                    }
-                )
-            )
-            windows(
-                output,
-                release["version"],
-                self.url,
-                PRIVATE_KEY,
-                PUBLIC_KEY,
-                release["build_version"],
-            )
-            (self.host / name).write_bytes(content)
-            (preview / "releases.win.json").write_bytes(
-                (output / "releases.win.json").read_bytes()
-            )
-        feed = json.loads(
-            verify_feed((preview / "releases.win.json").read_bytes(), PUBLIC_KEY)
-        )
-        self.assertEqual(
-            [asset["Version"] for asset in feed["Assets"]], ["0.0.42", "0.0.43"]
-        )
-        self.assertEqual((stable / "releases.win.json").read_bytes(), sentinel)
-
-    def test_sparkle_preserves_old_feed_urls_and_downloads_only_two_bases(self):
-        feed = self.host_appcast(self.host, self.url, ("1.0.0", "1.2.0", "1.1.0"))
-        prepare(self.output, "macos-arm64", "1.3.0", self.url)
-        folder = self.output / "macos-updates"
-        self.assertEqual(
+        (app / "Contents/Info.plist").write_bytes(plistlib.dumps(about))
+        subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)
+        subprocess.run(
             [
-                enclosure.attrib
-                for _, enclosure in mac_items((folder / "appcast.xml").read_bytes())
+                "hdiutil",
+                "create",
+                "-quiet",
+                "-srcfolder",
+                app,
+                "-format",
+                "UDZO",
+                image,
             ],
-            [enclosure.attrib for _, enclosure in mac_items(feed.encode())[:2]],
-        )
-        self.assertEqual(
-            {path.name for path in folder.glob("*.dmg")},
-            {"AI-Detector-1.2.0.dmg", "AI-Detector-1.1.0.dmg"},
-        )
-        self.assertEqual(
-            [version for version, _ in mac_items(feed.encode())],
-            ["1.2.0", "1.1.0", "1.0.0"],
+            check=True,
         )
 
-    def test_previews_stage_only_the_previous_release_as_a_delta_base(self):
-        self.host_appcast(self.host, self.url, ("1.0.0", "1.1.0", "1.2.0"))
-        prepare(self.output, "macos-arm64", "1.3.0", self.url, channel="preview")
-        folder = self.output / "macos-updates"
+    def sparkle(self) -> list[tuple[str | None, str | None, str]]:
+        """Build, channel and address of what version 1.0 on the Mac is offered."""
+        items = ET.parse(self.published / "appcast.xml").findall("./channel/item")
+        return [
+            (
+                item.findtext(f"{SPARKLE}version"),
+                item.findtext(f"{SPARKLE}channel"),
+                item.find("enclosure").get("url"),
+            )
+            for item in items
+        ]
+
+    def test_both_lists_offer_the_newest_release_and_the_newest_preview(self):
+        def image(version: str) -> str:
+            return f"{RELEASES}/{version}/AI-Detector-{version}-macos-arm64.dmg"
+
+        release = ("41.0.0", None, image("1.0.0"))
+        preview = ("43.0.0", "preview", image("0.0.43"))
+        newest = ("44.0.0", None, image("1.0.1"))
+        for version, build, channel, sparkle in (
+            ("1.0.0", "41.0.0", "stable", [release]),
+            ("0.0.42", "42.0.0", "preview", None),
+            ("0.0.43", "43.0.0", "preview", [preview, release]),
+            ("1.0.1", "44.0.0", "stable", [newest, preview]),
+        ):
+            with self.subTest(version=version):
+                self.assertIsNone(self.release(version, build, channel))
+                if sparkle:
+                    self.assertEqual(self.sparkle(), sparkle)
         self.assertEqual(
-            {path.name for path in folder.glob("*.dmg")}, {"AI-Detector-1.2.0.dmg"}
-        )
-        self.assertEqual(
-            [
-                version
-                for version, _ in mac_items((folder / "appcast.xml").read_bytes())
-            ],
-            ["1.2.0"],
+            [one["Version"] for one in self.offered()], ["1.0.1", "0.0.43"]
         )
 
-    def test_sparkle_skips_deleted_previews_and_stages_only_available_archives(self):
-        for available in (("1.2.0", "1.0.0"), ("1.2.0",), ()):
-            with self.subTest(available=available):
-                host = self.host / f"case-{len(available)}"
-                host.mkdir()
-                url = f"{self.url}/{host.name}"
-                self.host_appcast(host, url, ("1.2.0", "1.1.0", "1.0.0"), available)
-                output = self.output / host.name
-                prepare(output, "macos-arm64", "1.3.0", url)
-                folder = output / "macos-updates"
-                self.assertEqual(
-                    {path.name for path in folder.glob("*.dmg")},
-                    {f"AI-Detector-{version}.dmg" for version in available},
-                )
-                staged = folder / "appcast.xml"
-                if not available:
-                    # Nothing to carry over: Sparkle starts a feed of its own.
-                    self.assertFalse(staged.exists())
-                    continue
-                self.assertIn(b"xmlns:sparkle", staged.read_bytes())
-                self.assertEqual(
-                    tuple(version for version, _ in mac_items(staged.read_bytes())),
-                    available,
-                )
+    def test_a_list_for_1_0_that_is_not_ours_is_not_signed_again(self):
+        self.release("1.0.0", "41.0.0", "stable")
+        found = self.published / "appcast.xml"
+        found.write_text(found.read_text().replace("1.0.0-macos", "6.6.6-macos"))
+        self.assertIn("sign_update", self.release("1.0.1", "42.0.0", "stable"))

@@ -1,12 +1,14 @@
 """Check the real exported GPU dependency contract without downloading GPU binaries."""
 
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import tomllib
 import unittest
+from functools import partial
 from pathlib import Path
 
 from nvidia_runtime import stage_nvidia_runtime
@@ -135,3 +137,62 @@ class NvidiaRuntimeTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"{tensor_rt}-libs==10.16.1.11", result.stderr)
+
+
+@unittest.skipUnless(
+    os.environ.get("NVIDIA_RUNTIME_BUNDLE") and sys.platform == "win32",
+    "Installs the staged bundle for real, on Windows",
+)
+class NvidiaInstallationTest(unittest.TestCase):
+    """What a Windows computer with an NVIDIA card installs, as the server does it."""
+
+    def test_the_bundle_installs_cuda_and_tensorrt_and_refuses_a_missing_card(self):
+        bundle = Path(os.environ["NVIDIA_RUNTIME_BUNDLE"]).resolve()
+        uv = str(bundle / "uv.exe")
+        python_version = json.loads((bundle / "runtime.json").read_text())["python"]
+        with tempfile.TemporaryDirectory(prefix="nvidia install ") as temporary:
+            environment = Path(temporary) / "environment"
+            python = str(environment / "Scripts/python.exe")
+            run = partial(subprocess.run, check=True, timeout=1800)
+            run([uv, "venv", "--no-config", "--python", python_version, str(environment)])  # fmt: skip
+            run([uv, "pip", "sync", "--no-config", "--python", python, "--only-binary", ":all:", "--require-hashes", str(bundle / "pylock.cuda.toml")])  # fmt: skip
+            detector = [python, "-I", "-u", str(bundle / "run.py")]
+            # A hosted runner has no card: the check that comes before readiness must fail.
+            self.assertNotEqual(
+                subprocess.run([*detector, "--check-cuda"], timeout=60).returncode, 0
+            )
+            run([python, "-I", "-c", 'import torch, torchvision, onnxruntime; assert torch.version.cuda == "13.2"; assert "CUDAExecutionProvider" in onnxruntime.get_available_providers(); torchvision.ops.nms(torch.zeros((1, 4)), torch.ones(1), 0.5)'])  # fmt: skip
+            config = Path(temporary) / "config.json"
+            config.write_text(
+                json.dumps(
+                    {
+                        "cameras": {"barn": {"source": "video.mp4"}},
+                        "detectors": {"activity": {"cameras": {"barn": {}}}},
+                    }
+                )
+            )
+            checked = run(
+                [*detector, "--config", str(config), "--check-config"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertRegex(checked.stdout, "Configuration valid: 1 detector")
+            run(
+                [
+                    uv,
+                    "pip",
+                    "install",
+                    "--no-config",
+                    "--python",
+                    python,
+                    "--require-hashes",
+                    "--only-binary",
+                    ":all:",
+                    "--no-binary",
+                    "tensorrt-cu13",
+                    "-r",
+                    str(bundle / "pylock.tensorrt.toml"),
+                ],  # fmt: skip
+                env={**os.environ, "NVIDIA_TENSORRT_DISABLE_INTERNAL_PIP": "1"},
+            )
+            run([python, "-I", "-c", 'import torch, tensorrt; assert torch.version.cuda == "13.2"; assert tensorrt.__version__ == "10.16.1.11"'])  # fmt: skip

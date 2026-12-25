@@ -25,6 +25,21 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# `aidetector --serve`, the app's server. Every download has it; the environment
+# Windows makes for NVIDIA cards only runs the detector.
+server = [
+    "fastapi>=0.168.4",
+    "uvicorn>=0.58",
+    "websockets>=17.4",
+    "httpx>=0.29",
+    "python-multipart>=0.0.37",
+    "zeroconf>=0.154.1",
+    "ifaddr>=0.2",
+    "onvif-zeep-async>=4.3",
+    "wsdiscovery>=2.1.2",
+    # Dates in the words of each language, in notices the server sends.
+    "babel>=2.19",
+]
 default = [
     "torch",
     "torchvision",
@@ -115,6 +130,7 @@ dev = [
     "pyinstaller>=6.18.0",
     "pytest>=9.1.1",
     "trustme>=1.2.1",
+    "distlib>=0.4",
     "opencv-stubs>=0.1.1",
     "jsonschema>=4.23",
     "coverage[toml]>=7.10.6,<8",

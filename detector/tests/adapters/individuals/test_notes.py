@@ -1,4 +1,4 @@
-"""What is written down of how the following goes, for the web application and for
+"""What is written down of how the following goes, for the server and for
 the next run."""
 
 import numpy as np

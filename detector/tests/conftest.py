@@ -12,11 +12,24 @@ os.environ["YOLO_AUTOINSTALL"] = "false"
 
 @pytest.fixture(autouse=True)
 def no_external_network(monkeypatch):
-    def blocked(*args, **kwargs):
-        raise AssertionError("Tests must replace external I/O at the adapter boundary")
+    """Only this computer may be reached: on Windows, asyncio's own event loop
+    connects two sockets to each other over 127.0.0.1."""
 
-    monkeypatch.setattr(socket.socket, "connect", blocked)
-    monkeypatch.setattr(socket.socket, "connect_ex", blocked)
+    def guarded(original):
+        def connect(self, address, *args, **kwargs):
+            if not (isinstance(address, tuple) and address[0] in LOOPBACK):
+                raise AssertionError(
+                    "Tests must replace external I/O at the adapter boundary"
+                )
+            return original(self, address, *args, **kwargs)
+
+        return connect
+
+    monkeypatch.setattr(socket.socket, "connect", guarded(socket.socket.connect))
+    monkeypatch.setattr(socket.socket, "connect_ex", guarded(socket.socket.connect_ex))
+
+
+LOOPBACK = {"127.0.0.1", "::1"}
 
 
 @pytest.fixture

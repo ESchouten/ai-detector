@@ -29,10 +29,10 @@ Install exactly one runtime extra per environment. They share the `onnxruntime` 
 | `--check-config` | Validates fields, bounds and source syntax without loading models, opening sources or making requests. |
 | `--config FILE --data-dir FOLDER` | Keeps runtime data apart from the program. Relative input and model paths resolve against the configuration's folder; the data folder defaults to it and holds `detections/`, `models/` and `logs/`. |
 | `--test-vlm FILE` | Checks a verifier connection with generated media, without starting detection. |
-| `--managed` | Exchanges [messages](ARCHITECTURE.md#the-connection-with-the-application) with the program that starts it: status and live pictures on the output, commands on the input, whose end stops it. |
+| `--managed` | Exchanges [messages](ARCHITECTURE.md#the-connection-with-the-server) with the program that starts it: status and live pictures on the output, commands on the input, whose end stops it. |
 | `--log-level` | `WARNING` hides routine activity; `DEBUG` adds per-batch details. |
 
-**Executables and Docker.** [Releases](https://github.com/ESchouten/ai-detector/releases) carry the application installers, and the detector inside them takes the same flags; `--version` reports the build and runtime type. The [container image](../README.md#docker) holds the detector together with the web application that starts it; `docker run --rm IMAGE python3 -m aidetector …` runs the detector by itself from `/data`. A package that passes its smoke test has not shown that every GPU provider works on every machine.
+**Executables and Docker.** [Releases](https://github.com/ESchouten/ai-detector/releases) carry the application installers, and the detector inside them takes the same flags; `--version` reports the build and runtime type. The [container image](../README.md#docker) holds the detector together with its server, which starts it, and the app for browsers; `docker run --rm IMAGE python3 -m aidetector …` runs the detector by itself from `/data`. A package that passes its smoke test has not shown that every GPU provider works on every machine.
 
 **Jetson.** The ARM64 image is for Orin and Thor with JetPack 7.2; JetPack 6 is not supported. It starts on PyTorch on the GPU and prepares TensorRT engines before monitoring starts, because building one beside a running detector takes more memory than an Orin has. On an Orin Nano with one RTSP camera, the engine of a YOLO26m model took about twenty minutes to build, and then about 16 ms per frame where PyTorch takes 45 ms. A Thor is untested.
 
@@ -68,7 +68,7 @@ All options are in [`config.schema.json`](../config/config.schema.json), and the
 | `cameras.<id>.source` | required | Local image or video, HTTP video, RTSP/HTTP stream, or a camera index as a string such as `"0"` |
 | `detectors.<id>.cameras` | required | The cameras a detector watches, by ID. `area` limits one to a part of its picture, by its corners as fractions of the width and height: a detection counts only when the middle of its box is inside |
 | `detectors.<id>.kind` | none | The kind of [individual](#individuals) a detector is about, such as `cow`: its recordings and webhooks say so |
-| `detectors.<id>.facts` | `[]` | What a message on Telegram tells of an individual, and of each that a doubtful one resembles, in this order, such as `inseminated`: IDs of the system that the application is connected to. What that system does not know is left out |
+| `detectors.<id>.facts` | `[]` | What a message on Telegram tells of an individual, and of each that a doubtful one resembles, in this order, such as `inseminated`: IDs of the system that the server is connected to. What that system does not know is left out |
 | `detection.interval` | `0` | Minimum seconds between sampled frames; files use media time and are not paced |
 | `detection.frame_retention` | `15` | Frames kept per live source for each evaluation: the latest is evaluated, earlier ones give context. With an interval, frames between samples are kept evenly spread, so event videos stay smooth |
 | `detection.frames_width` | `1280` | Maximum input width; aspect ratio is kept and smaller frames are not upscaled |
@@ -122,7 +122,7 @@ Train it on what the detector will show it: the labelled boxes of the YOLO train
 
 **The camera's own reviews.** Any model's embeddings also compare a box with previous manual reviews from the same camera in the same recordings folder, whatever class they had. That needs at least three confirmed events and three false alarms (`examples_min`), and pictures with a single box. When every sampled picture favours one side by more than `margin_min` (0.05) and reaches `similarity_min` (0.85), the reviews decide, before the model: a farm can correct the model in both directions. These are initial cosine similarity thresholds with no probability calibration. Corrections and undo affect subsequent comparisons. A model without `names`, such as plain DINOv2 Small, only compares with reviews.
 
-`"mode": "observe"` (the default if omitted) records what the check would do without stopping anything, and `"filter"` stops events. During evaluation, check [recording exports](../web/README.md#recordings) for both suppressed false alarms and real events that were missed. The filter can make mistakes.
+`"mode": "observe"` (the default if omitted) records what the check would do without stopping anything, and `"filter"` stops events. During evaluation, check [recording downloads](../app/README.md#the-barn) for both suppressed false alarms and real events that were missed. The filter can make mistakes.
 
 In `metadata.json`, `dino.source` says whether the `model` or the camera's `reviews` decided, and `dino.rule` identifies the model and the settings used for that event. Each item in `dino.samples` is one box: its time in seconds from the start of the event, its class, the model's `scores` and the similarities to confirmed events and false alarms. Inspect individual samples to see why an event was stopped.
 
@@ -150,9 +150,9 @@ The outcomes are **approved**, **rejected**, **unvalidated** (no final verdict) 
 
 Every exporter accepts `confidence`, `crop_padding` (`0.1`) and `export_rejected`, which defaults to true for disk and false for Telegram and webhooks. Destinations are attempted independently, without hidden retries.
 
-**Disk.** `directory` is one category name under `detections/` (default: the best class); `strategy` is `"BEST"` or `"ALL"`, which also writes every event frame (non-best frames are stored as quality-85 JPEGs while the window is open). An archive is `best.jpg`, `clean.jpg`, `video.mp4` and `metadata.json` under `detections/<category>/<approved|rejected|unvalidated>/<timestamp>/`. Files are published together and an existing event is never overwritten. `metadata.json` names the camera by its ID, never by its address. The web application adds a person's `review` to `metadata.json`; the detector never writes it.
+**Disk.** `directory` is one category name under `detections/` (default: the best class); `strategy` is `"BEST"` or `"ALL"`, which also writes every event frame (non-best frames are stored as quality-85 JPEGs while the window is open). An archive is `best.jpg`, `clean.jpg`, `video.mp4` and `metadata.json` under `detections/<category>/<approved|rejected|unvalidated>/<timestamp>/`. Files are published together and an existing event is never overwritten. `metadata.json` names the camera by its ID, never by its address. The server adds a person's `review` to `metadata.json`; the detector never writes it.
 
-**Telegram.** Needs a `recipient`, the ID of one of `recipients`, which has the bot's `token` and the `chat`, and may have `quiet` hours: a `start` and `end` such as `"22:00"` and `"06:00"`, in the computer's local time, between which alerts arrive without sound. `alert_every` (`1`) plays the sound on every Nth alert. Photos are limited to 10 MB and videos to 12 MB. Alerts carry 👍 and 👎 buttons tied to the event's `event_id`; the web application receives the reviews.
+**Telegram.** Needs a `recipient`, the ID of one of `recipients`, which has the bot's `token` and the `chat`, and may have `quiet` hours: a `start` and `end` such as `"22:00"` and `"06:00"`, in the computer's local time, between which alerts arrive without sound. `alert_every` (`1`) plays the sound on every Nth alert. Photos are limited to 10 MB and videos to 12 MB. Alerts carry 👍 and 👎 buttons tied to the event's `event_id`; the server receives the reviews.
 
 **Phone alarm.** `"alarm": true` rings the phones that listen to the ntfy topic in `alarm.topic`, with a picture of the event.
 
@@ -181,12 +181,12 @@ Every exporter accepts `confidence`, `crop_padding` (`0.1`) and `export_rejected
 | `places` | none | When an individual has come out of a place, and how the point where it does is found; required for places |
 | `readers` | none | Readers of the name an individual carries on itself, such as the number on its ear tag, each under a name of its own |
 
-What depends on the installation stands beside it: a camera's `exits` says where individuals come out of each place in its picture, such as a milking robot, and its `readers` which readers read it. Who is at a place comes from the application, which asks the systems in `providers`: `providers.agrigate` has the address and token of [Agrigate](https://github.com/ESchouten/agrigate) 2.0 or newer, whose clock has to agree with this computer's. A detector run by itself gets no names from places.
+What depends on the installation stands beside it: a camera's `exits` says where individuals come out of each place in its picture, such as a milking robot, and its `readers` which readers read it. Who is at a place comes from the server, which asks the systems in `providers`: `providers.agrigate` has the address and token of [Agrigate](https://github.com/ESchouten/agrigate) 2.0 or newer, whose clock has to agree with this computer's. A detector run by itself gets no names from places.
 
-- A track is saved as a sighting a few seconds after it appears, under `individuals/<kind>/sightings/` in the data folder. People name sightings in the web application, on the live picture, a recording or the Identities page. Sightings without a name go after half an hour, unless a recording shows them.
+- A track is saved as a sighting a few seconds after it appears, under `individuals/<kind>/sightings/` in the data folder. People name sightings in the app, on the live picture, a recording or the Identities page. Sightings without a name go after half an hour, unless a recording shows them.
 - An individual that comes by a name, from a person, a place or a reader, is followed for two minutes, and the pictures that differ from those already kept under the name are kept. A person's name stands above the others.
 - Recognition starts by itself once two individuals are named on two days, the least from which the installation can check its own threshold. Until then, and for an individual it is not sure of, it only suggests names.
-- Alerts show `412` for a known individual and `412 / 233?` for suggestions, or `Cow 412` when the application has words for its kind. On Telegram a known one is followed by the `facts` of the detector, such as `Cow 412 · Inseminated 21 days ago`, and below suggestions stands a line with those of each, such as `233 · Dry · 258 days pregnant`. `metadata.json` lists them under `individuals`, or the reason there are none under `individuals_error`. They are those who were inside the event's boxes, so a detector that follows nobody itself, such as one that finds a mounting, names them too when another detector follows them on the same camera.
+- Alerts show `412` for a known individual and `412 / 233?` for suggestions, or `Cow 412` when the server has words for its kind. On Telegram a known one is followed by the `facts` of the detector, such as `Cow 412 · Inseminated 21 days ago`, and below suggestions stands a line with those of each, such as `233 · Dry · 258 days pregnant`. `metadata.json` lists them under `individuals`, or the reason there are none under `individuals_error`. They are those who were inside the event's boxes, so a detector that follows nobody itself, such as one that finds a mounting, names them too when another detector follows them on the same camera.
 - A place's exit is a point, `"exits": {"agrigate": {"Robot 1": [0.45, 0.4]}}` as fractions of the picture's width and height, or `"auto"` to find it from where individuals are first seen when the place lets one out. At a place they walk through, such as a selection gate, it is where one is when the gate identifies it. Only the places listed for a camera are watched there.
 - A reader needs individuals close by: a tag about 40 pixels high, its digits about 11. It reads the camera's own picture, not the one shrunk to `detection.frames_width`. `pattern` says what a name looks like; with a system connected that knows them all, such as Agrigate, a read only counts when one of them carries it, such as a cow her work number or the end of her life number. The Cow presets have a reader of ear tags, `ear-tag`, that reads no camera until one is switched on on the Identities page.
 
@@ -200,7 +200,7 @@ What depends on the installation stands beside it: a camera's `exits` says where
 ## Working on it
 
 ```sh
-uv sync --locked --extra default
+uv sync --locked --extra default --extra server
 uv run --no-sync pytest tests/test_reference_flow.py
 ```
 
@@ -210,9 +210,9 @@ That test follows one event from a temporary video to a real archive, with deter
 2. [Runtime](src/aidetector/runtime.py): supervises processing and delivery, including failure and shutdown.
 3. [Pipeline](src/aidetector/application/pipeline.py) and [event assembler](src/aidetector/domain/events.py): batches become observations and events.
 4. [Delivery](src/aidetector/application/delivery.py): cooldown, [local DINO checks](src/aidetector/adapters/dino.py), verification, [individuals](src/aidetector/adapters/individuals/follower.py) and destinations.
-5. [Disk archive](src/aidetector/adapters/exporters/disk.py): the files the web application reads.
+5. [Disk archive](src/aidetector/adapters/exporters/disk.py): the files the server reads.
 
-[ARCHITECTURE.md](ARCHITECTURE.md) has the structure, the ownership rules and a table of [where each kind of change belongs](ARCHITECTURE.md#where-a-change-belongs). Read [AGENTS.md](AGENTS.md) before editing. A change to configuration or to a file shared with the web application needs regenerated schemas, and a note in [MIGRATION.md](MIGRATION.md) when someone upgrading must act.
+[ARCHITECTURE.md](ARCHITECTURE.md) has the structure, the ownership rules and a table of [where each kind of change belongs](ARCHITECTURE.md#where-a-change-belongs). Read [AGENTS.md](AGENTS.md) before editing. A change to configuration or to a file shared with the server needs regenerated schemas, and a note in [MIGRATION.md](MIGRATION.md) when someone upgrading must act.
 
 Tests use temporary media, local stand-ins for external services and a generated ONNX graph, so they exercise real OpenCV, FFmpeg, Ultralytics and ONNX behaviour without downloads. Fake only external SDK and I/O boundaries. While editing, this selection imports no model runtime:
 

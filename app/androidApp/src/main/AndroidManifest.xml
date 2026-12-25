@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.INTERNET" />
+
+  <!-- AI Detector answers on the network at home, without https. Its key does not go along to
+       another phone in a backup. -->
+  <application
+      android:allowBackup="false"
+      android:label="AI Detector"
+      android:icon="@mipmap/ic_launcher"
+      android:theme="@style/App"
+      android:enableOnBackInvokedCallback="true"
+      android:usesCleartextTraffic="true">
+    <!-- The scanner is there before somebody uses it. -->
+    <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
+    <activity
+        android:name="com.eschouten.aidetector.android.MainActivity"
+        android:exported="true"
+        android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+        android:windowSoftInputMode="adjustResize">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

@@ -1,0 +1,7604 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AI Detector",
+    "version": "1"
+  },
+  "paths": {
+    "/api/v1/access": {
+      "get": {
+        "summary": "Access",
+        "operationId": "access_api_v1_access_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Access"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pair": {
+      "post": {
+        "summary": "Pair",
+        "operationId": "pair_api_v1_pair_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Paired"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/devices": {
+      "get": {
+        "summary": "Devices",
+        "operationId": "devices_api_v1_devices_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PairedDevice"
+                  },
+                  "type": "array",
+                  "title": "Response Devices Api V1 Devices Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/devices/{id}": {
+      "delete": {
+        "summary": "Forget",
+        "operationId": "forget_api_v1_devices__id__delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/devices/pairing": {
+      "post": {
+        "summary": "Pairing",
+        "operationId": "pairing_api_v1_devices_pairing_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingCode"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/snapshot": {
+      "get": {
+        "summary": "Everything",
+        "operationId": "everything_api_v1_snapshot_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/search": {
+      "post": {
+        "summary": "Search",
+        "operationId": "search_api_v1_cameras_search_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundCameras"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/connect": {
+      "post": {
+        "summary": "Connect",
+        "operationId": "connect_api_v1_cameras_connect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CameraLogin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraStream"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/checks": {
+      "post": {
+        "summary": "Check",
+        "description": "Takes a picture. Only an address that gave one is saved.",
+        "operationId": "check_api_v1_cameras_checks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Check"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/checks/{id}/picture.jpg": {
+      "get": {
+        "summary": "Check Picture",
+        "operationId": "check_picture_api_v1_cameras_checks__id__picture_jpg_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cameras": {
+      "post": {
+        "summary": "Add",
+        "operationId": "add_api_v1_cameras_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CameraChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/{id}": {
+      "put": {
+        "summary": "Change",
+        "operationId": "change_api_v1_cameras__id__put",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CameraChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove",
+        "operationId": "remove_api_v1_cameras__id__delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cameras/history": {
+      "get": {
+        "summary": "History",
+        "operationId": "history_api_v1_cameras_history_get",
+        "parameters": [
+          {
+            "name": "hours",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 720,
+              "minimum": 1,
+              "default": 24,
+              "title": "Hours"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/History"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/detectors": {
+      "post": {
+        "summary": "Add",
+        "operationId": "add_api_v1_detectors_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DetectorChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/detectors/{id}": {
+      "put": {
+        "summary": "Change",
+        "operationId": "change_api_v1_detectors__id__put",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DetectorChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove",
+        "operationId": "remove_api_v1_detectors__id__delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks": {
+      "put": {
+        "summary": "Save Tasks",
+        "description": "On which cameras each of these is done. What is not among them stays.",
+        "operationId": "save_tasks_api_v1_tasks_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/TaskChoice"
+                },
+                "type": "array",
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/telegram/pairings": {
+      "post": {
+        "summary": "Begin",
+        "operationId": "begin_api_v1_telegram_pairings_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPairing"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingLink"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/telegram/pairings/{id}/poll": {
+      "post": {
+        "summary": "Poll",
+        "description": "Waits some seconds for the next step.",
+        "operationId": "poll_api_v1_telegram_pairings__id__poll_post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/telegram/pairings/{id}": {
+      "delete": {
+        "summary": "Cancel",
+        "operationId": "cancel_api_v1_telegram_pairings__id__delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/telegram/test": {
+      "post": {
+        "summary": "Test Message",
+        "operationId": "test_message_api_v1_telegram_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestMessage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recipients": {
+      "post": {
+        "summary": "Add",
+        "operationId": "add_api_v1_recipients_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipientChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recipients/{id}": {
+      "put": {
+        "summary": "Change",
+        "operationId": "change_api_v1_recipients__id__put",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipientChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove",
+        "operationId": "remove_api_v1_recipients__id__delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alarm/topic": {
+      "post": {
+        "summary": "Topic",
+        "description": "A new one to set the alarm up with, which is not saved yet.",
+        "operationId": "topic_api_v1_alarm_topic_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alarm"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alarm/test": {
+      "post": {
+        "summary": "Test Alarm",
+        "description": "Rings as a detection does, for a person to hear whether it wakes them.",
+        "operationId": "test_alarm_api_v1_alarm_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlarmConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alarm": {
+      "put": {
+        "summary": "Change Alarm",
+        "operationId": "change_alarm_api_v1_alarm_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlarmChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Turn Off Alarm",
+        "operationId": "turn_off_alarm_api_v1_alarm_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connections": {
+      "post": {
+        "summary": "Add",
+        "operationId": "add_api_v1_connections_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiConnectionConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connections/{id}": {
+      "put": {
+        "summary": "Change",
+        "operationId": "change_api_v1_connections__id__put",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiConnectionConfig"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove",
+        "operationId": "remove_api_v1_connections__id__delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connections/test": {
+      "post": {
+        "summary": "Test",
+        "description": "Has the detector ask it about a picture that it makes itself.",
+        "operationId": "test_api_v1_connections_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiConnectionConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recognition": {
+      "put": {
+        "summary": "Recognise",
+        "operationId": "recognise_api_v1_recognition_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecognitionChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recognition/{kind}": {
+      "delete": {
+        "summary": "Stop",
+        "description": "Stops following them. Who they are stays.",
+        "operationId": "stop_api_v1_recognition__kind__delete",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recognition/{kind}/reading": {
+      "put": {
+        "summary": "Read Numbers",
+        "description": "On which cameras the number that they wear is read.",
+        "operationId": "read_numbers_api_v1_recognition__kind__reading_put",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadingChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agrigate": {
+      "get": {
+        "summary": "Agrigate",
+        "operationId": "agrigate_api_v1_agrigate_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgrigateState"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Connect",
+        "operationId": "connect_api_v1_agrigate_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgrigateConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Disconnect",
+        "operationId": "disconnect_api_v1_agrigate_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agrigate/search": {
+      "post": {
+        "summary": "Search",
+        "operationId": "search_api_v1_agrigate_search_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Found"
+                  },
+                  "type": "array",
+                  "title": "Response Search Api V1 Agrigate Search Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agrigate/places": {
+      "put": {
+        "summary": "Mark",
+        "operationId": "mark_api_v1_agrigate_places_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/individuals/{kind}": {
+      "get": {
+        "summary": "Overview",
+        "operationId": "overview_api_v1_individuals__kind__get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/individuals/{kind}/names": {
+      "get": {
+        "summary": "Names",
+        "description": "To choose from while giving one.",
+        "operationId": "names_api_v1_individuals__kind__names_get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Response Names Api V1 Individuals  Kind  Names Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/individuals/{kind}/facts/{name}": {
+      "get": {
+        "summary": "Facts",
+        "operationId": "facts_api_v1_individuals__kind__facts__name__get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Facts"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/individuals/{kind}/name": {
+      "post": {
+        "summary": "Give Name",
+        "operationId": "give_name_api_v1_individuals__kind__name_post",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Naming"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Named"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/individuals/{kind}/unname": {
+      "post": {
+        "summary": "Take Name Off",
+        "operationId": "take_name_off_api_v1_individuals__kind__unname_post",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Sightings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/individuals/{kind}/remove": {
+      "post": {
+        "summary": "Remove",
+        "operationId": "remove_api_v1_individuals__kind__remove_post",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Removal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/individuals/{kind}/sightings/{id}": {
+      "get": {
+        "summary": "Sighting",
+        "operationId": "sighting_api_v1_individuals__kind__sightings__id__get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SightingDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/individuals/{kind}/sightings/{id}/{picture}": {
+      "get": {
+        "summary": "Picture",
+        "operationId": "picture_api_v1_individuals__kind__sightings__id___picture__get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "picture",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Picture"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/named-pictures/count": {
+      "get": {
+        "summary": "Count Named",
+        "operationId": "count_named_api_v1_named_pictures_count_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PictureCount"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/named-pictures": {
+      "get": {
+        "summary": "Export",
+        "operationId": "export_api_v1_named_pictures_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/maps": {
+      "get": {
+        "summary": "Maps",
+        "operationId": "maps_api_v1_maps_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Floor"
+                  },
+                  "type": "array",
+                  "title": "Response Maps Api V1 Maps Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/maps/{kind}/{picture}": {
+      "get": {
+        "summary": "Map Picture",
+        "description": "`drawn` changes its address when it is drawn again, for an app that keeps\nthe pictures it showed.",
+        "operationId": "map_picture_api_v1_maps__kind___picture__get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "picture",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Picture"
+            }
+          },
+          {
+            "name": "drawn",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "default": 0,
+              "title": "Drawn"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recordings/categories": {
+      "get": {
+        "summary": "Categories",
+        "operationId": "categories_api_v1_recordings_categories_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Category"
+                  },
+                  "type": "array",
+                  "title": "Response Categories Api V1 Recordings Categories Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recordings": {
+      "get": {
+        "summary": "Page",
+        "operationId": "page_api_v1_recordings_get",
+        "parameters": [
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "name": "stage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "approved",
+                    "unvalidated",
+                    "rejected"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stage"
+            }
+          },
+          {
+            "name": "camera",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Camera"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "individual",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Individual"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recordings/export": {
+      "get": {
+        "summary": "Export",
+        "operationId": "export_api_v1_recordings_export_get",
+        "parameters": [
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "name": "stage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "approved",
+                    "unvalidated",
+                    "rejected"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stage"
+            }
+          },
+          {
+            "name": "camera",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Camera"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "individual",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Individual"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "name": "photos_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Photos Only"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recordings/{id}/media/{file}": {
+      "get": {
+        "summary": "Media",
+        "operationId": "media_api_v1_recordings__id__media__file__get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "File"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recordings/{id}/review": {
+      "put": {
+        "summary": "Review",
+        "operationId": "review_api_v1_recordings__id__review_put",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Review"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recording"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recordings/{id}": {
+      "get": {
+        "summary": "One",
+        "operationId": "one_api_v1_recordings__id__get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recording"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove",
+        "operationId": "remove_api_v1_recordings__id__delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/attention": {
+      "get": {
+        "summary": "Attention",
+        "operationId": "attention_api_v1_attention_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attention"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Do",
+        "description": "Says what a person does about a matter, or makes of its recordings.",
+        "operationId": "do_api_v1_attention_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Doing"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attention"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/attention/{kind}/{name}": {
+      "get": {
+        "summary": "About",
+        "description": "All there was about one, the latest first.",
+        "operationId": "about_api_v1_attention__kind___name__get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Matter"
+                  },
+                  "title": "Response About Api V1 Attention  Kind   Name  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/monitoring": {
+      "get": {
+        "summary": "Status",
+        "operationId": "status_api_v1_monitoring_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/monitoring/start": {
+      "post": {
+        "summary": "Start",
+        "description": "Answers at once. Getting ready can take half an hour the first time.",
+        "operationId": "start_api_v1_monitoring_start_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/monitoring/stop": {
+      "post": {
+        "summary": "Stop",
+        "operationId": "stop_api_v1_monitoring_stop_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/log": {
+      "get": {
+        "summary": "Log",
+        "description": "How the detector last started, and what it said since.",
+        "operationId": "log_api_v1_log_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/diagnostics": {
+      "get": {
+        "summary": "Save Diagnostics",
+        "operationId": "save_diagnostics_api_v1_diagnostics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage": {
+      "get": {
+        "summary": "Storage",
+        "operationId": "storage_api_v1_storage_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Storage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/used": {
+      "get": {
+        "summary": "Used",
+        "description": "Takes a while with many recordings.",
+        "operationId": "used_api_v1_storage_used_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Used"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/recordings": {
+      "get": {
+        "summary": "Before",
+        "description": "The recordings from before a day.",
+        "operationId": "before_api_v1_storage_recordings_get",
+        "parameters": [
+          {
+            "name": "day",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Day"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Before"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/recordings/remove": {
+      "post": {
+        "summary": "Remove",
+        "description": "Answers with what is left from before that day.",
+        "operationId": "remove_api_v1_storage_recordings_remove_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OldRemoval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Before"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/models/clear": {
+      "post": {
+        "summary": "Clear Models",
+        "operationId": "clear_models_api_v1_storage_models_clear_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/v1/language": {
+      "put": {
+        "summary": "Choose Language",
+        "description": "Of the app on every device, and of what is sent to people.",
+        "operationId": "choose_language_api_v1_language_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LanguageChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/heartbeat": {
+      "put": {
+        "summary": "Change Heartbeat",
+        "operationId": "change_heartbeat_api_v1_heartbeat_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeartbeatChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Stop Heartbeat",
+        "operationId": "stop_heartbeat_api_v1_heartbeat_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "summary": "All Settings",
+        "operationId": "all_settings_api_v1_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response All Settings Api V1 Settings Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Replace",
+        "operationId": "replace_api_v1_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Edited"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/backup": {
+      "get": {
+        "summary": "Save Backup",
+        "operationId": "save_backup_api_v1_settings_backup_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/restore": {
+      "post": {
+        "summary": "Restore",
+        "operationId": "restore_api_v1_settings_restore_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_restore_api_v1_settings_restore_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/recovery": {
+      "get": {
+        "summary": "Recovery",
+        "operationId": "recovery_api_v1_settings_recovery_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recovery"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/recover": {
+      "post": {
+        "summary": "Recover",
+        "operationId": "recover_api_v1_settings_recover_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Access": {
+        "properties": {
+          "device": {
+            "type": "string",
+            "enum": [
+              "local",
+              "paired",
+              "unpaired"
+            ],
+            "title": "Device"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "preview": {
+            "type": "boolean",
+            "title": "Preview"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device",
+          "version",
+          "preview"
+        ],
+        "title": "Access"
+      },
+      "AgrigateConfig": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Url",
+            "description": "Where it answers."
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token",
+            "description": "Its token, when it asks for one."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "AgrigateConfig",
+        "description": "Agrigate, which reads who is at a place from a farm's own systems, such\nas its milking robots, and knows the cows of its herd."
+      },
+      "AgrigatePlace": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "through": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Through"
+          },
+          "connected": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connected"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Visitor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cameras": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Exit"
+            },
+            "type": "object",
+            "title": "Cameras"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "through",
+          "connected",
+          "last",
+          "cameras"
+        ],
+        "title": "AgrigatePlace"
+      },
+      "AgrigateState": {
+        "properties": {
+          "trouble": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "unreachable",
+                  "token"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trouble"
+          },
+          "upstreams": {
+            "items": {
+              "$ref": "#/components/schemas/Upstream"
+            },
+            "type": "array",
+            "title": "Upstreams"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/AgrigatePlace"
+            },
+            "type": "array",
+            "title": "Places"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trouble",
+          "upstreams",
+          "places"
+        ],
+        "title": "AgrigateState"
+      },
+      "AiConnectionConfig": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              {
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                },
+                "type": "array",
+                "minItems": 1
+              }
+            ],
+            "title": "Model",
+            "description": "The service and the name of the model there, such as \"gemini/gemini-3.8-flash\", or several to try in this order."
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key",
+            "description": "The provider's API key; none for a service that asks for none."
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "Where the service answers, for one that the model's name does not begin with: any that takes chat completions as OpenAI does."
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Headers"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model"
+        ],
+        "title": "AiConnectionConfig",
+        "description": "An AI model that can be asked about an event, and how to reach it."
+      },
+      "Alarm": {
+        "properties": {
+          "topic": {
+            "type": "string",
+            "title": "Topic"
+          },
+          "link": {
+            "type": "string",
+            "title": "Link"
+          },
+          "outages": {
+            "type": "boolean",
+            "title": "Outages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "topic",
+          "link",
+          "outages"
+        ],
+        "title": "Alarm"
+      },
+      "AlarmChange": {
+        "properties": {
+          "alarm": {
+            "$ref": "#/components/schemas/AlarmConfig"
+          },
+          "detectors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Detectors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "alarm",
+          "detectors"
+        ],
+        "title": "AlarmChange"
+      },
+      "AlarmConfig": {
+        "properties": {
+          "topic": {
+            "type": "string",
+            "pattern": "^[-_A-Za-z0-9]{1,64}$",
+            "title": "Topic",
+            "description": "The ntfy topic the phones listen to. Whoever knows it can read and ring the alarm."
+          },
+          "outages": {
+            "type": "boolean",
+            "title": "Outages",
+            "description": "Also tell the phones, without ringing them, when a camera is no longer watched.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "topic"
+        ],
+        "title": "AlarmConfig",
+        "description": "The alarm that a detector can ring on phones, through ntfy."
+      },
+      "Attention": {
+        "properties": {
+          "now": {
+            "items": {
+              "$ref": "#/components/schemas/Matter"
+            },
+            "type": "array",
+            "title": "Now"
+          },
+          "earlier": {
+            "items": {
+              "$ref": "#/components/schemas/Matter"
+            },
+            "type": "array",
+            "title": "Earlier"
+          },
+          "held_back": {
+            "type": "integer",
+            "title": "Held Back"
+          }
+        },
+        "type": "object",
+        "required": [
+          "now",
+          "earlier",
+          "held_back"
+        ],
+        "title": "Attention"
+      },
+      "Before": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "agreed": {
+            "type": "string",
+            "title": "Agreed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "agreed"
+        ],
+        "title": "Before"
+      },
+      "Behind": {
+        "properties": {
+          "detector": {
+            "title": "Detector",
+            "type": "string"
+          },
+          "waiting": {
+            "description": "It waits until an AI answered or an alert was sent.",
+            "title": "Waiting",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "detector",
+          "waiting"
+        ],
+        "title": "Behind",
+        "type": "object"
+      },
+      "Best": {
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time-local",
+            "title": "Since"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time-local",
+            "title": "Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "since",
+          "until"
+        ],
+        "title": "Best",
+        "description": "When it is best to do something about it, by a rule of thumb."
+      },
+      "Body_restore_api_v1_settings_restore_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_restore_api_v1_settings_restore_post"
+      },
+      "By": {
+        "properties": {
+          "you": {
+            "type": "boolean",
+            "title": "You"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "you",
+          "name"
+        ],
+        "title": "By"
+      },
+      "Camera": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "onvif": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OnvifConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detectors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Detectors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "source",
+          "onvif",
+          "detectors"
+        ],
+        "title": "Camera"
+      },
+      "CameraChange": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Name"
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Source"
+          },
+          "onvif": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OnvifConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "check": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "source"
+        ],
+        "title": "CameraChange"
+      },
+      "CameraHistory": {
+        "properties": {
+          "watched": {
+            "items": {
+              "$ref": "#/components/schemas/Stretch"
+            },
+            "type": "array",
+            "title": "Watched"
+          },
+          "recordings": {
+            "items": {
+              "$ref": "#/components/schemas/Moment"
+            },
+            "type": "array",
+            "title": "Recordings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "watched",
+          "recordings"
+        ],
+        "title": "CameraHistory"
+      },
+      "CameraLogin": {
+        "properties": {
+          "address": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Address"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username",
+            "default": ""
+          },
+          "password": {
+            "type": "string",
+            "title": "Password",
+            "default": ""
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          }
+        },
+        "type": "object",
+        "required": [
+          "address"
+        ],
+        "title": "CameraLogin",
+        "description": "The address of a device, or of a stream."
+      },
+      "CameraStatus": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "unwatched",
+              "connecting",
+              "watched",
+              "offline"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "seen": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When its latest picture was taken.",
+            "title": "Seen"
+          },
+          "picture": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "How large that is, such as `640 \u00d7 360`.",
+            "title": "Picture"
+          },
+          "offline": {
+            "anyOf": [
+              {
+                "enum": [
+                  "checking_hardware",
+                  "loading_hardware",
+                  "downloading_model",
+                  "converting_model",
+                  "building_engine",
+                  "opening_model",
+                  "model_refused",
+                  "model_untrusted",
+                  "model_unreachable",
+                  "model_missing",
+                  "no_directml",
+                  "no_downloaded_acceleration",
+                  "no_acceleration",
+                  "unreachable",
+                  "disconnected"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "no_pictures",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Offline"
+          },
+          "behind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Behind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A detector that does not keep up with its pictures."
+          },
+          "not_recording": {
+            "default": [],
+            "description": "The detectors whose recordings of it could not be saved.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Recording",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "state"
+        ],
+        "title": "CameraStatus",
+        "type": "object"
+      },
+      "CameraStream": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/Channel"
+            },
+            "type": "array",
+            "title": "Channels"
+          },
+          "onvif": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OnvifConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "channels",
+          "onvif"
+        ],
+        "title": "CameraStream"
+      },
+      "CameraView": {
+        "properties": {
+          "focal": {
+            "type": "number",
+            "title": "Focal",
+            "description": "In halves of the picture's width."
+          },
+          "bend": {
+            "type": "number",
+            "title": "Bend",
+            "description": "How much the lens bends lines."
+          },
+          "tilt": {
+            "type": "number",
+            "title": "Tilt",
+            "description": "How far it looks down."
+          },
+          "roll": {
+            "type": "number",
+            "title": "Roll",
+            "description": "How far it hangs askew."
+          },
+          "height": {
+            "type": "number",
+            "title": "Height"
+          },
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "turn": {
+            "type": "number",
+            "title": "Turn",
+            "description": "Which way it looks from there, clockwise from the right."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "focal",
+          "bend",
+          "tilt",
+          "roll",
+          "height",
+          "x",
+          "y",
+          "turn"
+        ],
+        "title": "CameraView",
+        "description": "How a camera hangs above the floor and looks at it, as `views.py` finds\nit, in metres and radians. A map lies in metres from its top left; a\npicture is measured from its middle in halves of its width."
+      },
+      "CandidateMetadata": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "score"
+        ],
+        "title": "CandidateMetadata"
+      },
+      "Category": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "detectors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Detectors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "detectors"
+        ],
+        "title": "Category",
+        "description": "Recordings that belong together, by the folder they are in."
+      },
+      "Changed": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/Snapshot"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "snapshot"
+        ],
+        "title": "Changed"
+      },
+      "Channel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "Channel"
+      },
+      "Check": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "Check"
+      },
+      "CheckRequest": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "title": "CheckRequest"
+      },
+      "Connection": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "model": {
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Model",
+            "description": "The service and the name of the model there, such as \"gemini/gemini-3.8-flash\", or several to try in this order."
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key",
+            "description": "The provider's API key; none for a service that asks for none."
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "Where the service answers, for one that the model's name does not begin with: any that takes chat completions as OpenAI does."
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Headers"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model",
+          "id"
+        ],
+        "title": "Connection"
+      },
+      "CropMetadata": {
+        "properties": {
+          "x1": {
+            "type": "integer",
+            "title": "X1"
+          },
+          "y1": {
+            "type": "integer",
+            "title": "Y1"
+          },
+          "x2": {
+            "type": "integer",
+            "title": "X2"
+          },
+          "y2": {
+            "type": "integer",
+            "title": "Y2"
+          }
+        },
+        "type": "object",
+        "required": [
+          "x1",
+          "y1",
+          "x2",
+          "y2"
+        ],
+        "title": "CropMetadata",
+        "description": "The part of the picture with the event in it, in pixels."
+      },
+      "Detector": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PresetChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "brought": {
+            "type": "boolean",
+            "title": "Brought"
+          },
+          "cameras": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WatchedConfig"
+            },
+            "type": "object",
+            "title": "Cameras"
+          },
+          "recipients": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recipients"
+          },
+          "alarm": {
+            "type": "boolean",
+            "title": "Alarm"
+          },
+          "connection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connection"
+          },
+          "asks": {
+            "type": "boolean",
+            "title": "Asks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "preset",
+          "brought",
+          "cameras",
+          "recipients",
+          "alarm",
+          "connection",
+          "asks"
+        ],
+        "title": "Detector"
+      },
+      "DetectorChange": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Name",
+            "default": ""
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PresetChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cameras": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WatchedConfig"
+            },
+            "type": "object",
+            "title": "Cameras"
+          },
+          "recipients": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recipients",
+            "default": []
+          },
+          "alarm": {
+            "type": "boolean",
+            "title": "Alarm",
+            "default": false
+          },
+          "connection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connection"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cameras"
+        ],
+        "title": "DetectorChange"
+      },
+      "DetectorPreset": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "modes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Modes"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "asks": {
+            "type": "boolean",
+            "title": "Asks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "modes",
+          "kind",
+          "asks"
+        ],
+        "title": "DetectorPreset"
+      },
+      "DinoReview": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "likely_false",
+              "likely_real",
+              "uncertain",
+              "learning",
+              "unavailable"
+            ],
+            "title": "Decision"
+          },
+          "filtered": {
+            "type": "boolean",
+            "title": "Filtered",
+            "default": false
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "model",
+                  "reviews"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "positives": {
+            "type": "integer",
+            "title": "Positives",
+            "default": 0
+          },
+          "negatives": {
+            "type": "integer",
+            "title": "Negatives",
+            "default": 0
+          },
+          "frames": {
+            "type": "integer",
+            "title": "Frames",
+            "default": 0
+          },
+          "positive_similarity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positive Similarity"
+          },
+          "negative_similarity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Negative Similarity"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DinoRule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/DinoSample"
+            },
+            "type": "array",
+            "title": "Samples",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "title": "DinoReview",
+        "description": "Independent advice, kept even when it did not decide delivery.\n\n`source` says what the decision rests on: the camera's reviewed\nrecordings, or else the model's own class scores."
+      },
+      "DinoRule": {
+        "properties": {
+          "model_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Key"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "observe",
+              "filter"
+            ],
+            "title": "Mode"
+          },
+          "confidence": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Confidence"
+          },
+          "examples_min": {
+            "type": "integer",
+            "title": "Examples Min"
+          },
+          "similarity_min": {
+            "type": "number",
+            "title": "Similarity Min"
+          },
+          "margin_min": {
+            "type": "number",
+            "title": "Margin Min"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model_key",
+          "mode",
+          "confidence",
+          "examples_min",
+          "similarity_min",
+          "margin_min"
+        ],
+        "title": "DinoRule",
+        "description": "Identify the model and thresholds used when the event occurred.\n\n`confidence` holds, per class the model judges for this detector, the\nscore from which a box counts as real. It is empty for a model that only\ngives embeddings."
+      },
+      "DinoSample": {
+        "properties": {
+          "offset_seconds": {
+            "type": "number",
+            "title": "Offset Seconds"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "scores": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Scores"
+          },
+          "positive_similarity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positive Similarity"
+          },
+          "negative_similarity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Negative Similarity"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "offset_seconds",
+          "label"
+        ],
+        "title": "DinoSample",
+        "description": "One box of a sampled observation, timed from the start of the event.\n\n`scores` are the model's for the classes it judges, empty when it cannot\njudge a box of this label. The similarities are to the camera's reviewed\nrecordings, absent when they were not compared."
+      },
+      "Doing": {
+        "properties": {
+          "recordings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Recordings"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "later",
+                  "right",
+                  "wrong",
+                  "seen"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recordings",
+          "state"
+        ],
+        "title": "Doing"
+      },
+      "Doubt": {
+        "properties": {
+          "given": {
+            "type": "string",
+            "title": "Given"
+          },
+          "suggested": {
+            "type": "string",
+            "title": "Suggested"
+          },
+          "sighting": {
+            "$ref": "#/components/schemas/Sighting"
+          }
+        },
+        "type": "object",
+        "required": [
+          "given",
+          "suggested",
+          "sighting"
+        ],
+        "title": "Doubt",
+        "description": "A name that another system gave to who looks like someone else."
+      },
+      "Edited": {
+        "properties": {
+          "settings": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Settings"
+          },
+          "opened": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Opened"
+          }
+        },
+        "type": "object",
+        "required": [
+          "settings",
+          "opened"
+        ],
+        "title": "Edited"
+      },
+      "Exit": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number",
+                  "maximum": 1.0,
+                  "minimum": 0.0
+                },
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "marked": {
+            "type": "boolean",
+            "title": "Marked"
+          },
+          "let_out": {
+            "type": "integer",
+            "title": "Let Out"
+          },
+          "named": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Tally"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "marked",
+          "let_out",
+          "named"
+        ],
+        "title": "Exit",
+        "description": "Where a place lets individuals out in a camera's picture."
+      },
+      "Fact": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "Fact"
+      },
+      "Facts": {
+        "properties": {
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/Fact"
+            },
+            "type": "array",
+            "title": "Facts"
+          },
+          "moments": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Moments"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          }
+        },
+        "type": "object",
+        "required": [
+          "facts",
+          "moments",
+          "since"
+        ],
+        "title": "Facts",
+        "description": "What the connected systems know of one, in the texts of its kind."
+      },
+      "Floor": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "picture": {
+            "type": "string",
+            "title": "Picture"
+          },
+          "drawn": {
+            "type": "number",
+            "title": "Drawn"
+          },
+          "width": {
+            "type": "number",
+            "title": "Width"
+          },
+          "height": {
+            "type": "number",
+            "title": "Height"
+          },
+          "size": {
+            "type": "number",
+            "title": "Size"
+          },
+          "level": {
+            "type": "number",
+            "title": "Level"
+          },
+          "cameras": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MapCamera"
+            },
+            "type": "object",
+            "title": "Cameras"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "picture",
+          "drawn",
+          "width",
+          "height",
+          "size",
+          "level",
+          "cameras"
+        ],
+        "title": "Floor",
+        "description": "A floor that more cameras see, to show on it who is where."
+      },
+      "Found": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "token": {
+            "type": "boolean",
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "token"
+        ],
+        "title": "Found"
+      },
+      "FoundCamera": {
+        "properties": {
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "address",
+          "name"
+        ],
+        "title": "FoundCamera"
+      },
+      "FoundCameras": {
+        "properties": {
+          "cameras": {
+            "items": {
+              "$ref": "#/components/schemas/FoundCamera"
+            },
+            "type": "array",
+            "title": "Cameras"
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cameras",
+          "complete"
+        ],
+        "title": "FoundCameras"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Handling": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "later",
+              "done"
+            ],
+            "title": "State",
+            "description": "Somebody wants to be called again, or has seen it."
+          },
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By",
+            "description": "The device that said so, by its ID; None when it is not known."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "again": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Again",
+            "description": "When phones ring again for `later`."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state",
+          "by",
+          "at"
+        ],
+        "title": "Handling",
+        "description": "What a person does about the event, which the server adds to its\nmetadata.json."
+      },
+      "Heartbeat": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "interval": {
+            "type": "number",
+            "title": "Interval"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "interval"
+        ],
+        "title": "Heartbeat",
+        "description": "An address that is asked while the detector watches, for a service that\nwarns when that stops."
+      },
+      "HeartbeatChange": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "format": "uri",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "HeartbeatChange"
+      },
+      "History": {
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Until"
+          },
+          "cameras": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CameraHistory"
+            },
+            "type": "object",
+            "title": "Cameras"
+          }
+        },
+        "type": "object",
+        "required": [
+          "since",
+          "until",
+          "cameras"
+        ],
+        "title": "History"
+      },
+      "IdentityPreset": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "modes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Modes"
+          },
+          "watches": {
+            "type": "boolean",
+            "title": "Watches"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "modes",
+          "watches"
+        ],
+        "title": "IdentityPreset"
+      },
+      "Individual": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "sightings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sightings"
+          },
+          "shown": {
+            "items": {
+              "$ref": "#/components/schemas/Sighting"
+            },
+            "type": "array",
+            "title": "Shown"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "provided": {
+            "type": "boolean",
+            "title": "Provided"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Last"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "sightings",
+          "shown",
+          "days",
+          "provided",
+          "last"
+        ],
+        "title": "Individual"
+      },
+      "IndividualMetadata": {
+        "properties": {
+          "track": {
+            "type": "integer",
+            "title": "Track"
+          },
+          "kind": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+            "title": "Kind",
+            "description": "The kind of individual it is, by its ID in the settings. A recording of\nwhen there was only one leaves it out.",
+            "default": "cow"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "The class it was tracked as."
+          },
+          "sighting": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Sighting",
+            "description": "The one under individuals/<kind>/sightings/ that holds this track's\npictures."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "Set when the best candidate cleared the installation's naming threshold."
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateMetadata"
+            },
+            "type": "array",
+            "title": "Candidates"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "track",
+          "label",
+          "sighting",
+          "name",
+          "candidates"
+        ],
+        "title": "IndividualMetadata",
+        "description": "A tracked object of the event and the named individuals it resembles most."
+      },
+      "KindOf": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "one": {
+            "type": "string",
+            "title": "One"
+          },
+          "a": {
+            "type": "string",
+            "title": "A"
+          },
+          "many": {
+            "type": "string",
+            "title": "Many"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
+          "recognition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Recognition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kept": {
+            "type": "boolean",
+            "title": "Kept"
+          },
+          "agrigate": {
+            "type": "boolean",
+            "title": "Agrigate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "one",
+          "a",
+          "many",
+          "place",
+          "tag",
+          "recognition",
+          "kept",
+          "agrigate"
+        ],
+        "title": "KindOf",
+        "description": "A kind of individual, in the words of the installation's language."
+      },
+      "LanguageChange": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "nl",
+              "de",
+              "fr",
+              "es",
+              "it",
+              "pt",
+              "pl",
+              "ru",
+              "uk",
+              "tr",
+              "zh"
+            ],
+            "title": "Language"
+          }
+        },
+        "type": "object",
+        "required": [
+          "language"
+        ],
+        "title": "LanguageChange"
+      },
+      "Last": {
+        "properties": {
+          "camera": {
+            "type": "string",
+            "title": "Camera"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "camera",
+          "at"
+        ],
+        "title": "Last"
+      },
+      "ManualReview": {
+        "properties": {
+          "validated": {
+            "type": "boolean",
+            "title": "Validated"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "web",
+              "telegram"
+            ],
+            "title": "Source"
+          },
+          "reviewed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Reviewed At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "validated",
+          "source",
+          "reviewed_at"
+        ],
+        "title": "ManualReview",
+        "description": "A person's verdict on the event, which the server adds to its\nmetadata.json."
+      },
+      "MapCamera": {
+        "properties": {
+          "view": {
+            "$ref": "#/components/schemas/CameraView"
+          },
+          "exits": {
+            "items": {
+              "$ref": "#/components/schemas/MapExit"
+            },
+            "type": "array",
+            "title": "Exits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "view",
+          "exits"
+        ],
+        "title": "MapCamera"
+      },
+      "MapExit": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "at": {
+            "items": {
+              "type": "number",
+              "maximum": 1.0,
+              "minimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "at"
+        ],
+        "title": "MapExit"
+      },
+      "Matter": {
+        "properties": {
+          "called": {
+            "type": "string",
+            "title": "Called"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "who": {
+            "items": {
+              "$ref": "#/components/schemas/Who"
+            },
+            "type": "array",
+            "title": "Who"
+          },
+          "unnamed": {
+            "items": {
+              "$ref": "#/components/schemas/Unnamed"
+            },
+            "type": "array",
+            "title": "Unnamed"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "later",
+              "done",
+              "wrong",
+              "past"
+            ],
+            "title": "State"
+          },
+          "goes_on": {
+            "type": "boolean",
+            "title": "Goes On"
+          },
+          "go": {
+            "type": "boolean",
+            "title": "Go"
+          },
+          "best": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Best"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time-local",
+            "title": "Since"
+          },
+          "last": {
+            "type": "string",
+            "format": "date-time-local",
+            "title": "Last"
+          },
+          "recordings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recordings"
+          },
+          "latest": {
+            "$ref": "#/components/schemas/Recording"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/By"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "again": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Again"
+          }
+        },
+        "type": "object",
+        "required": [
+          "called",
+          "kind",
+          "who",
+          "unnamed",
+          "state",
+          "goes_on",
+          "go",
+          "best",
+          "since",
+          "last",
+          "recordings",
+          "latest",
+          "by",
+          "at",
+          "again"
+        ],
+        "title": "Matter",
+        "description": "What asks for a person: events that belong together."
+      },
+      "Milestone": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "on": {
+            "type": "string",
+            "format": "date",
+            "title": "On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "on"
+        ],
+        "title": "Milestone"
+      },
+      "Moment": {
+        "properties": {
+          "recording": {
+            "type": "string",
+            "title": "Recording"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "unvalidated",
+              "rejected"
+            ],
+            "title": "Stage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recording",
+          "at",
+          "category",
+          "stage"
+        ],
+        "title": "Moment",
+        "description": "A recording, where it stands in time."
+      },
+      "Named": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "Named"
+      },
+      "Naming": {
+        "properties": {
+          "sightings": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Sightings"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Name"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "sightings",
+          "name"
+        ],
+        "title": "Naming"
+      },
+      "NewPairing": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "title": "Token"
+          },
+          "destination": {
+            "type": "string",
+            "enum": [
+              "private",
+              "group",
+              "channel"
+            ],
+            "title": "Destination",
+            "default": "private"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "NewPairing"
+      },
+      "OldRemoval": {
+        "properties": {
+          "before": {
+            "type": "string",
+            "format": "date",
+            "title": "Before"
+          },
+          "agreed": {
+            "type": "string",
+            "title": "Agreed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "before",
+          "agreed"
+        ],
+        "title": "OldRemoval"
+      },
+      "OnCamera": {
+        "properties": {
+          "camera": {
+            "type": "string",
+            "title": "Camera"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Names"
+          },
+          "unnamed": {
+            "type": "integer",
+            "title": "Unnamed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "camera",
+          "names",
+          "unnamed"
+        ],
+        "title": "OnCamera"
+      },
+      "OnvifConfig": {
+        "properties": {
+          "address": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Address",
+            "description": "Without login details."
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile",
+            "description": "The token of the stream profile that was chosen."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "address"
+        ],
+        "title": "OnvifConfig",
+        "description": "Where a camera answers ONVIF, the language most cameras tell their\nstream addresses in."
+      },
+      "OutOfReach": {
+        "description": "What tells who individuals are, and has not been there for a while: a\nconnected system, or what that has it from itself.",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None for the connected system.",
+            "title": "Name"
+          },
+          "refused": {
+            "description": "It is there, but does not accept the login.",
+            "title": "Refused",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "refused"
+        ],
+        "title": "OutOfReach",
+        "type": "object"
+      },
+      "Overview": {
+        "properties": {
+          "individuals": {
+            "items": {
+              "$ref": "#/components/schemas/Individual"
+            },
+            "type": "array",
+            "title": "Individuals"
+          },
+          "cameras": {
+            "items": {
+              "$ref": "#/components/schemas/OnCamera"
+            },
+            "type": "array",
+            "title": "Cameras"
+          },
+          "doubts": {
+            "items": {
+              "$ref": "#/components/schemas/Doubt"
+            },
+            "type": "array",
+            "title": "Doubts"
+          },
+          "only_suggested": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "always",
+                  "by_day",
+                  "at_night"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Only Suggested"
+          }
+        },
+        "type": "object",
+        "required": [
+          "individuals",
+          "cameras",
+          "doubts",
+          "only_suggested"
+        ],
+        "title": "Overview"
+      },
+      "Page": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Recording"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          },
+          "unreadable": {
+            "type": "integer",
+            "title": "Unreadable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "next",
+          "unreadable"
+        ],
+        "title": "Page"
+      },
+      "Paired": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "Paired"
+      },
+      "PairedChat": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PairedChat"
+      },
+      "PairedDevice": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "paired": {
+            "type": "number",
+            "title": "Paired"
+          },
+          "this": {
+            "type": "boolean",
+            "title": "This"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "paired",
+          "this"
+        ],
+        "title": "PairedDevice"
+      },
+      "PairingCode": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "expires": {
+            "type": "number",
+            "title": "Expires"
+          },
+          "addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Addresses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "expires",
+          "addresses"
+        ],
+        "title": "PairingCode"
+      },
+      "PairingLink": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "bot": {
+            "type": "string",
+            "title": "Bot"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "expires": {
+            "type": "number",
+            "title": "Expires"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "bot",
+          "url",
+          "expires"
+        ],
+        "title": "PairingLink"
+      },
+      "PairingRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Name",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "PairingRequest"
+      },
+      "PairingState": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "enum": [
+              "open",
+              "choose",
+              "confirm",
+              "connected"
+            ],
+            "title": "Step"
+          },
+          "chat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PairedChat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "step"
+        ],
+        "title": "PairingState"
+      },
+      "PictureCount": {
+        "properties": {
+          "pictures": {
+            "type": "integer",
+            "title": "Pictures"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pictures"
+        ],
+        "title": "PictureCount"
+      },
+      "PlaceChange": {
+        "properties": {
+          "place": {
+            "type": "string",
+            "title": "Place"
+          },
+          "camera": {
+            "type": "string",
+            "title": "Camera"
+          },
+          "exit": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number",
+                  "maximum": 1.0,
+                  "minimum": 0.0
+                },
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              {
+                "type": "string",
+                "const": "auto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place",
+          "camera",
+          "exit"
+        ],
+        "title": "PlaceChange"
+      },
+      "Preparing": {
+        "properties": {
+          "step": {
+            "description": "A reason of the detector, or `nvidia_...` for a step of the server's own.",
+            "title": "Step",
+            "type": "string"
+          },
+          "detector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detector"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "Preparing",
+        "type": "object"
+      },
+      "PresetChoice": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "auto_update": {
+            "type": "boolean",
+            "title": "Auto Update",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "PresetChoice"
+      },
+      "QuietHours": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "End"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "QuietHours",
+        "description": "A daily period, in this computer's local time; it may run past midnight."
+      },
+      "Reading": {
+        "properties": {
+          "reader": {
+            "type": "string",
+            "title": "Reader"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "box": {
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 4,
+            "title": "Box"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reader",
+          "name",
+          "box"
+        ],
+        "title": "Reading",
+        "description": "A name that was read on a picture, and where."
+      },
+      "ReadingChange": {
+        "properties": {
+          "cameras": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cameras"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cameras"
+        ],
+        "title": "ReadingChange"
+      },
+      "Recipient": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "token": {
+            "type": "string",
+            "title": "Token"
+          },
+          "chat": {
+            "type": "string",
+            "title": "Chat"
+          },
+          "quiet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuietHours"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "token",
+          "chat",
+          "quiet"
+        ],
+        "title": "Recipient"
+      },
+      "RecipientChange": {
+        "properties": {
+          "recipient": {
+            "$ref": "#/components/schemas/RecipientConfig"
+          },
+          "detectors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detectors"
+          },
+          "received": {
+            "type": "boolean",
+            "title": "Received",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "recipient"
+        ],
+        "title": "RecipientChange"
+      },
+      "RecipientConfig": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Token",
+            "description": "The bot's token."
+          },
+          "chat": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Chat"
+          },
+          "quiet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuietHours"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Alerts in this period arrive without sound."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "token",
+          "chat"
+        ],
+        "title": "RecipientConfig",
+        "description": "A person, group or channel on Telegram, and the bot that writes to it."
+      },
+      "Recognition": {
+        "properties": {
+          "preset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PresetChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recognises": {
+            "type": "boolean",
+            "title": "Recognises"
+          },
+          "cameras": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cameras"
+          },
+          "reading": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reading"
+          }
+        },
+        "type": "object",
+        "required": [
+          "preset",
+          "recognises",
+          "cameras",
+          "reading"
+        ],
+        "title": "Recognition"
+      },
+      "RecognitionChange": {
+        "properties": {
+          "preset": {
+            "$ref": "#/components/schemas/PresetChoice"
+          },
+          "cameras": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/WatchedConfig"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cameras"
+          }
+        },
+        "type": "object",
+        "required": [
+          "preset"
+        ],
+        "title": "RecognitionChange"
+      },
+      "Recording": {
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time-local",
+            "title": "Timestamp"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "detector": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detector",
+            "description": "None in a recording of version 1.0 and before."
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind",
+            "description": "The kind of individual its detector is about; None when it is about\nnothing in particular, and in a recording of version 1.0 and before."
+          },
+          "camera": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera",
+            "description": "None in a recording of before version 1.0."
+          },
+          "validated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validated"
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence"
+          },
+          "confidences": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Confidences"
+          },
+          "detections": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Detections"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time-local",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time-local",
+            "title": "End"
+          },
+          "duration": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Duration"
+          },
+          "crop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CropMetadata"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "validation_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validation Error"
+          },
+          "dino": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DinoReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "individuals": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/IndividualMetadata"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Individuals",
+            "description": "None when individuals are not recognised for this event."
+          },
+          "individuals_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Individuals Error"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManualReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handling": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Handling"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "Its address, as category/folder/timestamp."
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "unvalidated",
+              "rejected"
+            ],
+            "title": "Stage",
+            "description": "What a person made of it, or else the detector."
+          },
+          "media": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Media",
+            "description": "Its pictures and clips, by the names of their files."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "timestamp",
+          "validated",
+          "confidence",
+          "confidences",
+          "detections",
+          "start",
+          "end",
+          "duration",
+          "id",
+          "category",
+          "stage",
+          "media"
+        ],
+        "title": "Recording"
+      },
+      "Recovery": {
+        "properties": {
+          "possible": {
+            "type": "boolean",
+            "title": "Possible"
+          }
+        },
+        "type": "object",
+        "required": [
+          "possible"
+        ],
+        "title": "Recovery"
+      },
+      "Removal": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "Removal"
+      },
+      "Review": {
+        "properties": {
+          "right": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Right"
+          }
+        },
+        "type": "object",
+        "required": [
+          "right"
+        ],
+        "title": "Review"
+      },
+      "Sighting": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "seen": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Seen"
+          },
+          "pictures": {
+            "type": "integer",
+            "title": "Pictures"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "seen",
+          "pictures"
+        ],
+        "title": "Sighting",
+        "description": "One time that someone was seen, with pictures crop-1.jpg and onwards."
+      },
+      "SightingDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "seen": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Seen"
+          },
+          "pictures": {
+            "type": "integer",
+            "title": "Pictures"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "outlines": {
+            "items": {
+              "items": {
+                "prefixItems": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Outlines"
+          },
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/Reading"
+            },
+            "type": "array",
+            "title": "Readings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "seen",
+          "pictures",
+          "name",
+          "outlines",
+          "readings"
+        ],
+        "title": "SightingDetail"
+      },
+      "Sightings": {
+        "properties": {
+          "sightings": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Sightings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sightings"
+        ],
+        "title": "Sightings"
+      },
+      "Snapshot": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "chosen": {
+            "type": "boolean",
+            "title": "Chosen"
+          },
+          "cameras": {
+            "items": {
+              "$ref": "#/components/schemas/Camera"
+            },
+            "type": "array",
+            "title": "Cameras"
+          },
+          "detectors": {
+            "items": {
+              "$ref": "#/components/schemas/Detector"
+            },
+            "type": "array",
+            "title": "Detectors"
+          },
+          "recipients": {
+            "items": {
+              "$ref": "#/components/schemas/Recipient"
+            },
+            "type": "array",
+            "title": "Recipients"
+          },
+          "alarm": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Alarm"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/Connection"
+            },
+            "type": "array",
+            "title": "Connections"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/KindOf"
+            },
+            "type": "array",
+            "title": "Kinds"
+          },
+          "agrigate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgrigateConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "heartbeat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Heartbeat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detector_presets": {
+            "items": {
+              "$ref": "#/components/schemas/DetectorPreset"
+            },
+            "type": "array",
+            "title": "Detector Presets"
+          },
+          "identity_presets": {
+            "items": {
+              "$ref": "#/components/schemas/IdentityPreset"
+            },
+            "type": "array",
+            "title": "Identity Presets"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            },
+            "type": "array",
+            "title": "Tasks"
+          },
+          "trouble": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Trouble"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "language",
+          "chosen",
+          "cameras",
+          "detectors",
+          "recipients",
+          "alarm",
+          "connections",
+          "kinds",
+          "agrigate",
+          "heartbeat",
+          "detector_presets",
+          "identity_presets",
+          "tasks",
+          "trouble"
+        ],
+        "title": "Snapshot"
+      },
+      "Status": {
+        "properties": {
+          "state": {
+            "enum": [
+              "paused",
+              "preparing",
+              "connecting",
+              "watching",
+              "degraded",
+              "stopping",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "on": {
+            "description": "Switched on, also while it cannot start or waits to start again.",
+            "title": "On",
+            "type": "boolean"
+          },
+          "trouble": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Trouble"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "failing": {
+            "default": false,
+            "description": "It failed five times or more in a row.",
+            "title": "Failing",
+            "type": "boolean"
+          },
+          "again_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When it is started again after it failed.",
+            "title": "Again At"
+          },
+          "preparing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Preparing"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "enum": [
+                  "checking_hardware",
+                  "loading_hardware",
+                  "downloading_model",
+                  "converting_model",
+                  "building_engine",
+                  "opening_model",
+                  "model_refused",
+                  "model_untrusted",
+                  "model_unreachable",
+                  "model_missing",
+                  "no_directml",
+                  "no_downloaded_acceleration",
+                  "no_acceleration",
+                  "unreachable",
+                  "disconnected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What detection goes on without, such as acceleration.",
+            "title": "Notice"
+          },
+          "cameras": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CameraStatus"
+            },
+            "title": "Cameras",
+            "type": "array"
+          },
+          "undelivered": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Undelivered"
+            },
+            "title": "Undelivered",
+            "type": "array"
+          },
+          "out_of_reach": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OutOfReach"
+            },
+            "title": "Out Of Reach",
+            "type": "array"
+          },
+          "engines": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "description": "What runs the model of each detector.",
+            "title": "Engines",
+            "type": "object"
+          },
+          "storage_low": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The bytes left for recordings, when that is almost nothing.",
+            "title": "Storage Low"
+          }
+        },
+        "required": [
+          "state",
+          "on"
+        ],
+        "title": "Status",
+        "type": "object"
+      },
+      "Storage": {
+        "properties": {
+          "free": {
+            "type": "integer",
+            "title": "Free"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "low": {
+            "type": "boolean",
+            "title": "Low"
+          }
+        },
+        "type": "object",
+        "required": [
+          "free",
+          "total",
+          "low"
+        ],
+        "title": "Storage",
+        "description": "In bytes."
+      },
+      "Stretch": {
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Until"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "watched",
+              "connecting",
+              "offline",
+              "paused",
+              "stopped"
+            ],
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "since",
+          "until",
+          "state"
+        ],
+        "title": "Stretch"
+      },
+      "Tally": {
+        "properties": {
+          "left": {
+            "type": "integer",
+            "title": "Left"
+          },
+          "named": {
+            "type": "integer",
+            "title": "Named"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "left",
+          "named"
+        ],
+        "title": "Tally",
+        "description": "How many individuals an identity provider says a place let out while a\ndetector watched it on a camera, as far back as the provider remembers,\nand for how many of them a track got the name."
+      },
+      "Task": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "preset": {
+            "type": "string",
+            "title": "Preset"
+          },
+          "recognises": {
+            "type": "boolean",
+            "title": "Recognises"
+          },
+          "cameras": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cameras"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "preset",
+          "recognises",
+          "cameras"
+        ],
+        "title": "Task",
+        "description": "What can be asked of a camera."
+      },
+      "TaskChoice": {
+        "properties": {
+          "preset": {
+            "type": "string",
+            "title": "Preset"
+          },
+          "recognises": {
+            "type": "boolean",
+            "title": "Recognises",
+            "default": false
+          },
+          "cameras": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cameras"
+          }
+        },
+        "type": "object",
+        "required": [
+          "preset",
+          "cameras"
+        ],
+        "title": "TaskChoice"
+      },
+      "TestMessage": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "title": "Token"
+          },
+          "chat": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "title": "Chat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "chat"
+        ],
+        "title": "TestMessage"
+      },
+      "Trouble": {
+        "description": "What went wrong: a code the app words, and what its words need.",
+        "properties": {
+          "code": {
+            "enum": [
+              "pair_first",
+              "pairing_expired",
+              "pairing_wrong_code",
+              "this_computer_only",
+              "too_many_devices",
+              "invalid_preset",
+              "invalid_settings",
+              "model_unavailable",
+              "name_needed",
+              "no_valid_settings",
+              "not_a_backup",
+              "preset_gone",
+              "settings_changed_meanwhile",
+              "settings_damaged",
+              "settings_missing",
+              "unreadable_presets",
+              "camera_address_invalid",
+              "camera_channel_gone",
+              "camera_check_again",
+              "camera_check_gone",
+              "camera_check_no_space",
+              "camera_check_slow",
+              "camera_gone",
+              "camera_login_in_address",
+              "camera_login_refused",
+              "camera_name_taken",
+              "camera_no_answer",
+              "camera_no_stream",
+              "camera_no_stream_address",
+              "camera_not_connected",
+              "camera_saved_already",
+              "camera_software_missing",
+              "camera_stream_invalid",
+              "camera_stream_unsupported",
+              "choose_a_camera",
+              "choose_a_preset",
+              "detector_gone",
+              "detector_name_taken",
+              "detector_of_identities",
+              "nothing_to_monitor",
+              "pause_first",
+              "confirm_test_alert",
+              "ntfy_refused",
+              "ntfy_unreachable",
+              "recipient_exists",
+              "recipient_gone",
+              "telegram_in_use",
+              "telegram_pairing_gone",
+              "telegram_refused",
+              "telegram_token_invalid",
+              "telegram_unexpected",
+              "telegram_unreachable",
+              "telegram_webhook",
+              "connection_gone",
+              "connection_name_taken",
+              "ai_invalid",
+              "ai_answer",
+              "ai_busy",
+              "ai_forbidden",
+              "ai_key",
+              "ai_late",
+              "ai_limit",
+              "ai_media",
+              "ai_missing",
+              "ai_rejected",
+              "ai_unreachable",
+              "date_in_future",
+              "kind_gone",
+              "map_gone",
+              "no_reader",
+              "no_recordings",
+              "nobody_named",
+              "recording_gone",
+              "recordings_changed",
+              "sighting_gone",
+              "detector_failed",
+              "detector_not_ready",
+              "detector_stop_failed",
+              "detector_stop_forced",
+              "detector_stopped",
+              "model_missing",
+              "model_refused",
+              "model_unreachable",
+              "model_untrusted",
+              "nvidia_driver_old",
+              "nvidia_files_missing",
+              "nvidia_not_prepared"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "default": {},
+            "title": "Params",
+            "type": "object"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "Trouble",
+        "type": "object"
+      },
+      "Undelivered": {
+        "description": "A detector whose latest alert, or check by an AI, failed.",
+        "properties": {
+          "detector": {
+            "title": "Detector",
+            "type": "string"
+          },
+          "to": {
+            "description": "`telegram-1`, `webhook-2`, `alarm`, or `ai`.",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detector",
+          "to"
+        ],
+        "title": "Undelivered",
+        "type": "object"
+      },
+      "Unnamed": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "sighting": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Sighting"
+          },
+          "resembles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Resembles"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "sighting",
+          "resembles"
+        ],
+        "title": "Unnamed",
+        "description": "Someone in it whose name is not known."
+      },
+      "Upstream": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "connected": {
+            "type": "boolean",
+            "title": "Connected"
+          },
+          "fault": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "unreachable",
+                  "refused",
+                  "unexpected"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fault"
+          },
+          "said": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Said"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "connected",
+          "fault",
+          "said"
+        ],
+        "title": "Upstream",
+        "description": "What the system has it from itself."
+      },
+      "Used": {
+        "properties": {
+          "recordings": {
+            "type": "integer",
+            "title": "Recordings"
+          },
+          "individuals": {
+            "type": "integer",
+            "title": "Individuals"
+          },
+          "models": {
+            "type": "integer",
+            "title": "Models"
+          },
+          "named": {
+            "type": "integer",
+            "title": "Named"
+          },
+          "unnamed": {
+            "type": "integer",
+            "title": "Unnamed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recordings",
+          "individuals",
+          "models",
+          "named",
+          "unnamed"
+        ],
+        "title": "Used",
+        "description": "In bytes, by what it is for."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "Visitor": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "at"
+        ],
+        "title": "Visitor"
+      },
+      "WatchedConfig": {
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "number",
+                    "maximum": 1.0,
+                    "minimum": 0.0
+                  },
+                  "type": "array",
+                  "maxItems": 2,
+                  "minItems": 2
+                },
+                "type": "array",
+                "minItems": 3,
+                "description": "Polygon corners as x, y fractions of the picture's width and height."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area",
+            "description": "The part of the picture that a detection's box centre must lie in to count."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "WatchedConfig",
+        "description": "How a detector watches one of its cameras."
+      },
+      "Who": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "facts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Facts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "facts"
+        ],
+        "title": "Who",
+        "description": "Someone it is about, with what the connected system tells."
+      },
+      "Cleared": {
+        "description": "What was seen on a camera no longer holds.",
+        "properties": {
+          "type": {
+            "const": "cleared",
+            "default": "cleared",
+            "title": "Type",
+            "type": "string"
+          },
+          "camera": {
+            "title": "Camera",
+            "type": "string"
+          }
+        },
+        "required": [
+          "camera"
+        ],
+        "title": "Cleared",
+        "type": "object"
+      },
+      "LiveBox": {
+        "additionalProperties": false,
+        "description": "Something the detector found, in pixels of the picture.",
+        "properties": {
+          "x1": {
+            "title": "X1",
+            "type": "integer"
+          },
+          "y1": {
+            "title": "Y1",
+            "type": "integer"
+          },
+          "x2": {
+            "title": "X2",
+            "type": "integer"
+          },
+          "y2": {
+            "title": "Y2",
+            "type": "integer"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "track_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id"
+          },
+          "outline": {
+            "description": "Points around it, when the model segments and it is followed.",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Outline",
+            "type": "array"
+          },
+          "identity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveIdentity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "x1",
+          "y1",
+          "x2",
+          "y2",
+          "label",
+          "confidence",
+          "track_id",
+          "outline",
+          "identity"
+        ],
+        "title": "LiveBox",
+        "type": "object"
+      },
+      "LiveCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "score"
+        ],
+        "title": "LiveCandidate",
+        "type": "object"
+      },
+      "LiveFrame": {
+        "additionalProperties": false,
+        "description": "From the detector: what one of its detectors found in the newest\npicture of a camera someone watches.",
+        "properties": {
+          "type": {
+            "const": "frame",
+            "default": "frame",
+            "title": "Type",
+            "type": "string"
+          },
+          "camera": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+            "title": "Camera",
+            "type": "string"
+          },
+          "detector": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+            "title": "Detector",
+            "type": "string"
+          },
+          "valid_for": {
+            "description": "For how many seconds this says what is there, when nothing newer comes.",
+            "title": "Valid For",
+            "type": "number"
+          },
+          "image": {
+            "$ref": "#/components/schemas/LiveImage"
+          },
+          "boxes": {
+            "items": {
+              "$ref": "#/components/schemas/LiveBox"
+            },
+            "title": "Boxes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "camera",
+          "detector",
+          "valid_for",
+          "image",
+          "boxes"
+        ],
+        "title": "LiveFrame",
+        "type": "object"
+      },
+      "LiveIdentity": {
+        "additionalProperties": false,
+        "description": "Who a tracked box is, once its pictures were saved as a sighting.",
+        "properties": {
+          "kind": {
+            "description": "The kind of individual it is, by its ID in the settings.",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+            "title": "Kind",
+            "type": "string"
+          },
+          "sighting": {
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Sighting",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when it is recognised, or was given a name: by a person, an\nidentity provider or a reader of the name it carries.",
+            "title": "Name"
+          },
+          "candidates": {
+            "description": "The named individuals it resembles most, best first.",
+            "items": {
+              "$ref": "#/components/schemas/LiveCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "sighting",
+          "name",
+          "candidates"
+        ],
+        "title": "LiveIdentity",
+        "type": "object"
+      },
+      "LiveImage": {
+        "additionalProperties": false,
+        "properties": {
+          "width": {
+            "minimum": 1,
+            "title": "Width",
+            "type": "integer"
+          },
+          "height": {
+            "minimum": 1,
+            "title": "Height",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "title": "LiveImage",
+        "type": "object"
+      },
+      "Looking": {
+        "description": "The cameras whose pictures an app shows, and those of which it shows\nwhat is found.",
+        "properties": {
+          "pictures": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pictures",
+            "type": "array",
+            "uniqueItems": true
+          },
+          "frames": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Frames",
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "pictures",
+          "frames"
+        ],
+        "title": "Looking",
+        "type": "object"
+      },
+      "Revisions": {
+        "description": "Another text when that part changed, so that every app reads it again.",
+        "properties": {
+          "settings": {
+            "title": "Settings",
+            "type": "string"
+          },
+          "recordings": {
+            "title": "Recordings",
+            "type": "string"
+          },
+          "individuals": {
+            "title": "Individuals",
+            "type": "string"
+          }
+        },
+        "required": [
+          "settings",
+          "recordings",
+          "individuals"
+        ],
+        "title": "Revisions",
+        "type": "object"
+      },
+      "RevisionsTold": {
+        "description": "At once, and when a person, here or on another device, or the detector\nchanged something else.",
+        "properties": {
+          "type": {
+            "const": "changed",
+            "default": "changed",
+            "title": "Type",
+            "type": "string"
+          },
+          "revisions": {
+            "$ref": "#/components/schemas/Revisions"
+          }
+        },
+        "required": [
+          "revisions"
+        ],
+        "title": "RevisionsTold",
+        "type": "object"
+      },
+      "StatusTold": {
+        "description": "At once, and when it changes.",
+        "properties": {
+          "type": {
+            "const": "status",
+            "default": "status",
+            "title": "Type",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "StatusTold",
+        "type": "object"
+      }
+    }
+  }
+}

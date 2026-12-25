@@ -1,0 +1,141 @@
+package com.eschouten.aidetector.app
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.decodeToImageBitmap
+import com.eschouten.aidetector.api.Cleared
+import com.eschouten.aidetector.api.LiveBox
+import com.eschouten.aidetector.api.LiveFrame
+import com.eschouten.aidetector.api.LiveImage
+import com.eschouten.aidetector.api.LiveMessage
+import com.eschouten.aidetector.api.Looking
+import com.eschouten.aidetector.api.Problem
+import com.eschouten.aidetector.api.Told
+import com.eschouten.aidetector.api.json
+import io.ktor.websocket.Frame
+import io.ktor.websocket.WebSocketSession
+import io.ktor.websocket.close
+import io.ktor.websocket.readBytes
+import io.ktor.websocket.readText
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** What the cameras show and what is found on them, for those that are on the screen. */
+@Stable
+class Live {
+  /** The newest picture of a camera, or that it shows nothing. */
+  data class Picture(val image: ImageBitmap?)
+
+  private val looking = mutableStateMapOf<Need, Int>()
+  private val pictures = mutableStateMapOf<String, Picture>()
+  private val found = mutableStateMapOf<Pair<String, String>, LiveFrame>()
+
+  /** What a part of the screen shows of a camera: its pictures, or what is found on it. */
+  private data class Need(val camera: String, val frames: Boolean)
+
+  /** Asks for the pictures of a camera, and with [frames] for what is found, while this is shown. */
+  @Composable
+  fun Look(camera: String, frames: Boolean = false, pictures: Boolean = true) {
+    if (pictures) Wants(Need(camera, frames = false))
+    if (frames) Wants(Need(camera, frames = true))
+  }
+
+  @Composable
+  private fun Wants(need: Need) = DisposableEffect(need) {
+    looking[need] = (looking[need] ?: 0) + 1
+    onDispose {
+      val left = (looking[need] ?: 1) - 1
+      if (left > 0) {
+        looking[need] = left
+      } else {
+        looking.remove(need)
+        if (need.frames) forget(need.camera) else pictures.remove(need.camera)
+      }
+    }
+  }
+
+  /** Null until the first one comes. */
+  fun picture(camera: String): Picture? = pictures[camera]
+
+  /** What each detector found on a camera. */
+  fun frames(camera: String): List<LiveFrame> = found.values.filter { it.camera == camera }
+
+  /** Somebody with a name, on a camera that shows it now. */
+  data class Sight(val camera: String, val image: LiveImage, val box: LiveBox)
+
+  /** On which cameras somebody is, first the one that shows it largest. */
+  fun seen(kind: String, name: String): List<Sight> = found.values
+    .flatMap { frame -> frame.boxes.map { Sight(frame.camera, frame.image, it) } }
+    .filter { it.box.identity?.kind == kind && it.box.identity.name == name }
+    .sortedByDescending { (_, image, box) -> (box.x2 - box.x1).toDouble() / image.width * (box.y2 - box.y1) / image.height }
+
+  private fun forget(camera: String) {
+    found.keys.filter { it.first == camera }.forEach(found::remove)
+  }
+
+  /** Goes on until the connection ends, and tells the rest of what is said. */
+  suspend fun follow(socket: WebSocketSession, tell: suspend (Told) -> Unit) = coroutineScope {
+    val asking = launch {
+      snapshotFlow { looking.keys.toSet() }.collect { needs ->
+        val (frames, pictures) = needs.partition { it.frames }
+        val looking = Looking(pictures.map { it.camera }.toSet(), frames.map { it.camera }.toSet())
+        socket.send(Frame.Text(json.encodeToString(looking)))
+      }
+    }
+    val ending = mutableMapOf<Pair<String, String>, Job>()
+    try {
+      for (came in socket.incoming) {
+        when (came) {
+          is Frame.Binary -> show(came.readBytes())
+          is Frame.Text -> when (val told = message(came.readText())) {
+            null -> {}
+            is Cleared -> forget(told.camera)
+            is LiveFrame -> {
+              val of = told.camera to told.detector
+              if (Need(told.camera, frames = true) in looking) found[of] = told
+              ending.remove(of)?.cancel()
+              ending[of] = launch {
+                delay(told.validFor.seconds)
+                found.remove(of)
+              }
+            }
+            is Told -> tell(told)
+          }
+          else -> {}
+        }
+      }
+    } catch (stopped: CancellationException) {
+      throw stopped
+    } catch (failed: Exception) {
+      throw Problem(Problem.NO_CONNECTION, cause = failed)
+    } finally {
+      asking.cancel()
+      ending.values.forEach(Job::cancel)
+      found.clear()
+      pictures.clear()
+      socket.close()
+    }
+  }
+
+  /** The camera's ID, a line feed and a JPEG; without one it shows nothing. The server sends only
+   *  the newest picture, so it may take its time. */
+  private suspend fun show(message: ByteArray) {
+    val end = message.indexOf('\n'.code.toByte())
+    val camera = message.decodeToString(0, end)
+    val jpeg = message.copyOfRange(end + 1, message.size)
+    val image = if (jpeg.isEmpty()) null else withContext(Dispatchers.Default) { jpeg.decodeToImageBitmap() }
+    if (Need(camera, frames = false) in looking) pictures[camera] = Picture(image)
+  }
+
+  private fun message(text: String): LiveMessage? = runCatching { json.decodeFromString<LiveMessage>(text) }.getOrNull()
+}

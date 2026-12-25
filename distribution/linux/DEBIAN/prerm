@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+# Before its files are replaced or removed, the app quits for whoever has it open. Its server and the
+# detector finish what they are doing.
+case "$1" in
+    remove|upgrade|deconfigure)
+        app='/opt/ai-detector/bin/AI Detector'
+        detector=/opt/ai-detector/lib/app/resources/aidetector/aidetector
+        if [ "$1" = upgrade ]; then
+            # They get it back when the new one is in place (postinst).
+            for process in $(fuser "$app" 2>/dev/null); do
+                stat --format %U "/proc/$process"
+            done | sort -u > /run/ai-detector.open
+        fi
+        # It may have quit by itself since; what counts is that nothing runs in the end.
+        fuser -s -k -TERM "$app" || true
+        seconds=60
+        while fuser -s "$app" || fuser -s "$detector"; do
+            if [ "$seconds" -eq 0 ]; then
+                echo 'AI Detector is still finishing work. Quit it and try this again.' >&2
+                exit 1
+            fi
+            sleep 1
+            seconds=$((seconds - 1))
+        done
+        ;;
+esac

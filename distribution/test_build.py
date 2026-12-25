@@ -1,215 +1,166 @@
-"""Build staging and preflight operate on disposable files, never a real checkout."""
+"""What a build does with what PyInstaller and Gradle make. CI makes real ones, and tries them."""
 
-import argparse
 import json
 import os
+import plistlib
 import re
-import subprocess
+import shutil
 import tempfile
 import tomllib
 import unittest
-import xml.etree.ElementTree as ET
-from contextlib import chdir
+from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
 
 import build
+from build import TARGETS
+
+LINUX = TARGETS["Linux", "x86_64"]
+MAC = TARGETS["Darwin", "arm64"]
+REPOSITORY = build.ROOT
 
 
 class BuildTest(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(prefix="ai-build-test-")
+        temporary = tempfile.TemporaryDirectory(prefix="ai-detector-build-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.enterContext(patch.object(build, "ROOT", self.root))
-        self.version = self.root / "web/src/lib/version.ts"
-        self.version.parent.mkdir(parents=True)
-        self.version.write_bytes(b"original version\r\n")
 
-    def test_the_web_build_knows_its_version_and_whether_it_is_a_test_build(self):
-        built = []
-        for ref, channel in (
-            ("v1.2.3", "stable"),
-            ("v1.2.3-rc.0", "preview"),
-            ("test-first", "preview"),
-        ):
-            args = argparse.Namespace(
-                platform="linux-x64",
-                skip_dependencies=True,
-                version="1.2.3",
-                ref=ref,
-                channel=channel,
-            )
-            with patch.object(
-                build,
-                "run",
-                side_effect=lambda *_a, **_k: built.append(self.version.read_text()),
-            ):
-                build.build_web(args)
-        self.assertEqual(
-            built,
-            [
-                'export const version = "1.2.3";\nexport const preview = false;\n',
-                'export const version = "1.2.3-rc.0";\nexport const preview = true;\n',
-                'export const version = "test-first";\nexport const preview = true;\n',
-            ],
-        )
-        self.assertEqual(self.version.read_bytes(), b"original version\r\n")
-
-    def test_failure_restores_source_metadata(self):
-        args = argparse.Namespace(
-            platform="linux-x64",
-            skip_dependencies=True,
-            version="1.2.3",
-            ref="main",
-            channel="stable",
-        )
-        with patch.object(
-            build, "run", side_effect=subprocess.CalledProcessError(1, "pnpm build")
-        ):
-            with self.assertRaises(subprocess.CalledProcessError):
-                build.build_web(args)
-        self.assertEqual(self.version.read_bytes(), b"original version\r\n")
-
-    def test_platform_selection_checks_the_machine_architecture(self):
-        for system, machine, expected in (
-            ("Darwin", "arm64", "macos-arm64"),
-            ("Windows", "AMD64", "windows-x64"),
-            ("Linux", "x86_64", "linux-x64"),
-        ):
-            with (
-                self.subTest(system=system),
-                patch.object(build.host, "system", return_value=system),
-                patch.object(build.host, "machine", return_value=machine),
-            ):
-                self.assertEqual(build.native_platform(), expected)
-        for system, machine in (
-            ("Darwin", "x86_64"),
-            ("Linux", "aarch64"),
-            ("Windows", "ARM64"),
-        ):
-            with (
-                self.subTest(system=system),
-                patch.object(build.host, "system", return_value=system),
-                patch.object(build.host, "machine", return_value=machine),
-            ):
-                with self.assertRaisesRegex(ValueError, "Unsupported build machine"):
-                    build.native_platform()
-
-    def test_preflight_names_missing_tools(self):
-        args = argparse.Namespace(stage="web", version="1.2.3")
-        with (
-            patch.object(build, "native_platform", return_value="linux-x64"),
-            patch.object(
-                build.shutil,
-                "which",
-                side_effect=lambda tool: None if tool == "bun" else tool,
-            ),
-        ):
-            with self.assertRaisesRegex(
-                ValueError, "Install these build tools first: bun"
-            ):
-                build.preflight(args)
-
-    def test_preview_rejects_occupied_output_and_missing_detector(self):
-        output = self.root / "output"
-        output.mkdir()
-        existing = output / "previous.zip"
-        existing.write_bytes(b"previous build")
-        args = argparse.Namespace(output=output, detector=None, platform="linux-x64")
-        with self.assertRaisesRegex(ValueError, "fresh output directory"):
-            build.validate_preview(args)
-        self.assertEqual(existing.read_bytes(), b"previous build")
-        args.output = self.root / "fresh"
-        args.detector = self.root / "missing-detector"
-        with self.assertRaisesRegex(ValueError, "frozen detector is missing"):
-            build.validate_preview(args)
-        self.assertFalse(args.output.exists())
-
-    def test_relative_build_paths_keep_the_callers_directory(self):
-        detector = self.root / "frozen detector"
-        detector.mkdir()
-        (detector / "aidetector").touch()
-        with (
-            chdir(self.root),
-            patch.object(build, "native_platform", return_value="linux-x64"),
-            patch.object(build.shutil, "which", side_effect=lambda tool: tool),
-        ):
-            args = build.parse_arguments(
-                ["all", "--output", "local preview", "--detector", "frozen detector"]
-            )
-            build.preflight(args)
-            self.assertEqual(args.output, self.root.resolve() / "local preview")
-            self.assertEqual(args.detector, detector.resolve())
-            launcher = build.parse_arguments(["launcher", "--output", "local launcher"])
-            build.preflight(launcher)
-            self.assertEqual(launcher.output, self.root.resolve() / "local launcher")
-        self.assertFalse(args.output.exists(), "Preflight must not create the output")
-
-    def test_a_reused_detector_takes_the_reference_of_the_new_build(self):
-        folder = self.root / "aidetector"
-        frozen = folder / "_internal/aidetector/version.py"
-        nvidia = folder / "nvidia-runtime/app/aidetector/version.py"
-        for path, kind in ((frozen, "'windowsml'"), (nvidia, "'cuda'")):
-            path.parent.mkdir(parents=True)
-            path.write_text(f"TYPE = {kind}\nREF_NAME = 'test-1'\n")
-        if os.name != "nt":
-            # A Mac bundle reaches the same file through a symbolic link.
-            (folder / "link").mkdir()
-            (folder / "link/aidetector").symlink_to(
-                frozen.parent, target_is_directory=True
-            )
-
-        build.stamp_detector(folder, "test-2")
-
-        # Each copy keeps its own backend; only the reference changes.
-        self.assertEqual(
-            frozen.read_text(), "TYPE = 'windowsml'\nREF_NAME = 'test-2'\n"
-        )
-        self.assertEqual(nvidia.read_text(), "TYPE = 'cuda'\nREF_NAME = 'test-2'\n")
-
-    def test_detector_dependency_selection_matches_the_platform(self):
-        version = self.root / "detector/src/aidetector/version.py"
+    def sources(self) -> Path:
+        """The detector, as far as freezing it reads it."""
+        version = self.root / "detector" / build.VERSION
         version.parent.mkdir(parents=True)
-        version.write_text("original version\n")
+        version.write_text("TYPE = 'default'\nREF_NAME = 'main'\nPREVIEW = False\n")
         (self.root / "detector/.python-version").write_text("3.12.14\n")
-        args = build.parse_arguments(["detector"])
-        args.platform = "linux-x64"
-        with patch.object(build, "run") as run:
-            result = build.build_detector(args)
-        install, freeze = (call.args for call in run.call_args_list)
-        self.assertEqual(install[install.index("--python") + 1], "3.12.14")
-        self.assertEqual(install[install.index("--extra") + 1], "default")
+        return version
+
+    def frozen(self, name: str) -> Path:
+        detector = self.root / "frozen" / name
+        (detector / "library").mkdir(parents=True)
+        program = detector / "library/program"
+        program.write_bytes(b"program")
+        program.chmod(0o755)
+        if os.name != "nt":
+            (detector / "aidetector").symlink_to("library/program")
+        return detector
+
+    def app(self, target: build.Target, **release: str | None) -> Path:
+        """The app with a detector in it, after a Gradle that made an app without one."""
+
+        def gradle(*_command, cwd, env):
+            self.assertEqual(env["AIDETECTOR_VERSION"], "1.2.3")
+            app = cwd / "composeApp/build/compose/binaries/main/app" / target.app
+            (app / target.resources).mkdir(parents=True)
+            if target is MAC:
+                about = {"CFBundleName": "AI Detector", "CFBundleVersion": "1.0.0"}
+                (app / "Contents/Info.plist").write_bytes(plistlib.dumps(about))
+
+        args = Namespace(version="1.2.3", channel="preview", update_feed=None)
+        vars(args).update(release)
+        with patch.object(build, "run", gradle):
+            return build.build_app(target, self.frozen(target.detector), args)
+
+    def test_the_app_gets_the_detector_just_as_it_was_frozen(self):
+        for target in (LINUX, MAC):
+            with self.subTest(target=target.name):
+                resources = self.app(target) / target.resources
+                detector = resources / target.detector
+                self.assertEqual(
+                    (detector / "library/program").read_bytes(), b"program"
+                )
+                if os.name != "nt":
+                    self.assertTrue(os.access(detector / "library/program", os.X_OK))
+                    self.assertEqual(
+                        os.readlink(detector / "aidetector"), "library/program"
+                    )
+                # A build of one's own has no updates.
+                self.assertFalse((resources / "release.json").exists())
+                shutil.rmtree(self.root / "frozen")
+
+    def test_an_app_of_a_release_knows_where_its_updates_are(self):
+        app = self.app(
+            MAC,
+            update_feed="https://example.test/lists",
+            build_version="42.0.0",
+            public_key="the key",
+        )
         self.assertEqual(
-            freeze[freeze.index("--specpath") + 1], self.root / "detector/build"
+            json.loads((app / MAC.resources / "release.json").read_text()),
+            {
+                "feed": "https://example.test/lists",
+                "key": "the key",
+                "channel": "preview",
+                "build": "42.0.0",
+            },
         )
-        self.assertEqual(result, self.root / "detector/dist/aidetector")
-        self.assertEqual(version.read_text(), "original version\n")
-
-
-class BuildConfigurationTest(unittest.TestCase):
-    """Contracts shared by separately executed build tools."""
-
-    def test_velopack_cli_matches_the_runtime_package(self):
-        tools = json.loads(
-            (build.ROOT / "distribution/windows/dotnet-tools.json").read_text()
+        # And version 1.0 on the Mac sees in it what an update has to have.
+        self.assertEqual(
+            plistlib.loads((app / "Contents/Info.plist").read_bytes()),
+            {
+                "CFBundleName": "AI Detector",
+                "CFBundleShortVersionString": "1.2.3",
+                "CFBundleVersion": "42.0.0",
+                "SUPublicEDKey": "the key",
+            },
         )
-        packages = ET.parse(
-            build.ROOT / "distribution/windows/Directory.Packages.props"
+
+    def test_a_frozen_detector_knows_its_build_and_the_sources_stay_as_they_were(self):
+        version = self.sources()
+        before = version.read_bytes()
+        frozen = []
+
+        def pyinstaller(*command, cwd):
+            if "pyinstaller" in command:
+                frozen.append(version.read_text())
+                raise KeyboardInterrupt
+
+        with (
+            patch.object(build, "run", pyinstaller),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            build.freeze(LINUX, "v1.2.3", "stable")
+        self.assertEqual(
+            frozen, ["TYPE = 'default'\nREF_NAME = 'v1.2.3'\nPREVIEW = False\n"]
         )
-        runtime = packages.find(".//PackageVersion[@Include='Velopack']")
-        self.assertEqual(tools["tools"]["vpk"]["version"], runtime.attrib["Version"])
+        self.assertEqual(version.read_bytes(), before)
 
-    def test_bun_types_match_the_runtime_used_to_compile(self):
-        tools = json.loads((build.ROOT / "distribution/toolchain.json").read_text())
-        package = json.loads((build.ROOT / "web/package.json").read_text())
-        self.assertEqual(package["devDependencies"]["@types/bun"], tools["bun"])
+    def test_a_detector_that_was_frozen_before_becomes_one_of_a_new_build(self):
+        detector = self.root / "aidetector"
+        own = detector / "_internal/aidetector/version.py"
+        nvidia = detector / "nvidia-runtime/app/aidetector/version.py"
+        for version, kind in ((own, "windowsml"), (nvidia, "cuda")):
+            version.parent.mkdir(parents=True)
+            version.write_text(f"TYPE = {kind!r}\nREF_NAME = 'v1.2.3'\n")
+        build.stamp(detector, "test-2", "preview")
+        # Each keeps what it runs models with.
+        for version, kind in ((own, "windowsml"), (nvidia, "cuda")):
+            self.assertEqual(
+                version.read_text(),
+                f"TYPE = {kind!r}\nREF_NAME = 'test-2'\nPREVIEW = True\n",
+            )
 
-    def test_the_container_uses_the_pinned_uv_and_node(self):
-        dockerfile = (build.ROOT / "Dockerfile").read_text()
-        project = tomllib.loads((build.ROOT / "detector/pyproject.toml").read_text())
-        uv = re.search(r"ghcr\.io/astral-sh/uv:([\d.]+)", dockerfile)
-        self.assertIsNotNone(uv)
+    def test_a_build_that_cannot_succeed_ends_before_the_work(self):
+        output = self.root / "output"
+        args = Namespace(output=output)
+        with (
+            patch.object(
+                shutil, "which", lambda tool: None if tool == "java" else tool
+            ),
+            self.assertRaisesRegex(SystemExit, "Install java first"),
+        ):
+            build.build(LINUX, args)
+        output.mkdir()
+        (output / "earlier.deb").write_bytes(b"earlier")
+        with self.assertRaisesRegex(SystemExit, "is not empty"):
+            build.build(LINUX, args)
+        self.assertEqual((output / "earlier.deb").read_bytes(), b"earlier")
+
+
+class ContainerTest(unittest.TestCase):
+    def test_the_container_uses_the_same_uv(self):
+        uv = re.search(
+            r"ghcr\.io/astral-sh/uv:([\d.]+)", (REPOSITORY / "Dockerfile").read_text()
+        )
+        project = tomllib.loads((REPOSITORY / "detector/pyproject.toml").read_text())
         self.assertEqual(f"=={uv[1]}", project["tool"]["uv"]["required-version"])
-        tools = json.loads((build.ROOT / "distribution/toolchain.json").read_text())
-        self.assertRegex(dockerfile, rf"FROM node:{tools['node']}-")

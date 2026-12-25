@@ -177,28 +177,26 @@ def run_detectors(
     with ThreadPoolExecutor(
         max_workers=len(workers) + 2, thread_name_prefix="application"
     ) as pool:
+        futures: set[Future[RunStats] | Future[None] | Future[bool]] = set()
         with ExitStack() as stopping:
             for worker in workers:
                 stopping.callback(worker.stop)
-            pending_detectors = {pool.submit(worker.run) for worker in workers}
-            futures: set[Future[RunStats] | Future[None] | Future[bool]] = set(
-                pending_detectors
-            )
-            stop_future = None
-            if stop_requested is not None:
-                stopping.callback(stop_requested.set)
-                stop_future = pool.submit(stop_requested.wait)
-                futures.add(stop_future)
-            if health is not None:
-                stopping.callback(health.stop)
-                futures.add(pool.submit(health.run))
+            # A signal to stop can come as soon as the first worker runs.
             try:
+                pending_detectors = {pool.submit(worker.run) for worker in workers}
+                futures.update(pending_detectors)
+                stop_future = None
+                if stop_requested is not None:
+                    stopping.callback(stop_requested.set)
+                    stop_future = pool.submit(stop_requested.wait)
+                    futures.add(stop_future)
+                if health is not None:
+                    stopping.callback(health.stop)
+                    futures.add(pool.submit(health.run))
                 for future in as_completed(futures):
                     future.result()
                     if future is stop_future:
-                        logger.info(
-                            "Shutdown requested by launcher; draining accepted events"
-                        )
+                        logger.info("Shutdown requested; draining accepted events")
                         break
                     pending_detectors.discard(future)
                     if not pending_detectors:

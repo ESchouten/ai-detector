@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 
 from aidetector.adapters.media import MediaError
-from aidetector.adapters.media.annotation import Tag, annotate
+from aidetector.adapters.media.annotation import Sides, Tag, annotate
 from aidetector.domain.models import (
     BoundingBox,
     Individual,
@@ -105,15 +105,19 @@ def _tag(
         return None
     height, width = observation_image(observation).shape[:2]
     left, top, right, bottom = region
-    x1, y1 = round(place[0] * width), round(place[1] * height)
-    x2, y2 = round(place[2] * width), round(place[3] * height)
-    if not (left <= (x1 + x2) // 2 < right and top <= (y1 + y2) // 2 < bottom):
-        return None
-    return Tag(
-        (x1 - left, y1 - top, x2 - left, y2 - top),
-        " / ".join(individual.names),
-        individual.recognised,
+    x1, y1, x2, y2 = (
+        round(at * size)
+        for at, size in zip(place, (width, height, width, height), strict=True)
     )
+    if not (left <= (x1 + x2) / 2 < right and top <= (y1 + y2) / 2 < bottom):
+        return None
+    around = (
+        max(x1, left) - left,
+        max(y1, top) - top,
+        min(x2, right) - left,
+        min(y2, bottom) - top,
+    )
+    return Tag(around, " / ".join(individual.names), individual.recognised)
 
 
 def draw_boxes(
@@ -121,9 +125,11 @@ def draw_boxes(
     boxes: Sequence[BoundingBox] | None = None,
     individuals: Sequence[Individual] = (),
     region: Region | None = None,
+    sides: Sides | None = None,
 ) -> Pixels:
     """The picture, or the part of it that `region` names, with the boxes and
-    with each individual's name where it was then."""
+    with each individual's name beside where it was then. `sides` are for the
+    pictures of a video, one after the other."""
     image = observation_image(observation)
     if region is None:
         region = (0, 0, image.shape[1], image.shape[0])
@@ -142,7 +148,7 @@ def draw_boxes(
     if not shown and not tags:
         return image
     image = image.copy()
-    annotate(image, shown, tags)
+    annotate(image, shown, tags, {} if sides is None else sides)
     return image
 
 
@@ -159,6 +165,7 @@ def crop_observation(
     plot: bool = True,
     plot_boxes: Sequence[BoundingBox] | None = None,
     individuals: Sequence[Individual] = (),
+    sides: Sides | None = None,
 ) -> Pixels | None:
     region = region or observation.enclosing_box
     if region is None:
@@ -183,7 +190,7 @@ def crop_observation(
     if not plot:
         return image[y1:y2, x1:x2]
     # Drawn on the part itself, so that names are as large in every picture sent.
-    return draw_boxes(observation, plot_boxes, individuals, (x1, y1, x2, y2))
+    return draw_boxes(observation, plot_boxes, individuals, (x1, y1, x2, y2), sides)
 
 
 def compress_jpeg(image: Pixels, max_bytes: int) -> bytes:

@@ -1,0 +1,45 @@
+# The iPhone and iPad app: the Compose UI (:composeApp, framework AiDetector) in a SwiftUI window.
+# Generate the Xcode project with
+#   brew install xcodegen && cd app/iosApp && xcodegen
+# then open AIDetector.xcodeproj. The build runs Gradle for the framework.
+name: AIDetector
+options:
+  bundleIdPrefix: io.github.eschouten
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/../composeApp/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
+    OTHER_LDFLAGS: [-framework, AiDetector, -lc++]
+    # The framework is built for Apple Silicon simulators only (iosSimulatorArm64).
+    "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+    # A build for people passes the release's numbers to xcodebuild, as the other apps carry them.
+    MARKETING_VERSION: 1.0.0
+    CURRENT_PROJECT_VERSION: 1
+targets:
+  AIDetector:
+    type: application
+    platform: iOS
+    sources: [App]
+    preBuildScripts:
+      - name: Compose UI
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/.." && ./gradlew :composeApp:embedAndSignAppleFrameworkForXcode
+    # The detector answers in plain http on the farm's own network.
+    info:
+      path: App/Info.plist
+      properties:
+        CADisableMinimumFrameDurationOnPhone: true
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: To reach AI Detector on your network.
+        NSBonjourServices: [_http._tcp]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.eschouten.aidetector
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: AI Detector
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        ENABLE_USER_SCRIPT_SANDBOXING: NO

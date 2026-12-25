@@ -2,16 +2,9 @@ name: Desktop distribution tests
 
 on:
   pull_request:
-    # UI-only changes still build/test the web server; native packaging is also
-    # checked on every preview/release build by application.yml.
+    # Native packaging itself is checked on every preview and release build by application.yml.
     paths: &paths
       - 'distribution/**'
-      - 'web/**'
-      - '!web/src/**/*.svelte'
-      - '!web/src/**/*.css'
-      - '!web/tests/**'
-      - 'web/tests/fixtures/**'
-      - '!web/*.md'
       - 'config/**'
       - 'ruff.toml'
       - 'detector/.python-version'
@@ -23,19 +16,21 @@ on:
     branches: ['main']
     paths: *paths
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: distribution-tests-${{ github.ref }}
-  cancel-in-progress: true
+  group: distribution-tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')) }}
 
 jobs:
   workflows:
     uses: ./.github/workflows/workflow-tests.yml
 
   test:
+    name: Distribution / ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -50,10 +45,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-distribution
-      - name: Compile desktop web executable
-        run: python distribution/build.py web --skip-dependencies
-      - uses: ./.github/actions/build-launcher
-      - uses: ./.github/actions/test-distribution
+      - name: Install distribution test tools
+        run: uv pip install --requirement distribution/requirements.txt
+      - name: Install Linux desktop tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends desktop-file-utils
+      - name: Lint and formatting
+        if: runner.os == 'Linux'
+        run: |
+          uv run --project detector --only-group dev --locked ruff check distribution
+          uv run --project detector --only-group dev --locked ruff format --check distribution
+      - name: Packaging, update feed and installer tests
+        run: |
+          mkdir -p .reports
+          python -m unittest discover -s distribution -p 'test_*.py' -v 2>&1 | tee .reports/distribution-tests.log
       - name: Upload distribution diagnostics
         if: failure()
         uses: actions/upload-artifact@v7

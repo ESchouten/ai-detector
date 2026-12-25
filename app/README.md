@@ -1,0 +1,72 @@
+# AI Detector app
+
+The app of AI Detector: what asks for you, the cameras and what they recorded, who is recognised, and all settings. It is the same app on the computer that watches, in a browser, and on a phone. The [README](../README.md) covers installing it and the first setup, and the [architecture guide](ARCHITECTURE.md) working on it.
+
+## Where it runs
+
+- **On the computer that watches**, it is the program you open. Closing its window does not stop it: it stays beside the clock, and goes on watching. **Quit AI Detector** there stops it.
+- **In a browser** on the same network, the same app opens at the address under **Settings → Phones and computers**. On a phone, add it to the home screen to open it like an app.
+- **As an app for Android and iPhone**, which is not in the stores yet. It finds the computer on your network, also when that gets another address later. On Android, **Scan the code** connects it at once.
+
+Another device needs a code once, which that same page shows, also as a QR code. A code is valid for five minutes, for one device. Connected devices are listed there and can be removed. The connection is not encrypted, so use a network you trust.
+
+## The three parts
+
+**Today**, **The barn** and one **Cow** are beside each other on a computer. A tablet shows two of them, and a phone one at a time, with the way to the others at the bottom. The words for who is watched and where come from [their kind](../config/README.md#kinds).
+
+### Today
+
+What asks for you now, and nothing else. All that was recorded of one cow in a day is one matter here: 412 is in heat, since 05:12, five times. Below it is what [Agrigate](https://github.com/ESchouten/agrigate) knows of her that matters for this, and when it is best done, by a rule of thumb.
+
+- **Correct** and **Not right** say what you make of it, as the buttons under an alert do. A detector that learns from reviews learns from both. What was reviewed on Telegram asks for nobody here any more.
+
+Often nobody knows yet which cow it was. Those are together: one picture large, with its camera and time, and the others small below it to choose from. **All seen** is for whoever looked at them without judging each. A calving stays by itself, with its camera.
+
+The app records nothing in the farm's own system, such as an insemination or a calving.
+
+**Earlier** has what people said about it in the last days, how long the best time still lasts, and which cows nobody did anything about within a day. A wrong tap can be undone there for an hour.
+
+**Who is this?** asks for a name when somebody who matters now has none, or when a name does not fit how a cow looks.
+
+At night, a phone that has the app open shows what cannot wait over everything else, dark and with large buttons. **Seen** closes it on that phone alone, so that others still get to see it. **Again in 15 min** has the phone alarm ring once more.
+
+When nothing is watched, or something is wrong, the first lines say so, with what you can do about it. Tap them for more: **Pause** stops watching, also after a restart, until somebody starts it again. A detector that stops by itself is started again. A camera that gets another address on the network is looked for after two minutes, and watched there when it is found; a fixed address in the router avoids the interruption.
+
+### The barn
+
+A camera, large, with the name of whoever is recognised beside them, and a line to a dot on them: yellow with a check mark when it is sure of the name, white with a question mark while it is a guess. Tap somebody without a name to say who it is; from then on they are recognised. At first names are only suggested, until enough cows were seen on several days.
+
+Below it is what was recorded last. Tap one to see it in the same place, and go to the next one with a swipe or an arrow key. **Correct** and **False alarm** are your own review of it.
+
+**Looks for**, beside the name of the camera, sets what that camera looks for, and leads to the rest of its settings. It also shows when the camera was really watched in the last 24 hours, with every recording on the same line. A gap says why: the camera was offline, somebody paused, or AI Detector was not running. A camera counts as watched only when every detector on it looks at fresh pictures. **The last days**, under the state of watching, has the same for all cameras, and thirty days are kept.
+
+**Floor plan** is there when cameras see the same floor: that floor from above, with everybody who walks there. The app draws it from how they go from one camera to the other, and cannot tell whether it is right everywhere, so compare it with the barn.
+
+**All recordings** filters them by what was seen, the result, the camera and the days. **Save recordings** makes a ZIP of what the filter shows, or of only the photos, to improve a model with. Recordings are kept until you remove them, there or under **Settings → Storage**.
+
+### One cow
+
+Type a number or name to find her. Her page has a picture that follows her while a camera sees her, or else where and when she was last seen, what asks for you now, what happened since she calved, what Agrigate knows, and her recordings. [The file of her kind](../config/README.md#what-there-is-to-tell-of-one) says which of what Agrigate knows is shown, and in which words. The pictures that she is recognised by are at the bottom: tap one that shows another cow to say who that is. The menu gives her another name, or forgets her.
+
+## Settings
+
+What a camera looks for is set at that camera. The rest is behind the gear on **Today**:
+
+- **Who gets the alerts** connects phones, groups and channels on Telegram, with quiet hours in which messages come without sound. Under an alert are buttons to review it. The **phone alarm** rings loudly, also at night, with the free ntfy app. Whoever knows the name of the alarm can hear it, so keep it to yourself.
+- **Agrigate** knows who is somewhere, so cows get their name as they leave a milking robot or a feeding station. The exit is found automatically, or tap it in the picture. The page also shows whether the systems that Agrigate reads still answer, such as T4C. Once one is gone for five minutes, for example because its password was changed, **Today** says so.
+- **Phones and computers** connects them.
+- **Recognise cows** turns recognising on for cameras that show them well, and has them named by the number on their ear tag. It says so when the picture of a camera is too small to read that in.
+- **Check by an AI** connects a service that looks at a recording before anybody gets an alert.
+- **Language and appearance** sets the language for every device and the alerts, and light or dark for this one.
+- **Updates and starting up**, only on the computer itself, has new versions and opening at sign-in. **Previews too** also offers previews; turned off, a computer on a preview waits for the next official release.
+- **Storage** shows what takes space, and removes old recordings and unused models.
+- **Backup** saves all settings in one file, with the passwords of the cameras in it, and without recordings and names. It also restores one, also of version 1.0, which the first step of setup offers too.
+- **Warning when it stops** has a service such as Healthchecks.io or Uptime Kuma warn you when it hears nothing any more. Nothing else can warn you when the computer is off.
+- **Cameras** adds, renames and removes them. For a new address you see its picture first.
+- **What to look for** has every detector: on which cameras, in the whole picture or a part of it, who is told, and whether an AI checks it first. **Load on the computer** chooses a lighter or heavier variant. With **Use better models automatically**, it gets a newer model within a day.
+- **Log and diagnostics** shows what the detector writes, and saves a file for whoever helps you, without passwords and keys.
+- **Settings as text** has everything, also what has no page of its own.
+
+When the settings cannot be read, the app says why, and offers to go back to the last ones that worked or to restore a backup.
+
+The app speaks English, Nederlands, Deutsch, Français, Español, Italiano, Português, Polski, Русский, Українська, Türkçe and 简体中文. A new installation takes the language of the device that sets it up. The log stays in English.

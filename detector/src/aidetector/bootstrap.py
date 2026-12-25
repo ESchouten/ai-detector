@@ -569,7 +569,7 @@ def run_application(
         *(needed for one in individuals.values() for needed in one.requirements()),
     )
     if individuals and outside is None:
-        logger.info("Without the web application no other system names individuals")
+        logger.info("Without the server no other system names individuals")
     with ExitStack() as resources:
         models = PreparedModels(
             model_cache / "prepared", report_status, stop_requested, REF_NAME

@@ -442,7 +442,7 @@ class Follower:
     # What is written of it
 
     def _write(self, camera: str, now: datetime, anyone: bool) -> None:
-        """Write how it goes on a camera, for the web application, as far as
+        """Write how it goes on a camera, for the server, as far as
         that changed."""
         submit, written = self._register.worker.submit, self._written[camera]
         places = self._cameras[camera].places

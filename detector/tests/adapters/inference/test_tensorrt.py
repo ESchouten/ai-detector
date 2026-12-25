@@ -270,7 +270,6 @@ def test_an_engine_takes_pictures_no_larger_than_was_asked(tmp_path, monkeypatch
     network.num_inputs, network.num_outputs, network.num_layers = 1, 0, 0
     network.get_input.return_value.name = "images"
     network.get_input.return_value.shape = (-1, 3, -1, -1)
-    monkeypatch.setitem(sys.modules, "tensorrt", trt)
     write_embedding_model(tmp_path / "model.onnx")
 
     class Model:
@@ -278,6 +277,7 @@ def test_an_engine_takes_pictures_no_larger_than_was_asked(tmp_path, monkeypatch
             pass
 
         def export(self, imgsz, batch):
+            monkeypatch.setitem(sys.modules, "tensorrt", trt)
             return sdk.onnx2engine(
                 str(tmp_path / "model.onnx"), dynamic=True, shape=(batch, 3, 640, 640)
             )

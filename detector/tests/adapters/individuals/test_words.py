@@ -1,11 +1,13 @@
 """What a name does that someone gave a track: a robot that let it out, a
 reader of its tag, or a person."""
 
+import gc
 import json
 
 import cv2
 import numpy as np
 
+from aidetector.adapters.individuals.crops import Seen
 from aidetector.contract.individuals import Finding
 from aidetector.individuals.exits import ExitFinder
 from aidetector.individuals.places import ProviderPlace
@@ -75,6 +77,15 @@ def test_a_track_that_leaves_a_robot_has_the_name_and_its_pictures_are_kept(tmp_
     assert content(register, "places.json")["places"] == {
         SOURCE: {"Robot 1": {"left": 1, "named": 1}}
     }
+
+
+def test_a_track_that_is_still_known_holds_no_pictures_once_they_are_saved(tmp_path):
+    register = register_of(tmp_path)
+    robot = Robot()
+    follower = at_robot(register, robot)
+    leave(follower, robot, 0, "412", 1, *4 * ["412"], *2 * [TURNED])
+    assert (called(follower, 1), len(provided(register))) == ("412", 1)
+    assert not [one for one in gc.get_objects() if isinstance(one, Seen)]
 
 
 def test_what_a_place_counts_to_find_its_exit_is_kept_for_the_next_run(tmp_path):

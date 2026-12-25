@@ -1,7 +1,9 @@
 import importlib.util
+import sys
 from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import cv2
 import numpy as np
@@ -10,6 +12,7 @@ import torch
 from ultralytics import YOLO
 from ultralytics.engine.predictor import BasePredictor
 from ultralytics.engine.results import Results
+from ultralytics.utils.export import engine as sdk
 
 from aidetector import bootstrap
 from aidetector.adapters.inference import runtime, tensorrt
@@ -254,6 +257,40 @@ def test_a_tensorrt_preference_without_a_gpu_detects_through_onnx_runtime(
     assert list((tmp_path / "models" / "prepared").glob("*/model.onnx"))
 
 
+def test_an_engine_takes_pictures_no_larger_than_was_asked(tmp_path, monkeypatch):
+    class Profile:
+        def set_shape(self, name, min, opt, max):
+            shapes.append((name, min, opt, max))
+
+    # The SDK builds with a TensorRT that needs no graphics card.
+    shapes, trt = [], MagicMock(__version__="10.16.1", IOptimizationProfile=Profile)
+    trt.Builder().create_optimization_profile.return_value = Profile()
+    trt.Builder().build_serialized_network.return_value = b"engine"
+    network = trt.Builder().create_network()
+    network.num_inputs, network.num_outputs, network.num_layers = 1, 0, 0
+    network.get_input.return_value.name = "images"
+    network.get_input.return_value.shape = (-1, 3, -1, -1)
+    monkeypatch.setitem(sys.modules, "tensorrt", trt)
+    write_embedding_model(tmp_path / "model.onnx")
+
+    class Model:
+        def __init__(self, path, task):
+            pass
+
+        def export(self, imgsz, batch):
+            return sdk.onnx2engine(
+                str(tmp_path / "model.onnx"), dynamic=True, shape=(batch, 3, 640, 640)
+            )
+
+    monkeypatch.setattr(tensorrt, "YOLO", Model)
+    monkeypatch.setattr(tensorrt, "_test", lambda *_: None)
+    monkeypatch.setattr(sdk, "onnx2engine", sdk.onnx2engine)
+    build_and_test("model.pt", "detect", {"imgsz": 640, "batch": 3})
+
+    largest = (3, 3, 640, 640)
+    assert shapes == [("images", (1, 3, 32, 32), largest, largest)]
+
+
 @pytest.mark.parametrize("task", ["detect", "obb"])
 @pytest.mark.parametrize("invalid", [False, True])
 def test_a_built_engine_is_tested_with_every_shape_and_must_give_real_numbers(
@@ -284,6 +321,7 @@ def test_a_built_engine_is_tested_with_every_shape_and_must_give_real_numbers(
             ]
 
     monkeypatch.setattr(tensorrt, "YOLO", Model)
+    monkeypatch.setattr(sdk, "onnx2engine", sdk.onnx2engine)
     arguments = {"imgsz": 64, "batch": 3, "format": "engine", "device": 0}
     if invalid:
         with pytest.raises(RuntimeError, match="invalid results"):

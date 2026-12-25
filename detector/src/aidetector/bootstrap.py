@@ -468,9 +468,7 @@ def _open_worker(run: _Run, name: str) -> DetectorWorker:
                     for camera, watched in settings.cameras.items()
                     if watched.area is not None
                 },
-                outlined=frozenset().union(
-                    *(rules.labels for rules in config.individuals.values())
-                ),
+                kinds=[rules.labels for rules in config.individuals.values()],
             )
         )
         detector = opened

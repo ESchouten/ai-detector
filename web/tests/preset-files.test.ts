@@ -210,6 +210,8 @@ test('bundled presets are named after their files, in file order, and leave the 
 test('the bundled identities bring a detector that follows and outlines cows, and their modes another model only', async () => {
 	const directory = fileURLToPath(new URL('../../config/identity/', import.meta.url));
 	const presets = await loadPresets(directory, identityFromFile);
+	// What the model takes a cow for now and then is a cow too.
+	const labels = ['cow', 'dog', 'sheep', 'horse'];
 	assert.deepEqual(
 		presets.map(({ id, name, individuals, detector }) => [
 			id,
@@ -218,9 +220,9 @@ test('the bundled identities bring a detector that follows and outlines cows, an
 			detector?.yolo?.model
 		]),
 		[
-			['cow.high-power', 'Cow High Power', ['cow'], 'yolo26x-seg.pt'],
-			['cow', 'Cow', ['cow'], 'yolo26l-seg.pt'],
-			['cow.low-power', 'Cow Low Power', ['cow'], 'yolo26s-seg.pt']
+			['cow.high-power', 'Cow High Power', labels, 'yolo26x-seg.pt'],
+			['cow', 'Cow', labels, 'yolo26l-seg.pt'],
+			['cow.low-power', 'Cow Low Power', labels, 'yolo26s-seg.pt']
 		]
 	);
 	const [highPower, cow] = presets;

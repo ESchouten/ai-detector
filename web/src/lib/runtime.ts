@@ -7,6 +7,8 @@ export interface CameraRuntimeStatus {
 	name: string;
 	state: 'connecting' | 'receiving' | 'monitoring' | 'offline' | 'failed' | 'paused';
 	lastFrameAt: string | null;
+	/** How large its picture is, such as `640 × 360`. */
+	picture?: string;
 	error?: string;
 	recordingError?: string;
 }

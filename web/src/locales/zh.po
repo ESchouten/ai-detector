@@ -4410,3 +4410,8 @@ msgstr "正常。"
 #: src/lib/components/identity-provider.svelte
 msgid "Agrigate is connecting."
 msgstr "Agrigate 正在连接。"
+
+#. 0: small
+#: src/routes/(admin)/identities/name-readers.svelte
+msgid "This camera gives a picture of {0}, usually too small to read a name or number in. <0>Choose its largest stream</0>."
+msgstr "此摄像头的画面为 {0}，通常太小，无法从中读取名称或编号。<0>请选择其最大的视频流</0>。"

@@ -221,7 +221,7 @@ test('an identity that brings its detector is turned on for the cameras a person
 	assert.deepEqual(
 		Object.values(saved.individuals).map(({ labels, preset }) => [labels, preset?.id]),
 		[
-			[['cow'], 'cow'],
+			[cow().individuals.labels, 'cow'],
 			[['goat'], 'goat']
 		]
 	);

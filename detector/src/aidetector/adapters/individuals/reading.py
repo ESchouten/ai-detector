@@ -3,7 +3,9 @@ thread of their own."""
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 from weakref import WeakKeyDictionary
@@ -25,8 +27,23 @@ from aidetector.domain.models import BoundingBox, Observation, Pixels
 from aidetector.individuals.names import Word
 from aidetector.individuals.tracks import Track
 
+logger = logging.getLogger(__name__)
 # What the readers read on a track is written at most every so many seconds.
 KEEPING = 30.0
+# How reading goes on a camera is in the log at most every so many seconds.
+TELLING = 300.0
+
+
+@dataclass
+class _Tally:
+    """How reading went on a camera since the log last told: the looks at a
+    followed track, the words on one, how high the highest stood, and the names."""
+
+    since: datetime
+    looks: int = 0
+    words: int = 0
+    highest: float = 0.0
+    names: int = 0
 
 
 class Readers:
@@ -45,6 +62,7 @@ class Readers:
         self._believed = believed
         # When each reader last read a camera's picture.
         self._read_at: dict[tuple[str, str], datetime] = {}
+        self._tallies: dict[tuple[str, str], _Tally] = {}
         # What each read on a track, for as long as that is known.
         self._readings: WeakKeyDictionary[Track, dict[str, Readings]] = (
             WeakKeyDictionary()
@@ -79,11 +97,20 @@ class Readers:
                 return
             self._read_at[camera, name] = now
             self.worker.submit(
-                partial(self._read, name, self._cameras[camera][name], image, now, seen)
+                partial(
+                    self._read,
+                    camera,
+                    name,
+                    self._cameras[camera][name],
+                    image,
+                    now,
+                    seen,
+                )
             )
 
     def _read(
         self,
+        camera: str,
         name: str,
         reader: TextReader,
         image: Pixels,
@@ -92,6 +119,8 @@ class Readers:
     ) -> None:
         """Read the words in a picture that hang on one of its saved tracks: a
         word on nobody, or on a track not saved yet, is not read at all."""
+        tally = self._tally(camera, name, reader, now)
+        tally.looks += 1
         prepared = prepare_outlines(list(seen.values()))
         worn = [
             (word, wearer_prepared(word, prepared, reader.rules.reach))
@@ -103,6 +132,9 @@ class Readers:
             if track.sighting is None:
                 continue
             words = [word for word, by in worn if by is box]
+            tally.words += len(words)
+            tally.highest = max([tally.highest, *(word.height for word in words)])
+            words = [word for word in words if reader.readable(word)]
             if words:
                 grouped.append((track, track.sighting.id, box, len(words)))
                 all_words.extend(words)
@@ -122,6 +154,29 @@ class Readers:
                 shown_with(image, box, read),
             )
 
+    def _tally(
+        self, camera: str, name: str, reader: TextReader, now: datetime
+    ) -> _Tally:
+        """What is counted of a reader's looks at a camera, after telling the log
+        of those before every so often."""
+        tally = self._tallies.get((camera, name))
+        if tally is not None and (now - tally.since).total_seconds() < TELLING:
+            return tally
+        if tally is not None:
+            logger.info(
+                "Reader %s on camera %s: %d look(s) at who is there; %d word(s) on "
+                "them, the highest %.0f px (%d needed); %d name(s) read",
+                name,
+                camera,
+                tally.looks,
+                tally.words,
+                tally.highest,
+                reader.rules.height_min,
+                tally.names,
+            )
+        tally = self._tallies[camera, name] = _Tally(now)
+        return tally
+
     def _take(
         self,
         track: Track,
@@ -140,6 +195,7 @@ class Readers:
         picture, words = read
         readings.add(words, picture, reader)
         if readings.name is not None and readings.name != before:
+            self._tallies[track.camera, name].names += 1
             self._believed(track, Word(Given(name=readings.name, by=name), [sighting]))
         # A new name at once; the pictures every KEEPING seconds.
         if readings.unkept and (

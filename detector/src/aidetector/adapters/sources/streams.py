@@ -351,6 +351,7 @@ class StreamPool:
         subscribers = self._subscribers[camera]
         viewer = self.viewer
         first_frame = True
+        size = None
         measured_at = monotonic()
         reads = converted = 0
         read_seconds = publish_seconds = 0.0
@@ -378,7 +379,7 @@ class StreamPool:
                 return
             reads += 1
             read_seconds += sampled_at - read_started
-            self.report_status(StatusEvent("frame", camera))
+            self.report_status(StatusEvent("frame", camera, detail=size))
             if image is None:
                 continue
             if first_frame:
@@ -392,6 +393,7 @@ class StreamPool:
                     image.dtype,
                 )
                 first_frame = False
+                size = f"{image.shape[1]} × {image.shape[0]}"
             frame = CapturedFrame(from_above(Frame(datetime.now(), image)))
             for subscriber in subscribers:
                 subscriber.publish(camera, frame, sampled_at)

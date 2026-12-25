@@ -4466,3 +4466,8 @@ msgstr "Работает."
 #: src/lib/components/identity-provider.svelte
 msgid "Agrigate is connecting."
 msgstr "Agrigate подключается."
+
+#. 0: small
+#: src/routes/(admin)/identities/name-readers.svelte
+msgid "This camera gives a picture of {0}, usually too small to read a name or number in. <0>Choose its largest stream</0>."
+msgstr "Эта камера даёт изображение {0}: обычно оно слишком мало, чтобы прочитать на нём имя или номер. <0>Выберите её самый большой поток</0>."

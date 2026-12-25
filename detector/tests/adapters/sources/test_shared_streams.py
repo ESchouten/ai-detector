@@ -110,6 +110,9 @@ def test_capture_status_tracks_decoded_frames_and_disconnects(cameras):
         camera.flush()
         assert reports[0].kind == "frame"
         assert reports[0].camera == "0"
+        camera.send(2)
+        camera.flush()
+        assert reports[1].detail == "64 × 64"
         camera.finish()
         assert offline.wait(3), "A failed capture read did not report disconnection"
         assert reports[-1].kind == "offline"

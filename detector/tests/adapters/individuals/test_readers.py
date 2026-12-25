@@ -104,7 +104,8 @@ def test_words_too_small_to_read_and_pictures_without_words_give_nothing(tmp_pat
     reader = text_reader(tmp_path)
     low = READER_RULES["height_min"] - 1
 
-    assert reader.found(picture((100, 60, 160, 60 + low))) == []
+    [found] = reader.found(picture((100, 60, 160, 60 + low)))
+    assert not reader.readable(found)
     assert reader.found(picture()) == []
 
 
